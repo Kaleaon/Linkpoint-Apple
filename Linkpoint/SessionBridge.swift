@@ -1264,6 +1264,10 @@ final class SessionBridge {
                 gridKey: profile.gridKey,
                 name: profile.name
             )
+            OfflineOutboxStore.shared.clearAccount(
+                gridKey: profile.gridKey,
+                accountName: profile.name
+            )
         }
         lifecycleStore.onPlayAlertFeedback = { [weak self] in
             self?.playAlertFeedback()

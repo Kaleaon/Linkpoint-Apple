@@ -455,9 +455,11 @@ final class SocialChatStore {
 
     init(
         chatLogStore: ChatLogStore? = ChatLogStore.appStore(),
+        offlineOutboxStore: OfflineOutboxStore = .shared,
         muteDefaults: UserDefaults = .standard
     ) {
         self.chatLogStore = chatLogStore
+        self.offlineOutboxStore = offlineOutboxStore
         self.localContactsStore = LocalContactsStore(defaults: muteDefaults)
         self.muteStore = ResidentMuteStore(defaults: muteDefaults)
         self.preferencesDefaults = muteDefaults
@@ -724,6 +726,12 @@ final class SocialChatStore {
                 if let fromId = entry.fromId {
                     noteResolvedAgentName(id: fromId, name: entry.fromName)
                 }
+                let partnerName = entry.outgoing
+                    ? (resolveViewerUriAgentName(for: entry.partnerId) ?? entry.partnerId.uuidString.lowercased())
+                    : (entry.fromName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        ? (resolveViewerUriAgentName(for: entry.partnerId) ?? entry.partnerId.uuidString.lowercased())
+                        : entry.fromName)
+                recordOfflineOutboxImPeer(partnerId: entry.partnerId, displayName: partnerName)
             }
             var pendingAutoReplies: [(partnerId: UUID, text: String)] = []
             let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
@@ -1260,6 +1268,7 @@ final class SocialChatStore {
     }
 
     @ObservationIgnored private let chatLogStore: ChatLogStore?
+    @ObservationIgnored private let offlineOutboxStore: OfflineOutboxStore
 
     func openGroupChat(groupId: UUID) {
         let groupName = resolveViewerUriGroupName(for: groupId) ?? "Group"
@@ -2642,7 +2651,12 @@ final class SocialChatStore {
 
     @discardableResult
     func sendInstantMessage(partnerId: UUID, text: String) -> Bool {
-        onSendInstantMessage?(partnerId, text) ?? false
+        let sent = onSendInstantMessage?(partnerId, text) ?? false
+        if sent {
+            let name = resolveViewerUriAgentName(for: partnerId) ?? partnerId.uuidString.lowercased()
+            recordOfflineOutboxImPeer(partnerId: partnerId, displayName: name)
+        }
+        return sent
     }
 
     /// Transmits `IM_TYPING_START` (41) or `IM_TYPING_STOP` (42) for a 1-on-1
@@ -2694,6 +2708,7 @@ final class SocialChatStore {
     func openIm(partnerId: UUID, partnerName: String) {
         imTarget = ImTarget(partnerId: partnerId, partnerName: partnerName)
         imTargetPartner = (id: partnerId, name: partnerName)
+        recordOfflineOutboxImPeer(partnerId: partnerId, displayName: partnerName)
     }
 
     /// Clear `imTarget` and `imTargetPartner` once `MessagesView` has opened the thread.
@@ -2830,6 +2845,25 @@ final class SocialChatStore {
         return "\(account.gridKey)_\(account.name)"
     }
 
+    var offlineOutboxAccountScope: String? {
+        guard let account = chatLogAccount else { return nil }
+        let scope = OfflineOutboxStore.canonicalAccountScope(
+            gridKey: account.gridKey,
+            accountName: account.name
+        )
+        return scope.isEmpty ? nil : scope
+    }
+
+    func recordOfflineOutboxImPeer(partnerId: UUID, displayName: String) {
+        guard let scope = offlineOutboxAccountScope else { return }
+        _ = offlineOutboxStore.recordImPeer(
+            accountScope: scope,
+            channelKey: "im_\(partnerId.uuidString.lowercased())",
+            peerId: partnerId,
+            displayName: displayName
+        )
+    }
+
     var chatLogAccountLabel: String {
         guard let account = chatLogAccount else { return "Not signed in" }
         return "\(account.name) (\(account.gridKey))"
@@ -2901,6 +2935,13 @@ final class SocialChatStore {
     func loadChatLogs() async -> [ChatLogRecord] {
         guard let key = chatLogAccountKey, let store = chatLogStore else { return [] }
         return await store.loadAllAsync(accountKey: key)
+    }
+
+    func loadOfflineChatLogs(gridKey: String, name: String) async -> [ChatLogRecord] {
+        let trimmedGrid = gridKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedGrid.isEmpty, !trimmedName.isEmpty, let store = chatLogStore else { return [] }
+        return await store.loadAllAsync(accountKey: "\(trimmedGrid)_\(trimmedName)")
     }
 
     func clearChatLogs() async {
