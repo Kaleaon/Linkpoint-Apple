@@ -11,20 +11,15 @@ struct ContactsView: View {
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.openURL) private var openURL
     @Environment(SocialChatStore.self) private var socialChatStore
-    @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(ContactSetsStore.self) private var contactSetsStore
 
     @State private var searchQuery = ""
     @State private var selectedSetId: UUID?
     @State private var showingAddSheet = false
-    @State private var showingCreateSetSheet = false
-    @State private var editingSet: ContactSet?
     @State private var editingContact: LocalContact?
     @State private var prefilledDraft: ContactEditorDraft?
     @State private var setPickerTarget: ContactSetResidentTarget?
     @State private var aliasTarget: ContactSetResidentTarget?
-    @State private var pendingBatchTeleport: ContactSetBatchTeleportPlan?
-    @State private var batchTeleportFeedback: String?
 
     private var activeContactSet: ContactSet? {
         guard let selectedSetId else { return nil }
@@ -63,47 +58,10 @@ struct ContactsView: View {
     var body: some View {
         VStack(spacing: 0) {
             if !allEntries.isEmpty || !contactSetsStore.sets.isEmpty {
-                ContactSetFilterBar(
-                    sets: contactSetsStore.sets,
+                ContactSetHeaderSection(
                     selectedSetId: $selectedSetId,
-                    onCreateSet: { showingCreateSetSheet = true }
+                    confirmBatchTeleportAccessibilityId: "contacts_confirm_batch_teleport"
                 )
-
-                if let activeSet = activeContactSet {
-                    let plan = ContactSetsPolicy.batchTeleportPlan(
-                        forSet: activeSet,
-                        friends: socialChatStore.friendsList,
-                        excluding: lifecycleStore.selfId
-                    )
-                    ContactSetActiveHeaderBar(
-                        set: activeSet,
-                        onlineFriendCount: plan.count,
-                        isConnected: socialChatStore.isSessionConnected,
-                        onOfferTeleport: {
-                            guard plan.count > 0 else { return }
-                            pendingBatchTeleport = plan
-                        },
-                        onEditSet: { editingSet = activeSet }
-                    )
-                }
-
-                if let feedback = batchTeleportFeedback, !feedback.isEmpty {
-                    HStack(spacing: 8) {
-                        Text(verbatim: feedback)
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                        Spacer(minLength: 8)
-                        Button(L10n.Common.dismiss.key) {
-                            batchTeleportFeedback = nil
-                        }
-                        .linkpointFont(.footnote)
-                        .frame(minHeight: 44)
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 4)
-                }
-
-                Divider()
             }
 
             Group {
@@ -202,28 +160,6 @@ struct ContactsView: View {
                 store.add(name: name, residentUUID: uuid, notes: notes, slurl: slurl)
             }
         }
-        .sheet(isPresented: $showingCreateSetSheet) {
-            ContactSetEditorSheet(existingSet: nil) { name, hex in
-                if let created = contactSetsStore.createSet(name: name, colorHex: hex) {
-                    selectedSetId = created.id
-                }
-            }
-        }
-        .sheet(item: $editingSet) { set in
-            ContactSetEditorSheet(
-                existingSet: set,
-                onSave: { name, hex in
-                    contactSetsStore.renameSet(id: set.id, name: name)
-                    contactSetsStore.recolorSet(id: set.id, colorHex: hex)
-                },
-                onDelete: {
-                    contactSetsStore.deleteSet(id: set.id)
-                    if selectedSetId == set.id {
-                        selectedSetId = nil
-                    }
-                }
-            )
-        }
         .sheet(item: $setPickerTarget) { target in
             ResidentContactSetPickerSheet(
                 residentId: target.id,
@@ -236,41 +172,6 @@ struct ContactsView: View {
                 residentName: target.name
             )
         }
-        .confirmationDialog(
-            L10n.Shell.Contacts.offerTeleportOnlineTitle.key,
-            isPresented: Binding(
-                get: { pendingBatchTeleport != nil },
-                set: { isPresented in
-                    if !isPresented { pendingBatchTeleport = nil }
-                }
-            ),
-            titleVisibility: .visible
-        ) {
-            if let plan = pendingBatchTeleport {
-                Button(
-                    L10n.Shell.Contacts.sendTeleportOffersCount.formatted(
-                        in: locale,
-                        values: ["count": "\(plan.count)"]
-                    )
-                ) {
-                    dispatchBatchTeleport(plan)
-                    pendingBatchTeleport = nil
-                }
-                .accessibilityIdentifier("contacts_confirm_batch_teleport")
-                Button(L10n.Common.cancel.key, role: .cancel) {
-                    pendingBatchTeleport = nil
-                }
-            }
-        } message: {
-            if let plan = pendingBatchTeleport {
-                if plan.requiresLargeSetWarning {
-                    Text(verbatim: "This set has \(plan.count) online friends (more than \(ContactSetBatchTeleportPlan.spamWarningThreshold)). Sending many teleport offers at once may be perceived as spam. Continue?")
-                } else {
-                    Text(verbatim: "Send a teleport offer to \(plan.count) online friend\(plan.count == 1 ? "" : "s") in \"\(plan.setName)\"?")
-                }
-            }
-        }
-        .linkpointPoliteStatus(batchTeleportFeedback)
         .linkpointSheetChrome(
             verbatimTitle: MoreScreen.contacts.label,
             showsDismissButton: false
@@ -506,17 +407,6 @@ struct ContactsView: View {
         }
         .padding(.vertical, 4)
         .accessibilityIdentifier("contact_row_\(entry.id)")
-    }
-
-    private func dispatchBatchTeleport(_ plan: ContactSetBatchTeleportPlan) {
-        var sent = 0
-        for member in plan.recipients {
-            let result = socialChatStore.offerTeleport(toId: member.id, name: member.name)
-            if case .succeeded = result {
-                sent += 1
-            }
-        }
-        batchTeleportFeedback = "Sent \(sent) of \(plan.count) teleport offer\(plan.count == 1 ? "" : "s") for \"\(plan.setName)\"."
     }
 }
 
