@@ -665,7 +665,7 @@ final class NavigationCoordinatorTests: XCTestCase {
 
         // Longer than two 250ms poll intervals: a wrongly-running
         // background loop would have refreshed by now.
-        try? await Task.sleep(nanoseconds: 600_000_000)
+        try? await Task.sleep(for: .milliseconds(600))
         XCTAssertEqual(driver.refreshCoreCalls, 0)
 
         // Return to foreground: single 250ms polling task queries core
@@ -680,7 +680,7 @@ final class NavigationCoordinatorTests: XCTestCase {
         let deadline = ContinuousClock.now + .seconds(10)
         while coordinator.teleportSession?.phase != .completed,
               ContinuousClock.now < deadline {
-            try? await Task.sleep(nanoseconds: 25_000_000)
+            try? await Task.sleep(for: .milliseconds(25))
         }
         XCTAssertGreaterThanOrEqual(driver.refreshCoreCalls, 1)
         XCTAssertEqual(coordinator.teleportSession?.phase, .completed)
@@ -689,7 +689,7 @@ final class NavigationCoordinatorTests: XCTestCase {
         // Single loop: terminal phase stops polling, so the refresh
         // count is stable across further poll intervals.
         let settledRefreshCalls = driver.refreshCoreCalls
-        try? await Task.sleep(nanoseconds: 600_000_000)
+        try? await Task.sleep(for: .milliseconds(600))
         XCTAssertEqual(driver.refreshCoreCalls, settledRefreshCalls)
         XCTAssertEqual(driver.completedNotifications, 1)
     }
@@ -883,7 +883,7 @@ final class NavigationCoordinatorTests: XCTestCase {
         let step: UInt64 = 5_000_000
         var elapsed: UInt64 = 0
         while (loader.inFlightCount > 0 || loader.pendingCount > 0) && elapsed < timeoutNanoseconds {
-            try? await Task.sleep(nanoseconds: step)
+            try? await Task.sleep(for: .nanoseconds(step))
             elapsed += step
         }
     }
@@ -995,7 +995,7 @@ final class NavigationCoordinatorTests: XCTestCase {
         )
 
         // Wait briefly for cancellation handler to record cancelled off-screen tile.
-        try? await Task.sleep(nanoseconds: 25_000_000)
+        try? await Task.sleep(for: .milliseconds(25))
 
         let overlapKey = try XCTUnwrap(MapTileLoader.cacheKey(x: 1000, y: 1000, mapServerURL: server))
         let droppedKey = try XCTUnwrap(MapTileLoader.cacheKey(x: 1001, y: 1000, mapServerURL: server))
@@ -1030,7 +1030,7 @@ final class NavigationCoordinatorTests: XCTestCase {
             center: (x: 2500.5, y: 2500.5),
             mapServerURL: server
         )
-        try? await Task.sleep(nanoseconds: 25_000_000)
+        try? await Task.sleep(for: .milliseconds(25))
         let disjointKey0 = try XCTUnwrap(MapTileLoader.cacheKey(x: 2000, y: 2000, mapServerURL: server))
         let disjointKey1 = try XCTUnwrap(MapTileLoader.cacheKey(x: 2001, y: 2000, mapServerURL: server))
         let disjointCancelled = await gate2.cancelledKeys
@@ -1165,7 +1165,7 @@ final class NavigationCoordinatorTests: XCTestCase {
         coordinator.setMapOrRadarVisible(true)
         coordinator.scheduleVisibleWorldMapTiles(width: 390, height: 600)
         coordinator.setForegroundActive(false)
-        try? await Task.sleep(nanoseconds: 80_000_000)
+        try? await Task.sleep(for: .milliseconds(80))
         let bgRequests = await recorder.totalRequests
         XCTAssertEqual(bgRequests, 0)
     }
@@ -1599,7 +1599,7 @@ private actor TileFetchMetricsRecorder {
         }
         defer { activeCount -= 1 }
         if delayNanoseconds > 0 {
-            try await Task.sleep(nanoseconds: delayNanoseconds)
+            try await Task.sleep(for: .nanoseconds(delayNanoseconds))
         }
         try Task.checkCancellation()
         if shouldFail?(url) == true {
@@ -1654,7 +1654,7 @@ private actor GatedTileFetcher {
         let step: UInt64 = 5_000_000
         var elapsed: UInt64 = 0
         while continuations.count < target && elapsed < timeoutNanoseconds {
-            try? await Task.sleep(nanoseconds: step)
+            try? await Task.sleep(for: .nanoseconds(step))
             elapsed += step
         }
     }

@@ -1,0 +1,62 @@
+# Fail-closed, zero-slack, downward-only per-file ceiling ratchet for
+# `.buttonStyle(.plain)` and `PlainButtonStyle()` in SwiftUI views under
+# Linkpoint/ (outside Linkpoint/FocusRingPolicy.swift).
+#
+# Modeled on scripts/localization-literal-ceilings.txt and enforced by
+# scripts/check-focus-rings.sh (pass --previous-ceilings <merge-base copy> in
+# CI to also reject new entries and raised ceilings as upward re-baselines; a
+# missing ratchet file or unreadable --previous-ceilings file fails closed).
+#
+# Rules:
+#   * Do NOT add new files or raise ceilings here. Use
+#     `.buttonStyle(.linkpointFocusable)`, `.buttonStyle(.linkpointFocusableCapsule)`,
+#     `.buttonStyle(.linkpointFocusableCircle)`, `.buttonStyle(.linkpointFocusableRectangle)`,
+#     or `LinkpointFocusableButtonStyle(...)` instead of `.buttonStyle(.plain)`
+#     or `PlainButtonStyle()`.
+#   * Ceilings must equal the actual plain-button count exactly: when a file's
+#     count drops, lower its ceiling in the same change; when it reaches zero,
+#     remove the entry.
+#   * Entries must be sorted lexicographically with no duplicates.
+#
+# Format: <repo-relative-path> <max_plain_buttons>
+Linkpoint/AccessibleControls.swift 4
+Linkpoint/AdaptiveSplitCockpit.swift 3
+Linkpoint/AppContentDispatcher.swift 3
+Linkpoint/AppearanceViews.swift 3
+Linkpoint/AssetUploadViews.swift 1
+Linkpoint/BuildStudioSheetView.swift 3
+Linkpoint/ChatLogHistoryView.swift 1
+Linkpoint/ChatScreenView.swift 2
+Linkpoint/ContactsView.swift 1
+Linkpoint/DesignPackShells.swift 7
+Linkpoint/DirectorViews.swift 1
+Linkpoint/DockedPanelHostViews.swift 1
+Linkpoint/FeaturedDesignCombo.swift 1
+Linkpoint/FriendsScreenView.swift 2
+Linkpoint/GamepadMappingView.swift 2
+Linkpoint/GridSearchView.swift 1
+Linkpoint/GroupChatView.swift 3
+Linkpoint/GyroCameraController.swift 1
+Linkpoint/HelpAndAboutView.swift 5
+Linkpoint/InventoryAssetPickerSheetView.swift 5
+Linkpoint/InventoryShoppingToolsViews.swift 1
+Linkpoint/InventoryView.swift 11
+Linkpoint/LSLEditorSheetView.swift 1
+Linkpoint/LanguageSettingsView.swift 1
+Linkpoint/LindenPaymentModal.swift 1
+Linkpoint/MessagesView.swift 5
+Linkpoint/MinimapView.swift 1
+Linkpoint/NotificationCenterViews.swift 1
+Linkpoint/NotificationPresentationViews.swift 3
+Linkpoint/OmnifilterViews.swift 1
+Linkpoint/OutfitsView.swift 13
+Linkpoint/PresenceViews.swift 3
+Linkpoint/ResidentProfileSheet.swift 2
+Linkpoint/SearchActionsViews.swift 2
+Linkpoint/SharedChatComponents.swift 3
+Linkpoint/ShoppingSheetsViews.swift 1
+Linkpoint/SnapshotPreviewSheetView.swift 3
+Linkpoint/SystemDialogPolicy.swift 1
+Linkpoint/WorldBottomEndCluster.swift 1
+Linkpoint/WorldChatBar.swift 3
+Linkpoint/WorldMapView.swift 1

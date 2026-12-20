@@ -126,21 +126,195 @@ final class ParcelVideoPolicyTests: XCTestCase {
         XCTAssertEqual(fallbackTitle.objectName, "Parcel Media")
     }
 
+    // MARK: - Parcel Media Launch Policy
+
+    func testLaunchPolicyBlocksEmptyOrWhitespaceUrls() {
+        let nilDecision = ParcelMediaLaunchPolicy.resolve(
+            rawUrl: nil,
+            parcelDisplayName: "Welcome Hub",
+            endpointPolicy: .publicOnly,
+            preferences: .default
+        )
+        XCTAssertEqual(nilDecision, .blocked(reason: "No parcel media URL is set for this parcel."))
+
+        let whitespaceDecision = ParcelMediaLaunchPolicy.resolve(
+            rawUrl: "   ",
+            parcelDisplayName: "Welcome Hub",
+            endpointPolicy: .publicOnly,
+            preferences: .default
+        )
+        XCTAssertEqual(whitespaceDecision, .blocked(reason: "No parcel media URL is set for this parcel."))
+    }
+
+    func testLaunchPolicyBlocksEndpointSecurityPolicyViolations() {
+        let httpDecision = ParcelMediaLaunchPolicy.resolve(
+            rawUrl: "http://cdn.example.com/live/stream.m3u8",
+            parcelDisplayName: "Cinema Plaza",
+            endpointPolicy: .publicOnly,
+            preferences: .default
+        )
+        XCTAssertEqual(
+            httpDecision,
+            .blocked(reason: "Parcel media requires HTTPS; blocked 'http://' URL.")
+        )
+
+        let userInfoDecision = ParcelMediaLaunchPolicy.resolve(
+            rawUrl: "https://user:pass@cdn.example.com/live/stream.m3u8",
+            parcelDisplayName: "Cinema Plaza",
+            endpointPolicy: .publicOnly,
+            preferences: .default
+        )
+        XCTAssertEqual(
+            userInfoDecision,
+            .blocked(reason: "Blocked parcel media URL containing embedded credentials (userinfo).")
+        )
+
+        let loopbackDecision = ParcelMediaLaunchPolicy.resolve(
+            rawUrl: "https://127.0.0.1/live/stream.m3u8",
+            parcelDisplayName: "Cinema Plaza",
+            endpointPolicy: .publicOnly,
+            preferences: .default
+        )
+        switch loopbackDecision {
+        case .blocked(let reason):
+            XCTAssertFalse(reason.isEmpty)
+        case .directVideo, .webPage:
+            XCTFail("Expected loopback URL to be blocked under .publicOnly")
+        }
+    }
+
+    func testLaunchPolicyBlocksDirectVideoOnBlockedDomains() {
+        let preferences = SharedMediaPreferences(
+            enabled: true,
+            autoplayEnabled: false,
+            allowedDomains: [],
+            blockedDomains: ["ads.example.com", "*.blocked.example"]
+        )
+
+        let exactMatch = ParcelMediaLaunchPolicy.resolve(
+            rawUrl: "https://ads.example.com/live/stream.m3u8",
+            parcelDisplayName: "Cinema Plaza",
+            endpointPolicy: .publicOnly,
+            preferences: preferences
+        )
+        XCTAssertEqual(
+            exactMatch,
+            .blocked(reason: "Blocked media domain 'ads.example.com' in Sound & Media settings.")
+        )
+
+        let wildcardMatch = ParcelMediaLaunchPolicy.resolve(
+            rawUrl: "https://cdn.blocked.example/movies/intro.mp4",
+            parcelDisplayName: "Cinema Plaza",
+            endpointPolicy: .publicOnly,
+            preferences: preferences
+        )
+        XCTAssertEqual(
+            wildcardMatch,
+            .blocked(reason: "Blocked media domain 'cdn.blocked.example' in Sound & Media settings.")
+        )
+    }
+
+    func testLaunchPolicyResolvesDirectVideoTargetsWithFallbackTitle() {
+        let namedDecision = ParcelMediaLaunchPolicy.resolve(
+            rawUrl: "https://cdn.example.com/live/stream.m3u8",
+            parcelDisplayName: "Cinema Plaza",
+            endpointPolicy: .publicOnly,
+            preferences: .default
+        )
+        switch namedDecision {
+        case .directVideo(let target):
+            XCTAssertEqual(target.title, "Cinema Plaza")
+            XCTAssertEqual(target.url.absoluteString, "https://cdn.example.com/live/stream.m3u8")
+            XCTAssertEqual(target.verifiedHost, "cdn.example.com")
+        case .webPage, .blocked:
+            XCTFail("Expected directVideo launch decision")
+        }
+
+        let fallbackDecision = ParcelMediaLaunchPolicy.resolve(
+            rawUrl: "https://cdn.example.com/movies/intro.mp4",
+            parcelDisplayName: nil,
+            endpointPolicy: .publicOnly,
+            preferences: .default
+        )
+        switch fallbackDecision {
+        case .directVideo(let target):
+            XCTAssertEqual(target.title, "Parcel Video")
+            XCTAssertEqual(target.url.absoluteString, "https://cdn.example.com/movies/intro.mp4")
+            XCTAssertEqual(target.verifiedHost, "cdn.example.com")
+        case .webPage, .blocked:
+            XCTFail("Expected directVideo launch decision with fallback title")
+        }
+    }
+
+    func testLaunchPolicyBlocksDisallowedWebUrls() {
+        let disabledDecision = ParcelMediaLaunchPolicy.resolve(
+            rawUrl: "https://gallery.example.com/index.html",
+            parcelDisplayName: "Art Gallery",
+            endpointPolicy: .publicOnly,
+            preferences: SharedMediaPreferences(enabled: false)
+        )
+        XCTAssertEqual(disabledDecision, .blocked(reason: "Shared Media is disabled in Settings."))
+
+        let blockedDomainDecision = ParcelMediaLaunchPolicy.resolve(
+            rawUrl: "https://gallery.example.com/index.html",
+            parcelDisplayName: "Art Gallery",
+            endpointPolicy: .publicOnly,
+            preferences: SharedMediaPreferences(blockedDomains: ["gallery.example.com"])
+        )
+        XCTAssertEqual(
+            blockedDomainDecision,
+            .blocked(reason: "Blocked 'gallery.example.com' by your Shared Media blocked domains list.")
+        )
+    }
+
+    func testLaunchPolicyResolvesAllowedWebSnapshotsWithFallbackTitle() {
+        let namedDecision = ParcelMediaLaunchPolicy.resolve(
+            rawUrl: "https://gallery.example.com/index.html",
+            parcelDisplayName: "Art Gallery",
+            endpointPolicy: .publicOnly,
+            preferences: .default
+        )
+        switch namedDecision {
+        case .webPage(let snapshot):
+            XCTAssertEqual(snapshot.objectName, "Art Gallery")
+            XCTAssertEqual(snapshot.faces.count, 1)
+            XCTAssertEqual(snapshot.navigableFaces.first?.currentUrl, "https://gallery.example.com/index.html")
+            XCTAssertEqual(snapshot.navigableFaces.first?.homeUrl, "https://gallery.example.com/index.html")
+            XCTAssertEqual(snapshot.navigableFaces.first?.autoPlay, false)
+        case .directVideo, .blocked:
+            XCTFail("Expected webPage launch decision")
+        }
+
+        let fallbackDecision = ParcelMediaLaunchPolicy.resolve(
+            rawUrl: "https://gallery.example.com/welcome",
+            parcelDisplayName: nil,
+            endpointPolicy: .publicOnly,
+            preferences: .default
+        )
+        switch fallbackDecision {
+        case .webPage(let snapshot):
+            XCTAssertEqual(snapshot.objectName, "Parcel Media")
+            XCTAssertEqual(snapshot.navigableFaces.first?.currentUrl, "https://gallery.example.com/welcome")
+        case .directVideo, .blocked:
+            XCTFail("Expected webPage launch decision with fallback title")
+        }
+    }
+
     // MARK: - Static Wiring Contracts
 
     func testParcelInfoAndAudioControllerWireVideoPlayerAndAudioFocus() throws {
         let parcelInfo = try readRepoFile("Linkpoint/ParcelInfoView.swift")
-        XCTAssertTrue(parcelInfo.contains("ParcelVideoPlayerSheetView"))
+        XCTAssertTrue(parcelInfo.contains("parcelVideoPlayerSheet("))
+        XCTAssertTrue(parcelInfo.contains("ParcelMediaLaunchPolicy"))
         XCTAssertTrue(parcelInfo.contains("ParcelMediaContentKind"))
-        XCTAssertTrue(parcelInfo.contains("ParcelVideoAudioPolicy"))
-        XCTAssertTrue(parcelInfo.contains("ParcelMediaSnapshotBuilder"))
         XCTAssertTrue(parcelInfo.contains("SharedMediaSheetView"))
         XCTAssertTrue(parcelInfo.contains("setParcelVideoActive(true)"))
-        XCTAssertTrue(parcelInfo.contains("setParcelVideoActive(false)"))
         XCTAssertTrue(parcelInfo.contains("parcel_media_open_button"))
         XCTAssertTrue(parcelInfo.contains("parcel_media_safari_button"))
 
         let videoSheet = try readRepoFile("Linkpoint/ParcelVideoPlayerSheetView.swift")
+        XCTAssertTrue(videoSheet.contains("ParcelVideoAudioPolicy"))
+        XCTAssertTrue(videoSheet.contains("setParcelVideoActive(false)"))
         XCTAssertTrue(videoSheet.contains("AVPlayerViewController"))
         XCTAssertTrue(videoSheet.contains("parcel_video_host_badge"))
         XCTAssertTrue(videoSheet.contains("parcel_video_mute_button"))
