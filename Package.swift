@@ -166,6 +166,7 @@ let package = Package(
                 "OutfitLookbookSheetView.swift",
                 "OutfitsView.swift",
                 "PaidGroupInviteConfirmationSheet.swift",
+                "ParcelAudioHudControl.swift",
                 "ParcelAudioPlayerController.swift",
                 "ParcelInfoView.swift",
                 "ParcelVideoPlayerSheetView.swift",

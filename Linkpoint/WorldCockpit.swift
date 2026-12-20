@@ -272,6 +272,7 @@ struct WorldCockpitChip: View {
     var systemImage: String
     var active: Bool = false
     var accessibilityId: String
+    var accessibilityValue: String?
     var onTap: () -> Void
 
     var body: some View {
@@ -280,6 +281,7 @@ struct WorldCockpitChip: View {
             systemImage: systemImage,
             active: active,
             accessibilityId: accessibilityId,
+            accessibilityValue: accessibilityValue,
             onTap: onTap
         )
         // The 48 pt cockpit floor stays at the CALL SITE:
