@@ -606,3 +606,84 @@ final class ExpandableStateLabelsTests: XCTestCase {
         )
     }
 }
+
+final class ChatSenderHeaderLabelsTests: XCTestCase {
+    private func entry(
+        fromName: String, outgoing: Bool, text: String = "hi"
+    ) -> AccessibleChatEntry {
+        AccessibleChatEntry(
+            id: 1, kind: .local, fromName: fromName,
+            fromId: nil, text: text, outgoing: outgoing, chatType: 1
+        )
+    }
+
+    func testEnglishDefaultsPreserveHeadersAndRow() {
+        XCTAssertEqual(
+            AccessibleControlsDefaults.formatChatSenderHeader(
+                entry: entry(fromName: "Alice", outgoing: false)
+            ),
+            "Incoming · Alice"
+        )
+        XCTAssertEqual(
+            AccessibleControlsDefaults.formatChatSenderHeader(
+                entry: entry(fromName: "You", outgoing: true)
+            ),
+            "You"
+        )
+        XCTAssertEqual(
+            AccessibleControlsDefaults.formatChatRowAnnouncement(
+                entry: entry(fromName: "Alice", outgoing: false),
+                formattedTime: "12:00"
+            ),
+            "Incoming · Alice, 12:00: hi"
+        )
+    }
+
+    func testLocalizedLabelsRenderLiterally() {
+        var labels = ChatSenderHeaderLabels.english
+        labels.youSender = "Du"
+        labels.incomingSender = "Eingehend"
+        labels.senderHeader = "%2$@ (%1$@)"
+        labels.rowAnnouncement = "%2$@ | %1$@ | %3$@"
+        // A placeholder-shaped name/body is never a specifier.
+        let e = entry(
+            fromName: "Alice %2$@", outgoing: false, text: "yo %1$@"
+        )
+        XCTAssertEqual(
+            AccessibleControlsDefaults.formatChatSenderHeader(
+                entry: e, labels: labels
+            ),
+            "Alice %2$@ (Eingehend)"
+        )
+        XCTAssertEqual(
+            AccessibleControlsDefaults.formatChatRowAnnouncement(
+                entry: e, formattedTime: "12:00", labels: labels
+            ),
+            "12:00 | Alice %2$@ (Eingehend) | yo %1$@"
+        )
+    }
+
+    func testDegradationRawKeysIdenticalPairAndLegacy() {
+        let raw = ChatSenderHeaderLabels.resolve { $0.rawValue }
+        XCTAssertEqual(raw, .english)
+        let identical = ChatSenderHeaderLabels.resolve { key in
+            switch key {
+            case L10n.Shell.Chat.announceYouSender,
+                 L10n.Shell.Chat.announceIncomingSender:
+                return "Same"
+            case L10n.Shell.Chat.announceSenderHeader:
+                return "%1$s · %2$s"
+            default:
+                return "no placeholders"
+            }
+        }
+        XCTAssertEqual(identical.youSender, "You")
+        XCTAssertEqual(identical.incomingSender, "Incoming")
+        // Legacy Android %N$s spelling accepted and normalized.
+        XCTAssertEqual(identical.senderHeader, "%1$@ · %2$@")
+        // Placeholder-less row template degrades, keeping body.
+        XCTAssertEqual(
+            identical.rowAnnouncement, "%1$@, %2$@: %3$@"
+        )
+    }
+}

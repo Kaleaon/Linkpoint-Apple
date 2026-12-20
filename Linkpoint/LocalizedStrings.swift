@@ -1305,6 +1305,10 @@ extension LocalizedStrings.Shell {
     }
 
     public enum Chat {
+        public static let announceIncomingSender = L10nKey(rawValue: "shell.chat.announce_incoming_sender")
+        public static let announceRowAnnouncement = L10nKey(rawValue: "shell.chat.announce_row_announcement")
+        public static let announceSenderHeader = L10nKey(rawValue: "shell.chat.announce_sender_header")
+        public static let announceYouSender = L10nKey(rawValue: "shell.chat.announce_you_sender")
         public static let applyChannel = L10nKey(rawValue: "shell.chat.apply_channel")
         public static let channelA11y = L10nKey(rawValue: "shell.chat.channel_a11y")
         public static let channelNumberPlaceholder = L10nKey(rawValue: "shell.chat.channel_number_placeholder")
@@ -1361,7 +1365,7 @@ extension LocalizedStrings.Shell {
         public static let historyNextA11y = L10nKey(rawValue: "shell.chat.history_next_a11y")
         public static let historyPreviousA11y = L10nKey(rawValue: "shell.chat.history_previous_a11y")
         public static let historyRecalling = L10nKey(rawValue: "shell.chat.history_recalling")
-        public static let allKeys: [L10nKey] = [applyChannel, channelA11y, channelNumberPlaceholder, channelShort, channelValidationEmpty, channelValidationInvalid, channelValidationOutOfRange, chatChannelTitle, chatCommandsGtpGthFlr, chatRangeA11y, chatRangeCycleHint, customChannel, emotePrefixA11y, filterByResidentChannelOr, fullChat, localMessageA11y, localMessageHint, logsA11y, logsButton, mentionNameA11y, mentionedYou, mentionedYouA11y, modeRangeA11y, nearbyChat, nearbyEmptyState, objectBadge, openProfileForNameA11y, outcomeCommandRan, outcomeMacroRan, outcomeNotConnected, placeholderNearby, placeholderOnChannel, quickChannels, reattach, recordLocalChatImsGroup, residentFallback, savedPrivatelyOnThisDevice, saySomething, sectionPicker, segmentGroups, segmentLocal, segmentMessages, sendLocalChatA11y, sendLocalMessageA11y, slashTeleportRegionNotStarted, slashAutopilotStopped, slashFollowing, slashHomeSet, slashLandmarkCreatedNamed, slashLookingAt, slashTeleportCoords, slashTeleportHome, slashTeleportTarget, historyNextA11y, historyPreviousA11y, historyRecalling]
+        public static let allKeys: [L10nKey] = [applyChannel, channelA11y, channelNumberPlaceholder, channelShort, channelValidationEmpty, channelValidationInvalid, channelValidationOutOfRange, chatChannelTitle, chatCommandsGtpGthFlr, chatRangeA11y, chatRangeCycleHint, customChannel, emotePrefixA11y, filterByResidentChannelOr, fullChat, localMessageA11y, localMessageHint, logsA11y, logsButton, mentionNameA11y, mentionedYou, mentionedYouA11y, modeRangeA11y, nearbyChat, nearbyEmptyState, objectBadge, openProfileForNameA11y, outcomeCommandRan, outcomeMacroRan, outcomeNotConnected, placeholderNearby, placeholderOnChannel, quickChannels, reattach, recordLocalChatImsGroup, residentFallback, savedPrivatelyOnThisDevice, saySomething, sectionPicker, segmentGroups, segmentLocal, segmentMessages, sendLocalChatA11y, sendLocalMessageA11y, slashTeleportRegionNotStarted, slashAutopilotStopped, slashFollowing, slashHomeSet, slashLandmarkCreatedNamed, slashLookingAt, slashTeleportCoords, slashTeleportHome, slashTeleportTarget, historyNextA11y, historyPreviousA11y, historyRecalling, announceIncomingSender, announceRowAnnouncement, announceSenderHeader, announceYouSender]
     }
 
     public enum Common {

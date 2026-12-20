@@ -653,17 +653,25 @@ enum AccessibleControlsDefaults {
     /// Non-colour authorship prefix ("You" vs "Incoming") so
     /// sender identity is never conveyed by colour alone
     /// (WCAG 1.4.1 / 1.3.1).
-    static func chatAuthorshipPrefix(outgoing: Bool) -> String {
-        outgoing ? "You" : "Incoming"
+    static func chatAuthorshipPrefix(
+        outgoing: Bool,
+        labels: ChatSenderHeaderLabels = .english
+    ) -> String {
+        outgoing ? labels.youSender : labels.incomingSender
     }
 
-    static func formatChatSenderHeader(entry: AccessibleChatEntry) -> String {
-        let prefix = chatAuthorshipPrefix(outgoing: entry.outgoing)
+    static func formatChatSenderHeader(
+        entry: AccessibleChatEntry,
+        labels: ChatSenderHeaderLabels = .english
+    ) -> String {
+        let prefix = chatAuthorshipPrefix(
+            outgoing: entry.outgoing, labels: labels
+        )
         let sender = entry.fromName.trimmingCharacters(in: .whitespaces)
         if sender.isEmpty || sender.lowercased() == prefix.lowercased() {
             return prefix
         }
-        return "\(prefix) · \(sender)"
+        return labels.render(labels.senderHeader, [prefix, sender])
     }
 
     static func formatChatBodyText(entry: AccessibleChatEntry) -> String {
@@ -677,11 +685,15 @@ enum AccessibleControlsDefaults {
     /// Full single-stop spoken description for a 3-part chat
     /// message row (authorship + sender, timestamp, body).
     static func formatChatRowAnnouncement(
-        entry: AccessibleChatEntry, formattedTime: String
+        entry: AccessibleChatEntry,
+        formattedTime: String,
+        labels: ChatSenderHeaderLabels = .english
     ) -> String {
-        let header = formatChatSenderHeader(entry: entry)
+        let header = formatChatSenderHeader(entry: entry, labels: labels)
         let body = formatChatBodyText(entry: entry)
-        return "\(header), \(formattedTime): \(body)"
+        return labels.render(
+            labels.rowAnnouncement, [header, formattedTime, body]
+        )
     }
 
     /// Formats one or more newly arrived chat/IM entries
@@ -3664,5 +3676,157 @@ public enum ExpandableStateLabels {
               })
         else { return nil }
         return trimmed
+    }
+}
+
+// MARK: - Chat sender-header labels (session 1658)
+
+/// Session 1658 (iOS): localized transcript sender headers
+/// and row announcements, mirroring Android `61634d78`
+/// (transcript sender headers / row announcements) extending
+/// `ChatAnnouncementLabels` with youSender / incomingSender /
+/// senderHeader / rowAnnouncement (4 keys x11 locales).
+/// English defaults preserve the previous hardcoded headers
+/// exactly, so existing callers/tests are unchanged;
+/// `localized(in:)` resolves at announcement-build time for
+/// the single-window touch shell's VoiceOver row label, so a
+/// locale change re-resolves instead of freezing a String
+/// (no macOS parameters copied).
+///
+/// Degradation follows cycles 822/830: a blank, raw-key,
+/// stray-`%`, placeholder-missing/duplicated, or
+/// control-character template falls back to English (keeping
+/// the names/body); the You/Incoming pair degrades together
+/// if either side is unusable or both are identical, so
+/// authorship is never announced with the same word for both
+/// directions. Rendering is single-pass literal substitution,
+/// so a `%2$@` inside a sender name is never a specifier.
+/// Android's `String.format` path (a placeholder-less locale
+/// would silently drop the sender) is not copied. Live
+/// transcript call sites pass `localized(in:)` when they
+/// adopt labels; no fake caller is added here.
+struct ChatSenderHeaderLabels: Equatable {
+    var youSender = "You"
+    var incomingSender = "Incoming"
+    var senderHeader = "%1$@ · %2$@"
+    var rowAnnouncement = "%1$@, %2$@: %3$@"
+
+    static let english = ChatSenderHeaderLabels()
+
+    static func localized(in locale: Locale) -> ChatSenderHeaderLabels {
+        resolve { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> ChatSenderHeaderLabels {
+        let you = plain(
+            localized(L10n.Shell.Chat.announceYouSender),
+            key: L10n.Shell.Chat.announceYouSender,
+            androidKey: "social_chat_announce_you_sender"
+        )
+        let incoming = plain(
+            localized(L10n.Shell.Chat.announceIncomingSender),
+            key: L10n.Shell.Chat.announceIncomingSender,
+            androidKey: "social_chat_announce_incoming_sender"
+        )
+        let pairUsable = you != nil && incoming != nil && you != incoming
+        return ChatSenderHeaderLabels(
+            youSender: pairUsable ? you! : english.youSender,
+            incomingSender: pairUsable
+                ? incoming! : english.incomingSender,
+            senderHeader: template(
+                localized(L10n.Shell.Chat.announceSenderHeader),
+                placeholders: 2,
+                key: L10n.Shell.Chat.announceSenderHeader,
+                androidKey: "social_chat_announce_sender_header"
+            ) ?? english.senderHeader,
+            rowAnnouncement: template(
+                localized(L10n.Shell.Chat.announceRowAnnouncement),
+                placeholders: 3,
+                key: L10n.Shell.Chat.announceRowAnnouncement,
+                androidKey: "social_chat_announce_row_announcement"
+            ) ?? english.rowAnnouncement
+        )
+    }
+
+    private static func plain(
+        _ value: String, key: L10nKey, androidKey: String
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        guard !trimmed.isEmpty,
+              trimmed != key.rawValue,
+              trimmed != androidKey,
+              !trimmed.contains("%"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        return trimmed
+    }
+
+    private static func template(
+        _ value: String,
+        placeholders: Int,
+        key: L10nKey,
+        androidKey: String
+    ) -> String? {
+        var normalized = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        for index in 1...placeholders {
+            normalized = normalized.replacingOccurrences(
+                of: "%\(index)$s", with: "%\(index)$@"
+            )
+        }
+        guard !normalized.isEmpty,
+              normalized != key.rawValue,
+              normalized != androidKey,
+              !normalized.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        var remainder = normalized
+        for index in 1...placeholders {
+            let placeholder = "%\(index)$@"
+            guard normalized.components(separatedBy: placeholder)
+                .count == 2
+            else { return nil }
+            remainder = remainder.replacingOccurrences(
+                of: placeholder, with: ""
+            )
+        }
+        guard !remainder.contains("%") else { return nil }
+        return normalized
+    }
+
+    /// Single-pass literal substitution: inserted arguments
+    /// are never rescanned, so a placeholder-shaped sender
+    /// name or body stays literal.
+    func render(_ template: String, _ args: [String]) -> String {
+        var result = ""
+        var index = template.startIndex
+        while index < template.endIndex {
+            let rest = template[index...]
+            var matched = false
+            for (offset, arg) in args.enumerated() {
+                let placeholder = "%\(offset + 1)$@"
+                if rest.hasPrefix(placeholder) {
+                    result += arg
+                    index = template.index(
+                        index, offsetBy: placeholder.count
+                    )
+                    matched = true
+                    break
+                }
+            }
+            if !matched {
+                result.append(template[index])
+                index = template.index(after: index)
+            }
+        }
+        return result
     }
 }
