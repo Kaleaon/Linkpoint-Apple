@@ -1300,6 +1300,21 @@ struct AccessibleHoldOrToggleAction: Equatable {
             isLatchedByToggle = true
         }
     }
+
+    /// Force-releases any in-progress hold (e.g. focus loss, disappear,
+    /// disablement, or app backgrounding). Returns `true` when the caller
+    /// should deactivate the underlying action.
+    @discardableResult
+    mutating func forceRelease(clearLatched: Bool = false) -> Bool {
+        let shouldDeactivate = isHolding || (clearLatched && isActive)
+        if shouldDeactivate {
+            isHolding = false
+            isLatchedByToggle = false
+            isActive = false
+            pressStartMs = nil
+        }
+        return shouldDeactivate
+    }
 }
 
 #if canImport(SwiftUI)
@@ -3264,17 +3279,22 @@ struct AccessibleHoldOrToggleAction: Equatable {
         }
     }
 
-    private struct AccessibleHoldOrToggleActionModifier: ViewModifier {
+    private struct AccessibleHoldOrToggleActionModifier<FocusShape: InsettableShape>: ViewModifier {
         let isActive: Bool
+        let isDisabled: Bool
         let label: String
         let activeValue: String
         let inactiveValue: String
         let hint: String
         let activeAnnouncement: String?
         let inactiveAnnouncement: String?
+        let focusShape: FocusShape
         let onActiveChanged: (Bool) -> Void
 
+        @Environment(\.scenePhase) private var scenePhase
+        @FocusState private var isFocused: Bool
         @State private var state = AccessibleHoldOrToggleAction()
+        @State private var holdState = HoldActionState()
 
         private func nowMs() -> Int64 {
             Int64(Date().timeIntervalSince1970 * 1000)
@@ -3288,35 +3308,77 @@ struct AccessibleHoldOrToggleAction: Equatable {
             }
         }
 
+        private func beginPress(source: HoldActivationSource) {
+            guard !isDisabled else { return }
+            guard holdState.press(source) == .startHold else { return }
+            let wasActive = state.isActive
+            let next = state.pressBegan(nowMs: nowMs())
+            if next != wasActive || next != isActive {
+                onActiveChanged(next)
+            }
+        }
+
+        private func endPress(source: HoldActivationSource) {
+            guard !isDisabled else { return }
+            guard holdState.release(source) == .endHold else { return }
+            let wasActive = state.isActive
+            let wasLatched = state.isLatchedByToggle
+            let next = state.pressEnded(nowMs: nowMs())
+            if next != wasActive || next != isActive {
+                onActiveChanged(next)
+                announceIfConfigured(active: next)
+            } else if !wasLatched && state.isLatchedByToggle {
+                announceIfConfigured(active: true)
+            }
+        }
+
+        private func releaseHeldState(clearLatched: Bool = false) {
+            let endedHold = holdState.forceReleaseAll() == .endHold
+            let deactivatedState = state.forceRelease(clearLatched: clearLatched)
+            if endedHold || deactivatedState || (clearLatched && isActive) {
+                state.syncExternal(isActive: false)
+                onActiveChanged(false)
+            }
+        }
+
         func body(content: Content) -> some View {
             content
                 .contentShape(Rectangle())
                 .gesture(
                     DragGesture(minimumDistance: 0)
                         .onChanged { _ in
-                            let wasActive = state.isActive
-                            let next = state.pressBegan(nowMs: nowMs())
-                            if next != wasActive || next != isActive {
-                                onActiveChanged(next)
-                            }
+                            beginPress(source: .touch)
                         }
                         .onEnded { _ in
-                            let wasActive = state.isActive
-                            let wasLatched = state.isLatchedByToggle
-                            let next = state.pressEnded(nowMs: nowMs())
-                            if next != wasActive || next != isActive {
-                                onActiveChanged(next)
-                                announceIfConfigured(active: next)
-                            } else if !wasLatched && state.isLatchedByToggle {
-                                announceIfConfigured(active: true)
-                            }
+                            endPress(source: .touch)
                         }
                 )
+                .focusable(!isDisabled)
+                .focused($isFocused)
+                .linkpointFocusRing(isFocused: isFocused && !isDisabled, shape: focusShape)
+                .onKeyPress(phases: .all) { keyPress in
+                    guard !isDisabled else { return .ignored }
+                    let activationKey = HoldActivationKey.from(character: keyPress.key.character)
+                    guard HoldActionAccessibility.consumes(key: activationKey) else {
+                        return .ignored
+                    }
+                    if keyPress.phase.contains(.down) {
+                        beginPress(source: .keyboard)
+                    } else if keyPress.phase.contains(.repeat) {
+                        _ = holdState.press(.keyboard)
+                    } else if keyPress.phase.contains(.up) {
+                        endPress(source: .keyboard)
+                    }
+                    return .handled
+                }
+                .disabled(isDisabled)
                 .accessibilityAddTraits(.isButton)
                 .accessibilityLabel(label)
                 .accessibilityValue(isActive ? activeValue : inactiveValue)
                 .accessibilityHint(hint)
                 .accessibilityAction {
+                    guard !isDisabled else { return }
+                    _ = holdState.forceReleaseAll()
                     let next = state.toggle()
                     onActiveChanged(next)
                     announceIfConfigured(active: next)
@@ -3327,20 +3389,61 @@ struct AccessibleHoldOrToggleAction: Equatable {
                 .onChange(of: isActive) { _, newValue in
                     state.syncExternal(isActive: newValue)
                 }
-                .onDisappear {
-                    if state.isHolding {
-                        state.syncExternal(isActive: false)
-                        onActiveChanged(false)
+                .onChange(of: isFocused) { _, focused in
+                    if !focused {
+                        releaseHeldState()
                     }
+                }
+                .onChange(of: isDisabled) { _, disabled in
+                    if disabled {
+                        releaseHeldState(clearLatched: true)
+                    }
+                }
+                .onChange(of: scenePhase) { _, phase in
+                    if phase != .active {
+                        releaseHeldState(clearLatched: true)
+                    }
+                }
+                .onDisappear {
+                    releaseHeldState(clearLatched: true)
                 }
         }
     }
 
     extension View {
-        /// Applies press-and-hold touch interaction alongside single-tap latch
-        /// and VoiceOver double-tap toggling (WCAG 2.2 SC 2.5.7 & SC 4.1.2).
+        /// Applies press-and-hold touch interaction alongside single-tap latch,
+        /// keyboard activation (Space/Return), contrast focus ring, and
+        /// VoiceOver double-tap toggling (WCAG 2.2 SC 2.1.1, 2.4.7, 2.5.7 & 4.1.2).
+        func accessibleHoldOrToggleAction<FocusShape: InsettableShape>(
+            isActive: Bool,
+            isDisabled: Bool = false,
+            label: String,
+            activeValue: String = "Active",
+            inactiveValue: String = "Inactive",
+            hint: String = "Double-tap or tap to toggle, or touch and hold.",
+            activeAnnouncement: String? = nil,
+            inactiveAnnouncement: String? = nil,
+            focusShape: FocusShape,
+            onActiveChanged: @escaping (Bool) -> Void
+        ) -> some View {
+            modifier(AccessibleHoldOrToggleActionModifier(
+                isActive: isActive,
+                isDisabled: isDisabled,
+                label: label,
+                activeValue: activeValue,
+                inactiveValue: inactiveValue,
+                hint: hint,
+                activeAnnouncement: activeAnnouncement,
+                inactiveAnnouncement: inactiveAnnouncement,
+                focusShape: focusShape,
+                onActiveChanged: onActiveChanged
+            ))
+        }
+
+        /// Convenience overload using a 10 pt rounded-rectangle focus ring.
         func accessibleHoldOrToggleAction(
             isActive: Bool,
+            isDisabled: Bool = false,
             label: String,
             activeValue: String = "Active",
             inactiveValue: String = "Inactive",
@@ -3349,16 +3452,18 @@ struct AccessibleHoldOrToggleAction: Equatable {
             inactiveAnnouncement: String? = nil,
             onActiveChanged: @escaping (Bool) -> Void
         ) -> some View {
-            modifier(AccessibleHoldOrToggleActionModifier(
+            accessibleHoldOrToggleAction(
                 isActive: isActive,
+                isDisabled: isDisabled,
                 label: label,
                 activeValue: activeValue,
                 inactiveValue: inactiveValue,
                 hint: hint,
                 activeAnnouncement: activeAnnouncement,
                 inactiveAnnouncement: inactiveAnnouncement,
+                focusShape: RoundedRectangle(cornerRadius: 10),
                 onActiveChanged: onActiveChanged
-            ))
+            )
         }
     }
 #endif

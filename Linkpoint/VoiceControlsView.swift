@@ -15,6 +15,7 @@ import SwiftUI
 /// `voice_ptt_button`.
 struct VoicePushToTalkControl: View {
     @Environment(VoiceStore.self) private var voiceStore
+    @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.linkpointColourblindPreset) private var colourblindPreset
     @Environment(\.linkpointHighContrast) private var highContrast
@@ -62,28 +63,20 @@ struct VoicePushToTalkControl: View {
             )
             .foregroundStyle(voiceStore.isPushToTalkActive ? activeForegroundColor : theme.scheme.onSurface.color)
             .opacity(isDisabled ? 0.5 : 1.0)
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { _ in
-                        if !isDisabled && !voiceStore.isPushToTalkActive {
-                            voiceStore.setPushToTalk(true)
-                        }
-                    }
-                    .onEnded { _ in
-                        if voiceStore.isPushToTalkActive {
-                            voiceStore.setPushToTalk(false)
-                        }
-                    }
-            )
-            .onDisappear {
-                if voiceStore.isPushToTalkActive {
-                    voiceStore.setPushToTalk(false)
+            .accessibleHoldOrToggleAction(
+                isActive: voiceStore.isPushToTalkActive,
+                isDisabled: isDisabled,
+                label: L10n.Shell.Ui.pushToTalk.localized(in: locale),
+                activeValue: "Active",
+                inactiveValue: "Inactive",
+                hint: "Double-tap or tap to toggle transmitting, or touch and hold to talk.",
+                activeAnnouncement: "Push to talk active",
+                inactiveAnnouncement: "Push to talk inactive",
+                focusShape: RoundedRectangle(cornerRadius: 10),
+                onActiveChanged: { active in
+                    voiceStore.setPushToTalk(active)
                 }
-            }
-            .accessibilityAddTraits(.isButton)
-            .accessibilityLabel(L10n.Shell.Ui.pushToTalk.key)
-            .accessibilityValue(voiceStore.isPushToTalkActive ? "Active" : "Inactive")
+            )
             .accessibilityIdentifier("voice_ptt_button")
     }
 }
