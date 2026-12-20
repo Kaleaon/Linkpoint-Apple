@@ -84,8 +84,11 @@ let package = Package(
             exclude: [
                 "Frameworks",
                 "Info.plist",
+                "Info-Debug.plist",
                 "Info-macOS.plist",
+                "Info-macOS-Debug.plist",
                 "Info-visionOS.plist",
+                "Info-visionOS-Debug.plist",
                 "Linkpoint-Bridging-Header.h",
                 "Linkpoint.xcodeproj",
                 "AbuseReportSheetView.swift",
