@@ -1398,19 +1398,34 @@ func mergeGroupConversations(
     sessionNames: [UUID: String] = [:]
 ) -> [GroupConversationRow] {
     var rows: [GroupConversationRow] = []
+    rows.reserveCapacity(memberships.count)
     var seen: Set<UUID> = []
+    seen.reserveCapacity(memberships.count)
     for membership in memberships {
         rows.append(GroupConversationRow(id: membership.id, name: membership.name, isMember: true))
         seen.insert(membership.id)
     }
-    for extraId in activeSessionIds + chatSessionIds + notices.map(\.groupId) {
-        guard !seen.contains(extraId) else { continue }
-        seen.insert(extraId)
+    var firstNoticeNameByGroupId: [UUID: String] = [:]
+    firstNoticeNameByGroupId.reserveCapacity(notices.count)
+    for notice in notices where firstNoticeNameByGroupId[notice.groupId] == nil {
+        firstNoticeNameByGroupId[notice.groupId] = notice.groupName
+    }
+    func appendExtra(_ extraId: UUID) {
+        guard seen.insert(extraId).inserted else { return }
         let sessionName = sessionNames[extraId]?.trimmingCharacters(in: .whitespacesAndNewlines)
         let fallbackName = (sessionName?.isEmpty == false ? sessionName : nil)
-            ?? notices.first(where: { $0.groupId == extraId })?.groupName
+            ?? firstNoticeNameByGroupId[extraId]
             ?? "—"
         rows.append(GroupConversationRow(id: extraId, name: fallbackName, isMember: false))
+    }
+    for extraId in activeSessionIds {
+        appendExtra(extraId)
+    }
+    for extraId in chatSessionIds {
+        appendExtra(extraId)
+    }
+    for notice in notices {
+        appendExtra(notice.groupId)
     }
     return rows
 }

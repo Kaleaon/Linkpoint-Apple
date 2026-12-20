@@ -159,22 +159,8 @@ private struct GroupConversationListView: View {
         actionFeedback = running.transitioned(to: terminal) ?? terminal
     }
 
-    private var conversations: [GroupConversationRow] {
-        let sessionNames = Dictionary(
-            uniqueKeysWithValues: socialChatStore.groupChatSessions.compactMap { row in
-                row.name.map { (row.id, $0) }
-            }
-        )
-        return mergeGroupConversations(
-            memberships: socialChatStore.groupMemberships,
-            activeSessionIds: socialChatStore.groupChatSessions.map(\.id),
-            chatSessionIds: socialChatStore.groupChatEntries.map(\.groupId),
-            notices: socialChatStore.groupNotices,
-            sessionNames: sessionNames
-        )
-    }
-
     var body: some View {
+        let conversations = socialChatStore.groupConversations
         List {
             if actionFeedback.isTerminalBanner,
                let resolvedMessage = resolvedFeedbackMessage571(actionFeedback) {
@@ -214,11 +200,10 @@ private struct GroupConversationListView: View {
                     GroupConversationRowView(
                         hideResidentNames: hideResidentNames,
                         conversation: conversation,
-                        lastMessage: socialChatStore.groupChatEntries
-                            .filter { $0.groupId == conversation.id }.last,
-                        isActive: socialChatStore.groupChatSessions.contains { $0.id == conversation.id },
+                        lastMessage: socialChatStore.lastGroupChatEntryByGroupId[conversation.id],
+                        isActive: socialChatStore.activeGroupSessionIds.contains(conversation.id),
                         isActiveTag: conversation.id == socialChatStore.activeGroupId,
-                        noticeCount: socialChatStore.mergedNotices(for: conversation.id).count,
+                        noticeCount: socialChatStore.groupNoticeCountsByGroupId[conversation.id] ?? 0,
                         unreadCount: socialChatStore.visibleGroupUnreadCount(groupId: conversation.id),
                         isSnoozed: socialChatStore.isGroupSnoozed(groupId: conversation.id),
                         onOpen: { onOpen(conversation.id, conversation.name) },

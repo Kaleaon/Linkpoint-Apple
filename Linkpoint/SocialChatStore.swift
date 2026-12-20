@@ -80,6 +80,10 @@ final class SocialChatStore {
     private(set) var groupChatInvites: [GroupChatInviteRow] = []
     private(set) var pendingOffers: [PendingOfferRow] = []
     private(set) var groupChatEntries: [GroupChatEntry] = []
+    private(set) var groupConversations: [GroupConversationRow] = []
+    private(set) var lastGroupChatEntryByGroupId: [UUID: GroupChatEntry] = [:]
+    private(set) var activeGroupSessionIds: Set<UUID> = []
+    private(set) var groupNoticeCountsByGroupId: [UUID: Int] = [:]
     private(set) var groupTarget: GroupTarget?
     private(set) var conferenceTarget: GroupTarget?
     private(set) var groupSnoozes: [UUID: Int64] = [:]
@@ -546,10 +550,13 @@ final class SocialChatStore {
                 resolvedGroupNames[row.id] = clean
             }
         }
+        rebuildGroupConversations()
     }
 
     func applyGroupChatSessions(_ rows: [GroupChatSessionRow]) {
         groupChatSessions = rows
+        rebuildActiveGroupSessionIds()
+        rebuildGroupConversations()
     }
 
     func applyGroupNotices(_ rows: [GroupNoticeRow]) {
@@ -569,6 +576,8 @@ final class SocialChatStore {
                 resolvedGroupNames[notice.groupId] = clean
             }
         }
+        rebuildGroupNoticeCountsByGroupId()
+        rebuildGroupConversations()
     }
 
     func applyGroupNoticeSummaries(_ summariesByGroup: [UUID: [GroupNoticeSummaryRow]]) {
@@ -587,6 +596,7 @@ final class SocialChatStore {
         if globalNoticeStatus?.isError == true {
             globalNoticeStatus = nil
         }
+        rebuildGroupNoticeCountsByGroupId()
     }
 
     func applyGroupChatInvites(_ rows: [GroupChatInviteRow]) {
@@ -658,6 +668,8 @@ final class SocialChatStore {
         if !logRecords.isEmpty {
             recordChatLogEntries(logRecords)
         }
+        rebuildLastGroupChatEntryByGroupId()
+        rebuildGroupConversations()
         recomputeChatUnreadCounts()
         rebuildMentionCandidates()
     }
@@ -1214,6 +1226,18 @@ final class SocialChatStore {
         completedViewerUriAgentLookups = []
         pendingTeleportRequests = []
         groupChatEntries = []
+        if !groupConversations.isEmpty {
+            groupConversations = []
+        }
+        if !lastGroupChatEntryByGroupId.isEmpty {
+            lastGroupChatEntryByGroupId = [:]
+        }
+        if !activeGroupSessionIds.isEmpty {
+            activeGroupSessionIds = []
+        }
+        if !groupNoticeCountsByGroupId.isEmpty {
+            groupNoticeCountsByGroupId = [:]
+        }
         groupTarget = nil
         localChatEntries = []
         friendsList = []
@@ -1300,6 +1324,8 @@ final class SocialChatStore {
         guard let sessionId = onStartConferenceIm?(normalized, resolvedTitle) else { return nil }
         if !groupChatSessions.contains(where: { $0.id == sessionId }) {
             groupChatSessions.append(GroupChatSessionRow(id: sessionId, name: resolvedTitle, joined: true))
+            rebuildActiveGroupSessionIds()
+            rebuildGroupConversations()
         }
         conferenceTarget = GroupTarget(id: sessionId, name: resolvedTitle)
         return sessionId
@@ -1435,6 +1461,9 @@ final class SocialChatStore {
                 self.groupMemberships.removeAll { $0.id == groupId }
                 self.groupChatSessions.removeAll { $0.id == groupId }
                 self.groupNoticeSummariesByGroup.removeValue(forKey: groupId)
+                self.rebuildActiveGroupSessionIds()
+                self.rebuildGroupNoticeCountsByGroupId()
+                self.rebuildGroupConversations()
                 self.loadingNoticeListGroupIds.remove(groupId)
                 self.sendingNoticeGroupIds.remove(groupId)
                 self.noticeStatusByGroup.removeValue(forKey: groupId)
@@ -4910,9 +4939,67 @@ final class SocialChatStore {
         refreshProfileTargetIfNeeded(matching: friendId)
     }
 
+    private func rebuildGroupConversations() {
+        var sessionNames: [UUID: String] = [:]
+        sessionNames.reserveCapacity(groupChatSessions.count)
+        for session in groupChatSessions {
+            if let name = session.name {
+                sessionNames[session.id] = name
+            }
+        }
+        let updated = mergeGroupConversations(
+            memberships: groupMemberships,
+            activeSessionIds: groupChatSessions.map(\.id),
+            chatSessionIds: groupChatEntries.map(\.groupId),
+            notices: groupNotices,
+            sessionNames: sessionNames
+        )
+        if updated != groupConversations {
+            groupConversations = updated
+        }
+    }
+
+    private func rebuildActiveGroupSessionIds() {
+        let updated = Set(groupChatSessions.map(\.id))
+        if updated != activeGroupSessionIds {
+            activeGroupSessionIds = updated
+        }
+    }
+
+    private func rebuildLastGroupChatEntryByGroupId() {
+        var updated: [UUID: GroupChatEntry] = [:]
+        for entry in groupChatEntries {
+            updated[entry.groupId] = entry
+        }
+        if updated != lastGroupChatEntryByGroupId {
+            lastGroupChatEntryByGroupId = updated
+        }
+    }
+
+    private func rebuildGroupNoticeCountsByGroupId() {
+        var noticeIdsByGroupId: [UUID: Set<UUID>] = [:]
+        for (groupId, summaries) in groupNoticeSummariesByGroup where !summaries.isEmpty {
+            var ids = noticeIdsByGroupId[groupId] ?? []
+            ids.reserveCapacity(ids.count + summaries.count)
+            for summary in summaries {
+                ids.insert(summary.id)
+            }
+            noticeIdsByGroupId[groupId] = ids
+        }
+        for notice in groupNotices {
+            noticeIdsByGroupId[notice.groupId, default: []].insert(notice.id)
+        }
+        let updated = noticeIdsByGroupId.mapValues(\.count)
+        if updated != groupNoticeCountsByGroupId {
+            groupNoticeCountsByGroupId = updated
+        }
+    }
+
     private func reapplyMuteFilters() {
         localChatEntries = muteStore.filterLocalChat(localChatEntries)
         groupChatEntries = muteStore.filterGroupChat(groupChatEntries)
+        rebuildLastGroupChatEntryByGroupId()
+        rebuildGroupConversations()
         // s1390: imChatEntries is !SWIFT_PACKAGE (c663); the
         // ungated filterImChat (s1389) must not pull the
         // property into SwiftPM LinkpointCore (d9804d86
