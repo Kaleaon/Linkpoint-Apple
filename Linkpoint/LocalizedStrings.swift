@@ -3094,7 +3094,9 @@ extension LocalizedStrings.Shell {
         public static let handheldGyroLook = L10nKey(rawValue: "shell.quick_prefs.handheld_gyro_look")
         public static let hudEdgePadding = L10nKey(rawValue: "shell.quick_prefs.hud_edge_padding")
         public static let hudScale = L10nKey(rawValue: "shell.quick_prefs.hud_scale")
-        public static let allKeys: [L10nKey] = [alwaysRun, batterySaver30Fps, cameraPresets, flightMode, glowBloom, maxAvatarComplexity, movementControls, presence, reset000m, skyChoiceIsSavedFor, skyLighting, statusOnlyAutoReplyTexts, thisPresetIsRecordedFor, customBadge, disableCameraConstraints, gyroSensitivity, handheldGyroLook, hudEdgePadding, hudScale]
+        public static let commuteReadout = L10nKey(rawValue: "shell.quick_prefs.commute_readout")
+        public static let spokenReadoutToggle = L10nKey(rawValue: "shell.quick_prefs.spoken_readout_toggle")
+        public static let allKeys: [L10nKey] = [alwaysRun, batterySaver30Fps, cameraPresets, flightMode, glowBloom, maxAvatarComplexity, movementControls, presence, reset000m, skyChoiceIsSavedFor, skyLighting, statusOnlyAutoReplyTexts, thisPresetIsRecordedFor, customBadge, disableCameraConstraints, gyroSensitivity, handheldGyroLook, hudEdgePadding, hudScale, commuteReadout, spokenReadoutToggle]
     }
 
     public enum Radar {
@@ -3336,7 +3338,25 @@ extension LocalizedStrings.Shell {
         public static let keywordStyleError = L10nKey(rawValue: "shell.sound.keyword_style_error")
         public static let keywordStylePrimary = L10nKey(rawValue: "shell.sound.keyword_style_primary")
         public static let keywordStyleTertiary = L10nKey(rawValue: "shell.sound.keyword_style_tertiary")
-        public static let allKeys: [L10nKey] = [ambientVolume, dataSaverOverrideDetail, dataSaverOverrideTitle, dataSaverPausedDetail, dataSaverPausedTitle, dataSaverPlayAnyway, dataSaverPlayAnywayAccessibility, dataSaverRepause, dataSaverRepauseAccessibility, disconnected, effectsVolume, gestureVolume, headTrackedSpatialAudio, live, masterAudio, masterVolume, microphone, muteAllAudio, muted, openVoiceMixer, parcelMediaStream, parcelMediaUnavailable, parcelMusicStream, sfxVolume, spatialAudioSection, spatialEarsAtCamera, spatialRoute, spatialStatusActive, spatialStatusDisabled, spatialStatusDisabledHeadphonesReady, spatialStatusNoHeadTracker, spatialStatusSystemOff, spatialStatusUnsupported, streamStatus, streamStatusConnecting, streamStatusCouldNotPlay, streamStatusIdle, streamStatusOffMuted, streamStatusPaused, streamStatusPlaying, uiInteractionSounds, uiSounds, uiVolume, unavailable, voiceProcessingFooter, voiceSection, voiceVolume, keywordAlerts, keywordAlertsSummary, keywordHighlightStyle, keywordIncludeAvatarName, keywordNoPreviewMatches, keywordWatchGroupChat, keywordWatchNearbyChat, keywordWatchPrivateMessages, keywordWholeWordsOnly, keywordBadge, keywordBadgeAccessibility, keywordList, keywordListPrompt, keywordPreviewMessage, keywordPreviewPrompt, keywordStyleAmber, keywordStyleError, keywordStylePrimary, keywordStyleTertiary]
+        public static let spokenReadoutSection = L10nKey(rawValue: "shell.sound.spoken_readout_section")
+        public static let spokenReadoutEnable = L10nKey(rawValue: "shell.sound.spoken_readout_enable")
+        public static let spokenReadoutSummary = L10nKey(rawValue: "shell.sound.spoken_readout_summary")
+        public static let spokenReadoutVolume = L10nKey(rawValue: "shell.sound.spoken_readout_volume")
+        public static let spokenReadoutRate = L10nKey(rawValue: "shell.sound.spoken_readout_rate")
+        public static let spokenReadoutHeadsetOnly = L10nKey(rawValue: "shell.sound.spoken_readout_headset_only")
+        public static let spokenReadoutChannels = L10nKey(rawValue: "shell.sound.spoken_readout_channels")
+        public static let spokenReadoutChannelLocalChat = L10nKey(rawValue: "shell.sound.spoken_readout_channel_local_chat")
+        public static let spokenReadoutChannelPrivateIm = L10nKey(rawValue: "shell.sound.spoken_readout_channel_private_im")
+        public static let spokenReadoutChannelGroupChat = L10nKey(rawValue: "shell.sound.spoken_readout_channel_group_chat")
+        public static let spokenReadoutChannelRadarAlerts = L10nKey(rawValue: "shell.sound.spoken_readout_channel_radar_alerts")
+        public static let spokenReadoutChannelScriptDialogs = L10nKey(rawValue: "shell.sound.spoken_readout_channel_script_dialogs")
+        public static let spokenReadoutSkip = L10nKey(rawValue: "shell.sound.spoken_readout_skip")
+        public static let spokenReadoutMute = L10nKey(rawValue: "shell.sound.spoken_readout_mute")
+        public static let spokenReadoutUnmute = L10nKey(rawValue: "shell.sound.spoken_readout_unmute")
+        public static let spokenReadoutEngineUnavailable = L10nKey(rawValue: "shell.sound.spoken_readout_engine_unavailable")
+        public static let spokenReadoutLanguageMissing = L10nKey(rawValue: "shell.sound.spoken_readout_language_missing")
+        public static let spokenReadoutNowPlayingTitle = L10nKey(rawValue: "shell.sound.spoken_readout_now_playing_title")
+        public static let allKeys: [L10nKey] = [ambientVolume, dataSaverOverrideDetail, dataSaverOverrideTitle, dataSaverPausedDetail, dataSaverPausedTitle, dataSaverPlayAnyway, dataSaverPlayAnywayAccessibility, dataSaverRepause, dataSaverRepauseAccessibility, disconnected, effectsVolume, gestureVolume, headTrackedSpatialAudio, live, masterAudio, masterVolume, microphone, muteAllAudio, muted, openVoiceMixer, parcelMediaStream, parcelMediaUnavailable, parcelMusicStream, sfxVolume, spatialAudioSection, spatialEarsAtCamera, spatialRoute, spatialStatusActive, spatialStatusDisabled, spatialStatusDisabledHeadphonesReady, spatialStatusNoHeadTracker, spatialStatusSystemOff, spatialStatusUnsupported, streamStatus, streamStatusConnecting, streamStatusCouldNotPlay, streamStatusIdle, streamStatusOffMuted, streamStatusPaused, streamStatusPlaying, uiInteractionSounds, uiSounds, uiVolume, unavailable, voiceProcessingFooter, voiceSection, voiceVolume, keywordAlerts, keywordAlertsSummary, keywordHighlightStyle, keywordIncludeAvatarName, keywordNoPreviewMatches, keywordWatchGroupChat, keywordWatchNearbyChat, keywordWatchPrivateMessages, keywordWholeWordsOnly, keywordBadge, keywordBadgeAccessibility, keywordList, keywordListPrompt, keywordPreviewMessage, keywordPreviewPrompt, keywordStyleAmber, keywordStyleError, keywordStylePrimary, keywordStyleTertiary, spokenReadoutSection, spokenReadoutEnable, spokenReadoutSummary, spokenReadoutVolume, spokenReadoutRate, spokenReadoutHeadsetOnly, spokenReadoutChannels, spokenReadoutChannelLocalChat, spokenReadoutChannelPrivateIm, spokenReadoutChannelGroupChat, spokenReadoutChannelRadarAlerts, spokenReadoutChannelScriptDialogs, spokenReadoutSkip, spokenReadoutMute, spokenReadoutUnmute, spokenReadoutEngineUnavailable, spokenReadoutLanguageMissing, spokenReadoutNowPlayingTitle]
     }
 
     public enum SpotShadow {

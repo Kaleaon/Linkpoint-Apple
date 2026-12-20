@@ -185,9 +185,19 @@ protocol AudioSessionFocusBackend: AnyObject {
     /// if the system denies activation.
     func activateMediaSession() -> Bool
 
+    /// Configure and activate the transient spoken-audio playback session.
+    /// Returns `false` if the system denies activation.
+    func activateSpokenAudioSession() -> Bool
+
     /// Restore any saved session configuration and deactivate with
     /// `.notifyOthersOnDeactivation`.
     func deactivateSessionNotifyOthers()
+}
+
+extension AudioSessionFocusBackend {
+    func activateSpokenAudioSession() -> Bool {
+        true
+    }
 }
 
 /// Thread-safe bridge between `AudioFocusArbiter` and `AvAudioSessionCoordinator`.
@@ -195,6 +205,7 @@ protocol AudioSessionFocusBackend: AnyObject {
 /// emits media-state and microphone-suspension callbacks without holding locks.
 final class AudioFocusCoordinatorCore {
     static let defaultVoiceOwner = "webrtc-voice"
+    static let defaultSpokenAudioOwner = "spoken-readout"
 
     private let lock = NSLock()
     private var arbiter = AudioFocusArbiter()
@@ -203,6 +214,7 @@ final class AudioFocusCoordinatorCore {
 
     var onMediaAudioStateChanged: ((MediaAudioState, AudioSuspensionReason) -> Void)?
     var onMicrophoneSuspensionChanged: ((Bool) -> Void)?
+    var onSpokenAudioPreempted: (() -> Void)?
 
     init(backend: AudioSessionFocusBackend? = nil) {
         self.backend = backend
@@ -232,6 +244,12 @@ final class AudioFocusCoordinatorCore {
         return arbiter.voiceActive
     }
 
+    var spokenAudioActive: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return arbiter.spokenAudioActive
+    }
+
     var mediaWanted: Bool {
         lock.lock()
         defer { lock.unlock() }
@@ -247,7 +265,7 @@ final class AudioFocusCoordinatorCore {
     var hasActiveAudio: Bool {
         lock.lock()
         defer { lock.unlock() }
-        return arbiter.voiceActive || arbiter.mediaWanted
+        return arbiter.voiceActive || arbiter.spokenAudioActive || arbiter.mediaWanted
     }
 
     @discardableResult
@@ -256,8 +274,55 @@ final class AudioFocusCoordinatorCore {
         managedByCallKit: Bool = false
     ) -> [AudioFocusAction] {
         lock.lock()
+        let wasSpokenAudioActive = arbiter.spokenAudioActive
         voiceManagedByCallKit = managedByCallKit
         let actions = arbiter.requestVoice(owner: owner)
+        let snapshot = (arbiter.mediaState, arbiter.suspension)
+        let spokenPreemptHandler = wasSpokenAudioActive ? onSpokenAudioPreempted : nil
+        lock.unlock()
+
+        spokenPreemptHandler?()
+        execute(
+            actions: actions,
+            mediaState: snapshot.0,
+            suspension: snapshot.1,
+            voiceOwnerForDenial: owner,
+            managedByCallKit: managedByCallKit
+        )
+        return actions
+    }
+
+    @discardableResult
+    func requestSpokenAudio(
+        owner: String = AudioFocusCoordinatorCore.defaultSpokenAudioOwner
+    ) -> Bool {
+        lock.lock()
+        let actions = arbiter.requestSpokenAudio(owner: owner)
+        let granted = arbiter.spokenAudioActive
+        let snapshot = (arbiter.mediaState, arbiter.suspension)
+        lock.unlock()
+
+        guard granted else { return false }
+        execute(
+            actions: actions,
+            mediaState: snapshot.0,
+            suspension: snapshot.1,
+            voiceOwnerForDenial: nil,
+            managedByCallKit: false,
+            spokenOwnerForDenial: owner
+        )
+        lock.lock()
+        let stillActive = arbiter.spokenAudioActive
+        lock.unlock()
+        return stillActive
+    }
+
+    @discardableResult
+    func endSpokenAudio(
+        owner: String = AudioFocusCoordinatorCore.defaultSpokenAudioOwner
+    ) -> [AudioFocusAction] {
+        lock.lock()
+        let actions = arbiter.endSpokenAudio(owner: owner)
         let snapshot = (arbiter.mediaState, arbiter.suspension)
         lock.unlock()
 
@@ -265,8 +330,8 @@ final class AudioFocusCoordinatorCore {
             actions: actions,
             mediaState: snapshot.0,
             suspension: snapshot.1,
-            voiceOwnerForDenial: owner,
-            managedByCallKit: managedByCallKit
+            voiceOwnerForDenial: nil,
+            managedByCallKit: false
         )
         return actions
     }
@@ -315,11 +380,14 @@ final class AudioFocusCoordinatorCore {
     @discardableResult
     func interruptionBegan() -> [AudioFocusAction] {
         lock.lock()
+        let wasSpokenAudioActive = arbiter.spokenAudioActive
         let actions = arbiter.interruptionBegan()
         let snapshot = (arbiter.mediaState, arbiter.suspension)
         let managed = voiceManagedByCallKit
+        let spokenPreemptHandler = wasSpokenAudioActive ? onSpokenAudioPreempted : nil
         lock.unlock()
 
+        spokenPreemptHandler?()
         execute(
             actions: actions,
             mediaState: snapshot.0,
@@ -351,11 +419,14 @@ final class AudioFocusCoordinatorCore {
     @discardableResult
     func routeOldDeviceUnavailable() -> [AudioFocusAction] {
         lock.lock()
+        let wasSpokenAudioActive = arbiter.spokenAudioActive
         let actions = arbiter.routeOldDeviceUnavailable()
         let snapshot = (arbiter.mediaState, arbiter.suspension)
         let managed = voiceManagedByCallKit
+        let spokenPreemptHandler = wasSpokenAudioActive ? onSpokenAudioPreempted : nil
         lock.unlock()
 
+        spokenPreemptHandler?()
         execute(
             actions: actions,
             mediaState: snapshot.0,
@@ -451,7 +522,8 @@ final class AudioFocusCoordinatorCore {
         mediaState: MediaAudioState,
         suspension: AudioSuspensionReason,
         voiceOwnerForDenial: String?,
-        managedByCallKit: Bool
+        managedByCallKit: Bool,
+        spokenOwnerForDenial: String? = nil
     ) {
         guard !actions.isEmpty else { return }
 
@@ -482,6 +554,22 @@ final class AudioFocusCoordinatorCore {
                 }
             case .activateMediaSession:
                 _ = currentBackend?.activateMediaSession()
+            case .activateSpokenAudioSession:
+                if let currentBackend, !currentBackend.activateSpokenAudioSession(),
+                   let owner = spokenOwnerForDenial {
+                    lock.lock()
+                    let recoveryActions = arbiter.endSpokenAudio(owner: owner)
+                    let recoverySnapshot = (arbiter.mediaState, arbiter.suspension)
+                    lock.unlock()
+                    execute(
+                        actions: recoveryActions,
+                        mediaState: recoverySnapshot.0,
+                        suspension: recoverySnapshot.1,
+                        voiceOwnerForDenial: nil,
+                        managedByCallKit: false
+                    )
+                    return
+                }
             case .deactivateNotifyOthers:
                 currentBackend?.deactivateSessionNotifyOthers()
             case .duckParcelStreams, .restoreParcelStreams, .pauseParcelStreams:
