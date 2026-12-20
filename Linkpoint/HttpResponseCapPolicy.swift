@@ -558,7 +558,7 @@ private final class BoundedDataDelegate: NSObject, URLSessionDataDelegate, @unch
         let watchdog = Task { [weak self] in
             while !Task.isCancelled {
                 do {
-                    try await Task.sleep(nanoseconds: 25_000_000)
+                    try await Task.sleep(for: .milliseconds(25))
                 } catch {
                     break
                 }

@@ -2601,9 +2601,8 @@ private struct BuyLandSheetView: View {
         let generation = covenantGeneration
         covenantLoadState = BuyLandCovenantPurchaseErrorPolicy.beginRequest(generation: generation)
 
-        let timeoutNs = UInt64(BuyLandCovenantPurchaseErrorPolicy.covenantReplyTimeoutMs) * 1_000_000
         covenantTimeoutTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: timeoutNs)
+            try? await Task.sleep(for: .milliseconds(BuyLandCovenantPurchaseErrorPolicy.covenantReplyTimeoutMs))
             guard !Task.isCancelled else { return }
             covenantLoadState = BuyLandCovenantPurchaseErrorPolicy.timeoutElapsed(
                 current: covenantLoadState,
