@@ -11,10 +11,14 @@
 //   are pending (no fake purchases, task-inventory mutations, parcel edits,
 //   bone poses, or material writes).
 
+#if canImport(PhotosUI)
+    import PhotosUI
+#endif
 import SwiftUI
 #if canImport(UIKit)
     import UIKit
 #endif
+import UniformTypeIdentifiers
 
 // MARK: - Animation Override (`animation_override`)
 
@@ -2469,19 +2473,45 @@ struct DockedParcelPanelHost: View {
 
 // MARK: - Poser (`poser`)
 
-/// Docked host for `poser`: interactive client-side local self-avatar poser
-/// with joint selection, Pitch/Yaw/Roll sliders, pose presets, reset controls,
-/// live binary `.anim` v1.0 publishing via `InventoryCapabilityUploadClient`, and
-/// live animation playback/stop via `SessionBridge`.
+/// `FileDocument` wrapper for exporting a local Second Life binary `.anim` v1.0 asset.
+struct PoserAnimDocument: FileDocument {
+    static var readableContentTypes: [UTType] {
+        [UTType(filenameExtension: "anim") ?? .data, .data]
+    }
+
+    var data: Data
+
+    init(data: Data = Data()) {
+        self.data = data
+    }
+
+    init(configuration: ReadConfiguration) throws {
+        data = configuration.file.regularFileContents ?? Data()
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: data)
+    }
+}
+
+/// Docked host for `poser`: full studio self-avatar poser with 6 grouped body/Bento
+/// tabs, rotation and Bento millimeter position sliders, ARKit/Vision Face Capture,
+/// L/R symmetry mirroring, undo/redo history, custom local presets, local `.anim`
+/// v1.0 file export, and live binary `.anim` publishing via `InventoryCapabilityUploadClient`.
 struct DockedPoserPanelHost: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(CameraDirectorStore.self) private var cameraDirectorStore
     @Environment(\.locale) private var locale
+    @State private var selectedGroup: SelfPoserJointGroup = .headSpine
     @State private var selectedJoint: SelfPoserJoint = .mHead
     @State private var poseName: String = ""
+    @State private var customPresetName: String = ""
     @State private var posePriority: Int = 4
     @State private var loopPose: Bool = true
+    @State private var showingFaceCaptureSheet: Bool = false
     @State private var showingPublishConfirmSheet: Bool = false
+    @State private var showingAnimExporter: Bool = false
+    @State private var exportAnimDocument = PoserAnimDocument()
     @State private var statusMessage: String?
     var onClose: (() -> Void)?
 
@@ -2492,10 +2522,21 @@ struct DockedPoserPanelHost: View {
     private var resolvedPoseName: String {
         let trimmed = poseName.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty { return trimmed }
+        if let customId = cameraDirectorStore.activeCustomSelfPoserPresetId,
+           let custom = cameraDirectorStore.customSelfPoserPresets.first(where: { $0.id == customId }) {
+            return custom.name
+        }
         if let preset = cameraDirectorStore.activeSelfPoserPreset, preset != .neutral {
             return presetLabel(preset).localized(in: locale)
         }
         return L10n.Shell.Docked.poserPoseNamePlaceholder.localized(in: locale)
+    }
+
+    private var mirrorSymmetryBinding: Binding<Bool> {
+        Binding<Bool>(
+            get: { cameraDirectorStore.selfPoserMirrorSymmetry },
+            set: { cameraDirectorStore.setSelfPoserMirrorSymmetry($0) }
+        )
     }
 
     var body: some View {
@@ -2537,6 +2578,58 @@ struct DockedPoserPanelHost: View {
             }
 
             Section {
+                Button {
+                    showingFaceCaptureSheet = true
+                } label: {
+                    Label(
+                        L10n.Shell.Docked.poserFaceCaptureButton.localized(in: locale),
+                        systemImage: "faceid"
+                    )
+                    .linkpointFont(.headline)
+                    .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                }
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("poser_face_capture_button")
+
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Docked.poserMirrorSymmetryToggle.localized(in: locale),
+                    isOn: mirrorSymmetryBinding,
+                    accessibilityIdentifier: "poser_mirror_symmetry_toggle"
+                )
+
+                HStack(spacing: 12) {
+                    Button {
+                        cameraDirectorStore.undoSelfPoser()
+                    } label: {
+                        Label(
+                            L10n.Shell.Docked.poserUndo.localized(in: locale),
+                            systemImage: "arrow.uturn.backward"
+                        )
+                        .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(!cameraDirectorStore.selfPoserCanUndo)
+                    .accessibilityIdentifier("poser_undo_button")
+
+                    Button {
+                        cameraDirectorStore.redoSelfPoser()
+                    } label: {
+                        Label(
+                            L10n.Shell.Docked.poserRedo.localized(in: locale),
+                            systemImage: "arrow.uturn.forward"
+                        )
+                        .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(!cameraDirectorStore.selfPoserCanRedo)
+                    .accessibilityIdentifier("poser_redo_button")
+                }
+            } header: {
+                Text(L10n.Shell.Docked.poserStudioToolsSection.key)
+                    .accessibilityAddTraits(.isHeader)
+            }
+
+            Section {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(SelfPoserPreset.allCases) { preset in
@@ -2562,14 +2655,102 @@ struct DockedPoserPanelHost: View {
             }
 
             Section {
+                HStack(spacing: 8) {
+                    AccessibleLabeledTextField(
+                        L10n.Shell.Docked.poserCustomPresetNamePlaceholder.localized(in: locale),
+                        text: $customPresetName
+                    )
+                    .linkpointFont(.body)
+                    .frame(minHeight: minTouchTarget)
+                    .accessibilityIdentifier("poser_custom_preset_name_field")
+
+                    Button(L10n.Shell.Docked.poserSaveCustomPresetButton.key) {
+                        if cameraDirectorStore.saveCustomSelfPoserPreset(name: customPresetName) != nil {
+                            customPresetName = ""
+                            statusMessage = L10n.Shell.Docked.poserCustomPresetSaved.localized(in: locale)
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .frame(minHeight: minTouchTarget)
+                    .disabled(
+                        !cameraDirectorStore.hasActiveSelfPoserOverrides
+                            || customPresetName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    )
+                    .accessibilityIdentifier("poser_save_custom_preset_button")
+                }
+
+                if !cameraDirectorStore.customSelfPoserPresets.isEmpty {
+                    ForEach(cameraDirectorStore.customSelfPoserPresets) { preset in
+                        let isSelected = cameraDirectorStore.activeCustomSelfPoserPresetId == preset.id
+                        HStack(spacing: 8) {
+                            Button {
+                                cameraDirectorStore.applyCustomSelfPoserPreset(preset)
+                            } label: {
+                                HStack {
+                                    Text(preset.name)
+                                        .linkpointFont(.subheadline)
+                                    Spacer()
+                                    if isSelected {
+                                        Image(systemName: "checkmark")
+                                            .foregroundStyle(.tint)
+                                            .accessibilityHidden(true)
+                                    }
+                                }
+                                .frame(minHeight: minTouchTarget)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("poser_custom_preset_\(preset.id.uuidString)")
+
+                            Button(role: .destructive) {
+                                cameraDirectorStore.deleteCustomSelfPoserPreset(id: preset.id)
+                            } label: {
+                                Image(systemName: "trash")
+                                    .frame(minWidth: minTouchTarget, minHeight: minTouchTarget)
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel(L10n.Shell.Docked.poserDeleteCustomPreset.localized(in: locale))
+                            .accessibilityIdentifier("poser_delete_custom_preset_\(preset.id.uuidString)")
+                        }
+                    }
+                }
+            } header: {
+                Text(L10n.Shell.Docked.poserCustomPresetsSection.key)
+                    .accessibilityAddTraits(.isHeader)
+            }
+
+            Section {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        ForEach(SelfPoserJoint.allCases) { joint in
+                        ForEach(SelfPoserJointGroup.allCases) { group in
+                            let isSelected = selectedGroup == group
+                            Button {
+                                selectedGroup = group
+                                if let first = SelfPoserJoint.joints(in: group).first {
+                                    selectedJoint = first
+                                }
+                            } label: {
+                                Text(groupLabel(group).key)
+                                    .linkpointFont(.subheadline)
+                                    .fontWeight(isSelected ? .semibold : .regular)
+                                    .padding(.horizontal, 12)
+                                    .frame(minHeight: minTouchTarget)
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(isSelected ? .accentColor : .secondary)
+                            .accessibilityIdentifier("poser_tab_\(group.rawValue)")
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(SelfPoserJoint.joints(in: selectedGroup)) { joint in
                             let isSelected = selectedJoint == joint
                             Button {
                                 selectedJoint = joint
                             } label: {
-                                Text(jointLabel(joint).key)
+                                Text(jointDisplayTitle(joint))
                                     .linkpointFont(.subheadline)
                                     .padding(.horizontal, 12)
                                     .frame(minHeight: minTouchTarget)
@@ -2590,16 +2771,19 @@ struct DockedPoserPanelHost: View {
                 poserAxisRow(
                     label: L10n.Shell.Docked.poserPitch,
                     value: pitchBinding(for: selectedJoint),
+                    range: selectedJoint.pitchRange,
                     identifier: "poser_slider_pitch"
                 )
                 poserAxisRow(
                     label: L10n.Shell.Docked.poserYaw,
                     value: yawBinding(for: selectedJoint),
+                    range: selectedJoint.yawRollRange,
                     identifier: "poser_slider_yaw"
                 )
                 poserAxisRow(
                     label: L10n.Shell.Docked.poserRoll,
                     value: rollBinding(for: selectedJoint),
+                    range: selectedJoint.yawRollRange,
                     identifier: "poser_slider_roll"
                 )
 
@@ -2609,7 +2793,10 @@ struct DockedPoserPanelHost: View {
                     }
                     .buttonStyle(.bordered)
                     .frame(maxWidth: .infinity, minHeight: minTouchTarget)
-                    .disabled(cameraDirectorStore.selfPoserAngles(for: selectedJoint.rawValue).isZero)
+                    .disabled(
+                        cameraDirectorStore.selfPoserAngles(for: selectedJoint.rawValue).isZero
+                            && cameraDirectorStore.selfPoserPosition(for: selectedJoint.rawValue).isZero
+                    )
                     .accessibilityIdentifier("poser_reset_joint_button")
 
                     Button(L10n.Shell.Docked.poserResetAll.key, role: .destructive) {
@@ -2624,6 +2811,29 @@ struct DockedPoserPanelHost: View {
             } header: {
                 Text(L10n.Shell.Docked.poserRotationSection.key)
                     .accessibilityAddTraits(.isHeader)
+            }
+
+            if selectedJoint.supportsPositionOffset {
+                Section {
+                    poserMillimeterRow(
+                        label: L10n.Shell.Docked.poserOffsetX,
+                        value: positionXMillimetersBinding(for: selectedJoint),
+                        identifier: "poser_slider_pos_x"
+                    )
+                    poserMillimeterRow(
+                        label: L10n.Shell.Docked.poserOffsetY,
+                        value: positionYMillimetersBinding(for: selectedJoint),
+                        identifier: "poser_slider_pos_y"
+                    )
+                    poserMillimeterRow(
+                        label: L10n.Shell.Docked.poserOffsetZ,
+                        value: positionZMillimetersBinding(for: selectedJoint),
+                        identifier: "poser_slider_pos_z"
+                    )
+                } header: {
+                    Text(L10n.Shell.Docked.poserPositionSection.key)
+                        .accessibilityAddTraits(.isHeader)
+                }
             }
 
             Section {
@@ -2652,6 +2862,19 @@ struct DockedPoserPanelHost: View {
                     isOn: $loopPose,
                     accessibilityIdentifier: "poser_loop_toggle"
                 )
+
+                Button {
+                    prepareLocalAnimExport()
+                } label: {
+                    Label(
+                        L10n.Shell.Docked.poserExportAnimButton.localized(in: locale),
+                        systemImage: "square.and.arrow.up"
+                    )
+                    .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                }
+                .buttonStyle(.bordered)
+                .disabled(!cameraDirectorStore.hasActiveSelfPoserOverrides)
+                .accessibilityIdentifier("poser_export_anim_button")
 
                 Button {
                     requestPublishLivePoseQuote()
@@ -2730,6 +2953,32 @@ struct DockedPoserPanelHost: View {
             showsDismissButton: onClose != nil,
             onDismiss: onClose
         )
+        .fileExporter(
+            isPresented: $showingAnimExporter,
+            document: exportAnimDocument,
+            contentType: UTType(filenameExtension: "anim") ?? .data,
+            defaultFilename: "\(resolvedPoseName).anim"
+        ) { result in
+            switch result {
+            case .success:
+                statusMessage = L10n.Shell.Docked.poserExportAnimSuccess.localized(in: locale)
+            case .failure(let error):
+                statusMessage = error.localizedDescription
+            }
+        }
+        .sheet(isPresented: $showingFaceCaptureSheet) {
+            FaceCaptureSheetView(
+                onApplied: {
+                    selectedGroup = .face
+                    selectedJoint = .mFaceJaw
+                    statusMessage = L10n.Shell.Docked.poserFaceCaptureApplied.localized(in: locale)
+                    showingFaceCaptureSheet = false
+                },
+                onClose: {
+                    showingFaceCaptureSheet = false
+                }
+            )
+        }
         .sheet(isPresented: $showingPublishConfirmSheet) {
             if let quote = cameraDirectorStore.pendingLivePoseQuote,
                let payload = cameraDirectorStore.pendingLivePosePayload,
@@ -2757,6 +3006,27 @@ struct DockedPoserPanelHost: View {
                     }
                 )
             }
+        }
+    }
+
+    private func prepareLocalAnimExport() {
+        guard cameraDirectorStore.hasActiveSelfPoserOverrides else {
+            statusMessage = L10n.Shell.Docked.poserPublishEmptyError.localized(in: locale)
+            return
+        }
+        let options = PoserAnimOptions(
+            priority: posePriority,
+            duration: 1.0,
+            loop: loopPose,
+            easeIn: 0.3,
+            easeOut: 0.3
+        )
+        do {
+            let encoded = try cameraDirectorStore.encodeCurrentSelfPoserAnim(options: options)
+            exportAnimDocument = PoserAnimDocument(data: encoded)
+            showingAnimExporter = true
+        } catch {
+            statusMessage = error.localizedDescription
         }
     }
 
@@ -2809,15 +3079,32 @@ struct DockedPoserPanelHost: View {
     private func poserAxisRow(
         label: L10nKey,
         value: Binding<Float>,
+        range: ClosedRange<Float>,
         identifier: String
     ) -> some View {
         AccessibleLabeledSlider(
             label: label.localized(in: locale),
             value: value,
-            range: -90 ... 90,
+            range: range,
             unit: .integer,
             accessibilityIdentifier: identifier,
             formattedValueOverride: "\(Int(value.wrappedValue.rounded()))°"
+        )
+    }
+
+    private func poserMillimeterRow(
+        label: L10nKey,
+        value: Binding<Float>,
+        identifier: String
+    ) -> some View {
+        let maxMm = PoserPositionOffset.maxFaceOffsetMeters * 1000.0
+        return AccessibleLabeledSlider(
+            label: label.localized(in: locale),
+            value: value,
+            range: -maxMm ... maxMm,
+            unit: .integer,
+            accessibilityIdentifier: identifier,
+            formattedValueOverride: String(format: "%.1f mm", value.wrappedValue)
         )
     }
 
@@ -2866,6 +3153,62 @@ struct DockedPoserPanelHost: View {
         )
     }
 
+    private func positionXMillimetersBinding(for joint: SelfPoserJoint) -> Binding<Float> {
+        Binding<Float>(
+            get: { cameraDirectorStore.selfPoserPosition(for: joint.rawValue).x * 1000.0 },
+            set: { newMm in
+                let current = cameraDirectorStore.selfPoserPosition(for: joint.rawValue)
+                cameraDirectorStore.setSelfPoserBonePosition(
+                    boneName: joint.rawValue,
+                    x: newMm / 1000.0,
+                    y: current.y,
+                    z: current.z
+                )
+            }
+        )
+    }
+
+    private func positionYMillimetersBinding(for joint: SelfPoserJoint) -> Binding<Float> {
+        Binding<Float>(
+            get: { cameraDirectorStore.selfPoserPosition(for: joint.rawValue).y * 1000.0 },
+            set: { newMm in
+                let current = cameraDirectorStore.selfPoserPosition(for: joint.rawValue)
+                cameraDirectorStore.setSelfPoserBonePosition(
+                    boneName: joint.rawValue,
+                    x: current.x,
+                    y: newMm / 1000.0,
+                    z: current.z
+                )
+            }
+        )
+    }
+
+    private func positionZMillimetersBinding(for joint: SelfPoserJoint) -> Binding<Float> {
+        Binding<Float>(
+            get: { cameraDirectorStore.selfPoserPosition(for: joint.rawValue).z * 1000.0 },
+            set: { newMm in
+                let current = cameraDirectorStore.selfPoserPosition(for: joint.rawValue)
+                cameraDirectorStore.setSelfPoserBonePosition(
+                    boneName: joint.rawValue,
+                    x: current.x,
+                    y: current.y,
+                    z: newMm / 1000.0
+                )
+            }
+        )
+    }
+
+    private func groupLabel(_ group: SelfPoserJointGroup) -> L10nKey {
+        switch group {
+        case .headSpine: return L10n.Shell.Docked.poserTabHeadSpine
+        case .face: return L10n.Shell.Docked.poserTabFace
+        case .leftArm: return L10n.Shell.Docked.poserTabLeftArm
+        case .rightArm: return L10n.Shell.Docked.poserTabRightArm
+        case .legs: return L10n.Shell.Docked.poserTabLegs
+        case .hands: return L10n.Shell.Docked.poserTabHands
+        }
+    }
+
     private func presetLabel(_ preset: SelfPoserPreset) -> L10nKey {
         switch preset {
         case .neutral: return L10n.Shell.Docked.poserPresetNeutral
@@ -2876,18 +3219,261 @@ struct DockedPoserPanelHost: View {
         }
     }
 
-    private func jointLabel(_ joint: SelfPoserJoint) -> L10nKey {
+    private func jointDisplayTitle(_ joint: SelfPoserJoint) -> String {
         switch joint {
-        case .mPelvis: return L10n.Shell.Docked.poserJointPelvis
-        case .mChest: return L10n.Shell.Docked.poserJointChest
-        case .mHead: return L10n.Shell.Docked.poserJointHead
-        case .mShoulderLeft: return L10n.Shell.Docked.poserJointShoulderLeft
-        case .mShoulderRight: return L10n.Shell.Docked.poserJointShoulderRight
-        case .mHipLeft: return L10n.Shell.Docked.poserJointHipLeft
-        case .mHipRight: return L10n.Shell.Docked.poserJointHipRight
-        case .mFootLeft: return L10n.Shell.Docked.poserJointFootLeft
-        case .mFootRight: return L10n.Shell.Docked.poserJointFootRight
+        case .mPelvis: return L10n.Shell.Docked.poserJointPelvis.localized(in: locale)
+        case .mChest: return L10n.Shell.Docked.poserJointChest.localized(in: locale)
+        case .mHead: return L10n.Shell.Docked.poserJointHead.localized(in: locale)
+        case .mShoulderLeft: return L10n.Shell.Docked.poserJointShoulderLeft.localized(in: locale)
+        case .mShoulderRight: return L10n.Shell.Docked.poserJointShoulderRight.localized(in: locale)
+        case .mHipLeft: return L10n.Shell.Docked.poserJointHipLeft.localized(in: locale)
+        case .mHipRight: return L10n.Shell.Docked.poserJointHipRight.localized(in: locale)
+        case .mFootLeft: return L10n.Shell.Docked.poserJointFootLeft.localized(in: locale)
+        case .mFootRight: return L10n.Shell.Docked.poserJointFootRight.localized(in: locale)
+        case .mNeck: return "Neck"
+        case .mTorso: return "Torso"
+        case .mCollarLeft: return "L Collar"
+        case .mElbowLeft: return "L Elbow"
+        case .mWristLeft: return "L Wrist"
+        case .mCollarRight: return "R Collar"
+        case .mElbowRight: return "R Elbow"
+        case .mWristRight: return "R Wrist"
+        case .mKneeLeft: return "L Knee"
+        case .mAnkleLeft: return "L Ankle"
+        case .mKneeRight: return "R Knee"
+        case .mAnkleRight: return "R Ankle"
+        case .mFaceJaw: return "Jaw"
+        case .mFaceChin: return "Chin"
+        case .mFaceLipCornerLeft: return "L Lip Corner"
+        case .mFaceLipCornerRight: return "R Lip Corner"
+        case .mFaceLipUpperCenter: return "Upper Lip"
+        case .mFaceLipUpperLeft: return "L Upper Lip"
+        case .mFaceLipUpperRight: return "R Upper Lip"
+        case .mFaceLipLowerCenter: return "Lower Lip"
+        case .mFaceLipLowerLeft: return "L Lower Lip"
+        case .mFaceLipLowerRight: return "R Lower Lip"
+        case .mFaceEyeLidUpperLeft: return "L Upper Eyelid"
+        case .mFaceEyeLidUpperRight: return "R Upper Eyelid"
+        case .mFaceEyeLidLowerLeft: return "L Lower Eyelid"
+        case .mFaceEyeLidLowerRight: return "R Lower Eyelid"
+        case .mFaceEyeAltLeft: return "L Eye Gaze"
+        case .mFaceEyeAltRight: return "R Eye Gaze"
+        case .mFaceEyebrowInnerLeft: return "L Inner Brow"
+        case .mFaceEyebrowInnerRight: return "R Inner Brow"
+        case .mFaceEyebrowCenterLeft: return "L Center Brow"
+        case .mFaceEyebrowCenterRight: return "R Center Brow"
+        case .mFaceEyebrowOuterLeft: return "L Outer Brow"
+        case .mFaceEyebrowOuterRight: return "R Outer Brow"
+        case .mFaceForeheadCenter: return "Forehead Center"
+        case .mFaceForeheadLeft: return "L Forehead"
+        case .mFaceForeheadRight: return "R Forehead"
+        case .mFaceCheekUpperLeft: return "L Upper Cheek"
+        case .mFaceCheekUpperRight: return "R Upper Cheek"
+        case .mFaceCheekLowerLeft: return "L Lower Cheek"
+        case .mFaceCheekLowerRight: return "R Lower Cheek"
+        case .mFaceNoseLeft: return "L Nose"
+        case .mFaceNoseRight: return "R Nose"
+        case .mHandThumb1Left: return "L Thumb"
+        case .mHandIndex1Left: return "L Index"
+        case .mHandMiddle1Left: return "L Middle"
+        case .mHandRing1Left: return "L Ring"
+        case .mHandPinky1Left: return "L Pinky"
+        case .mHandThumb1Right: return "R Thumb"
+        case .mHandIndex1Right: return "R Index"
+        case .mHandMiddle1Right: return "R Middle"
+        case .mHandRing1Right: return "R Ring"
+        case .mHandPinky1Right: return "R Pinky"
         }
+    }
+}
+
+/// Modal sheet for live ARKit TrueDepth facial expression capture and Vision
+/// photo-based face capture fallback on non-TrueDepth devices and Simulator.
+private struct FaceCaptureSheetView: View {
+    let onApplied: () -> Void
+    let onClose: () -> Void
+
+    @Environment(CameraDirectorStore.self) private var cameraDirectorStore
+    @Environment(\.locale) private var locale
+    @State private var bridge = FaceCaptureBridge()
+    #if canImport(PhotosUI)
+        @State private var selectedPhotoItem: PhotosPickerItem?
+    #endif
+    @State private var isProcessingPhoto: Bool = false
+    @State private var statusText: String?
+
+    private var minTouchTarget: CGFloat {
+        CGFloat(BodyShapeEditorPolicy.minTouchTargetPt)
+    }
+
+    var body: some View {
+        List {
+            if bridge.capability == .arKitLive {
+                Section {
+                    #if os(iOS) && canImport(ARKit) && canImport(SceneKit) && canImport(UIKit)
+                        FaceCaptureARPreviewView(session: bridge.activeARSession)
+                            .frame(height: 220)
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                            .accessibilityIdentifier("poser_face_capture_ar_preview")
+                    #endif
+
+                    LabeledContent(
+                        L10n.Shell.Docked.poserFaceCaptureActiveShapes.key,
+                        value: "\(bridge.activeBlendshapeCount)"
+                    )
+                    .accessibilityIdentifier("poser_face_capture_active_count")
+
+                    HStack(spacing: 12) {
+                        if bridge.isFrozen {
+                            Button(L10n.Shell.Docked.poserFaceCaptureResume.key) {
+                                bridge.startARSession()
+                            }
+                            .buttonStyle(.bordered)
+                            .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                            .accessibilityIdentifier("poser_face_capture_resume_button")
+                        }
+
+                        Button(L10n.Shell.Docked.poserFaceCaptureFreeze.key) {
+                            bridge.freezeLiveFrame()
+                            if let frame = bridge.latestFrame {
+                                let result = FaceBlendshapeRetargeter.retarget(
+                                    frame: frame,
+                                    currentRotations: cameraDirectorStore.selfPoserEulerByBone,
+                                    currentPositions: cameraDirectorStore.selfPoserPositionByBone,
+                                    options: bridge.retargetOptions(forLiveStream: false)
+                                )
+                                cameraDirectorStore.applyFaceRetargetResult(result, recordUndo: true)
+                            }
+                            onApplied()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                        .disabled(bridge.latestFrame == nil)
+                        .accessibilityIdentifier("poser_face_capture_freeze_button")
+                    }
+                } header: {
+                    Text(L10n.Shell.Docked.poserFaceCaptureLiveStatus.key)
+                        .accessibilityAddTraits(.isHeader)
+                }
+            } else {
+                Section {
+                    Text(
+                        bridge.capability == .cameraPermissionDenied
+                            ? L10n.Shell.Docked.poserFaceCapturePermissionDenied.key
+                            : L10n.Shell.Docked.poserFaceCapturePhotoFallbackHint.key
+                    )
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("poser_face_capture_fallback_message")
+                }
+            }
+
+            Section {
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Docked.poserFaceCaptureMirrorCamera.localized(in: locale),
+                    isOn: $bridge.mirrorCamera,
+                    accessibilityIdentifier: "poser_face_capture_mirror_toggle"
+                )
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Docked.poserFaceCaptureSmoothing.localized(in: locale),
+                    isOn: $bridge.enableSmoothing,
+                    accessibilityIdentifier: "poser_face_capture_smoothing_toggle"
+                )
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Docked.poserFaceCaptureIncludeHead.localized(in: locale),
+                    isOn: $bridge.includeHeadRotation,
+                    accessibilityIdentifier: "poser_face_capture_include_head_toggle"
+                )
+            }
+
+            #if canImport(PhotosUI)
+                Section {
+                    PhotosPicker(
+                        selection: $selectedPhotoItem,
+                        matching: .images,
+                        photoLibrary: .shared()
+                    ) {
+                        HStack(spacing: 8) {
+                            if isProcessingPhoto {
+                                ProgressView()
+                                    .accessibilityHidden(true)
+                            } else {
+                                Image(systemName: "photo.on.rectangle.angled")
+                                    .accessibilityHidden(true)
+                            }
+                            Text(L10n.Shell.Docked.poserFaceCapturePickPhoto.key)
+                                .linkpointFont(.headline)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                    }
+                    .disabled(isProcessingPhoto)
+                    .accessibilityIdentifier("poser_face_capture_pick_photo_button")
+                }
+            #endif
+
+            if let errorText = statusText ?? bridge.lastErrorMessage {
+                Section {
+                    Text(errorText)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                        .linkpointPoliteStatus(errorText)
+                }
+            }
+        }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .linkpointSheetChrome(
+            title: L10n.Shell.Docked.poserFaceCaptureTitle,
+            dismissLabel: L10n.Common.close,
+            dismissPlacement: .cancellationAction,
+            showsDismissButton: true,
+            onDismiss: {
+                bridge.stopSession()
+                onClose()
+            }
+        )
+        .task {
+            bridge.onLiveFrame = { frame in
+                let result = FaceBlendshapeRetargeter.retarget(
+                    frame: frame,
+                    currentRotations: cameraDirectorStore.selfPoserEulerByBone,
+                    currentPositions: cameraDirectorStore.selfPoserPositionByBone,
+                    options: bridge.retargetOptions(forLiveStream: true)
+                )
+                cameraDirectorStore.applyFaceRetargetResult(result, recordUndo: false)
+            }
+            await bridge.startLiveCaptureIfAvailable()
+        }
+        .onDisappear {
+            bridge.stopSession()
+        }
+        #if canImport(PhotosUI)
+            .onChange(of: selectedPhotoItem) { _, nextItem in
+                guard let nextItem else { return }
+                isProcessingPhoto = true
+                statusText = nil
+                Task {
+                    defer { isProcessingPhoto = false }
+                    do {
+                        guard let data = try await nextItem.loadTransferable(type: Data.self) else {
+                            statusText = FaceCapturePhotoError.invalidImageData.localizedDescription
+                            return
+                        }
+                        let frame = try await bridge.extractFaceCaptureFrame(from: data)
+                        let result = FaceBlendshapeRetargeter.retarget(
+                            frame: frame,
+                            currentRotations: cameraDirectorStore.selfPoserEulerByBone,
+                            currentPositions: cameraDirectorStore.selfPoserPositionByBone,
+                            options: bridge.retargetOptions(forLiveStream: false)
+                        )
+                        cameraDirectorStore.applyFaceRetargetResult(result, recordUndo: true)
+                        onApplied()
+                    } catch {
+                        statusText = error.localizedDescription
+                    }
+                }
+            }
+        #endif
     }
 }
 

@@ -1283,7 +1283,10 @@ struct WorldViewportHostView: View {
                 controller.syncCameraDistanceFromEngine()
             }
             .onChange(of: cameraDirectorStore.selfPoserOverrides) { _, nextOverrides in
-                controller.engine?.updateSelfPoserOverrides(nextOverrides.overrides(isSelf: true))
+                controller.engine?.updateSelfPoserOverrides(
+                    nextOverrides.overrides(isSelf: true),
+                    positions: nextOverrides.positionOverrides(isSelf: true)
+                )
             }
             .onChange(of: cameraDirectorStore.resolvedCinematicLook) { _, nextLook in
                 controller.engine?.updateCinematicLook(nextLook)
@@ -1733,7 +1736,8 @@ struct WorldViewportHostView: View {
         )
         controller.engine?.skyConfig = renderingSettingsStore.resolvedWorldSkyConfig
         controller.engine?.updateSelfPoserOverrides(
-            cameraDirectorStore.selfPoserOverrides.overrides(isSelf: true)
+            cameraDirectorStore.selfPoserOverrides.overrides(isSelf: true),
+            positions: cameraDirectorStore.selfPoserOverrides.positionOverrides(isSelf: true)
         )
         controller.engine?.updateCinematicLook(
             cameraDirectorStore.resolvedCinematicLook
