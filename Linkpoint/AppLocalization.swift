@@ -609,6 +609,43 @@ enum AppLocalization {
         return nil
     }
 
+    /// Extracts the plural variation of `key` for `count` from
+    /// the raw catalog copy, selecting the CLDR category for the
+    /// language of the localization actually found (candidate
+    /// walk as in `rawCatalogString`), then `other` and the
+    /// remaining categories as fallbacks. Nil when the raw
+    /// catalog is unavailable (app target: the compiled
+    /// `.stringsdict` selects the category) or the entry has no
+    /// plural variations.
+    private static func rawCatalogPluralString(
+        _ key: String, locale: Locale, count: Int
+    ) -> String? {
+        guard let entry = rawCatalogStrings?[key] as? [String: Any],
+              let localizations = entry["localizations"] as? [String: Any]
+        else { return nil }
+        for candidate in localizationCandidates(for: locale) {
+            guard let node = localizations[candidate] as? [String: Any],
+                  let variations = node["variations"] as? [String: Any],
+                  let plural = variations["plural"] as? [String: Any]
+            else { continue }
+            let category = pluralCategory(
+                for: count, localeIdentifier: candidate
+            )
+            var order = [category, "other", "one", "few", "many", "two", "zero"]
+            order = order.enumerated().filter {
+                order.firstIndex(of: $0.element) == $0.offset
+            }.map(\.element)
+            for name in order {
+                if let branch = plural[name] as? [String: Any],
+                   let unit = branch["stringUnit"] as? [String: Any],
+                   let value = unit["value"] as? String {
+                    return value
+                }
+            }
+        }
+        return nil
+    }
+
     /// Resolves the `.lproj` sub-bundle matching `locale` inside
     /// `bundle`, walking exact identifier -> hyphenated form ->
     /// primary language subtag -> `"en"` -> `bundle`.
@@ -728,17 +765,30 @@ enum AppLocalization {
         bundle: Bundle = .main,
         placeholders: [String: String] = [:]
     ) -> String {
-        let lprojBundle = localizedBundle(for: locale, in: bundle)
-        let format = lprojBundle.localizedString(
-            forKey: key,
-            value: missingSentinel,
-            table: nil
-        )
         let template: String
-        if format != missingSentinel {
-            template = format
+        if let raw = rawCatalogPluralString(
+            key, locale: locale, count: count
+        ) {
+            // SwiftPM test runner: no compiled catalog, so the
+            // `.lproj` stringsdict lookup below cannot select a
+            // plural category; resolve the CLDR category from
+            // the copied raw catalog instead (the plain
+            // `string(...)` fallback always prefers `other`,
+            // which rendered "1 seconds" — simulator CI on
+            // 8bc0c57e, 4725 tests / 1 failure).
+            template = raw
         } else {
-            template = string(key, locale: locale, bundle: bundle)
+            let lprojBundle = localizedBundle(for: locale, in: bundle)
+            let format = lprojBundle.localizedString(
+                forKey: key,
+                value: missingSentinel,
+                table: nil
+            )
+            if format != missingSentinel {
+                template = format
+            } else {
+                template = string(key, locale: locale, bundle: bundle)
+            }
         }
         let formatted = String(
             format: template,
