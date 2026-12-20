@@ -52,11 +52,11 @@ public enum StagedMaterialCatalog {
         "water", "underwater", "clouds", "stars",
     ]
     /// Optional materials prepared asynchronously and attached
-    /// incrementally, in this order (7).
+    /// incrementally, in this order (8).
     public static let optionalNames: [String] = [
-        "beacon", "prim_lit_skinned", "prim_lit_skinned_mask",
-        "prim_unlit_skinned", "aurora_sky", "god_rays",
-        "weather_precip",
+        "beacon", "prim_blend_highlight", "prim_lit_skinned",
+        "prim_lit_skinned_mask", "prim_unlit_skinned", "aurora_sky",
+        "god_rays", "weather_precip",
     ]
     public static func isCore(_ name: String) -> Bool {
         coreNames.contains(name)

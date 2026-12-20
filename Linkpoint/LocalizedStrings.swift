@@ -4100,7 +4100,9 @@ extension LocalizedStrings.Shell {
             public static let focusChat = L10nKey(rawValue: "typed.world_action.focus_chat")
             public static let toggleHud = L10nKey(rawValue: "typed.world_action.toggle_hud")
             public static let openQuickMenu = L10nKey(rawValue: "typed.world_action.open_quick_menu")
-            public static let allKeys: [L10nKey] = [moveForward, moveBackward, turnLeft, turnRight, strafeLeft, strafeRight, jumpFlyUp, crouchFlyDown, toggleFly, toggleRun, toggleMouselook, resetCamera, zoomIn, zoomOut, orbitUp, orbitDown, orbitLeft, orbitRight, interactReticle, sitOrStand, toggleVoiceMute, focusChat, toggleHud, openQuickMenu]
+            public static let toggleHighlightTransparent = L10nKey(rawValue: "typed.world_action.toggle_highlight_transparent")
+            public static let toggleBeacons = L10nKey(rawValue: "typed.world_action.toggle_beacons")
+            public static let allKeys: [L10nKey] = [moveForward, moveBackward, turnLeft, turnRight, strafeLeft, strafeRight, jumpFlyUp, crouchFlyDown, toggleFly, toggleRun, toggleMouselook, resetCamera, zoomIn, zoomOut, orbitUp, orbitDown, orbitLeft, orbitRight, interactReticle, sitOrStand, toggleVoiceMute, focusChat, toggleHud, openQuickMenu, toggleHighlightTransparent, toggleBeacons]
         }
 
         public enum WorldActionCategory {
@@ -4604,7 +4606,28 @@ extension LocalizedStrings.Shell {
         public static let allKeys: [L10nKey] = [aisUnavailableNotice, captureFailedNotice, captureViewport, captureViewportHint, captureViewportSubtitle, changeThumbnail, changeThumbnailA11y, changeThumbnailHint, chooseDevicePhoto, chooseDevicePhotoHint, chooseDevicePhotoSubtitle, chooseInventoryTexture, chooseInventoryTextureHint, chooseInventoryTextureSubtitle, clearThumbnail, clearThumbnailHint, clearThumbnailSubtitle, clearedNotice, confirmUploadAction, confirmUploadFreeAction, confirmUploadFreeMessage, confirmUploadMessage, confirmUploadTitle, currentPreviewA11y, encodeFailedNotice, errorFolderInTrash, errorInventoryLinkReadOnly, errorItemInCurrentOutfit, errorItemInTrash, errorLibraryFolderReadOnly, errorLibraryItemReadOnly, localOnlyOutfitStatusLabel, noThumbnailPlaceholderA11y, pickTextureTitle, quotingFeeStatus, savingStatus, syncedStatusLabel, updateFailedNotice, updatedLocalNotice, updatedNotice, uploadCapabilityUnavailable, uploadingStatus]
     }
 
-    public static var allKeys: [L10nKey] { [Accessibility.allKeys, AutoReplace.allKeys, Places.allKeys, LinkManager.allKeys, RegionRestart.allKeys, Mcp.allKeys, People.allKeys, AvatarHealth.allKeys, AbuseReport.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, BugReport.allKeys, BuildStudio.allKeys, BuyLandValidation.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, Groups.allKeys, Help.allKeys, Inventory.allKeys, InventoryExt.allKeys, Language.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Logo.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, Notifications.allKeys, Omnifilter.allKeys, Onboarding.allKeys, Outfits.allKeys, Payment.allKeys, Pip.allKeys, PrivacyShield.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDialog.allKeys, ShapeStudio.allKeys, SharedMedia.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Thumbnail.allKeys, Typed.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
+    public enum Beacons {
+        public static let title = L10nKey(rawValue: "shell.beacons.title")
+        public static let subtitle = L10nKey(rawValue: "shell.beacons.subtitle")
+        public static let categoriesHeader = L10nKey(rawValue: "shell.beacons.categories_header")
+        public static let displayHeader = L10nKey(rawValue: "shell.beacons.display_header")
+        public static let physicalObjects = L10nKey(rawValue: "shell.beacons.physical_objects")
+        public static let scriptedObjects = L10nKey(rawValue: "shell.beacons.scripted_objects")
+        public static let touchOnlyObjects = L10nKey(rawValue: "shell.beacons.touch_only_objects")
+        public static let soundSources = L10nKey(rawValue: "shell.beacons.sound_sources")
+        public static let particleSources = L10nKey(rawValue: "shell.beacons.particle_sources")
+        public static let mediaSources = L10nKey(rawValue: "shell.beacons.media_sources")
+        public static let showBeaconLines = L10nKey(rawValue: "shell.beacons.show_beacon_lines")
+        public static let showHighlights = L10nKey(rawValue: "shell.beacons.show_highlights")
+        public static let beamWidth = L10nKey(rawValue: "shell.beacons.beam_width")
+        public static let clearAllBeacons = L10nKey(rawValue: "shell.beacons.clear_all_beacons")
+        public static let highlightTransparent = L10nKey(rawValue: "shell.beacons.highlight_transparent")
+        public static let highlightTransparentSummary = L10nKey(rawValue: "shell.beacons.highlight_transparent_summary")
+        public static let beaconsSummary = L10nKey(rawValue: "shell.beacons.beacons_summary")
+        public static let allKeys: [L10nKey] = [title, subtitle, categoriesHeader, displayHeader, physicalObjects, scriptedObjects, touchOnlyObjects, soundSources, particleSources, mediaSources, showBeaconLines, showHighlights, beamWidth, clearAllBeacons, highlightTransparent, highlightTransparentSummary, beaconsSummary]
+    }
+
+    public static var allKeys: [L10nKey] { [Accessibility.allKeys, AutoReplace.allKeys, Beacons.allKeys, Places.allKeys, LinkManager.allKeys, RegionRestart.allKeys, Mcp.allKeys, People.allKeys, AvatarHealth.allKeys, AbuseReport.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, BugReport.allKeys, BuildStudio.allKeys, BuyLandValidation.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, Groups.allKeys, Help.allKeys, Inventory.allKeys, InventoryExt.allKeys, Language.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Logo.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, Notifications.allKeys, Omnifilter.allKeys, Onboarding.allKeys, Outfits.allKeys, Payment.allKeys, Pip.allKeys, PrivacyShield.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDialog.allKeys, ShapeStudio.allKeys, SharedMedia.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Thumbnail.allKeys, Typed.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
 }
 
 public extension String {

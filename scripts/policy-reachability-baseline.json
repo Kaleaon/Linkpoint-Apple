@@ -948,18 +948,15 @@
       "LitBlendMaterialPolicy.cameraInsideShouldHide",
       "LitBlendMaterialPolicy.effectiveAlpha",
       "LitBlendMaterialPolicy.faceRequiresCpuSkinning",
-      "LitBlendMaterialPolicy.highlightTransparentShaderPath",
       "LitBlendMaterialPolicy.isBlendShaderPath",
       "LitBlendMaterialPolicy.litBlendDescriptor",
       "LitBlendMaterialPolicy.litSkinnedBlendDescriptor",
-      "LitBlendMaterialPolicy.needsResync",
       "LitBlendMaterialPolicy.parseTransparency",
       "LitBlendMaterialPolicy.premultipliedBaseColor",
       "LitBlendMaterialPolicy.requiredSkinnedMaterialName",
       "LitBlendMaterialPolicy.resolveEntityBlendRenderState",
       "LitBlendMaterialPolicy.sanitizedAlpha",
       "LitBlendMaterialPolicy.sanitizedGlow",
-      "LitBlendMaterialPolicy.shouldHighlightTransparentFace",
       "LitBlendMaterialPolicy.usesTransparentPriority"
     ],
     "Linkpoint/LiveRegionsPanelFocusPolicy.swift": [

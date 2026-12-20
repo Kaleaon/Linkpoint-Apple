@@ -173,6 +173,8 @@ final class WorldCockpitTests: XCTestCase {
         XCTAssertEqual(WorldToolsMenuItem.search.testTag, "world_area_search_chip")
         XCTAssertEqual(WorldToolsMenuItem.camera.testTag, "world_camera_mode_chip")
         XCTAssertEqual(WorldToolsMenuItem.quickTouch.testTag, "world_quick_touch_chip")
+        XCTAssertEqual(WorldToolsMenuItem.highlightTransparent.testTag, "world_highlight_transparent_chip")
+        XCTAssertEqual(WorldToolsMenuItem.beacons.testTag, "world_beacons_chip")
         XCTAssertEqual(WorldToolsMenuItem.rlva.testTag, "world_rlva_badge")
         XCTAssertEqual(WorldToolsMenuItem.inspect3D.testTag, "world_inspect_3d_button")
     }
@@ -181,7 +183,7 @@ final class WorldCockpitTests: XCTestCase {
         let menu = WorldToolsMenu(cockpit: WorldCockpitState())
         XCTAssertEqual(
             menu.visibleItems,
-            [.photo, .gestures, .search, .camera, .quickTouch, .pictureInPicture]
+            [.photo, .gestures, .search, .camera, .quickTouch, .pictureInPicture, .highlightTransparent, .beacons]
         )
     }
 

@@ -12016,6 +12016,7 @@ final class SessionBridge {
                 ? rawLocalPos
                 : nil
 
+            var primHasParticles = false
             if !isHud, let emitter = resolveParticleEmitter(
                 for: obj,
                 localId: localId,
@@ -12023,7 +12024,13 @@ final class SessionBridge {
                 rotation: resolvedRot
             ) {
                 particleEmitters.append(emitter)
+                primHasParticles = true
             }
+
+            let beaconFlags = resolveBeaconFlags(for: obj, clickAction: primClickAction)
+            let activeSoundIds = inWorldAudioEngine.activeSoundObjectIds
+            let primHasSound = beaconFlags.hasSound
+                || (fullId.map { activeSoundIds.contains($0) } ?? false)
 
             prims.append(WorldRenderPrim(
                 localId: localId,
@@ -12035,7 +12042,7 @@ final class SessionBridge {
                 scale: scale,
                 color: baseColor,
                 isAvatar: obj.isAvatar,
-                isScripted: false,
+                isScripted: beaconFlags.isScripted,
                 fullId: fullId,
                 parentId: parentId,
                 primParams: isHud ? resolvePrimParams(for: obj) : PrimParams(),
@@ -12052,7 +12059,12 @@ final class SessionBridge {
                 hasSkin: primHasSkin,
                 isFlying: primIsFlying,
                 velocity: primVelocity,
-                clickAction: primClickAction
+                clickAction: primClickAction,
+                isPhysical: beaconFlags.isPhysical,
+                isTouchScripted: beaconFlags.isTouchScripted,
+                hasSound: primHasSound,
+                hasMedia: beaconFlags.hasMedia,
+                hasParticles: primHasParticles
             ))
         }
 
@@ -12086,6 +12098,7 @@ final class SessionBridge {
             waterPrims: waterPrimSurfaces,
             animeshRecords: animeshRecords,
             particleEmitters: particleEmitters,
+            activeSoundObjectIds: inWorldAudioEngine.activeSoundObjectIds,
             selfAvatarPosition: selfAvatarPosition,
             selfAvatarLocalId: selfAvatarLocalId
         )
@@ -12258,6 +12271,58 @@ final class SessionBridge {
             obj as NSObject,
             keys: ["clickAction", "getClickAction"]
         ) ?? 0
+    }
+
+    private struct ResolvedBeaconFlags {
+        let isPhysical: Bool
+        let isScripted: Bool
+        let isTouchScripted: Bool
+        let hasSound: Bool
+        let hasMedia: Bool
+    }
+
+    /// Extracts Second Life prim update flags (`USE_PHYSICS`, `SCRIPTED`, `HANDLE_TOUCH`),
+    /// attached sound presence, and Media-on-a-Prim (MOAP) URLs for the six-category Beacons pass.
+    private func resolveBeaconFlags(
+        for obj: linkpoint_base.SimObject,
+        clickAction: Int
+    ) -> ResolvedBeaconFlags {
+        guard !obj.isAvatar else {
+            return ResolvedBeaconFlags(
+                isPhysical: false,
+                isScripted: false,
+                isTouchScripted: false,
+                hasSound: false,
+                hasMedia: false
+            )
+        }
+        let nsObj = obj as NSObject
+        let updateFlags = Self.dynamicIntProperty(
+            nsObj,
+            keys: ["updateFlags", "flags", "objectFlags", "primFlags"]
+        ) ?? 0
+        // Second Life PrimFlags bitmask constants (LL_FLAGS):
+        // USE_PHYSICS = 0x00000001, SCRIPTED = 0x00000008, HANDLE_TOUCH = 0x00000080.
+        let isPhysical = Self.dynamicBoolProperty(nsObj, keys: ["isPhysical", "usePhysics"])
+            || (updateFlags & 0x00000001) != 0
+        let isScripted = Self.dynamicBoolProperty(nsObj, keys: ["isScripted", "scripted"])
+            || (updateFlags & 0x00000008) != 0
+        let handleTouch = Self.dynamicBoolProperty(nsObj, keys: ["hasTouchHandler", "handleTouch", "isTouchable"])
+            || (updateFlags & 0x00000080) != 0
+        let isTouchScripted = handleTouch || clickAction == 1
+        let soundUrlOrId = Self.dynamicStringProperty(nsObj, keys: ["soundId", "attachedSoundId"])
+        let hasSound = Self.dynamicBoolProperty(nsObj, keys: ["hasSound", "hasAttachedSound"])
+            || (soundUrlOrId.map { !$0.isEmpty && $0 != "00000000-0000-0000-0000-000000000000" } ?? false)
+        let mediaUrl = Self.dynamicStringProperty(nsObj, keys: ["mediaUrl", "mediaURL"])
+        let hasMedia = Self.dynamicBoolProperty(nsObj, keys: ["hasMedia", "hasPrimMedia"])
+            || (mediaUrl.map { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } ?? false)
+        return ResolvedBeaconFlags(
+            isPhysical: isPhysical,
+            isScripted: isScripted,
+            isTouchScripted: isTouchScripted,
+            hasSound: hasSound,
+            hasMedia: hasMedia
+        )
     }
 
     private func resolveHoverTextAlpha(_ obj: linkpoint_base.SimObject) -> Float {

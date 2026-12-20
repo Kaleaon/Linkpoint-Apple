@@ -192,6 +192,21 @@ enum WorldDrawerGeometry {
                             }
                         )
                         .frame(maxWidth: WorldDrawerGeometry.drawerMaxWidth)
+                    case .beacons:
+                        BeaconsPanelView(
+                            onClose: {
+                                for cue in UiInteractionCuePolicy
+                                    .drawerCloseCues(owner: .drawer) {
+                                    UiInteractionCuePlayer.shared.play(
+                                        cue,
+                                        settings: voiceStore
+                                            .soundAudioSettings
+                                    )
+                                }
+                                cockpit.closeTool()
+                            }
+                        )
+                        .frame(maxWidth: WorldDrawerGeometry.toolsMaxWidth)
                     case .eepEditor, .none:
                         EmptyView()
                     }
