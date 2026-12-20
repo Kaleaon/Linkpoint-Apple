@@ -4604,7 +4604,61 @@ extension LocalizedStrings.Shell {
         public static let allKeys: [L10nKey] = [aisUnavailableNotice, captureFailedNotice, captureViewport, captureViewportHint, captureViewportSubtitle, changeThumbnail, changeThumbnailA11y, changeThumbnailHint, chooseDevicePhoto, chooseDevicePhotoHint, chooseDevicePhotoSubtitle, chooseInventoryTexture, chooseInventoryTextureHint, chooseInventoryTextureSubtitle, clearThumbnail, clearThumbnailHint, clearThumbnailSubtitle, clearedNotice, confirmUploadAction, confirmUploadFreeAction, confirmUploadFreeMessage, confirmUploadMessage, confirmUploadTitle, currentPreviewA11y, encodeFailedNotice, errorFolderInTrash, errorInventoryLinkReadOnly, errorItemInCurrentOutfit, errorItemInTrash, errorLibraryFolderReadOnly, errorLibraryItemReadOnly, localOnlyOutfitStatusLabel, noThumbnailPlaceholderA11y, pickTextureTitle, quotingFeeStatus, savingStatus, syncedStatusLabel, updateFailedNotice, updatedLocalNotice, updatedNotice, uploadCapabilityUnavailable, uploadingStatus]
     }
 
-    public static var allKeys: [L10nKey] { [Accessibility.allKeys, AutoReplace.allKeys, Places.allKeys, LinkManager.allKeys, RegionRestart.allKeys, Mcp.allKeys, People.allKeys, AvatarHealth.allKeys, AbuseReport.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, BugReport.allKeys, BuildStudio.allKeys, BuyLandValidation.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, Groups.allKeys, Help.allKeys, Inventory.allKeys, InventoryExt.allKeys, Language.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Logo.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, Notifications.allKeys, Omnifilter.allKeys, Onboarding.allKeys, Outfits.allKeys, Payment.allKeys, Pip.allKeys, PrivacyShield.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDialog.allKeys, ShapeStudio.allKeys, SharedMedia.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Thumbnail.allKeys, Typed.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
+    public enum MarketplaceListings {
+        public static let activateAction = L10nKey(rawValue: "shell.marketplace_listings.activate_action")
+        public static let associateConfirm = L10nKey(rawValue: "shell.marketplace_listings.associate_confirm")
+        public static let associateFieldLabel = L10nKey(rawValue: "shell.marketplace_listings.associate_field_label")
+        public static let associateListingAction = L10nKey(rawValue: "shell.marketplace_listings.associate_listing_action")
+        public static let associateTitle = L10nKey(rawValue: "shell.marketplace_listings.associate_title")
+        public static let createFolderConfirm = L10nKey(rawValue: "shell.marketplace_listings.create_folder_confirm")
+        public static let createFolderNameLabel = L10nKey(rawValue: "shell.marketplace_listings.create_folder_name_label")
+        public static let createFolderTitle = L10nKey(rawValue: "shell.marketplace_listings.create_folder_title")
+        public static let createListingAction = L10nKey(rawValue: "shell.marketplace_listings.create_listing_action")
+        public static let deactivateAction = L10nKey(rawValue: "shell.marketplace_listings.deactivate_action")
+        public static let deleteListingAction = L10nKey(rawValue: "shell.marketplace_listings.delete_listing_action")
+        public static let deleteListingConfirmMessage = L10nKey(rawValue: "shell.marketplace_listings.delete_listing_confirm_message")
+        public static let deleteListingConfirmTitle = L10nKey(rawValue: "shell.marketplace_listings.delete_listing_confirm_title")
+        public static let editOnWebAction = L10nKey(rawValue: "shell.marketplace_listings.edit_on_web_action")
+        public static let emptyActive = L10nKey(rawValue: "shell.marketplace_listings.empty_active")
+        public static let emptyAll = L10nKey(rawValue: "shell.marketplace_listings.empty_all")
+        public static let emptyInactive = L10nKey(rawValue: "shell.marketplace_listings.empty_inactive")
+        public static let emptyUnassociated = L10nKey(rawValue: "shell.marketplace_listings.empty_unassociated")
+        public static let filterTabsLabel = L10nKey(rawValue: "shell.marketplace_listings.filter_tabs_label")
+        public static let listingIdLabel = L10nKey(rawValue: "shell.marketplace_listings.listing_id_label")
+        public static let missingRootFolderNotice = L10nKey(rawValue: "shell.marketplace_listings.missing_root_folder_notice")
+        public static let newListingFolderAction = L10nKey(rawValue: "shell.marketplace_listings.new_listing_folder_action")
+        public static let noSubfoldersForVersion = L10nKey(rawValue: "shell.marketplace_listings.no_subfolders_for_version")
+        public static let noVersionFolderLabel = L10nKey(rawValue: "shell.marketplace_listings.no_version_folder_label")
+        public static let openWorkspaceA11y = L10nKey(rawValue: "shell.marketplace_listings.open_workspace_a11y")
+        public static let openWorkspaceAction = L10nKey(rawValue: "shell.marketplace_listings.open_workspace_action")
+        public static let refreshAction = L10nKey(rawValue: "shell.marketplace_listings.refresh_action")
+        public static let setVersionAction = L10nKey(rawValue: "shell.marketplace_listings.set_version_action")
+        public static let setVersionTitle = L10nKey(rawValue: "shell.marketplace_listings.set_version_title")
+        public static let statusActiveBadge = L10nKey(rawValue: "shell.marketplace_listings.status_active_badge")
+        public static let statusInactiveBadge = L10nKey(rawValue: "shell.marketplace_listings.status_inactive_badge")
+        public static let statusInitializing = L10nKey(rawValue: "shell.marketplace_listings.status_initializing")
+        public static let statusNotMerchantBody = L10nKey(rawValue: "shell.marketplace_listings.status_not_merchant_body")
+        public static let statusNotMerchantTitle = L10nKey(rawValue: "shell.marketplace_listings.status_not_merchant_title")
+        public static let statusSyncing = L10nKey(rawValue: "shell.marketplace_listings.status_syncing")
+        public static let statusUnassociatedBadge = L10nKey(rawValue: "shell.marketplace_listings.status_unassociated_badge")
+        public static let statusUnavailableBody = L10nKey(rawValue: "shell.marketplace_listings.status_unavailable_body")
+        public static let statusUnavailableTitle = L10nKey(rawValue: "shell.marketplace_listings.status_unavailable_title")
+        public static let stockCount = L10nKey(rawValue: "shell.marketplace_listings.stock_count")
+        public static let stockUnlimited = L10nKey(rawValue: "shell.marketplace_listings.stock_unlimited")
+        public static let syncStockAction = L10nKey(rawValue: "shell.marketplace_listings.sync_stock_action")
+        public static let tabActive = L10nKey(rawValue: "shell.marketplace_listings.tab_active")
+        public static let tabAll = L10nKey(rawValue: "shell.marketplace_listings.tab_all")
+        public static let tabInactive = L10nKey(rawValue: "shell.marketplace_listings.tab_inactive")
+        public static let tabUnassociated = L10nKey(rawValue: "shell.marketplace_listings.tab_unassociated")
+        public static let title = L10nKey(rawValue: "shell.marketplace_listings.title")
+        public static let validateAction = L10nKey(rawValue: "shell.marketplace_listings.validate_action")
+        public static let validationPassed = L10nKey(rawValue: "shell.marketplace_listings.validation_passed")
+        public static let validationTitle = L10nKey(rawValue: "shell.marketplace_listings.validation_title")
+        public static let versionFolderLabel = L10nKey(rawValue: "shell.marketplace_listings.version_folder_label")
+        public static let allKeys: [L10nKey] = [activateAction, associateConfirm, associateFieldLabel, associateListingAction, associateTitle, createFolderConfirm, createFolderNameLabel, createFolderTitle, createListingAction, deactivateAction, deleteListingAction, deleteListingConfirmMessage, deleteListingConfirmTitle, editOnWebAction, emptyActive, emptyAll, emptyInactive, emptyUnassociated, filterTabsLabel, listingIdLabel, missingRootFolderNotice, newListingFolderAction, noSubfoldersForVersion, noVersionFolderLabel, openWorkspaceA11y, openWorkspaceAction, refreshAction, setVersionAction, setVersionTitle, statusActiveBadge, statusInactiveBadge, statusInitializing, statusNotMerchantBody, statusNotMerchantTitle, statusSyncing, statusUnassociatedBadge, statusUnavailableBody, statusUnavailableTitle, stockCount, stockUnlimited, syncStockAction, tabActive, tabAll, tabInactive, tabUnassociated, title, validateAction, validationPassed, validationTitle, versionFolderLabel]
+    }
+
+    public static var allKeys: [L10nKey] { [Accessibility.allKeys, AutoReplace.allKeys, Places.allKeys, LinkManager.allKeys, RegionRestart.allKeys, Mcp.allKeys, People.allKeys, AvatarHealth.allKeys, AbuseReport.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, BugReport.allKeys, BuildStudio.allKeys, BuyLandValidation.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, Groups.allKeys, Help.allKeys, Inventory.allKeys, InventoryExt.allKeys, Language.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Logo.allKeys, MarketplaceListings.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, Notifications.allKeys, Omnifilter.allKeys, Onboarding.allKeys, Outfits.allKeys, Payment.allKeys, Pip.allKeys, PrivacyShield.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDialog.allKeys, ShapeStudio.allKeys, SharedMedia.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Thumbnail.allKeys, Typed.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
 }
 
 public extension String {

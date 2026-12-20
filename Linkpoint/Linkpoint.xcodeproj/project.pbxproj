@@ -563,6 +563,8 @@
 		C586586586586460 /* LocalePackCatalogPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C586586586586461 /* LocalePackCatalogPolicy.swift */; };
 		C587587587587460 /* BuyLindenShortfallPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C587587587587461 /* BuyLindenShortfallPolicy.swift */; };
 		D9A1B2C3D4E5F60718293A01 /* MarketplacePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9A1B2C3D4E5F60718293A02 /* MarketplacePolicy.swift */; };
+		D9A1B2C3D4E5F60718293B01 /* MarketplaceListings.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9A1B2C3D4E5F60718293B02 /* MarketplaceListings.swift */; };
+		D9A1B2C3D4E5F60718293B03 /* MarketplaceListingsSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9A1B2C3D4E5F60718293B04 /* MarketplaceListingsSheetView.swift */; };
 		D9A1B2C3D4E5F60718293A03 /* LindeXQuoteService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9A1B2C3D4E5F60718293A04 /* LindeXQuoteService.swift */; };
 		C681681681681460 /* LindenSpendGuardrailPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C681681681681461 /* LindenSpendGuardrailPolicy.swift */; };
 		A981681681681460 /* LindenPaymentHistoryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A981681681681461 /* LindenPaymentHistoryStore.swift */; };
@@ -663,6 +665,7 @@
 		C586586586586462 /* LocalePackCatalogPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C586586586586463 /* LocalePackCatalogPolicyTests.swift */; };
 		C587587587587462 /* BuyLindenShortfallPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C587587587587463 /* BuyLindenShortfallPolicyTests.swift */; };
 		D9A1B2C3D4E5F60718293A05 /* MarketplacePolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9A1B2C3D4E5F60718293A06 /* MarketplacePolicyTests.swift */; };
+		D9A1B2C3D4E5F60718293B05 /* MarketplaceListingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9A1B2C3D4E5F60718293B06 /* MarketplaceListingsTests.swift */; };
 		D9A1B2C3D4E5F60718293A07 /* LindeXQuoteServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9A1B2C3D4E5F60718293A08 /* LindeXQuoteServiceTests.swift */; };
 		C681681681681462 /* LindenSpendGuardrailPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C681681681681463 /* LindenSpendGuardrailPolicyTests.swift */; };
 		A981681681681462 /* LindenPaymentHistoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A981681681681463 /* LindenPaymentHistoryTests.swift */; };
@@ -1605,6 +1608,8 @@
 		C586586586586461 /* LocalePackCatalogPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalePackCatalogPolicy.swift; sourceTree = "<group>"; };
 		C587587587587461 /* BuyLindenShortfallPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuyLindenShortfallPolicy.swift; sourceTree = "<group>"; };
 		D9A1B2C3D4E5F60718293A02 /* MarketplacePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketplacePolicy.swift; sourceTree = "<group>"; };
+		D9A1B2C3D4E5F60718293B02 /* MarketplaceListings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketplaceListings.swift; sourceTree = "<group>"; };
+		D9A1B2C3D4E5F60718293B04 /* MarketplaceListingsSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketplaceListingsSheetView.swift; sourceTree = "<group>"; };
 		D9A1B2C3D4E5F60718293A04 /* LindeXQuoteService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LindeXQuoteService.swift; sourceTree = "<group>"; };
 		C681681681681461 /* LindenSpendGuardrailPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LindenSpendGuardrailPolicy.swift; sourceTree = "<group>"; };
 		A981681681681461 /* LindenPaymentHistoryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LindenPaymentHistoryStore.swift; sourceTree = "<group>"; };
@@ -1705,6 +1710,7 @@
 		C586586586586463 /* LocalePackCatalogPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalePackCatalogPolicyTests.swift; sourceTree = "<group>"; };
 		C587587587587463 /* BuyLindenShortfallPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuyLindenShortfallPolicyTests.swift; sourceTree = "<group>"; };
 		D9A1B2C3D4E5F60718293A06 /* MarketplacePolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketplacePolicyTests.swift; sourceTree = "<group>"; };
+		D9A1B2C3D4E5F60718293B06 /* MarketplaceListingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketplaceListingsTests.swift; sourceTree = "<group>"; };
 		D9A1B2C3D4E5F60718293A08 /* LindeXQuoteServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LindeXQuoteServiceTests.swift; sourceTree = "<group>"; };
 		C681681681681463 /* LindenSpendGuardrailPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LindenSpendGuardrailPolicyTests.swift; sourceTree = "<group>"; };
 		A981681681681463 /* LindenPaymentHistoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LindenPaymentHistoryTests.swift; sourceTree = "<group>"; };
@@ -2373,6 +2379,8 @@
 				C586586586586461 /* LocalePackCatalogPolicy.swift */,
 				C587587587587461 /* BuyLindenShortfallPolicy.swift */,
 				D9A1B2C3D4E5F60718293A02 /* MarketplacePolicy.swift */,
+				D9A1B2C3D4E5F60718293B02 /* MarketplaceListings.swift */,
+				D9A1B2C3D4E5F60718293B04 /* MarketplaceListingsSheetView.swift */,
 				D9A1B2C3D4E5F60718293A04 /* LindeXQuoteService.swift */,
 				C681681681681461 /* LindenSpendGuardrailPolicy.swift */,
 				A981681681681461 /* LindenPaymentHistoryStore.swift */,
@@ -2959,6 +2967,7 @@
 				C586586586586463 /* LocalePackCatalogPolicyTests.swift */,
 				C587587587587463 /* BuyLindenShortfallPolicyTests.swift */,
 				D9A1B2C3D4E5F60718293A06 /* MarketplacePolicyTests.swift */,
+				D9A1B2C3D4E5F60718293B06 /* MarketplaceListingsTests.swift */,
 				D9A1B2C3D4E5F60718293A08 /* LindeXQuoteServiceTests.swift */,
 				C681681681681463 /* LindenSpendGuardrailPolicyTests.swift */,
 				A981681681681463 /* LindenPaymentHistoryTests.swift */,
@@ -3515,6 +3524,8 @@
 				C586586586586460 /* LocalePackCatalogPolicy.swift in Sources */,
 				C587587587587460 /* BuyLindenShortfallPolicy.swift in Sources */,
 				D9A1B2C3D4E5F60718293A01 /* MarketplacePolicy.swift in Sources */,
+				D9A1B2C3D4E5F60718293B01 /* MarketplaceListings.swift in Sources */,
+				D9A1B2C3D4E5F60718293B03 /* MarketplaceListingsSheetView.swift in Sources */,
 				D9A1B2C3D4E5F60718293A03 /* LindeXQuoteService.swift in Sources */,
 				C681681681681460 /* LindenSpendGuardrailPolicy.swift in Sources */,
 				A981681681681460 /* LindenPaymentHistoryStore.swift in Sources */,
@@ -4075,6 +4086,7 @@
 				C586586586586462 /* LocalePackCatalogPolicyTests.swift in Sources */,
 				C587587587587462 /* BuyLindenShortfallPolicyTests.swift in Sources */,
 				D9A1B2C3D4E5F60718293A05 /* MarketplacePolicyTests.swift in Sources */,
+				D9A1B2C3D4E5F60718293B05 /* MarketplaceListingsTests.swift in Sources */,
 				D9A1B2C3D4E5F60718293A07 /* LindeXQuoteServiceTests.swift in Sources */,
 				C681681681681462 /* LindenSpendGuardrailPolicyTests.swift in Sources */,
 				A981681681681462 /* LindenPaymentHistoryTests.swift in Sources */,

@@ -152,6 +152,7 @@ let package = Package(
                 "LSLEditorSheetView.swift",
                 "MacroConsoleView.swift",
                 "MacroPreferences.swift",
+                "MarketplaceListingsSheetView.swift",
                 "McpControlCenterView.swift",
                 "MessagesView.swift",
                 "MetalHudOverlayRenderer.swift",

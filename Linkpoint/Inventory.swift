@@ -218,6 +218,11 @@ struct InventorySnapshot: Equatable {
     private let cachedTrashFolderId: UUID?
     private let cachedCurrentOutfitFolderId: UUID?
     private let cachedMyOutfitsFolderId: UUID?
+    private let cachedInboxFolderId: UUID?
+    private let cachedOutboxFolderId: UUID?
+    private let cachedMarketplaceListingsFolderId: UUID?
+    private let cachedMarketplaceStockFolderIds: Set<UUID>
+    private let cachedMarketplaceVersionFolderIds: Set<UUID>
     private let itemById: [UUID: InventoryItemInfo]
     private let cachedPolicyInventory: WearableResolutionPolicy.Inventory
 
@@ -233,6 +238,11 @@ struct InventorySnapshot: Equatable {
         var trashId: UUID?
         var currentOutfitId: UUID?
         var myOutfitsId: UUID?
+        var inboxId: UUID?
+        var outboxId: UUID?
+        var marketplaceListingsId: UUID?
+        var marketplaceStockIds = Set<UUID>()
+        var marketplaceVersionIds = Set<UUID>()
         for folder in folders.values {
             if let parentId = folder.parentId {
                 byParent[parentId, default: []].append(folder)
@@ -246,11 +256,31 @@ struct InventorySnapshot: Equatable {
             if myOutfitsId == nil && folder.typeDefault == AgentWearablesFoundationPolicy.ftMyOutfits {
                 myOutfitsId = folder.id
             }
+            if inboxId == nil && folder.typeDefault == MarketplaceFolderType.inbox {
+                inboxId = folder.id
+            }
+            if outboxId == nil && folder.typeDefault == InventoryTabsPolicy.ftOutbox {
+                outboxId = folder.id
+            }
+            if marketplaceListingsId == nil && folder.typeDefault == InventoryTabsPolicy.ftMarketplaceListings {
+                marketplaceListingsId = folder.id
+            }
+            if folder.typeDefault == InventoryTabsPolicy.ftMarketplaceStock {
+                marketplaceStockIds.insert(folder.id)
+            }
+            if folder.typeDefault == InventoryTabsPolicy.ftMarketplaceVersion {
+                marketplaceVersionIds.insert(folder.id)
+            }
         }
         self.childrenByParent = byParent
         self.cachedTrashFolderId = trashId
         self.cachedCurrentOutfitFolderId = currentOutfitId
         self.cachedMyOutfitsFolderId = myOutfitsId
+        self.cachedInboxFolderId = inboxId
+        self.cachedOutboxFolderId = outboxId
+        self.cachedMarketplaceListingsFolderId = marketplaceListingsId
+        self.cachedMarketplaceStockFolderIds = marketplaceStockIds
+        self.cachedMarketplaceVersionFolderIds = marketplaceVersionIds
 
         let sortedFolderIds = items.keys.sorted { $0.uuidString < $1.uuidString }
         let totalItemCount = items.values.reduce(0) { $0 + $1.count }
@@ -353,6 +383,104 @@ struct InventorySnapshot: Equatable {
     /// if present in the folder skeleton.
     func myOutfitsFolderId() -> UUID? {
         cachedMyOutfitsFolderId
+    }
+
+    /// Returns the Received Items system folder (`FT_INBOX = 50`), if present.
+    func inboxFolderId() -> UUID? {
+        cachedInboxFolderId
+    }
+
+    /// Returns the Merchant Outbox system folder (`FT_OUTBOX = 51`), if present.
+    func outboxFolderId() -> UUID? {
+        cachedOutboxFolderId
+    }
+
+    /// Returns the Marketplace Listings root folder (`FT_MARKETPLACE_LISTINGS = 53`),
+    /// if present in the folder skeleton.
+    func marketplaceListingsFolderId() -> UUID? {
+        cachedMarketplaceListingsFolderId
+    }
+
+    /// Returns all cached `FT_MARKETPLACE_STOCK` (`54`) folder UUIDs.
+    func marketplaceStockFolderIds() -> Set<UUID> {
+        cachedMarketplaceStockFolderIds
+    }
+
+    /// Returns all cached `FT_MARKETPLACE_VERSION` (`55`) folder UUIDs.
+    func marketplaceVersionFolderIds() -> Set<UUID> {
+        cachedMarketplaceVersionFolderIds
+    }
+
+    /// True when `folderId` carries a Marketplace system folder type
+    /// (`FT_OUTBOX`, `FT_MARKETPLACE_LISTINGS`, `FT_MARKETPLACE_STOCK`, or
+    /// `FT_MARKETPLACE_VERSION`).
+    func isMarketplaceSystemFolder(_ folderId: UUID) -> Bool {
+        guard let folder = folders[folderId] else { return false }
+        return MarketplaceFolderType.isMarketplaceSystemType(folder.typeDefault)
+    }
+
+    /// True when `folderId` is `FT_MARKETPLACE_LISTINGS` or resides inside its subtree.
+    func isInMarketplaceListings(_ folderId: UUID) -> Bool {
+        guard let listingsRoot = cachedMarketplaceListingsFolderId else { return false }
+        return isInSubtree(folderId, listingsRoot)
+    }
+
+    /// True when `folderId` must be protected from accidental deletion or invalid
+    /// moves because it is a Marketplace system folder or an active SLM version folder.
+    func isMarketplaceProtectedFolder(
+        _ folderId: UUID,
+        activeVersionFolderIds: Set<UUID> = []
+    ) -> Bool {
+        isMarketplaceSystemFolder(folderId) || activeVersionFolderIds.contains(folderId)
+    }
+
+    /// Validates whether moving `folderId` under `destinationParentId` is allowed
+    /// with respect to Marketplace folder hierarchy rules.
+    func isValidMarketplaceMove(
+        folderId: UUID,
+        destinationParentId: UUID,
+        activeVersionFolderIds: Set<UUID> = []
+    ) -> Bool {
+        guard let folder = folders[folderId] else { return false }
+        if folder.typeDefault == MarketplaceFolderType.listings
+            || folder.typeDefault == MarketplaceFolderType.outbox {
+            return false
+        }
+        let isProtectedMarketplaceSubfolder =
+            folder.typeDefault == MarketplaceFolderType.stock
+                || folder.typeDefault == MarketplaceFolderType.version
+                || activeVersionFolderIds.contains(folderId)
+        if isProtectedMarketplaceSubfolder {
+            if isInTrashSubtree(destinationParentId) || isCurrentOutfitFolder(destinationParentId) {
+                return false
+            }
+            if let listingsRoot = cachedMarketplaceListingsFolderId,
+               !isInSubtree(destinationParentId, listingsRoot) {
+                return false
+            }
+        }
+        return true
+    }
+
+    /// Direct child listing folders under `FT_MARKETPLACE_LISTINGS`, sorted by name.
+    func marketplaceListingFolders() -> [InventoryFolderInfo] {
+        guard let listingsRoot = cachedMarketplaceListingsFolderId else { return [] }
+        return children(of: listingsRoot)
+    }
+
+    /// Direct child version folders (`FT_MARKETPLACE_VERSION`) inside a listing folder.
+    func marketplaceVersionFolders(in listingFolderId: UUID) -> [InventoryFolderInfo] {
+        children(of: listingFolderId).filter {
+            $0.typeDefault == MarketplaceFolderType.version
+        }
+    }
+
+    /// All `FT_MARKETPLACE_STOCK` folders inside `folderId`'s subtree (including `folderId`).
+    func marketplaceStockFolders(in folderId: UUID) -> [InventoryFolderInfo] {
+        subtreeFolderIds(folderId)
+            .compactMap { folders[$0] }
+            .filter { $0.typeDefault == MarketplaceFolderType.stock }
+            .sorted(by: inventoryNameOrder)
     }
 
     /// Returns the Body Parts system folder (`FT_BODYPART = 13`),
@@ -578,7 +706,10 @@ struct InventorySnapshot: Equatable {
     /// never a raw move destination, PR #609), and when moving
     /// [movingFolderId], excludes that folder and its
     /// descendants to prevent cycles.
-    func eligibleMoveTargets(movingFolderId: UUID? = nil) -> [InventoryFolderInfo] {
+    func eligibleMoveTargets(
+        movingFolderId: UUID? = nil,
+        activeMarketplaceVersionFolderIds: Set<UUID> = []
+    ) -> [InventoryFolderInfo] {
         let excludedTrash = trashFolderId().map { subtreeFolderIds($0) } ?? []
         let excludedCof = currentOutfitFolderId().map { subtreeFolderIds($0) } ?? []
         let excludedMoving = movingFolderId.map { subtreeFolderIds($0) } ?? []
@@ -587,6 +718,14 @@ struct InventorySnapshot: Equatable {
         for candidate in folders.values {
             if excludedTrash.contains(candidate.id) || excludedCof.contains(candidate.id)
                 || excludedMoving.contains(candidate.id) {
+                continue
+            }
+            if let movingFolderId,
+               !isValidMarketplaceMove(
+                   folderId: movingFolderId,
+                   destinationParentId: candidate.id,
+                   activeVersionFolderIds: activeMarketplaceVersionFolderIds
+               ) {
                 continue
             }
             keyed.append((
@@ -873,12 +1012,17 @@ enum InventoryActionLogic {
     static func capabilitiesFor(
         state: InventorySnapshot,
         target: InventoryTarget,
-        clipboard: InventoryClipboardItem? = nil
+        clipboard: InventoryClipboardItem? = nil,
+        activeMarketplaceVersionFolderIds: Set<UUID> = []
     ) -> InventoryActionCapabilities {
         let trashId = state.trashFolderId()
         switch target {
         case .folder(let folder):
             let protectedFolder = state.isProtectedFolder(folder.id)
+                || state.isMarketplaceProtectedFolder(
+                    folder.id,
+                    activeVersionFolderIds: activeMarketplaceVersionFolderIds
+                )
             let isTrashRoot = folder.typeDefault == 14 || (trashId != nil && folder.id == trashId)
             let inTrash = state.isFolderInTrash(folder.id)
             let inCurrentOutfit = state.isCurrentOutfitFolder(folder.id)
