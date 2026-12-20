@@ -632,4 +632,106 @@ final class ClientAoTests: XCTestCase {
         XCTAssertFalse(adapter.isConnected)
         XCTAssertNil(adapter.runtime.playingAssetId)
     }
+
+    // MARK: - Per-slot config / sit mode (s1650, Android 88a4220f)
+
+    func testSlotConfigDefaultsAndClamp() {
+        let set = ClientAoSet(standCycleSeconds: 45, randomizeStands: true)
+        let stand = set.slotConfigFor(.stand)
+        XCTAssertTrue(stand.cycleEnabled)
+        XCTAssertTrue(stand.randomize)
+        XCTAssertEqual(stand.cycleSeconds, 45)
+        let walk = set.slotConfigFor(.walk)
+        XCTAssertFalse(walk.cycleEnabled)
+        XCTAssertEqual(walk.cycleSeconds, 30)
+        let clamped = set.withSlotConfig(
+            slot: .walk,
+            config: ClientAoSlotConfig(
+                cycleEnabled: true, randomize: false, cycleSeconds: 9999
+            )
+        )
+        XCTAssertEqual(clamped.slotConfigFor(.walk).cycleSeconds, 600)
+        let low = set.withSlotConfig(
+            slot: .stand,
+            config: ClientAoSlotConfig(
+                cycleEnabled: false, randomize: true, cycleSeconds: 1
+            )
+        )
+        XCTAssertEqual(low.standCycleSeconds, 5)
+        XCTAssertTrue(low.randomizeStands)
+        XCTAssertFalse(low.slotConfigFor(.stand).cycleEnabled)
+    }
+
+    func testSitOverrideModeResolution() {
+        XCTAssertEqual(
+            ClientAoSet(overrideSits: true).resolvedSitOverrideMode(),
+            .always
+        )
+        XCTAssertEqual(
+            ClientAoSet().resolvedSitOverrideMode(), .off
+        )
+        let smart = ClientAoSet(overrideSits: true)
+            .withSitOverrideMode(.smart)
+        XCTAssertEqual(smart.resolvedSitOverrideMode(), .smart)
+        XCTAssertFalse(smart.overrideSits)
+        XCTAssertEqual(
+            ClientAoSitOverrideMode.fromKey(" smart "), .smart
+        )
+        XCTAssertNil(ClientAoSitOverrideMode.fromKey("bogus"))
+        XCTAssertNil(ClientAoSitOverrideMode.fromKey(nil))
+    }
+
+    func testAnimationMoved() {
+        var set = ClientAoSet()
+        for name in ["a", "b", "c"] {
+            set = set.withAnimationAdded(
+                slot: .stand,
+                entry: ClientAoAnimEntry(
+                    itemId: UUID(), assetId: UUID(), name: name
+                )
+            )
+        }
+        let moved = set.withAnimationMoved(
+            slot: .stand, fromIndex: 0, toIndex: 2
+        )
+        XCTAssertEqual(
+            moved.animationsFor(.stand).map(\.name), ["b", "c", "a"]
+        )
+        XCTAssertEqual(
+            set.withAnimationMoved(slot: .stand, fromIndex: 1, toIndex: 1),
+            set
+        )
+        XCTAssertEqual(
+            set.withAnimationMoved(slot: .stand, fromIndex: 0, toIndex: 9),
+            set
+        )
+    }
+
+    func testCodecSlotConfigRoundTripAndLegacyDecode() {
+        var set = ClientAoSet(
+            id: "s1", name: "Main", standCycleSeconds: 45,
+            yieldToHudAo: true, mouselookStandDisable: true
+        ).withSitOverrideMode(.smart)
+        set = set.withSlotConfig(
+            slot: .walk,
+            config: ClientAoSlotConfig(
+                cycleEnabled: true, randomize: true, cycleSeconds: 12
+            )
+        )
+        let profile = ClientAoProfile(
+            enabled: true, activeSetId: "s1", sets: [set]
+        )
+        let encoded = ClientAoCodec.encode(profile)
+        XCTAssertTrue(encoded.contains("slotcfg|s1|WALK|true|true|12"))
+        XCTAssertTrue(encoded.contains("|true|true|SMART"))
+        XCTAssertEqual(ClientAoCodec.decode(encoded), profile)
+        // Legacy file (pre-88a4220f): no trailing fields.
+        let legacy = "v=1\nenabled=true\nactive=s1\n"
+            + "set|s1|Main|45|true|true\n"
+        let decoded = ClientAoCodec.decode(legacy)
+        XCTAssertEqual(decoded.sets[0].resolvedSitOverrideMode(), .always)
+        XCTAssertFalse(decoded.sets[0].yieldToHudAo)
+        XCTAssertTrue(decoded.sets[0].slotConfigs.isEmpty)
+        XCTAssertTrue(decoded.sets[0].slotConfigFor(.stand).randomize)
+    }
 }

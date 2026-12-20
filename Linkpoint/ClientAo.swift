@@ -178,6 +178,53 @@ struct ClientAoAnimEntry: Equatable {
     var name: String
 }
 
+/// Per-slot cycling configuration inside a set
+/// (`AoSlotConfig`, Android 88a4220f): cycle on/off,
+/// shuffle, and interval clamped 5-600 s on read/write.
+struct ClientAoSlotConfig: Equatable {
+    var cycleEnabled: Bool = false
+    var randomize: Bool = false
+    var cycleSeconds: Int = ClientAoSlotConfig.defaultCycleSeconds
+
+    static let defaultCycleSeconds = 30
+    static let minCycleSeconds = 5
+    static let maxCycleSeconds = 600
+
+    var clamped: ClientAoSlotConfig {
+        var next = self
+        next.cycleSeconds = max(
+            Self.minCycleSeconds,
+            min(Self.maxCycleSeconds, cycleSeconds)
+        )
+        return next
+    }
+}
+
+/// Sit override policy for object/furniture sits
+/// (`AoSitOverrideMode`, Android 88a4220f).
+enum ClientAoSitOverrideMode: String, Equatable {
+    /// Yield to all furniture sits.
+    case off = "OFF"
+    /// Smart Sit: yield when a foreign in-world script
+    /// animates the avatar; otherwise play AO Sit.
+    case smart = "SMART"
+    /// Always play AO Sit animations when seated.
+    case always = "ALWAYS"
+
+    /// Case-insensitive key lookup (`fromKey`): trims,
+    /// unknown -> nil.
+    static func fromKey(_ raw: String?) -> ClientAoSitOverrideMode? {
+        guard let raw = raw?.trimmingCharacters(in: .whitespaces),
+              !raw.isEmpty
+        else { return nil }
+        return allCases.first {
+            $0.rawValue.caseInsensitiveCompare(raw) == .orderedSame
+        }
+    }
+}
+
+extension ClientAoSitOverrideMode: CaseIterable {}
+
 /// Named collection of locomotion overrides (`AoSet`).
 /// `id` is a UUID string (lowercase, the trunk's
 /// `UUID.randomUUID().toString()` shape); `name` is the
@@ -191,14 +238,29 @@ struct ClientAoSet: Equatable {
     var standCycleSeconds: Int
     var randomizeStands: Bool
     var overrideSits: Bool
+    /// Yield to a worn scripted HUD AO (`yieldToHudAo`;
+    /// persisted for codec parity, controller wiring queued).
+    var yieldToHudAo: Bool
+    /// Pause Stand overrides in Mouselook
+    /// (`mouselookStandDisable`; controller wiring queued).
+    var mouselookStandDisable: Bool
+    /// Explicit sit policy; nil derives from `overrideSits`
+    /// (legacy sets, `resolvedSitOverrideMode`).
+    var sitOverrideMode: ClientAoSitOverrideMode?
+    /// Explicit per-slot cycling configs (`slotConfigs`).
+    var slotConfigs: [ClientAoSlot: ClientAoSlotConfig]
 
     init(
         id: String = UUID().uuidString.lowercased(),
         name: String = "Default AO",
         slots: [ClientAoSlot: [ClientAoAnimEntry]] = [:],
-        standCycleSeconds: Int = 30,
+        standCycleSeconds: Int = ClientAoSlotConfig.defaultCycleSeconds,
         randomizeStands: Bool = false,
-        overrideSits: Bool = false
+        overrideSits: Bool = false,
+        yieldToHudAo: Bool = false,
+        mouselookStandDisable: Bool = false,
+        sitOverrideMode: ClientAoSitOverrideMode? = nil,
+        slotConfigs: [ClientAoSlot: ClientAoSlotConfig] = [:]
     ) {
         self.id = id
         self.name = name
@@ -206,6 +268,68 @@ struct ClientAoSet: Equatable {
         self.standCycleSeconds = standCycleSeconds
         self.randomizeStands = randomizeStands
         self.overrideSits = overrideSits
+        self.yieldToHudAo = yieldToHudAo
+        self.mouselookStandDisable = mouselookStandDisable
+        self.sitOverrideMode = sitOverrideMode
+        self.slotConfigs = slotConfigs
+    }
+
+    /// Resolved sit policy (`resolvedSitOverrideMode`):
+    /// explicit mode wins, else legacy `overrideSits`
+    /// maps to always/off.
+    func resolvedSitOverrideMode() -> ClientAoSitOverrideMode {
+        sitOverrideMode ?? (overrideSits ? .always : .off)
+    }
+
+    /// Effective cycling config for a slot
+    /// (`slotConfigFor`): explicit config clamped; STAND
+    /// without one derives cycle-on from the legacy
+    /// stand fields; other slots default cycle-off.
+    func slotConfigFor(_ slot: ClientAoSlot) -> ClientAoSlotConfig {
+        if let explicit = slotConfigs[slot] {
+            return explicit.clamped
+        }
+        if slot == .stand {
+            return ClientAoSlotConfig(
+                cycleEnabled: true,
+                randomize: randomizeStands,
+                cycleSeconds: max(
+                    ClientAoSlotConfig.minCycleSeconds,
+                    min(
+                        ClientAoSlotConfig.maxCycleSeconds,
+                        standCycleSeconds
+                    )
+                )
+            )
+        }
+        return ClientAoSlotConfig()
+    }
+
+    /// Store a slot config (`withSlotConfig`); STAND also
+    /// mirrors interval/shuffle into the legacy fields.
+    func withSlotConfig(
+        slot: ClientAoSlot,
+        config: ClientAoSlotConfig
+    ) -> ClientAoSet {
+        let normalized = config.clamped
+        var next = self
+        next.slotConfigs[slot] = normalized
+        if slot == .stand {
+            next.standCycleSeconds = normalized.cycleSeconds
+            next.randomizeStands = normalized.randomize
+        }
+        return next
+    }
+
+    /// Set the sit policy (`withSitOverrideMode`), keeping
+    /// the legacy flag in sync (always only).
+    func withSitOverrideMode(
+        _ mode: ClientAoSitOverrideMode
+    ) -> ClientAoSet {
+        var next = self
+        next.overrideSits = mode == .always
+        next.sitOverrideMode = mode
+        return next
     }
 
     func animationsFor(_ slot: ClientAoSlot) -> [ClientAoAnimEntry] {
@@ -234,6 +358,26 @@ struct ClientAoSet: Equatable {
         } else {
             next.slots[slot] = updated
         }
+        return next
+    }
+
+    /// Reorder within a slot (`withAnimationMoved`);
+    /// out-of-range or same-index is a no-op.
+    func withAnimationMoved(
+        slot: ClientAoSlot,
+        fromIndex: Int,
+        toIndex: Int
+    ) -> ClientAoSet {
+        let current = slots[slot] ?? []
+        guard current.indices.contains(fromIndex),
+              current.indices.contains(toIndex),
+              fromIndex != toIndex
+        else { return self }
+        var updated = current
+        let moved = updated.remove(at: fromIndex)
+        updated.insert(moved, at: toIndex)
+        var next = self
+        next.slots[slot] = updated
         return next
     }
 }
@@ -542,8 +686,14 @@ final class ClientAoController {
 ///     v=1
 ///     enabled=<true|false>
 ///     active=<set id>
-///     set|<id>|<name>|<standCycleSeconds>|<randomizeStands>|<overrideSits>
+///     set|<id>|<name>|<standCycleSeconds>|<randomizeStands>|<overrideSits>|<yieldToHudAo>|<mouselookStandDisable>|<sitOverrideMode>
+///     slotcfg|<set id>|<SLOT>|<cycleEnabled>|<randomize>|<cycleSeconds>
 ///     anim|<set id>|<SLOT>|<itemId>|<assetId>|<name>
+///
+/// The trailing set fields and `slotcfg|` lines are the
+/// Android 88a4220f extension; older files without them
+/// decode with legacy defaults (sit mode from
+/// `overrideSits`, no explicit slot configs).
 ///
 /// Escaping is verbatim: `\` → `\\`, `|` → `\p`,
 /// newline → `\n`, carriage return dropped on encode.
@@ -614,7 +764,15 @@ enum ClientAoCodec {
         lines.append("enabled=\(profile.enabled)")
         lines.append("active=\(esc(profile.activeSetId))")
         for set in profile.sets {
-            lines.append("set|\(esc(set.id))|\(esc(set.name))|\(set.standCycleSeconds)|\(set.randomizeStands)|\(set.overrideSits)")
+            let standConfig = set.slotConfigFor(.stand)
+            let sitMode = set.resolvedSitOverrideMode()
+            let legacyOverrideSits = sitMode == .always
+            lines.append("set|\(esc(set.id))|\(esc(set.name))|\(standConfig.cycleSeconds)|\(standConfig.randomize)|\(legacyOverrideSits)|\(set.yieldToHudAo)|\(set.mouselookStandDisable)|\(sitMode.rawValue)")
+            for slot in ClientAoSlot.allCases {
+                if let cfg = set.slotConfigs[slot] {
+                    lines.append("slotcfg|\(esc(set.id))|\(slot.rawValue)|\(cfg.cycleEnabled)|\(cfg.randomize)|\(cfg.clamped.cycleSeconds)")
+                }
+            }
             for slot in ClientAoSlot.allCases {
                 for entry in set.animationsFor(slot) {
                     lines.append("anim|\(esc(set.id))|\(slot.rawValue)|\(entry.itemId.uuidString.lowercased())|\(entry.assetId.uuidString.lowercased())|\(esc(entry.name))")
@@ -652,11 +810,54 @@ enum ClientAoCodec {
                 let id = rawId.trimmingCharacters(in: .whitespaces).isEmpty ? UUID().uuidString.lowercased() : rawId
                 let rawName = unesc(parts[2])
                 let name = rawName.trimmingCharacters(in: .whitespaces).isEmpty ? "AO Set" : rawName
-                let cycle = Int(parts[3]).map { max(5, min(600, $0)) } ?? 30
+                let cycle = Int(parts[3]).map {
+                    max(
+                        ClientAoSlotConfig.minCycleSeconds,
+                        min(ClientAoSlotConfig.maxCycleSeconds, $0)
+                    )
+                } ?? ClientAoSlotConfig.defaultCycleSeconds
                 let rand = (parts[4] == "true")
                 let sits = (parts[5] == "true")
-                setsById[id] = ClientAoSet(id: id, name: name, standCycleSeconds: cycle, randomizeStands: rand, overrideSits: sits)
+                let yieldHud = parts.count > 6 && parts[6] == "true"
+                let mouselookDisable = parts.count > 7
+                    && parts[7] == "true"
+                let parsedSitMode = ClientAoSitOverrideMode.fromKey(
+                    parts.count > 8 ? parts[8] : nil
+                ) ?? (sits ? .always : .off)
+                setsById[id] = ClientAoSet(
+                    id: id,
+                    name: name,
+                    standCycleSeconds: cycle,
+                    randomizeStands: rand,
+                    overrideSits: parsedSitMode == .always,
+                    yieldToHudAo: yieldHud,
+                    mouselookStandDisable: mouselookDisable,
+                    sitOverrideMode: parsedSitMode
+                )
                 setOrder.append(id)
+            } else if line.hasPrefix("slotcfg|") {
+                let parts = line.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+                guard parts.count >= 6 else { continue }
+                let setId = unesc(parts[1])
+                guard let slot = ClientAoSlot.fromKey(parts[2]) else { continue }
+                guard parts[3] == "true" || parts[3] == "false",
+                      parts[4] == "true" || parts[4] == "false"
+                else { continue }
+                let cycleSeconds = Int(parts[5]).map {
+                    max(
+                        ClientAoSlotConfig.minCycleSeconds,
+                        min(ClientAoSlotConfig.maxCycleSeconds, $0)
+                    )
+                } ?? ClientAoSlotConfig.defaultCycleSeconds
+                guard let existing = setsById[setId] else { continue }
+                setsById[setId] = existing.withSlotConfig(
+                    slot: slot,
+                    config: ClientAoSlotConfig(
+                        cycleEnabled: parts[3] == "true",
+                        randomize: parts[4] == "true",
+                        cycleSeconds: cycleSeconds
+                    )
+                )
             } else if line.hasPrefix("anim|") {
                 let parts = line.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
                 guard parts.count >= 6 else { continue }
