@@ -271,6 +271,7 @@
 		A1B2C3D4E5F699A1 /* SheetPaneTitlePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F699A2 /* SheetPaneTitlePolicy.swift */; };
 		A1B2C3D4E5F700A1 /* CommerceConfirmationPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F700A2 /* CommerceConfirmationPolicy.swift */; };
 		A1B2C3D4E5F709A1 /* BiometricPaymentGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F709A2 /* BiometricPaymentGate.swift */; };
+		A1B2C3D4E5F998A1 /* LindenSpendGateCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F998A2 /* LindenSpendGateCoordinator.swift */; };
 		A1B2C3D4E5F702A1 /* CockpitDragDropPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F702A2 /* CockpitDragDropPolicy.swift */; };
 		A1B2C3D4E5F703A1 /* CockpitDragDropHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F703A2 /* CockpitDragDropHost.swift */; };
 		A1B2C3D4E5F6B703 /* BridgeLifecycleCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6B704 /* BridgeLifecycleCoordinator.swift */; };
@@ -754,6 +755,7 @@
 		A1B2C3D4E5F699A3 /* SheetPaneTitlePolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F699A4 /* SheetPaneTitlePolicyTests.swift */; };
 		A1B2C3D4E5F700A3 /* CommerceConfirmationPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F700A4 /* CommerceConfirmationPolicyTests.swift */; };
 		A1B2C3D4E5F709A3 /* BiometricPaymentGateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F709A4 /* BiometricPaymentGateTests.swift */; };
+		A1B2C3D4E5F998A3 /* LindenSpendGateCoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F998A4 /* LindenSpendGateCoordinatorTests.swift */; };
 		A1B2C3D4E5F702A3 /* CockpitDragDropPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F702A4 /* CockpitDragDropPolicyTests.swift */; };
 		A1B2C3D4E5F703A3 /* CockpitDragDropHostTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F703A4 /* CockpitDragDropHostTests.swift */; };
 		A1B2C3D4E5F14221 /* TeleportRecoveryHostTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F14222 /* TeleportRecoveryHostTests.swift */; };
@@ -1313,6 +1315,7 @@
 		A1B2C3D4E5F699A2 /* SheetPaneTitlePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SheetPaneTitlePolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F700A2 /* CommerceConfirmationPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommerceConfirmationPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F709A2 /* BiometricPaymentGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BiometricPaymentGate.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F998A2 /* LindenSpendGateCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LindenSpendGateCoordinator.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F702A2 /* CockpitDragDropPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CockpitDragDropPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F703A2 /* CockpitDragDropHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CockpitDragDropHost.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6B704 /* BridgeLifecycleCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BridgeLifecycleCoordinator.swift; sourceTree = "<group>"; };
@@ -1796,6 +1799,7 @@
 		A1B2C3D4E5F699A4 /* SheetPaneTitlePolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SheetPaneTitlePolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F700A4 /* CommerceConfirmationPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommerceConfirmationPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F709A4 /* BiometricPaymentGateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BiometricPaymentGateTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F998A4 /* LindenSpendGateCoordinatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LindenSpendGateCoordinatorTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F702A4 /* CockpitDragDropPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CockpitDragDropPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F703A4 /* CockpitDragDropHostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CockpitDragDropHostTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F14222 /* TeleportRecoveryHostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeleportRecoveryHostTests.swift; sourceTree = "<group>"; };
@@ -2455,6 +2459,7 @@
 				A1B2C3D4E5F699A2 /* SheetPaneTitlePolicy.swift */,
 				A1B2C3D4E5F700A2 /* CommerceConfirmationPolicy.swift */,
 				A1B2C3D4E5F709A2 /* BiometricPaymentGate.swift */,
+				A1B2C3D4E5F998A2 /* LindenSpendGateCoordinator.swift */,
 				A1B2C3D4E5F702A2 /* CockpitDragDropPolicy.swift */,
 				A1B2C3D4E5F703A2 /* CockpitDragDropHost.swift */,
 				A1B2C3D4E5F6B704 /* BridgeLifecycleCoordinator.swift */,
@@ -3057,6 +3062,7 @@
 				A1B2C3D4E5F699A4 /* SheetPaneTitlePolicyTests.swift */,
 				A1B2C3D4E5F700A4 /* CommerceConfirmationPolicyTests.swift */,
 				A1B2C3D4E5F709A4 /* BiometricPaymentGateTests.swift */,
+				A1B2C3D4E5F998A4 /* LindenSpendGateCoordinatorTests.swift */,
 				A1B2C3D4E5F702A4 /* CockpitDragDropPolicyTests.swift */,
 				A1B2C3D4E5F703A4 /* CockpitDragDropHostTests.swift */,
 				A1B2C3D4E5F14222 /* TeleportRecoveryHostTests.swift */,
@@ -3596,6 +3602,7 @@
 				A1B2C3D4E5F699A1 /* SheetPaneTitlePolicy.swift in Sources */,
 				A1B2C3D4E5F700A1 /* CommerceConfirmationPolicy.swift in Sources */,
 				A1B2C3D4E5F709A1 /* BiometricPaymentGate.swift in Sources */,
+				A1B2C3D4E5F998A1 /* LindenSpendGateCoordinator.swift in Sources */,
 				A1B2C3D4E5F702A1 /* CockpitDragDropPolicy.swift in Sources */,
 				A1B2C3D4E5F703A1 /* CockpitDragDropHost.swift in Sources */,
 				A1B2C3D4E5F6B703 /* BridgeLifecycleCoordinator.swift in Sources */,
@@ -4173,6 +4180,7 @@
 				A1B2C3D4E5F699A3 /* SheetPaneTitlePolicyTests.swift in Sources */,
 				A1B2C3D4E5F700A3 /* CommerceConfirmationPolicyTests.swift in Sources */,
 				A1B2C3D4E5F709A3 /* BiometricPaymentGateTests.swift in Sources */,
+				A1B2C3D4E5F998A3 /* LindenSpendGateCoordinatorTests.swift in Sources */,
 				A1B2C3D4E5F702A3 /* CockpitDragDropPolicyTests.swift in Sources */,
 				A1B2C3D4E5F703A3 /* CockpitDragDropHostTests.swift in Sources */,
 				A1B2C3D4E5F14221 /* TeleportRecoveryHostTests.swift in Sources */,
