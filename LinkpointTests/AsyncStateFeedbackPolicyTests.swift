@@ -311,4 +311,14 @@ final class AsyncStateFeedbackPolicyTests: XCTestCase {
         XCTAssertTrue(bannerPlan.showsDismiss)
         XCTAssertEqual(bannerPlan.announcement, .assertive)
     }
+
+    func testAsyncLoadStateEquatableConformance() {
+        XCTAssertEqual(AsyncLoadState<Int>.idle, .idle)
+        XCTAssertEqual(AsyncLoadState<Int>.loading(label: "Syncing"), .loading(label: "Syncing"))
+        XCTAssertEqual(AsyncLoadState<Int>.loaded(42), .loaded(42))
+        XCTAssertEqual(AsyncLoadState<Int>.empty(message: nil), .empty(message: nil))
+        XCTAssertEqual(AsyncLoadState<Int>.timedOut(message: "Timed out"), .timedOut(message: "Timed out"))
+        XCTAssertEqual(AsyncLoadState<Int>.error(message: "Failed"), .error(message: "Failed"))
+        XCTAssertNotEqual(AsyncLoadState<Int>.empty(message: nil), .error(message: nil))
+    }
 }

@@ -918,6 +918,16 @@ public struct ParcelAccessEntry: Equatable, Identifiable, Sendable {
     }
 }
 
+public struct ParcelAccessListsPayload: Equatable, Sendable {
+    public let allowed: [ParcelAccessEntry]
+    public let banned: [ParcelAccessEntry]
+
+    public init(allowed: [ParcelAccessEntry], banned: [ParcelAccessEntry]) {
+        self.allowed = allowed
+        self.banned = banned
+    }
+}
+
 /// Editable parcel property payload sent to `updateParcelProperties`.
 public struct ParcelPropertyUpdateDraft: Equatable, Sendable {
     public var name: String

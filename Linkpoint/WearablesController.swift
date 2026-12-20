@@ -598,6 +598,7 @@ final class WearablesController {
     private(set) var lastNotice: String?
     private(set) var lastActionResult: OutfitActionResult?
     private(set) var lastFolderResult: OutfitActionPolicy.FolderWearResult?
+    private(set) var outfitsLoadState: AsyncLoadState<Int> = .idle
     private(set) var isBusy: Bool = false
     /// Cycle 731: c730 PrefetchWearQueue host storage. Count
     /// is published for the shell; the queue itself is ids
@@ -751,6 +752,7 @@ final class WearablesController {
         lastNotice = nil
         lastActionResult = nil
         lastFolderResult = nil
+        outfitsLoadState = .idle
         isBusy = false
         prefetchQueue.clear()
         queuedPrefetchCount = 0
@@ -763,6 +765,7 @@ final class WearablesController {
         lastNotice = nil
         lastActionResult = nil
         lastFolderResult = nil
+        outfitsLoadState = .idle
         isBusy = false
         prefetchQueue.clear()
         queuedPrefetchCount = 0
@@ -891,25 +894,69 @@ final class WearablesController {
     /// via existing inventory verbs and refreshes the snapshot.
     func refreshOutfitsInventory() async {
         guard let transport, transport.isConnected else { return }
+        let previousState = outfitsLoadState
+        outfitsLoadState = .loading(label: "Loading outfits…")
         isBusy = true
         defer { finishBusyOperation() }
         var snap = await transport.refreshInventorySnapshot()
         let cofId = snap.currentOutfitFolderId()
         let myOutfitsId = snap.myOutfitsFolderId()
-        switch (cofId, myOutfitsId) {
-        case (let cof?, let myOutfits?) where cof != myOutfits:
-            async let cofFetch: Void = { try? await transport.fetchInventoryFolder(id: cof) }()
-            async let outfitsFetch: Void = { try? await transport.fetchInventoryFolder(id: myOutfits) }()
-            _ = await (cofFetch, outfitsFetch)
-        case (let cof?, _):
-            try? await transport.fetchInventoryFolder(id: cof)
-        case (nil, let myOutfits?):
-            try? await transport.fetchInventoryFolder(id: myOutfits)
-        case (nil, nil):
-            break
+        do {
+            switch (cofId, myOutfitsId) {
+            case (let cof?, let myOutfits?) where cof != myOutfits:
+                async let cofFetch: Void = transport.fetchInventoryFolder(id: cof)
+                async let outfitsFetch: Void = transport.fetchInventoryFolder(id: myOutfits)
+                _ = try await (cofFetch, outfitsFetch)
+            case (let cof?, _):
+                try await transport.fetchInventoryFolder(id: cof)
+            case (nil, let myOutfits?):
+                try await transport.fetchInventoryFolder(id: myOutfits)
+            case (nil, nil):
+                break
+            }
+        } catch is CancellationError {
+            outfitsLoadState = previousState.kind == .loading ? .idle : previousState
+            return
+        } catch {
+            _ = await transport.refreshInventorySnapshot()
+            outfitsLoadState = .error(
+                message: "Could not refresh outfits. Check your connection and try again."
+            )
+            return
+        }
+        if Task.isCancelled {
+            outfitsLoadState = previousState.kind == .loading ? .idle : previousState
+            return
         }
         snap = await transport.refreshInventorySnapshot()
-        _ = snap
+        let folders = myOutfitFolders(in: snap)
+        outfitsLoadState = folders.isEmpty ? .empty(message: nil) : .loaded(folders.count)
+    }
+
+    private func fetchOutfitAndCofFolders(
+        folderId: UUID,
+        cofId: UUID?,
+        fetchPlan: AisBatchCofSyncPolicy.FetchPlan,
+        transport: any WearablesTransport
+    ) async throws {
+        switch fetchPlan {
+        case .none:
+            break
+        case .outfitOnly:
+            try await transport.fetchInventoryFolder(id: folderId)
+        case .cofOnly:
+            if let cofId {
+                try await transport.fetchInventoryFolder(id: cofId)
+            }
+        case .concurrent:
+            if let cofId {
+                async let outfitFetch: Void = transport.fetchInventoryFolder(id: folderId)
+                async let cofFetch: Void = transport.fetchInventoryFolder(id: cofId)
+                _ = try await (outfitFetch, cofFetch)
+            } else {
+                try await transport.fetchInventoryFolder(id: folderId)
+            }
+        }
     }
 
     // MARK: - Wear / Take Off / Attach / Detach
@@ -1454,26 +1501,23 @@ final class WearablesController {
             cofId: initialCofId?.uuidString.lowercased(),
             loaded: loadedIds
         )
-        switch fetchPlan {
-        case .none:
-            break
-        case .outfitOnly:
-            try? await transport.fetchInventoryFolder(id: folder.id)
-            snap = await transport.refreshInventorySnapshot()
-        case .cofOnly:
-            if let initialCofId {
-                try? await transport.fetchInventoryFolder(id: initialCofId)
+        do {
+            try await fetchOutfitAndCofFolders(
+                folderId: folder.id,
+                cofId: initialCofId,
+                fetchPlan: fetchPlan,
+                transport: transport
+            )
+            if fetchPlan != .none {
                 snap = await transport.refreshInventorySnapshot()
             }
-        case .concurrent:
-            if let initialCofId {
-                async let outfitFetch: Void = { try? await transport.fetchInventoryFolder(id: folder.id) }()
-                async let cofFetch: Void = { try? await transport.fetchInventoryFolder(id: initialCofId) }()
-                _ = await (outfitFetch, cofFetch)
-            } else {
-                try? await transport.fetchInventoryFolder(id: folder.id)
-            }
-            snap = await transport.refreshInventorySnapshot()
+        } catch is CancellationError {
+            return false
+        } catch {
+            let reason = "Could not load outfit \"\(folder.name)\". Check your connection and try again."
+            lastFolderResult = .failed(reason: reason)
+            lastNotice = reason
+            return false
         }
         if Task.isCancelled {
             return false
@@ -1658,26 +1702,23 @@ final class WearablesController {
             cofId: initialCofId?.uuidString.lowercased(),
             loaded: loadedIds
         )
-        switch fetchPlan {
-        case .none:
-            break
-        case .outfitOnly:
-            try? await transport.fetchInventoryFolder(id: folder.id)
-            snap = await transport.refreshInventorySnapshot()
-        case .cofOnly:
-            if let initialCofId {
-                try? await transport.fetchInventoryFolder(id: initialCofId)
+        do {
+            try await fetchOutfitAndCofFolders(
+                folderId: folder.id,
+                cofId: initialCofId,
+                fetchPlan: fetchPlan,
+                transport: transport
+            )
+            if fetchPlan != .none {
                 snap = await transport.refreshInventorySnapshot()
             }
-        case .concurrent:
-            if let initialCofId {
-                async let outfitFetch: Void = { try? await transport.fetchInventoryFolder(id: folder.id) }()
-                async let cofFetch: Void = { try? await transport.fetchInventoryFolder(id: initialCofId) }()
-                _ = await (outfitFetch, cofFetch)
-            } else {
-                try? await transport.fetchInventoryFolder(id: folder.id)
-            }
-            snap = await transport.refreshInventorySnapshot()
+        } catch is CancellationError {
+            return false
+        } catch {
+            let reason = "Could not load outfit \"\(folder.name)\". Check your connection and try again."
+            lastFolderResult = .failed(reason: reason)
+            lastNotice = reason
+            return false
         }
         if Task.isCancelled {
             return false
@@ -1977,26 +2018,28 @@ final class WearablesController {
             cofId: initialCofId?.uuidString.lowercased(),
             loaded: loadedIds
         )
-        switch fetchPlan {
-        case .none:
-            break
-        case .outfitOnly:
-            try? await transport.fetchInventoryFolder(id: folder.id)
-            snap = await transport.refreshInventorySnapshot()
-        case .cofOnly:
-            if let initialCofId {
-                try? await transport.fetchInventoryFolder(id: initialCofId)
+        do {
+            try await fetchOutfitAndCofFolders(
+                folderId: folder.id,
+                cofId: initialCofId,
+                fetchPlan: fetchPlan,
+                transport: transport
+            )
+            if fetchPlan != .none {
                 snap = await transport.refreshInventorySnapshot()
             }
-        case .concurrent:
-            if let initialCofId {
-                async let outfitFetch: Void = { try? await transport.fetchInventoryFolder(id: folder.id) }()
-                async let cofFetch: Void = { try? await transport.fetchInventoryFolder(id: initialCofId) }()
-                _ = await (outfitFetch, cofFetch)
-            } else {
-                try? await transport.fetchInventoryFolder(id: folder.id)
-            }
-            snap = await transport.refreshInventorySnapshot()
+        } catch is CancellationError {
+            return SaveOutfitResult(
+                succeeded: false, folderId: folder.id, sentLinkCount: 0,
+                supplementedLinkCount: 0, message: ""
+            )
+        } catch {
+            let msg = "Could not load outfit \"\(folder.name)\". Check your connection and try again."
+            lastNotice = msg
+            return SaveOutfitResult(
+                succeeded: false, folderId: folder.id, sentLinkCount: 0,
+                supplementedLinkCount: 0, message: msg
+            )
         }
 
         let plan = buildCurrentOutfitLinkRequests(snapshot: snap)
@@ -2128,8 +2171,15 @@ final class WearablesController {
         defer { finishBusyOperation() }
 
         if !snap.loaded.contains(folder.id) {
-            try? await transport.fetchInventoryFolder(id: folder.id)
-            snap = await transport.refreshInventorySnapshot()
+            do {
+                try await transport.fetchInventoryFolder(id: folder.id)
+                snap = await transport.refreshInventorySnapshot()
+            } catch is CancellationError {
+                return false
+            } catch {
+                lastNotice = "Could not load outfit \"\(folder.name)\". Check your connection and try again."
+                return false
+            }
         }
 
         let targetId = snap.linkTargetId(item)

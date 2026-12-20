@@ -333,6 +333,146 @@ struct ActionErrorBanner: View {
     }
 }
 
+/// Shared SwiftUI state view adapter mapping `AsyncLoadState` to loading,
+/// loaded, empty, timed-out, and error states using `AccessibleLoadingRow`
+/// and `ActionErrorBanner`.
+struct AsyncLoadStateView<Value, LoadedContent: View, EmptyContent: View>: View {
+    let state: AsyncLoadState<Value>
+    let loadingMessage: String
+    let emptyMessage: String?
+    let timeoutMessage: String?
+    let errorMessage: String?
+    let retryLabel: String
+    let accessibilityIdentifierPrefix: String?
+    let onRetry: (() -> Void)?
+    @ViewBuilder let emptyContent: (String) -> EmptyContent
+    @ViewBuilder let content: (Value) -> LoadedContent
+
+    init(
+        state: AsyncLoadState<Value>,
+        loadingMessage: String = "Loading…",
+        emptyMessage: String? = nil,
+        timeoutMessage: String? = nil,
+        errorMessage: String? = nil,
+        retryLabel: String = "Retry",
+        accessibilityIdentifierPrefix: String? = nil,
+        onRetry: (() -> Void)? = nil,
+        @ViewBuilder emptyContent: @escaping (String) -> EmptyContent,
+        @ViewBuilder content: @escaping (Value) -> LoadedContent
+    ) {
+        self.state = state
+        self.loadingMessage = loadingMessage
+        self.emptyMessage = emptyMessage
+        self.timeoutMessage = timeoutMessage
+        self.errorMessage = errorMessage
+        self.retryLabel = retryLabel
+        self.accessibilityIdentifierPrefix = accessibilityIdentifierPrefix
+        self.onRetry = onRetry
+        self.emptyContent = emptyContent
+        self.content = content
+    }
+
+    var body: some View {
+        switch state {
+        case .idle:
+            EmptyView()
+        case .loading(let label):
+            let resolved = AsyncStateFeedbackPolicy.resolveMessage(
+                primary: label,
+                override: nil,
+                fallback: loadingMessage
+            )
+            let row = AccessibleLoadingRow(resolved, font: .subheadline)
+            if let prefix = accessibilityIdentifierPrefix,
+               let id = AsyncStateFeedbackPolicy.containerIdentifier(prefix: prefix, kind: .loading) {
+                row.accessibilityIdentifier(id)
+            } else {
+                row
+            }
+        case .loaded(let value):
+            content(value)
+        case .empty(let message):
+            let resolved = AsyncStateFeedbackPolicy.resolveMessage(
+                primary: message,
+                override: emptyMessage,
+                fallback: AsyncStateFeedbackPolicy.englishDefaults["async_state_empty_default"]
+                    ?? "Nothing to display yet."
+            )
+            let view = emptyContent(resolved)
+            if let prefix = accessibilityIdentifierPrefix,
+               let id = AsyncStateFeedbackPolicy.containerIdentifier(prefix: prefix, kind: .empty) {
+                view.accessibilityIdentifier(id)
+            } else {
+                view
+            }
+        case .timedOut(let message):
+            let resolved = AsyncStateFeedbackPolicy.resolveMessage(
+                primary: message,
+                override: timeoutMessage,
+                fallback: AsyncStateFeedbackPolicy.englishDefaults["async_state_timeout_default"]
+                    ?? "This request timed out. Please try again."
+            )
+            ActionErrorBanner(
+                message: resolved,
+                retryLabel: retryLabel,
+                onRetry: onRetry,
+                messageAccessibilityIdentifier: accessibilityIdentifierPrefix.flatMap {
+                    AsyncStateFeedbackPolicy.containerIdentifier(prefix: $0, kind: .timedOut)
+                },
+                retryAccessibilityIdentifier: accessibilityIdentifierPrefix.map { $0 + "_retry" }
+            )
+        case .error(let message):
+            let resolved = AsyncStateFeedbackPolicy.resolveMessage(
+                primary: message,
+                override: errorMessage,
+                fallback: AsyncStateFeedbackPolicy.englishDefaults["async_state_error_default"]
+                    ?? "Something went wrong. Please try again."
+            )
+            ActionErrorBanner(
+                message: resolved,
+                retryLabel: retryLabel,
+                onRetry: onRetry,
+                messageAccessibilityIdentifier: accessibilityIdentifierPrefix.flatMap {
+                    AsyncStateFeedbackPolicy.containerIdentifier(prefix: $0, kind: .error)
+                },
+                retryAccessibilityIdentifier: accessibilityIdentifierPrefix.map { $0 + "_retry" }
+            )
+        }
+    }
+}
+
+extension AsyncLoadStateView where EmptyContent == AnyView {
+    init(
+        state: AsyncLoadState<Value>,
+        loadingMessage: String = "Loading…",
+        emptyMessage: String? = nil,
+        timeoutMessage: String? = nil,
+        errorMessage: String? = nil,
+        retryLabel: String = "Retry",
+        accessibilityIdentifierPrefix: String? = nil,
+        onRetry: (() -> Void)? = nil,
+        @ViewBuilder content: @escaping (Value) -> LoadedContent
+    ) {
+        self.state = state
+        self.loadingMessage = loadingMessage
+        self.emptyMessage = emptyMessage
+        self.timeoutMessage = timeoutMessage
+        self.errorMessage = errorMessage
+        self.retryLabel = retryLabel
+        self.accessibilityIdentifierPrefix = accessibilityIdentifierPrefix
+        self.onRetry = onRetry
+        self.emptyContent = { message in
+            AnyView(
+                Text(message)
+                    .linkpointFont(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            )
+        }
+        self.content = content
+    }
+}
+
 // Non-UIKit linkpointPoliteStatus / linkpointAssertiveAlert
 // fallbacks live in AccessibleControls.swift (single definition
 // site; do not re-add a second one here).

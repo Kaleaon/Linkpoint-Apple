@@ -641,6 +641,8 @@ public struct ResidentProfileDetails: Equatable, Sendable {
     public let firstLifeImageId: UUID?
     public let picks: [ResidentProfilePick]
     public let classifieds: [ResidentProfileClassified]
+    public let picksLoadState: AsyncLoadState<[ResidentProfilePick]>
+    public let classifiedsLoadState: AsyncLoadState<[ResidentProfileClassified]>
     public let groups: [ResidentProfileGroup]
     public let allowPublish: Bool
     public let isOnline: Bool?
@@ -655,6 +657,8 @@ public struct ResidentProfileDetails: Equatable, Sendable {
         firstLifeImageId: UUID? = nil,
         picks: [ResidentProfilePick] = [],
         classifieds: [ResidentProfileClassified] = [],
+        picksLoadState: AsyncLoadState<[ResidentProfilePick]>? = nil,
+        classifiedsLoadState: AsyncLoadState<[ResidentProfileClassified]>? = nil,
         groups: [ResidentProfileGroup] = [],
         allowPublish: Bool = true,
         isOnline: Bool? = nil
@@ -668,6 +672,8 @@ public struct ResidentProfileDetails: Equatable, Sendable {
         self.firstLifeImageId = firstLifeImageId
         self.picks = picks
         self.classifieds = classifieds
+        self.picksLoadState = picksLoadState ?? (picks.isEmpty ? .empty(message: nil) : .loaded(picks))
+        self.classifiedsLoadState = classifiedsLoadState ?? (classifieds.isEmpty ? .empty(message: nil) : .loaded(classifieds))
         self.groups = groups
         self.allowPublish = allowPublish
         self.isOnline = isOnline

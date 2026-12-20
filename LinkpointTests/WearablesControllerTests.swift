@@ -44,6 +44,8 @@ final class WearablesControllerTests: XCTestCase {
         var batchCreateLinkCalls: [(folderId: UUID, requests: [AisLinkRequest])] = []
         var deletedItemIds: [UUID] = []
         var operationLog: [String] = []
+        var fetchFolderError: Error?
+        var onFetchFolderStarted: (() -> Void)?
         var createLinksError: Error?
         var cofDeleteTransport: AisBatchCofSyncPolicy.Transport = .udpSequential
         var fetchFolderDelayNs: UInt64 = 0
@@ -118,8 +120,12 @@ final class WearablesControllerTests: XCTestCase {
                 maxConcurrentFetches = activeFetchCount
             }
             defer { activeFetchCount -= 1 }
+            onFetchFolderStarted?()
             if fetchFolderDelayNs > 0 {
-                try? await Task.sleep(nanoseconds: fetchFolderDelayNs)
+                try await Task.sleep(nanoseconds: fetchFolderDelayNs)
+            }
+            if let error = fetchFolderError {
+                throw error
             }
             fetchedFolderIds.append(id)
         }
@@ -1754,5 +1760,86 @@ final class WearablesControllerTests: XCTestCase {
         XCTAssertEqual(controller.lastNotice, WearablesController.liveWearablesUnavailableNotice)
         XCTAssertTrue(transport.detachedObjectIds.isEmpty)
         XCTAssertTrue(transport.deletedItemIds.isEmpty)
+    }
+
+    // MARK: - AsyncLoadState & Folder Fetch Error Propagation
+
+    private enum StubFolderFetchError: Error {
+        case networkTimeout
+    }
+
+    func testRefreshOutfitsInventoryTransitionsThroughLoadingLoadedEmptyErrorAndCancellation() async {
+        let transport = MockWearablesTransport()
+        let myOutfitsId = UUID()
+        let outfitFolder = InventoryFolderInfo(
+            id: UUID(), parentId: myOutfitsId, name: "Casual", typeDefault: -1, version: 1
+        )
+        let (populatedSnap, _, _, _) = makeBaseSnapshot(myOutfitsId: myOutfitsId, extraFolders: [outfitFolder])
+        transport.currentInventorySnapshot = populatedSnap
+        let controller = WearablesController(transport: transport)
+
+        XCTAssertEqual(controller.outfitsLoadState, .idle)
+
+        // 1. Loading -> Loaded
+        var observedLoading = false
+        transport.onFetchFolderStarted = { [weak controller] in
+            if controller?.outfitsLoadState.kind == .loading {
+                observedLoading = true
+            }
+        }
+        await controller.refreshOutfitsInventory()
+        XCTAssertTrue(observedLoading)
+        XCTAssertEqual(controller.outfitsLoadState, .loaded(1))
+
+        // 2. Empty when no saved outfits exist
+        let (emptySnap, _, _, _) = makeBaseSnapshot(myOutfitsId: myOutfitsId)
+        transport.currentInventorySnapshot = emptySnap
+        await controller.refreshOutfitsInventory()
+        XCTAssertEqual(controller.outfitsLoadState, .empty(message: nil))
+
+        // 3. Error on non-cancellation failure
+        transport.fetchFolderError = StubFolderFetchError.networkTimeout
+        await controller.refreshOutfitsInventory()
+        XCTAssertEqual(controller.outfitsLoadState.kind, .error)
+        XCTAssertTrue(controller.outfitsLoadState.isRetryable)
+
+        // 4. Cancellation restores prior non-loading state without error banner
+        transport.fetchFolderError = nil
+        transport.currentInventorySnapshot = populatedSnap
+        await controller.refreshOutfitsInventory()
+        XCTAssertEqual(controller.outfitsLoadState, .loaded(1))
+
+        transport.fetchFolderError = CancellationError()
+        await controller.refreshOutfitsInventory()
+        XCTAssertEqual(controller.outfitsLoadState, .loaded(1))
+    }
+
+    func testWearOutfitFolderReportsFailedInsteadOfEmptyOnFetchErrorAndIgnoresCancellation() async {
+        let transport = MockWearablesTransport()
+        let myOutfitsId = UUID()
+        let outfitFolder = InventoryFolderInfo(
+            id: UUID(), parentId: myOutfitsId, name: "Evening", typeDefault: -1, version: 1
+        )
+        let (snap, _, _, _) = makeBaseSnapshot(myOutfitsId: myOutfitsId, extraFolders: [outfitFolder])
+        transport.currentInventorySnapshot = snap
+        let controller = WearablesController(transport: transport)
+
+        // Cancellation returns false without setting a failure banner or result.
+        transport.fetchFolderError = CancellationError()
+        let cancelledOk = await controller.wearOutfitFolder(outfitFolder, replace: true)
+        XCTAssertFalse(cancelledOk)
+        XCTAssertNil(controller.lastFolderResult)
+        XCTAssertNil(controller.lastNotice)
+
+        // Non-cancellation error sets .failed instead of .empty.
+        transport.fetchFolderError = StubFolderFetchError.networkTimeout
+        let failedOk = await controller.wearOutfitFolder(outfitFolder, replace: true)
+        XCTAssertFalse(failedOk)
+        if case .failed(let reason) = controller.lastFolderResult {
+            XCTAssertTrue(reason.contains("Evening"))
+        } else {
+            XCTFail("Expected .failed folder result on fetch error, got \(String(describing: controller.lastFolderResult))")
+        }
+        XCTAssertNotNil(controller.lastNotice)
     }
 }

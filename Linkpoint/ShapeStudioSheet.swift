@@ -155,8 +155,7 @@ struct ShapeStudioSheet: View {
     @State private var visualParams: [UInt8] = ShapeSliderCatalog.neutralVisualParams()
     @State private var savedBaseline: [UInt8] = ShapeSliderCatalog.neutralVisualParams()
     @State private var parsedExistingAsset: SsaParsedWearableAsset?
-    @State private var existingFetchFailed: Bool = false
-    @State private var isLoadingAsset: Bool = false
+    @State private var wornShapeLoadState: AsyncLoadState<SsaParsedWearableAsset> = .idle
 
     @State private var pendingLeaveAction: PendingShapeLeaveAction?
     @State private var showingUnsavedPrompt: Bool = false
@@ -216,11 +215,22 @@ struct ShapeStudioSheet: View {
         )
     }
 
+    private var existingFetchFailed: Bool {
+        wornShapeLoadState.isRetryable
+    }
+
+    private var requiresLoadedWornShapeAsset: Bool {
+        guard let worn = wornShape else { return false }
+        return worn.assetId != WearablesController.nullUUID
+    }
+
     private var canSaveInPlace: Bool {
         controlsEnabled && !saveSwitchGuard.isSaving && BodyShapeEditorPolicy.canSaveInPlace(
             hasUnsavedChanges: hasUnsavedChanges,
             canModifyWornShape: canModifyWornShape,
-            saving: syncState.isActive
+            saving: syncState.isActive,
+            requiresLoadedAsset: requiresLoadedWornShapeAsset,
+            assetLoadStateKind: wornShapeLoadState.kind
         )
     }
 
@@ -483,12 +493,19 @@ struct ShapeStudioSheet: View {
                 }
             }
 
-            if isLoadingAsset {
+            if wornShapeLoadState.kind == .loading || wornShapeLoadState.isRetryable {
                 Section {
-                    AccessibleLoadingRow(
-                        L10n.Shell.ShapeStudio.loadingWornShape.localized(in: locale),
-                        font: .subheadline
-                    )
+                    AsyncLoadStateView(
+                        state: wornShapeLoadState,
+                        loadingMessage: L10n.Shell.ShapeStudio.loadingWornShape.localized(in: locale),
+                        errorMessage: "Could not load your worn shape. Retry before saving changes in place.",
+                        accessibilityIdentifierPrefix: "shape_studio_load",
+                        onRetry: {
+                            Task { await loadWornShapeAsset() }
+                        }
+                    ) { _ in
+                        EmptyView()
+                    }
                     .frame(minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
                 }
             }
@@ -576,14 +593,23 @@ struct ShapeStudioSheet: View {
     private func loadWornShapeAsset() async {
         guard let worn = wornShape,
               worn.assetId != WearablesController.nullUUID else {
+            wornShapeLoadState = .idle
             return
         }
-        isLoadingAsset = true
-        defer { isLoadingAsset = false }
+        let previousState = wornShapeLoadState
+        wornShapeLoadState = .loading(
+            label: L10n.Shell.ShapeStudio.loadingWornShape.localized(in: locale)
+        )
 
-        if let parsed = await commerceInventoryStore.fetchWornShapeAsset(assetId: worn.assetId) {
+        let parsed = await commerceInventoryStore.fetchWornShapeAsset(assetId: worn.assetId)
+        if Task.isCancelled {
+            wornShapeLoadState = previousState.kind == .loading ? .idle : previousState
+            return
+        }
+
+        if let parsed {
             parsedExistingAsset = parsed
-            existingFetchFailed = false
+            wornShapeLoadState = .loaded(parsed)
             let loadedBytes = ShapeSliderCatalog.visualParams(from: parsed, sliders: sliders)
             visualParams = loadedBytes
             savedBaseline = loadedBytes
@@ -591,7 +617,9 @@ struct ShapeStudioSheet: View {
             editHistory.push(loadedBytes)
             commerceInventoryStore.updateLiveShapePreview(visualParams: loadedBytes)
         } else {
-            existingFetchFailed = true
+            wornShapeLoadState = .error(
+                message: "Could not load your worn shape. Retry before saving changes in place."
+            )
         }
     }
 
@@ -747,7 +775,9 @@ struct ShapeStudioSheet: View {
         let finished = finishGuardedSave(snapshot)
         if case .success = outcome.result, let finished {
             savedBaseline = finished.visualParams
-            existingFetchFailed = false
+            if wornShapeLoadState.isRetryable {
+                wornShapeLoadState = .idle
+            }
         }
     }
 }

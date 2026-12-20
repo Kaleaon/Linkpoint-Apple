@@ -589,12 +589,34 @@ struct ResidentProfileSheet: View {
 
     @ViewBuilder
     private var picksSection: some View {
-        if !profile.picks.isEmpty || isSelf {
+        if !profile.picks.isEmpty || isSelf || profile.picksLoadState.isRetryable || profile.picksLoadState.kind == .loading {
             Section(L10n.Shell.Ui.picks.formatted(in: locale, ["v1": "\(profile.picks.count)"])) {
+                if profile.picksLoadState.isRetryable {
+                    AsyncLoadStateView(
+                        state: profile.picksLoadState,
+                        accessibilityIdentifierPrefix: "profile_picks",
+                        onRetry: {
+                            socialChatStore.refreshProfile(id: profile.id, fallbackName: resolvedName)
+                        }
+                    ) { _ in
+                        EmptyView()
+                    }
+                } else if profile.picksLoadState.kind == .loading && profile.picks.isEmpty {
+                    AsyncLoadStateView(
+                        state: profile.picksLoadState,
+                        loadingMessage: "Loading picks…",
+                        accessibilityIdentifierPrefix: "profile_picks"
+                    ) { _ in
+                        EmptyView()
+                    }
+                }
+
                 if profile.picks.isEmpty {
-                    Text(L10n.Profile.noPicks.key)
-                        .linkpointFont(.subheadline)
-                        .foregroundStyle(.secondary)
+                    if !profile.picksLoadState.isRetryable && profile.picksLoadState.kind != .loading {
+                        Text(L10n.Profile.noPicks.key)
+                            .linkpointFont(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
                 } else {
                     ForEach(profile.picks) { pick in
                         Button {
@@ -657,12 +679,34 @@ struct ResidentProfileSheet: View {
 
     @ViewBuilder
     private var classifiedsSection: some View {
-        if !profile.classifieds.isEmpty || isSelf {
+        if !profile.classifieds.isEmpty || isSelf || profile.classifiedsLoadState.isRetryable || profile.classifiedsLoadState.kind == .loading {
             Section(L10n.Profile.classifiedsCount.formatted(in: locale, ["v1": "\(profile.classifieds.count)"])) {
+                if profile.classifiedsLoadState.isRetryable {
+                    AsyncLoadStateView(
+                        state: profile.classifiedsLoadState,
+                        accessibilityIdentifierPrefix: "profile_classifieds",
+                        onRetry: {
+                            socialChatStore.refreshProfile(id: profile.id, fallbackName: resolvedName)
+                        }
+                    ) { _ in
+                        EmptyView()
+                    }
+                } else if profile.classifiedsLoadState.kind == .loading && profile.classifieds.isEmpty {
+                    AsyncLoadStateView(
+                        state: profile.classifiedsLoadState,
+                        loadingMessage: "Loading classifieds…",
+                        accessibilityIdentifierPrefix: "profile_classifieds"
+                    ) { _ in
+                        EmptyView()
+                    }
+                }
+
                 if profile.classifieds.isEmpty {
-                    Text(L10n.Profile.noClassifieds.key)
-                        .linkpointFont(.subheadline)
-                        .foregroundStyle(.secondary)
+                    if !profile.classifiedsLoadState.isRetryable && profile.classifiedsLoadState.kind != .loading {
+                        Text(L10n.Profile.noClassifieds.key)
+                            .linkpointFont(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
                 } else {
                     ForEach(profile.classifieds) { classified in
                         Button {

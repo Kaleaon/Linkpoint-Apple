@@ -3244,6 +3244,16 @@ final class SocialChatStore {
             }
             return []
         }()
+        let resolvedPicksLoadState: AsyncLoadState<[ResidentProfilePick]> = {
+            if let details { return details.picksLoadState }
+            if loadState == .loading { return .loading(label: nil) }
+            return .idle
+        }()
+        let resolvedClassifiedsLoadState: AsyncLoadState<[ResidentProfileClassified]> = {
+            if let details { return details.classifiedsLoadState }
+            if loadState == .loading { return .loading(label: nil) }
+            return .idle
+        }()
         return ResidentProfileTarget(
             id: id,
             name: resolvedName,
@@ -3256,6 +3266,8 @@ final class SocialChatStore {
             firstLifeImageId: details?.firstLifeImageId,
             picks: details?.picks ?? [],
             classifieds: details?.classifieds ?? [],
+            picksLoadState: resolvedPicksLoadState,
+            classifiedsLoadState: resolvedClassifiedsLoadState,
             groups: details?.groups ?? [],
             fetchedGroups: fetchedGroupNames,
             allowPublish: details?.allowPublish ?? false,

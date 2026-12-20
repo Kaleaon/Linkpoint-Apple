@@ -702,6 +702,59 @@ final class SocialSuiteTests: XCTestCase {
     }
 
     @MainActor
+    func testProfileSectionLoadStatesPropagateIndependentlyWhilePreservingBio() async {
+        let residentId = UUID()
+        let pick = ResidentProfilePick(id: UUID(), name: "Home", description: "My parcel", simName: "Sandbox")
+        let gateway = MockResidentProfileGateway()
+        let store = SocialChatStore()
+        store.residentProfileGateway = gateway
+        store.bindSession(
+            gridKey: "agni",
+            name: "Self",
+            agentId: UUID().uuidString,
+            displayName: "Self"
+        )
+
+        // Before live reply, target reports loading for picks and classifieds.
+        let loadingTarget = store.resolvedProfileTarget(id: residentId, fallbackName: "Alex")
+        XCTAssertEqual(loadingTarget.picksLoadState.kind, .loading)
+        XCTAssertEqual(loadingTarget.classifiedsLoadState.kind, .loading)
+
+        // Partial failure: picks fail, classifieds empty, bio still visible.
+        gateway.nextProfile = ResidentProfileDetails(
+            bio: "Builder and explorer",
+            picks: [],
+            classifieds: [],
+            picksLoadState: .error(message: "Could not load picks. Check your connection and try again."),
+            classifiedsLoadState: .empty(message: nil)
+        )
+        store.refreshProfile(id: residentId, fallbackName: "Alex")
+        await Task.yield()
+
+        let partialTarget = store.resolvedProfileTarget(id: residentId, fallbackName: "Alex")
+        XCTAssertEqual(partialTarget.bio, "Builder and explorer")
+        XCTAssertEqual(partialTarget.picksLoadState.kind, .error)
+        XCTAssertTrue(partialTarget.picksLoadState.isRetryable)
+        XCTAssertEqual(partialTarget.classifiedsLoadState.kind, .empty)
+
+        // Retry succeeds: picks loaded, classifieds fail, bio still visible.
+        gateway.nextProfile = ResidentProfileDetails(
+            bio: "Builder and explorer",
+            picks: [pick],
+            classifieds: [],
+            picksLoadState: .loaded([pick]),
+            classifiedsLoadState: .error(message: "Could not load classifieds. Check your connection and try again.")
+        )
+        store.refreshProfile(id: residentId, fallbackName: "Alex")
+        await Task.yield()
+
+        let retriedTarget = store.resolvedProfileTarget(id: residentId, fallbackName: "Alex")
+        XCTAssertEqual(retriedTarget.bio, "Builder and explorer")
+        XCTAssertEqual(retriedTarget.picksLoadState, .loaded([pick]))
+        XCTAssertEqual(retriedTarget.classifiedsLoadState.kind, .error)
+    }
+
+    @MainActor
     func testResolvedProfileTargetTracksCacheAndLoadStatesWithoutMutatingProfileTarget() async {
         let selfId = UUID()
         let peerId = UUID()

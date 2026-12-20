@@ -1695,24 +1695,28 @@ final class SessionBridge {
             )
         }
         teleportStore.onRequestParcelAccessLists = { [weak self] localId in
-            guard let self, let session = self.session else { return nil }
+            guard let self, let session = self.session else {
+                return .failure(ParcelAccessListFetchError.notConnected)
+            }
             let obj = session as NSObject
             if obj.responds(to: NSSelectorFromString(LinkpointBaseParcelAdminGateway.requestParcelAccessListSelector)) {
-                guard let lists = try? await session.requestParcelAccessList(
-                    localId: Int32(localId),
-                    timeoutMs: 5_000
-                ) else {
-                    return nil
+                do {
+                    let lists = try await session.requestParcelAccessList(
+                        localId: Int32(localId),
+                        timeoutMs: 5_000
+                    )
+                    let allowed = lists.allowed.compactMap { entry -> ParcelAccessEntry? in
+                        guard let uuid = UUID(uuidString: "\(entry.id)") else { return nil }
+                        return ParcelAccessEntry(id: uuid, name: "", flags: Int(entry.flags))
+                    }
+                    let banned = lists.banned.compactMap { entry -> ParcelAccessEntry? in
+                        guard let uuid = UUID(uuidString: "\(entry.id)") else { return nil }
+                        return ParcelAccessEntry(id: uuid, name: "", flags: Int(entry.flags))
+                    }
+                    return .success(ParcelAccessListsPayload(allowed: allowed, banned: banned))
+                } catch {
+                    return .failure(error)
                 }
-                let allowed = lists.allowed.compactMap { entry -> ParcelAccessEntry? in
-                    guard let uuid = UUID(uuidString: "\(entry.id)") else { return nil }
-                    return ParcelAccessEntry(id: uuid, name: "", flags: Int(entry.flags))
-                }
-                let banned = lists.banned.compactMap { entry -> ParcelAccessEntry? in
-                    guard let uuid = UUID(uuidString: "\(entry.id)") else { return nil }
-                    return ParcelAccessEntry(id: uuid, name: "", flags: Int(entry.flags))
-                }
-                return (allowed: allowed, banned: banned)
             }
             let allowOutcome = self.parcelAdminGateway.requestParcelAccessList(
                 parcelLocalId: localId,
@@ -1724,11 +1728,13 @@ final class SessionBridge {
                 isBanList: true,
                 hasSession: true
             )
-            guard allowOutcome == .sent || banOutcome == .sent else { return nil }
-            return (
+            guard allowOutcome == .sent || banOutcome == .sent else {
+                return .failure(ParcelAccessListFetchError.unavailable)
+            }
+            return .success(ParcelAccessListsPayload(
                 allowed: self.teleportStore.parcelAccessList,
                 banned: self.teleportStore.parcelBanList
-            )
+            ))
         }
         renderingSettingsStore.onApplyEepToGrid = { [weak self] scope, parcelLocalId, draft in
             guard let self, let session = self.session else {
@@ -13164,6 +13170,11 @@ private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @un
     }
 }
 
+private enum ParcelAccessListFetchError: Error {
+    case notConnected
+    case unavailable
+}
+
 // MARK: - Live Resident Profile & Social Actions Bridge Helpers
 
 extension SessionBridge {
@@ -13183,14 +13194,30 @@ extension SessionBridge {
                 let resolvedProperties = properties ?? stored?.properties
 
                 var corePicks: [linkpoint_base.ProfilePick] = stored?.picks ?? []
+                var picksError: String?
                 if corePicks.isEmpty {
-                    corePicks = await (try? session.requestPicks(avatarId: coreId)) ?? []
+                    do {
+                        corePicks = try await session.requestPicks(avatarId: coreId)
+                    } catch is CancellationError {
+                        throw CancellationError()
+                    } catch {
+                        picksError = "Could not load picks. Check your connection and try again."
+                    }
                 }
 
                 var picks: [ResidentProfilePick] = []
+                var pickDetailFailed = false
                 for pick in corePicks.prefix(12) {
                     guard let pickUuid = UUID(uuidString: "\(pick.id)") else { continue }
-                    let detail = try? await session.requestPickDetail(creatorId: coreId, pickId: pick.id)
+                    let detail: linkpoint_base.ProfilePickDetail?
+                    do {
+                        detail = try await session.requestPickDetail(creatorId: coreId, pickId: pick.id)
+                    } catch is CancellationError {
+                        throw CancellationError()
+                    } catch {
+                        detail = nil
+                        pickDetailFailed = true
+                    }
                     let snapshotUuid = detail.flatMap { UUID(uuidString: "\($0.snapshotId)") }
                     let parcelUuid = detail.flatMap { UUID(uuidString: "\($0.parcelId)") }
                     let posGlobal = detail.map {
@@ -13210,16 +13237,44 @@ extension SessionBridge {
                         posGlobal: posGlobal
                     ))
                 }
+                let picksLoadState: AsyncLoadState<[ResidentProfilePick]>
+                if let picksError {
+                    picksLoadState = .error(message: picksError)
+                } else if pickDetailFailed {
+                    picksLoadState = .error(
+                        message: "Some pick details could not be loaded. Try again."
+                    )
+                } else if picks.isEmpty {
+                    picksLoadState = .empty(message: nil)
+                } else {
+                    picksLoadState = .loaded(picks)
+                }
 
                 var coreClassifieds: [linkpoint_base.ClassifiedSummary] = stored?.classifieds ?? []
+                var classifiedsError: String?
                 if coreClassifieds.isEmpty {
-                    coreClassifieds = await (try? session.requestClassifieds(avatarId: coreId)) ?? []
+                    do {
+                        coreClassifieds = try await session.requestClassifieds(avatarId: coreId)
+                    } catch is CancellationError {
+                        throw CancellationError()
+                    } catch {
+                        classifiedsError = "Could not load classifieds. Check your connection and try again."
+                    }
                 }
 
                 var classifieds: [ResidentProfileClassified] = []
+                var classifiedDetailFailed = false
                 for summary in coreClassifieds.prefix(12) {
                     guard let classifiedUuid = UUID(uuidString: "\(summary.id)") else { continue }
-                    let detail = try? await session.requestClassifiedDetail(classifiedId: summary.id)
+                    let detail: linkpoint_base.ClassifiedDetail?
+                    do {
+                        detail = try await session.requestClassifiedDetail(classifiedId: summary.id)
+                    } catch is CancellationError {
+                        throw CancellationError()
+                    } catch {
+                        detail = nil
+                        classifiedDetailFailed = true
+                    }
                     let snapshotUuid = detail.flatMap { UUID(uuidString: "\($0.snapshotId)") }
                     let parcelUuid = detail.flatMap { UUID(uuidString: "\($0.parcelId)") }
                     let posGlobal = detail.map {
@@ -13244,6 +13299,18 @@ extension SessionBridge {
                         creationDate: detail?.creationDate,
                         expirationDate: detail?.expirationDate
                     ))
+                }
+                let classifiedsLoadState: AsyncLoadState<[ResidentProfileClassified]>
+                if let classifiedsError {
+                    classifiedsLoadState = .error(message: classifiedsError)
+                } else if classifiedDetailFailed {
+                    classifiedsLoadState = .error(
+                        message: "Some classified details could not be loaded. Try again."
+                    )
+                } else if classifieds.isEmpty {
+                    classifiedsLoadState = .empty(message: nil)
+                } else {
+                    classifiedsLoadState = .loaded(classifieds)
                 }
 
                 let groups: [ResidentProfileGroup] = (stored?.groups ?? []).compactMap { group in
@@ -13275,12 +13342,16 @@ extension SessionBridge {
                     firstLifeImageId: flImageUuid == ResidentProfile.nilUUID ? nil : flImageUuid,
                     picks: picks,
                     classifieds: classifieds,
+                    picksLoadState: picksLoadState,
+                    classifiedsLoadState: classifiedsLoadState,
                     groups: groups,
                     allowPublish: (props.flags & 0x01) != 0
                 )
                 completion(.live(details))
+            } catch is CancellationError {
+                return
             } catch {
-                completion(.failed("Could not load profile: \(error.localizedDescription)"))
+                completion(.failed("Could not load profile. Check your connection and try again."))
             }
         }
     }
