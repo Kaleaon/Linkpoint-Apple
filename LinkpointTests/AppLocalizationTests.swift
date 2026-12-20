@@ -702,7 +702,7 @@ final class AppLocalizationTests: XCTestCase {
     func testPseudolocalizationPreservesPlaceholdersAndTabLabels() {
         let samples = [
             "Pay L$ {amount}",
-            "%lld unread notices in {name}",
+            "%1$lld unread notices in {name}",
             "World",
             "Chat",
             "People",
@@ -719,8 +719,8 @@ final class AppLocalizationTests: XCTestCase {
         let withNamed = LocalizationCatalogPolicy.pseudoLocalize("Teleport failed: {reason}")
         XCTAssertTrue(withNamed.contains("{reason}"), "Pseudolocalization must preserve {reason}: \(withNamed)")
 
-        let withPositional = LocalizationCatalogPolicy.pseudoLocalize("Found %lld items for %2$@")
-        XCTAssertTrue(withPositional.contains("%lld"), "Pseudolocalization must preserve %lld: \(withPositional)")
+        let withPositional = LocalizationCatalogPolicy.pseudoLocalize("Found %1$lld items for %2$@")
+        XCTAssertTrue(withPositional.contains("%1$lld"), "Pseudolocalization must preserve %1$lld: \(withPositional)")
         XCTAssertTrue(withPositional.contains("%2$@"), "Pseudolocalization must preserve %2$@: \(withPositional)")
     }
 }
