@@ -180,6 +180,7 @@ struct RadarScreenView: View {
         @State private var nearbySceneObjects: [TextModeObject] = []
         @State private var pulseActive = false
         @State private var showAlertSettings = false
+        @State private var pendingDestructiveAction: PendingDestructiveAction?
 
         private static let waterColor = Color(red: 27 / 255, green: 58 / 255, blue: 92 / 255) // linkpoint-theme-opt-out: 2D radar/map water surface rendering tint
 
@@ -342,6 +343,7 @@ struct RadarScreenView: View {
                     }
                 }
             }
+            .destructiveConfirmation($pendingDestructiveAction)
         }
 
         private func radarResidentActionSheet(for resident: RadarResident) -> some View {
@@ -838,7 +840,8 @@ struct RadarScreenView: View {
                 isConnected: isConnected,
                 hasValidUUID: resident.uuid != nil,
                 canModerateLand: canModerateLand,
-                isBlocked: isBlocked
+                isBlocked: isBlocked,
+                supportedLandModerationActions: []
             )
             let showingModeration = moderationBarResidentIds.contains(resident.id)
             let hideNames = !commerceInventoryStore.rlvaRestrictions.canShowNames()
@@ -1086,7 +1089,8 @@ struct RadarScreenView: View {
                         spacing: 6
                     ) {
                         ForEach(RadarModerationAction.allCases) { modAction in
-                            let enabled = moderationAvailability.isEnabled(modAction)
+                            let disabledReason = moderationAvailability.disabledReason(for: modAction)
+                            let enabled = disabledReason == nil
                             Button(role: .destructive) {
                                 performModerationAction(modAction, for: resident, availability: moderationAvailability)
                             } label: {
@@ -1100,8 +1104,17 @@ struct RadarScreenView: View {
                             .buttonStyle(.bordered)
                             .disabled(!enabled)
                             .accessibilityLabel("\(modAction.title(isBlocked: isBlocked)) \(resident.displayName)")
+                            .accessibilityHint(disabledReason ?? "")
                             .accessibilityIdentifier("radar_mod_\(modAction.rawValue)_\(resident.id)")
                         }
+                    }
+
+                    if moderationAvailability.hasUnsupportedLandModerationActions {
+                        Text(RadarModerationAvailability.unsupportedLandModerationSummary)
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("radar_mod_unsupported_notice_\(resident.id)")
                     }
                 }
             }
@@ -1336,22 +1349,36 @@ struct RadarScreenView: View {
             guard let uuid = resident.uuid else { return }
             switch action {
             case .muteOrUnblock:
-                let outcome = availability.isBlocked
-                    ? socialChatStore.unmuteResident(agentId: uuid, name: resident.displayName)
-                    : socialChatStore.muteResident(agentId: uuid, name: resident.displayName)
-                statusBanner = outcome.statusMessage
+                if availability.isBlocked {
+                    let outcome = socialChatStore.unmuteResident(agentId: uuid, name: resident.displayName)
+                    statusBanner = outcome.statusMessage
+                } else {
+                    pendingDestructiveAction = PendingDestructiveAction.fromPolicy(
+                        .muteResident,
+                        name: resident.displayName
+                    ) {
+                        let outcome = socialChatStore.muteResident(agentId: uuid, name: resident.displayName)
+                        statusBanner = outcome.statusMessage
+                    }
+                }
             case .derender:
-                let entry = AssetBlacklistEntry(
-                    id: uuid,
-                    name: resident.displayName,
-                    type: .avatar,
-                    regionName: teleportStore.minimapSnapshot?.regionName ?? "",
-                    timestampMs: Int64(Date().timeIntervalSince1970 * 1000)
-                )
-                _ = socialChatStore.addAssetBlacklistEntry(entry, permanent: false)
-                statusBanner = "\(RadarPolarScopeCopy.derenderedPrefix.localized(in: locale)) \(resident.displayName)"
+                let regionName = teleportStore.minimapSnapshot?.regionName ?? ""
+                pendingDestructiveAction = PendingDestructiveAction.fromPolicy(
+                    .derenderAvatar,
+                    name: resident.displayName
+                ) {
+                    let entry = AssetBlacklistEntry(
+                        id: uuid,
+                        name: resident.displayName,
+                        type: .avatar,
+                        regionName: regionName,
+                        timestampMs: Int64(Date().timeIntervalSince1970 * 1000)
+                    )
+                    _ = socialChatStore.addAssetBlacklistEntry(entry, permanent: false)
+                    statusBanner = "\(RadarPolarScopeCopy.derenderedPrefix.localized(in: locale)) \(resident.displayName)"
+                }
             case .freeze, .eject, .ban, .returnObjects:
-                statusBanner = "\(action.title()) \(resident.displayName)"
+                statusBanner = RadarModerationAvailability.unsupportedLandModerationReason(for: action)
             case .report:
                 activeModal = .reportAbuse(AbuseReportPrefill(
                     source: .radar,
@@ -2079,149 +2106,11 @@ extension EnvironmentValues {
     }
 }
 
-#if canImport(UIKit)
-    /// Staging host for the `.world` tab until the 3D Filament viewport lands:
-    /// mounts `WorldMovementPad`, activates `SessionBridge.startMovementDispatch()`
-    /// while visible, forwards hardware keyboard input, and displays live movement
-    /// axes and connected controller status.
-    struct WorldControlHostView: View {
-        @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
-
-        var body: some View {
-            WorldControlHostContent(inputController: renderingSettingsStore.worldInputController)
-                .onAppear {
-                    renderingSettingsStore.worldInputController.worldActive = true
-                    renderingSettingsStore.worldInputController.viewportFocused = true
-                    renderingSettingsStore.startMovementDispatch()
-                }
-                .onDisappear {
-                    renderingSettingsStore.stopMovementDispatch()
-                    renderingSettingsStore.worldInputController.viewportFocused = false
-                    renderingSettingsStore.worldInputController.worldActive = false
-                }
-        }
-    }
-
-    private struct WorldControlHostContent: View {
-        @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
-        @Environment(\.locale) private var locale
-        var inputController: WorldInputController
-        @State private var horizontalMode: JoystickHorizontalMode = MovementPreferences.horizontalMode()
-
-        private var axes: WorldInputAxes { inputController.axes }
-
-        var body: some View {
-            ZStack(alignment: .bottomLeading) {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 14) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(L10n.Shell.WorldControls.stagingTitle.key)
-                                .linkpointFont(.headline)
-                                .linkpointHeading(.h2)
-                            Text(L10n.Shell.WorldControls.stagingSubtitle.key)
-                                .linkpointFont(.footnote)
-                                .foregroundStyle(.secondary)
-                        }
-
-                        GroupBox(L10n.Shell.WorldControls.controllerInputStatus.key) {
-                            VStack(alignment: .leading, spacing: 6) {
-                                HStack {
-                                    Text(L10n.Shell.WorldControls.gameControllers.key)
-                                    Spacer()
-                                    Text(
-                                        inputController.connectedGamepads.isEmpty
-                                            ? L10n.Shell.WorldControls.noneConnected.localized(in: locale)
-                                            : inputController.connectedGamepads.joined(separator: ", ")
-                                    )
-                                    .foregroundStyle(.secondary)
-                                    .multilineTextAlignment(.trailing)
-                                }
-                                HStack {
-                                    Text(L10n.Shell.WorldControls.hardwareInput.key)
-                                    Spacer()
-                                    Text(
-                                        axes.hardwareActive
-                                            ? L10n.Shell.WorldControls.active.key
-                                            : L10n.Shell.WorldControls.idle.key
-                                    )
-                                    .foregroundStyle(axes.hardwareActive ? .primary : .secondary)
-                                }
-                                HStack {
-                                    Text(L10n.Shell.WorldControls.controlStyle.key)
-                                    Spacer()
-                                    Text("\(renderingSettingsStore.movementControlStyle.label) · \(horizontalMode.label)")
-                                        .foregroundStyle(.secondary)
-                                }
-                            }
-                            .linkpointFont(.callout)
-                        }
-                        .accessibilityIdentifier("world_control_host_status")
-
-                        GroupBox(L10n.Shell.WorldControls.liveMovementAxes.key) {
-                            VStack(alignment: .leading, spacing: 6) {
-                                axisRow(L10n.Shell.WorldControls.axisForwardBack.key, value: axes.moveForward)
-                                axisRow(L10n.Shell.WorldControls.axisStrafe.key, value: axes.moveStrafe)
-                                axisRow(L10n.Shell.WorldControls.axisTurnYaw.key, value: axes.turnYaw)
-                                axisRow(L10n.Shell.WorldControls.axisUpDown.key, value: axes.moveUp)
-                                axisRow(L10n.Shell.WorldControls.axisLookYaw.key, value: axes.lookYaw)
-                                axisRow(L10n.Shell.WorldControls.axisLookPitch.key, value: axes.lookPitch)
-                                axisRow(L10n.Shell.WorldControls.axisZoom.key, value: axes.zoomDelta)
-                                HStack {
-                                    Text(L10n.Shell.WorldControls.runDetent.key)
-                                    Spacer()
-                                    Text(
-                                        axes.runDetent
-                                            ? L10n.Shell.WorldControls.on.key
-                                            : L10n.Shell.WorldControls.off.key
-                                    )
-                                    .linkpointFont(.body, monospacedDigit: true)
-                                    .foregroundStyle(axes.runDetent ? .primary : .secondary)
-                                }
-                            }
-                            .linkpointFont(.callout)
-                        }
-                        .accessibilityIdentifier("world_control_host_axes")
-
-                        Spacer(minLength: 210)
-                    }
-                    .padding()
-                }
-
-                WorldMovementPad(
-                    hardwareInputActive: axes.hardwareActive,
-                    joystickHorizontalMode: horizontalMode
-                )
-            }
-            .background {
-                WorldHardwareKeyCaptureView(controller: inputController, captureOnly: false)
-                    .frame(width: 0, height: 0)
-                    .accessibilityHidden(true)
-            }
-            .onAppear {
-                horizontalMode = MovementPreferences.horizontalMode()
-            }
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("world_control_host")
-        }
-
-        private func axisRow(_ title: LocalizedStringKey, value: Float) -> some View {
-            HStack {
-                Text(title)
-                Spacer()
-                Text(String(format: "%+.2f", value))
-                    .linkpointFont(.body, monospacedDigit: true)
-                    .foregroundStyle(abs(value) > 0.001 ? .primary : .secondary)
-            }
-        }
-    }
-#endif
-
 // s1385: AppContentDispatcherView is platform-neutral SwiftUI (no
 // UIKit API; its arm views are ungated or app-target files excluded
 // from SwiftPM LinkpointCore) and LinkpointApp's SessionShellHost
 // (both app targets) mounts it — gate on !SWIFT_PACKAGE, not UIKit
 // (7847567a Appetize macOS job 153459829885; c666 precedent).
-// WorldControlHostView above stays UIKit-gated.
 #if !SWIFT_PACKAGE
     /// The dispatcher view: measures its width, frames the active
     /// arm in the design-pack shell (or `DefaultTabShellView` for

@@ -464,7 +464,7 @@ final class ExtEnvironmentAndParcelAdminTests: XCTestCase {
             guard authority.canPerform(request.requiredAction) else { return .notAuthorized }
             receivedProperties = request
             Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 20_000_000)
+                try? await Task.sleep(for: .milliseconds(20))
                 store.applyParcelInfo(
                     ParcelSnapshot(localId: 33, name: request.name, descriptionText: request.descriptionText, ownerId: ownerId)
                 )
