@@ -2160,27 +2160,44 @@ final class WearablesController {
         return true
     }
 
-    // MARK: - SSA Shape Save-As COF link
+    // MARK: - SSA Wearable Save-As COF link
 
     /// Replaces the currently worn Shape entry (`slot == .shape`) and
-    /// links the newly created bodypart wearable into the Current Outfit
-    /// Folder via AIS3 (`InventoryAPIv3`) so `UpdateAvatarAppearance`
-    /// bakes the new shape even when legacy UDP wearable packets are
-    /// unavailable (`supportsLiveWearablePackets == false`).
+    /// links the newly created bodypart wearable into the Current Outfit Folder.
     func linkAndWearSavedShape(
         itemId: UUID,
         assetId: UUID,
         name: String,
         description: String
     ) async {
-        let previous = wornBySlot[.shape]
+        await linkAndWearSavedWearable(
+            slot: .shape,
+            itemId: itemId,
+            assetId: assetId,
+            name: name,
+            description: description
+        )
+    }
+
+    /// Replaces the currently worn entry for `slot` (0–16) and links the newly
+    /// created bodypart (`AT_BODYPART = 13`) or clothing (`AT_CLOTHING = 5`)
+    /// wearable into the Current Outfit Folder via AIS3 (`InventoryAPIv3`) so
+    /// `UpdateAvatarAppearance` bakes the new wearable cleanly.
+    func linkAndWearSavedWearable(
+        slot: WearableResolutionPolicy.Slot,
+        itemId: UUID,
+        assetId: UUID,
+        name: String,
+        description: String
+    ) async {
+        let previous = wornBySlot[slot]
         var replacedIds = Set<UUID>()
         if let prev = previous, prev.itemId != itemId {
             replacedIds.insert(prev.itemId)
         }
 
-        wornBySlot[.shape] = WearableResolutionPolicy.Worn(
-            slot: .shape,
+        wornBySlot[slot] = WearableResolutionPolicy.Worn(
+            slot: slot,
             itemId: itemId,
             assetId: assetId,
             name: name
@@ -2199,11 +2216,11 @@ final class WearablesController {
             let newItem = WearableResolutionPolicy.Item(
                 id: itemId,
                 name: name,
-                assetType: SsaShapeSaveBakePolicy.newAssetTypeCode,
+                assetType: SsaShapeSaveBakePolicy.newAssetTypeCode(forSlotCode: slot.code),
                 invType: SsaShapeSaveBakePolicy.newInventoryTypeCode,
                 description: description,
                 assetId: assetId,
-                flags: SsaShapeSaveBakePolicy.shapeTypeCode
+                flags: slot.code
             )
             _ = await cofCoordinator.syncCofAddItems(
                 cofFolderId: cofId,

@@ -38,6 +38,7 @@ private struct OutfitsContentView: View {
     @State private var addingItemToOutfitFolder: InventoryFolderInfo?
     @State private var editingThumbnailOutfitFolder: InventoryFolderInfo?
     @State private var showingShapeStudio = false
+    @State private var editingWearableSlot: WearableResolutionPolicy.Slot = .shape
     @State private var openShapeStudioInSaveAs = false
     @State private var showingAvatarHealthSheet = false
     @State private var linkManagerRequest: LinkManagerLaunchRequest?
@@ -158,7 +159,8 @@ private struct OutfitsContentView: View {
                                     source: source
                                 )
                             },
-                            onEditShape: {
+                            onEditWearable: {
+                                editingWearableSlot = entry.slot
                                 openShapeStudioInSaveAs = false
                                 showingShapeStudio = true
                             },
@@ -722,8 +724,11 @@ private struct OutfitsContentView: View {
             .presentationDetents([.medium, .large])
         }
         .sheet(isPresented: $showingShapeStudio) {
-            ShapeStudioSheet(initialOpenSaveAs: openShapeStudioInSaveAs)
-                .environment(commerceInventoryStore)
+            ShapeStudioSheet(
+                initialSlot: editingWearableSlot,
+                initialOpenSaveAs: openShapeStudioInSaveAs
+            )
+            .environment(commerceInventoryStore)
         }
         .sheet(item: $editingThumbnailOutfitFolder) { folder in
             ChangeThumbnailSheetView(
@@ -977,7 +982,7 @@ private struct WornWearableRow: View {
     let livePacketsAvailable: Bool
     let onFindOriginal: () -> Void
     let onFindAllLinks: () -> Void
-    let onEditShape: () -> Void
+    let onEditWearable: () -> Void
     let onTakeOff: () -> Void
 
     private var bomChipKind: OutfitActionPolicy.BomChipKind {
@@ -1079,7 +1084,7 @@ private struct WornWearableRow: View {
 
             if chipActions.editInShapeStudio {
                 Button {
-                    onEditShape()
+                    onEditWearable()
                 } label: {
                     Text(L10n.Shell.Outfits.edit.key)
                         .linkpointFont(.subheadline)
@@ -1087,29 +1092,36 @@ private struct WornWearableRow: View {
                         .padding(.horizontal, 8)
                 }
                 .buttonStyle(.borderedProminent)
-                .accessibilityLabel(L10n.Shell.Outfits.editShapeA11y.key)
-                .accessibilityIdentifier("outfits_edit_shape_slot_\(entry.slot.code)")
-            } else {
-                Button {
-                    onTakeOff()
-                } label: {
-                    Text(L10n.Shell.Outfits.takeOff.key)
-                        .linkpointFont(.subheadline)
-                        .frame(minWidth: 44, minHeight: 44)
-                        .padding(.horizontal, 8)
-                }
-                .buttonStyle(.bordered)
-                .disabled(!canTakeOff)
-                .opacity(
-                    (!canTakeOff || !livePacketsAvailable)
-                        ? AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha
-                        : 1.0
-                )
                 .accessibilityLabel(
-                    L10n.Shell.Outfits.takeOffSlotA11y.formatted(in: locale, values: ["slot": localizedSlotLabel])
+                    entry.slot == .shape
+                        ? L10n.Shell.Outfits.editShapeA11y.localized(in: locale)
+                        : L10n.Shell.Outfits.editWearableA11y.formatted(
+                            in: locale,
+                            values: ["slot": localizedSlotLabel]
+                        )
                 )
-                .accessibilityIdentifier("outfits_take_off_slot_\(entry.slot.code)")
+                .accessibilityIdentifier("outfits_edit_shape_slot_\(entry.slot.code)")
             }
+
+            Button {
+                onTakeOff()
+            } label: {
+                Text(L10n.Shell.Outfits.takeOff.key)
+                    .linkpointFont(.subheadline)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .padding(.horizontal, 8)
+            }
+            .buttonStyle(.bordered)
+            .disabled(!canTakeOff)
+            .opacity(
+                (!canTakeOff || !livePacketsAvailable)
+                    ? AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha
+                    : 1.0
+            )
+            .accessibilityLabel(
+                L10n.Shell.Outfits.takeOffSlotA11y.formatted(in: locale, values: ["slot": localizedSlotLabel])
+            )
+            .accessibilityIdentifier("outfits_take_off_slot_\(entry.slot.code)")
         }
         .frame(minHeight: 44)
     }
