@@ -5073,6 +5073,7 @@ final class SessionBridge {
         lifecycleStore.updateEndpointSecurityPolicy(allowsLocal: gridPolicy.allowsLocal)
         teleportStore.updateEndpointSecurityPolicy(gridPolicy)
         commerceInventoryStore.updateEndpointSecurityPolicy(gridPolicy)
+        inWorldAudioEngine.updateEndpointSecurityPolicy(gridPolicy)
 
         // CRITICAL (Requirement 4): subscribe ALL Kotlin StateFlow & SharedFlow
         // collectors — especially `session.voice.events` (replay = 0) — BEFORE
