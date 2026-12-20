@@ -79,9 +79,8 @@ final class WorldViewportHostController {
         buildStatusDismissTask?.cancel()
         buildStatusIsError = isError
         buildStatusMessage = message
-        let delayNs = UInt64(max(durationSeconds, 0.5) * 1_000_000_000)
         buildStatusDismissTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: delayNs)
+            try? await Task.sleep(for: .seconds(max(durationSeconds, 0.5)))
             guard !Task.isCancelled else { return }
             if self?.buildStatusMessage == message {
                 self?.buildStatusMessage = nil
@@ -1425,38 +1424,9 @@ struct WorldViewportHostView: View {
                     }
                 )
             }
-            .sheet(
-                item: $activeParcelVideo,
-                onDismiss: {
-                    parcelAudioPlayer.setParcelVideoActive(false)
-                },
-                content: { target in
-                    let settings = voiceStore.soundAudioSettings
-                    let mediaState = parcelAudioPlayer.mediaAudioState
-                    let effectiveVolume = ParcelVideoAudioPolicy.effectiveVolume(
-                        settings: settings,
-                        mediaState: mediaState,
-                        isVideoMuted: isParcelVideoMuted
-                    )
-                    let isEffectivelyMuted = ParcelVideoAudioPolicy.isEffectivelyMuted(
-                        settings: settings,
-                        mediaState: mediaState,
-                        isVideoMuted: isParcelVideoMuted
-                    )
-                    ParcelVideoPlayerSheetView(
-                        target: target,
-                        effectiveVolume: effectiveVolume,
-                        isMuted: isEffectivelyMuted,
-                        isMainMuted: settings.mainMuted,
-                        onToggleMute: {
-                            isParcelVideoMuted.toggle()
-                        },
-                        onClose: {
-                            activeParcelVideo = nil
-                            parcelAudioPlayer.setParcelVideoActive(false)
-                        }
-                    )
-                }
+            .parcelVideoPlayerSheet(
+                activeParcelVideo: $activeParcelVideo,
+                isParcelVideoMuted: $isParcelVideoMuted
             )
     }
 
@@ -2852,49 +2822,62 @@ struct WorldViewportHostView: View {
 
     private func openValidatedParcelMediaFromClickAction() {
         let parcel = teleportStore.currentParcel
-        let rawUrl = parcel?.mediaUrl ?? ""
-        let validation = ParcelMediaUrlValidation.validate(
-            rawUrl,
-            policy: lifecycleStore.endpointSecurityPolicy
+        let decision = ParcelMediaLaunchPolicy.resolve(
+            rawUrl: parcel?.mediaUrl,
+            parcelDisplayName: parcel?.displayName,
+            endpointPolicy: lifecycleStore.endpointSecurityPolicy,
+            preferences: sharedMediaStore.preferences
         )
-        switch validation {
-        case .allowed(let url, let host):
-            let contentKind = ParcelMediaContentKind.classify(url: url)
-            let launch: PendingWorldParcelMediaLaunch = contentKind == .directVideo
-                ? .directVideo(
-                    title: parcel?.displayName ?? "Parcel Video",
-                    url: url,
-                    host: host
+        switch decision {
+        case .directVideo(let target):
+            switch parcelMediaFilterStore.evaluate(url: target.url) {
+            case .deny(let reason):
+                pendingParcelMediaLaunch = nil
+                controller.buildStatusMessage = reason
+            case .prompt(let normalizedHost):
+                controller.buildStatusMessage = nil
+                pendingParcelMediaLaunch = .directVideo(target)
+                parcelMediaFilterStore.setPendingPrompt(
+                    PendingParcelMediaPrompt(
+                        url: target.url,
+                        host: normalizedHost,
+                        parcelName: parcel?.displayName ?? "Current Parcel",
+                        mediaKind: .video
+                    )
                 )
-                : .webPage(
-                    title: parcel?.displayName ?? "Parcel Media",
-                    url: url
-                )
+            case .allow:
+                pendingParcelMediaLaunch = nil
+                launchApprovedWorldParcelMedia(.directVideo(target))
+            }
+        case .webPage(let snapshot):
+            guard let rawFaceUrl = snapshot.faces.first?.currentUrl,
+                  let url = URL(string: rawFaceUrl) else {
+                pendingParcelMediaLaunch = nil
+                launchApprovedWorldParcelMedia(.webPage(snapshot))
+                return
+            }
             switch parcelMediaFilterStore.evaluate(url: url) {
             case .deny(let reason):
                 pendingParcelMediaLaunch = nil
                 controller.buildStatusMessage = reason
             case .prompt(let normalizedHost):
                 controller.buildStatusMessage = nil
-                pendingParcelMediaLaunch = launch
+                pendingParcelMediaLaunch = .webPage(snapshot)
                 parcelMediaFilterStore.setPendingPrompt(
                     PendingParcelMediaPrompt(
                         url: url,
                         host: normalizedHost,
                         parcelName: parcel?.displayName ?? "Current Parcel",
-                        mediaKind: contentKind == .directVideo ? .video : .webPage
+                        mediaKind: .webPage
                     )
                 )
             case .allow:
                 pendingParcelMediaLaunch = nil
-                launchApprovedWorldParcelMedia(launch)
+                launchApprovedWorldParcelMedia(.webPage(snapshot))
             }
         case .blocked(let reason):
             pendingParcelMediaLaunch = nil
             controller.buildStatusMessage = reason
-        case .empty:
-            pendingParcelMediaLaunch = nil
-            controller.buildStatusMessage = "No parcel media URL is set for this parcel."
         }
     }
 
@@ -2922,18 +2905,10 @@ struct WorldViewportHostView: View {
     private func launchApprovedWorldParcelMedia(_ launch: PendingWorldParcelMediaLaunch) {
         controller.buildStatusMessage = nil
         switch launch {
-        case .directVideo(let title, let url, let host):
+        case .directVideo(let target):
             parcelAudioPlayer.setParcelVideoActive(true)
-            activeParcelVideo = ParcelVideoTarget(
-                title: title,
-                url: url,
-                verifiedHost: host
-            )
-        case .webPage(let title, let url):
-            let snapshot = ParcelMediaSnapshotBuilder.snapshot(
-                title: title,
-                url: url
-            )
+            activeParcelVideo = target
+        case .webPage(let snapshot):
             controller.openSharedMedia(snapshot, faceIndex: 0)
         }
     }
@@ -4405,6 +4380,6 @@ struct SoundRadarRingView: View {
 }
 
 private enum PendingWorldParcelMediaLaunch {
-    case directVideo(title: String, url: URL, host: String)
-    case webPage(title: String, url: URL)
+    case directVideo(ParcelVideoTarget)
+    case webPage(ObjectMediaSnapshot)
 }
