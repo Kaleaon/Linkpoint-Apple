@@ -163,7 +163,7 @@
       }
     ]
   },
-  "max_unwired_policy_symbols": 1878,
+  "max_unwired_policy_symbols": 1877,
   "unwired_policy_symbols": {
     "Linkpoint/AgentWearablesCofSyncPolicy.swift": [
       "AgentWearablesCofSyncPolicy.decodedEntryCount",
@@ -1732,7 +1732,6 @@
       "RlvaRunSitLockPolicy.bareSitTpMeters",
       "RlvaRunSitLockPolicy.disableRlvaAlwaysEnabled",
       "RlvaRunSitLockPolicy.emergencyClearAlwaysEnabled",
-      "RlvaRunSitLockPolicy.groundSitChipEnabled",
       "RlvaRunSitLockPolicy.localizationKeys",
       "RlvaRunSitLockPolicy.sitDistanceEpsilonMeters"
     ],

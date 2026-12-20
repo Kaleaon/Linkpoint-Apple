@@ -1146,6 +1146,8 @@ struct WorldViewportHostView: View {
                     controller.syncCameraDistanceFromEngine()
                 case .captureSnapshot:
                     handleToolsMenuItem(.photo)
+                case .sitOnGround:
+                    sitOnGround()
                 case .standUp:
                     standUp()
                 case .openSettings,
@@ -2415,6 +2417,17 @@ struct WorldViewportHostView: View {
         }
     }
 
+    /// Sit on the ground via `CommerceInventoryStore`, surfacing any RLVa
+    /// restriction notice without forcing `isSeated` when blocked.
+    private func sitOnGround() {
+        commerceInventoryStore.sitOnGround()
+        if let notice = commerceInventoryStore.rlvaSitBlockedNotice {
+            controller.buildStatusMessage = notice
+        } else {
+            controller.dismissPick()
+        }
+    }
+
     /// Stand up from a seated pose: the one action behind
     /// both the cockpit Stand pill and the bottom-center
     /// Stand band (mirror cycle 664).
@@ -3377,11 +3390,34 @@ struct WorldViewportHostView: View {
     ) -> WorldPickAvatarContext {
         let matched = nearbyObjects.first { $0.localId == pick.localId }
         let resolvedUuid = pick.fullId ?? matched?.fullId.flatMap(UUID.init(uuidString:))
+        let isSeated = controller.cockpit.isSeated || renderingSettingsStore.movementLocomotion.isSeated
+        let runSitRestrictions = RlvaRuntimeEnforcementCoordinator.runSitRestrictions(
+            from: commerceInventoryStore.rlvaRestrictions
+        )
+        let canSitOnGround = RlvaRunSitLockPolicy.groundSitChipEnabled(
+            restrictions: runSitRestrictions
+        )
+        let sitOnGroundDisabledReason: String? = if !runSitRestrictions.canSit {
+            RlvaRuntimeEnforcementCoordinator.sitBlockedNotice(for: .sitLocked)
+        } else if !runSitRestrictions.canSitGround {
+            RlvaRuntimeEnforcementCoordinator.sitBlockedNotice(for: .groundSitLocked)
+        } else {
+            nil
+        }
+        let canUnsit = runSitRestrictions.canUnsit
+        let standUpDisabledReason: String? = canUnsit
+            ? nil
+            : RlvaRuntimeEnforcementCoordinator.sitBlockedNotice(for: .unsitLocked)
         return WorldPickAvatarContext(
             signedInAgentId: socialChatStore.signedInAgentId,
             isFriend: resolvedUuid.map { socialChatStore.isFriend($0) } ?? false,
             isMuted: resolvedUuid.map { socialChatStore.isResidentMuted($0, name: pick.label) } ?? false,
-            isConnected: socialChatStore.isSessionConnected
+            isConnected: socialChatStore.isSessionConnected,
+            isSeated: isSeated,
+            canSitOnGround: canSitOnGround,
+            canUnsit: canUnsit,
+            sitOnGroundDisabledReason: sitOnGroundDisabledReason,
+            standUpDisabledReason: standUpDisabledReason
         )
     }
 
@@ -3389,6 +3425,10 @@ struct WorldViewportHostView: View {
         switch action.kind {
         case .profile:
             return L10n.Screen.profile
+        case .sitOnGround:
+            return L10n.Shell.TextMode.sitOnGround
+        case .standUp:
+            return L10n.Shell.TextMode.standUp
         case .sendIm:
             return L10n.Profile.sendIm
         case .addFriend:
@@ -3417,6 +3457,10 @@ struct WorldViewportHostView: View {
         switch action.kind {
         case .profile:
             return "\(L10n.Shell.Radar.viewProfile.localized(in: locale)) \(residentName)"
+        case .sitOnGround:
+            return L10n.Shell.TextMode.sitOnGround.localized(in: locale)
+        case .standUp:
+            return L10n.Shell.TextMode.standUp.localized(in: locale)
         case .sendIm:
             return "\(L10n.Profile.sendIm.localized(in: locale)) \(residentName)"
         case .addFriend:
@@ -3451,6 +3495,11 @@ struct WorldViewportHostView: View {
         case .profile:
             guard let avatarId = resolved.avatarId else { return }
             socialChatStore.openProfile(id: avatarId, name: pick.label)
+        case .sitOnGround:
+            sitOnGround()
+        case .standUp:
+            standUp()
+            controller.dismissPick()
         case .sendIm:
             guard let avatarId = resolved.avatarId else { return }
             socialChatStore.openIm(partnerId: avatarId, partnerName: pick.label)

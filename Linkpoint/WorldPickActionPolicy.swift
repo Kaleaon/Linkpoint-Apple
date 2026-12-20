@@ -39,23 +39,40 @@ struct WorldPickAvatarContext: Equatable, Sendable {
     let isFriend: Bool
     let isMuted: Bool
     let isConnected: Bool
+    let isSeated: Bool
+    let canSitOnGround: Bool
+    let canUnsit: Bool
+    let sitOnGroundDisabledReason: String?
+    let standUpDisabledReason: String?
 
     init(
         signedInAgentId: UUID? = nil,
         isFriend: Bool = false,
         isMuted: Bool = false,
-        isConnected: Bool = true
+        isConnected: Bool = true,
+        isSeated: Bool = false,
+        canSitOnGround: Bool = true,
+        canUnsit: Bool = true,
+        sitOnGroundDisabledReason: String? = nil,
+        standUpDisabledReason: String? = nil
     ) {
         self.signedInAgentId = signedInAgentId
         self.isFriend = isFriend
         self.isMuted = isMuted
         self.isConnected = isConnected
+        self.isSeated = isSeated
+        self.canSitOnGround = canSitOnGround
+        self.canUnsit = canUnsit
+        self.sitOnGroundDisabledReason = sitOnGroundDisabledReason
+        self.standUpDisabledReason = standUpDisabledReason
     }
 }
 
 /// Typed action kinds exposed for a picked avatar in touch cards and macOS menus.
 enum WorldPickAvatarActionKind: String, CaseIterable, Equatable, Sendable {
     case profile
+    case sitOnGround
+    case standUp
     case sendIm
     case addFriend
     case offerTeleport
@@ -305,7 +322,47 @@ enum WorldPickActionResolver {
         )
 
         if isSelfAvatar {
-            return [profileAction, zoomInAction, inspectAction]
+            let postureAction: WorldPickAvatarAction
+            if context.isSeated {
+                let standUpDisabledReason: String? = if !isConnected {
+                    "Connect to Second Life to stand up."
+                } else if !context.canUnsit {
+                    context.standUpDisabledReason ?? "Blocked by RLVa: standing up is restricted."
+                } else {
+                    nil
+                }
+                postureAction = WorldPickAvatarAction(
+                    kind: .standUp,
+                    section: .social,
+                    label: "Stand Up",
+                    l10nKey: "shell.text_mode.stand_up",
+                    systemImage: "figure.stand",
+                    isEnabled: isConnected && context.canUnsit,
+                    isDestructive: false,
+                    disabledReason: standUpDisabledReason,
+                    accessibilityIdentifier: "world_pick_stand_up_button"
+                )
+            } else {
+                let sitOnGroundDisabledReason: String? = if !isConnected {
+                    "Connect to Second Life to sit on the ground."
+                } else if !context.canSitOnGround {
+                    context.sitOnGroundDisabledReason ?? "Blocked by RLVa: ground sitting is restricted."
+                } else {
+                    nil
+                }
+                postureAction = WorldPickAvatarAction(
+                    kind: .sitOnGround,
+                    section: .social,
+                    label: "Sit on Ground",
+                    l10nKey: "shell.text_mode.sit_on_ground",
+                    systemImage: "figure.seated.side",
+                    isEnabled: isConnected && context.canSitOnGround,
+                    isDestructive: false,
+                    disabledReason: sitOnGroundDisabledReason,
+                    accessibilityIdentifier: "world_pick_sit_on_ground_button"
+                )
+            }
+            return [profileAction, postureAction, zoomInAction, inspectAction]
         }
 
         let sendImDisabledReason: String? = if !hasUuid {
