@@ -790,6 +790,7 @@ struct WorldViewportHostView: View {
     @Environment(NavigationCoordinator.self) private var navigation: NavigationCoordinator?
     @Environment(ShellCommandRouter.self) private var shellCommandRouter
     @Environment(ParcelAudioPlayerController.self) private var parcelAudioPlayer
+    @Environment(ParcelMediaFilterStore.self) private var parcelMediaFilterStore
     @Environment(SharedMediaStore.self) private var sharedMediaStore
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.locale) private var locale
@@ -818,6 +819,7 @@ struct WorldViewportHostView: View {
     @State private var pendingDeletePick: WorldPickResult?
     @State private var activeParcelVideo: ParcelVideoTarget?
     @State private var isParcelVideoMuted = false
+    @State private var pendingParcelMediaLaunch: PendingWorldParcelMediaLaunch?
     @State private var paymentTarget: PaymentTarget?
     @State private var pendingAvatarMuteAction: SocialDestructiveAction?
     @State private var showingGraphicsSettingsSheet = false
@@ -1240,6 +1242,14 @@ struct WorldViewportHostView: View {
                     teleportStore: teleportStore,
                     lifecycleStore: lifecycleStore
                 )
+            }
+            .onChange(of: teleportStore.currentParcel?.localId) { _, _ in
+                pendingParcelMediaLaunch = nil
+                parcelMediaFilterStore.supersedePendingPrompt(matchingKinds: [.video, .webPage, .safari])
+            }
+            .onChange(of: teleportStore.currentParcel?.mediaUrl) { _, _ in
+                pendingParcelMediaLaunch = nil
+                parcelMediaFilterStore.supersedePendingPrompt(matchingKinds: [.video, .webPage, .safari])
             }
             .onChange(of: lifecycleStore.state) { _, _ in
                 controller.syncLiveScene(
@@ -2079,6 +2089,18 @@ struct WorldViewportHostView: View {
                         .padding(.horizontal, 10)
                         .accessibilityIdentifier("world_build_status_banner")
                 }
+
+                if !controller.cockpit.zenMode, let prompt = parcelMediaFilterStore.pendingPrompt {
+                    ParcelMediaFilterPromptCard(
+                        prompt: prompt,
+                        isInline: false,
+                        accessibilityPrefix: "world_media_filter_prompt"
+                    ) { action in
+                        handleMediaFilterPromptAction(action, prompt: prompt)
+                    }
+                    .frame(maxWidth: 420)
+                    .padding(.horizontal, 10)
+                }
                 Spacer(minLength: 0)
             }
 
@@ -2837,45 +2859,82 @@ struct WorldViewportHostView: View {
         )
         switch validation {
         case .allowed(let url, let host):
-            switch ParcelMediaContentKind.classify(url: url) {
-            case .directVideo:
-                let isBlockedHost = sharedMediaStore.preferences.blockedDomains.contains { pattern in
-                    SharedMediaDomainMatcher.matches(url: url, pattern: pattern)
-                }
-                if isBlockedHost {
-                    controller.buildStatusMessage = "Blocked media domain '\(host)' in Sound & Media settings."
-                    return
-                }
-                controller.buildStatusMessage = nil
-                parcelAudioPlayer.setParcelVideoActive(true)
-                activeParcelVideo = ParcelVideoTarget(
+            let contentKind = ParcelMediaContentKind.classify(url: url)
+            let launch: PendingWorldParcelMediaLaunch = contentKind == .directVideo
+                ? .directVideo(
                     title: parcel?.displayName ?? "Parcel Video",
                     url: url,
-                    verifiedHost: host
+                    host: host
                 )
-            case .webPage:
-                let webDecision = SharedMediaUrlValidator.validate(
-                    url.absoluteString,
-                    face: nil,
-                    endpointPolicy: lifecycleStore.endpointSecurityPolicy,
-                    preferences: sharedMediaStore.preferences
+                : .webPage(
+                    title: parcel?.displayName ?? "Parcel Media",
+                    url: url
                 )
-                switch webDecision {
-                case .allowed(let validatedUrl, _):
-                    controller.buildStatusMessage = nil
-                    let snapshot = ParcelMediaSnapshotBuilder.snapshot(
-                        title: parcel?.displayName ?? "Parcel Media",
-                        url: validatedUrl
+            switch parcelMediaFilterStore.evaluate(url: url) {
+            case .deny(let reason):
+                pendingParcelMediaLaunch = nil
+                controller.buildStatusMessage = reason
+            case .prompt(let normalizedHost):
+                controller.buildStatusMessage = nil
+                pendingParcelMediaLaunch = launch
+                parcelMediaFilterStore.setPendingPrompt(
+                    PendingParcelMediaPrompt(
+                        url: url,
+                        host: normalizedHost,
+                        parcelName: parcel?.displayName ?? "Current Parcel",
+                        mediaKind: contentKind == .directVideo ? .video : .webPage
                     )
-                    controller.openSharedMedia(snapshot, faceIndex: 0)
-                case .blocked(let reason):
-                    controller.buildStatusMessage = reason
-                }
+                )
+            case .allow:
+                pendingParcelMediaLaunch = nil
+                launchApprovedWorldParcelMedia(launch)
             }
         case .blocked(let reason):
+            pendingParcelMediaLaunch = nil
             controller.buildStatusMessage = reason
         case .empty:
+            pendingParcelMediaLaunch = nil
             controller.buildStatusMessage = "No parcel media URL is set for this parcel."
+        }
+    }
+
+    private func handleMediaFilterPromptAction(
+        _ action: ParcelMediaFilterAction,
+        prompt: PendingParcelMediaPrompt
+    ) {
+        parcelMediaFilterStore.recordDecision(action, for: prompt.host)
+        guard prompt.mediaKind != .audio else { return }
+        let pending = pendingParcelMediaLaunch
+        pendingParcelMediaLaunch = nil
+
+        switch action {
+        case .allowOnce, .alwaysAllow:
+            if let pending {
+                launchApprovedWorldParcelMedia(pending)
+            }
+        case .denyOnce, .alwaysDeny:
+            if case .deny(let reason) = parcelMediaFilterStore.evaluate(url: prompt.url) {
+                controller.buildStatusMessage = reason
+            }
+        }
+    }
+
+    private func launchApprovedWorldParcelMedia(_ launch: PendingWorldParcelMediaLaunch) {
+        controller.buildStatusMessage = nil
+        switch launch {
+        case .directVideo(let title, let url, let host):
+            parcelAudioPlayer.setParcelVideoActive(true)
+            activeParcelVideo = ParcelVideoTarget(
+                title: title,
+                url: url,
+                verifiedHost: host
+            )
+        case .webPage(let title, let url):
+            let snapshot = ParcelMediaSnapshotBuilder.snapshot(
+                title: title,
+                url: url
+            )
+            controller.openSharedMedia(snapshot, faceIndex: 0)
         }
     }
 
@@ -4343,4 +4402,9 @@ struct SoundRadarRingView: View {
         return "Sound radar: \(blips.count) nearby \(noun), "
             + "loudest \(loudest.compassDirection)"
     }
+}
+
+private enum PendingWorldParcelMediaLaunch {
+    case directVideo(title: String, url: URL, host: String)
+    case webPage(title: String, url: URL)
 }

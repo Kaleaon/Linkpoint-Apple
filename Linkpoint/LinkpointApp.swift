@@ -141,6 +141,7 @@ struct LinkpointApp: App {
                 .environment(shellCommandRouter)
                 .environment(viewerUriRouter)
                 .environment(bridge.parcelAudioPlayer)
+                .environment(bridge.parcelMediaFilterStore)
                 .environment(bridge.networkDataSaverMonitor)
                 .environment(bridge.localRegionRuntime)
                 .environment(bridge.launchModals)

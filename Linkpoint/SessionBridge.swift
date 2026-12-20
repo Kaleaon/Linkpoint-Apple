@@ -139,6 +139,8 @@ final class SessionBridge {
     private var reconnectToken655 = ReconnectAttemptToken655()
     /// Shared `AVAudioSession` coordinator owned by the app shell.
     private let audioSessionCoordinator = AvAudioSessionCoordinator()
+    /// Dedicated Media Filter store for parcel audio and parcel media hosts.
+    let parcelMediaFilterStore: ParcelMediaFilterStore
     /// Native `AVPlayer` parcel audio controller observing `TeleportStore.currentParcel`.
     let parcelAudioPlayer: ParcelAudioPlayerController
     /// Dual-path `AVAudioEngine` in-world 3D spatial audio engine (`.HRTFHQ` +
@@ -982,8 +984,11 @@ final class SessionBridge {
             motionGateway: resolvedMotion,
             streamingGateway: resolvedStreaming
         )
+        let mediaFilter = ParcelMediaFilterStore()
+        self.parcelMediaFilterStore = mediaFilter
         self.parcelAudioPlayer = ParcelAudioPlayerController(
-            audioSessionCoordinator: audioSessionCoordinator
+            audioSessionCoordinator: audioSessionCoordinator,
+            mediaFilterStore: mediaFilter
         )
 
         anchor.bridge = self
@@ -5318,6 +5323,7 @@ final class SessionBridge {
         DiagnosticsReporter.shared.clearContext()
         resetAllStoresForLogout()
         networkDataSaverMonitor.resetSessionOverridesForDisconnect()
+        parcelMediaFilterStore.clearSessionDecisions()
         parcelAudioPlayer.stopAndResetForLogout()
         syncDataSaverPolicyToRuntime()
         audioSessionCoordinator.releaseAllAudioFocus()

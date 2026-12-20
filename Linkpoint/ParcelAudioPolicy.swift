@@ -126,6 +126,7 @@ enum ParcelAudioPlaybackState: Equatable, Sendable {
     case playing
     case ducked
     case pausedByFocus(AudioSuspensionReason)
+    case awaitingConsent(host: String)
     case blocked(String)
     case failed(String)
 
@@ -133,7 +134,7 @@ enum ParcelAudioPlaybackState: Equatable, Sendable {
         switch self {
         case .loading, .playing, .ducked:
             return true
-        case .idle, .stopped, .pausedByFocus, .blocked, .failed:
+        case .idle, .stopped, .pausedByFocus, .awaitingConsent, .blocked, .failed:
             return false
         }
     }
@@ -165,6 +166,8 @@ enum ParcelAudioPlaybackState: Equatable, Sendable {
             case .none:
                 return "Paused"
             }
+        case .awaitingConsent(let host):
+            return host.isEmpty ? "Awaiting Permission" : "Awaiting Permission (\(host))"
         case .blocked:
             return "Blocked"
         case .failed:
@@ -520,7 +523,7 @@ extension ParcelAudioPlaybackState {
             return labels.connecting
         case .playing:
             return labels.playing
-        case .ducked, .pausedByFocus:
+        case .ducked, .pausedByFocus, .awaitingConsent:
             return statusLabel
         case .blocked(let message), .failed(let message):
             let trimmed = message.trimmingCharacters(

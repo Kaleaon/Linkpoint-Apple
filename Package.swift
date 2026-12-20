@@ -168,6 +168,7 @@ let package = Package(
                 "PaidGroupInviteConfirmationSheet.swift",
                 "ParcelAudioPlayerController.swift",
                 "ParcelInfoView.swift",
+                "ParcelMediaFilterViews.swift",
                 "ParcelVideoPlayerSheetView.swift",
                 "PhotoToolsLookControlsView.swift",
                 "PlacesDrawerView.swift",

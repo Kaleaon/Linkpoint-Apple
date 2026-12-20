@@ -679,6 +679,7 @@
 		F846821D51784B8DBE270003 /* MultiPrimHudOverlayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F846821D51784B8DBE270004 /* MultiPrimHudOverlayTests.swift */; };
 		C596596596596462 /* GridWebDataStorePolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C596596596596463 /* GridWebDataStorePolicyTests.swift */; };
 		D9005A010000000000000007 /* SharedMediaTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9005A010000000000000008 /* SharedMediaTests.swift */; };
+		D9007F010000000000000007 /* ParcelMediaFilterPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9007F010000000000000008 /* ParcelMediaFilterPolicyTests.swift */; };
 		C597597597597462 /* PlanetRenderBudgetPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C597597597597463 /* PlanetRenderBudgetPolicyTests.swift */; };
 		C598598598598462 /* EffectsBudgetPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C598598598598463 /* EffectsBudgetPolicyTests.swift */; };
 		C674674674674462 /* EditHistoryStackTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C674674674674463 /* EditHistoryStackTests.swift */; };
@@ -936,6 +937,9 @@
 		A1B2C3D4E5F60F14 /* SoundSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60F15 /* SoundSettingsView.swift */; };
 		D9005A010000000000000001 /* ObjectMediaModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9005A010000000000000002 /* ObjectMediaModel.swift */; };
 		D9005A010000000000000003 /* SharedMediaPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9005A010000000000000004 /* SharedMediaPolicy.swift */; };
+		D9007F010000000000000001 /* ParcelMediaFilterPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9007F010000000000000002 /* ParcelMediaFilterPolicy.swift */; };
+		D9007F010000000000000003 /* ParcelMediaFilterStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9007F010000000000000004 /* ParcelMediaFilterStore.swift */; };
+		D9007F010000000000000005 /* ParcelMediaFilterViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9007F010000000000000006 /* ParcelMediaFilterViews.swift */; };
 		D9005A010000000000000005 /* SharedMediaSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9005A010000000000000006 /* SharedMediaSheetView.swift */; };
 		A1B2C3D4E5F6F310 /* CalendarEventComposerModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F311 /* CalendarEventComposerModel.swift */; };
 		A1B2C3D4E5F6F312 /* CalendarEventComposerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F313 /* CalendarEventComposerView.swift */; };
@@ -1721,6 +1725,7 @@
 		F846821D51784B8DBE270004 /* MultiPrimHudOverlayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MultiPrimHudOverlayTests.swift; sourceTree = "<group>"; };
 		C596596596596463 /* GridWebDataStorePolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GridWebDataStorePolicyTests.swift; sourceTree = "<group>"; };
 		D9005A010000000000000008 /* SharedMediaTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedMediaTests.swift; sourceTree = "<group>"; };
+		D9007F010000000000000008 /* ParcelMediaFilterPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelMediaFilterPolicyTests.swift; sourceTree = "<group>"; };
 		C597597597597463 /* PlanetRenderBudgetPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanetRenderBudgetPolicyTests.swift; sourceTree = "<group>"; };
 		C598598598598463 /* EffectsBudgetPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EffectsBudgetPolicyTests.swift; sourceTree = "<group>"; };
 		C674674674674463 /* EditHistoryStackTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditHistoryStackTests.swift; sourceTree = "<group>"; };
@@ -1980,6 +1985,9 @@
 		A1B2C3D4E5F60F15 /* SoundSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundSettingsView.swift; sourceTree = "<group>"; };
 		D9005A010000000000000002 /* ObjectMediaModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ObjectMediaModel.swift; sourceTree = "<group>"; };
 		D9005A010000000000000004 /* SharedMediaPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedMediaPolicy.swift; sourceTree = "<group>"; };
+		D9007F010000000000000002 /* ParcelMediaFilterPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelMediaFilterPolicy.swift; sourceTree = "<group>"; };
+		D9007F010000000000000004 /* ParcelMediaFilterStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelMediaFilterStore.swift; sourceTree = "<group>"; };
+		D9007F010000000000000006 /* ParcelMediaFilterViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelMediaFilterViews.swift; sourceTree = "<group>"; };
 		D9005A010000000000000006 /* SharedMediaSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedMediaSheetView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6F311 /* CalendarEventComposerModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarEventComposerModel.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6F313 /* CalendarEventComposerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarEventComposerView.swift; sourceTree = "<group>"; };
@@ -2660,6 +2668,9 @@
 				A1B2C3D4E5F60F15 /* SoundSettingsView.swift */,
 				D9005A010000000000000002 /* ObjectMediaModel.swift */,
 				D9005A010000000000000004 /* SharedMediaPolicy.swift */,
+				D9007F010000000000000002 /* ParcelMediaFilterPolicy.swift */,
+				D9007F010000000000000004 /* ParcelMediaFilterStore.swift */,
+				D9007F010000000000000006 /* ParcelMediaFilterViews.swift */,
 				D9005A010000000000000006 /* SharedMediaSheetView.swift */,
 				A1B2C3D4E5F6F20D /* VoiceSharedComponents.swift */,
 				A1B2C3D4E5F6F311 /* CalendarEventComposerModel.swift */,
@@ -2975,6 +2986,7 @@
 				F846821D51784B8DBE270004 /* MultiPrimHudOverlayTests.swift */,
 				C596596596596463 /* GridWebDataStorePolicyTests.swift */,
 				D9005A010000000000000008 /* SharedMediaTests.swift */,
+				D9007F010000000000000008 /* ParcelMediaFilterPolicyTests.swift */,
 				C597597597597463 /* PlanetRenderBudgetPolicyTests.swift */,
 				C598598598598463 /* EffectsBudgetPolicyTests.swift */,
 				C674674674674463 /* EditHistoryStackTests.swift */,
@@ -3792,6 +3804,9 @@
 				A1B2C3D4E5F60F14 /* SoundSettingsView.swift in Sources */,
 				D9005A010000000000000001 /* ObjectMediaModel.swift in Sources */,
 				D9005A010000000000000003 /* SharedMediaPolicy.swift in Sources */,
+				D9007F010000000000000001 /* ParcelMediaFilterPolicy.swift in Sources */,
+				D9007F010000000000000003 /* ParcelMediaFilterStore.swift in Sources */,
+				D9007F010000000000000005 /* ParcelMediaFilterViews.swift in Sources */,
 				D9005A010000000000000005 /* SharedMediaSheetView.swift in Sources */,
 				A1B2C3D4E5F6F20C /* VoiceSharedComponents.swift in Sources */,
 				A1B2C3D4E5F6F310 /* CalendarEventComposerModel.swift in Sources */,
@@ -4091,6 +4106,7 @@
 				F846821D51784B8DBE270003 /* MultiPrimHudOverlayTests.swift in Sources */,
 				C596596596596462 /* GridWebDataStorePolicyTests.swift in Sources */,
 				D9005A010000000000000007 /* SharedMediaTests.swift in Sources */,
+				D9007F010000000000000007 /* ParcelMediaFilterPolicyTests.swift in Sources */,
 				C597597597597462 /* PlanetRenderBudgetPolicyTests.swift in Sources */,
 				C598598598598462 /* EffectsBudgetPolicyTests.swift in Sources */,
 				C674674674674462 /* EditHistoryStackTests.swift in Sources */,

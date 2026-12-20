@@ -58,9 +58,11 @@ final class ParcelAudioPlayerController {
     @ObservationIgnored var onParcelAudioStateChanged: ((ParcelAudioState) -> Void)?
 
     @ObservationIgnored private let audioSessionCoordinator: AvAudioSessionCoordinator
+    @ObservationIgnored private let mediaFilterStore: ParcelMediaFilterStore
     @ObservationIgnored private var soundSettings: SoundAudioSettings = .default
     @ObservationIgnored private var endpointPolicyProvider: () -> EndpointSecurityPolicy = { .publicOnly }
     @ObservationIgnored private weak var observedTeleportStore: TeleportStore?
+    @ObservationIgnored private var lastParcelSnapshot: ParcelSnapshot?
 
     #if canImport(AVFoundation)
         @ObservationIgnored private var player: AVPlayer?
@@ -77,8 +79,15 @@ final class ParcelAudioPlayerController {
         @ObservationIgnored private var remoteTogglePlayPauseCommandTarget: Any?
     #endif
 
-    init(audioSessionCoordinator: AvAudioSessionCoordinator) {
+    init(
+        audioSessionCoordinator: AvAudioSessionCoordinator,
+        mediaFilterStore: ParcelMediaFilterStore = ParcelMediaFilterStore()
+    ) {
         self.audioSessionCoordinator = audioSessionCoordinator
+        self.mediaFilterStore = mediaFilterStore
+        self.mediaFilterStore.onRulesChanged = { [weak self] in
+            self?.reevaluateCurrentParcelForMediaFilter()
+        }
         recomputeVolume()
     }
 
@@ -203,6 +212,9 @@ final class ParcelAudioPlayerController {
 
     /// Handles `TeleportStore.currentParcel` updates across parcel crossings.
     func handleParcelChanged(_ parcel: ParcelSnapshot?) {
+        lastParcelSnapshot = parcel
+        mediaFilterStore.supersedePendingPrompt(matchingKinds: [.audio])
+
         let trimmedParcelName = parcel?.name.trimmingCharacters(in: .whitespacesAndNewlines)
         currentParcelName = (trimmedParcelName?.isEmpty == false) ? trimmedParcelName : nil
 
@@ -256,6 +268,36 @@ final class ParcelAudioPlayerController {
                 publishParcelAudioState()
                 return
             }
+
+            switch mediaFilterStore.evaluate(url: url) {
+            case .deny(let reason):
+                validatedStreamUrl = nil
+                clearStreamMetadataAndNowPlaying()
+                tearDownPlayer(deactivateFocus: true)
+                playbackState = .blocked(reason)
+                publishParcelAudioState()
+                return
+            case .prompt(let host):
+                validatedStreamUrl = nil
+                clearStreamMetadataAndNowPlaying()
+                tearDownPlayer(deactivateFocus: true)
+                playbackState = .awaitingConsent(host: host)
+                if isStreamEnabled {
+                    mediaFilterStore.setPendingPrompt(
+                        PendingParcelMediaPrompt(
+                            url: url,
+                            host: host,
+                            parcelName: currentParcelName ?? "Current Parcel",
+                            mediaKind: .audio
+                        )
+                    )
+                }
+                publishParcelAudioState()
+                return
+            case .allow:
+                break
+            }
+
             let previousUrl = validatedStreamUrl
             validatedStreamUrl = url
             if previousUrl == url, isStreamEnabled, playbackState.isPlayingOrLoading {
@@ -273,6 +315,12 @@ final class ParcelAudioPlayerController {
                 publishParcelAudioState()
             }
         }
+    }
+
+    private func reevaluateCurrentParcelForMediaFilter() {
+        let parcel = lastParcelSnapshot ?? observedTeleportStore?.currentParcel
+        guard parcel != nil || currentParcelUrl != nil else { return }
+        handleParcelChanged(parcel)
     }
 
     /// Starts or resumes parcel audio playback for the active parcel stream.
@@ -300,6 +348,8 @@ final class ParcelAudioPlayerController {
             playbackState = .stopped
         } else if case .blocked = playbackState {
             // Preserve blocked diagnostic state.
+        } else if case .awaitingConsent = playbackState {
+            mediaFilterStore.supersedePendingPrompt(matchingKinds: [.audio])
         } else {
             playbackState = .idle
         }
@@ -426,6 +476,7 @@ final class ParcelAudioPlayerController {
     /// Stops and tears down `AVPlayer` playback on logout and deactivates the
     /// audio session when idle.
     func stopAndResetForLogout() {
+        lastParcelSnapshot = nil
         currentParcelUrl = nil
         currentParcelName = nil
         validatedStreamUrl = nil
@@ -435,6 +486,7 @@ final class ParcelAudioPlayerController {
         isPausedForParcelVideo = false
         mediaAudioState = .gained
         suspensionReason = .none
+        mediaFilterStore.clearSessionDecisions()
         clearStreamMetadataAndNowPlaying()
         tearDownPlayer(deactivateFocus: true)
         playbackState = .idle
@@ -718,7 +770,7 @@ final class ParcelAudioPlayerController {
                 isActivelyPlaying = true
             case .loading, .pausedByFocus:
                 isActivelyPlaying = false
-            case .idle, .stopped, .blocked, .failed:
+            case .idle, .stopped, .awaitingConsent, .blocked, .failed:
                 clearNowPlayingInfo()
                 return
             }
@@ -764,6 +816,8 @@ final class ParcelAudioPlayerController {
             mappedStatus = .playing
         case .pausedByFocus(let reason):
             mappedStatus = .suspended(reason)
+        case .awaitingConsent:
+            mappedStatus = .paused
         case .blocked(let reason):
             mappedStatus = .failed(reason)
         case .failed(let message):
