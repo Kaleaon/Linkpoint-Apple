@@ -42,6 +42,8 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     static let autoResetSkeletonAfterStandUpDefaultsKey = "linkpoint.avatarHealth.autoResetSkeletonAfterStandUp"
     /// Optional Camera preference (Firestorm parity: DisableCameraConstraints) lifting the 64 m / 80 m distance limits to 512 m.
     static let disableCameraConstraintsDefaultsKey = "linkpoint.camera.disableCameraConstraints"
+    /// Persistent 3D in-world avatar name tag & floating object hover text overlay preferences.
+    static let worldOverlayLabelSettingsDefaultsKey = "linkpoint.worldOverlayLabelSettings"
     /// The interrupted-start check runs once per process: a later
     /// bindSession must not mistake this process's live attempt
     /// marker for a previous process's interrupted one.
@@ -66,6 +68,35 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     func setDisableCameraConstraints(_ enabled: Bool) {
         disableCameraConstraints = enabled
         UserDefaults.standard.set(enabled, forKey: Self.disableCameraConstraintsDefaultsKey)
+    }
+
+    /// Persistent 3D in-world name tag and floating object hover text settings.
+    private(set) var worldOverlayLabelSettings: WorldOverlayLabelSettings =
+        RenderingSettingsStore.loadWorldOverlayLabelSettings()
+
+    static func loadWorldOverlayLabelSettings(
+        from defaults: UserDefaults = .standard
+    ) -> WorldOverlayLabelSettings {
+        guard let data = defaults.data(forKey: worldOverlayLabelSettingsDefaultsKey),
+              let decoded = try? JSONDecoder().decode(WorldOverlayLabelSettings.self, from: data) else {
+            return .default
+        }
+        return decoded.clamped()
+    }
+
+    func updateWorldOverlayLabelSettings(
+        _ next: WorldOverlayLabelSettings,
+        defaults: UserDefaults = .standard
+    ) {
+        let clamped = next.clamped()
+        worldOverlayLabelSettings = clamped
+        if let encoded = try? JSONEncoder().encode(clamped) {
+            defaults.set(encoded, forKey: Self.worldOverlayLabelSettingsDefaultsKey)
+        }
+    }
+
+    func resetWorldOverlayLabelSettings(defaults: UserDefaults = .standard) {
+        updateWorldOverlayLabelSettings(.default, defaults: defaults)
     }
 
     /// Native iOS `SceneStore` conforming to `SceneCullIndex`, populated from
