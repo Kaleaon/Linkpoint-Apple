@@ -168,6 +168,8 @@ final class CommerceInventoryStore {
 
     private(set) var objectPropertiesById: [UUID: ObjectSaleMetadata] = [:]
     private(set) var taskInventoryByObjectId: [UUID: [ShoppingTaskItem]] = [:]
+    /// Session-scoped clipboard for Build Studio Legacy Texture parameters across prims/faces.
+    var copiedLegacyTexture: BuildStudioLegacyTextureClipboard?
 
     // MARK: - Inventory State (mirror cycle 83 & 140)
 
@@ -685,7 +687,7 @@ final class CommerceInventoryStore {
     @ObservationIgnored var onCreateLandmark: ((String, String) -> Bool)?
     @ObservationIgnored var onNearbyObjects: (() -> [TextModeObject])?
     @ObservationIgnored var onTouchObject: ((Int64) -> Void)?
-    @ObservationIgnored var onTouchObjectFace: ((Int64, Int, (Float, Float), (Float, Float)) -> Void)?
+    @ObservationIgnored var onTouchObjectFace: ((Int64, Int, (Float, Float), (Float, Float), (Float, Float, Float)?) -> Void)?
     @ObservationIgnored var onGrabObject: ((Int64) -> Void)?
     @ObservationIgnored var onMoveGrabbedObject: ((Int64, [Float], [Float], Int64) -> Bool)?
     @ObservationIgnored var onReleaseGrab: ((Int64) -> Void)?
@@ -1049,6 +1051,28 @@ final class CommerceInventoryStore {
         let noticeId = nextLocalPaymentNoticeId
         nextLocalPaymentNoticeId -= 1
         return noticeId
+    }
+
+    /// Records an outgoing L$ spend originating outside `submitConfirmedPayment` / `buyObject`
+    /// (such as land purchases and paid group joins) into `persistedSpendLedger` so daily
+    /// spend caps and `todaySpendOutflowLinden()` reflect total daily outflows immediately.
+    func recordExternalOutgoingSpend(
+        amount: Int,
+        targetId: UUID?,
+        targetName: String,
+        isResident: Bool = false,
+        timestampMs: Int64? = nil
+    ) {
+        guard amount > 0 else { return }
+        let resolvedTimestampMs = timestampMs ?? spendLedgerClockMs()
+        recordOutgoingSpend(
+            id: allocateLocalPaymentNoticeId(),
+            amount: amount,
+            targetId: targetId,
+            targetName: targetName,
+            isResident: isResident,
+            timestampMs: resolvedTimestampMs
+        )
     }
 
     private func recordOutgoingSpend(
@@ -2386,8 +2410,14 @@ final class CommerceInventoryStore {
         onTouchObject?(localId)
     }
 
-    func touchObject(localId: Int64, face: Int, uv: (Float, Float), st: (Float, Float)) {
-        onTouchObjectFace?(localId, face, uv, st)
+    func touchObject(
+        localId: Int64,
+        face: Int,
+        uv: (Float, Float),
+        st: (Float, Float),
+        position: (Float, Float, Float)? = nil
+    ) {
+        onTouchObjectFace?(localId, face, uv, st, position)
     }
 
     func grabObject(localId: Int64) {
@@ -2961,7 +2991,7 @@ final class CommerceInventoryStore {
                 applyObjectProperties(metadata)
             }
             if index + 1 < chunks.count && objectPropertiesPrefetchDelayNanoseconds > 0 {
-                try? await Task.sleep(nanoseconds: objectPropertiesPrefetchDelayNanoseconds)
+                try? await Task.sleep(for: .nanoseconds(objectPropertiesPrefetchDelayNanoseconds))
             }
         }
     }
@@ -5853,6 +5883,7 @@ final class CommerceInventoryStore {
         pendingInventoryReveal = nil
         inventoryClipboard = nil
         inventoryClipboardItems = []
+        copiedLegacyTexture = nil
         unpackProgress = .idle
         baseCapabilities = .none
         resetObjectPropertiesForRegionChange()

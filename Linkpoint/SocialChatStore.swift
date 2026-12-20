@@ -80,6 +80,10 @@ final class SocialChatStore {
     private(set) var groupChatInvites: [GroupChatInviteRow] = []
     private(set) var pendingOffers: [PendingOfferRow] = []
     private(set) var groupChatEntries: [GroupChatEntry] = []
+    private(set) var groupConversations: [GroupConversationRow] = []
+    private(set) var lastGroupChatEntryByGroupId: [UUID: GroupChatEntry] = [:]
+    private(set) var activeGroupSessionIds: Set<UUID> = []
+    private(set) var groupNoticeCountsByGroupId: [UUID: Int] = [:]
     private(set) var groupTarget: GroupTarget?
     private(set) var conferenceTarget: GroupTarget?
     private(set) var groupSnoozes: [UUID: Int64] = [:]
@@ -109,6 +113,7 @@ final class SocialChatStore {
         NetworkHandoverRecoveryPolicy.RetainedChatSnapshot?
     private(set) var friendsList: [FriendRow] = []
     private(set) var nearbyResidents: [NearbyResidentRow] = []
+    private(set) var recentPeople: [RecentPerson] = []
     private(set) var imTarget: ImTarget?
     private(set) var profileTarget: ResidentProfileTarget?
     private(set) var detachedImPartners: Set<UUID> = []
@@ -285,6 +290,12 @@ final class SocialChatStore {
     var notificationsDoNotDisturb: Bool { notificationDoNotDisturb }
 
     @ObservationIgnored let localContactsStore: LocalContactsStore
+    @ObservationIgnored private let recentPeopleTracker = RecentPeopleTracker()
+    @ObservationIgnored private let recentPeopleStore: RecentPeopleStore
+    @ObservationIgnored private var recentPeopleAccount: (gridKey: String, name: String)?
+    @ObservationIgnored private var previousNearbyResidentIds: Set<UUID> = []
+    @ObservationIgnored private var lastRecentLocalChatId: Int64 = Int64.min
+    @ObservationIgnored private var lastRecentImChatId: Int64 = Int64.min
     @ObservationIgnored private let muteStore: ResidentMuteStore
     @ObservationIgnored private let preferencesDefaults: UserDefaults
     @ObservationIgnored private var pendingTeleportRequests: [PendingOfferRow] = []
@@ -351,7 +362,9 @@ final class SocialChatStore {
     private(set) var hasActiveSession: Bool = false
     @ObservationIgnored private(set) var capabilities: [String: String] = [:]
     @ObservationIgnored private(set) var endpointSecurityPolicy: EndpointSecurityPolicy = .publicOnly
-    @ObservationIgnored private var residentProfileFetchTask: Task<Void, Never>?
+    @ObservationIgnored private(set) var inFlightProfileFetchIds: Set<UUID> = []
+    @ObservationIgnored private var inFlightProfileFetchCounts: [UUID: Int] = [:]
+    @ObservationIgnored private(set) var inFlightProfileSummaryFetchIds: Set<UUID> = []
     @ObservationIgnored private var groupSnoozeAccount: (gridKey: String, name: String)?
     @ObservationIgnored private var chatLogAccount: (gridKey: String, name: String)?
     @ObservationIgnored private var lastRecordedChatId: Int64 = Int64.min
@@ -364,8 +377,10 @@ final class SocialChatStore {
     // Protocol-typed resident profile & social actions gateway (wired by SessionBridge)
     @ObservationIgnored var residentProfileGateway: any ResidentProfileGateway = PendingBaseResidentProfileGateway()
     private(set) var cachedProfileDetails: [UUID: ResidentProfileDetails] = [:]
+    private(set) var cachedProfileBornOn: [UUID: String] = [:]
     private(set) var profileLoadStates: [UUID: ResidentProfileLoadState] = [:]
     @ObservationIgnored var onProfileDetailsCached: ((UUID, ResidentProfileDetails) -> Void)?
+    @ObservationIgnored var onProfileBornOnCached: ((UUID, String) -> Void)?
     @ObservationIgnored private var inFlightRadarProfileLookups: Set<UUID> = []
     @ObservationIgnored private var completedRadarProfileLookups: Set<UUID> = []
     @ObservationIgnored private var pendingRadarProfileQueue: [UUID] = []
@@ -455,10 +470,12 @@ final class SocialChatStore {
 
     init(
         chatLogStore: ChatLogStore? = ChatLogStore.appStore(),
-        muteDefaults: UserDefaults = .standard
+        muteDefaults: UserDefaults = .standard,
+        recentPeopleRootDirectory: URL? = nil
     ) {
         self.chatLogStore = chatLogStore
         self.localContactsStore = LocalContactsStore(defaults: muteDefaults)
+        self.recentPeopleStore = RecentPeopleStore(rootDirectory: recentPeopleRootDirectory)
         self.muteStore = ResidentMuteStore(defaults: muteDefaults)
         self.preferencesDefaults = muteDefaults
         self.translateIncomingChat = muteDefaults.bool(forKey: Self.translateIncomingChatDefaultsKey)
@@ -488,6 +505,18 @@ final class SocialChatStore {
         signedInAgentId = agentId.flatMap { UUID(uuidString: $0) }
         signedInDisplayName = displayName ?? name
         localContactsStore.bindAccount(gridKey: gridKey, name: name)
+        recentPeopleAccount = (gridKey: gridKey, name: name)
+        previousNearbyResidentIds = []
+        lastRecentLocalChatId = Int64.min
+        lastRecentImChatId = Int64.min
+        let persistedRecent = recentPeopleStore.load(gridKey: gridKey, name: name)
+        recentPeople = recentPeopleTracker.hydrate(
+            persistedRecent,
+            selfId: signedInAgentId,
+            knownNameLookup: { [weak self] id in
+                self?.resolveViewerUriAgentName(for: id)
+            }
+        )
         muteStore.bindAccount(gridKey: gridKey, avatarName: name)
         mutedResidents = muteStore.entries
         mutedResidentIds = Set(mutedResidents.map(\.id))
@@ -546,10 +575,13 @@ final class SocialChatStore {
                 resolvedGroupNames[row.id] = clean
             }
         }
+        rebuildGroupConversations()
     }
 
     func applyGroupChatSessions(_ rows: [GroupChatSessionRow]) {
         groupChatSessions = rows
+        rebuildActiveGroupSessionIds()
+        rebuildGroupConversations()
     }
 
     func applyGroupNotices(_ rows: [GroupNoticeRow]) {
@@ -569,6 +601,8 @@ final class SocialChatStore {
                 resolvedGroupNames[notice.groupId] = clean
             }
         }
+        rebuildGroupNoticeCountsByGroupId()
+        rebuildGroupConversations()
     }
 
     func applyGroupNoticeSummaries(_ summariesByGroup: [UUID: [GroupNoticeSummaryRow]]) {
@@ -587,6 +621,7 @@ final class SocialChatStore {
         if globalNoticeStatus?.isError == true {
             globalNoticeStatus = nil
         }
+        rebuildGroupNoticeCountsByGroupId()
     }
 
     func applyGroupChatInvites(_ rows: [GroupChatInviteRow]) {
@@ -618,10 +653,26 @@ final class SocialChatStore {
     func applyLocalChatEntries(_ rows: [LocalChatEntry]) {
         let filtered = muteStore.filterLocalChat(rows)
         localChatEntries = filtered
+        var latestRecentSnapshot: [RecentPerson]?
         for entry in filtered {
             if let fromId = entry.fromId {
                 noteResolvedAgentName(id: fromId, name: entry.fromName)
             }
+            if entry.id > lastRecentLocalChatId {
+                lastRecentLocalChatId = entry.id
+                if let updated = recentPeopleTracker.recordLocalChatEntry(
+                    entry,
+                    selfId: signedInAgentId,
+                    knownNameLookup: { [weak self] id in
+                        self?.resolveViewerUriAgentName(for: id)
+                    }
+                ) {
+                    latestRecentSnapshot = updated
+                }
+            }
+        }
+        if let latestRecentSnapshot {
+            publishRecentPeople(latestRecentSnapshot)
         }
         recomputeChatUnreadCounts()
         rebuildMentionCandidates()
@@ -658,6 +709,8 @@ final class SocialChatStore {
         if !logRecords.isEmpty {
             recordChatLogEntries(logRecords)
         }
+        rebuildLastGroupChatEntryByGroupId()
+        rebuildGroupConversations()
         recomputeChatUnreadCounts()
         rebuildMentionCandidates()
     }
@@ -708,8 +761,62 @@ final class SocialChatStore {
         for resident in nearbyResidents {
             noteResolvedAgentName(id: resident.id, name: resident.name)
         }
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1_000)
+        let currentNearby = nearbyResidents.map { (id: $0.id, name: Optional($0.name)) }
+        if let updated = recentPeopleTracker.recordNearbyUpdate(
+            currentNearby: currentNearby,
+            previousNearbyIds: previousNearbyResidentIds,
+            timestampMs: nowMs,
+            selfId: signedInAgentId,
+            knownNameLookup: { [weak self] id in
+                self?.resolveViewerUriAgentName(for: id)
+            }
+        ) {
+            publishRecentPeople(updated)
+        }
+        previousNearbyResidentIds = Set(nearbyResidents.map(\.id))
         nearbyAvatarNames = nearbyResidents.map(\.name).filter { !$0.isEmpty }
         rebuildMentionCandidates()
+    }
+
+    func ingestRecentPeopleFromImEntries(_ entries: [ImChatEntry]) {
+        var latestRecentSnapshot: [RecentPerson]?
+        for entry in entries where entry.id > lastRecentImChatId {
+            lastRecentImChatId = entry.id
+            if let updated = recentPeopleTracker.recordImEntry(
+                partnerId: entry.partnerId,
+                fromId: entry.fromId,
+                fromName: entry.fromName,
+                outgoing: entry.outgoing,
+                history: entry.history,
+                timestampMs: entry.timestampMs,
+                selfId: signedInAgentId,
+                knownNameLookup: { [weak self] id in
+                    self?.resolveViewerUriAgentName(for: id)
+                }
+            ) {
+                latestRecentSnapshot = updated
+            }
+        }
+        if let latestRecentSnapshot {
+            publishRecentPeople(latestRecentSnapshot)
+        }
+    }
+
+    /// Clears all tracked recent encounters in memory and deletes the active
+    /// account's persisted recent-people file on disk.
+    func clearRecentPeople() {
+        recentPeople = recentPeopleTracker.clear()
+        if let account = recentPeopleAccount {
+            recentPeopleStore.clear(gridKey: account.gridKey, name: account.name)
+        }
+    }
+
+    private func publishRecentPeople(_ snapshot: [RecentPerson]) {
+        recentPeople = snapshot
+        if let account = recentPeopleAccount {
+            recentPeopleStore.save(snapshot, gridKey: account.gridKey, name: account.name)
+        }
     }
 
     // s1385: apply* feed verbs are platform-neutral (state above is
@@ -725,6 +832,7 @@ final class SocialChatStore {
                     noteResolvedAgentName(id: fromId, name: entry.fromName)
                 }
             }
+            ingestRecentPeopleFromImEntries(filtered)
             var pendingAutoReplies: [(partnerId: UUID, text: String)] = []
             let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
             for entry in filtered where entry.id > lastAutoReplyChatId {
@@ -969,10 +1077,9 @@ final class SocialChatStore {
             return
         }
         lastIdleRescheduleMs = nowMs
-        let sleepNs = UInt64(max(1, remainingMs)) * 1_000_000
         idleAutoAwayTask = Task { @MainActor [weak self] in
             do {
-                try await Task.sleep(nanoseconds: sleepNs)
+                try await Task.sleep(for: .milliseconds(max(1, remainingMs)))
             } catch {
                 return
             }
@@ -1214,19 +1321,33 @@ final class SocialChatStore {
         completedViewerUriAgentLookups = []
         pendingTeleportRequests = []
         groupChatEntries = []
+        if !groupConversations.isEmpty {
+            groupConversations = []
+        }
+        if !lastGroupChatEntryByGroupId.isEmpty {
+            lastGroupChatEntryByGroupId = [:]
+        }
+        if !activeGroupSessionIds.isEmpty {
+            activeGroupSessionIds = []
+        }
+        if !groupNoticeCountsByGroupId.isEmpty {
+            groupNoticeCountsByGroupId = [:]
+        }
         groupTarget = nil
         localChatEntries = []
         friendsList = []
         nearbyResidents = []
         imTarget = nil
-        residentProfileFetchTask?.cancel()
-        residentProfileFetchTask = nil
+        inFlightProfileFetchIds = []
+        inFlightProfileFetchCounts = [:]
+        inFlightProfileSummaryFetchIds = []
         profileTarget = nil
         detachedImPartners = []
         mutedResidents = []
         mutedResidentIds = []
         muteListLoaded = false
         cachedProfileDetails = [:]
+        cachedProfileBornOn = [:]
         profileLoadStates = [:]
         inFlightRadarProfileLookups = []
         completedRadarProfileLookups = []
@@ -1300,6 +1421,8 @@ final class SocialChatStore {
         guard let sessionId = onStartConferenceIm?(normalized, resolvedTitle) else { return nil }
         if !groupChatSessions.contains(where: { $0.id == sessionId }) {
             groupChatSessions.append(GroupChatSessionRow(id: sessionId, name: resolvedTitle, joined: true))
+            rebuildActiveGroupSessionIds()
+            rebuildGroupConversations()
         }
         conferenceTarget = GroupTarget(id: sessionId, name: resolvedTitle)
         return sessionId
@@ -1435,6 +1558,9 @@ final class SocialChatStore {
                 self.groupMemberships.removeAll { $0.id == groupId }
                 self.groupChatSessions.removeAll { $0.id == groupId }
                 self.groupNoticeSummariesByGroup.removeValue(forKey: groupId)
+                self.rebuildActiveGroupSessionIds()
+                self.rebuildGroupNoticeCountsByGroupId()
+                self.rebuildGroupConversations()
                 self.loadingNoticeListGroupIds.remove(groupId)
                 self.sendingNoticeGroupIds.remove(groupId)
                 self.noticeStatusByGroup.removeValue(forKey: groupId)
@@ -2705,9 +2831,6 @@ final class SocialChatStore {
     /// Present the unified `ResidentProfileSheet` for the given resident and
     /// kick off a live `AgentProfile` / UDP profile fetch when connected.
     func openProfile(id: UUID, name: String) {
-        residentProfileFetchTask?.cancel()
-        residentProfileFetchTask = nil
-
         let cached = cachedProfileDetails[id]
         let initialState: ResidentProfileLoadState = {
             if !hasActiveSession {
@@ -2764,8 +2887,6 @@ final class SocialChatStore {
             openProfile(id: fromId, name: entry.fromName)
             return
         }
-        residentProfileFetchTask?.cancel()
-        residentProfileFetchTask = nil
         profileTarget = ResidentProfileTarget(
             id: ResidentProfile.nilUUID,
             name: name,
@@ -2784,8 +2905,6 @@ final class SocialChatStore {
 
     /// Dismiss the unified `ResidentProfileSheet`.
     func dismissProfile() {
-        residentProfileFetchTask?.cancel()
-        residentProfileFetchTask = nil
         profileTarget = nil
     }
 
@@ -3264,7 +3383,8 @@ final class SocialChatStore {
             distanceMeters: matchingNearby?.distanceMetres,
             isMuted: mutedResidentIds.contains(id) || muteStore.isMuted(agentId: id),
             isSelf: isSelf,
-            loadState: loadState
+            loadState: loadState,
+            notes: details?.notes
         )
     }
 
@@ -3287,7 +3407,11 @@ final class SocialChatStore {
         )
     }
 
-    func refreshProfile(id: UUID, fallbackName: String? = nil) {
+    func cachedBornOn(for id: UUID) -> String? {
+        cachedProfileDetails[id]?.bornOn ?? cachedProfileBornOn[id]
+    }
+
+    func refreshProfile(id: UUID, fallbackName: String? = nil, force: Bool = false) {
         guard id != ResidentProfile.nilUUID else { return }
         let name = fallbackName ?? profileTarget?.displayName ?? "Resident"
         guard hasActiveSession else {
@@ -3303,18 +3427,31 @@ final class SocialChatStore {
             }
             return
         }
+        guard force || !inFlightProfileFetchIds.contains(id) else { return }
+        inFlightProfileFetchIds.insert(id)
+        inFlightProfileFetchCounts[id, default: 0] += 1
         residentProfileGateway.fetchProfile(id: id, hasSession: hasActiveSession) { [weak self] outcome in
             Task { @MainActor [weak self] in
                 guard let self else { return }
+                let remaining = max(0, (self.inFlightProfileFetchCounts[id] ?? 1) - 1)
+                if remaining == 0 {
+                    self.inFlightProfileFetchCounts.removeValue(forKey: id)
+                    self.inFlightProfileFetchIds.remove(id)
+                } else {
+                    self.inFlightProfileFetchCounts[id] = remaining
+                }
                 self.inFlightViewerUriAgentLookups.remove(id)
+                guard self.hasActiveSession else { return }
                 self.completedViewerUriAgentLookups.insert(id)
-                let wasRadarLookup = self.inFlightRadarProfileLookups.remove(id) != nil
-                self.completedRadarProfileLookups.insert(id)
                 switch outcome {
                 case .live(let details):
                     self.cachedProfileDetails[id] = details
                     self.profileLoadStates[id] = .loaded
                     self.onProfileDetailsCached?(id, details)
+                    if let bornOn = details.bornOn, !bornOn.isEmpty {
+                        self.cachedProfileBornOn[id] = bornOn
+                        self.onProfileBornOnCached?(id, bornOn)
+                    }
                     if self.profileTarget?.id == id {
                         self.profileTarget = self.buildProfileTarget(
                             id: id,
@@ -3348,9 +3485,6 @@ final class SocialChatStore {
                         )
                     }
                 }
-                if wasRadarLookup {
-                    self.drainRadarProfilePrefetchQueue()
-                }
             }
         }
     }
@@ -3374,6 +3508,10 @@ final class SocialChatStore {
                     if let refreshed {
                         self.cachedProfileDetails[selfId] = refreshed
                         self.profileLoadStates[selfId] = .loaded
+                        if let bornOn = refreshed.bornOn, !bornOn.isEmpty {
+                            self.cachedProfileBornOn[selfId] = bornOn
+                            self.onProfileBornOnCached?(selfId, bornOn)
+                        }
                         if self.profileTarget?.id == selfId {
                             self.profileTarget = self.buildProfileTarget(
                                 id: selfId,
@@ -3383,11 +3521,165 @@ final class SocialChatStore {
                             )
                         }
                     } else {
-                        self.refreshProfile(id: selfId)
+                        self.refreshProfile(id: selfId, force: true)
                     }
                 }
                 completion(outcome)
             }
+        }
+    }
+
+    func savePick(_ draft: ResidentProfilePickDraft) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?> {
+        guard let selfId = signedInAgentId else {
+            return .failed("Signed-in resident UUID is not available.")
+        }
+        if let validationError = ResidentProfileWriteValidator.validatePick(draft) {
+            return .failed(validationError)
+        }
+        guard let normalized = ResidentProfileWriteValidator.normalizedPick(draft) else {
+            return .failed("Pick details are invalid.")
+        }
+        let outcome = await residentProfileGateway.savePick(
+            agentId: selfId,
+            draft: normalized,
+            hasSession: hasActiveSession
+        )
+        if case .live(let refreshed) = outcome {
+            applyRefreshedSelfProfile(selfId: selfId, refreshed: refreshed)
+        }
+        return outcome
+    }
+
+    func deletePick(pickId: UUID) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?> {
+        guard let selfId = signedInAgentId else {
+            return .failed("Signed-in resident UUID is not available.")
+        }
+        let outcome = await residentProfileGateway.deletePick(
+            agentId: selfId,
+            pickId: pickId,
+            hasSession: hasActiveSession
+        )
+        if case .live(let refreshed) = outcome {
+            applyRefreshedSelfProfile(selfId: selfId, refreshed: refreshed)
+        }
+        return outcome
+    }
+
+    func saveClassified(_ draft: ResidentProfileClassifiedDraft) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?> {
+        guard let selfId = signedInAgentId else {
+            return .failed("Signed-in resident UUID is not available.")
+        }
+        if let validationError = ResidentProfileWriteValidator.validateClassified(draft) {
+            return .failed(validationError)
+        }
+        guard let normalized = ResidentProfileWriteValidator.normalizedClassified(draft) else {
+            return .failed("Classified details are invalid.")
+        }
+        let outcome = await residentProfileGateway.saveClassified(
+            agentId: selfId,
+            draft: normalized,
+            hasSession: hasActiveSession
+        )
+        if case .live(let refreshed) = outcome {
+            applyRefreshedSelfProfile(selfId: selfId, refreshed: refreshed)
+        }
+        return outcome
+    }
+
+    func deleteClassified(classifiedId: UUID) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?> {
+        guard let selfId = signedInAgentId else {
+            return .failed("Signed-in resident UUID is not available.")
+        }
+        let outcome = await residentProfileGateway.deleteClassified(
+            agentId: selfId,
+            classifiedId: classifiedId,
+            hasSession: hasActiveSession
+        )
+        if case .live(let refreshed) = outcome {
+            applyRefreshedSelfProfile(selfId: selfId, refreshed: refreshed)
+        }
+        return outcome
+    }
+
+    func loadNotes(for avatarId: UUID) async -> SocialProfileGatewayOutcome<String> {
+        guard avatarId != ResidentProfile.nilUUID else {
+            return .failed("Resident UUID is not available.")
+        }
+        let outcome = await residentProfileGateway.fetchNotes(
+            avatarId: avatarId,
+            hasSession: hasActiveSession
+        )
+        if case .live(let notes) = outcome {
+            applyUpdatedNotes(notes, for: avatarId)
+        }
+        return outcome
+    }
+
+    func saveNotes(_ notes: String, for avatarId: UUID) async -> SocialProfileGatewayOutcome<String> {
+        guard avatarId != ResidentProfile.nilUUID else {
+            return .failed("Resident UUID is not available.")
+        }
+        if let validationError = ResidentProfileWriteValidator.validateNotes(notes) {
+            return .failed(validationError)
+        }
+        guard let normalized = ResidentProfileWriteValidator.normalizedNotes(notes) else {
+            return .failed("Notes are invalid.")
+        }
+        let outcome = await residentProfileGateway.updateNotes(
+            avatarId: avatarId,
+            notes: normalized,
+            hasSession: hasActiveSession
+        )
+        if case .live(let savedNotes) = outcome {
+            applyUpdatedNotes(savedNotes, for: avatarId)
+        }
+        return outcome
+    }
+
+    private func applyRefreshedSelfProfile(selfId: UUID, refreshed: ResidentProfileDetails?) {
+        if let refreshed {
+            cachedProfileDetails[selfId] = refreshed
+            profileLoadStates[selfId] = .loaded
+            onProfileDetailsCached?(selfId, refreshed)
+            if profileTarget?.id == selfId {
+                profileTarget = buildProfileTarget(
+                    id: selfId,
+                    fallbackName: profileTarget?.displayName ?? signedInDisplayName ?? "Resident",
+                    details: refreshed,
+                    loadState: .loaded
+                )
+            }
+        } else {
+            refreshProfile(id: selfId)
+        }
+    }
+
+    private func applyUpdatedNotes(_ notes: String, for avatarId: UUID) {
+        let existing = cachedProfileDetails[avatarId]
+        let updated = ResidentProfileDetails(
+            bio: existing?.bio,
+            firstLifeBio: existing?.firstLifeBio,
+            bornOn: existing?.bornOn,
+            partnerId: existing?.partnerId,
+            profileUrl: existing?.profileUrl,
+            imageId: existing?.imageId,
+            firstLifeImageId: existing?.firstLifeImageId,
+            picks: existing?.picks ?? [],
+            classifieds: existing?.classifieds ?? [],
+            groups: existing?.groups ?? [],
+            allowPublish: existing?.allowPublish ?? true,
+            isOnline: existing?.isOnline,
+            notes: notes
+        )
+        cachedProfileDetails[avatarId] = updated
+        if profileTarget?.id == avatarId {
+            let state = profileLoadStates[avatarId] ?? profileTarget?.loadState ?? .loaded
+            profileTarget = buildProfileTarget(
+                id: avatarId,
+                fallbackName: profileTarget?.displayName ?? "Resident",
+                details: updated,
+                loadState: state
+            )
         }
     }
 
@@ -3528,8 +3820,7 @@ final class SocialChatStore {
         }
         let delayMs = max(Int64(0), deadline - Self.typingNowMs())
         typingPeerExpiryTask = Task { [weak self] in
-            try? await Task.sleep(
-                nanoseconds: UInt64(delayMs) * 1_000_000)
+            try? await Task.sleep(for: .milliseconds(delayMs))
             guard !Task.isCancelled, let self else { return }
             self.expireTypingPeers()
         }
@@ -4164,6 +4455,9 @@ final class SocialChatStore {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed.lowercased() != id.uuidString.lowercased() else { return }
         cachedViewerUriAgentNames[id] = trimmed
+        if let updated = recentPeopleTracker.updateKnownName(id: id, name: trimmed) {
+            publishRecentPeople(updated)
+        }
     }
 
     /// Resolves an agent display name from the in-session cache, signed-in
@@ -4223,6 +4517,9 @@ final class SocialChatStore {
         for id in ids {
             guard id != ResidentProfile.nilUUID else { continue }
             if cachedProfileDetails[id] != nil
+                || cachedProfileBornOn[id] != nil
+                || inFlightProfileFetchIds.contains(id)
+                || inFlightProfileSummaryFetchIds.contains(id)
                 || inFlightRadarProfileLookups.contains(id)
                 || completedRadarProfileLookups.contains(id)
                 || pendingRadarProfileQueuedSet.contains(id) {
@@ -4241,12 +4538,34 @@ final class SocialChatStore {
             let nextId = pendingRadarProfileQueue.removeFirst()
             pendingRadarProfileQueuedSet.remove(nextId)
             if cachedProfileDetails[nextId] != nil
+                || cachedProfileBornOn[nextId] != nil
+                || inFlightProfileFetchIds.contains(nextId)
+                || inFlightProfileSummaryFetchIds.contains(nextId)
                 || inFlightRadarProfileLookups.contains(nextId)
                 || completedRadarProfileLookups.contains(nextId) {
                 continue
             }
             inFlightRadarProfileLookups.insert(nextId)
-            refreshProfile(id: nextId)
+            inFlightProfileSummaryFetchIds.insert(nextId)
+            residentProfileGateway.fetchProfileSummary(
+                id: nextId,
+                hasSession: hasActiveSession
+            ) { [weak self] outcome in
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    self.inFlightProfileSummaryFetchIds.remove(nextId)
+                    self.inFlightRadarProfileLookups.remove(nextId)
+                    guard self.hasActiveSession else { return }
+                    self.completedRadarProfileLookups.insert(nextId)
+                    if case .live(let details) = outcome,
+                       let bornOn = details.bornOn,
+                       !bornOn.isEmpty {
+                        self.cachedProfileBornOn[nextId] = bornOn
+                        self.onProfileBornOnCached?(nextId, bornOn)
+                    }
+                    self.drainRadarProfilePrefetchQueue()
+                }
+            }
         }
     }
 
@@ -4655,6 +4974,21 @@ final class SocialChatStore {
     }
 
     @discardableResult
+    func dispatchBatchTeleport(
+        _ plan: ContactSetBatchTeleportPlan,
+        message: String = "Join me"
+    ) -> String {
+        var sent = 0
+        for member in plan.recipients {
+            let result = offerTeleport(toId: member.id, name: member.name, message: message)
+            if case .succeeded = result {
+                sent += 1
+            }
+        }
+        return ContactSetsPolicy.batchTeleportFeedback(sentCount: sent, plan: plan)
+    }
+
+    @discardableResult
     func requestTeleport(
         toId: UUID,
         name: String,
@@ -4910,9 +5244,67 @@ final class SocialChatStore {
         refreshProfileTargetIfNeeded(matching: friendId)
     }
 
+    private func rebuildGroupConversations() {
+        var sessionNames: [UUID: String] = [:]
+        sessionNames.reserveCapacity(groupChatSessions.count)
+        for session in groupChatSessions {
+            if let name = session.name {
+                sessionNames[session.id] = name
+            }
+        }
+        let updated = mergeGroupConversations(
+            memberships: groupMemberships,
+            activeSessionIds: groupChatSessions.map(\.id),
+            chatSessionIds: groupChatEntries.map(\.groupId),
+            notices: groupNotices,
+            sessionNames: sessionNames
+        )
+        if updated != groupConversations {
+            groupConversations = updated
+        }
+    }
+
+    private func rebuildActiveGroupSessionIds() {
+        let updated = Set(groupChatSessions.map(\.id))
+        if updated != activeGroupSessionIds {
+            activeGroupSessionIds = updated
+        }
+    }
+
+    private func rebuildLastGroupChatEntryByGroupId() {
+        var updated: [UUID: GroupChatEntry] = [:]
+        for entry in groupChatEntries {
+            updated[entry.groupId] = entry
+        }
+        if updated != lastGroupChatEntryByGroupId {
+            lastGroupChatEntryByGroupId = updated
+        }
+    }
+
+    private func rebuildGroupNoticeCountsByGroupId() {
+        var noticeIdsByGroupId: [UUID: Set<UUID>] = [:]
+        for (groupId, summaries) in groupNoticeSummariesByGroup where !summaries.isEmpty {
+            var ids = noticeIdsByGroupId[groupId] ?? []
+            ids.reserveCapacity(ids.count + summaries.count)
+            for summary in summaries {
+                ids.insert(summary.id)
+            }
+            noticeIdsByGroupId[groupId] = ids
+        }
+        for notice in groupNotices {
+            noticeIdsByGroupId[notice.groupId, default: []].insert(notice.id)
+        }
+        let updated = noticeIdsByGroupId.mapValues(\.count)
+        if updated != groupNoticeCountsByGroupId {
+            groupNoticeCountsByGroupId = updated
+        }
+    }
+
     private func reapplyMuteFilters() {
         localChatEntries = muteStore.filterLocalChat(localChatEntries)
         groupChatEntries = muteStore.filterGroupChat(groupChatEntries)
+        rebuildLastGroupChatEntryByGroupId()
+        rebuildGroupConversations()
         // s1390: imChatEntries is !SWIFT_PACKAGE (c663); the
         // ungated filterImChat (s1389) must not pull the
         // property into SwiftPM LinkpointCore (d9804d86
@@ -4998,6 +5390,11 @@ final class SocialChatStore {
         signedInAgentId = nil
         signedInDisplayName = nil
         localContactsStore.resetForLogout()
+        recentPeopleAccount = nil
+        previousNearbyResidentIds = []
+        lastRecentLocalChatId = Int64.min
+        lastRecentImChatId = Int64.min
+        recentPeople = recentPeopleTracker.clear()
         muteList = []
         muteListLoading = false
         muteListStatusMessage = nil

@@ -17,6 +17,7 @@ struct ParcelInfoView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(ParcelAudioPlayerController.self) private var parcelAudioPlayer
+    @Environment(ParcelMediaFilterStore.self) private var parcelMediaFilterStore
     @Environment(SharedMediaStore.self) private var sharedMediaStore
     @Environment(VoiceStore.self) private var voiceStore
     @Environment(\.openURL) private var openURL
@@ -42,6 +43,8 @@ struct ParcelInfoView: View {
     @State private var activeParcelWebSnapshot: ObjectMediaSnapshot?
     @State private var isParcelVideoMuted = false
     @State private var mediaErrorMessage: String?
+    @State private var pendingMediaPrompt: PendingParcelMediaPrompt?
+    @State private var pendingMediaLaunch: PendingParcelInfoMediaLaunch?
     @State private var experiencesState =
         LandExperiencesPolicy.State()
     @State private var experiencesKind:
@@ -309,6 +312,16 @@ struct ParcelInfoView: View {
                 showsDismissButton: false
             )
             .accessibilityIdentifier("parcel_info_view")
+            .onChange(of: teleportStore.currentParcel?.localId) { _, _ in
+                pendingMediaPrompt = nil
+                pendingMediaLaunch = nil
+                mediaErrorMessage = nil
+            }
+            .onChange(of: teleportStore.currentParcel?.mediaUrl) { _, _ in
+                pendingMediaPrompt = nil
+                pendingMediaLaunch = nil
+                mediaErrorMessage = nil
+            }
             .sheet(item: $activeSafariMediaUrl) { item in
                 #if canImport(SafariServices) && canImport(UIKit)
                     SafariMediaSheetView(url: item.url)
@@ -325,38 +338,9 @@ struct ParcelInfoView: View {
                     .padding()
                 #endif
             }
-            .sheet(
-                item: $activeParcelVideo,
-                onDismiss: {
-                    parcelAudioPlayer.setParcelVideoActive(false)
-                },
-                content: { target in
-                    let settings = voiceStore.soundAudioSettings
-                    let mediaState = parcelAudioPlayer.mediaAudioState
-                    let effectiveVolume = ParcelVideoAudioPolicy.effectiveVolume(
-                        settings: settings,
-                        mediaState: mediaState,
-                        isVideoMuted: isParcelVideoMuted
-                    )
-                    let isEffectivelyMuted = ParcelVideoAudioPolicy.isEffectivelyMuted(
-                        settings: settings,
-                        mediaState: mediaState,
-                        isVideoMuted: isParcelVideoMuted
-                    )
-                    ParcelVideoPlayerSheetView(
-                        target: target,
-                        effectiveVolume: effectiveVolume,
-                        isMuted: isEffectivelyMuted,
-                        isMainMuted: settings.mainMuted,
-                        onToggleMute: {
-                            isParcelVideoMuted.toggle()
-                        },
-                        onClose: {
-                            activeParcelVideo = nil
-                            parcelAudioPlayer.setParcelVideoActive(false)
-                        }
-                    )
-                }
+            .parcelVideoPlayerSheet(
+                activeParcelVideo: $activeParcelVideo,
+                isParcelVideoMuted: $isParcelVideoMuted
             )
             .sheet(item: $activeParcelWebSnapshot) { snapshot in
                 SharedMediaSheetView(
@@ -1108,7 +1092,23 @@ struct ParcelInfoView: View {
                 .lineLimit(2)
                 .textSelection(.enabled)
 
-            if case .blocked(let reason) = state {
+            if case .awaitingConsent(let host) = state {
+                let promptUrl = URL(string: musicUrl)
+                    ?? URL(string: "https://\(host)")
+                    ?? URL(string: "https://example.invalid")!
+                ParcelMediaFilterPromptCard(
+                    prompt: PendingParcelMediaPrompt(
+                        url: promptUrl,
+                        host: host,
+                        parcelName: parcel?.displayName ?? "Current Parcel",
+                        mediaKind: .audio
+                    ),
+                    isInline: true,
+                    accessibilityPrefix: "parcel_info_audio_filter_prompt"
+                ) { action in
+                    parcelMediaFilterStore.recordDecision(action, for: host)
+                }
+            } else if case .blocked(let reason) = state {
                 Text(reason)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.orange)
@@ -1122,7 +1122,17 @@ struct ParcelInfoView: View {
 
             HStack(spacing: 12) {
                 Button {
-                    parcelAudioPlayer.togglePlayPause()
+                    let nextEnabled = !isPlayingOrLoading
+                    if voiceStore.soundAudioSettings.parcelStreamEnabled != nextEnabled {
+                        voiceStore.setParcelStreamEnabled(nextEnabled)
+                    }
+                    if nextEnabled {
+                        if !parcelAudioPlayer.playbackState.isPlayingOrLoading {
+                            parcelAudioPlayer.play()
+                        }
+                    } else if parcelAudioPlayer.isStreamEnabled || parcelAudioPlayer.playbackState.isPlayingOrLoading {
+                        parcelAudioPlayer.pause()
+                    }
                 } label: {
                     Label(
                         isPlayingOrLoading ? "Pause" : "Play",
@@ -1149,6 +1159,9 @@ struct ParcelInfoView: View {
 
             if parcelAudioPlayer.suspensionReason != .none, parcelAudioPlayer.validatedStreamUrl != nil {
                 Button {
+                    if !voiceStore.soundAudioSettings.parcelStreamEnabled {
+                        voiceStore.setParcelStreamEnabled(true)
+                    }
                     parcelAudioPlayer.play()
                 } label: {
                     Label(L10n.Shell.Ui.resumeAudio.key, systemImage: "arrow.clockwise.circle.fill")
@@ -1212,6 +1225,16 @@ struct ParcelInfoView: View {
                     .accessibilityIdentifier("parcel_media_error_notice")
             }
 
+            if let pendingMediaPrompt {
+                ParcelMediaFilterPromptCard(
+                    prompt: pendingMediaPrompt,
+                    isInline: true,
+                    accessibilityPrefix: "parcel_info_media_filter_prompt"
+                ) { action in
+                    handlePendingMediaPromptAction(action, prompt: pendingMediaPrompt)
+                }
+            }
+
             HStack(spacing: 10) {
                 Button {
                     openValidatedParcelMedia(mediaUrl)
@@ -1242,50 +1265,64 @@ struct ParcelInfoView: View {
     }
 
     private func openValidatedParcelMedia(_ rawUrl: String) {
-        let validation = ParcelMediaUrlValidation.validate(
-            rawUrl,
-            policy: lifecycleStore.endpointSecurityPolicy
+        let decision = ParcelMediaLaunchPolicy.resolve(
+            rawUrl: rawUrl,
+            parcelDisplayName: parcel?.displayName,
+            endpointPolicy: lifecycleStore.endpointSecurityPolicy,
+            preferences: sharedMediaStore.preferences
         )
-        switch validation {
-        case .allowed(let url, let host):
-            switch ParcelMediaContentKind.classify(url: url) {
-            case .directVideo:
-                let isBlockedHost = sharedMediaStore.preferences.blockedDomains.contains { pattern in
-                    SharedMediaDomainMatcher.matches(url: url, pattern: pattern)
-                }
-                if isBlockedHost {
-                    mediaErrorMessage = "Blocked media domain '\(host)' in Sound & Media settings."
-                    return
-                }
+        switch decision {
+        case .directVideo(let target):
+            switch parcelMediaFilterStore.evaluate(url: target.url) {
+            case .deny(let reason):
+                pendingMediaPrompt = nil
+                pendingMediaLaunch = nil
+                mediaErrorMessage = reason
+            case .prompt(let normalizedHost):
                 mediaErrorMessage = nil
-                parcelAudioPlayer.setParcelVideoActive(true)
-                activeParcelVideo = ParcelVideoTarget(
-                    title: parcel?.displayName ?? "Parcel Video",
+                pendingMediaLaunch = .directVideo(target)
+                pendingMediaPrompt = PendingParcelMediaPrompt(
+                    url: target.url,
+                    host: normalizedHost,
+                    parcelName: parcel?.displayName ?? "Current Parcel",
+                    mediaKind: .video
+                )
+            case .allow:
+                pendingMediaPrompt = nil
+                pendingMediaLaunch = nil
+                launchApprovedParcelMedia(.directVideo(target))
+            }
+        case .webPage(let snapshot):
+            guard let rawFaceUrl = snapshot.faces.first?.currentUrl,
+                  let url = URL(string: rawFaceUrl) else {
+                pendingMediaPrompt = nil
+                pendingMediaLaunch = nil
+                launchApprovedParcelMedia(.webPage(snapshot))
+                return
+            }
+            switch parcelMediaFilterStore.evaluate(url: url) {
+            case .deny(let reason):
+                pendingMediaPrompt = nil
+                pendingMediaLaunch = nil
+                mediaErrorMessage = reason
+            case .prompt(let normalizedHost):
+                mediaErrorMessage = nil
+                pendingMediaLaunch = .webPage(snapshot)
+                pendingMediaPrompt = PendingParcelMediaPrompt(
                     url: url,
-                    verifiedHost: host
+                    host: normalizedHost,
+                    parcelName: parcel?.displayName ?? "Current Parcel",
+                    mediaKind: .webPage
                 )
-            case .webPage:
-                let webDecision = SharedMediaUrlValidator.validate(
-                    url.absoluteString,
-                    face: nil,
-                    endpointPolicy: lifecycleStore.endpointSecurityPolicy,
-                    preferences: sharedMediaStore.preferences
-                )
-                switch webDecision {
-                case .allowed(let validatedUrl, _):
-                    mediaErrorMessage = nil
-                    activeParcelWebSnapshot = ParcelMediaSnapshotBuilder.snapshot(
-                        title: parcel?.displayName ?? "Parcel Media",
-                        url: validatedUrl
-                    )
-                case .blocked(let reason):
-                    mediaErrorMessage = reason
-                }
+            case .allow:
+                pendingMediaPrompt = nil
+                pendingMediaLaunch = nil
+                launchApprovedParcelMedia(.webPage(snapshot))
             }
         case .blocked(let reason):
+            pendingMediaPrompt = nil
+            pendingMediaLaunch = nil
             mediaErrorMessage = reason
-        case .empty:
-            mediaErrorMessage = "No parcel media URL is set for this parcel."
         }
     }
 
@@ -1296,22 +1333,81 @@ struct ParcelInfoView: View {
         )
         switch validation {
         case .allowed(let url, _):
-            mediaErrorMessage = nil
+            switch parcelMediaFilterStore.evaluate(url: url) {
+            case .deny(let reason):
+                pendingMediaPrompt = nil
+                pendingMediaLaunch = nil
+                mediaErrorMessage = reason
+            case .prompt(let normalizedHost):
+                mediaErrorMessage = nil
+                pendingMediaLaunch = .safari(url: url)
+                pendingMediaPrompt = PendingParcelMediaPrompt(
+                    url: url,
+                    host: normalizedHost,
+                    parcelName: parcel?.displayName ?? "Current Parcel",
+                    mediaKind: .safari
+                )
+            case .allow:
+                pendingMediaPrompt = nil
+                pendingMediaLaunch = nil
+                launchApprovedParcelMedia(.safari(url: url))
+            }
+        case .blocked(let reason):
+            pendingMediaPrompt = nil
+            pendingMediaLaunch = nil
+            mediaErrorMessage = reason
+        case .empty:
+            pendingMediaPrompt = nil
+            pendingMediaLaunch = nil
+            mediaErrorMessage = "No parcel media URL is set for this parcel."
+        }
+    }
+
+    private func handlePendingMediaPromptAction(
+        _ action: ParcelMediaFilterAction,
+        prompt: PendingParcelMediaPrompt
+    ) {
+        parcelMediaFilterStore.recordDecision(action, for: prompt.host)
+        let launch = pendingMediaLaunch
+        pendingMediaPrompt = nil
+        pendingMediaLaunch = nil
+
+        switch action {
+        case .allowOnce, .alwaysAllow:
+            if let launch {
+                launchApprovedParcelMedia(launch)
+            }
+        case .denyOnce, .alwaysDeny:
+            if case .deny(let reason) = parcelMediaFilterStore.evaluate(url: prompt.url) {
+                mediaErrorMessage = reason
+            }
+        }
+    }
+
+    private func launchApprovedParcelMedia(_ launch: PendingParcelInfoMediaLaunch) {
+        mediaErrorMessage = nil
+        switch launch {
+        case .directVideo(let target):
+            parcelAudioPlayer.setParcelVideoActive(true)
+            activeParcelVideo = target
+        case .webPage(let snapshot):
+            activeParcelWebSnapshot = snapshot
+        case .safari(let url):
             #if canImport(SafariServices) && canImport(UIKit)
                 activeSafariMediaUrl = IdentifiableMediaUrl(url: url)
             #else
                 openURL(url)
             #endif
-        case .blocked(let reason):
-            mediaErrorMessage = reason
-        case .empty:
-            mediaErrorMessage = "No parcel media URL is set for this parcel."
         }
     }
 
     private func isAudioBlocked(_ state: ParcelAudioPlaybackState) -> Bool {
-        if case .blocked = state { return true }
-        return false
+        switch state {
+        case .blocked, .awaitingConsent:
+            return true
+        case .idle, .stopped, .loading, .playing, .ducked, .pausedByFocus, .failed:
+            return false
+        }
     }
 
     private func audioStatusLabel(for state: ParcelAudioPlaybackState) -> String {
@@ -1331,7 +1427,7 @@ struct ParcelInfoView: View {
         switch state {
         case .playing:
             return .green
-        case .ducked:
+        case .ducked, .awaitingConsent:
             return .orange
         case .blocked, .failed:
             return .red
@@ -2093,10 +2189,12 @@ private struct BuyLandSheetView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointReduceTransparency) private var reduceTransparency
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
 
     @State private var buyForGroup: Bool
     @State private var selectedGroupId: UUID?
@@ -2111,6 +2209,10 @@ private struct BuyLandSheetView: View {
     @State private var submitting = false
     @State private var browserTripOutstanding = false
     @State private var lindeXQuoteState: LindeXQuoteState = .idle
+    @State private var spendGuardrailConfig = LindenSpendGuardrailConfig()
+    @State private var spendGuardrailAcknowledged = false
+    @State private var showingSpendGuardrails = false
+    @State private var spendGate = LindenSpendGateCoordinator()
 
     init(
         parcel: ParcelSnapshot,
@@ -2161,10 +2263,40 @@ private struct BuyLandSheetView: View {
         return ParcelAdminGatingPolicy.canBuyForGroup(groupId: selectedGroupId, groups: adminGroups)
     }
 
+    private var isBusy: Bool {
+        submitting || spendGate.isAuthorizing
+    }
+
+    private var spendGateRequest: LindenSpendGateRequest {
+        LindenSpendGateRequest(
+            amountLinden: salePrice,
+            currentBalance: lindenBalance,
+            targetId: buyForGroup ? selectedGroupId : nil,
+            targetName: parcel.displayName,
+            ledger: commerceInventoryStore.spendGuardrailLedger,
+            config: spendGuardrailConfig,
+            acknowledged: spendGuardrailAcknowledged,
+            requireKnownBalance: true,
+            biometricReason: LindenSpendGateCoordinator.biometricPromptReason(
+                amountLinden: salePrice,
+                actionLabel: "land purchase"
+            )
+        )
+    }
+
+    private var spendGateEvaluation: LindenSpendGateEvaluation {
+        spendGate.evaluate(spendGateRequest)
+    }
+
+    private var spendGuardrailGate: SpendGuardrailSheetGate {
+        spendGateEvaluation.guardrailGate
+    }
+
     private var canSubmitPurchase: Bool {
-        !submitting
+        !isBusy
             && validationReason == .valid
             && teleportStore.parcelCapabilities.buyParcel
+            && spendGateEvaluation.canSubmit
     }
 
     /// c808: first blocking validation reason, derived from
@@ -2324,6 +2456,28 @@ private struct BuyLandSheetView: View {
                 Text(LandCommerceCopy.estateCovenantTitle)
                     .accessibilityAddTraits(.isHeader)
             }
+
+            if salePrice > 0,
+               spendGuardrailGate.evaluation.hasAnyAlert || spendGateEvaluation.requiresBiometricPrompt {
+                Section {
+                    SpendGuardrailSectionView(
+                        amountLinden: salePrice,
+                        gate: spendGuardrailGate,
+                        acknowledged: $spendGuardrailAcknowledged,
+                        accessibilityPrefix: "buy_land",
+                        biometricNoticeMessage: spendGateEvaluation.requiresBiometricPrompt
+                            ? LindenSpendGateCoordinator.biometricPromptReason(
+                                amountLinden: salePrice,
+                                actionLabel: "land purchase"
+                            )
+                            : nil,
+                        onOpenSpendGuardrails: {
+                            showingSpendGuardrails = true
+                        },
+                        acknowledgeDisabled: isBusy
+                    )
+                }
+            }
         }
         .linkpointFormSurface()
         .linkpointFont(.body)
@@ -2336,17 +2490,26 @@ private struct BuyLandSheetView: View {
                     cancelCovenantTasks()
                     dismiss()
                 }
-                .disabled(submitting)
+                .disabled(isBusy)
                 .frame(minHeight: 44)
             }
         }
         .onAppear {
+            reloadSpendGuardrailConfig()
             commerceInventoryStore.refreshLindenBalance()
             startCovenantRequest(isRetry: false)
         }
         .onDisappear {
+            spendGate.invalidate()
             cancelCovenantTasks()
         }
+        .sheet(
+            isPresented: $showingSpendGuardrails,
+            onDismiss: { reloadSpendGuardrailConfig() },
+            content: {
+                LindenSpendGuardrailsSettingsView()
+            }
+        )
         .onChange(of: buyForGroup) { _, _ in
             applyClearingEdit(.ownershipMode)
         }
@@ -2357,10 +2520,12 @@ private struct BuyLandSheetView: View {
             applyClearingEdit(.covenantAcceptance)
         }
         .onChange(of: parcel.localId) { _, _ in
+            spendGuardrailAcknowledged = false
             applyClearingEdit(.targetChanged)
             startCovenantRequest(isRetry: false)
         }
         .onChange(of: parcel.salePrice) { _, _ in
+            spendGuardrailAcknowledged = false
             applyClearingEdit(.targetChanged)
         }
         .onChange(of: scenePhase) { _, newPhase in
@@ -2387,17 +2552,19 @@ private struct BuyLandSheetView: View {
             showsDismissButton: false
         )
         .linkpointCommerceConfirmation(
-            canDismiss: !submitting,
-            submitting: submitting,
+            canDismiss: !isBusy,
+            submitting: isBusy,
             onDismissBlocked: {
                 // G-701-1: BuyLand is one of the four
                 // irreversible L$ flows (mirror cycle 700);
-                // it was the only hosted one without the
-                // commerce-confirmation contract, so swipe
-                // could abandon the sheet and Escape had no
-                // blocked feedback. The submitting confirm
-                // title is the existing line; no new string.
-                submissionErrorBanner = "Submitting Purchase\u{2026}"
+                // lock dismissal while biometric confirmation
+                // or submission is active.
+                submissionErrorBanner = spendGate.isAuthorizing
+                    ? LindenSpendGateCoordinator.biometricPromptReason(
+                        amountLinden: salePrice,
+                        actionLabel: "land purchase"
+                    )
+                    : "Submitting Purchase\u{2026}"
             }
         )
         .accessibilityIdentifier("buy_land_sheet")
@@ -2530,7 +2697,7 @@ private struct BuyLandSheetView: View {
             Button {
                 submitPurchase()
             } label: {
-                let buttonLabel = submitting
+                let buttonLabel = isBusy
                     ? "Submitting Purchase\u{2026}"
                     : (buyForGroup ? "Buy for Group (L$ \(salePrice))" : "Buy Land (L$ \(salePrice))")
                 Text(buttonLabel)
@@ -2546,7 +2713,9 @@ private struct BuyLandSheetView: View {
             .padding(.vertical, 12)
             .accessibilityIdentifier("buy_land_confirm_button")
         }
-        .background(.regularMaterial)
+        .background(
+            theme.translucentSurfaceStyle(.regularMaterial, reduceTransparency: reduceTransparency)
+        )
     }
 
     private func startCovenantRequest(isRetry: Bool) {
@@ -2558,9 +2727,8 @@ private struct BuyLandSheetView: View {
         let generation = covenantGeneration
         covenantLoadState = BuyLandCovenantPurchaseErrorPolicy.beginRequest(generation: generation)
 
-        let timeoutNs = UInt64(BuyLandCovenantPurchaseErrorPolicy.covenantReplyTimeoutMs) * 1_000_000
         covenantTimeoutTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: timeoutNs)
+            try? await Task.sleep(for: .milliseconds(BuyLandCovenantPurchaseErrorPolicy.covenantReplyTimeoutMs))
             guard !Task.isCancelled else { return }
             covenantLoadState = BuyLandCovenantPurchaseErrorPolicy.timeoutElapsed(
                 current: covenantLoadState,
@@ -2614,9 +2782,33 @@ private struct BuyLandSheetView: View {
         }
     }
 
+    private func reloadSpendGuardrailConfig() {
+        spendGuardrailConfig = LindenSpendGuardrailStore.load(
+            gridKey: commerceInventoryStore.activeGridKey ?? lifecycleStore.lastGridKey,
+            name: lifecycleStore.signedInDisplayName
+        )
+        spendGuardrailAcknowledged = false
+    }
+
     private func submitPurchase() {
         guard canSubmitPurchase else { return }
+        let request = spendGateRequest
         applyClearingEdit(.submissionSent)
+
+        Task { @MainActor in
+            let outcome = await spendGate.authorize(request)
+            switch outcome {
+            case .authorized:
+                transmitParcelPurchase()
+            case .blocked(let message), .cancelled(let message), .failed(let message):
+                submissionErrorBanner = message
+            case .stale, .busy:
+                return
+            }
+        }
+    }
+
+    private func transmitParcelPurchase() {
         submitting = true
 
         let submissionResult: BuyLandCovenantPurchaseErrorPolicy.SubmissionResult
@@ -2651,6 +2843,12 @@ private struct BuyLandSheetView: View {
                 onStatus(rendered)
             }
         } else {
+            commerceInventoryStore.recordExternalOutgoingSpend(
+                amount: salePrice,
+                targetId: buyForGroup ? selectedGroupId : nil,
+                targetName: parcel.displayName,
+                isResident: false
+            )
             submissionErrorBanner = nil
             if decision.forwardsToStatus {
                 onStatus(localizedPolicyMessage(
@@ -2895,3 +3093,9 @@ private struct DeedParcelSheetView: View {
         func updateUIViewController(_ uiViewController: SFSafariViewController, context: Context) {}
     }
 #endif
+
+private enum PendingParcelInfoMediaLaunch {
+    case directVideo(ParcelVideoTarget)
+    case webPage(ObjectMediaSnapshot)
+    case safari(url: URL)
+}

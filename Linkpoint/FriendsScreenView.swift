@@ -12,6 +12,7 @@ import SwiftUI
 enum PeopleSegment: String, CaseIterable, Identifiable {
     case friends = "Friends"
     case nearby = "Nearby"
+    case recent = "Recent"
 
     var id: String { rawValue }
 }
@@ -22,7 +23,6 @@ struct FriendsScreenView: View {
     var embeddedInNavigationStack: Bool = true
     var showsNotificationBell: Bool = true
     @Environment(SocialChatStore.self) private var socialChatStore
-    @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(VoiceStore.self) private var voiceStore
     @Environment(ContactSetsStore.self) private var contactSetsStore
@@ -30,10 +30,6 @@ struct FriendsScreenView: View {
     @State private var segment: PeopleSegment = .friends
     @State private var searchText = ""
     @State private var selectedSetId: UUID?
-    @State private var showingCreateSetSheet = false
-    @State private var editingSet: ContactSet?
-    @State private var pendingBatchTeleport: ContactSetBatchTeleportPlan?
-    @State private var batchTeleportFeedback: String?
 
     private var activeContactSet: ContactSet? {
         guard let selectedSetId else { return nil }
@@ -85,63 +81,6 @@ struct FriendsScreenView: View {
             .onAppear {
                 refreshFeeds()
             }
-            .sheet(isPresented: $showingCreateSetSheet) {
-                ContactSetEditorSheet(existingSet: nil) { name, hex in
-                    if let created = contactSetsStore.createSet(name: name, colorHex: hex) {
-                        selectedSetId = created.id
-                    }
-                }
-            }
-            .sheet(item: $editingSet) { set in
-                ContactSetEditorSheet(
-                    existingSet: set,
-                    onSave: { name, hex in
-                        contactSetsStore.renameSet(id: set.id, name: name)
-                        contactSetsStore.recolorSet(id: set.id, colorHex: hex)
-                    },
-                    onDelete: {
-                        contactSetsStore.deleteSet(id: set.id)
-                        if selectedSetId == set.id {
-                            selectedSetId = nil
-                        }
-                    }
-                )
-            }
-            .confirmationDialog(
-                L10n.Shell.Contacts.offerTeleportOnlineTitle.key,
-                isPresented: Binding(
-                    get: { pendingBatchTeleport != nil },
-                    set: { isPresented in
-                        if !isPresented { pendingBatchTeleport = nil }
-                    }
-                ),
-                titleVisibility: .visible
-            ) {
-                if let plan = pendingBatchTeleport {
-                    Button(
-                        L10n.Shell.Contacts.sendTeleportOffersCount.formatted(
-                            in: locale,
-                            values: ["count": "\(plan.count)"]
-                        )
-                    ) {
-                        dispatchBatchTeleport(plan)
-                        pendingBatchTeleport = nil
-                    }
-                    .accessibilityIdentifier("contact_set_confirm_batch_teleport")
-                    Button(L10n.Common.cancel.key, role: .cancel) {
-                        pendingBatchTeleport = nil
-                    }
-                }
-            } message: {
-                if let plan = pendingBatchTeleport {
-                    if plan.requiresLargeSetWarning {
-                        Text(verbatim: "This set has \(plan.count) online friends (more than \(ContactSetBatchTeleportPlan.spamWarningThreshold)). Sending many teleport offers at once may be perceived as spam. Continue?")
-                    } else {
-                        Text(verbatim: "Send a teleport offer to \(plan.count) online friend\(plan.count == 1 ? "" : "s") in \"\(plan.setName)\"?")
-                    }
-                }
-            }
-            .linkpointPoliteStatus(batchTeleportFeedback)
             .task {
                 while !Task.isCancelled {
                     try? await Task.sleep(for: .seconds(2))
@@ -196,53 +135,22 @@ struct FriendsScreenView: View {
             .padding(.horizontal, 12)
             .padding(.bottom, 8)
 
-            ContactSetFilterBar(
-                sets: contactSetsStore.sets,
+            ContactSetHeaderSection(
                 selectedSetId: $selectedSetId,
-                onCreateSet: { showingCreateSetSheet = true }
+                confirmBatchTeleportAccessibilityId: "contact_set_confirm_batch_teleport"
             )
-
-            if let activeSet = activeContactSet {
-                let plan = ContactSetsPolicy.batchTeleportPlan(
-                    forSet: activeSet,
-                    friends: socialChatStore.friendsList,
-                    excluding: lifecycleStore.selfId
-                )
-                ContactSetActiveHeaderBar(
-                    set: activeSet,
-                    onlineFriendCount: plan.count,
-                    isConnected: socialChatStore.isSessionConnected,
-                    onOfferTeleport: {
-                        guard plan.count > 0 else { return }
-                        pendingBatchTeleport = plan
-                    },
-                    onEditSet: { editingSet = activeSet }
-                )
-            }
-
-            if let feedback = batchTeleportFeedback, !feedback.isEmpty {
-                HStack(spacing: 8) {
-                    Text(verbatim: feedback)
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
-                    Spacer(minLength: 8)
-                    Button(L10n.Common.dismiss.key) {
-                        batchTeleportFeedback = nil
-                    }
-                    .linkpointFont(.footnote)
-                    .frame(minHeight: 44)
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 4)
-            }
-
-            Divider()
 
             switch segment {
             case .friends:
                 friendsListView
             case .nearby:
                 nearbyListView
+            case .recent:
+                RecentPeopleView(
+                    searchText: $searchText,
+                    activeContactSet: activeContactSet,
+                    hideResidentNames: hideResidentNames
+                )
             }
         }
     }
@@ -251,6 +159,7 @@ struct FriendsScreenView: View {
         Picker(L10n.Shell.Ui.peopleSection.key, selection: $segment) {
             Text(AppLocalization.string("people.segment.friends_count", locale: locale, placeholders: ["count": "\(socialChatStore.friendsList.count)"])).tag(PeopleSegment.friends)
             Text(AppLocalization.string("people.segment.nearby_count", locale: locale, placeholders: ["count": "\(socialChatStore.nearbyResidents.count)"])).tag(PeopleSegment.nearby)
+            Text(AppLocalization.string("people.segment.recent_count", locale: locale, placeholders: ["count": "\(socialChatStore.recentPeople.count)"])).tag(PeopleSegment.recent)
         }
         .pickerStyle(.segmented)
         .accessibilityIdentifier("people_segment_picker")
@@ -477,17 +386,6 @@ struct FriendsScreenView: View {
             return "—"
         }
         return "\(Int(distance.rounded())) m"
-    }
-
-    private func dispatchBatchTeleport(_ plan: ContactSetBatchTeleportPlan) {
-        var sent = 0
-        for member in plan.recipients {
-            let result = socialChatStore.offerTeleport(toId: member.id, name: member.name)
-            if case .succeeded = result {
-                sent += 1
-            }
-        }
-        batchTeleportFeedback = "Sent \(sent) of \(plan.count) teleport offer\(plan.count == 1 ? "" : "s") for \"\(plan.setName)\"."
     }
 
     private func refreshFeeds() {

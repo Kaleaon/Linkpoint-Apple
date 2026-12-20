@@ -31,75 +31,100 @@ struct ViewerNoticeBannerView: View {
     var onViewInventory: ((ViewerNoticeItem) -> Void)?
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.locale) private var locale
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    private func announcementText(for notice: ViewerNoticeItem) -> String {
+        let title = AppLocalization.string(
+            notice.isDisconnect
+                ? "shell.notice.disconnected_title"
+                : "shell.notice.banner_title",
+            locale: locale
+        ).trimmingCharacters(in: .whitespacesAndNewlines)
+        let body = notice.message.trimmingCharacters(in: .whitespacesAndNewlines)
+        if title.isEmpty { return body }
+        if body.isEmpty || body == title { return title }
+        return "\(title). \(body)"
+    }
+
+    private func noticeRow(_ notice: ViewerNoticeItem) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: notice.isDisconnect
+                ? "wifi.slash"
+                : "exclamationmark.triangle.fill")
+                .foregroundStyle(notice.isDisconnect ? .red : .orange)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(LocalizedStringKey(
+                    notice.isDisconnect
+                        ? "shell.notice.disconnected_title"
+                        : "shell.notice.banner_title"
+                ))
+                .linkpointFont(13)
+                .fontWeight(.semibold)
+                Text(notice.message)
+                    .linkpointFont(14)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .trailing, spacing: 8) {
+                if let primaryLabelKey = notice.bannerControls.primaryLabelKey, notice.bannerControls.primaryAction == .retry, let onRetry {
+                    Button(LocalizedStringKey(primaryLabelKey)) { onRetry(notice) }
+                        .buttonStyle(.borderedProminent)
+                        .frame(minHeight: 44)
+                        .accessibilityIdentifier("viewer_notice_retry_\(notice.id.uuidString)")
+                }
+                if let primaryLabelKey = notice.bannerControls.primaryLabelKey, notice.bannerControls.primaryAction == .view, let onViewInventory {
+                    Button(LocalizedStringKey(primaryLabelKey)) {
+                        onViewInventory(notice)
+                        lifecycleStore.dismissViewerNotice(id: notice.id)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("viewer_notice_view_\(notice.id.uuidString)")
+                }
+                if notice.bannerControls.primaryAction == .acknowledgeToLogin {
+                    Button(LocalizedStringKey(notice.bannerControls.primaryLabelKey ?? "common.dismiss")) {
+                        onAcknowledgeToLogin?(notice)
+                        lifecycleStore.dismissViewerNotice(id: notice.id)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .frame(minHeight: 44)
+                    .accessibilityLabel(Text(LocalizedStringKey("notices.dismiss")))
+                    .accessibilityIdentifier("viewer_notice_acknowledge_\(notice.id.uuidString)")
+                } else if notice.bannerControls.showsDismiss {
+                    Button(LocalizedStringKey("common.dismiss")) {
+                        lifecycleStore.dismissViewerNotice(id: notice.id)
+                    }
+                    .buttonStyle(.bordered)
+                    .frame(minHeight: 44)
+                    .accessibilityLabel(Text(LocalizedStringKey("notices.dismiss")))
+                    .accessibilityIdentifier("viewer_notice_dismiss_\(notice.id.uuidString)")
+                }
+            }
+        }
+        .padding(12)
+        .background(
+            theme.translucentSurfaceStyle(.regularMaterial, reduceTransparency: reduceTransparency),
+            in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
+        )
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(notice.localizedPresentation?.voiceOver == .alertFocus ? .isModal : [])
+        .accessibilityIdentifier("viewer_notice_banner_item")
+    }
 
     var body: some View {
         if !lifecycleStore.viewerNotices.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(LocalizedMessageBannerRouting.visibleBannerItems(lifecycleStore.viewerNotices)) { notice in
-                    HStack(alignment: .top, spacing: 12) {
-                        Image(systemName: notice.isDisconnect
-                            ? "wifi.slash"
-                            : "exclamationmark.triangle.fill")
-                            .foregroundStyle(notice.isDisconnect ? .red : .orange)
-                            .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(LocalizedStringKey(
-                                notice.isDisconnect
-                                    ? "shell.notice.disconnected_title"
-                                    : "shell.notice.banner_title"
-                            ))
-                            .linkpointFont(13)
-                            .fontWeight(.semibold)
-                            Text(notice.message)
-                                .linkpointFont(14)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        VStack(alignment: .trailing, spacing: 8) {
-                            if let primaryLabelKey = notice.bannerControls.primaryLabelKey, notice.bannerControls.primaryAction == .retry, let onRetry {
-                                Button(LocalizedStringKey(primaryLabelKey)) { onRetry(notice) }
-                                    .buttonStyle(.borderedProminent)
-                                    .frame(minHeight: 44)
-                                    .accessibilityIdentifier("viewer_notice_retry_\(notice.id.uuidString)")
-                            }
-                            if let primaryLabelKey = notice.bannerControls.primaryLabelKey, notice.bannerControls.primaryAction == .view, let onViewInventory {
-                                Button(LocalizedStringKey(primaryLabelKey)) {
-                                    onViewInventory(notice)
-                                    lifecycleStore.dismissViewerNotice(id: notice.id)
-                                }
-                                .buttonStyle(.borderedProminent)
-                                .frame(minHeight: 44)
-                                .accessibilityIdentifier("viewer_notice_view_\(notice.id.uuidString)")
-                            }
-                            if notice.bannerControls.primaryAction == .acknowledgeToLogin {
-                                Button(LocalizedStringKey(notice.bannerControls.primaryLabelKey ?? "common.dismiss")) {
-                                    onAcknowledgeToLogin?(notice)
-                                    lifecycleStore.dismissViewerNotice(id: notice.id)
-                                }
-                                .buttonStyle(.borderedProminent)
-                                .frame(minHeight: 44)
-                                .accessibilityLabel(Text(LocalizedStringKey("notices.dismiss")))
-                                .accessibilityIdentifier("viewer_notice_acknowledge_\(notice.id.uuidString)")
-                            } else if notice.bannerControls.showsDismiss {
-                                Button(LocalizedStringKey("common.dismiss")) {
-                                    lifecycleStore.dismissViewerNotice(id: notice.id)
-                                }
-                                .buttonStyle(.bordered)
-                                .frame(minHeight: 44)
-                                .accessibilityLabel(Text(LocalizedStringKey("notices.dismiss")))
-                                .accessibilityIdentifier("viewer_notice_dismiss_\(notice.id.uuidString)")
-                            }
-                        }
+                    let announcement = announcementText(for: notice)
+                    if notice.isDisconnect {
+                        noticeRow(notice)
+                            .linkpointAssertiveAlert(announcement)
+                    } else {
+                        noticeRow(notice)
+                            .linkpointPoliteStatus(announcement)
                     }
-                    .padding(12)
-                    .background(
-                        theme.translucentSurfaceStyle(.regularMaterial, reduceTransparency: reduceTransparency),
-                        in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
-                    )
-                    .accessibilityElement(children: .contain)
-                    .accessibilityAddTraits(notice.localizedPresentation?.voiceOver == .alertFocus ? .isModal : [])
-                    .accessibilityIdentifier("viewer_notice_banner_item")
                 }
             }
             .accessibilityIdentifier("viewer_notice_banner")
