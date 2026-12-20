@@ -51,7 +51,7 @@ final class InventoryVerbsWiringTests: XCTestCase {
         let deadline = Date().addingTimeInterval(Double(timeoutMs) / 1_000.0)
         while Date() < deadline {
             if condition() { return }
-            try? await Task.sleep(nanoseconds: 5_000_000)
+            try? await Task.sleep(for: .milliseconds(5))
         }
     }
 

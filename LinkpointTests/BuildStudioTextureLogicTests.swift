@@ -851,4 +851,274 @@ final class BuildStudioTextureLogicTests: XCTestCase {
             working.shouldApplyPbrResultToActiveEditor(selectedFaceIndex: 0, targetFaces: [])
         )
     }
+
+    // MARK: - Legacy Surface Controls & Texture Clipboard
+
+    func testLegacySurfaceTypesClampWireValuesAndResolvePresets() {
+        // TexGen: 2-bit wire range 0...3, standard presets Default (0) and Planar (1).
+        XCTAssertEqual(BuildStudioTexGenMode.clampWire(-1), 0)
+        XCTAssertEqual(BuildStudioTexGenMode.clampWire(0), 0)
+        XCTAssertEqual(BuildStudioTexGenMode.clampWire(1), 1)
+        XCTAssertEqual(BuildStudioTexGenMode.clampWire(2), 2)
+        XCTAssertEqual(BuildStudioTexGenMode.clampWire(3), 3)
+        XCTAssertEqual(BuildStudioTexGenMode.clampWire(99), 3)
+        XCTAssertEqual(BuildStudioTexGenMode.fromWire(0), .default)
+        XCTAssertEqual(BuildStudioTexGenMode.fromWire(1), .planar)
+        XCTAssertEqual(BuildStudioTexGenMode.fromWire(2), .default)
+        XCTAssertEqual(BuildStudioTexGenMode.fromWire(-5), .default)
+
+        // Shiny: 2-bit wire range 0...3, all 4 values map to standard presets.
+        XCTAssertEqual(BuildStudioLegacyShiny.clampWire(-2), 0)
+        XCTAssertEqual(BuildStudioLegacyShiny.clampWire(0), 0)
+        XCTAssertEqual(BuildStudioLegacyShiny.clampWire(3), 3)
+        XCTAssertEqual(BuildStudioLegacyShiny.clampWire(17), 3)
+        XCTAssertEqual(BuildStudioLegacyShiny.fromWire(0), .none)
+        XCTAssertEqual(BuildStudioLegacyShiny.fromWire(1), .low)
+        XCTAssertEqual(BuildStudioLegacyShiny.fromWire(2), .medium)
+        XCTAssertEqual(BuildStudioLegacyShiny.fromWire(3), .high)
+        XCTAssertEqual(BuildStudioLegacyShiny.fromWire(9), .high)
+
+        // Bump: 5-bit wire range 0...31, standard presets 0...17, unknown valid values preserved by clampWire.
+        XCTAssertEqual(BuildStudioLegacyBump.clampWire(-3), 0)
+        XCTAssertEqual(BuildStudioLegacyBump.clampWire(0), 0)
+        XCTAssertEqual(BuildStudioLegacyBump.clampWire(5), 5)
+        XCTAssertEqual(BuildStudioLegacyBump.clampWire(17), 17)
+        XCTAssertEqual(BuildStudioLegacyBump.clampWire(25), 25)
+        XCTAssertEqual(BuildStudioLegacyBump.clampWire(31), 31)
+        XCTAssertEqual(BuildStudioLegacyBump.clampWire(64), 31)
+        XCTAssertEqual(BuildStudioLegacyBump.fromWire(0), .none)
+        XCTAssertEqual(BuildStudioLegacyBump.fromWire(5), .bricks)
+        XCTAssertEqual(BuildStudioLegacyBump.fromWire(17), .weave)
+        XCTAssertEqual(BuildStudioLegacyBump.fromWire(25), .none)
+    }
+
+    func testLegacyTextureClipboardRoundTripClampsAndPreservesHasMedia() {
+        let sourceTex = UUID()
+        let targetTex = UUID()
+
+        let sourceFace = FaceAppearance(
+            textureId: sourceTex,
+            color: [0.25, 0.5, 0.75, 0.8],
+            repeatU: 2.5,
+            repeatV: 1.25,
+            glow: 0.35,
+            offsetU: -0.4,
+            offsetV: 0.6,
+            rotation: BuildStudioTextureLogic.degreesToRadians(135.0),
+            fullbright: true,
+            bump: BuildStudioLegacyBump.bricks.rawValue,
+            shiny: BuildStudioLegacyShiny.high.rawValue,
+            hasMedia: false,
+            texGen: BuildStudioTexGenMode.planar.rawValue
+        )
+
+        let clipboard = BuildStudioLegacyTextureClipboard(face: sourceFace)
+        XCTAssertEqual(clipboard.textureId, sourceTex)
+        XCTAssertEqual(clipboard.color, BuildStudioLegacyFaceColor(red: 0.25, green: 0.5, blue: 0.75, alpha: 0.8))
+        XCTAssertEqual(clipboard.repeatU, 2.5, accuracy: 1e-5)
+        XCTAssertEqual(clipboard.repeatV, 1.25, accuracy: 1e-5)
+        XCTAssertEqual(clipboard.offsetU, -0.4, accuracy: 1e-5)
+        XCTAssertEqual(clipboard.offsetV, 0.6, accuracy: 1e-5)
+        XCTAssertEqual(clipboard.rotationDegrees, 135.0, accuracy: 1e-3)
+        XCTAssertEqual(clipboard.glow, 0.35, accuracy: 1e-5)
+        XCTAssertTrue(clipboard.fullbright)
+        XCTAssertEqual(clipboard.bump, BuildStudioLegacyBump.bricks.rawValue)
+        XCTAssertEqual(clipboard.shiny, BuildStudioLegacyShiny.high.rawValue)
+        XCTAssertEqual(clipboard.texGen, BuildStudioTexGenMode.planar.rawValue)
+
+        // Pasting onto a face with hasMedia == true preserves hasMedia while applying all texture/surface fields.
+        let targetFaceWithMedia = FaceAppearance(
+            textureId: targetTex,
+            color: [1, 1, 1, 1],
+            repeatU: 1.0,
+            repeatV: 1.0,
+            glow: 0.0,
+            offsetU: 0.0,
+            offsetV: 0.0,
+            rotation: 0.0,
+            fullbright: false,
+            bump: 0,
+            shiny: 0,
+            hasMedia: true,
+            texGen: 0
+        )
+
+        let pasted = clipboard.applying(to: targetFaceWithMedia)
+        XCTAssertEqual(pasted.textureId, sourceTex)
+        XCTAssertEqual(pasted.color, sourceFace.color)
+        XCTAssertEqual(pasted.repeatU, 2.5, accuracy: 1e-5)
+        XCTAssertEqual(pasted.repeatV, 1.25, accuracy: 1e-5)
+        XCTAssertEqual(pasted.offsetU, -0.4, accuracy: 1e-5)
+        XCTAssertEqual(pasted.offsetV, 0.6, accuracy: 1e-5)
+        XCTAssertEqual(pasted.rotation, BuildStudioTextureLogic.degreesToRadians(135.0), accuracy: 1e-4)
+        XCTAssertEqual(pasted.glow, 0.35, accuracy: 1e-5)
+        XCTAssertTrue(pasted.fullbright)
+        XCTAssertEqual(pasted.bump, BuildStudioLegacyBump.bricks.rawValue)
+        XCTAssertEqual(pasted.shiny, BuildStudioLegacyShiny.high.rawValue)
+        XCTAssertEqual(pasted.texGen, BuildStudioTexGenMode.planar.rawValue)
+        XCTAssertTrue(pasted.hasMedia)
+
+        // Unknown valid wire bits (bump 25, texGen 2) are preserved; out-of-range values are clamped.
+        let clampedClipboard = BuildStudioLegacyTextureClipboard(
+            textureId: sourceTex,
+            offsetU: 4.0,
+            offsetV: -4.0,
+            rotationDegrees: -90.0,
+            glow: 2.0,
+            bump: 25,
+            shiny: 9,
+            texGen: 2
+        )
+        XCTAssertEqual(clampedClipboard.offsetU, 1.0, accuracy: 1e-5)
+        XCTAssertEqual(clampedClipboard.offsetV, -1.0, accuracy: 1e-5)
+        XCTAssertEqual(clampedClipboard.rotationDegrees, 270.0, accuracy: 1e-5)
+        XCTAssertEqual(clampedClipboard.glow, 1.0, accuracy: 1e-5)
+        XCTAssertEqual(clampedClipboard.bump, 25)
+        XCTAssertEqual(clampedClipboard.shiny, 3)
+        XCTAssertEqual(clampedClipboard.texGen, 2)
+    }
+
+    func testWorkingStatePersistsLegacySurfacePropertiesAcrossFaceSwitches() {
+        let texA = UUID()
+        let texB = UUID()
+        var working = BuildStudioWorkingState(
+            initialTextureEntry: nil,
+            initialMaterialIds: [],
+            faceCount: 4
+        )
+
+        let planarFace0 = FaceAppearance(
+            textureId: texA,
+            color: [1, 0.9, 0.8, 1],
+            repeatU: 2.0,
+            repeatV: 2.0,
+            glow: 0.1,
+            offsetU: 0.0,
+            offsetV: 0.0,
+            rotation: 0.0,
+            fullbright: true,
+            bump: BuildStudioLegacyBump.stucco.rawValue,
+            shiny: BuildStudioLegacyShiny.medium.rawValue,
+            hasMedia: true,
+            texGen: BuildStudioTexGenMode.planar.rawValue
+        )
+        let entryAfterFace0 = working.updatedTextureEntry(for: 0, face: planarFace0)
+        working.recordLegacyCommit(entryAfterFace0, dispatched: true)
+
+        let rawFace2 = FaceAppearance(
+            textureId: texB,
+            color: [0.5, 0.5, 0.5, 1],
+            repeatU: 1.0,
+            repeatV: 1.0,
+            glow: 0.0,
+            offsetU: 0.0,
+            offsetV: 0.0,
+            rotation: 0.0,
+            fullbright: false,
+            bump: 27,
+            shiny: BuildStudioLegacyShiny.low.rawValue,
+            hasMedia: false,
+            texGen: 3
+        )
+        let entryAfterFace2 = working.updatedTextureEntry(for: 2, face: rawFace2)
+        working.recordLegacyCommit(entryAfterFace2, dispatched: true)
+
+        // Switching across faces retains each face's surface bits independently.
+        let reloaded0 = working.legacyFace(for: 0)
+        XCTAssertEqual(reloaded0.bump, BuildStudioLegacyBump.stucco.rawValue)
+        XCTAssertEqual(reloaded0.shiny, BuildStudioLegacyShiny.medium.rawValue)
+        XCTAssertEqual(reloaded0.texGen, BuildStudioTexGenMode.planar.rawValue)
+        XCTAssertTrue(reloaded0.hasMedia)
+
+        let reloaded1 = working.legacyFace(for: 1)
+        XCTAssertEqual(reloaded1.bump, 0)
+        XCTAssertEqual(reloaded1.shiny, 0)
+        XCTAssertEqual(reloaded1.texGen, 0)
+        XCTAssertFalse(reloaded1.hasMedia)
+
+        let reloaded2 = working.legacyFace(for: 2)
+        XCTAssertEqual(reloaded2.bump, 27)
+        XCTAssertEqual(reloaded2.shiny, BuildStudioLegacyShiny.low.rawValue)
+        XCTAssertEqual(reloaded2.texGen, 3)
+        XCTAssertFalse(reloaded2.hasMedia)
+    }
+
+    func testTextureEntryEncodeAndParseRoundTripsMaterialAndMediaBytes() throws {
+        let defaultTex = UUID()
+        let face1Tex = UUID()
+        let face3Tex = UUID()
+
+        let entry = TextureEntry(
+            defaultFace: FaceAppearance(
+                textureId: defaultTex,
+                color: [1, 1, 1, 1],
+                repeatU: 1.0,
+                repeatV: 1.0,
+                glow: 0.0,
+                offsetU: 0.0,
+                offsetV: 0.0,
+                rotation: 0.0,
+                fullbright: false,
+                bump: BuildStudioLegacyBump.woodgrain.rawValue,
+                shiny: BuildStudioLegacyShiny.low.rawValue,
+                hasMedia: false,
+                texGen: BuildStudioTexGenMode.default.rawValue
+            ),
+            faces: [
+                1: FaceAppearance(
+                    textureId: face1Tex,
+                    color: [1, 1, 1, 1],
+                    repeatU: 1.0,
+                    repeatV: 1.0,
+                    glow: 0.0,
+                    offsetU: 0.0,
+                    offsetV: 0.0,
+                    rotation: 0.0,
+                    fullbright: true,
+                    bump: BuildStudioLegacyBump.weave.rawValue,
+                    shiny: BuildStudioLegacyShiny.high.rawValue,
+                    hasMedia: true,
+                    texGen: BuildStudioTexGenMode.planar.rawValue
+                ),
+                3: FaceAppearance(
+                    textureId: face3Tex,
+                    color: [1, 1, 1, 1],
+                    repeatU: 1.0,
+                    repeatV: 1.0,
+                    glow: 0.0,
+                    offsetU: 0.0,
+                    offsetV: 0.0,
+                    rotation: 0.0,
+                    fullbright: false,
+                    bump: 31,
+                    shiny: BuildStudioLegacyShiny.medium.rawValue,
+                    hasMedia: true,
+                    texGen: 3
+                ),
+            ]
+        )
+
+        let encoded = entry.encode()
+        let parsed = try XCTUnwrap(TextureEntry.parse(encoded))
+
+        XCTAssertEqual(parsed.defaultFace.bump, BuildStudioLegacyBump.woodgrain.rawValue)
+        XCTAssertEqual(parsed.defaultFace.shiny, BuildStudioLegacyShiny.low.rawValue)
+        XCTAssertFalse(parsed.defaultFace.fullbright)
+        XCTAssertFalse(parsed.defaultFace.hasMedia)
+        XCTAssertEqual(parsed.defaultFace.texGen, BuildStudioTexGenMode.default.rawValue)
+
+        let parsedFace1 = parsed.face(1)
+        XCTAssertEqual(parsedFace1.bump, BuildStudioLegacyBump.weave.rawValue)
+        XCTAssertEqual(parsedFace1.shiny, BuildStudioLegacyShiny.high.rawValue)
+        XCTAssertTrue(parsedFace1.fullbright)
+        XCTAssertTrue(parsedFace1.hasMedia)
+        XCTAssertEqual(parsedFace1.texGen, BuildStudioTexGenMode.planar.rawValue)
+
+        let parsedFace3 = parsed.face(3)
+        XCTAssertEqual(parsedFace3.bump, 31)
+        XCTAssertEqual(parsedFace3.shiny, BuildStudioLegacyShiny.medium.rawValue)
+        XCTAssertFalse(parsedFace3.fullbright)
+        XCTAssertTrue(parsedFace3.hasMedia)
+        XCTAssertEqual(parsedFace3.texGen, 3)
+    }
 }
