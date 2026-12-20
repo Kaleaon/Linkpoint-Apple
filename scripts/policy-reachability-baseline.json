@@ -1044,7 +1044,6 @@
       "LocalizedContextPolicy.translationMatchesSource"
     ],
     "Linkpoint/LoginDraftRestorePolicy.swift": [
-      "LoginDraftRestorePolicy.currentDraft",
       "LoginDraftRestorePolicy.defaultLifetimeSeconds",
       "LoginDraftRestorePolicy.languageButtonLabelKey",
       "LoginDraftRestorePolicy.systemDefaultSubtitle",

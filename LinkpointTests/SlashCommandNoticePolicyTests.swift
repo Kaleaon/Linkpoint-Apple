@@ -1,8 +1,13 @@
 // Mirror cycle 802/803 (iOS): slash-command notice policy pins.
 // UNVERIFIED-ON-APPLE (no Xcode in this sandbox).
 
-@testable import Linkpoint
+import Foundation
 import XCTest
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 
 final class SlashCommandNoticePolicyTests: XCTestCase {
     typealias Kind = SlashCommandNoticePolicy.Kind
