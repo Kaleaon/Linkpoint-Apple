@@ -111281,37 +111281,37 @@
               "few": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "فشل إرسال %1$lld تقارير أخطاء؛ في قائمة الانتظار لإعادة المحاولة."
+                  "value": "فشل إرسال %lld تقارير أخطاء؛ في قائمة الانتظار لإعادة المحاولة."
                 }
               },
               "many": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "فشل إرسال %1$lld تقريرًا عن الأخطاء؛ في قائمة الانتظار لإعادة المحاولة."
+                  "value": "فشل إرسال %lld تقريرًا عن الأخطاء؛ في قائمة الانتظار لإعادة المحاولة."
                 }
               },
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "فشل إرسال تقرير خطأ واحد (%1$lld)؛ في قائمة الانتظار لإعادة المحاولة."
+                  "value": "فشل إرسال تقرير خطأ واحد (%lld)؛ في قائمة الانتظار لإعادة المحاولة."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "فشل إرسال %1$lld تقرير خطأ؛ في قائمة الانتظار لإعادة المحاولة."
+                  "value": "فشل إرسال %lld تقرير خطأ؛ في قائمة الانتظار لإعادة المحاولة."
                 }
               },
               "two": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "فشل إرسال تقريري خطأ (%1$lld)؛ في قائمة الانتظار لإعادة المحاولة."
+                  "value": "فشل إرسال تقريري خطأ (%lld)؛ في قائمة الانتظار لإعادة المحاولة."
                 }
               },
               "zero": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "فشل إرسال %1$lld تقرير خطأ؛ في قائمة الانتظار لإعادة المحاولة."
+                  "value": "فشل إرسال %lld تقرير خطأ؛ في قائمة الانتظار لإعادة المحاولة."
                 }
               }
             }
@@ -111323,13 +111323,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Senden von %1$lld Fehlerbericht fehlgeschlagen; für erneuten Versuch vorgemerkt."
+                  "value": "Senden von %lld Fehlerbericht fehlgeschlagen; für erneuten Versuch vorgemerkt."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Senden von %1$lld Fehlerberichten fehlgeschlagen; für erneuten Versuch vorgemerkt."
+                  "value": "Senden von %lld Fehlerberichten fehlgeschlagen; für erneuten Versuch vorgemerkt."
                 }
               }
             }
@@ -111341,13 +111341,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Failed to send %1$lld bug report; queued to retry."
+                  "value": "Failed to send %lld bug report; queued to retry."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Failed to send %1$lld bug reports; queued to retry."
+                  "value": "Failed to send %lld bug reports; queued to retry."
                 }
               }
             }
@@ -111359,19 +111359,19 @@
               "many": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "No se pudieron enviar %1$lld informes de errores; en cola para reintentar."
+                  "value": "No se pudieron enviar %lld informes de errores; en cola para reintentar."
                 }
               },
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "No se pudo enviar %1$lld informe de errores; en cola para reintentar."
+                  "value": "No se pudo enviar %lld informe de errores; en cola para reintentar."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "No se pudieron enviar %1$lld informes de errores; en cola para reintentar."
+                  "value": "No se pudieron enviar %lld informes de errores; en cola para reintentar."
                 }
               }
             }
@@ -111383,19 +111383,19 @@
               "many": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Échec de l'envoi de %1$lld rapports ; en file pour nouvel essai."
+                  "value": "Échec de l'envoi de %lld rapports ; en file pour nouvel essai."
                 }
               },
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Échec de l'envoi de %1$lld rapport ; en file pour nouvel essai."
+                  "value": "Échec de l'envoi de %lld rapport ; en file pour nouvel essai."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Échec de l'envoi de %1$lld rapports ; en file pour nouvel essai."
+                  "value": "Échec de l'envoi de %lld rapports ; en file pour nouvel essai."
                 }
               }
             }
@@ -111407,19 +111407,19 @@
               "many": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Invio di %1$lld rapporti non riuscito; in coda per riprovare."
+                  "value": "Invio di %lld rapporti non riuscito; in coda per riprovare."
                 }
               },
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Invio di %1$lld rapporto non riuscito; in coda per riprovare."
+                  "value": "Invio di %lld rapporto non riuscito; in coda per riprovare."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Invio di %1$lld rapporti non riuscito; in coda per riprovare."
+                  "value": "Invio di %lld rapporti non riuscito; in coda per riprovare."
                 }
               }
             }
@@ -111431,7 +111431,7 @@
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%1$lld 件のバグレポート送信に失敗しました。再試行のためキューに入っています。"
+                  "value": "%lld 件のバグレポート送信に失敗しました。再試行のためキューに入っています。"
                 }
               }
             }
@@ -111443,7 +111443,7 @@
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "버그 보고서 %1$lld개 전송에 실패했습니다. 재시도를 위해 대기열에 있습니다."
+                  "value": "버그 보고서 %lld개 전송에 실패했습니다. 재시도를 위해 대기열에 있습니다."
                 }
               }
             }
@@ -111455,19 +111455,19 @@
               "many": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Falha ao enviar %1$lld relatórios; na fila para tentar novamente."
+                  "value": "Falha ao enviar %lld relatórios; na fila para tentar novamente."
                 }
               },
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Falha ao enviar %1$lld relatório; na fila para tentar novamente."
+                  "value": "Falha ao enviar %lld relatório; na fila para tentar novamente."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Falha ao enviar %1$lld relatórios; na fila para tentar novamente."
+                  "value": "Falha ao enviar %lld relatórios; na fila para tentar novamente."
                 }
               }
             }
@@ -111479,25 +111479,25 @@
               "few": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Не удалось отправить %1$lld отчёта об ошибках; в очереди на повтор."
+                  "value": "Не удалось отправить %lld отчёта об ошибках; в очереди на повтор."
                 }
               },
               "many": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Не удалось отправить %1$lld отчётов об ошибках; в очереди на повтор."
+                  "value": "Не удалось отправить %lld отчётов об ошибках; в очереди на повтор."
                 }
               },
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Не удалось отправить %1$lld отчёт об ошибке; в очереди на повтор."
+                  "value": "Не удалось отправить %lld отчёт об ошибке; в очереди на повтор."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Не удалось отправить %1$lld отчёта об ошибках; в очереди на повтор."
+                  "value": "Не удалось отправить %lld отчёта об ошибках; в очереди на повтор."
                 }
               }
             }
@@ -111509,7 +111509,7 @@
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "发送 %1$lld 份错误报告失败；已排队重试。"
+                  "value": "发送 %lld 份错误报告失败；已排队重试。"
                 }
               }
             }
@@ -111597,37 +111597,37 @@
               "few": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "تم إرسال %1$lld تقارير أخطاء إلى نقطة نهاية الإبلاغ."
+                  "value": "تم إرسال %lld تقارير أخطاء إلى نقطة نهاية الإبلاغ."
                 }
               },
               "many": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "تم إرسال %1$lld تقريرًا عن الأخطاء إلى نقطة نهاية الإبلاغ."
+                  "value": "تم إرسال %lld تقريرًا عن الأخطاء إلى نقطة نهاية الإبلاغ."
                 }
               },
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "تم إرسال تقرير خطأ واحد (%1$lld) إلى نقطة نهاية الإبلاغ."
+                  "value": "تم إرسال تقرير خطأ واحد (%lld) إلى نقطة نهاية الإبلاغ."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "تم إرسال %1$lld تقرير خطأ إلى نقطة نهاية الإبلاغ."
+                  "value": "تم إرسال %lld تقرير خطأ إلى نقطة نهاية الإبلاغ."
                 }
               },
               "two": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "تم إرسال تقريري خطأ (%1$lld) إلى نقطة نهاية الإبلاغ."
+                  "value": "تم إرسال تقريري خطأ (%lld) إلى نقطة نهاية الإبلاغ."
                 }
               },
               "zero": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "تم إرسال %1$lld تقرير خطأ إلى نقطة نهاية الإبلاغ."
+                  "value": "تم إرسال %lld تقرير خطأ إلى نقطة نهاية الإبلاغ."
                 }
               }
             }
@@ -111639,13 +111639,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%1$lld Fehlerbericht an Berichts-Endpunkt gesendet."
+                  "value": "%lld Fehlerbericht an Berichts-Endpunkt gesendet."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%1$lld Fehlerberichte an Berichts-Endpunkt gesendet."
+                  "value": "%lld Fehlerberichte an Berichts-Endpunkt gesendet."
                 }
               }
             }
@@ -111657,13 +111657,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Sent %1$lld bug report to reporting endpoint."
+                  "value": "Sent %lld bug report to reporting endpoint."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Sent %1$lld bug reports to reporting endpoint."
+                  "value": "Sent %lld bug reports to reporting endpoint."
                 }
               }
             }
@@ -111675,19 +111675,19 @@
               "many": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Se enviaron %1$lld informes de errores al endpoint de informes."
+                  "value": "Se enviaron %lld informes de errores al endpoint de informes."
                 }
               },
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Se envió %1$lld informe de errores al endpoint de informes."
+                  "value": "Se envió %lld informe de errores al endpoint de informes."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Se enviaron %1$lld informes de errores al endpoint de informes."
+                  "value": "Se enviaron %lld informes de errores al endpoint de informes."
                 }
               }
             }
@@ -111699,19 +111699,19 @@
               "many": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%1$lld rapports envoyés au point de terminaison de rapport."
+                  "value": "%lld rapports envoyés au point de terminaison de rapport."
                 }
               },
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%1$lld rapport envoyé au point de terminaison de rapport."
+                  "value": "%lld rapport envoyé au point de terminaison de rapport."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%1$lld rapports envoyés au point de terminaison de rapport."
+                  "value": "%lld rapports envoyés au point de terminaison de rapport."
                 }
               }
             }
@@ -111723,19 +111723,19 @@
               "many": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Inviati %1$lld rapporti all'endpoint di segnalazione."
+                  "value": "Inviati %lld rapporti all'endpoint di segnalazione."
                 }
               },
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Inviato %1$lld rapporto all'endpoint di segnalazione."
+                  "value": "Inviato %lld rapporto all'endpoint di segnalazione."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Inviati %1$lld rapporti all'endpoint di segnalazione."
+                  "value": "Inviati %lld rapporti all'endpoint di segnalazione."
                 }
               }
             }
@@ -111747,7 +111747,7 @@
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%1$lld 件のバグレポートを報告エンドポイントへ送信しました。"
+                  "value": "%lld 件のバグレポートを報告エンドポイントへ送信しました。"
                 }
               }
             }
@@ -111759,7 +111759,7 @@
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "버그 보고서 %1$lld개를 보고 엔드포인트로 전송했습니다."
+                  "value": "버그 보고서 %lld개를 보고 엔드포인트로 전송했습니다."
                 }
               }
             }
@@ -111771,19 +111771,19 @@
               "many": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%1$lld relatórios enviados ao endpoint de relatórios."
+                  "value": "%lld relatórios enviados ao endpoint de relatórios."
                 }
               },
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%1$lld relatório enviado ao endpoint de relatórios."
+                  "value": "%lld relatório enviado ao endpoint de relatórios."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%1$lld relatórios enviados ao endpoint de relatórios."
+                  "value": "%lld relatórios enviados ao endpoint de relatórios."
                 }
               }
             }
@@ -111795,25 +111795,25 @@
               "few": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Отправлено %1$lld отчёта об ошибках в конечную точку отчётов."
+                  "value": "Отправлено %lld отчёта об ошибках в конечную точку отчётов."
                 }
               },
               "many": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Отправлено %1$lld отчётов об ошибках в конечную точку отчётов."
+                  "value": "Отправлено %lld отчётов об ошибках в конечную точку отчётов."
                 }
               },
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Отправлен %1$lld отчёт об ошибке в конечную точку отчётов."
+                  "value": "Отправлен %lld отчёт об ошибке в конечную точку отчётов."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Отправлено %1$lld отчёта об ошибках в конечную точку отчётов."
+                  "value": "Отправлено %lld отчёта об ошибках в конечную точку отчётов."
                 }
               }
             }
@@ -111825,7 +111825,7 @@
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "已将 %1$lld 份错误报告发送到报告端点。"
+                  "value": "已将 %lld 份错误报告发送到报告端点。"
                 }
               }
             }
@@ -111842,37 +111842,37 @@
               "few": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "تم إرسال %1$lld تقارير؛ يتبقى {queued} في قائمة الانتظار."
+                  "value": "تم إرسال %lld تقارير؛ يتبقى {queued} في قائمة الانتظار."
                 }
               },
               "many": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "تم إرسال %1$lld تقريرًا؛ يتبقى {queued} في قائمة الانتظار."
+                  "value": "تم إرسال %lld تقريرًا؛ يتبقى {queued} في قائمة الانتظار."
                 }
               },
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "تم إرسال تقرير واحد (%1$lld)؛ يتبقى {queued} في قائمة الانتظار."
+                  "value": "تم إرسال تقرير واحد (%lld)؛ يتبقى {queued} في قائمة الانتظار."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "تم إرسال %1$lld تقرير؛ يتبقى {queued} في قائمة الانتظار."
+                  "value": "تم إرسال %lld تقرير؛ يتبقى {queued} في قائمة الانتظار."
                 }
               },
               "two": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "تم إرسال تقريرين (%1$lld)؛ يتبقى {queued} في قائمة الانتظار."
+                  "value": "تم إرسال تقريرين (%lld)؛ يتبقى {queued} في قائمة الانتظار."
                 }
               },
               "zero": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "تم إرسال %1$lld تقرير؛ يتبقى {queued} في قائمة الانتظار."
+                  "value": "تم إرسال %lld تقرير؛ يتبقى {queued} في قائمة الانتظار."
                 }
               }
             }
@@ -111884,13 +111884,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%1$lld Bericht gesendet; {queued} bleiben vorgemerkt."
+                  "value": "%lld Bericht gesendet; {queued} bleiben vorgemerkt."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%1$lld Berichte gesendet; {queued} bleiben vorgemerkt."
+                  "value": "%lld Berichte gesendet; {queued} bleiben vorgemerkt."
                 }
               }
             }
@@ -111902,13 +111902,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Sent %1$lld report; {queued} remain queued."
+                  "value": "Sent %lld report; {queued} remain queued."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Sent %1$lld reports; {queued} remain queued."
+                  "value": "Sent %lld reports; {queued} remain queued."
                 }
               }
             }
@@ -111920,19 +111920,19 @@
               "many": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Se enviaron %1$lld informes; {queued} siguen en cola."
+                  "value": "Se enviaron %lld informes; {queued} siguen en cola."
                 }
               },
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Se envió %1$lld informe; {queued} siguen en cola."
+                  "value": "Se envió %lld informe; {queued} siguen en cola."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Se enviaron %1$lld informes; {queued} siguen en cola."
+                  "value": "Se enviaron %lld informes; {queued} siguen en cola."
                 }
               }
             }
@@ -111944,19 +111944,19 @@
               "many": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%1$lld rapports envoyés ; {queued} restent en file."
+                  "value": "%lld rapports envoyés ; {queued} restent en file."
                 }
               },
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%1$lld rapport envoyé ; {queued} restent en file."
+                  "value": "%lld rapport envoyé ; {queued} restent en file."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%1$lld rapports envoyés ; {queued} restent en file."
+                  "value": "%lld rapports envoyés ; {queued} restent en file."
                 }
               }
             }
@@ -111968,19 +111968,19 @@
               "many": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Inviati %1$lld rapporti; {queued} restano in coda."
+                  "value": "Inviati %lld rapporti; {queued} restano in coda."
                 }
               },
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Inviato %1$lld rapporto; {queued} restano in coda."
+                  "value": "Inviato %lld rapporto; {queued} restano in coda."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Inviati %1$lld rapporti; {queued} restano in coda."
+                  "value": "Inviati %lld rapporti; {queued} restano in coda."
                 }
               }
             }
@@ -111992,7 +111992,7 @@
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%1$lld 件のレポートを送信しました。{queued} 件がキューに残っています。"
+                  "value": "%lld 件のレポートを送信しました。{queued} 件がキューに残っています。"
                 }
               }
             }
@@ -112004,7 +112004,7 @@
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "보고서 %1$lld개를 전송했습니다. {queued}개가 대기열에 남아 있습니다."
+                  "value": "보고서 %lld개를 전송했습니다. {queued}개가 대기열에 남아 있습니다."
                 }
               }
             }
@@ -112016,19 +112016,19 @@
               "many": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%1$lld relatórios enviados; {queued} continuam na fila."
+                  "value": "%lld relatórios enviados; {queued} continuam na fila."
                 }
               },
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%1$lld relatório enviado; {queued} continuam na fila."
+                  "value": "%lld relatório enviado; {queued} continuam na fila."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%1$lld relatórios enviados; {queued} continuam na fila."
+                  "value": "%lld relatórios enviados; {queued} continuam na fila."
                 }
               }
             }
@@ -112040,25 +112040,25 @@
               "few": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Отправлено %1$lld отчёта; в очереди осталось: {queued}."
+                  "value": "Отправлено %lld отчёта; в очереди осталось: {queued}."
                 }
               },
               "many": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Отправлено %1$lld отчётов; в очереди осталось: {queued}."
+                  "value": "Отправлено %lld отчётов; в очереди осталось: {queued}."
                 }
               },
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Отправлен %1$lld отчёт; в очереди осталось: {queued}."
+                  "value": "Отправлен %lld отчёт; в очереди осталось: {queued}."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Отправлено %1$lld отчёта; в очереди осталось: {queued}."
+                  "value": "Отправлено %lld отчёта; в очереди осталось: {queued}."
                 }
               }
             }
@@ -112070,7 +112070,7 @@
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "已发送 %1$lld 份报告；{queued} 份仍在队列中。"
+                  "value": "已发送 %lld 份报告；{queued} 份仍在队列中。"
                 }
               }
             }

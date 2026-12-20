@@ -1978,9 +1978,9 @@ public enum BugReportUploadLabels {
             return plural(
                 L10n.Shell.BugReport.uploadSentMany,
                 count: count,
-                fallbackOne: "Sent %1$lld bug report to "
+                fallbackOne: "Sent %lld bug report to "
                     + "reporting endpoint.",
-                fallbackOther: "Sent %1$lld bug reports to "
+                fallbackOther: "Sent %lld bug reports to "
                     + "reporting endpoint.",
                 locale: locale
             )
@@ -1988,9 +1988,9 @@ public enum BugReportUploadLabels {
             return plural(
                 L10n.Shell.BugReport.uploadSentSomeQueued,
                 count: sent,
-                fallbackOne: "Sent %1$lld report; {queued} "
+                fallbackOne: "Sent %lld report; {queued} "
                     + "remain queued.",
-                fallbackOther: "Sent %1$lld reports; {queued} "
+                fallbackOther: "Sent %lld reports; {queued} "
                     + "remain queued.",
                 locale: locale,
                 placeholders: ["queued": "\(queued)"]
@@ -1999,9 +1999,9 @@ public enum BugReportUploadLabels {
             return plural(
                 L10n.Shell.BugReport.uploadFailedMany,
                 count: queued,
-                fallbackOne: "Failed to send %1$lld bug "
+                fallbackOne: "Failed to send %lld bug "
                     + "report; queued to retry.",
-                fallbackOther: "Failed to send %1$lld bug "
+                fallbackOther: "Failed to send %lld bug "
                     + "reports; queued to retry.",
                 locale: locale
             )
@@ -2032,14 +2032,14 @@ public enum BugReportUploadLabels {
             placeholders: placeholders
         )
         if isUsable(resolved, key: key),
-           !resolved.contains("%1$lld"),
+           !resolved.contains("%lld"),
            !resolved.contains("{queued}")
         {
             return resolved
         }
         var text = count == 1 ? fallbackOne : fallbackOther
         text = text.replacingOccurrences(
-            of: "%1$lld", with: "\(count)"
+            of: "%lld", with: "\(count)"
         )
         for (name, value) in placeholders {
             text = text.replacingOccurrences(
