@@ -164,6 +164,12 @@ struct WorldCockpitState: Equatable {
     /// Defaults to false so at-rest cockpit tests stay unchanged;
     /// `WorldViewportHostController` enables it when attached.
     var poserAvailable: Bool = false
+    /// Built-in Pose Stand availability for WorldToolsMenu.
+    /// Defaults to false so at-rest cockpit tests stay unchanged;
+    /// `WorldViewportHostController` enables it when attached.
+    var poseStandAvailable: Bool = false
+    /// Whether built-in Pose Stand mode is currently active.
+    var poseStandActive: Bool = false
     /// Docked Outfit Lookbook availability for WorldToolsMenu.
     /// Defaults to false so at-rest cockpit tests stay unchanged;
     /// `WorldViewportHostController` enables it when attached.

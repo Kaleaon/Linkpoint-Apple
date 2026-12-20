@@ -511,6 +511,8 @@ final class WorldViewportHostController {
         cockpit.aoSlotShortLabel = aoAdapter.runtime.detectedSlot.shortLabel
         cockpit.buildStudioAvailable = lifecycleStore.hasLiveSession
         cockpit.poserAvailable = true
+        cockpit.poseStandAvailable = true
+        cockpit.poseStandActive = aoAdapter.runtime.poseStandActive
         cockpit.outfitsAvailable = true
         cockpit.avatarHealthAvailable = true
         cockpit.mcpAgentAvailable = true
@@ -823,6 +825,7 @@ struct WorldViewportHostView: View {
     @State private var showingGraphicsSettingsSheet = false
     @State private var showingAreaSearchSheet = false
     @State private var showingPoserSheet = false
+    @State private var showingPoseStandSheet = false
     @State private var showingOutfitLookbookSheet = false
     @State private var showingAvatarHealthSheet = false
     @State private var showingMcpControlCenterSheet = false
@@ -1572,6 +1575,10 @@ struct WorldViewportHostView: View {
             }
             .sheet(isPresented: $showingAvatarHealthSheet) {
                 AvatarHealthSheetView()
+            }
+            .sheet(isPresented: $showingPoseStandSheet) {
+                PoseStandSheetView()
+                    .presentationDetents([.medium, .large])
             }
         #if canImport(UIKit)
             .onAppear {
@@ -3083,6 +3090,8 @@ struct WorldViewportHostView: View {
             }
         case .presentPoserSheet:
             showingPoserSheet = true
+        case .presentPoseStandSheet:
+            showingPoseStandSheet = true
         case .presentOutfitLookbookSheet:
             showingOutfitLookbookSheet = true
         case .presentAvatarHealthSheet:
