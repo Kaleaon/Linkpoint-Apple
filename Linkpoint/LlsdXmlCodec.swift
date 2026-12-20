@@ -181,6 +181,60 @@ enum LlsdXmlCodec {
         return Data(xml.utf8)
     }
 
+    /// Encodes a Second Life `ChatSessionRequest` group/conference moderation
+    /// request as LLSD XML:
+    /// - Single-participant actions (`muteText`, `allowText`, `muteVoice`,
+    ///   `allowVoice`) emit `method = "mute update"` with `params.agent_id`
+    ///   and `params.mute_info.{text|voice}`. Returns `nil` if `targetAgentId`
+    ///   is missing.
+    /// - Session-wide actions (`muteAllText`, `allowAllText`, `muteAllVoice`,
+    ///   `allowAllVoice`) emit `method = "session update"` with
+    ///   `params.update_info.moderated_mode.{text|voice}`.
+    static func encodeChatSessionModeration(
+        sessionId: UUID,
+        action: GroupChatModerationAction,
+        targetAgentId: UUID? = nil
+    ) -> Data? {
+        let sessionUuid = sessionId.uuidString.lowercased()
+        let method = xmlEscape(action.wireMethod)
+        let channel = xmlEscape(action.wireChannel)
+        let flag = action.isMute ? "true" : "false"
+        let xml: String
+        if action.isSessionWide {
+            xml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <llsd><map>\
+            <key>method</key><string>\(method)</string>\
+            <key>params</key><map>\
+            <key>update_info</key><map>\
+            <key>moderated_mode</key><map>\
+            <key>\(channel)</key><boolean>\(flag)</boolean>\
+            </map>\
+            </map>\
+            </map>\
+            <key>session-id</key><uuid>\(sessionUuid)</uuid>\
+            </map></llsd>
+            """
+        } else {
+            guard let targetAgentId else { return nil }
+            let targetUuid = targetAgentId.uuidString.lowercased()
+            xml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <llsd><map>\
+            <key>method</key><string>\(method)</string>\
+            <key>params</key><map>\
+            <key>agent_id</key><uuid>\(targetUuid)</uuid>\
+            <key>mute_info</key><map>\
+            <key>\(channel)</key><boolean>\(flag)</boolean>\
+            </map>\
+            </map>\
+            <key>session-id</key><uuid>\(sessionUuid)</uuid>\
+            </map></llsd>
+            """
+        }
+        return Data(xml.utf8)
+    }
+
     /// Parses an AISv3 `GET /category/{folderId}` LLSD XML or LLSD JSON
     /// response, extracting `thumbnail.asset_id` metadata for the category,
     /// its child categories, and its items.
