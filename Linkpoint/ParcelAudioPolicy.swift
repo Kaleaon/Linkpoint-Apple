@@ -494,3 +494,47 @@ final class AudioFocusCoordinatorCore {
         }
     }
 }
+
+struct ParcelStreamStatusLabels: Equatable, Sendable {
+    var offMuted: String
+    var couldNotPlay: String
+    var connecting: String
+    var playing: String
+    var paused: String
+    var idle: String
+
+    static let english = ParcelStreamStatusLabels(
+        offMuted: "Off / Muted",
+        couldNotPlay: "Could not play",
+        connecting: "Connecting\u{2026}",
+        playing: "Playing",
+        paused: "Paused",
+        idle: "Idle"
+    )
+}
+
+extension ParcelAudioPlaybackState {
+    func localizedStatusLabel(
+        enabled: Bool,
+        labels: ParcelStreamStatusLabels = .english
+    ) -> String {
+        guard enabled else { return labels.offMuted }
+        switch self {
+        case .idle:
+            return labels.idle
+        case .stopped, .pausedByFocus(.none):
+            return labels.paused
+        case .loading:
+            return labels.connecting
+        case .playing:
+            return labels.playing
+        case .ducked, .pausedByFocus:
+            return statusLabel
+        case .blocked(let message), .failed(let message):
+            let trimmed = message.trimmingCharacters(
+                in: .whitespacesAndNewlines
+            )
+            return trimmed.isEmpty ? labels.couldNotPlay : trimmed
+        }
+    }
+}

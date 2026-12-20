@@ -3189,6 +3189,12 @@ extension LocalizedStrings.Shell {
         public static let spatialStatusSystemOff = L10nKey(rawValue: "world_sound_spatial_status_system_off")
         public static let spatialStatusUnsupported = L10nKey(rawValue: "world_sound_spatial_status_unsupported")
         public static let streamStatus = L10nKey(rawValue: "shell.sound.stream_status")
+        public static let streamStatusConnecting = L10nKey(rawValue: "world_sound_stream_status_connecting")
+        public static let streamStatusCouldNotPlay = L10nKey(rawValue: "world_sound_stream_status_could_not_play")
+        public static let streamStatusIdle = L10nKey(rawValue: "world_sound_stream_status_idle")
+        public static let streamStatusOffMuted = L10nKey(rawValue: "world_sound_stream_status_off_muted")
+        public static let streamStatusPaused = L10nKey(rawValue: "world_sound_stream_status_paused")
+        public static let streamStatusPlaying = L10nKey(rawValue: "world_sound_stream_status_playing")
         public static let uiInteractionSounds = L10nKey(rawValue: "shell.sound.ui_interaction_sounds")
         public static let uiSounds = L10nKey(rawValue: "shell.sound.ui_sounds")
         public static let uiVolume = L10nKey(rawValue: "shell.sound.ui_volume")
@@ -3215,7 +3221,7 @@ extension LocalizedStrings.Shell {
         public static let keywordStyleError = L10nKey(rawValue: "shell.sound.keyword_style_error")
         public static let keywordStylePrimary = L10nKey(rawValue: "shell.sound.keyword_style_primary")
         public static let keywordStyleTertiary = L10nKey(rawValue: "shell.sound.keyword_style_tertiary")
-        public static let allKeys: [L10nKey] = [ambientVolume, dataSaverOverrideDetail, dataSaverOverrideTitle, dataSaverPausedDetail, dataSaverPausedTitle, dataSaverPlayAnyway, dataSaverPlayAnywayAccessibility, dataSaverRepause, dataSaverRepauseAccessibility, disconnected, effectsVolume, gestureVolume, headTrackedSpatialAudio, live, masterAudio, masterVolume, microphone, muteAllAudio, muted, openVoiceMixer, parcelMediaStream, parcelMediaUnavailable, parcelMusicStream, sfxVolume, spatialAudioSection, spatialEarsAtCamera, spatialRoute, spatialStatusActive, spatialStatusDisabled, spatialStatusDisabledHeadphonesReady, spatialStatusNoHeadTracker, spatialStatusSystemOff, spatialStatusUnsupported, streamStatus, uiInteractionSounds, uiSounds, uiVolume, unavailable, voiceProcessingFooter, voiceSection, voiceVolume, keywordAlerts, keywordAlertsSummary, keywordHighlightStyle, keywordIncludeAvatarName, keywordNoPreviewMatches, keywordWatchGroupChat, keywordWatchNearbyChat, keywordWatchPrivateMessages, keywordWholeWordsOnly, keywordBadge, keywordBadgeAccessibility, keywordList, keywordListPrompt, keywordPreviewMessage, keywordPreviewPrompt, keywordStyleAmber, keywordStyleError, keywordStylePrimary, keywordStyleTertiary]
+        public static let allKeys: [L10nKey] = [ambientVolume, dataSaverOverrideDetail, dataSaverOverrideTitle, dataSaverPausedDetail, dataSaverPausedTitle, dataSaverPlayAnyway, dataSaverPlayAnywayAccessibility, dataSaverRepause, dataSaverRepauseAccessibility, disconnected, effectsVolume, gestureVolume, headTrackedSpatialAudio, live, masterAudio, masterVolume, microphone, muteAllAudio, muted, openVoiceMixer, parcelMediaStream, parcelMediaUnavailable, parcelMusicStream, sfxVolume, spatialAudioSection, spatialEarsAtCamera, spatialRoute, spatialStatusActive, spatialStatusDisabled, spatialStatusDisabledHeadphonesReady, spatialStatusNoHeadTracker, spatialStatusSystemOff, spatialStatusUnsupported, streamStatus, streamStatusConnecting, streamStatusCouldNotPlay, streamStatusIdle, streamStatusOffMuted, streamStatusPaused, streamStatusPlaying, uiInteractionSounds, uiSounds, uiVolume, unavailable, voiceProcessingFooter, voiceSection, voiceVolume, keywordAlerts, keywordAlertsSummary, keywordHighlightStyle, keywordIncludeAvatarName, keywordNoPreviewMatches, keywordWatchGroupChat, keywordWatchNearbyChat, keywordWatchPrivateMessages, keywordWholeWordsOnly, keywordBadge, keywordBadgeAccessibility, keywordList, keywordListPrompt, keywordPreviewMessage, keywordPreviewPrompt, keywordStyleAmber, keywordStyleError, keywordStylePrimary, keywordStyleTertiary]
     }
 
     public enum SpotShadow {

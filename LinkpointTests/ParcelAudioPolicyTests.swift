@@ -394,4 +394,77 @@ final class ParcelAudioPolicyTests: XCTestCase {
         XCTAssertFalse(loaded.parcelStreamEnabled)
         XCTAssertEqual(loaded.effectiveParcelStreamVolume(mediaState: .gained), 0.0, accuracy: 0.0001)
     }
+
+    func testParcelStreamStatusLabelsMirrorAndroidPrecedence() {
+        let labels = ParcelStreamStatusLabels(
+            offMuted: "OFF",
+            couldNotPlay: "ERR",
+            connecting: "CONN",
+            playing: "PLAY",
+            paused: "PAUSE",
+            idle: "IDLE"
+        )
+        // Disabled wins over every state (Android !enabled first).
+        XCTAssertEqual(
+            ParcelAudioPlaybackState.playing
+                .localizedStatusLabel(enabled: false, labels: labels),
+            "OFF"
+        )
+        XCTAssertEqual(
+            ParcelAudioPlaybackState.idle
+                .localizedStatusLabel(enabled: true, labels: labels),
+            "IDLE"
+        )
+        XCTAssertEqual(
+            ParcelAudioPlaybackState.loading
+                .localizedStatusLabel(enabled: true, labels: labels),
+            "CONN"
+        )
+        XCTAssertEqual(
+            ParcelAudioPlaybackState.playing
+                .localizedStatusLabel(enabled: true, labels: labels),
+            "PLAY"
+        )
+        XCTAssertEqual(
+            ParcelAudioPlaybackState.stopped
+                .localizedStatusLabel(enabled: true, labels: labels),
+            "PAUSE"
+        )
+        XCTAssertEqual(
+            ParcelAudioPlaybackState.pausedByFocus(.none)
+                .localizedStatusLabel(enabled: true, labels: labels),
+            "PAUSE"
+        )
+        // Error message wins; empty message falls back (Android ?:).
+        XCTAssertEqual(
+            ParcelAudioPlaybackState.failed("boom")
+                .localizedStatusLabel(enabled: true, labels: labels),
+            "boom"
+        )
+        XCTAssertEqual(
+            ParcelAudioPlaybackState.failed("  ")
+                .localizedStatusLabel(enabled: true, labels: labels),
+            "ERR"
+        )
+        XCTAssertEqual(
+            ParcelAudioPlaybackState.blocked("")
+                .localizedStatusLabel(enabled: true, labels: labels),
+            "ERR"
+        )
+        // Detailed iOS-only states keep their English detail label.
+        XCTAssertEqual(
+            ParcelAudioPlaybackState.ducked
+                .localizedStatusLabel(enabled: true, labels: labels),
+            "Playing (Ducked for Voice)"
+        )
+        XCTAssertEqual(
+            ParcelAudioPlaybackState.pausedByFocus(.backgrounded)
+                .localizedStatusLabel(enabled: true, labels: labels),
+            "Paused (Background)"
+        )
+        XCTAssertEqual(
+            ParcelStreamStatusLabels.english.connecting,
+            "Connecting\u{2026}"
+        )
+    }
 }

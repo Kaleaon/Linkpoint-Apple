@@ -684,7 +684,24 @@ struct SoundSettingsView: View {
             let reason = parcelAudioPlayer.dataSaverPauseReason ?? dataSaverMonitor.triggerReason.shortTriggerLabel
             return "Paused by Data Saver (\(reason))"
         }
-        return parcelAudioPlayer.playbackState.statusLabel
+        return parcelAudioPlayer.playbackState.localizedStatusLabel(
+            enabled: voiceStore.soundAudioSettings.parcelStreamEnabled
+                && !voiceStore.soundAudioSettings.mainMuted,
+            labels: ParcelStreamStatusLabels(
+                offMuted: L10n.Shell.Sound.streamStatusOffMuted
+                    .localized(in: locale),
+                couldNotPlay: L10n.Shell.Sound.streamStatusCouldNotPlay
+                    .localized(in: locale),
+                connecting: L10n.Shell.Sound.streamStatusConnecting
+                    .localized(in: locale),
+                playing: L10n.Shell.Sound.streamStatusPlaying
+                    .localized(in: locale),
+                paused: L10n.Shell.Sound.streamStatusPaused
+                    .localized(in: locale),
+                idle: L10n.Shell.Sound.streamStatusIdle
+                    .localized(in: locale)
+            )
+        )
     }
 
     private var parcelStreamStatusColor: Color {
