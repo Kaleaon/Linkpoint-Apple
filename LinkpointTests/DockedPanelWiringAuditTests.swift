@@ -134,8 +134,8 @@ final class DockedPanelWiringAuditTests: XCTestCase {
             "DockedPanelHostViews.swift must mount ObjectBuySheetView"
         )
         XCTAssertTrue(
-            hostSource.contains("ContentsActionsView("),
-            "DockedPanelHostViews.swift must mount ContentsActionsView"
+            hostSource.contains("ObjectContentsWorkspaceView("),
+            "DockedPanelHostViews.swift must mount ObjectContentsWorkspaceView"
         )
         XCTAssertTrue(
             textModeSource.contains("ObjectInteractionSheetView("),

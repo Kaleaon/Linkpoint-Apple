@@ -203,6 +203,7 @@ struct BuildStudioSheetView: View {
 
     // Content tab state
     @State private var contentItems: [ShoppingTaskItem] = []
+    @State private var contentRefreshToken = 0
 
     // Legacy Texture state
     @State private var legacyTextureUuidText: String
@@ -2011,57 +2012,40 @@ struct BuildStudioSheetView: View {
                     .accessibilityIdentifier("build_content_refresh")
                 }
 
-                if contentItems.isEmpty {
-                    Text(L10n.Shell.BuildStudio.noContentsLoaded.key)
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(contentItems) { item in
-                        HStack(spacing: 8) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(item.name)
-                                    .linkpointFont(.body, weight: .semibold)
-                                    .lineLimit(1)
-                                Text(item.typeLabel)
-                                    .linkpointFont(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            if item.assetType == 10 || item.typeLabel.lowercased().contains("script") {
-                                Button(L10n.Shell.Common.reset.key) {
-                                    guard let objectId = target.objectId else {
-                                        status = BuildStudioStatus(
-                                            message: "Could not reset script \(item.name).",
-                                            isError: true
-                                        )
-                                        return
-                                    }
-                                    let accepted = commerceInventoryStore.resetObjectScript(
-                                        objectId: objectId,
-                                        itemId: item.itemId
-                                    )
-                                    status = accepted
-                                        ? BuildStudioStatus(message: "Reset script \(item.name).", isError: false)
-                                        : BuildStudioStatus(message: "Could not reset script \(item.name).", isError: true)
-                                }
-                                .buttonStyle(.bordered)
-                                .frame(minHeight: minTouchTarget)
-                                .accessibilityIdentifier("build_content_reset_\(item.itemId.uuidString.lowercased())")
-                            }
-                        }
-                        .padding(.vertical, 4)
+                ObjectContentsWorkspaceView(
+                    localId: target.localId,
+                    objectId: target.objectId,
+                    objectTitle: target.label,
+                    canModifyObject: target.permissions.canModify,
+                    objectLocked: objectFlags.locked || target.permissions.isLocked,
+                    showsCopyAndWear: true,
+                    showsInlineStatusMessage: false,
+                    emptyStateMessage: L10n.Shell.BuildStudio.noContentsLoaded.localized(in: locale),
+                    refreshToken: contentRefreshToken,
+                    onItemsLoaded: { loaded in
+                        contentItems = loaded
+                    },
+                    onStatusChanged: { message, isError in
+                        status = BuildStudioStatus(message: message, isError: isError)
                     }
-                }
+                )
+
+                let contentGate = ContentsActionsPolicy.CapabilitiesGate.evaluate(
+                    hasActiveSession: commerceInventoryStore.hasActiveSession,
+                    canModifyObject: target.permissions.canModify,
+                    objectLocked: objectFlags.locked || target.permissions.isLocked,
+                    capabilities: commerceInventoryStore.baseCapabilities
+                )
 
                 HStack(spacing: 8) {
                     Button {
-                        _ = commerceInventoryStore.copyTaskInventoryToInventory(localId: target.localId)
-                        status = BuildStudioStatus(message: "Requested copy of object contents to inventory.", isError: false)
+                        copyAllContentsToInventory()
                     } label: {
                         Label(L10n.Shell.BuildStudio.copyToInventory.key, systemImage: "tray.and.arrow.down")
                             .frame(maxWidth: .infinity, minHeight: minTouchTarget)
                     }
                     .buttonStyle(.bordered)
+                    .disabled(!contentGate.canCopy)
                     .accessibilityIdentifier("build_content_copy_all")
 
                     Button {
@@ -2078,8 +2062,57 @@ struct BuildStudioSheetView: View {
     }
 
     private func refreshContentItems() {
-        _ = commerceInventoryStore.requestTaskInventory(localId: target.localId)
-        contentItems = commerceInventoryStore.taskInventoryContents(localId: target.localId) ?? []
+        guard target.localId > 0 else {
+            contentItems = []
+            return
+        }
+        contentRefreshToken += 1
+    }
+
+    private func copyAllContentsToInventory() {
+        let caps = commerceInventoryStore.baseCapabilities
+        guard commerceInventoryStore.hasActiveSession else {
+            status = BuildStudioStatus(
+                message: "Connect to a simulator session to copy object contents.",
+                isError: true
+            )
+            return
+        }
+        guard caps.taskInventoryCopy || caps.taskInventory else {
+            status = BuildStudioStatus(
+                message: "Copying object contents to Inventory is not available in this build yet.",
+                isError: true
+            )
+            return
+        }
+        if let rootId = commerceInventoryStore.inventorySnapshot.rootId, !contentItems.isEmpty {
+            let itemIds = contentItems.map(\.itemId)
+            Task { @MainActor in
+                let copied = await commerceInventoryStore.copyTaskInventory(
+                    localId: target.localId,
+                    destinationFolderId: rootId,
+                    itemIds: itemIds
+                )
+                status = copied
+                    ? BuildStudioStatus(
+                        message: "Copied \(itemIds.count) \(itemIds.count == 1 ? "item" : "items") to Inventory.",
+                        isError: false
+                    )
+                    : BuildStudioStatus(
+                        message: "Could not copy contents from \(target.label).",
+                        isError: true
+                    )
+            }
+            return
+        }
+        switch commerceInventoryStore.copyTaskInventoryToInventory(localId: target.localId) {
+        case .succeeded(let message):
+            status = BuildStudioStatus(message: message, isError: false)
+        case .pendingBase(let message), .failed(let message):
+            status = BuildStudioStatus(message: message, isError: true)
+        case .noSession:
+            status = BuildStudioStatus(message: "Not connected to grid.", isError: true)
+        }
     }
 
     private var noObjectSelectedCard: some View {
