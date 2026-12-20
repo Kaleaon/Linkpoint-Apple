@@ -37,6 +37,7 @@ import SwiftUI
 struct InventoryView: View {
     @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointReduceTransparency) private var reduceTransparency
     @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
     @Environment(\.linkpointReduceMotion) private var linkpointReduceMotion
     var embeddedInNavigationStack: Bool = false
@@ -265,18 +266,17 @@ struct InventoryView: View {
         .task(id: "\(readingNotecard?.id.uuidString ?? "none")-\(notecardReloadNonce)") {
             await loadNotecardIfNeeded()
         }
-        .onChange(of: commerceInventoryStore.inventorySnapshot) { _, snap in
+        .onChange(of: commerceInventoryStore.inventoryRevision) { _, _ in
+            let snap = commerceInventoryStore.inventorySnapshot
             // Keep the navigation path valid if a parent folder
             // was moved or deleted (trunk LaunchedEffect).
             let validPrefix = Array(path.prefix(while: { snap.folders[$0] != nil }))
             if validPrefix.count != path.count {
                 path = validPrefix
             }
-            var validIds = Set(snap.folders.keys)
-            for list in snap.items.values {
-                for item in list { validIds.insert(item.id) }
+            if !multiSelectState.selectedIds.isEmpty {
+                multiSelectState = multiSelectState.retainingValid(in: snap)
             }
-            multiSelectState = multiSelectState.retainingValid(validIds)
         }
         .onChange(
             of: commerceInventoryStore.unpackProgress
@@ -1441,7 +1441,7 @@ struct InventoryView: View {
                 }
             }
         }
-        .background(.bar)
+        .background(theme.translucentBarStyle(reduceTransparency: reduceTransparency))
     }
 
     private func bulkActionIcon(_ action: InventoryBulkAction) -> String {
@@ -2077,7 +2077,11 @@ struct InventoryView: View {
                 .pasteClipboardItems(into: folderId)
             mutationBusy = false
             if result.pasted == 0, let err = result.error {
-                error = err.localizedDescription
+                error = InventoryClipboardPasteAndTextureClipLabels
+                    .localized(in: locale)
+                    .pasteFailureMessage(
+                        detail: err.localizedDescription
+                    )
             } else if result.pasted == 1 {
                 bulkSummaryMessage = L10n.Shell.InventoryExt
                     .pastedIntoFolderNotice.formatted(
@@ -2120,7 +2124,11 @@ struct InventoryView: View {
                         ["count": String(count), "folder": folderName]
                     )
             case .failure(let err):
-                error = err.localizedDescription
+                error = InventoryClipboardPasteAndTextureClipLabels
+                    .localized(in: locale)
+                    .pasteAsLinkFailureMessage(
+                        detail: err.localizedDescription
+                    )
             }
         }
     }

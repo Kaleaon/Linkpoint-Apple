@@ -18,6 +18,7 @@ enum WorldViewportToolAction: Equatable {
     case presentDiagnosticsSheet
     case presentBuildStudio(localId: Int64, objectId: UUID?, label: String, initialFaceIndex: Int)
     case presentPoserSheet
+    case presentPoseStandSheet
     case presentOutfitLookbookSheet
     case presentAvatarHealthSheet
     case presentMcpControlCenter
@@ -71,7 +72,7 @@ enum WorldViewportActionCoordinator {
             return .poser
         case .avatarHealth:
             return .avatarHealth
-        case .gestures, .search, .camera, .quickTouch, .pictureInPicture, .inspect3D, .outfits, .mcpAgent, .mcpKillSwitch:
+        case .gestures, .search, .camera, .quickTouch, .pictureInPicture, .inspect3D, .poseStand, .outfits, .mcpAgent, .mcpKillSwitch:
             return .none
         }
     }
@@ -132,6 +133,8 @@ enum WorldViewportActionCoordinator {
             }
         case .poser:
             action = .presentPoserSheet
+        case .poseStand:
+            action = .presentPoseStandSheet
         case .outfits:
             action = .presentOutfitLookbookSheet
         case .avatarHealth:

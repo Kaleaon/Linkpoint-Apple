@@ -30,7 +30,8 @@ final class ParcelAudioAndLiveGatewaysTests: XCTestCase {
             mainVolume: 0.8,
             voiceVolume: 1.0,
             parcelStreamVolume: 0.5,
-            earsAtCamera: true
+            earsAtCamera: true,
+            parcelStreamEnabled: true
         )
         XCTAssertEqual(
             ParcelAudioPolicy.effectiveVolume(settings: settings, mediaState: .gained),

@@ -389,6 +389,83 @@ extension LinkpointFocusableButtonStyle where ShapeType == RoundedRectangle {
     }
 }
 
+extension ButtonStyle where Self == LinkpointFocusableButtonStyle<RoundedRectangle> {
+    /// Default rounded-rectangle (`8 pt`) focusable button style replacement for `.plain`.
+    static var linkpointFocusable: Self {
+        LinkpointFocusableButtonStyle()
+    }
+
+    /// Rounded-rectangle focusable button style with a custom corner radius and optional ring/halo widths.
+    static func linkpointFocusable(
+        cornerRadius: CGFloat = FocusRingPolicy.defaultCornerRadius,
+        ringWidth: Double = FocusRingPolicy.defaultRingWidth,
+        haloWidth: Double = FocusRingPolicy.defaultHaloWidth
+    ) -> Self {
+        LinkpointFocusableButtonStyle(
+            cornerRadius: cornerRadius,
+            ringWidth: ringWidth,
+            haloWidth: haloWidth
+        )
+    }
+}
+
+extension ButtonStyle where Self == LinkpointFocusableButtonStyle<Capsule> {
+    /// Capsule focusable button style for pills and filter chips.
+    static var linkpointFocusableCapsule: Self {
+        LinkpointFocusableButtonStyle(shape: Capsule())
+    }
+
+    /// Capsule focusable button style with custom ring/halo widths.
+    static func linkpointFocusableCapsule(
+        ringWidth: Double = FocusRingPolicy.defaultRingWidth,
+        haloWidth: Double = FocusRingPolicy.defaultHaloWidth
+    ) -> Self {
+        LinkpointFocusableButtonStyle(
+            shape: Capsule(),
+            ringWidth: ringWidth,
+            haloWidth: haloWidth
+        )
+    }
+}
+
+extension ButtonStyle where Self == LinkpointFocusableButtonStyle<Circle> {
+    /// Circle focusable button style for circular icon buttons and swatches.
+    static var linkpointFocusableCircle: Self {
+        LinkpointFocusableButtonStyle(shape: Circle())
+    }
+
+    /// Circle focusable button style with custom ring/halo widths.
+    static func linkpointFocusableCircle(
+        ringWidth: Double = FocusRingPolicy.defaultRingWidth,
+        haloWidth: Double = FocusRingPolicy.defaultHaloWidth
+    ) -> Self {
+        LinkpointFocusableButtonStyle(
+            shape: Circle(),
+            ringWidth: ringWidth,
+            haloWidth: haloWidth
+        )
+    }
+}
+
+extension ButtonStyle where Self == LinkpointFocusableButtonStyle<Rectangle> {
+    /// Rectangle focusable button style for full-bleed rows and square segments.
+    static var linkpointFocusableRectangle: Self {
+        LinkpointFocusableButtonStyle(shape: Rectangle())
+    }
+
+    /// Rectangle focusable button style with custom ring/halo widths.
+    static func linkpointFocusableRectangle(
+        ringWidth: Double = FocusRingPolicy.defaultRingWidth,
+        haloWidth: Double = FocusRingPolicy.defaultHaloWidth
+    ) -> Self {
+        LinkpointFocusableButtonStyle(
+            shape: Rectangle(),
+            ringWidth: ringWidth,
+            haloWidth: haloWidth
+        )
+    }
+}
+
 private struct LinkpointFocusableButtonBody<ShapeType: InsettableShape>: View {
     let configuration: ButtonStyle.Configuration
     let shape: ShapeType
