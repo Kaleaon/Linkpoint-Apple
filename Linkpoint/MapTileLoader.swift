@@ -362,7 +362,7 @@ final class MapTileLoader {
         let delay = revisionCoalesceNanoseconds
         revisionCoalesceTask = Task { @MainActor [weak self] in
             if delay > 0 {
-                try? await Task.sleep(nanoseconds: delay)
+                try? await Task.sleep(for: .nanoseconds(delay))
             }
             guard !Task.isCancelled, let self else { return }
             self.revisionCoalesceTask = nil
