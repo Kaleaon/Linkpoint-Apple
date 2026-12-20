@@ -888,3 +888,71 @@ public enum ParcelVideoPreflightResolver {
         }
     }
 }
+
+/// Pure-Swift resolution outcome for launching parcel media from either
+/// `ParcelInfoView` or an in-world click action in `WorldViewportHostView`.
+public enum ParcelMediaLaunchDecision: Equatable, Sendable {
+    case directVideo(ParcelVideoTarget)
+    case webPage(ObjectMediaSnapshot)
+    case blocked(reason: String)
+}
+
+/// Pure-Swift launch policy that validates a parcel media URL, classifies it as
+/// direct video vs web page, applies blocked-domain and `SharedMediaUrlValidator`
+/// checks, and builds the corresponding launch target or error message.
+public enum ParcelMediaLaunchPolicy {
+    public static func resolve(
+        rawUrl: String?,
+        parcelDisplayName: String?,
+        endpointPolicy: EndpointSecurityPolicy,
+        preferences: SharedMediaPreferences
+    ) -> ParcelMediaLaunchDecision {
+        let validation = ParcelMediaUrlValidation.validate(
+            rawUrl,
+            policy: endpointPolicy
+        )
+        switch validation {
+        case .allowed(let url, let host):
+            switch ParcelMediaContentKind.classify(url: url) {
+            case .directVideo:
+                let isBlockedHost = preferences.blockedDomains.contains { pattern in
+                    SharedMediaDomainMatcher.matches(url: url, pattern: pattern)
+                }
+                if isBlockedHost {
+                    return .blocked(
+                        reason: "Blocked media domain '\(host)' in Sound & Media settings."
+                    )
+                }
+                return .directVideo(
+                    ParcelVideoTarget(
+                        title: parcelDisplayName ?? "Parcel Video",
+                        url: url,
+                        verifiedHost: host
+                    )
+                )
+            case .webPage:
+                let webDecision = SharedMediaUrlValidator.validate(
+                    url.absoluteString,
+                    face: nil,
+                    endpointPolicy: endpointPolicy,
+                    preferences: preferences
+                )
+                switch webDecision {
+                case .allowed(let validatedUrl, _):
+                    return .webPage(
+                        ParcelMediaSnapshotBuilder.snapshot(
+                            title: parcelDisplayName ?? "Parcel Media",
+                            url: validatedUrl
+                        )
+                    )
+                case .blocked(let reason):
+                    return .blocked(reason: reason)
+                }
+            }
+        case .blocked(let reason):
+            return .blocked(reason: reason)
+        case .empty:
+            return .blocked(reason: "No parcel media URL is set for this parcel.")
+        }
+    }
+}
