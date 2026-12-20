@@ -1352,6 +1352,7 @@ struct ThemedHudChip: View {
     /// `SplitCockpitHeaderPolicy.badgePlan`.
     var badgePlan: SplitCockpitHeaderPolicy.BadgePlan?
     var accessibilityId: String
+    var accessibilityValue: String?
     var onTap: () -> Void
 
     @Environment(\.linkpointTheme) private var theme
@@ -1379,7 +1380,7 @@ struct ThemedHudChip: View {
         }
         .buttonStyle(LinkpointFocusableButtonStyle(shape: shape))
         .accessibilityIdentifier(accessibilityId)
-        .accessibilityValue(badgePlan?.accessibilityValue ?? "")
+        .accessibilityValue(accessibilityValue ?? badgePlan?.accessibilityValue ?? "")
         .accessibilityAddTraits(selected == nil ? [] : (isActive ? [.isSelected] : []))
         .gatedSensoryFeedback(
             selected == nil ? .impact(weight: .light) : .selection,
@@ -1398,6 +1399,7 @@ struct ThemedHudIconButton: View {
     var systemImage: String
     var accessibilityLabel: String
     var accessibilityId: String
+    var accessibilityValue: String?
     var active: Bool = false
     var accentSlot: LinkpointTheme.LinkpointAccent = .primary
     var selected: Bool?
@@ -1447,6 +1449,7 @@ struct ThemedHudIconButton: View {
         }
         .buttonStyle(LinkpointFocusableButtonStyle(shape: shape))
         .accessibilityLabel(accessibilityLabel)
+        .accessibilityValue(accessibilityValue ?? "")
         .accessibilityIdentifier(accessibilityId)
         .accessibilityAddTraits(selected == nil ? [] : (isActive ? [.isSelected] : []))
         .gatedSensoryFeedback(

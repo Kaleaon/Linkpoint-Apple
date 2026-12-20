@@ -35,9 +35,9 @@ final class ParcelAudioPlayerController {
     private(set) var validatedStreamUrl: URL?
     /// Current user-visible playback state.
     private(set) var playbackState: ParcelAudioPlaybackState = .idle
-    /// User preference for parcel stream playback (enabled by default; toggling
-    /// pause/play updates this flag).
-    private(set) var isStreamEnabled = true
+    /// User preference for parcel stream playback (opt-in by default; toggling
+    /// play/pause or stop updates this flag and syncs back to settings).
+    private(set) var isStreamEnabled = false
     /// Per-parcel mute toggle independent of master mute.
     private(set) var isParcelMuted = false
     /// Latest audio-focus media state from `AvAudioSessionCoordinator`.
@@ -65,6 +65,7 @@ final class ParcelAudioPlayerController {
     var rawStreamTitle: String? { streamMetadata.rawStreamTitle }
 
     @ObservationIgnored var onParcelAudioStateChanged: ((ParcelAudioState) -> Void)?
+    @ObservationIgnored var onStreamEnabledChanged: ((Bool) -> Void)?
 
     @ObservationIgnored private let audioSessionCoordinator: AvAudioSessionCoordinator
     @ObservationIgnored private var soundSettings: SoundAudioSettings = .default
@@ -157,8 +158,10 @@ final class ParcelAudioPlayerController {
         if !soundSettings.parcelStreamEnabled {
             if isStreamEnabled || playbackState.isPlayingOrLoading {
                 pause()
+            } else {
+                isStreamEnabled = false
             }
-        } else if !wasEnabled {
+        } else if !wasEnabled || !isStreamEnabled {
             isStreamEnabled = true
             if validatedStreamUrl != nil, !playbackState.isPlayingOrLoading {
                 play()
@@ -288,14 +291,23 @@ final class ParcelAudioPlayerController {
 
     /// Starts or resumes parcel audio playback for the active parcel stream.
     func play() {
+        let wasSettingEnabled = soundSettings.parcelStreamEnabled
         guard let url = validatedStreamUrl else {
             if let parcel = observedTeleportStore?.currentParcel {
                 isStreamEnabled = true
+                soundSettings.parcelStreamEnabled = true
+                if !wasSettingEnabled {
+                    onStreamEnabledChanged?(true)
+                }
                 handleParcelChanged(parcel)
             }
             return
         }
         isStreamEnabled = true
+        soundSettings.parcelStreamEnabled = true
+        if !wasSettingEnabled {
+            onStreamEnabledChanged?(true)
+        }
         if suspensionReason != .none {
             audioSessionCoordinator.requestParcelAudioRecovery()
         }
@@ -304,7 +316,9 @@ final class ParcelAudioPlayerController {
 
     /// Pauses parcel audio playback and releases media audio focus when idle.
     func pause() {
+        let wasSettingEnabled = soundSettings.parcelStreamEnabled
         isStreamEnabled = false
+        soundSettings.parcelStreamEnabled = false
         clearStreamMetadataAndNowPlaying()
         tearDownPlayer(deactivateFocus: true)
         if validatedStreamUrl != nil {
@@ -315,6 +329,9 @@ final class ParcelAudioPlayerController {
             playbackState = .idle
         }
         publishParcelAudioState()
+        if wasSettingEnabled {
+            onStreamEnabledChanged?(false)
+        }
     }
 
     func togglePlayPause() {

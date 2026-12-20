@@ -2164,6 +2164,11 @@ struct WorldViewportHostView: View {
                         #endif
                     }
 
+                    ParcelAudioHudControl(
+                        style: controller.cockpit.zenMode ? .icon : .chip,
+                        activeStreamOnly: controller.cockpit.zenMode
+                    )
+
                     WorldZenToggle(
                         zenMode: $controller.cockpit.zenMode,
                         onToggleZen: {

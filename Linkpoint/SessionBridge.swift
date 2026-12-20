@@ -1000,6 +1000,10 @@ final class SessionBridge {
         self.parcelAudioPlayer.onParcelAudioStateChanged = { [weak self] state in
             self?.voiceStore.applyParcelAudioState(state)
         }
+        self.parcelAudioPlayer.onStreamEnabledChanged = { [weak self] enabled in
+            guard let self, self.voiceStore.soundAudioSettings.parcelStreamEnabled != enabled else { return }
+            self.voiceStore.setParcelStreamEnabled(enabled)
+        }
         self.parcelAudioPlayer.attach(
             teleportStore: teleportStore,
             endpointPolicyProvider: { [weak self] in

@@ -563,3 +563,48 @@ extension ParcelAudioPlaybackState {
         }
     }
 }
+
+/// Pure-Swift presentation model for the shared top-level parcel audio HUD control.
+struct ParcelAudioHudControlPresentation: Equatable, Sendable {
+    var isVisible: Bool
+    var isActive: Bool
+    var systemImage: String
+    var isConnecting: Bool
+    var isEffectivelyMuted: Bool
+    var nextStreamEnabled: Bool
+}
+
+/// Visibility, icon, and toggle-intent rules for `ParcelAudioHudControl`.
+enum ParcelAudioHudControlPolicy {
+    static let accessibilityIdentifier = "world_parcel_audio_control"
+    static let minTouchTargetPt: Double = 48.0
+
+    static func presentation(
+        playbackState: ParcelAudioPlaybackState,
+        hasValidatedStream: Bool,
+        isParcelMuted: Bool,
+        mainMuted: Bool,
+        activeStreamOnly: Bool
+    ) -> ParcelAudioHudControlPresentation {
+        let isPlayingOrLoading = playbackState.isPlayingOrLoading
+        let isVisible = activeStreamOnly
+            ? isPlayingOrLoading
+            : (isPlayingOrLoading || hasValidatedStream)
+        let isConnecting = playbackState == .loading
+        let isEffectivelyMuted = isParcelMuted || mainMuted
+        let systemImage: String
+        if isPlayingOrLoading {
+            systemImage = isEffectivelyMuted ? "speaker.slash.fill" : "stop.circle.fill"
+        } else {
+            systemImage = "play.circle.fill"
+        }
+        return ParcelAudioHudControlPresentation(
+            isVisible: isVisible,
+            isActive: isPlayingOrLoading,
+            systemImage: systemImage,
+            isConnecting: isConnecting,
+            isEffectivelyMuted: isEffectivelyMuted,
+            nextStreamEnabled: !isPlayingOrLoading
+        )
+    }
+}
