@@ -237,6 +237,7 @@ struct ParcelInfoView: View {
                         initialForGroup: presentation.forGroup,
                         eligibleGroups: eligibleDeedGroups,
                         adminGroups: adminGroups,
+                        selfId: lifecycleStore.selfId,
                         onStatus: { message in
                             statusMessage = message
                         }
@@ -2086,6 +2087,7 @@ private struct BuyLandSheetView: View {
     let initialForGroup: Bool
     let eligibleGroups: [GroupMembership]
     let adminGroups: [ParcelAdminGroup]
+    let selfId: UUID?
     let onStatus: (String) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -2115,12 +2117,14 @@ private struct BuyLandSheetView: View {
         initialForGroup: Bool,
         eligibleGroups: [GroupMembership],
         adminGroups: [ParcelAdminGroup],
+        selfId: UUID?,
         onStatus: @escaping (String) -> Void
     ) {
         self.parcel = parcel
         self.initialForGroup = initialForGroup
         self.eligibleGroups = eligibleGroups
         self.adminGroups = adminGroups
+        self.selfId = selfId
         self.onStatus = onStatus
         _buyForGroup = State(initialValue: initialForGroup && !eligibleGroups.isEmpty)
         _selectedGroupId = State(initialValue: eligibleGroups.first?.id)
@@ -2151,17 +2155,6 @@ private struct BuyLandSheetView: View {
         )
     }
 
-    private var covenantSatisfied: Bool {
-        switch covenantLoadState {
-        case .notRequired:
-            return true
-        case .loaded:
-            return covenantAccepted
-        case .loading, .failed:
-            return false
-        }
-    }
-
     private var groupSelectionValid: Bool {
         if !buyForGroup { return true }
         guard let selectedGroupId else { return false }
@@ -2170,10 +2163,38 @@ private struct BuyLandSheetView: View {
 
     private var canSubmitPurchase: Bool {
         !submitting
-            && covenantSatisfied
-            && !isUnaffordable
-            && groupSelectionValid
+            && validationReason == .valid
             && teleportStore.parcelCapabilities.buyParcel
+    }
+
+    /// c808: first blocking validation reason, derived from
+    /// live sheet state; gates submit and drives the banner
+    /// above the action bar.
+    private var validationReason: BuyLandValidationReason {
+        BuyLandValidationReason.derive(
+            isForSale: parcel.isForSale,
+            isAuthorizedBuyer: parcel.isAuthorizedBuyer(selfId),
+            rawSalePrice: parcel.salePrice,
+            lindenBalance: lindenBalance,
+            shortfallAmount: shortfallAmount,
+            buyForGroup: buyForGroup,
+            selectedGroupName: selectedGroupName,
+            selectedGroupHasDeedPower: groupSelectionValid,
+            covenantState: covenantLoadState,
+            covenantAccepted: covenantAccepted
+        )
+    }
+
+    private var selectedGroupName: String? {
+        guard let selectedGroupId else { return nil }
+        return eligibleGroups
+            .first(where: { $0.id == selectedGroupId })?.name
+            ?? "the selected group"
+    }
+
+    private var validationSummary: String {
+        BuyLandValidationLabels.localized(in: locale)
+            .summary(for: validationReason)
     }
 
     var body: some View {
@@ -2464,6 +2485,28 @@ private struct BuyLandSheetView: View {
 
     private var bottomActionArea: some View {
         VStack(spacing: 0) {
+            if !validationSummary.isEmpty {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "info.circle.fill")
+                        .foregroundStyle(.orange)
+                        .accessibilityHidden(true)
+                    Text(validationSummary)
+                        .linkpointFont(.footnote, weight: .semibold)
+                        .frame(
+                            maxWidth: .infinity,
+                            alignment: .leading
+                        )
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .background(Color.orange.opacity(0.12))
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier(
+                    "buy_land_validation_banner"
+                )
+                .linkpointPoliteStatus(validationSummary)
+            }
+
             if let submissionErrorBanner {
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: "exclamationmark.triangle.fill")

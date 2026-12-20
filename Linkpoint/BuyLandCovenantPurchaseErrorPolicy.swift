@@ -224,3 +224,237 @@ public enum BuyLandCovenantPurchaseErrorPolicy {
     public static let bannerInsideBottomSafeArea = true
     public static let bannerIconPlusText = true
 }
+
+// MARK: - Buy-land validation labels (mirror cycle 808)
+
+/// First blocking validation reason for the buy-land sheet,
+/// mirroring Android a9d51b36 ParcelPurchaseValidationResult
+/// as surfaced by BuyLandModalDefaults.validationSummary.
+/// Only reasons the iOS sheet can actually derive land here:
+/// no-parcel-selected (sheet always has a parcel) and
+/// pass-not-enabled (no access-pass purchase surface) stay
+/// queued with their staged strings; no fake callers.
+public enum BuyLandValidationReason: Equatable, Sendable {
+    case valid
+    case notForSale
+    case invalidPrice
+    case restrictedToAnotherBuyer
+    case balanceUnavailable
+    case insufficientBalance(shortfall: String)
+    case covenantNotLoaded
+    case covenantNotAccepted
+    case noEligibleGroupSelected
+    case missingGroupLandDeedPower(groupName: String)
+
+    /// Sheet-top-to-bottom precedence: parcel/sale/buyer/price,
+    /// balance, ownership group, then covenant. A zero price is
+    /// a legitimate free parcel, so balance checks only apply
+    /// above zero and only a negative raw price is invalid.
+    public static func derive(
+        isForSale: Bool,
+        isAuthorizedBuyer: Bool,
+        rawSalePrice: Int?,
+        lindenBalance: Int?,
+        shortfallAmount: Int?,
+        buyForGroup: Bool,
+        selectedGroupName: String?,
+        selectedGroupHasDeedPower: Bool,
+        covenantState: BuyLandCovenantPurchaseErrorPolicy
+            .CovenantLoadState,
+        covenantAccepted: Bool
+    ) -> BuyLandValidationReason {
+        if !isForSale {
+            return .notForSale
+        }
+        if !isAuthorizedBuyer {
+            return .restrictedToAnotherBuyer
+        }
+        if let rawSalePrice, rawSalePrice < 0 {
+            return .invalidPrice
+        }
+        let price = max(0, rawSalePrice ?? 0)
+        if price > 0, lindenBalance == nil {
+            return .balanceUnavailable
+        }
+        if let shortfallAmount, shortfallAmount > 0 {
+            return .insufficientBalance(
+                shortfall: "L$ \(shortfallAmount)"
+            )
+        }
+        if buyForGroup {
+            guard let selectedGroupName else {
+                return .noEligibleGroupSelected
+            }
+            if !selectedGroupHasDeedPower {
+                return .missingGroupLandDeedPower(
+                    groupName: selectedGroupName
+                )
+            }
+        }
+        switch covenantState {
+        case .loading, .failed:
+            return .covenantNotLoaded
+        case .loaded:
+            return covenantAccepted ? .valid : .covenantNotAccepted
+        case .notRequired:
+            return .valid
+        }
+    }
+}
+
+/// Localized validation summaries mirroring Android
+/// commerce_buy_land_validation_* x11, adapted to the dotted
+/// catalog convention as shell.buy_land.validation_*.
+public struct BuyLandValidationLabels: Equatable, Sendable {
+    public var notForSale: String
+    public var invalidPrice: String
+    public var restrictedBuyer: String
+    public var balanceUnavailable: String
+    /// Template containing one %@ for the formatted shortfall.
+    public var insufficientBalance: String
+    public var covenantNotLoaded: String
+    public var covenantNotAccepted: String
+    public var noEligibleGroup: String
+    /// Template containing one %@ for the group name.
+    public var missingGroupPower: String
+
+    public static let english = BuyLandValidationLabels(
+        notForSale: "This parcel is not marked for sale.",
+        invalidPrice: "Parcel sale price is invalid.",
+        restrictedBuyer:
+            "This parcel is reserved for another buyer.",
+        balanceUnavailable:
+            "Live L$ balance is currently unavailable.",
+        insufficientBalance:
+            "Insufficient L$ balance (short by %@).",
+        covenantNotLoaded:
+            "Estate covenant has not finished loading.",
+        covenantNotAccepted:
+            "You must accept the estate covenant "
+            + "before purchasing.",
+        noEligibleGroup:
+            "Select an eligible group with land-deed powers.",
+        missingGroupPower: "You lack land-deed powers in %@."
+    )
+
+    /// Resolve every label in `locale` from the catalog.
+    public static func localized(
+        in locale: Locale
+    ) -> BuyLandValidationLabels {
+        BuyLandValidationLabels(
+            notForSale: L10n.Shell.BuyLandValidation
+                .notForSale.localized(in: locale),
+            invalidPrice: L10n.Shell.BuyLandValidation
+                .invalidPrice.localized(in: locale),
+            restrictedBuyer: L10n.Shell.BuyLandValidation
+                .restrictedBuyer.localized(in: locale),
+            balanceUnavailable: L10n.Shell.BuyLandValidation
+                .balanceUnavailable.localized(in: locale),
+            insufficientBalance: L10n.Shell.BuyLandValidation
+                .insufficientBalance.localized(in: locale),
+            covenantNotLoaded: L10n.Shell.BuyLandValidation
+                .covenantNotLoaded.localized(in: locale),
+            covenantNotAccepted: L10n.Shell.BuyLandValidation
+                .covenantNotAccepted.localized(in: locale),
+            noEligibleGroup: L10n.Shell.BuyLandValidation
+                .noEligibleGroup.localized(in: locale),
+            missingGroupPower: L10n.Shell.BuyLandValidation
+                .missingGroupPower.localized(in: locale)
+        )
+    }
+
+    /// Valid summarizes to empty, exactly like Android.
+    public func summary(
+        for reason: BuyLandValidationReason
+    ) -> String {
+        switch reason {
+        case .valid:
+            return ""
+        case .notForSale:
+            return Self.plain(
+                notForSale,
+                fallback: Self.english.notForSale
+            )
+        case .invalidPrice:
+            return Self.plain(
+                invalidPrice,
+                fallback: Self.english.invalidPrice
+            )
+        case .restrictedToAnotherBuyer:
+            return Self.plain(
+                restrictedBuyer,
+                fallback: Self.english.restrictedBuyer
+            )
+        case .balanceUnavailable:
+            return Self.plain(
+                balanceUnavailable,
+                fallback: Self.english.balanceUnavailable
+            )
+        case .insufficientBalance(let shortfall):
+            return Self.interpolate(
+                Self.plain(
+                    insufficientBalance,
+                    fallback: Self.english.insufficientBalance
+                ),
+                shortfall
+            )
+        case .covenantNotLoaded:
+            return Self.plain(
+                covenantNotLoaded,
+                fallback: Self.english.covenantNotLoaded
+            )
+        case .covenantNotAccepted:
+            return Self.plain(
+                covenantNotAccepted,
+                fallback: Self.english.covenantNotAccepted
+            )
+        case .noEligibleGroupSelected:
+            return Self.plain(
+                noEligibleGroup,
+                fallback: Self.english.noEligibleGroup
+            )
+        case .missingGroupLandDeedPower(let groupName):
+            return Self.interpolate(
+                Self.plain(
+                    missingGroupPower,
+                    fallback: Self.english.missingGroupPower
+                ),
+                groupName
+            )
+        }
+    }
+
+    /// Blank or raw-key catalog values degrade to English.
+    private static func plain(
+        _ value: String,
+        fallback: String
+    ) -> String {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        if trimmed.isEmpty
+            || trimmed.hasPrefix("shell.buy_land.")
+            || trimmed.hasPrefix("commerce_buy_land_")
+        {
+            return fallback
+        }
+        return value
+    }
+
+    /// Replace the first placeholder only; a template without
+    /// one is returned unchanged rather than trapping.
+    private static func interpolate(
+        _ template: String,
+        _ arg: String
+    ) -> String {
+        for token in ["%1$@", "%@"] {
+            if let range = template.range(of: token) {
+                return template.replacingCharacters(
+                    in: range,
+                    with: arg
+                )
+            }
+        }
+        return template
+    }
+}
