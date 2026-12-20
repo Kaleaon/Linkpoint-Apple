@@ -282,7 +282,7 @@ final class McpBridgeCoordinator {
                 && (!relayConfigured || accessScope == .internetRelay),
             extraProblem: relayConfigured && accessScope != .internetRelay
                 ? "select the Internet WSS Relay scope in Linkpoint so "
-                    + "the phone connects out to this relay address"
+                + "the phone connects out to this relay address"
                 : nil)
     }
 
@@ -596,69 +596,69 @@ final class McpBridgeCoordinator {
         // until a later runloop turn (same pattern as
         // dispatchJsonRpcFromTransport).
         let handleStartResult: @MainActor (Result<Int, Error>) -> Void = { [weak self] result in
-                guard let self else { return }
-                switch result {
-                case .failure(let error):
-                    self.failStart(message: error.localizedDescription)
-                case .success(let actualPort):
-                    let finalConfig = McpHttpServerConfig(
-                        scope: scopeAtStart,
-                        bindAddress: bindAddress,
-                        advertisedHost: advertisedHost,
-                        port: actualPort,
-                        publicEndpointUrl: normalizedPublicUrl,
-                        allowedPublicHosts: allowedPublicHosts,
-                        serverName: self.serverName
-                    )
+            guard let self else { return }
+            switch result {
+            case .failure(let error):
+                self.failStart(message: error.localizedDescription)
+            case .success(let actualPort):
+                let finalConfig = McpHttpServerConfig(
+                    scope: scopeAtStart,
+                    bindAddress: bindAddress,
+                    advertisedHost: advertisedHost,
+                    port: actualPort,
+                    publicEndpointUrl: normalizedPublicUrl,
+                    allowedPublicHosts: allowedPublicHosts,
+                    serverName: self.serverName
+                )
 
-                    if McpBridgeServicePolicy.startsRelay(scope: scopeAtStart) {
-                        let relay = self.relayFactory()
-                        self.activeRelay = relay
-                        let seam = McpRelayProtocol.ServerSeam(
-                            verifyRawToken: { [weak self] raw in
-                                guard let self else { return false }
-                                let expected = self.withTokenLock { self.cachedBearerToken }
-                                return McpLocalServerPolicy.verifyRawToken(raw, expected: expected)
-                            },
-                            processJsonRpc: { [weak self] body, clientName in
-                                self?.dispatchJsonRpcFromTransport(body, clientName: clientName)
-                            }
-                        )
-                        do {
-                            try relay.start(
-                                rawRelayUrl: relayUrlAtStart,
-                                bearerToken: self.bearerToken,
-                                serverSeam: seam
-                            ) { [weak self] nextState in
-                                if Thread.isMainThread {
-                                    MainActor.assumeIsolated { self?.relayState = nextState }
-                                } else {
-                                    Task { @MainActor in
-                                        self?.relayState = nextState
-                                    }
+                if McpBridgeServicePolicy.startsRelay(scope: scopeAtStart) {
+                    let relay = self.relayFactory()
+                    self.activeRelay = relay
+                    let seam = McpRelayProtocol.ServerSeam(
+                        verifyRawToken: { [weak self] raw in
+                            guard let self else { return false }
+                            let expected = self.withTokenLock { self.cachedBearerToken }
+                            return McpLocalServerPolicy.verifyRawToken(raw, expected: expected)
+                        },
+                        processJsonRpc: { [weak self] body, clientName in
+                            self?.dispatchJsonRpcFromTransport(body, clientName: clientName)
+                        }
+                    )
+                    do {
+                        try relay.start(
+                            rawRelayUrl: relayUrlAtStart,
+                            bearerToken: self.bearerToken,
+                            serverSeam: seam
+                        ) { [weak self] nextState in
+                            if Thread.isMainThread {
+                                MainActor.assumeIsolated { self?.relayState = nextState }
+                            } else {
+                                Task { @MainActor in
+                                    self?.relayState = nextState
                                 }
                             }
-                        } catch {
-                            self.failStart(message: error.localizedDescription)
-                            return
                         }
-                    } else {
-                        self.relayState = McpBridgeServicePolicy.relayOffState(scope: scopeAtStart)
+                    } catch {
+                        self.failStart(message: error.localizedDescription)
+                        return
                     }
-
-                    let succeededEffects = self.lifecyclePolicy.startSucceeded(nowMs: self.clockMs())
-                    self.applyLifecycleEffects(succeededEffects)
-                    self.runtimeStatus = .running(
-                        endpointUrl: finalConfig.endpointUrl,
-                        lanEnabled: McpBridgeServicePolicy.lanFlag(scope: scopeAtStart),
-                        port: actualPort,
-                        scope: scopeAtStart,
-                        localLoopbackUrl: finalConfig.localLoopbackUrl,
-                        publicEndpointUrl: normalizedPublicUrl,
-                        relayUrl: scopeAtStart == .internetRelay ? relayUrlAtStart : nil
-                    )
-                    self.lifecycleStatus = self.lifecyclePolicy.status
+                } else {
+                    self.relayState = McpBridgeServicePolicy.relayOffState(scope: scopeAtStart)
                 }
+
+                let succeededEffects = self.lifecyclePolicy.startSucceeded(nowMs: self.clockMs())
+                self.applyLifecycleEffects(succeededEffects)
+                self.runtimeStatus = .running(
+                    endpointUrl: finalConfig.endpointUrl,
+                    lanEnabled: McpBridgeServicePolicy.lanFlag(scope: scopeAtStart),
+                    port: actualPort,
+                    scope: scopeAtStart,
+                    localLoopbackUrl: finalConfig.localLoopbackUrl,
+                    publicEndpointUrl: normalizedPublicUrl,
+                    relayUrl: scopeAtStart == .internetRelay ? relayUrlAtStart : nil
+                )
+                self.lifecycleStatus = self.lifecyclePolicy.status
+            }
         }
         server.start(config: config, evaluator: evaluator) { result in
             if Thread.isMainThread {
