@@ -604,7 +604,7 @@ extension MentionCompletion {
                     ),
                     keywordScope: .privateIm,
                     keywordHighlightStyle:
-                        voiceStore.keywordAlertConfig.highlightStyle
+                    voiceStore.keywordAlertConfig.highlightStyle
                 )
                 if let typing = socialChatStore.typingIndicatorText(for: partnerId, partnerName: displayPartnerName) {
                     ChatTypingIndicatorRow(

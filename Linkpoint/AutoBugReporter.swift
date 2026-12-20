@@ -1225,7 +1225,7 @@ final class AutoBugReporter {
             ("palette", context.palette),
         ]
         for (key, value) in fills
-        where !value.isEmpty && value != "—"
+            where !value.isEmpty && value != "—"
             && (enriched.context[key] ?? "").isEmpty {
             enriched.context[key] = value
         }

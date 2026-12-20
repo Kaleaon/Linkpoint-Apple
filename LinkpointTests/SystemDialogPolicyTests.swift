@@ -312,7 +312,7 @@ final class SystemDialogPolicyTests: XCTestCase {
                     label: "Favourite label", isFavourite: true),
                 RegionRestartLandmark(
                     itemId: "null", assetId:
-                        RegionRestartEvacuationPolicy.nullAssetId,
+                    RegionRestartEvacuationPolicy.nullAssetId,
                     label: "Null"),
                 RegionRestartLandmark(
                     itemId: "plain", assetId: "A2", label: "Plain"),

@@ -1029,7 +1029,7 @@ final class SlurlAndMinimapTests: XCTestCase {
             LinkpointLogoSpec.resolveContentDescription(
                 variant: .full,
                 contentDescription:
-                    LinkpointLogoSpec.defaultContentDescription),
+                LinkpointLogoSpec.defaultContentDescription),
             "Linkpoint, SecondLife Communicator")
         XCTAssertNil(
             LinkpointLogoSpec.resolveContentDescription(
@@ -1041,14 +1041,14 @@ final class SlurlAndMinimapTests: XCTestCase {
             LinkpointLogoSpec.resolveContentDescription(
                 variant: .full,
                 contentDescription:
-                    LinkpointLogoSpec.defaultContentDescription,
+                LinkpointLogoSpec.defaultContentDescription,
                 locale: de),
             "Linkpoint, SecondLife-Communicator")
         XCTAssertEqual(
             LinkpointLogoSpec.resolveContentDescription(
                 variant: .mark,
                 contentDescription:
-                    LinkpointLogoSpec.defaultContentDescription,
+                LinkpointLogoSpec.defaultContentDescription,
                 locale: de),
             "Linkpoint-Logo")
         XCTAssertEqual(

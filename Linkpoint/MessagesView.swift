@@ -661,7 +661,7 @@ private struct ImThreadDetailView: View {
                 ),
                 keywordScope: .privateIm,
                 keywordHighlightStyle:
-                    voiceStore.keywordAlertConfig.highlightStyle
+                voiceStore.keywordAlertConfig.highlightStyle
             )
 
             if let typingText = socialChatStore.typingIndicatorText(for: partnerId, partnerName: displayPartnerName) {

@@ -1364,7 +1364,7 @@ final class WearablesControllerTests: XCTestCase {
 
         await refresh.value
         for _ in 0 ..< 400
-        where controller.queuedPrefetchCount > 0
+            where controller.queuedPrefetchCount > 0
             || transport.rezzedAttachments.isEmpty {
             try? await Task.sleep(nanoseconds: 5_000_000)
         }

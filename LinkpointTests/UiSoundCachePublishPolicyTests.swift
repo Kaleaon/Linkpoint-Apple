@@ -820,7 +820,7 @@ final class UiSoundCachePublishPolicyTests: XCTestCase {
             config: KeywordAlertConfig(
                 enabled: true,
                 rawKeywords:
-                    "L$100, [VIP], live music, music",
+                "L$100, [VIP], live music, music",
                 includeAvatarName: false,
                 wholeWordsOnly: true
             )

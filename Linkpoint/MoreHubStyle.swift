@@ -1380,7 +1380,7 @@ enum MoreHubSearch {
             .decomposedStringWithCanonicalMapping
         var scalars = String.UnicodeScalarView()
         for scalar in decomposed.unicodeScalars
-        where !(0x0300 ... 0x036F).contains(scalar.value) {
+            where !(0x0300 ... 0x036F).contains(scalar.value) {
             scalars.append(scalar)
         }
         return String(scalars)
