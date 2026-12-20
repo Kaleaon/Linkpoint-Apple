@@ -1728,7 +1728,12 @@ struct UploadReceiptsCard: View {
                                 let data = try Data(contentsOf: url)
                                 loaded.append((data, fileName))
                             } catch {
-                                errors.append("Could not read file \"\(fileName)\": \(error.localizedDescription)")
+                                errors.append(
+                                    UploadDecodeAndTaskCopyLabels
+                                        .localized(in: Locale.current)
+                                        .openImageError(fileName: fileName)
+                                        + " (\(error.localizedDescription))"
+                                )
                             }
                         }
                         return (loaded, errors)
@@ -1785,7 +1790,12 @@ struct UploadReceiptsCard: View {
                         let data = try Data(contentsOf: url)
                         loaded.append((data, fileName))
                     } catch {
-                        errors.append("Could not read file \"\(fileName)\": \(error.localizedDescription)")
+                        errors.append(
+                            UploadDecodeAndTaskCopyLabels
+                                .localized(in: Locale.current)
+                                .openImageError(fileName: fileName)
+                                + " (\(error.localizedDescription))"
+                        )
                     }
                 }
                 return (loaded, errors)

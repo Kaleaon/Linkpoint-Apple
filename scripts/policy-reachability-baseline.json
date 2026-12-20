@@ -163,7 +163,7 @@
       }
     ]
   },
-  "max_unwired_policy_symbols": 1871,
+  "max_unwired_policy_symbols": 1878,
   "unwired_policy_symbols": {
     "Linkpoint/AgentWearablesCofSyncPolicy.swift": [
       "AgentWearablesCofSyncPolicy.decodedEntryCount",
@@ -1394,6 +1394,9 @@
       "NotificationsConnectionSettingsPolicy.totalNotificationCategories"
     ],
     "Linkpoint/OutfitActionPolicy.swift": [
+      "LibraryOutfitCopyPolicy.destinationFolderType",
+      "LibraryOutfitCopyPolicy.reportedFailure",
+      "LibraryOutfitCopyPolicy.rollbackSteps",
       "OutfitActionPolicy.attachmentAddFlag",
       "OutfitActionPolicy.isItemAttached"
     ],
@@ -1897,7 +1900,11 @@
       "SharedStateSimStatsPolicy.validateOarEntry",
       "SharedStateSimStatsPolicy.validateResetLocalPassword",
       "SharedStateSimStatsPolicy.windowedPacketLossRatio",
-      "SimStatsTelemetryCoordinator.ingestDecodedPacket"
+      "SimStatsTelemetryCoordinator.ingestDecodedPacket",
+      "UploadDecodeAndTaskCopyLabels.copyDeliveryUnverifiedReason",
+      "UploadDecodeAndTaskCopyLabels.copyNoCopyPermissionReason",
+      "UploadDecodeAndTaskCopyLabels.copyNoPermissionReason",
+      "UploadDecodeAndTaskCopyLabels.copyNotArrivedReason"
     ],
     "Linkpoint/ShellChromePanelPolicy.swift": [
       "ShellChromePanelPolicy.allNavChrome"
