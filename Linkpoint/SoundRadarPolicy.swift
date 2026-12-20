@@ -1,0 +1,240 @@
+// Mirror cycle 800 (iOS): peripheral sound/voice radar tracker —
+// Android 8505d3a5 ("feat(hud): add peripheral 3D HUD sound and
+// voice radar ring", SoundRadar.kt), landed in the
+// 45c3ab7d..d6b0eda3 merge delta. Apple 750e4b5a/71cb2cc8 were
+// lint-only, so nothing there mirrors this.
+//
+// iOS translation, not a copy: the same bounded, decayed blip
+// list drives a touch-first ring inside the safe area of the
+// single-window HUD (tap a blip for its label; no hover), and
+// the tracker is a value type the shell owns per session so a
+// background/foreground cycle simply stops feeding it — decay
+// is computed from caller-supplied timestamps, never a timer,
+// respecting strict iOS background limits. Scene/pose
+// projection stays with the caller (Android
+// SpatialAudio.computeSourcePose); this policy owns filtering,
+// muting, decay, ordering and the cap. UNVERIFIED-ON-APPLE.
+
+import Foundation
+
+/// Visual classification for a directional radar blip.
+enum SoundRadarBlipKind: Equatable {
+    case voice
+    case avatarSound
+    case objectSound
+}
+
+/// Listener-relative directional indicator: azimuth 0 = front,
+/// +pi/2 = right, -pi/2 = left, ±pi = back; elevation +pi/2 =
+/// above, -pi/2 = below; intensity normalized 0...1 after
+/// attenuation and fade-out decay.
+struct SoundRadarBlip: Equatable {
+    let id: String
+    let kind: SoundRadarBlipKind
+    let azimuthRad: Float
+    let elevationRad: Float
+    let distanceMeters: Float
+    var intensity: Float
+    let label: String
+    let sourceId: UUID?
+}
+
+/// One active spatial sound, pre-projected by the caller
+/// (Android `ActiveSoundInfo` fields this policy consumes).
+struct SoundRadarSource: Equatable {
+    let soundId: UUID
+    let objectId: UUID?
+    let ownerId: UUID?
+    let isAvatar: Bool
+    let nonSpatial: Bool
+    let looping: Bool
+    let loudness: Float
+    let azimuthRad: Float
+    let elevationRad: Float
+    let distanceMeters: Float
+    let label: String
+}
+
+/// One remote voice participant, pre-projected by the caller:
+/// `poseGain` is the spatial pose gain computed with
+/// `SoundRadarTracker.voiceGain(level:)` as its input gain.
+struct SoundRadarVoice: Equatable {
+    let agentId: UUID
+    let speaking: Bool
+    let level: Float
+    let poseGain: Float
+    let azimuthRad: Float
+    let elevationRad: Float
+    let distanceMeters: Float
+    let label: String
+}
+
+/// Merges active 3D sounds and speaking remote voices into a
+/// bounded, decayed blip list (Android `SoundRadarTracker`).
+struct SoundRadarTracker {
+    static let maxRadarBlips = 8
+    static let oneShotDecayMs: Int64 = 1200
+    static let loopDecayMs: Int64 = 350
+    static let voiceDecayMs: Int64 = 600
+    static let minVoiceLevel: Float = 0.25
+    static let minVisibleIntensity: Float = 0.002
+
+    let maxBlips: Int
+    let oneShotDecayMs: Int64
+    let loopDecayMs: Int64
+    let voiceDecayMs: Int64
+
+    private struct TrackedEntry {
+        let blip: SoundRadarBlip
+        let baseIntensity: Float
+        let lastSeenMs: Int64
+        let decayMs: Int64
+    }
+
+    private var tracked: [String: TrackedEntry] = [:]
+    private var order: [String] = []
+
+    init(
+        maxBlips: Int = SoundRadarTracker.maxRadarBlips,
+        oneShotDecayMs: Int64 = SoundRadarTracker.oneShotDecayMs,
+        loopDecayMs: Int64 = SoundRadarTracker.loopDecayMs,
+        voiceDecayMs: Int64 = SoundRadarTracker.voiceDecayMs
+    ) {
+        self.maxBlips = maxBlips
+        self.oneShotDecayMs = oneShotDecayMs
+        self.loopDecayMs = loopDecayMs
+        self.voiceDecayMs = voiceDecayMs
+    }
+
+    /// Android voice gain floor: level clamped to 0.25...1
+    /// before the spatial pose computation.
+    static func voiceGain(level: Float) -> Float {
+        min(max(level, minVoiceLevel), 1)
+    }
+
+    mutating func clear() {
+        tracked.removeAll()
+        order.removeAll()
+    }
+
+    private mutating func store(_ entry: TrackedEntry) {
+        if tracked[entry.blip.id] == nil {
+            order.append(entry.blip.id)
+        }
+        tracked[entry.blip.id] = entry
+    }
+
+    mutating func update(
+        nowMs: Int64,
+        sources: [SoundRadarSource],
+        voices: [SoundRadarVoice],
+        selfId: UUID?,
+        mutedIds: Set<UUID>,
+        enabled: Bool
+    ) -> [SoundRadarBlip] {
+        if !enabled {
+            clear()
+            return []
+        }
+        var currentIds: Set<String> = []
+        for info in sources {
+            if info.nonSpatial {
+                continue
+            }
+            if let objectId = info.objectId, mutedIds.contains(objectId) {
+                continue
+            }
+            if let ownerId = info.ownerId, mutedIds.contains(ownerId) {
+                continue
+            }
+            let intensity = min(max(info.loudness, 0), 1)
+            if intensity <= Self.minVisibleIntensity {
+                continue
+            }
+            let anchor = info.objectId ?? info.ownerId ?? info.soundId
+            let key = "sound:\(anchor.uuidString.lowercased()):"
+                + info.soundId.uuidString.lowercased()
+            let blip = SoundRadarBlip(
+                id: key,
+                kind: info.isAvatar ? .avatarSound : .objectSound,
+                azimuthRad: info.azimuthRad,
+                elevationRad: info.elevationRad,
+                distanceMeters: info.distanceMeters,
+                intensity: intensity,
+                label: info.label,
+                sourceId: info.objectId ?? info.ownerId
+            )
+            store(TrackedEntry(
+                blip: blip,
+                baseIntensity: intensity,
+                lastSeenMs: nowMs,
+                decayMs: info.looping ? loopDecayMs : oneShotDecayMs
+            ))
+            currentIds.insert(key)
+        }
+        for voice in voices {
+            if !voice.speaking || voice.agentId == selfId
+                || mutedIds.contains(voice.agentId) {
+                continue
+            }
+            let intensity = min(max(voice.poseGain, 0), 1)
+            let blip = SoundRadarBlip(
+                id: "voice:\(voice.agentId.uuidString.lowercased())",
+                kind: .voice,
+                azimuthRad: voice.azimuthRad,
+                elevationRad: voice.elevationRad,
+                distanceMeters: voice.distanceMeters,
+                intensity: intensity,
+                label: voice.label,
+                sourceId: voice.agentId
+            )
+            store(TrackedEntry(
+                blip: blip,
+                baseIntensity: intensity,
+                lastSeenMs: nowMs,
+                decayMs: voiceDecayMs
+            ))
+            currentIds.insert(blip.id)
+        }
+        var results: [SoundRadarBlip] = []
+        var keptOrder: [String] = []
+        for key in order {
+            guard let entry = tracked[key] else {
+                continue
+            }
+            if let sourceId = entry.blip.sourceId,
+               mutedIds.contains(sourceId) {
+                tracked.removeValue(forKey: key)
+                continue
+            }
+            if currentIds.contains(key) {
+                results.append(entry.blip)
+                keptOrder.append(key)
+                continue
+            }
+            let elapsed = max(nowMs - entry.lastSeenMs, 0)
+            if entry.decayMs <= 0 || elapsed >= entry.decayMs {
+                tracked.removeValue(forKey: key)
+                continue
+            }
+            let factor = 1 - Float(elapsed) / Float(entry.decayMs)
+            let decayed = min(max(entry.baseIntensity * factor, 0), 1)
+            if decayed <= Self.minVisibleIntensity {
+                tracked.removeValue(forKey: key)
+                continue
+            }
+            var blip = entry.blip
+            blip.intensity = decayed
+            results.append(blip)
+            keptOrder.append(key)
+        }
+        order = keptOrder
+        let sorted = results.sorted { lhs, rhs in
+            if lhs.intensity != rhs.intensity {
+                return lhs.intensity > rhs.intensity
+            }
+            return lhs.kind == .voice && rhs.kind != .voice
+        }
+        return Array(sorted.prefix(max(maxBlips, 1)))
+    }
+}

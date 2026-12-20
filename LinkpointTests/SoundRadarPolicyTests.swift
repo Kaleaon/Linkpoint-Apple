@@ -1,0 +1,175 @@
+// Mirror cycle 800 (iOS): SoundRadarTracker contract tests
+// (Android 8505d3a5 SoundRadar.kt). UNVERIFIED-ON-APPLE.
+
+import Foundation
+import XCTest
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
+
+final class SoundRadarPolicyTests: XCTestCase {
+    private func source(
+        loudness: Float = 0.8,
+        looping: Bool = false,
+        nonSpatial: Bool = false,
+        objectId: UUID? = nil,
+        ownerId: UUID? = nil,
+        isAvatar: Bool = false
+    ) -> SoundRadarSource {
+        SoundRadarSource(
+            soundId: UUID(),
+            objectId: objectId,
+            ownerId: ownerId,
+            isAvatar: isAvatar,
+            nonSpatial: nonSpatial,
+            looping: looping,
+            loudness: loudness,
+            azimuthRad: 0.5,
+            elevationRad: 0,
+            distanceMeters: 4,
+            label: "bell"
+        )
+    }
+
+    func testDisabledClearsAndReturnsEmpty() {
+        var tracker = SoundRadarTracker()
+        let on = tracker.update(
+            nowMs: 0, sources: [source()], voices: [],
+            selfId: nil, mutedIds: [], enabled: true
+        )
+        XCTAssertEqual(on.count, 1)
+        let off = tracker.update(
+            nowMs: 10, sources: [source()], voices: [],
+            selfId: nil, mutedIds: [], enabled: false
+        )
+        XCTAssertTrue(off.isEmpty)
+        let after = tracker.update(
+            nowMs: 20, sources: [], voices: [],
+            selfId: nil, mutedIds: [], enabled: true
+        )
+        XCTAssertTrue(after.isEmpty)
+    }
+
+    func testFiltersNonSpatialMutedAndInaudible() {
+        var tracker = SoundRadarTracker()
+        let muted = UUID()
+        let blips = tracker.update(
+            nowMs: 0,
+            sources: [
+                source(nonSpatial: true),
+                source(objectId: muted),
+                source(ownerId: muted),
+                source(loudness: 0.002),
+                source(loudness: 2, isAvatar: true)
+            ],
+            voices: [],
+            selfId: nil,
+            mutedIds: [muted],
+            enabled: true
+        )
+        XCTAssertEqual(blips.count, 1)
+        XCTAssertEqual(blips.first?.kind, .avatarSound)
+        XCTAssertEqual(blips.first?.intensity, 1)
+    }
+
+    func testOneShotDecaysLinearlyThenExpires() {
+        var tracker = SoundRadarTracker()
+        let src = source(loudness: 0.8)
+        _ = tracker.update(
+            nowMs: 1000, sources: [src], voices: [],
+            selfId: nil, mutedIds: [], enabled: true
+        )
+        let half = tracker.update(
+            nowMs: 1600, sources: [], voices: [],
+            selfId: nil, mutedIds: [], enabled: true
+        )
+        XCTAssertEqual(half.count, 1)
+        XCTAssertEqual(half.first?.intensity ?? 0, 0.4, accuracy: 0.001)
+        let gone = tracker.update(
+            nowMs: 2200, sources: [], voices: [],
+            selfId: nil, mutedIds: [], enabled: true
+        )
+        XCTAssertTrue(gone.isEmpty)
+    }
+
+    func testLoopDecaysFasterThanOneShot() {
+        var tracker = SoundRadarTracker()
+        _ = tracker.update(
+            nowMs: 0, sources: [source(looping: true)], voices: [],
+            selfId: nil, mutedIds: [], enabled: true
+        )
+        let gone = tracker.update(
+            nowMs: 350, sources: [], voices: [],
+            selfId: nil, mutedIds: [], enabled: true
+        )
+        XCTAssertTrue(gone.isEmpty)
+    }
+
+    func testVoiceFiltersSelfMutedAndSilent() {
+        var tracker = SoundRadarTracker()
+        let selfId = UUID()
+        let muted = UUID()
+        let speaker = UUID()
+        func voice(_ id: UUID, speaking: Bool) -> SoundRadarVoice {
+            SoundRadarVoice(
+                agentId: id, speaking: speaking, level: 0.1,
+                poseGain: 0.5, azimuthRad: -1, elevationRad: 0,
+                distanceMeters: 2, label: "Ada"
+            )
+        }
+        let blips = tracker.update(
+            nowMs: 0,
+            sources: [],
+            voices: [
+                voice(selfId, speaking: true),
+                voice(muted, speaking: true),
+                voice(UUID(), speaking: false),
+                voice(speaker, speaking: true)
+            ],
+            selfId: selfId,
+            mutedIds: [muted],
+            enabled: true
+        )
+        XCTAssertEqual(blips.count, 1)
+        XCTAssertEqual(blips.first?.kind, .voice)
+        XCTAssertEqual(blips.first?.sourceId, speaker)
+        XCTAssertEqual(SoundRadarTracker.voiceGain(level: 0.1), 0.25)
+        XCTAssertEqual(SoundRadarTracker.voiceGain(level: 2), 1)
+    }
+
+    func testMutingRemovesTrackedBlipImmediately() {
+        var tracker = SoundRadarTracker()
+        let owner = UUID()
+        _ = tracker.update(
+            nowMs: 0, sources: [source(ownerId: owner)], voices: [],
+            selfId: nil, mutedIds: [], enabled: true
+        )
+        let blips = tracker.update(
+            nowMs: 10, sources: [], voices: [],
+            selfId: nil, mutedIds: [owner], enabled: true
+        )
+        XCTAssertTrue(blips.isEmpty)
+    }
+
+    func testSortsByIntensityVoiceFirstOnTieAndCaps() {
+        var tracker = SoundRadarTracker(maxBlips: 2)
+        let voice = SoundRadarVoice(
+            agentId: UUID(), speaking: true, level: 0.5,
+            poseGain: 0.5, azimuthRad: 0, elevationRad: 0,
+            distanceMeters: 1, label: "Ada"
+        )
+        let blips = tracker.update(
+            nowMs: 0,
+            sources: [source(loudness: 0.5), source(loudness: 0.9)],
+            voices: [voice],
+            selfId: nil,
+            mutedIds: [],
+            enabled: true
+        )
+        XCTAssertEqual(blips.count, 2)
+        XCTAssertEqual(blips.first?.intensity, 0.9)
+        XCTAssertEqual(blips.last?.kind, .voice)
+    }
+}
