@@ -215,17 +215,50 @@ struct ClientAoSettingsView: View {
                 }
                 .frame(minHeight: 48)
                 .help(L10n.Shell.Ui.howLongEachStandAnimationPlays.key)
-                AccessibleSwitchRow(
-                    title: L10n.Shell.Ao.overrideFurnitureSits.localized(in: locale),
-                    isOn: Binding(
-                        get: { activeSet.overrideSits },
+                Picker(
+                    L10n.Shell.Ao.overrideFurnitureSits.localized(in: locale),
+                    selection: Binding(
+                        get: { activeSet.resolvedSitOverrideMode() },
                         set: { newValue in
-                            store.updateActiveSetOptions(overrideSits: newValue)
+                            store.updateActiveSetOptions(sitOverrideMode: newValue)
+                            adapter.reevaluate(profile: store.profile)
+                        }
+                    )
+                ) {
+                    Text(L10n.Shell.Ao.sitModeOff.key).tag(ClientAoSitOverrideMode.off)
+                    Text(L10n.Shell.Ao.sitModeSmart.key).tag(ClientAoSitOverrideMode.smart)
+                    Text(L10n.Shell.Ao.sitModeAlways.key).tag(ClientAoSitOverrideMode.always)
+                }
+                .pickerStyle(.segmented)
+                .frame(minHeight: 48)
+                .accessibilityIdentifier("ao_sit_override_selector")
+                Text(sitModeSummaryKey(for: activeSet.resolvedSitOverrideMode()).key)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Ao.mouselookStandDisableTitle.localized(in: locale),
+                    isOn: Binding(
+                        get: { activeSet.mouselookStandDisable },
+                        set: { newValue in
+                            store.updateActiveSetOptions(mouselookStandDisable: newValue)
                             adapter.reevaluate(profile: store.profile)
                         }
                     )
                 )
-                .help(L10n.Shell.Ui.onYourSitAnimationPlaysWhen.key)
+                .help(L10n.Shell.Ao.mouselookStandDisableSummary.key)
+                .accessibilityIdentifier("ao_mouselook_stand_disable_switch")
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Ao.yieldHudTitle.localized(in: locale),
+                    isOn: Binding(
+                        get: { activeSet.yieldToHudAo },
+                        set: { newValue in
+                            store.updateActiveSetOptions(yieldToHudAo: newValue)
+                            adapter.reevaluate(profile: store.profile)
+                        }
+                    )
+                )
+                .help(L10n.Shell.Ao.yieldHudSummary.key)
+                .accessibilityIdentifier("ao_yield_hud_switch")
             }
 
             Section(L10n.Shell.Ao.animationSlots.key) {
@@ -242,6 +275,53 @@ struct ClientAoSettingsView: View {
                 Text("\(selectedSlot.label) (\(assigned.count))")
                     .linkpointFont(.headline)
                     .linkpointHeading(.h3)
+                let slotConfig = activeSet.slotConfigFor(selectedSlot)
+                HStack {
+                    AccessibleInlineToggle(
+                        title: L10n.Shell.Ao.cycle.localized(in: locale),
+                        isOn: Binding(
+                            get: { slotConfig.cycleEnabled },
+                            set: { newValue in
+                                var config = slotConfig
+                                config.cycleEnabled = newValue
+                                store.updateActiveSetSlotConfig(slot: selectedSlot, config: config)
+                                adapter.reevaluate(profile: store.profile)
+                            }
+                        ),
+                        accessibilityLabel: L10n.Shell.Ao.cycle.localized(in: locale)
+                    )
+                    .accessibilityIdentifier("ao_slot_cycle_toggle")
+                    AccessibleInlineToggle(
+                        title: L10n.Shell.Ao.shuffle.localized(in: locale),
+                        isOn: Binding(
+                            get: { slotConfig.randomize },
+                            set: { newValue in
+                                var config = slotConfig
+                                config.randomize = newValue
+                                store.updateActiveSetSlotConfig(slot: selectedSlot, config: config)
+                                adapter.reevaluate(profile: store.profile)
+                            }
+                        ),
+                        accessibilityLabel: L10n.Shell.Ao.shuffle.localized(in: locale)
+                    )
+                    .accessibilityIdentifier("ao_slot_shuffle_toggle")
+                }
+                .frame(minHeight: 48)
+                if slotConfig.cycleEnabled {
+                    Stepper(value: Binding(
+                        get: { min(180, slotConfig.cycleSeconds) },
+                        set: { newValue in
+                            var config = slotConfig
+                            config.cycleSeconds = newValue
+                            store.updateActiveSetSlotConfig(slot: selectedSlot, config: config)
+                            adapter.reevaluate(profile: store.profile)
+                        }
+                    ), in: 5 ... 180, step: 5) {
+                        Text("\(L10n.Shell.Ao.cycleIntervalLabel.localized(in: locale)): \(min(180, slotConfig.cycleSeconds))s")
+                    }
+                    .frame(minHeight: 48)
+                    .accessibilityIdentifier("ao_slot_cycle_stepper")
+                }
                 if assigned.isEmpty {
                     Text(AppLocalization.string("ao.slot_empty_hint", locale: locale, placeholders: ["slot": selectedSlot.label.lowercased()]))
                         .linkpointFont(.callout)
@@ -249,15 +329,26 @@ struct ClientAoSettingsView: View {
                 } else {
                     ForEach(assigned, id: \.assetId) { entry in
                         HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(entry.name)
-                                    .lineLimit(1)
-                                if adapter.runtime.enabled && adapter.runtime.playingAssetId == entry.assetId {
-                                    Text(L10n.Shell.Ao.playingNow.key)
-                                        .linkpointFont(.caption)
-                                        .foregroundStyle(.secondary)
+                            Button {
+                                adapter.selectNow(
+                                    slot: selectedSlot,
+                                    assetId: entry.assetId,
+                                    profile: store.profile
+                                )
+                            } label: {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(entry.name)
+                                        .lineLimit(1)
+                                    if adapter.runtime.enabled && adapter.runtime.playingAssetId == entry.assetId {
+                                        Text(L10n.Shell.Ao.playingNow.key)
+                                            .linkpointFont(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
                                 }
                             }
+                            .frame(minHeight: 48)
+                            .accessibilityLabel(playLabel(for: entry.name))
+                            .accessibilityIdentifier("ao_play_anim_\(entry.assetId.uuidString.lowercased())")
                             Spacer()
                             Button(L10n.Shell.Common.remove.key) {
                                 store.removeAnimation(slot: selectedSlot, assetId: entry.assetId)
@@ -323,6 +414,20 @@ struct ClientAoSettingsView: View {
                 } else {
                     Text(L10n.Shell.Ao.notConnectedTheAoApplies.key)
                         .foregroundStyle(.secondary)
+                }
+                HStack {
+                    Button(L10n.Shell.Ao.prevAnim.key) {
+                        adapter.stepNow(direction: .previous, profile: store.profile)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .disabled(!canStepTransport(activeSet: activeSet))
+                    .accessibilityIdentifier("ao_prev_anim_button")
+                    Button(L10n.Shell.Ao.nextAnim.key) {
+                        adapter.stepNow(direction: .next, profile: store.profile)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .disabled(!canStepTransport(activeSet: activeSet))
+                    .accessibilityIdentifier("ao_next_anim_button")
                 }
             }
 
@@ -427,6 +532,32 @@ struct ClientAoSettingsView: View {
     private var canAddAnimation: Bool {
         !newAnimName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && UUID(uuidString: newAnimAssetId.trimmingCharacters(in: .whitespacesAndNewlines)) != nil
+    }
+
+    /// Sit-mode summary under the selector (the drawer
+    /// `summaryRes()` mapping).
+    private func sitModeSummaryKey(for mode: ClientAoSitOverrideMode) -> L10nKey {
+        switch mode {
+        case .off: return L10n.Shell.Ao.sitModeOffSummary
+        case .smart: return L10n.Shell.Ao.sitModeSmartSummary
+        case .always: return L10n.Shell.Ao.sitModeAlwaysSummary
+        }
+    }
+
+    /// Tap-to-play accessibility label: the Android
+    /// `world_ao_play_anim_cd` template with the entry
+    /// name substituted for its positional placeholder.
+    private func playLabel(for name: String) -> String {
+        L10n.Shell.Ao.playAnim.localized(in: locale)
+            .replacingOccurrences(of: "%1$@", with: name)
+    }
+
+    /// Transport step gate (the drawer `canStep`):
+    /// enabled with more than one animation in the
+    /// currently detected slot.
+    private func canStepTransport(activeSet: ClientAoSet) -> Bool {
+        store.profile.enabled
+            && activeSet.animationsFor(adapter.runtime.detectedSlot).count > 1
     }
 
     private func createSet() {

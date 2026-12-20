@@ -267,6 +267,28 @@ final class ClientAoSessionAdapter {
         evaluate(profile: profile, locomotion: lastLocomotion, nowMs: nowMs, forceNextStand: true)
     }
 
+    /// Transport step (the drawer's previous/next
+    /// buttons, `stepAoSlotNow`): shuffle-aware step
+    /// within the currently detected slot.
+    func stepNow(direction: ClientAoStepDirection, profile: ClientAoProfile) {
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1_000)
+        evaluate(
+            profile: profile, locomotion: lastLocomotion,
+            nowMs: nowMs, forceStepDirection: direction
+        )
+    }
+
+    /// Explicit select (tap-to-play on an assigned
+    /// animation, `selectAoSlotAnimation`): plays that
+    /// entry when its slot is the resolved slot.
+    func selectNow(slot: ClientAoSlot, assetId: UUID, profile: ClientAoProfile) {
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1_000)
+        evaluate(
+            profile: profile, locomotion: lastLocomotion,
+            nowMs: nowMs, selectSlot: slot, selectAssetId: assetId
+        )
+    }
+
     /// Apply one evaluate() diff through the proven
     /// per-animation send pair on CommerceInventoryStore. The diff
     /// is at most two toggles, applied stop-then-start.

@@ -307,7 +307,14 @@ final class ClientAoStore {
     /// sheet's 5–180 s range (the trunk drawer's slider);
     /// the codec still accepts 5–600 s from files
     /// written elsewhere.
-    func updateActiveSetOptions(standCycleSeconds: Int? = nil, randomizeStands: Bool? = nil, overrideSits: Bool? = nil) {
+    func updateActiveSetOptions(
+        standCycleSeconds: Int? = nil,
+        randomizeStands: Bool? = nil,
+        overrideSits: Bool? = nil,
+        yieldToHudAo: Bool? = nil,
+        mouselookStandDisable: Bool? = nil,
+        sitOverrideMode: ClientAoSitOverrideMode? = nil
+    ) {
         var next = profile
         guard let idx = next.sets.firstIndex(where: { $0.id == next.activeSetId }) else { return }
         if let standCycleSeconds {
@@ -319,6 +326,30 @@ final class ClientAoStore {
         if let overrideSits {
             next.sets[idx].overrideSits = overrideSits
         }
+        if let yieldToHudAo {
+            next.sets[idx].yieldToHudAo = yieldToHudAo
+        }
+        if let mouselookStandDisable {
+            next.sets[idx].mouselookStandDisable = mouselookStandDisable
+        }
+        if let sitOverrideMode {
+            // Keeps the legacy flag in sync (always only).
+            next.sets[idx] = next.sets[idx].withSitOverrideMode(sitOverrideMode)
+        }
+        update(next)
+    }
+
+    /// Replace one slot's cycling config on the active
+    /// set (the drawer cycle/shuffle/interval controls).
+    /// The interval clamps to the sheet's 5-180 s range;
+    /// STAND mirrors into the legacy stand fields via
+    /// `withSlotConfig`.
+    func updateActiveSetSlotConfig(slot: ClientAoSlot, config: ClientAoSlotConfig) {
+        var next = profile
+        guard let idx = next.sets.firstIndex(where: { $0.id == next.activeSetId }) else { return }
+        var clamped = config
+        clamped.cycleSeconds = max(5, min(180, config.cycleSeconds))
+        next.sets[idx] = next.sets[idx].withSlotConfig(slot: slot, config: clamped)
         update(next)
     }
 

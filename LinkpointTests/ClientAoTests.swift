@@ -950,4 +950,61 @@ final class ClientAoTests: XCTestCase {
         XCTAssertNil(result.runtime.playingName)
         XCTAssertFalse(result.runtime.yieldedToFurnitureSit)
     }
+
+    // MARK: - Drawer UI wiring (s1654)
+
+    func testStoreAoDrawerOptionsAndSlotConfig() {
+        let store = ClientAoStore(account: nil)
+        store.updateActiveSetOptions(
+            yieldToHudAo: true,
+            mouselookStandDisable: true,
+            sitOverrideMode: .smart
+        )
+        var set = store.profile.activeSet()
+        XCTAssertTrue(set.yieldToHudAo)
+        XCTAssertTrue(set.mouselookStandDisable)
+        XCTAssertEqual(set.resolvedSitOverrideMode(), .smart)
+        XCTAssertFalse(set.overrideSits)
+        store.updateActiveSetOptions(sitOverrideMode: .always)
+        set = store.profile.activeSet()
+        XCTAssertEqual(set.resolvedSitOverrideMode(), .always)
+        XCTAssertTrue(set.overrideSits)
+        // Per-slot config clamps to the sheet range.
+        store.updateActiveSetSlotConfig(
+            slot: .walk,
+            config: ClientAoSlotConfig(
+                cycleEnabled: true, randomize: true, cycleSeconds: 999
+            )
+        )
+        let walk = store.profile.activeSet().slotConfigFor(.walk)
+        XCTAssertTrue(walk.cycleEnabled)
+        XCTAssertTrue(walk.randomize)
+        XCTAssertEqual(walk.cycleSeconds, 180)
+        // STAND config mirrors the legacy stand fields.
+        store.updateActiveSetSlotConfig(
+            slot: .stand,
+            config: ClientAoSlotConfig(
+                cycleEnabled: true, randomize: true, cycleSeconds: 45
+            )
+        )
+        set = store.profile.activeSet()
+        XCTAssertEqual(set.standCycleSeconds, 45)
+        XCTAssertTrue(set.randomizeStands)
+    }
+
+    @MainActor
+    func testAdapterTransportStepAndSelect() {
+        let adapter = ClientAoSessionAdapter()
+        let profile = baseProfile()
+        _ = adapter.evaluate(
+            profile: profile, locomotion: ClientAoLocomotionState(), nowMs: 1_000
+        )
+        XCTAssertEqual(adapter.runtime.playingAssetId, stand1.assetId)
+        adapter.stepNow(direction: .next, profile: profile)
+        XCTAssertEqual(adapter.runtime.playingAssetId, stand2.assetId)
+        adapter.stepNow(direction: .previous, profile: profile)
+        XCTAssertEqual(adapter.runtime.playingAssetId, stand1.assetId)
+        adapter.selectNow(slot: .stand, assetId: stand2.assetId, profile: profile)
+        XCTAssertEqual(adapter.runtime.playingAssetId, stand2.assetId)
+    }
 }
