@@ -711,6 +711,25 @@ final class WorldViewportHostController {
         return BuildStudioObjectTransform()
     }
 
+    func currentFeatures(for localId: Int64) -> BuildStudioFeaturesDraft {
+        guard let baseEngine = engine as? BaseWorldRenderEngine,
+              let prim = baseEngine.primsByLocalId[localId] else {
+            return BuildStudioFeaturesDraft()
+        }
+        return BuildStudioFeaturesDraft(
+            animatedMesh: prim.isAnimesh,
+            flexibleEnabled: prim.flexibleParams != nil,
+            flexible: prim.flexibleParams ?? .default,
+            lightEnabled: prim.lightParams != nil,
+            light: prim.lightParams ?? .buildFloaterDefaults,
+            lightImage: prim.lightImageParams ?? .default,
+            reflectionProbeEnabled: prim.reflectionProbeParams != nil,
+            reflectionProbe: prim.reflectionProbeParams ?? ReflectionProbeParams(),
+            physics: prim.physicsProperties ?? BuildStudioPhysicsProperties(),
+            physicalMaterial: BuildStudioPhysicalMaterial(wireValue: prim.physicalMaterial)
+        )
+    }
+
     func syncGizmoState() {
         guard let engine else { return }
         if engine.gizmoState.activeAxis != nil {
@@ -3776,6 +3795,7 @@ struct WorldViewportHostView: View {
         let selectedIds = controller.buildSelection.selectedLocalIds.isEmpty
             ? [localId]
             : controller.buildSelection.selectedLocalIds
+        let initialFeatures = controller.currentFeatures(for: localId)
         if let selfAttachment = renderingSettingsStore.sceneStore.selfAttachment(localId: localId) {
             return BuildStudioTarget(
                 localId: localId,
@@ -3784,6 +3804,7 @@ struct WorldViewportHostView: View {
                 initialFaceIndex: initialFaceIndex,
                 initialTab: initialTab,
                 initialTransform: selfAttachment.attachmentTransform,
+                initialFeatures: initialFeatures,
                 selectedLocalIds: selectedIds,
                 editLinked: controller.buildSelection.editLinked,
                 permissions: currentBuildPermissions,
@@ -3799,6 +3820,7 @@ struct WorldViewportHostView: View {
             initialFaceIndex: initialFaceIndex,
             initialTab: initialTab,
             initialTransform: transform,
+            initialFeatures: initialFeatures,
             selectedLocalIds: selectedIds,
             editLinked: controller.buildSelection.editLinked,
             permissions: currentBuildPermissions
