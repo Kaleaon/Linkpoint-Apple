@@ -64,6 +64,8 @@ struct ClientAoSettingsView: View {
 
     @State private var selectedSlot: ClientAoSlot = .stand
     @State private var newSetName: String = ""
+    @State private var showRenameSetAlert: Bool = false
+    @State private var renameSetName: String = ""
     @State private var newAnimName: String = ""
     @State private var newAnimAssetId: String = ""
     @State private var showManualUuidEntry: Bool = false
@@ -122,6 +124,13 @@ struct ClientAoSettingsView: View {
                 .pickerStyle(.menu)
                 .frame(minHeight: 48)
                 .help(L10n.Shell.Ui.theAoSetToPlaySets.key)
+                Button(L10n.Shell.Ao.renameSetTitle.key) {
+                    renameSetName = activeSet.name
+                    showRenameSetAlert = true
+                }
+                .frame(minHeight: 48)
+                .accessibilityLabel(L10n.Shell.Ao.renameSet.localized(in: locale))
+                .accessibilityIdentifier("ao_rename_set_button")
                 HStack(alignment: .bottom) {
                     AccessibleLabeledTextField(
                         L10n.Shell.Ao.newSetName.key,
@@ -327,7 +336,7 @@ struct ClientAoSettingsView: View {
                         .linkpointFont(.callout)
                         .foregroundStyle(.secondary)
                 } else {
-                    ForEach(assigned, id: \.assetId) { entry in
+                    ForEach(Array(assigned.enumerated()), id: \.element.assetId) { index, entry in
                         HStack {
                             Button {
                                 adapter.selectNow(
@@ -350,6 +359,42 @@ struct ClientAoSettingsView: View {
                             .accessibilityLabel(playLabel(for: entry.name))
                             .accessibilityIdentifier("ao_play_anim_\(entry.assetId.uuidString.lowercased())")
                             Spacer()
+                            Button {
+                                store.moveAnimation(
+                                    slot: selectedSlot,
+                                    fromIndex: index,
+                                    toIndex: index - 1
+                                )
+                                adapter.reevaluate(profile: store.profile)
+                            } label: {
+                                Image(systemName: "chevron.up")
+                            }
+                            .frame(minWidth: 48, minHeight: 48)
+                            .disabled(index == 0)
+                            .accessibilityLabel(moveLabel(
+                                L10n.Shell.Ao.moveUp, for: entry.name
+                            ))
+                            .accessibilityIdentifier(
+                                "ao_move_up_\(entry.assetId.uuidString.lowercased())"
+                            )
+                            Button {
+                                store.moveAnimation(
+                                    slot: selectedSlot,
+                                    fromIndex: index,
+                                    toIndex: index + 1
+                                )
+                                adapter.reevaluate(profile: store.profile)
+                            } label: {
+                                Image(systemName: "chevron.down")
+                            }
+                            .frame(minWidth: 48, minHeight: 48)
+                            .disabled(index == assigned.count - 1)
+                            .accessibilityLabel(moveLabel(
+                                L10n.Shell.Ao.moveDown, for: entry.name
+                            ))
+                            .accessibilityIdentifier(
+                                "ao_move_down_\(entry.assetId.uuidString.lowercased())"
+                            )
                             Button(L10n.Shell.Common.remove.key) {
                                 store.removeAnimation(slot: selectedSlot, assetId: entry.assetId)
                                 adapter.reevaluate(profile: store.profile)
@@ -473,6 +518,18 @@ struct ClientAoSettingsView: View {
             }
         }
         .destructiveConfirmation($pendingDestructiveAction)
+        .alert(L10n.Shell.Ao.renameSetTitle.key, isPresented: $showRenameSetAlert) {
+            TextField(L10n.Shell.Ao.newSetName.key, text: $renameSetName)
+                .accessibilityIdentifier("ao_rename_set_name_input")
+            Button(L10n.Shell.Ao.renameSetSave.key) { renameActiveSet() }
+                .disabled(
+                    renameSetName
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                        .isEmpty
+                )
+                .accessibilityIdentifier("ao_rename_set_confirm")
+            Button(L10n.Common.cancel.key, role: .cancel) {}
+        }
         .sheet(item: $activeInventoryPicker) { request in
             switch request {
             case .animation:
@@ -558,6 +615,21 @@ struct ClientAoSettingsView: View {
     private func canStepTransport(activeSet: ClientAoSet) -> Bool {
         store.profile.enabled
             && activeSet.animationsFor(adapter.runtime.detectedSlot).count > 1
+    }
+
+    /// Move up/down accessibility label: the Android
+    /// `world_ao_move_*_cd` template with the entry
+    /// name substituted for its positional placeholder.
+    private func moveLabel(_ key: L10nKey, for name: String) -> String {
+        key.localized(in: locale)
+            .replacingOccurrences(of: "%1$@", with: name)
+    }
+
+    private func renameActiveSet() {
+        guard store.renameSet(
+            id: store.profile.activeSetId, name: renameSetName
+        ) else { return }
+        adapter.reevaluate(profile: store.profile)
     }
 
     private func createSet() {

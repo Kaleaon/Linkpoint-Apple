@@ -1007,4 +1007,50 @@ final class ClientAoTests: XCTestCase {
         adapter.selectNow(slot: .stand, assetId: stand2.assetId, profile: profile)
         XCTAssertEqual(adapter.runtime.playingAssetId, stand2.assetId)
     }
+
+    // MARK: - Rename set + move animation (s1655)
+
+    func testStoreRenameSetAndMoveAnimation() {
+        let store = ClientAoStore(account: nil)
+        // Rename trims and persists on the active set.
+        XCTAssertTrue(store.renameSet(
+            id: ClientAoProfile.defaultSetId, name: "  Evening AO  "
+        ))
+        XCTAssertEqual(store.profile.activeSet().name, "Evening AO")
+        // Blank names and unknown ids are refused.
+        XCTAssertFalse(store.renameSet(
+            id: ClientAoProfile.defaultSetId, name: "   "
+        ))
+        XCTAssertFalse(store.renameSet(id: "nope", name: "Nope"))
+        XCTAssertEqual(store.profile.activeSet().name, "Evening AO")
+        // Move up/down reorders within the slot.
+        store.addAnimation(
+            slot: .stand, itemId: nil,
+            assetId: stand1.assetId, name: "Stand 1"
+        )
+        store.addAnimation(
+            slot: .stand, itemId: nil,
+            assetId: stand2.assetId, name: "Stand 2"
+        )
+        store.moveAnimation(slot: .stand, fromIndex: 1, toIndex: 0)
+        XCTAssertEqual(
+            store.profile.activeSet().animationsFor(.stand)
+                .map(\.assetId),
+            [stand2.assetId, stand1.assetId]
+        )
+        store.moveAnimation(slot: .stand, fromIndex: 0, toIndex: 1)
+        XCTAssertEqual(
+            store.profile.activeSet().animationsFor(.stand)
+                .map(\.assetId),
+            [stand1.assetId, stand2.assetId]
+        )
+        // Out-of-range and same-index moves are no-ops.
+        store.moveAnimation(slot: .stand, fromIndex: 0, toIndex: 5)
+        store.moveAnimation(slot: .stand, fromIndex: 1, toIndex: 1)
+        XCTAssertEqual(
+            store.profile.activeSet().animationsFor(.stand)
+                .map(\.assetId),
+            [stand1.assetId, stand2.assetId]
+        )
+    }
 }

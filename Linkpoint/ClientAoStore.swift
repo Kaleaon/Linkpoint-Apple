@@ -302,6 +302,21 @@ final class ClientAoStore {
         update(next)
     }
 
+    /// Rename a set (the drawer rename dialog). The
+    /// trimmed name must be non-blank and the id known;
+    /// returns whether the rename landed.
+    @discardableResult
+    func renameSet(id: String, name: String) -> Bool {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              let idx = profile.sets.firstIndex(where: { $0.id == id })
+        else { return false }
+        var next = profile
+        next.sets[idx].name = trimmed
+        update(next)
+        return true
+    }
+
     /// Replace the active set's stand-cycle / shuffle /
     /// sit-override options. The cycle clamps to the
     /// sheet's 5–180 s range (the trunk drawer's slider);
@@ -371,6 +386,18 @@ final class ClientAoStore {
         var next = profile
         guard let idx = next.sets.firstIndex(where: { $0.id == next.activeSetId }) else { return }
         next.sets[idx] = next.sets[idx].withAnimationRemoved(slot: slot, assetId: assetId)
+        update(next)
+    }
+
+    /// Reorder an animation within a slot of the active
+    /// set (the drawer move up/down buttons).
+    /// Out-of-range or same-index is a no-op.
+    func moveAnimation(slot: ClientAoSlot, fromIndex: Int, toIndex: Int) {
+        var next = profile
+        guard let idx = next.sets.firstIndex(where: { $0.id == next.activeSetId }) else { return }
+        next.sets[idx] = next.sets[idx].withAnimationMoved(
+            slot: slot, fromIndex: fromIndex, toIndex: toIndex
+        )
         update(next)
     }
 

@@ -778,6 +778,8 @@ extension LocalizedStrings.Shell {
         public static let importingZhaoNotecard = L10nKey(rawValue: "shell.ao.importing_zhao_notecard")
         public static let mouselookStandDisableSummary = L10nKey(rawValue: "shell.ao.mouselook_stand_disable_summary")
         public static let mouselookStandDisableTitle = L10nKey(rawValue: "shell.ao.mouselook_stand_disable_title")
+        public static let moveDown = L10nKey(rawValue: "shell.ao.move_down")
+        public static let moveUp = L10nKey(rawValue: "shell.ao.move_up")
         public static let newSetName = L10nKey(rawValue: "shell.ao.new_set_name")
         public static let nextAnim = L10nKey(rawValue: "shell.ao.next_anim")
         public static let nextStand = L10nKey(rawValue: "shell.ao.next_stand")
@@ -790,6 +792,9 @@ extension LocalizedStrings.Shell {
         public static let playAnim = L10nKey(rawValue: "shell.ao.play_anim")
         public static let playingNow = L10nKey(rawValue: "shell.ao.playing_now")
         public static let prevAnim = L10nKey(rawValue: "shell.ao.prev_anim")
+        public static let renameSet = L10nKey(rawValue: "shell.ao.rename_set")
+        public static let renameSetSave = L10nKey(rawValue: "shell.ao.rename_set_save")
+        public static let renameSetTitle = L10nKey(rawValue: "shell.ao.rename_set_title")
         public static let resetToViewerDefaults = L10nKey(rawValue: "shell.ao.reset_to_viewer_defaults")
         public static let set = L10nKey(rawValue: "shell.ao.set")
         public static let shuffle = L10nKey(rawValue: "shell.ao.shuffle")
@@ -806,7 +811,7 @@ extension LocalizedStrings.Shell {
         public static let yieldHudSummary = L10nKey(rawValue: "shell.ao.yield_hud_summary")
         public static let yieldHudTitle = L10nKey(rawValue: "shell.ao.yield_hud_title")
         public static let zhaoNotecardMissingAsset = L10nKey(rawValue: "shell.ao.zhao_notecard_missing_asset")
-        public static let allKeys: [L10nKey] = [addByUuid, animationName, animationOverrider, animationSlots, aoSets, assetUuid, connectToBrowseInventoryHint, cycle, cycleIntervalLabel, deleteSet, enableClientSideAo, importZhaoNotecard, importZhaoNotecardHelp, importZhaoNotecardTitle, importingZhaoNotecard, mouselookStandDisableSummary, mouselookStandDisableTitle, newSetName, nextAnim, nextStand, notConnectedTheAoApplies, nowPlaying, overrideFurnitureSits, pickFromInventory, pickFromInventoryHelp, pickFromInventoryTitle, playAnim, playingNow, prevAnim, resetToViewerDefaults, set, shuffle, shuffleStands, sitModeAlways, sitModeAlwaysSummary, sitModeOff, sitModeOffSummary, sitModeSmart, sitModeSmartSummary, slot, standCycling, thisIsTheD261Client, yieldHudSummary, yieldHudTitle, zhaoNotecardMissingAsset]
+        public static let allKeys: [L10nKey] = [addByUuid, animationName, animationOverrider, animationSlots, aoSets, assetUuid, connectToBrowseInventoryHint, cycle, cycleIntervalLabel, deleteSet, enableClientSideAo, importZhaoNotecard, importZhaoNotecardHelp, importZhaoNotecardTitle, importingZhaoNotecard, mouselookStandDisableSummary, mouselookStandDisableTitle, moveDown, moveUp, newSetName, nextAnim, nextStand, notConnectedTheAoApplies, nowPlaying, overrideFurnitureSits, pickFromInventory, pickFromInventoryHelp, pickFromInventoryTitle, playAnim, playingNow, prevAnim, renameSet, renameSetSave, renameSetTitle, resetToViewerDefaults, set, shuffle, shuffleStands, sitModeAlways, sitModeAlwaysSummary, sitModeOff, sitModeOffSummary, sitModeSmart, sitModeSmartSummary, slot, standCycling, thisIsTheD261Client, yieldHudSummary, yieldHudTitle, zhaoNotecardMissingAsset]
     }
 
     public enum AppShell {
