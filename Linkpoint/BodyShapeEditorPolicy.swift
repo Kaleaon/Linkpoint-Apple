@@ -300,8 +300,7 @@ enum BodyShapeEditorPolicy {
         "bodypart_id=\(assetId)"
     }
 
-    // MARK: Sheet close guard + bounded sync indicator
-    // (mirror cycle 719; Android ffd685ee)
+    // MARK: Sheet close guard + bounded sync indicator (mirror cycle 719; Android ffd685ee)
 
     /// Android's sheet close guard reads live sync/dirty state
     /// at tap time and refuses to close while a sync is active.

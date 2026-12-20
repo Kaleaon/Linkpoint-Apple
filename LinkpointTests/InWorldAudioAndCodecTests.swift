@@ -1,10 +1,10 @@
 import Foundation
+import XCTest
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
 #else
     @testable import Linkpoint
 #endif
-import XCTest
 
 final class InWorldAudioAndCodecTests: XCTestCase {
     // MARK: - Helpers

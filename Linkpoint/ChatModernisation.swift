@@ -436,8 +436,8 @@ struct ChatInlineLinkWiring {
     }
 }
 
+@MainActor
 extension ChatTranscriptView {
-    @MainActor
     init(
         lines: [Entry],
         emptyMessage: String,
@@ -472,11 +472,11 @@ extension ChatTranscriptView {
     }
 }
 
+@MainActor
 extension MentionCompletion {
     /// Returns matching mention completion candidates for `draft` using the
     /// live chat and lifecycle stores. When `hideResidentNames` is true
     /// (`@shownames=n`), returns `[]` so hidden names are not leaked.
-    @MainActor
     static func candidates(
         in draft: String,
         socialChatStore: SocialChatStore,
@@ -496,7 +496,6 @@ extension MentionCompletion {
 
     /// Builds a reusable `ChatMessageComposerView` mention-candidates closure
     /// backed by `socialChatStore` and `lifecycleStore`.
-    @MainActor
     static func candidatesProvider(
         socialChatStore: SocialChatStore,
         lifecycleStore: SessionLifecycleStore,

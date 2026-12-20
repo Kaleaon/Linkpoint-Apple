@@ -1413,9 +1413,7 @@ final class AutoBugReporter {
     /// purgePriority 4). Reclaim keeps the s1492
     /// protections: only reviewed/sent non-crash
     /// reports, newest and unacknowledged crash kept.
-    func bugReportsExternalStorageContributor()
-        -> ExternalStorageContributor
-    {
+    func bugReportsExternalStorageContributor() -> ExternalStorageContributor {
         ExternalStorageContributor(
             id: AssetCacheManager.contributorBugReports,
             purgePriority: 4,

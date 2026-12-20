@@ -1170,13 +1170,11 @@ struct KeywordAlertMatcher: Equatable {
                 )
             if let cleanAvatar,
                 !cleanAvatar.isEmpty,
-                cleanAvatar != "\u{2014}"
-            {
+                cleanAvatar != "\u{2014}" {
                 addTerm(cleanAvatar)
                 let suffix = " resident"
                 if cleanAvatar.lowercased()
-                    .hasSuffix(suffix)
-                {
+                    .hasSuffix(suffix) {
                     addTerm(String(
                         cleanAvatar.dropLast(
                             suffix.count

@@ -3,12 +3,12 @@
 // media routing into SharedMediaSheetView.
 
 import Foundation
+import XCTest
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
 #else
     @testable import Linkpoint
 #endif
-import XCTest
 
 final class ParcelVideoPolicyTests: XCTestCase {
     // MARK: - Content Classification (Video vs Web)

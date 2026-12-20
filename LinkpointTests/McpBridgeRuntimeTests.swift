@@ -4,12 +4,12 @@
 // outbound WSS relay frame routing, and HUD/WorldTools shell integration.
 
 import Foundation
+import XCTest
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
 #else
     @testable import Linkpoint
 #endif
-import XCTest
 
 // MARK: - Test Doubles
 

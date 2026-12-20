@@ -933,11 +933,11 @@ struct ChatTypingIndicatorRow: View {
 
 // MARK: - Shared VoiceOver announcement scheduling
 
+@MainActor
 extension ChatAnnouncementCoalescer {
     /// Ingests `entries` and either emits an immediate polite VoiceOver
     /// announcement or schedules a single coalesced delayed flush in
     /// `announceTask`.
-    @MainActor
     func ingestAndSchedulePoliteAnnouncement(
         _ entries: [AccessibleChatEntry],
         announceTask: inout Task<Void, Never>?,

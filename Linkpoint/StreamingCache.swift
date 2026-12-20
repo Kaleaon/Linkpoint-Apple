@@ -1205,9 +1205,7 @@ final class AssetCacheManager: @unchecked Sendable {
         externalContributorSnapshot().map(\.id)
     }
 
-    private func externalContributorSnapshot()
-        -> [ExternalStorageContributor]
-    {
+    private func externalContributorSnapshot() -> [ExternalStorageContributor] {
         configLock.withLock { externalContributors }
             .sorted {
                 ($0.purgePriority, $0.id) < ($1.purgePriority, $1.id)

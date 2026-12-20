@@ -8,14 +8,14 @@
 // Excluded from `LinkpointCore` in `Package.swift` because it imports
 // `AVFoundation` and depends on `AvAudioSessionCoordinator`.
 
+import Foundation
+import Observation
 #if canImport(AVFoundation)
     import AVFoundation
 #endif
-import Foundation
 #if canImport(MediaPlayer)
     import MediaPlayer
 #endif
-import Observation
 
 @MainActor
 @Observable
