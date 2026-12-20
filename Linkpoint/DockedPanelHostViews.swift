@@ -2540,17 +2540,13 @@ struct DockedPoserPanelHost: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(SelfPoserPreset.allCases) { preset in
-                            let isSelected = cameraDirectorStore.activeSelfPoserPreset == preset
-                            Button {
+                            AccessibleFilterChip(
+                                label: presetLabel(preset).localized(in: locale),
+                                isSelected: cameraDirectorStore.activeSelfPoserPreset == preset,
+                                minHeight: minTouchTarget
+                            ) {
                                 cameraDirectorStore.applySelfPoserPreset(preset)
-                            } label: {
-                                Text(presetLabel(preset).key)
-                                    .linkpointFont(.subheadline)
-                                    .padding(.horizontal, 12)
-                                    .frame(minHeight: minTouchTarget)
                             }
-                            .buttonStyle(.bordered)
-                            .tint(isSelected ? .accentColor : .secondary)
                             .accessibilityIdentifier("poser_preset_\(preset.rawValue)")
                         }
                     }
@@ -2565,17 +2561,13 @@ struct DockedPoserPanelHost: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(SelfPoserJoint.allCases) { joint in
-                            let isSelected = selectedJoint == joint
-                            Button {
+                            AccessibleFilterChip(
+                                label: jointLabel(joint).localized(in: locale),
+                                isSelected: selectedJoint == joint,
+                                minHeight: minTouchTarget
+                            ) {
                                 selectedJoint = joint
-                            } label: {
-                                Text(jointLabel(joint).key)
-                                    .linkpointFont(.subheadline)
-                                    .padding(.horizontal, 12)
-                                    .frame(minHeight: minTouchTarget)
                             }
-                            .buttonStyle(.bordered)
-                            .tint(isSelected ? .accentColor : .secondary)
                             .accessibilityIdentifier("poser_joint_\(joint.rawValue)")
                         }
                     }
