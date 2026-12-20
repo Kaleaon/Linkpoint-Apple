@@ -142,11 +142,34 @@ enum ComfortFovOutcome: Equatable {
 final class CameraDirectorStore {
     // MARK: - Camera Presets & Live Camera State (U-61)
 
+    /// Clamped live Field of View bounds matching `WorldCameraMath.resolveCameraPose`.
+    static let liveFovDegreesRange: ClosedRange<Float> = 25.0 ... 110.0
+    static let defaultLiveFovDegrees: Float = 60.0
+
+    static func clampLiveFovDegrees(_ degrees: Float) -> Float {
+        guard degrees.isFinite else { return defaultLiveFovDegrees }
+        return min(max(degrees, liveFovDegreesRange.lowerBound), liveFovDegreesRange.upperBound)
+    }
+
     private(set) var cameraPresetSettings: CameraPresetSettingsValue = .default
     private(set) var cameraState: CameraStateValue?
     private(set) var leapCameraReply: LeapCameraReply?
     private(set) var sitCameraOverride: SitCameraTransitionPolicy.Override?
     private(set) var lastCameraModeAnnouncement: String?
+    /// Live session-only Field of View override (degrees) scrubbed from Photo Tools.
+    /// When `nil`, `effectiveLiveFovDegrees` falls back to the active camera preset FoV.
+    private(set) var liveFovOverrideDegrees: Float?
+
+    /// Active camera preset FoV converted to degrees and clamped to viewport projection bounds.
+    var activePresetFovDegrees: Float {
+        let presetDegrees = cameraPresetSettings.activePreset().fovRadians * (180.0 / .pi)
+        return Self.clampLiveFovDegrees(presetDegrees)
+    }
+
+    /// Effective live Field of View (degrees) synced to `WorldRenderEngine.fovDegrees`.
+    var effectiveLiveFovDegrees: Float {
+        liveFovOverrideDegrees ?? activePresetFovDegrees
+    }
 
     // MARK: - Wave 3: Camera Bookmarks, Cinematic Look & Animation Slerp
 
@@ -248,6 +271,7 @@ final class CameraDirectorStore {
     func applyCameraPreset(_ name: String) -> Bool {
         guard hasActiveSession else { return false }
         guard onApplyCoreCameraPreset?(name) == true else { return false }
+        liveFovOverrideDegrees = nil
         persistCameraPresetFile()
         return true
     }
@@ -767,9 +791,27 @@ final class CameraDirectorStore {
         cameraBookmarks = sanitized
     }
 
+    /// Sets the session-only live Field of View override (degrees) without mutating
+    /// saved camera presets.
+    func setLiveFovDegrees(_ degrees: Float) {
+        let clamped = Self.clampLiveFovDegrees(degrees)
+        if liveFovOverrideDegrees != clamped {
+            liveFovOverrideDegrees = clamped
+        }
+    }
+
+    /// Clears the live Field of View override so the active camera preset FoV applies.
+    func resetLiveFovDegrees() {
+        liveFovOverrideDegrees = nil
+    }
+
     func updateCinematicLook(_ state: CinematicLookState) {
         cinematicLookState = state
         resolvedCinematicLook = state.resolve()
+    }
+
+    func resetCinematicLook() {
+        updateCinematicLook(CinematicLookState())
     }
 
     func updateStudioLight(_ state: StudioLightState) {
@@ -951,6 +993,7 @@ final class CameraDirectorStore {
         cameraAccount = nil
         cameraState = nil
         leapCameraReply = nil
+        liveFovOverrideDegrees = nil
         cinematicLookState = CinematicLookState()
         resolvedCinematicLook = cinematicLookState.resolve()
         resetAllSelfPoserOverrides()
