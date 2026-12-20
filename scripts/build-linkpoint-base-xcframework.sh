@@ -510,6 +510,19 @@ if [ -f "$SCRIPT_REVOCATION_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
   fi
 fi
 
+# Apply staged appleMain bulk ByteArray <-> NSData bridge helper patch
+# (byteArrayToNSData, nsDataToByteArray) if upstream linkpoint-base has
+# not landed it yet (idempotent).
+BYTEARRAY_BRIDGE_KT="$BASE/src/appleMain/kotlin/app/linkpoint/core/AppleByteArrayBridge.kt"
+BYTEARRAY_BRIDGE_PATCH="$REPO_ROOT/docs/linkpoint-base-bytearray-bridge.patch"
+if [ -f "$BYTEARRAY_BRIDGE_PATCH" ]; then
+  if [ ! -f "$BYTEARRAY_BRIDGE_KT" ] || ! grep -q "fun byteArrayToNSData(" "$BYTEARRAY_BRIDGE_KT"; then
+    echo "Applying staged appleMain ByteArray/NSData bridge patch to $BASE"
+    git -C "$BASE" apply --check "$BYTEARRAY_BRIDGE_PATCH"
+    git -C "$BASE" apply "$BYTEARRAY_BRIDGE_PATCH"
+  fi
+fi
+
 # Stock Kotlin/Native 2.4.21 does not ship xrosArm64()/xrosSimulatorArm64()
 # Gradle DSL targets (see docs/MIRROR-CYCLE-634.md). Because linkpoint-base's
 # appleMain uses only Foundation/CoreFoundation/CFNetwork/POSIX, we can

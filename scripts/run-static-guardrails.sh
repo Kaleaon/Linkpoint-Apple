@@ -133,4 +133,10 @@ run_guardrail "Verify typed localization, RTL icons, and xcstrings parity" \
 run_guardrail "Run localization and RTL guardrail unit tests" \
   python3 -m unittest tools/ci/test_l10n_and_rtl_guardrails.py
 
-echo "OK: all 13 static guardrails passed."
+run_guardrail "Verify SessionBridge uses bulk KotlinByteArray bridge" \
+  python3 scripts/check-kotlin-bytearray-bridge.py
+
+run_guardrail "Run KotlinByteArray bridge guardrail unit tests" \
+  python3 -m unittest scripts/test_check_kotlin_bytearray_bridge.py
+
+echo "OK: all static guardrails passed."
