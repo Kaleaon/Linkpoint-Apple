@@ -1087,6 +1087,7 @@ struct MapLandmarksSectionView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(L10n.Shell.WorldMap.noLandmarksSaved.key)
                             .linkpointFont(.headline)
+                            .linkpointHeading(.h2)
                         Text(L10n.Shell.WorldMap.noLandmarksHint.key)
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
@@ -1663,6 +1664,7 @@ struct MapTeleportHistorySectionView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(L10n.Shell.WorldMap.noTeleportHistory.key)
                             .linkpointFont(.headline)
+                            .linkpointHeading(.h2)
                         Text(L10n.Shell.WorldMap.noTeleportHistoryHint.key)
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)

@@ -2258,6 +2258,7 @@ struct BuildStudioSheetView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(L10n.Shell.BuildStudio.noObjectSelected.key)
                 .linkpointFont(.headline)
+                .linkpointHeading(.h2)
             Text(L10n.Shell.BuildStudio.noObjectSelectedHint.key)
                 .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
