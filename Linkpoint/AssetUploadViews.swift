@@ -838,7 +838,7 @@ struct AssetUploadView: View {
                     }.value
                     await MainActor.run {
                         if Task.isCancelled {
-                            AssetGlbExporter.cleanupTemporaryExport(at: fileURL)
+                            AssetGlbExporter.scheduleCleanupTemporaryExport(at: fileURL)
                             return
                         }
                         preparedGlbExportURL = fileURL
@@ -867,7 +867,7 @@ struct AssetUploadView: View {
     private func cleanupPreparedGlbExport() {
         guard let url = preparedGlbExportURL else { return }
         preparedGlbExportURL = nil
-        AssetGlbExporter.cleanupTemporaryExport(at: url)
+        AssetGlbExporter.scheduleCleanupTemporaryExport(at: url)
     }
 
     private func runConversion(for itemId: UUID) async {
@@ -1558,6 +1558,15 @@ enum AssetGlbExporter {
             try? FileManager.default.removeItem(at: exportDir)
         } else {
             try? FileManager.default.removeItem(at: fileURL)
+        }
+    }
+
+    /// Dispatches temporary GLB export removal onto a utility detached task so
+    /// callers on `@MainActor` never block the UI thread on disk I/O.
+    @discardableResult
+    nonisolated static func scheduleCleanupTemporaryExport(at fileURL: URL) -> Task<Void, Never> {
+        Task.detached(priority: .utility) {
+            cleanupTemporaryExport(at: fileURL)
         }
     }
 
