@@ -11,7 +11,7 @@ import Foundation
 // `AoRuntimeState` / `ClientAoController` / `AoCodec` — plus
 // `ui/WorldAoDrawer.kt` (blob `23e1cdb2…`, 507 lines) for
 // the drawer UI. This file mirrors the MODEL half in Swift
-// and owns only the iOS half: the 13 slots, the named
+// and owns only the iOS half: the 24 slots, the named
 // multi-sets, the pure evaluate() state machine, and the
 // AoCodec line-record format. The store lives in
 // `ClientAoStore.swift`; the session adapter in
@@ -36,7 +36,7 @@ import Foundation
 // and `CmdLinePreferences.swift` has the `cao` command)
 // but has NO U-52 adapter or pane — only citations.
 // The D261 client-side AO is a SEPARATE, simpler
-// overrider the Android trunk landed in a60b1d1c: 13
+// overrider the Android trunk landed in a60b1d1c: 24
 // locomotion slots, named sets, AoCodec line records,
 // folder `ClientAo/`, sheet "Animation Overrider". The
 // two AOs share nothing: different folders, different
@@ -57,10 +57,10 @@ import Foundation
 //   view's settings buttons, following the
 //   `WorldInputSettingsView` sheet pattern
 //   (`LinkpointApp.swift:516`).
-// - Slots: 13, NOT the design's 9. FALL and TYPING are
-//   deliberately ABSENT from the trunk (s743 §4.2). This
-//   file keeps the trunk's 13 verbatim — it does not add
-//   FALL / TYPING.
+// - Slots: 24 (mirror c829). The trunk later grew from
+//   13 to 24 (FLY_SLOW, PRE_JUMP, FALL, LAND, SOFT_LAND,
+//   CROUCH_WALK, SWIM_*, TYPING); this file now keeps the
+//   trunk's 24 verbatim, in trunk order.
 // - Sets: named multi-sets, default "Default AO" with
 //   EMPTY slots (the user assigns animations from their
 //   own inventory); NO ZHAO defaults. Stand-cycle (5–180 s
@@ -93,30 +93,40 @@ import Foundation
 // needs the bridge. No Xcode compile on this VM — Apple
 // proof pending.
 
-// MARK: - Slots (trunk verbatim — 13, no FALL, no TYPING)
+// MARK: - Slots (trunk verbatim — 24)
 
 /// Avatar locomotion slots supported by the trunk's
 /// built-in client-side Animation Overrider (AO).
 /// `AoSlot` in `PresenceAndAo.kt`, labels verbatim.
-/// FALL and TYPING are deliberately absent — the trunk
-/// never landed them (s743 §4.2); this file does not add
-/// them. A profile file naming FALL / TYPING decodes with
-/// those lines skipped (the codec's `fromKey` returns nil
-/// for unknown slots, same as the trunk).
+/// Order and labels are the trunk's. A profile file
+/// naming an unknown slot decodes with those lines
+/// skipped (the codec's `fromKey` returns nil for
+/// unknown slots, same as the trunk).
 enum ClientAoSlot: String, CaseIterable, Hashable {
     case stand = "STAND"
     case walk = "WALK"
     case run = "RUN"
     case fly = "FLY"
+    case flySlow = "FLY_SLOW"
     case hover = "HOVER"
     case flyUp = "FLY_UP"
     case flyDown = "FLY_DOWN"
     case sit = "SIT"
     case groundSit = "GROUND_SIT"
+    case preJump = "PRE_JUMP"
     case jump = "JUMP"
+    case fall = "FALL"
+    case land = "LAND"
+    case softLand = "SOFT_LAND"
     case crouch = "CROUCH"
+    case crouchWalk = "CROUCH_WALK"
     case turnLeft = "TURN_LEFT"
     case turnRight = "TURN_RIGHT"
+    case swimIdle = "SWIM_IDLE"
+    case swimForward = "SWIM_FORWARD"
+    case swimUp = "SWIM_UP"
+    case swimDown = "SWIM_DOWN"
+    case typing = "TYPING"
 
     /// The long label (`AoSlot.label`).
     var label: String {
@@ -125,15 +135,26 @@ enum ClientAoSlot: String, CaseIterable, Hashable {
         case .walk: return "Walking"
         case .run: return "Running"
         case .fly: return "Flying"
+        case .flySlow: return "Flying Slow"
         case .hover: return "Hovering"
         case .flyUp: return "Flying Up"
         case .flyDown: return "Flying Down"
         case .sit: return "Sitting"
         case .groundSit: return "Ground Sit"
+        case .preJump: return "Pre-Jumping"
         case .jump: return "Jumping"
+        case .fall: return "Falling"
+        case .land: return "Landing"
+        case .softLand: return "Soft Landing"
         case .crouch: return "Crouching"
+        case .crouchWalk: return "Crouch Walking"
         case .turnLeft: return "Turning Left"
         case .turnRight: return "Turning Right"
+        case .swimIdle: return "Floating"
+        case .swimForward: return "Swimming Forward"
+        case .swimUp: return "Swimming Up"
+        case .swimDown: return "Swimming Down"
+        case .typing: return "Typing"
         }
     }
 
@@ -144,15 +165,26 @@ enum ClientAoSlot: String, CaseIterable, Hashable {
         case .walk: return "Walk"
         case .run: return "Run"
         case .fly: return "Fly"
+        case .flySlow: return "Fly Slow"
         case .hover: return "Hover"
         case .flyUp: return "Fly Up"
         case .flyDown: return "Fly Down"
         case .sit: return "Sit"
         case .groundSit: return "Ground Sit"
+        case .preJump: return "Pre-Jump"
         case .jump: return "Jump"
+        case .fall: return "Fall"
+        case .land: return "Land"
+        case .softLand: return "Soft Land"
         case .crouch: return "Crouch"
+        case .crouchWalk: return "Crouch Walk"
         case .turnLeft: return "Turn L"
         case .turnRight: return "Turn R"
+        case .swimIdle: return "Float"
+        case .swimForward: return "Swim Fwd"
+        case .swimUp: return "Swim Up"
+        case .swimDown: return "Swim Down"
+        case .typing: return "Typing"
         }
     }
 
@@ -427,24 +459,60 @@ struct ClientAoLocomotionState: Equatable {
     var isRunning: Bool = false
     var isSeated: Bool = false
     var isGroundSitting: Bool = false
+    // Trunk locomotion flags for the 11 slots added in
+    // mirror c829. No iOS session source exists for any of
+    // them yet; all default false (never faked), so the
+    // new slots are assignable/importable/persisted and
+    // their detection/fallback is tested, but they cannot
+    // fire live until a real source is wired.
+    var isFalling: Bool = false
+    var isJumping: Bool = false
+    var isCrouching: Bool = false
+    var isCrouchWalking: Bool = false
+    var isPreJumping: Bool = false
+    var isLanding: Bool = false
+    var isSoftLanding: Bool = false
+    var isFlyingSlow: Bool = false
+    var isSwimming: Bool = false
+    var isTyping: Bool = false
     /// Mouselook camera active (`isMouselook`); no iOS
     /// source yet, defaults false like the other flags.
     var isMouselook: Bool = false
 
-    /// Slot detection (`detectSlot`), precedence verbatim:
-    /// seated → ground-sit → flying (up / move / hover) →
-    /// jump / crouch → run / walk → turn → stand.
+    /// Slot detection (`detectSlot`), trunk precedence
+    /// verbatim: ground-sit → sit → swim (up/down/move/
+    /// idle) → flying (up/down/slow/move/hover) → fall →
+    /// pre-jump → jump → soft-land → land → crouch-walk →
+    /// crouch → run/walk → turn → stand. `isTyping` is
+    /// carried for parity but, as on the trunk, does not
+    /// select a slot by itself.
     func detectSlot() -> ClientAoSlot {
-        if isSeated { return .sit }
         if isGroundSitting { return .groundSit }
+        if isSeated { return .sit }
+        if isSwimming {
+            if up > 0 { return .swimUp }
+            if up < 0 { return .swimDown }
+            if forward != 0 || strafe != 0 { return .swimForward }
+            return .swimIdle
+        }
         if isFlying {
             if up > 0 { return .flyUp }
             if up < 0 { return .flyDown }
+            if isFlyingSlow { return .flySlow }
             if forward != 0 || strafe != 0 { return .fly }
             return .hover
         }
-        if up > 0 { return .jump }
-        if up < 0 { return .crouch }
+        if isFalling { return .fall }
+        if isPreJumping { return .preJump }
+        if isJumping || up > 0 { return .jump }
+        if isSoftLanding { return .softLand }
+        if isLanding { return .land }
+        if isCrouchWalking
+            || ((isCrouching || up < 0)
+                && (forward != 0 || strafe != 0)) {
+            return .crouchWalk
+        }
+        if isCrouching || up < 0 { return .crouch }
         if forward != 0 || strafe != 0 { return isRunning ? .run : .walk }
         if turn > 0 { return .turnLeft }
         if turn < 0 { return .turnRight }
@@ -483,6 +551,16 @@ struct ClientAoLocomotionState: Equatable {
         isRunning: Bool = false,
         isSeated: Bool = false,
         isGroundSitting: Bool = false,
+        isFalling: Bool = false,
+        isJumping: Bool = false,
+        isCrouching: Bool = false,
+        isCrouchWalking: Bool = false,
+        isPreJumping: Bool = false,
+        isLanding: Bool = false,
+        isSoftLanding: Bool = false,
+        isFlyingSlow: Bool = false,
+        isSwimming: Bool = false,
+        isTyping: Bool = false,
         isMouselook: Bool = false
     ) -> ClientAoLocomotionState {
         func sign(_ value: Float) -> Int {
@@ -499,6 +577,16 @@ struct ClientAoLocomotionState: Equatable {
             isRunning: isRunning,
             isSeated: isSeated,
             isGroundSitting: isGroundSitting,
+            isFalling: isFalling,
+            isJumping: isJumping,
+            isCrouching: isCrouching,
+            isCrouchWalking: isCrouchWalking,
+            isPreJumping: isPreJumping,
+            isLanding: isLanding,
+            isSoftLanding: isSoftLanding,
+            isFlyingSlow: isFlyingSlow,
+            isSwimming: isSwimming,
+            isTyping: isTyping,
             isMouselook: isMouselook
         )
     }
@@ -878,11 +966,14 @@ final class ClientAoController {
         return candidates[savedIdx]
     }
 
-    /// Fallback chain (`resolveFallbackSlotAndCandidates`
-    /// for the 13 iOS slots): RUN -> WALK; FLY_UP /
-    /// FLY_DOWN -> FLY else HOVER; HOVER -> FLY;
-    /// TURN_LEFT / TURN_RIGHT -> STAND. The resolved
-    /// slot owns the cycle config and index.
+    /// Fallback chain (`resolveFallbackSlotAndCandidates`,
+    /// trunk verbatim for the 24 slots): RUN -> WALK;
+    /// CROUCH_WALK -> CROUCH; FLY_UP / FLY_DOWN / FLY_SLOW
+    /// -> FLY else HOVER; HOVER -> FLY; SWIM_FORWARD ->
+    /// SWIM_IDLE; SWIM_UP / SWIM_DOWN -> SWIM_FORWARD else
+    /// SWIM_IDLE; SOFT_LAND -> LAND; PRE_JUMP -> JUMP;
+    /// TURN_LEFT / TURN_RIGHT -> STAND. The resolved slot
+    /// owns the cycle config and index.
     func resolveFallbackSlotAndCandidates(
         _ set: ClientAoSet, slot: ClientAoSlot
     ) -> (ClientAoSlot, [ClientAoAnimEntry]) {
@@ -892,11 +983,22 @@ final class ClientAoController {
         switch slot {
         case .run:
             fallbackSlot = .walk
-        case .flyUp, .flyDown:
+        case .crouchWalk:
+            fallbackSlot = .crouch
+        case .flyUp, .flyDown, .flySlow:
             fallbackSlot = set.animationsFor(.fly).isEmpty
                 ? .hover : .fly
         case .hover:
             fallbackSlot = .fly
+        case .swimForward:
+            fallbackSlot = .swimIdle
+        case .swimUp, .swimDown:
+            fallbackSlot = set.animationsFor(.swimForward).isEmpty
+                ? .swimIdle : .swimForward
+        case .softLand:
+            fallbackSlot = .land
+        case .preJump:
+            fallbackSlot = .jump
         case .turnLeft, .turnRight:
             fallbackSlot = .stand
         default:

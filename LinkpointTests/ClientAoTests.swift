@@ -1055,4 +1055,65 @@ final class ClientAoTests: XCTestCase {
             [stand1.assetId, stand2.assetId]
         )
     }
+
+    // MARK: - 24-slot parity (mirror c829)
+
+    func testSlotCatalogMatchesTrunkOrderAndLabels() {
+        XCTAssertEqual(ClientAoSlot.allCases.count, 24)
+        XCTAssertEqual(
+            ClientAoSlot.allCases.map(\.rawValue),
+            ["STAND", "WALK", "RUN", "FLY", "FLY_SLOW", "HOVER",
+             "FLY_UP", "FLY_DOWN", "SIT", "GROUND_SIT", "PRE_JUMP",
+             "JUMP", "FALL", "LAND", "SOFT_LAND", "CROUCH",
+             "CROUCH_WALK", "TURN_LEFT", "TURN_RIGHT", "SWIM_IDLE",
+             "SWIM_FORWARD", "SWIM_UP", "SWIM_DOWN", "TYPING"])
+        XCTAssertEqual(ClientAoSlot.flySlow.label, "Flying Slow")
+        XCTAssertEqual(ClientAoSlot.swimIdle.shortLabel, "Float")
+        XCTAssertEqual(ClientAoSlot.fromKey(" swim_up "), .swimUp)
+        XCTAssertNil(ClientAoSlot.fromKey("BOGUS"))
+    }
+
+    func testDetectSlotTrunkPrecedenceForNewSlots() {
+        var s = ClientAoLocomotionState()
+        s.isGroundSitting = true; s.isSeated = true
+        XCTAssertEqual(s.detectSlot(), .groundSit)
+        s = ClientAoLocomotionState(up: 1, isSwimming: true)
+        XCTAssertEqual(s.detectSlot(), .swimUp)
+        s = ClientAoLocomotionState(forward: 1, isSwimming: true)
+        XCTAssertEqual(s.detectSlot(), .swimForward)
+        s = ClientAoLocomotionState(isSwimming: true)
+        XCTAssertEqual(s.detectSlot(), .swimIdle)
+        s = ClientAoLocomotionState(forward: 1, isFlying: true, isFlyingSlow: true)
+        XCTAssertEqual(s.detectSlot(), .flySlow)
+        s = ClientAoLocomotionState(isFalling: true, isPreJumping: true)
+        XCTAssertEqual(s.detectSlot(), .fall)
+        s = ClientAoLocomotionState(isPreJumping: true, up: 1)
+        XCTAssertEqual(s.detectSlot(), .preJump)
+        s = ClientAoLocomotionState(isSoftLanding: true, isLanding: true)
+        XCTAssertEqual(s.detectSlot(), .softLand)
+        s = ClientAoLocomotionState(forward: 1, isCrouching: true)
+        XCTAssertEqual(s.detectSlot(), .crouchWalk)
+        // Typing alone never selects a slot (trunk behaviour).
+        s = ClientAoLocomotionState(isTyping: true)
+        XCTAssertEqual(s.detectSlot(), .stand)
+    }
+
+    func testFallbackChainForNewSlots() {
+        let controller = ClientAoController()
+        func entry(_ n: String) -> ClientAoAnimEntry {
+            ClientAoAnimEntry(itemId: UUID(), assetId: UUID(), name: n)
+        }
+        var set = ClientAoSet(id: "s", name: "S")
+        set = set.withAnimationAdded(slot: .crouch, entry: entry("C"))
+        set = set.withAnimationAdded(slot: .swimIdle, entry: entry("F"))
+        set = set.withAnimationAdded(slot: .land, entry: entry("L"))
+        set = set.withAnimationAdded(slot: .jump, entry: entry("J"))
+        XCTAssertEqual(controller.resolveFallbackSlotAndCandidates(set, slot: .crouchWalk).0, .crouch)
+        XCTAssertEqual(controller.resolveFallbackSlotAndCandidates(set, slot: .swimUp).0, .swimIdle)
+        XCTAssertEqual(controller.resolveFallbackSlotAndCandidates(set, slot: .softLand).0, .land)
+        XCTAssertEqual(controller.resolveFallbackSlotAndCandidates(set, slot: .preJump).0, .jump)
+        // No fallback for FALL / TYPING / SWIM_IDLE themselves.
+        XCTAssertTrue(controller.resolveFallbackSlotAndCandidates(set, slot: .fall).1.isEmpty)
+        XCTAssertTrue(controller.resolveFallbackSlotAndCandidates(set, slot: .typing).1.isEmpty)
+    }
 }

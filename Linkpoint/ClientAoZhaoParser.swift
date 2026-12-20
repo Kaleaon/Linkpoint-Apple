@@ -3,9 +3,9 @@ import Foundation
 // MARK: - ZHAO II Notecard Parser & Folder Resolver
 
 /// Parsed result of a ZHAO II AO configuration notecard before inventory
-/// lookup. Maps recognized tokens into Linkpoint's 13 `ClientAoSlot` cases
-/// and records unsupported tokens (such as `Falling` or `Typing`) so imports
-/// never block on slots outside the byte-compatible `ClientAoCodec` format.
+/// lookup. Maps recognized tokens into Linkpoint's 24 `ClientAoSlot` cases
+/// and records unsupported tokens so imports never block on
+/// tokens outside the byte-compatible `ClientAoCodec` format.
 struct ClientAoZhaoParseResult: Equatable {
     /// Deduplicated animation names per supported `ClientAoSlot`, preserving
     /// first-seen order.
@@ -54,29 +54,61 @@ struct ClientAoZhaoImportResult: Equatable {
 ///     [ Token ] anim1|anim2|anim3
 ///
 /// Blank lines and `#` comment lines are ignored. Whitespace around tokens
-/// and pipe-delimited animation names is trimmed. Only Linkpoint's 13
-/// `ClientAoSlot` cases are populated; unsupported ZHAO tokens such as
-/// `Falling` or `Typing` are recorded in `unsupportedTokens` without
-/// blocking valid slot imports.
+/// and pipe-delimited animation names is trimmed. All 24
+/// `ClientAoSlot` cases are populated; unsupported ZHAO tokens are
+/// recorded in `unsupportedTokens` without blocking valid imports.
 enum ClientAoZhaoParser {
-    /// Canonical lowercase ZHAO II token-name mapping into Linkpoint's 13
+    /// Canonical lowercase ZHAO II token-name mapping into Linkpoint's 24
     /// `ClientAoSlot` buckets.
     private static let tokenToSlot: [String: ClientAoSlot] = [
         "standing": .stand,
         "walking": .walk,
         "running": .run,
         "flying": .fly,
+        "flying slow": .flySlow,
+        "fly slow": .flySlow,
+        "flyingslow": .flySlow,
         "hovering": .hover,
-        "flying up": .flyUp,
         "hovering up": .flyUp,
-        "flying down": .flyDown,
+        "flying up": .flyUp,
         "hovering down": .flyDown,
+        "flying down": .flyDown,
         "sitting": .sit,
         "sitting on ground": .groundSit,
+        "ground sitting": .groundSit,
+        "ground sit": .groundSit,
+        "pre jumping": .preJump,
+        "pre-jumping": .preJump,
+        "prejumping": .preJump,
+        "pre jump": .preJump,
+        "pre-jump": .preJump,
         "jumping": .jump,
+        "falling": .fall,
+        "falling down": .fall,
+        "fall": .fall,
+        "landing": .land,
+        "land": .land,
+        "soft landing": .softLand,
+        "soft land": .softLand,
+        "softlanding": .softLand,
         "crouching": .crouch,
+        "crouch walking": .crouchWalk,
+        "crouch walk": .crouchWalk,
+        "crouchwalking": .crouchWalk,
         "turning left": .turnLeft,
         "turning right": .turnRight,
+        "floating": .swimIdle,
+        "swimming idle": .swimIdle,
+        "swim idle": .swimIdle,
+        "swimming": .swimForward,
+        "swimming forward": .swimForward,
+        "swim forward": .swimForward,
+        "swim": .swimForward,
+        "swimming up": .swimUp,
+        "swim up": .swimUp,
+        "swimming down": .swimDown,
+        "swim down": .swimDown,
+        "typing": .typing,
     ]
 
     /// Normalizes a ZHAO token name (trimming and collapsing internal

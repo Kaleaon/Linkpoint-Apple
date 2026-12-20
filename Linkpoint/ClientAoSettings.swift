@@ -5,7 +5,7 @@ import SwiftUI
 //
 // The "Animation Overrider" sheet: the master toggle,
 // the set picker + create / delete, the stand-cycle
-// stepper + shuffle + override-sits, the 13-slot picker
+// stepper + shuffle + override-sits, the 24-slot picker
 // with the assigned animations and inline "Playing now"
 // feedback, and the live runtime read-out.
 // Touch-first, per-account persistence. The sheet reads

@@ -77,6 +77,7 @@ final class ClientAoZhaoParserTests: XCTestCase {
         [ Typing ] Type 1
         [ falling ] Fall 2
         [ Landing ] Land 1
+        [ Bogus ] Bogus 1
         [ Walking ] Walk 1
         """
 
@@ -84,7 +85,10 @@ final class ClientAoZhaoParserTests: XCTestCase {
 
         XCTAssertEqual(parsed.slotAnimations[.stand], ["Stand 1"])
         XCTAssertEqual(parsed.slotAnimations[.walk], ["Walk 1"])
-        XCTAssertEqual(parsed.unsupportedTokens, ["Falling", "Typing", "Landing"])
+        XCTAssertEqual(parsed.slotAnimations[.fall], ["Fall 1", "Fall 2"])
+        XCTAssertEqual(parsed.slotAnimations[.typing], ["Type 1"])
+        XCTAssertEqual(parsed.slotAnimations[.land], ["Land 1"])
+        XCTAssertEqual(parsed.unsupportedTokens, ["Bogus"])
     }
 
     func testDefaultSetNameTrimsAndFallsBack() {
@@ -183,13 +187,13 @@ final class ClientAoZhaoParserTests: XCTestCase {
             result.slots[.walk],
             [ClientAoAnimEntry(itemId: linkedTargetItemId, assetId: linkedTargetAssetId, name: "Walk Alias")]
         )
-        XCTAssertEqual(result.missingAnimations, ["Missing Anim"])
-        XCTAssertEqual(result.unsupportedTokens, ["Falling", "Typing"])
+        XCTAssertEqual(result.missingAnimations, ["Missing Anim", "Fall 1", "Type 1"])
+        XCTAssertTrue(result.unsupportedTokens.isEmpty)
 
         let summary = result.summaryMessage(setName: "My Bento AO")
         XCTAssertTrue(summary.contains("2 animations across 2 slots"))
         XCTAssertTrue(summary.contains("1 missing animation"))
-        XCTAssertTrue(summary.contains("2 unsupported tokens skipped"))
+        XCTAssertTrue(summary.contains("3 missing animations"))
     }
 
     // MARK: - Store bulk atomic import
