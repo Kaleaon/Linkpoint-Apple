@@ -1011,6 +1011,11 @@
 		D35000000000000000000005 /* PhotoToolsLookControlsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D35000000000000000000006 /* PhotoToolsLookControlsView.swift */; };
 		F18100000000000000000012 /* WorldPbrTerrainAndParticles.swift in Sources */ = {isa = PBXBuildFile; fileRef = F18100000000000000000011 /* WorldPbrTerrainAndParticles.swift */; };
 		F18100000000000000000014 /* FilamentPbrTerrainParticlesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F18100000000000000000013 /* FilamentPbrTerrainParticlesTests.swift */; };
+		F18100000000000000000022 /* FoliageMeshGenerator.swift in Sources */ = {isa = PBXBuildFile; fileRef = F18100000000000000000021 /* FoliageMeshGenerator.swift */; };
+		F18100000000000000000024 /* PlanarUvProjector.swift in Sources */ = {isa = PBXBuildFile; fileRef = F18100000000000000000023 /* PlanarUvProjector.swift */; };
+		F18100000000000000000026 /* LegacySurfaceMaterial.swift in Sources */ = {isa = PBXBuildFile; fileRef = F18100000000000000000025 /* LegacySurfaceMaterial.swift */; };
+		F18100000000000000000028 /* FilamentLegacyBumpCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = F18100000000000000000027 /* FilamentLegacyBumpCache.swift */; };
+		F1810000000000000000002A /* MetalParityFeaturesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F18100000000000000000029 /* MetalParityFeaturesTests.swift */; };
 		A1B2C3D4E5F91000 /* InventoryThumbnailLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F92000 /* InventoryThumbnailLogic.swift */; };
 		A1B2C3D4E5F91001 /* ChangeThumbnailSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F92001 /* ChangeThumbnailSheetView.swift */; };
 		A1B2C3D4E5F91002 /* InventoryThumbnailSyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F92002 /* InventoryThumbnailSyncTests.swift */; };
@@ -2072,6 +2077,11 @@
 		D35000000000000000000006 /* PhotoToolsLookControlsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoToolsLookControlsView.swift; sourceTree = "<group>"; };
 		F18100000000000000000011 /* WorldPbrTerrainAndParticles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldPbrTerrainAndParticles.swift; sourceTree = "<group>"; };
 		F18100000000000000000013 /* FilamentPbrTerrainParticlesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilamentPbrTerrainParticlesTests.swift; sourceTree = "<group>"; };
+		F18100000000000000000021 /* FoliageMeshGenerator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FoliageMeshGenerator.swift; sourceTree = "<group>"; };
+		F18100000000000000000023 /* PlanarUvProjector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanarUvProjector.swift; sourceTree = "<group>"; };
+		F18100000000000000000025 /* LegacySurfaceMaterial.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegacySurfaceMaterial.swift; sourceTree = "<group>"; };
+		F18100000000000000000027 /* FilamentLegacyBumpCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilamentLegacyBumpCache.swift; sourceTree = "<group>"; };
+		F18100000000000000000029 /* MetalParityFeaturesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalParityFeaturesTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F92000 /* InventoryThumbnailLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryThumbnailLogic.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F92001 /* ChangeThumbnailSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChangeThumbnailSheetView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F92002 /* InventoryThumbnailSyncTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryThumbnailSyncTests.swift; sourceTree = "<group>"; };
@@ -2743,6 +2753,10 @@
 				7280CD8952496DD2A62064DE /* LoginDestinationStore.swift */,
 				D35000000000000000000006 /* PhotoToolsLookControlsView.swift */,
 				F18100000000000000000011 /* WorldPbrTerrainAndParticles.swift */,
+				F18100000000000000000021 /* FoliageMeshGenerator.swift */,
+				F18100000000000000000023 /* PlanarUvProjector.swift */,
+				F18100000000000000000025 /* LegacySurfaceMaterial.swift */,
+				F18100000000000000000027 /* FilamentLegacyBumpCache.swift */,
 				A1B2C3D4E5F92000 /* InventoryThumbnailLogic.swift */,
 				A1B2C3D4E5F92001 /* ChangeThumbnailSheetView.swift */,
 				B1DADF86FAB2336EDEEE7F58 /* AutoReplaceLlsdCodec.swift */,
@@ -3167,6 +3181,7 @@
 				D35000000000000000000004 /* DesktopShellControlsTests.swift */,
 				18AABD8A24C410E3BB651D98 /* LoginDestinationStoreTests.swift */,
 				F18100000000000000000013 /* FilamentPbrTerrainParticlesTests.swift */,
+				F18100000000000000000029 /* MetalParityFeaturesTests.swift */,
 				A1B2C3D4E5F92002 /* InventoryThumbnailSyncTests.swift */,
 				D8767E2BB3C8DB03CA923851 /* ChatAutoReplaceTests.swift */,
 				A1B2C3D4E5F69A010000000A /* VoiceLiveCaptionTests.swift */,
@@ -3883,6 +3898,10 @@
 				F44F349B6E86B994100317AC /* LoginDestinationStore.swift in Sources */,
 				D35000000000000000000005 /* PhotoToolsLookControlsView.swift in Sources */,
 				F18100000000000000000012 /* WorldPbrTerrainAndParticles.swift in Sources */,
+				F18100000000000000000022 /* FoliageMeshGenerator.swift in Sources */,
+				F18100000000000000000024 /* PlanarUvProjector.swift in Sources */,
+				F18100000000000000000026 /* LegacySurfaceMaterial.swift in Sources */,
+				F18100000000000000000028 /* FilamentLegacyBumpCache.swift in Sources */,
 				A1B2C3D4E5F91000 /* InventoryThumbnailLogic.swift in Sources */,
 				A1B2C3D4E5F91001 /* ChangeThumbnailSheetView.swift in Sources */,
 				2C7648215924C15F175F8DDC /* AutoReplaceLlsdCodec.swift in Sources */,
@@ -4298,6 +4317,7 @@
 				D35000000000000000000003 /* DesktopShellControlsTests.swift in Sources */,
 				91FC19FFFD4D505D09CCF9A3 /* LoginDestinationStoreTests.swift in Sources */,
 				F18100000000000000000014 /* FilamentPbrTerrainParticlesTests.swift in Sources */,
+				F1810000000000000000002A /* MetalParityFeaturesTests.swift in Sources */,
 				A1B2C3D4E5F91002 /* InventoryThumbnailSyncTests.swift in Sources */,
 				3BE1FC618D9EFBEF44D185BE /* ChatAutoReplaceTests.swift in Sources */,
 				A1B2C3D4E5F69A0100000009 /* VoiceLiveCaptionTests.swift in Sources */,

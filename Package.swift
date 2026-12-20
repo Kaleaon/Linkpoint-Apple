@@ -123,6 +123,7 @@ let package = Package(
                 "DockedPanelHostViews.swift",
                 "DockedSessionWindow.swift",
                 "EepEditorDrawerView.swift",
+                "FilamentLegacyBumpCache.swift",
                 "FilamentMetalBridge.h",
                 "FilamentMetalBridge.mm",
                 "FilamentWorldRenderEngine.swift",

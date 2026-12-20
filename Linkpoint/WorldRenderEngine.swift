@@ -176,6 +176,9 @@ struct WorldPrimFaceAppearance: Equatable {
     var normalTransform: WorldPbrTextureTransform
     var metallicRoughnessTransform: WorldPbrTextureTransform
     var emissiveTransform: WorldPbrTextureTransform
+    var bump: Int
+    var shiny: Int
+    var texGen: Int
 
     init(
         faceIndex: Int = 0,
@@ -201,7 +204,10 @@ struct WorldPrimFaceAppearance: Equatable {
         baseColorTransform: WorldPbrTextureTransform = .identity,
         normalTransform: WorldPbrTextureTransform = .identity,
         metallicRoughnessTransform: WorldPbrTextureTransform = .identity,
-        emissiveTransform: WorldPbrTextureTransform = .identity
+        emissiveTransform: WorldPbrTextureTransform = .identity,
+        bump: Int = 0,
+        shiny: Int = 0,
+        texGen: Int = 0
     ) {
         self.faceIndex = faceIndex
         self.textureId = textureId
@@ -227,6 +233,9 @@ struct WorldPrimFaceAppearance: Equatable {
         self.normalTransform = normalTransform
         self.metallicRoughnessTransform = metallicRoughnessTransform
         self.emissiveTransform = emissiveTransform
+        self.bump = bump
+        self.shiny = shiny
+        self.texGen = texGen
     }
 }
 
@@ -561,6 +570,28 @@ struct WorldLiveSceneSnapshot: Equatable {
     }
 }
 
+/// Second Life `PCode` byte constants matching `BuildStudioTextureLogic` and `ObjectUpdate`.
+enum PCode {
+    static let prim: Int = 9
+    static let avatar: Int = 47
+    static let grass: Int = 95
+    static let newTree: Int = 111
+    static let particleSystem: Int = 143
+    static let tree: Int = 255
+
+    static func isTree(_ pcode: Int) -> Bool {
+        pcode == tree || pcode == newTree
+    }
+
+    static func isGrass(_ pcode: Int) -> Bool {
+        pcode == grass
+    }
+
+    static func isFoliage(_ pcode: Int) -> Bool {
+        isTree(pcode) || isGrass(pcode)
+    }
+}
+
 /// One renderable 3D prim, avatar, or animesh object in the world scene.
 struct WorldRenderPrim: Equatable, Identifiable {
     var localId: Int64
@@ -596,8 +627,13 @@ struct WorldRenderPrim: Equatable, Identifiable {
     var velocity: SIMD3<Float>
     var flexibleParams: FlexibleParams?
     var clickAction: Int
+    var pcode: Int
+    var treeSpecies: Int?
 
     var id: Int64 { localId }
+    var isTree: Bool { PCode.isTree(pcode) }
+    var isGrass: Bool { PCode.isGrass(pcode) }
+    var isFoliage: Bool { PCode.isFoliage(pcode) }
 
     init(
         localId: Int64,
@@ -632,7 +668,9 @@ struct WorldRenderPrim: Equatable, Identifiable {
         isFlying: Bool = false,
         velocity: SIMD3<Float> = SIMD3<Float>(0, 0, 0),
         flexibleParams: FlexibleParams? = nil,
-        clickAction: Int = 0
+        clickAction: Int = 0,
+        pcode: Int = PCode.prim,
+        treeSpecies: Int? = nil
     ) {
         self.localId = localId
         self.fullId = fullId
@@ -667,6 +705,8 @@ struct WorldRenderPrim: Equatable, Identifiable {
         self.velocity = velocity
         self.flexibleParams = flexibleParams
         self.clickAction = clickAction
+        self.pcode = isAvatar && pcode == PCode.prim ? PCode.avatar : pcode
+        self.treeSpecies = treeSpecies
     }
 
     /// Resolve texture appearance for a specific face index.

@@ -20,7 +20,7 @@ import simd
 
 // MARK: - Core 13 Material Names & Validated Package
 
-/// Canonical set of 14 shared Filament 1.81.0 material packages bundled in the iOS app.
+/// Canonical set of 15 shared Filament 1.81.0 material packages bundled in the iOS app.
 enum FilamentMaterialName: String, CaseIterable, Equatable, Hashable {
     case clouds
     case flat
@@ -36,6 +36,7 @@ enum FilamentMaterialName: String, CaseIterable, Equatable, Hashable {
     case terrain
     case underwater
     case water
+    case waterLit = "water_lit"
 
     var resourceName: String { rawValue }
     var fileName: String { "\(rawValue).filamat" }
