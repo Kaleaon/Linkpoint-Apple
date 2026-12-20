@@ -4677,6 +4677,7 @@ final class CommerceInventoryStore {
         expectedUploadCost: Int,
         targetFolderId: UUID? = nil,
         nextOwnerMask: Int = AssetUploadLogic.fullPermissionsMask,
+        assetResources: MeshAssetResourcesQuote? = nil,
         urlSession: URLSession? = nil
     ) async throws -> NewFileAgentInventoryQuote {
         guard hasActiveSession else {
@@ -4703,7 +4704,8 @@ final class CommerceInventoryStore {
             assetType: assetType,
             inventoryType: inventoryType,
             expectedUploadCost: expectedUploadCost,
-            nextOwnerMask: nextOwnerMask
+            nextOwnerMask: nextOwnerMask,
+            assetResources: assetResources
         )
 
         var httpRequest = NotecardFetchSession.makeRequest(url: capURL)
@@ -4742,7 +4744,8 @@ final class CommerceInventoryStore {
             targetFolderId: resolvedFolderId,
             assetType: assetType,
             inventoryType: inventoryType,
-            expectedUploadCost: expectedUploadCost
+            expectedUploadCost: expectedUploadCost,
+            landImpactWeights: parsed.landImpactWeights
         )
     }
 
@@ -4821,6 +4824,7 @@ final class CommerceInventoryStore {
         payload: Data,
         targetFolderId: UUID? = nil,
         nextOwnerMask: Int = AssetUploadLogic.fullPermissionsMask,
+        assetResources: MeshAssetResourcesQuote? = nil,
         urlSession: URLSession? = nil,
         onServerUploadPrice: (@MainActor (Int) -> Void)? = nil
     ) async throws -> UUID {
@@ -4844,7 +4848,8 @@ final class CommerceInventoryStore {
                 assetType: assetType,
                 inventoryType: inventoryType,
                 expectedUploadCost: expectedUploadCost,
-                nextOwnerMask: nextOwnerMask
+                nextOwnerMask: nextOwnerMask,
+                assetResources: assetResources
             )
             let completion = try await capabilityUploadClient.uploadNewFileAgentInventory(
                 capUrl: capUrl,
@@ -4886,6 +4891,7 @@ final class CommerceInventoryStore {
             expectedUploadCost: expectedUploadCost,
             targetFolderId: targetFolderId,
             nextOwnerMask: nextOwnerMask,
+            assetResources: assetResources,
             urlSession: urlSession
         )
         onServerUploadPrice?(quote.uploadPrice)
@@ -5271,6 +5277,25 @@ final class CommerceInventoryStore {
         }
         let descriptor = AssetUploadLogic.wireDescriptor(for: kind, inspection: inspection)
         let folder = targetFolderId ?? uploadFolderId(forTypeDefault: descriptor.defaultFolderType)
+        let assetResources: MeshAssetResourcesQuote?
+        if kind == .mesh {
+            if case .mesh(let meshInspection) = inspection {
+                assetResources = AssetUploadLogic.buildMeshAssetResourcesQuote(
+                    for: meshInspection,
+                    name: name
+                )
+            } else if let rawBytes, !rawBytes.isEmpty {
+                assetResources = MeshAssetResourcesQuote(
+                    meshName: name,
+                    highLodBytes: rawBytes.count,
+                    meshPayloadBytes: rawBytes
+                )
+            } else {
+                assetResources = nil
+            }
+        } else {
+            assetResources = nil
+        }
         return try await requestNewFileAgentInventoryQuote(
             name: name,
             description: description,
@@ -5279,6 +5304,7 @@ final class CommerceInventoryStore {
             expectedUploadCost: descriptor.expectedUploadCost,
             targetFolderId: folder,
             nextOwnerMask: nextOwnerMask,
+            assetResources: assetResources,
             urlSession: urlSession
         )
     }
@@ -5330,6 +5356,7 @@ final class CommerceInventoryStore {
                 payload: prepared.payload,
                 targetFolderId: folder,
                 nextOwnerMask: nextOwnerMask,
+                assetResources: prepared.assetResources,
                 onServerUploadPrice: onServerUploadPrice
             )
         }
@@ -5366,6 +5393,23 @@ final class CommerceInventoryStore {
         }
         let descriptor = AssetUploadLogic.wireDescriptor(for: kind, inspection: inspection)
         let folder = targetFolderId ?? uploadFolderId(forTypeDefault: descriptor.defaultFolderType)
+        let assetResources: MeshAssetResourcesQuote?
+        if kind == .mesh {
+            if case .mesh(let meshInspection) = inspection {
+                assetResources = AssetUploadLogic.buildMeshAssetResourcesQuote(
+                    for: meshInspection,
+                    name: name
+                )
+            } else {
+                assetResources = MeshAssetResourcesQuote(
+                    meshName: name,
+                    highLodBytes: payload.count,
+                    meshPayloadBytes: payload
+                )
+            }
+        } else {
+            assetResources = nil
+        }
         return try await uploadNewFileAgentInventory(
             name: name,
             description: description,
@@ -5375,6 +5419,7 @@ final class CommerceInventoryStore {
             payload: payload,
             targetFolderId: folder,
             nextOwnerMask: nextOwnerMask,
+            assetResources: assetResources,
             urlSession: urlSession,
             onServerUploadPrice: onServerUploadPrice
         )

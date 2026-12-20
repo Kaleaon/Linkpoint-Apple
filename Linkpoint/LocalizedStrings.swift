@@ -3560,7 +3560,19 @@ extension LocalizedStrings.Shell {
         public static let transfer = L10nKey(rawValue: "shell.upload.transfer")
         public static let uploadReceipts = L10nKey(rawValue: "shell.upload.upload_receipts")
         public static let useCurrentFolder = L10nKey(rawValue: "shell.upload.use_current_folder")
-        public static let allKeys: [L10nKey] = [alphaMode, animationSettings, applyUnitScale, baseColor, bitDepth, cancelRemaining, channels, characters, clearQueue, clearUploaded, conversion, convertToYUp, convertedFromCollada, copyUuid, description, destinationFolder, dimensions, dimensionsAreNotPowerOf, easeIn, easeOut, expressionEmote, facialExpression, file, frames, geometry, gltfBinary, handPose, joints, kind, lindenBalance, lines, llmeshPayload, loopAnimation, loopIn, loopInPercent, loopOut, loopOutPercent, materials, metallic, modify, nameIsLimitedTo63, nextOwnerPermissions, pickFiles, pickPhoto, pickPhotos, preFlight, priority, queueTitle, removeItem, removeQueueItem, retryFailed, retryFailedCount, retryRemaining, roughness, sampleRate, saveGlb, sourceAxisUnit, tapConvertDaeGltf2, transfer, uploadReceipts, useCurrentFolder, errorDecodeImageFile, errorOpenImageFile, errorSelectedFileEmpty]
+        public static let meshPhysicsMode = L10nKey(rawValue: "shell.upload.mesh_physics_mode")
+        public static let meshBoundingBoxHullHint = L10nKey(rawValue: "shell.upload.mesh_bounding_box_hull_hint")
+        public static let meshIncludeSkinWeights = L10nKey(rawValue: "shell.upload.mesh_include_skin_weights")
+        public static let meshJointsDetected = L10nKey(rawValue: "shell.upload.mesh_joints_detected")
+        public static let meshNoJointWeights = L10nKey(rawValue: "shell.upload.mesh_no_joint_weights")
+        public static let meshQuotedUploadFee = L10nKey(rawValue: "shell.upload.mesh_quoted_upload_fee")
+        public static let meshDownloadWeight = L10nKey(rawValue: "shell.upload.mesh_download_weight")
+        public static let meshPhysicsWeight = L10nKey(rawValue: "shell.upload.mesh_physics_weight")
+        public static let meshServerWeight = L10nKey(rawValue: "shell.upload.mesh_server_weight")
+        public static let meshLandImpact = L10nKey(rawValue: "shell.upload.mesh_land_impact")
+        public static let meshQuoteWithoutWeights = L10nKey(rawValue: "shell.upload.mesh_quote_without_weights")
+        public static let meshCalculateFeeHint = L10nKey(rawValue: "shell.upload.mesh_calculate_fee_hint")
+        public static let allKeys: [L10nKey] = [alphaMode, animationSettings, applyUnitScale, baseColor, bitDepth, cancelRemaining, channels, characters, clearQueue, clearUploaded, conversion, convertToYUp, convertedFromCollada, copyUuid, description, destinationFolder, dimensions, dimensionsAreNotPowerOf, easeIn, easeOut, expressionEmote, facialExpression, file, frames, geometry, gltfBinary, handPose, joints, kind, lindenBalance, lines, llmeshPayload, loopAnimation, loopIn, loopInPercent, loopOut, loopOutPercent, materials, metallic, modify, nameIsLimitedTo63, nextOwnerPermissions, pickFiles, pickPhoto, pickPhotos, preFlight, priority, queueTitle, removeItem, removeQueueItem, retryFailed, retryFailedCount, retryRemaining, roughness, sampleRate, saveGlb, sourceAxisUnit, tapConvertDaeGltf2, transfer, uploadReceipts, useCurrentFolder, meshPhysicsMode, meshBoundingBoxHullHint, meshIncludeSkinWeights, meshJointsDetected, meshNoJointWeights, meshQuotedUploadFee, meshDownloadWeight, meshPhysicsWeight, meshServerWeight, meshLandImpact, meshQuoteWithoutWeights, meshCalculateFeeHint, errorDecodeImageFile, errorOpenImageFile, errorSelectedFileEmpty]
     }
 
     public enum Voice {
