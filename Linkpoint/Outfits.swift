@@ -50,6 +50,11 @@ struct OutfitAttachmentInfo: Identifiable, Equatable, Hashable {
 enum OutfitsPresentationLogic {
     /// `FT_CURRENT_OUTFIT` (`Current Outfit` system folder).
     static let currentOutfitFolderType = 46
+    /// `FT_OUTFIT` (a saved outfit folder under My Outfits;
+    /// Android 1aa7509a, mirror cycle 795). Library outfit
+    /// copies create their personal destination with this
+    /// type, never the generic folder type.
+    static let outfitFolderType = 47
     /// `FT_MY_OUTFITS` (`My Outfits` system folder).
     static let myOutfitsFolderType = 48
     /// `AT_OBJECT` / `AT_MESH` attachment asset types.
@@ -96,6 +101,14 @@ enum OutfitsPresentationLogic {
         snapshot.folders.values
             .first(where: { $0.typeDefault == myOutfitsFolderType })?
             .id
+    }
+
+    /// True when [folder] is a typed saved-outfit folder
+    /// (`FT_OUTFIT`, 47). Legacy untyped folders under My
+    /// Outfits still list in `savedOutfits` below; this only
+    /// identifies the typed kind, it does not filter them out.
+    static func isOutfitFolder(_ folder: InventoryFolderInfo) -> Bool {
+        folder.typeDefault == outfitFolderType
     }
 
     /// Saved outfit folders directly under My Outfits, sorted case-insensitively.
@@ -159,3 +172,4 @@ enum OutfitsPresentationLogic {
         wornWearables.count + attachments.count
     }
 }
+

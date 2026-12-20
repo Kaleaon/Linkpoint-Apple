@@ -359,4 +359,58 @@ final class OutfitActionPolicyTests: XCTestCase {
         XCTAssertTrue(noteLinkState.canRemoveFromOutfit)
         XCTAssertTrue(noteLinkState.hasOverflowActions)
     }
+
+    // Mirror cycle 795: FT_OUTFIT 47 + library-copy rollback
+    // (Android 1aa7509a).
+    func testLibraryOutfitDestinationIsFtOutfit47() {
+        XCTAssertEqual(OutfitsPresentationLogic.outfitFolderType, 47)
+        XCTAssertEqual(LibraryOutfitCopyPolicy.destinationFolderType, 47)
+        let typed = InventoryFolderInfo(
+            id: UUID(), parentId: nil, name: "Starter Outfit",
+            typeDefault: 47, version: 1
+        )
+        let legacy = InventoryFolderInfo(
+            id: UUID(), parentId: nil, name: "Old Outfit",
+            typeDefault: -1, version: 1
+        )
+        XCTAssertTrue(OutfitsPresentationLogic.isOutfitFolder(typed))
+        XCTAssertFalse(OutfitsPresentationLogic.isOutfitFolder(legacy))
+    }
+
+    func testLibraryCopyOutrightFailureRollsBackPurgeThenRemove() {
+        XCTAssertEqual(
+            LibraryOutfitCopyPolicy.rollbackSteps(
+                createdDestinationId: UUID(),
+                failureMessage: "Inventory copy rejected"
+            ),
+            [.purgeDestination, .removeDestination]
+        )
+    }
+
+    func testLibraryCopyPartialSuccessAndPreExistingKeepFolder() {
+        // Partial copy success: no failure, destination kept.
+        XCTAssertTrue(LibraryOutfitCopyPolicy.rollbackSteps(
+            createdDestinationId: UUID(), failureMessage: nil
+        ).isEmpty)
+        // Pre-existing destination: never rolled back.
+        XCTAssertTrue(LibraryOutfitCopyPolicy.rollbackSteps(
+            createdDestinationId: nil,
+            failureMessage: "Inventory copy rejected"
+        ).isEmpty)
+    }
+
+    func testLibraryCopyRollbackFailurePreservesOriginalFailure() {
+        for purge in [true, false] {
+            for remove in [true, false] {
+                XCTAssertEqual(
+                    LibraryOutfitCopyPolicy.reportedFailure(
+                        originalFailure: "Inventory copy rejected",
+                        purgeSucceeded: purge,
+                        removeSucceeded: remove
+                    ),
+                    "Inventory copy rejected"
+                )
+            }
+        }
+    }
 }

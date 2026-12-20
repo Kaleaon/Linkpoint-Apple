@@ -618,3 +618,57 @@ struct PendingOutfitAction: Equatable {
         return OutfitActionPolicy.format(result, localize: localize)
     }
 }
+
+
+/// Library outfit copy contract (Android 1aa7509a, mirror
+/// cycle 795): wearing a Library outfit first copies it into
+/// a new personal folder under My Outfits typed `FT_OUTFIT`
+/// (47). If materialising that copy fails outright, the
+/// just-created destination is rolled back -- purge, then
+/// remove -- best-effort: a purge failure still attempts the
+/// removal, and neither rollback failure replaces the
+/// original copy failure shown to the user. A partial copy
+/// that succeeds keeps the destination (no rollback), and a
+/// copy into a pre-existing folder is never rolled back.
+/// Cancellation is not a copy failure and never rolls back
+/// through this policy. iOS parameters: pure value policy for
+/// the single-window touch shell; the session bridge owns
+/// the actual AIS purge/remove execution and its lifecycle.
+/// UNVERIFIED-ON-APPLE (no Xcode; Appetize owed).
+enum LibraryOutfitCopyPolicy {
+    /// Folder type for the personal destination folder.
+    static let destinationFolderType =
+        OutfitsPresentationLogic.outfitFolderType
+
+    enum RollbackStep: Equatable {
+        case purgeDestination
+        case removeDestination
+    }
+
+    /// Ordered rollback steps for a finished copy attempt.
+    /// Non-empty only when this attempt created the
+    /// destination folder and materialising failed outright
+    /// (`failureMessage` non-nil); success, partial success,
+    /// and pre-existing destinations all keep the folder.
+    static func rollbackSteps(
+        createdDestinationId: UUID?,
+        failureMessage: String?
+    ) -> [RollbackStep] {
+        guard createdDestinationId != nil, failureMessage != nil else {
+            return []
+        }
+        return [.purgeDestination, .removeDestination]
+    }
+
+    /// The failure the user sees after rollback: always the
+    /// original copy failure, whatever purge/remove did.
+    static func reportedFailure(
+        originalFailure: String,
+        purgeSucceeded: Bool,
+        removeSucceeded: Bool
+    ) -> String {
+        _ = purgeSucceeded
+        _ = removeSucceeded
+        return originalFailure
+    }
+}
