@@ -1608,97 +1608,97 @@ struct UiSoundPlayerPoolPolicy: Equatable {
 }
 
 #if canImport(AVFoundation)
-import AVFoundation
+    import AVFoundation
 
-/// Host player pool (mirror cycle 740): gate + cache
-/// store + bounded `AVAudioPlayer` slots. Playback gain
-/// is the settings UI gain applied to the unit-gain
-/// synthesis (Android bakes `volume * 0.45`; here the
-/// 0.45 is already in the WAV, so player volume is the
-/// UI gain itself, clamped to AVAudioPlayer's range).
-/// `stopAll` is the iOS lifecycle hook: backgrounding /
-/// audio interruption silences cues instead of letting
-/// them finish behind another app. Event call sites
-/// remain owed; nothing here invents protocol behaviour.
-final class UiSoundPlayer: NSObject, AVAudioPlayerDelegate,
-    @unchecked Sendable {
-    private let store: UiSoundCacheStore
-    private let lock = NSLock()
-    private var gate = UiSoundEffectGate()
-    private var policy: UiSoundPlayerPoolPolicy
-    private var players: [Int: AVAudioPlayer] = [:]
-    private var generations: [Int: Int] = [:]
+    /// Host player pool (mirror cycle 740): gate + cache
+    /// store + bounded `AVAudioPlayer` slots. Playback gain
+    /// is the settings UI gain applied to the unit-gain
+    /// synthesis (Android bakes `volume * 0.45`; here the
+    /// 0.45 is already in the WAV, so player volume is the
+    /// UI gain itself, clamped to AVAudioPlayer's range).
+    /// `stopAll` is the iOS lifecycle hook: backgrounding /
+    /// audio interruption silences cues instead of letting
+    /// them finish behind another app. Event call sites
+    /// remain owed; nothing here invents protocol behaviour.
+    final class UiSoundPlayer: NSObject, AVAudioPlayerDelegate,
+        @unchecked Sendable {
+        private let store: UiSoundCacheStore
+        private let lock = NSLock()
+        private var gate = UiSoundEffectGate()
+        private var policy: UiSoundPlayerPoolPolicy
+        private var players: [Int: AVAudioPlayer] = [:]
+        private var generations: [Int: Int] = [:]
 
-    init(
-        store: UiSoundCacheStore = UiSoundCacheStore(),
-        capacity: Int = 4
-    ) {
-        self.store = store
-        self.policy = UiSoundPlayerPoolPolicy(capacity: capacity)
-        super.init()
-    }
-
-    /// Play one cue if the gate allows it now. Returns
-    /// whether playback actually started; every failure
-    /// (gate, cache, decode, start) is silent, matching
-    /// Android's fire-and-forget cues.
-    @discardableResult
-    func play(
-        _ effect: UiSoundEffect,
-        settings: SoundAudioSettings,
-        nowMs: Int64
-    ) -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        guard gate.shouldPlay(
-            effect, nowMs: nowMs, settings: settings
-        ) else { return false }
-        guard let url = try? store.url(for: effect),
-              let player = try? AVAudioPlayer(contentsOf: url)
-        else { return false }
-        let acquisition = policy.acquire(effect, nowMs: nowMs)
-        if acquisition.evicted != nil {
-            players[acquisition.slot]?.stop()
+        init(
+            store: UiSoundCacheStore = UiSoundCacheStore(),
+            capacity: Int = 4
+        ) {
+            self.store = store
+            self.policy = UiSoundPlayerPoolPolicy(capacity: capacity)
+            super.init()
         }
-        player.delegate = self
-        let gain = settings.effectiveUiGain
-        player.volume = gain.isFinite
-            ? min(max(gain, 0), 1) : 0
-        player.prepareToPlay()
-        guard player.play() else {
-            policy.release(
-                slot: acquisition.slot,
-                generation: acquisition.generation
-            )
-            return false
-        }
-        players[acquisition.slot] = player
-        generations[acquisition.slot] = acquisition.generation
-        return true
-    }
 
-    func stopAll() {
-        lock.lock()
-        defer { lock.unlock() }
-        for player in players.values { player.stop() }
-        players.removeAll()
-        generations.removeAll()
-        policy.stopAll()
-    }
+        /// Play one cue if the gate allows it now. Returns
+        /// whether playback actually started; every failure
+        /// (gate, cache, decode, start) is silent, matching
+        /// Android's fire-and-forget cues.
+        @discardableResult
+        func play(
+            _ effect: UiSoundEffect,
+            settings: SoundAudioSettings,
+            nowMs: Int64
+        ) -> Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            guard gate.shouldPlay(
+                effect, nowMs: nowMs, settings: settings
+            ) else { return false }
+            guard let url = try? store.url(for: effect),
+                  let player = try? AVAudioPlayer(contentsOf: url)
+            else { return false }
+            let acquisition = policy.acquire(effect, nowMs: nowMs)
+            if acquisition.evicted != nil {
+                players[acquisition.slot]?.stop()
+            }
+            player.delegate = self
+            let gain = settings.effectiveUiGain
+            player.volume = gain.isFinite
+                ? min(max(gain, 0), 1) : 0
+            player.prepareToPlay()
+            guard player.play() else {
+                policy.release(
+                    slot: acquisition.slot,
+                    generation: acquisition.generation
+                )
+                return false
+            }
+            players[acquisition.slot] = player
+            generations[acquisition.slot] = acquisition.generation
+            return true
+        }
 
-    func audioPlayerDidFinishPlaying(
-        _ player: AVAudioPlayer, successfully flag: Bool
-    ) {
-        lock.lock()
-        defer { lock.unlock() }
-        guard let slot = players.first(
-            where: { $0.value === player }
-        )?.key, let generation = generations[slot]
-        else { return }
-        if policy.release(slot: slot, generation: generation) {
-            players[slot] = nil
-            generations[slot] = nil
+        func stopAll() {
+            lock.lock()
+            defer { lock.unlock() }
+            for player in players.values { player.stop() }
+            players.removeAll()
+            generations.removeAll()
+            policy.stopAll()
+        }
+
+        func audioPlayerDidFinishPlaying(
+            _ player: AVAudioPlayer, successfully flag: Bool
+        ) {
+            lock.lock()
+            defer { lock.unlock() }
+            guard let slot = players.first(
+                where: { $0.value === player }
+            )?.key, let generation = generations[slot]
+            else { return }
+            if policy.release(slot: slot, generation: generation) {
+                players[slot] = nil
+                generations[slot] = nil
+            }
         }
     }
-}
 #endif
