@@ -361,6 +361,8 @@ final class SessionBridge {
     /// commands and those suppressed from the local chat log.
     private var processedRlvaChatEntryIds: Set<Int64> = []
     private var suppressedRlvaChatEntryIds: Set<Int64> = []
+    /// Per-session cursor state for O(K) incremental `session.chat` delta ingestion.
+    private var chatIngestionState = ChatDeltaIngestionState()
     /// Incoming 1:1 IM entries first seen while `@recvim=n`
     /// blocked their sender (session 1475). Suppression is
     /// decided at first sight, like owner-say suppression, so
@@ -5368,6 +5370,7 @@ final class SessionBridge {
         processedRlvaChatEntryIds.removeAll()
         suppressedRlvaChatEntryIds.removeAll()
         suppressedRecvimChatEntryIds.removeAll()
+        chatIngestionState.reset()
         seenOfferCueIds.removeAll()
         hasSeededOfferCueIds = false
         activePresenceAnimationId = nil
@@ -7280,50 +7283,11 @@ final class SessionBridge {
     }
 
     private func evaluateBackgroundNotifications(
-        chatRows: [linkpoint_base.ChatEntry],
-        groupIds: Set<UUID>,
+        nonGroupInputs: [BackgroundSessionChatInput],
+        groupedInputs: [String: [BackgroundSessionGroupInput]],
         membershipNames: [String: String]
     ) {
-        var nonGroupInputs: [BackgroundSessionChatInput] = []
-        var groupedInputs: [String: [BackgroundSessionGroupInput]] = [:]
-
-        for entry in chatRows {
-            if entry.kind == linkpoint_base.ChatKind.im,
-               let sessionId = entry.sessionId,
-               let groupId = UUID(uuidString: "\(sessionId)"),
-               groupIds.contains(groupId) {
-                let gid = groupId.uuidString
-                groupedInputs[gid, default: []].append(BackgroundSessionGroupInput(
-                    id: entry.id,
-                    groupID: gid,
-                    outgoing: entry.outgoing,
-                    fromName: entry.fromName,
-                    text: entry.text
-                ))
-            } else {
-                let mappedKind: BackgroundSessionPolicy.ChatKind
-                if entry.kind == linkpoint_base.ChatKind.im {
-                    mappedKind = .im
-                } else if entry.kind == linkpoint_base.ChatKind.objectIm {
-                    mappedKind = .objectIm
-                } else if entry.kind == linkpoint_base.ChatKind.local {
-                    mappedKind = .local
-                } else {
-                    mappedKind = .system
-                }
-                let key = entry.sessionId.map { "\($0)" }
-                    ?? entry.fromId.map { "\($0)" }
-                nonGroupInputs.append(BackgroundSessionChatInput(
-                    id: entry.id,
-                    kind: mappedKind,
-                    outgoing: entry.outgoing,
-                    fromName: entry.fromName,
-                    text: entry.text,
-                    sessionKey: key
-                ))
-            }
-        }
-
+        guard !nonGroupInputs.isEmpty || !groupedInputs.isEmpty else { return }
         backgroundController.evaluateIncomingMessages(
             chatEntries: nonGroupInputs,
             groupEntriesByGroup: groupedInputs,
@@ -7946,6 +7910,7 @@ final class SessionBridge {
     // MARK: - Reactive Kotlin StateFlow / SharedFlow Collectors (Zero `.value_` Polls)
 
     private func startFlowCollectors(for session: ViewerSession) {
+        chatIngestionState.reset()
         // Probe runtime linkpoint_base capabilities so older XCFrameworks
         // cleanly fall back to read-only / pending states (Requirement 7).
         let baseCaps = Self.probeBaseCapabilities(for: session)
@@ -8589,30 +8554,60 @@ final class SessionBridge {
             as: [linkpoint_base.ChatEntry].self,
             in: flowSubscriptions
         ) { [weak self, weak socialChatStore] entries in
+            guard let self else { return }
             let list = entries ?? []
-            if let self {
-                let recvimGroupIds = Set(
-                    (socialChatStore?.groupMemberships ?? []).map(\.id)
-                ).union(
-                    (socialChatStore?.groupChatSessions ?? []).map(\.id)
-                )
-                for entry in list {
-                    guard self.processedRlvaChatEntryIds.insert(entry.id).inserted else {
-                        continue
-                    }
+            let memberships = socialChatStore?.groupMemberships ?? []
+            let groupIds = Set(memberships.map(\.id))
+                .union((socialChatStore?.groupChatSessions ?? []).map(\.id))
+            let plan = self.chatIngestionState.planIngestion(
+                entries: list,
+                groupIds: groupIds,
+                idOf: \.id
+            )
+            let entriesToProcess: ArraySlice<linkpoint_base.ChatEntry>
+            let isDelta: Bool
+            switch plan {
+            case .noChange:
+                return
+            case .delta(let slice):
+                entriesToProcess = slice
+                isDelta = true
+            case .snapshot(let all):
+                entriesToProcess = all[...]
+                isDelta = false
+            }
+
+            let membershipNames = Dictionary(
+                uniqueKeysWithValues: memberships.map { ($0.id, $0.name) }
+            )
+            let mentionName = self.lifecycleStore.signedInDisplayName
+
+            var localEntries: [LocalChatEntry] = []
+            var groupEntries: [GroupChatEntry] = []
+            var imEntries: [ImChatEntry] = []
+            var logRecords: [ChatLogRecord] = []
+            var nonGroupNotificationInputs: [BackgroundSessionChatInput] = []
+            var groupedNotificationInputs: [String: [BackgroundSessionGroupInput]] = [:]
+
+            logRecords.reserveCapacity(entriesToProcess.count)
+
+            for entry in entriesToProcess {
+                let isImKind = entry.kind == linkpoint_base.ChatKind.im
+                let sessionUuid = entry.sessionId.flatMap { UUID(uuidString: "\($0)") }
+                let fromUuid = entry.fromId.flatMap { UUID(uuidString: "\($0)") }
+                let isGroupSession = isImKind && (sessionUuid.map { groupIds.contains($0) } ?? false)
+
+                if self.processedRlvaChatEntryIds.insert(entry.id).inserted {
                     // `@recvim=n` host (session 1475): incoming
                     // non-history 1:1 IMs only -- group sessions
                     // and outgoing/history entries are untouched,
                     // and a per-sender `@recvim:<uuid>=add`
                     // exception receives normally.
                     if !entry.outgoing, !entry.history,
-                       entry.kind == linkpoint_base.ChatKind.im,
-                       let sessionId = entry.sessionId,
-                       let partnerId = UUID(uuidString: "\(sessionId)"),
-                       !recvimGroupIds.contains(partnerId) {
-                        let senderId = entry.fromId.flatMap {
-                            UUID(uuidString: "\($0)")
-                        } ?? partnerId
+                       isImKind,
+                       let partnerId = sessionUuid,
+                       !isGroupSession {
+                        let senderId = fromUuid ?? partnerId
                         if !self.commerceInventoryStore.rlvaRestrictions
                             .canReceiveIm(senderId: senderId) {
                             self.suppressedRecvimChatEntryIds.insert(entry.id)
@@ -8621,8 +8616,7 @@ final class SessionBridge {
                     if !entry.outgoing, !entry.history,
                        entry.kind == linkpoint_base.ChatKind.local
                        || entry.kind == linkpoint_base.ChatKind.objectIm,
-                       let rawFromId = entry.fromId,
-                       let objectId = UUID(uuidString: "\(rawFromId)"),
+                       let objectId = fromUuid,
                        self.commerceInventoryStore.handleIncomingRlvaOwnerSay(
                            objectId: objectId,
                            text: entry.text
@@ -8630,63 +8624,40 @@ final class SessionBridge {
                         self.suppressedRlvaChatEntryIds.insert(entry.id)
                     }
                     // Event cue (session 1503): first sight
-                    // only (this loop), after both RLVa
-                    // suppressions are decided, so a blocked
-                    // sender or owner-say command never
-                    // sounds. Gate/cooldown live in the
-                    // player; a burst collapses there.
+                    // only, after both RLVa suppressions are
+                    // decided, so a blocked sender or owner-say
+                    // command never sounds. Gate/cooldown live
+                    // in the player; a burst collapses there.
                     let cueEvent: UiSoundChatEvent
                     if entry.kind == linkpoint_base.ChatKind.local {
                         cueEvent = .local
                     } else if entry.kind == linkpoint_base.ChatKind.objectIm {
                         cueEvent = .objectIm
-                    } else if entry.kind == linkpoint_base.ChatKind.im {
+                    } else if isImKind {
                         cueEvent = .im
                     } else {
                         cueEvent = .system
                     }
                     let cueSuppressed =
-                        self.suppressedRlvaChatEntryIds
-                            .contains(entry.id)
-                            || self.suppressedRecvimChatEntryIds
-                            .contains(entry.id)
-                    // Keyword alert (session 1512): a
-                    // matched incoming entry cues
-                    // `.keywordAlert` instead of the
-                    // plain chat/IM cue. The matcher is
-                    // compiled once per config/avatar
-                    // change; disabled config matches
-                    // nothing, so this is inert until
-                    // the settings UI enables it.
+                        self.suppressedRlvaChatEntryIds.contains(entry.id)
+                            || self.suppressedRecvimChatEntryIds.contains(entry.id)
                     var keywordEffect: UiSoundEffect?
-                    let isGroupSession = entry.sessionId
-                        .flatMap { UUID(uuidString: "\($0)") }
-                        .map { recvimGroupIds.contains($0) }
-                        ?? false
                     if let scope = UiSoundEventCuePolicy
                         .keywordAlertScope(
                             forChat: cueEvent,
                             isGroupSession: isGroupSession
                         ) {
-                        let config =
-                            self.voiceStore.keywordAlertConfig
-                        let avatarName =
-                            self.lifecycleStore
-                                .signedInDisplayName
-                        if self.cachedKeywordMatcher?.config
-                            != config
-                            || self.cachedKeywordAvatarName
-                            != avatarName {
-                            self.cachedKeywordMatcher =
-                                KeywordAlertMatcher.compile(
-                                    config: config,
-                                    avatarName: avatarName
-                                )
-                            self.cachedKeywordAvatarName =
-                                avatarName
+                        let config = self.voiceStore.keywordAlertConfig
+                        let avatarName = self.lifecycleStore.signedInDisplayName
+                        if self.cachedKeywordMatcher?.config != config
+                            || self.cachedKeywordAvatarName != avatarName {
+                            self.cachedKeywordMatcher = KeywordAlertMatcher.compile(
+                                config: config,
+                                avatarName: avatarName
+                            )
+                            self.cachedKeywordAvatarName = avatarName
                         }
-                        if let matcher =
-                            self.cachedKeywordMatcher {
+                        if let matcher = self.cachedKeywordMatcher {
                             keywordEffect = UiSoundEventCuePolicy
                                 .effectForKeywordChatEntry(
                                     matched: matcher.matches(
@@ -8712,140 +8683,157 @@ final class SessionBridge {
                         )
                     }
                 }
-            }
-            let suppressedIds = self?.suppressedRlvaChatEntryIds ?? []
-            let suppressedRecvimIds = self?.suppressedRecvimChatEntryIds ?? []
-            let mentionName = self?.lifecycleStore.signedInDisplayName
-            let localEntries = list.compactMap { entry -> LocalChatEntry? in
-                if suppressedIds.contains(entry.id) {
-                    return nil
-                }
-                let localKind: LocalChatKind
-                if entry.kind == linkpoint_base.ChatKind.local {
-                    localKind = .local
-                } else if entry.kind == linkpoint_base.ChatKind.objectIm {
-                    localKind = .objectIm
-                } else if entry.kind == linkpoint_base.ChatKind.system {
-                    localKind = .system
-                } else {
-                    return nil
-                }
-                let isMention = LocalChatMentionFilter.isMention(
-                    kind: localKind,
-                    text: entry.text,
-                    fromName: entry.fromName,
-                    outgoing: entry.outgoing,
-                    history: entry.history,
-                    fullName: mentionName
-                )
-                return LocalChatEntry(
-                    id: entry.id,
-                    kind: localKind,
-                    fromId: entry.fromId.map { UUID(uuidString: "\($0)") } ?? nil,
-                    fromName: entry.fromName,
-                    text: entry.text,
-                    outgoing: entry.outgoing,
-                    timestampMs: entry.timestampMs,
-                    history: entry.history,
-                    isMention: isMention
-                )
-            }
-            let groupEntries = list.compactMap { entry -> GroupChatEntry? in
-                guard entry.kind == linkpoint_base.ChatKind.im,
-                      let sessionId = entry.sessionId,
-                      let groupId = UUID(uuidString: "\(sessionId)") else { return nil }
-                return GroupChatEntry(
-                    id: entry.id,
-                    groupId: groupId,
-                    fromId: entry.fromId.map { UUID(uuidString: "\($0)") } ?? nil,
-                    fromName: entry.fromName,
-                    text: entry.text,
-                    outgoing: entry.outgoing,
-                    timestampMs: entry.timestampMs,
-                    offline: entry.offline,
-                    history: entry.history,
-                    isMention: mentionName.map {
-                        MentionDetector.isMention(
-                            text: entry.text,
+
+                let isSuppressedRlva = self.suppressedRlvaChatEntryIds.contains(entry.id)
+                let isSuppressedRecvim = self.suppressedRecvimChatEntryIds.contains(entry.id)
+
+                if isImKind {
+                    if let sid = sessionUuid {
+                        let isMention = mentionName.map {
+                            MentionDetector.isMention(
+                                text: entry.text,
+                                fromName: entry.fromName,
+                                outgoing: entry.outgoing,
+                                history: entry.history,
+                                fullName: $0
+                            )
+                        } ?? false
+                        groupEntries.append(GroupChatEntry(
+                            id: entry.id,
+                            groupId: sid,
+                            fromId: fromUuid,
                             fromName: entry.fromName,
-                            outgoing: entry.outgoing,
-                            history: entry.history,
-                            fullName: $0
-                        )
-                    } ?? false
-                )
-            }
-            let groupIds = Set((socialChatStore?.groupMemberships ?? []).map(\.id))
-                .union((socialChatStore?.groupChatSessions ?? []).map(\.id))
-            let membershipNames = Dictionary(
-                uniqueKeysWithValues: (socialChatStore?.groupMemberships ?? []).map { ($0.id, $0.name) }
-            )
-            let imEntries = list.compactMap { entry -> ImChatEntry? in
-                guard entry.kind == linkpoint_base.ChatKind.im,
-                      !suppressedRecvimIds.contains(entry.id),
-                      let sessionId = entry.sessionId,
-                      let partnerId = UUID(uuidString: "\(sessionId)"),
-                      !groupIds.contains(partnerId) else { return nil }
-                return ImChatEntry(
-                    id: entry.id,
-                    partnerId: partnerId,
-                    fromId: entry.fromId.map { UUID(uuidString: "\($0)") } ?? nil,
-                    fromName: entry.fromName,
-                    text: entry.text,
-                    outgoing: entry.outgoing,
-                    timestampMs: entry.timestampMs,
-                    offline: entry.offline,
-                    history: entry.history,
-                    isMention: mentionName.map {
-                        MentionDetector.isMention(
                             text: entry.text,
-                            fromName: entry.fromName,
                             outgoing: entry.outgoing,
+                            timestampMs: entry.timestampMs,
+                            offline: entry.offline,
                             history: entry.history,
-                            fullName: $0
-                        )
-                    } ?? false
-                )
-            }
-            let logRecords = list.compactMap { entry -> ChatLogRecord? in
-                if suppressedIds.contains(entry.id)
-                    || suppressedRecvimIds.contains(entry.id) {
-                    return nil
-                }
-                let sessionUuid = entry.sessionId.flatMap { UUID(uuidString: "\($0)") }
-                let channelKey: String
-                let channelLabel: String
-                if entry.kind == linkpoint_base.ChatKind.im, let sid = sessionUuid {
-                    if groupIds.contains(sid) {
-                        channelKey = "group_\(sid.uuidString.lowercased())"
-                        channelLabel = "Group · \(membershipNames[sid] ?? sid.uuidString)"
-                    } else {
-                        channelKey = "im_\(sid.uuidString.lowercased())"
-                        channelLabel = "IM · \(entry.fromName)"
+                            isMention: isMention
+                        ))
+                        if !isSuppressedRecvim, !isGroupSession {
+                            imEntries.append(ImChatEntry(
+                                id: entry.id,
+                                partnerId: sid,
+                                fromId: fromUuid,
+                                fromName: entry.fromName,
+                                text: entry.text,
+                                outgoing: entry.outgoing,
+                                timestampMs: entry.timestampMs,
+                                offline: entry.offline,
+                                history: entry.history,
+                                isMention: isMention
+                            ))
+                        }
                     }
-                } else {
-                    channelKey = "local"
-                    channelLabel = "Local Chat"
+                } else if !isSuppressedRlva {
+                    let localKind: LocalChatKind
+                    if entry.kind == linkpoint_base.ChatKind.local {
+                        localKind = .local
+                    } else if entry.kind == linkpoint_base.ChatKind.objectIm {
+                        localKind = .objectIm
+                    } else {
+                        localKind = .system
+                    }
+                    let isMention = LocalChatMentionFilter.isMention(
+                        kind: localKind,
+                        text: entry.text,
+                        fromName: entry.fromName,
+                        outgoing: entry.outgoing,
+                        history: entry.history,
+                        fullName: mentionName
+                    )
+                    localEntries.append(LocalChatEntry(
+                        id: entry.id,
+                        kind: localKind,
+                        fromId: fromUuid,
+                        fromName: entry.fromName,
+                        text: entry.text,
+                        outgoing: entry.outgoing,
+                        timestampMs: entry.timestampMs,
+                        history: entry.history,
+                        isMention: isMention
+                    ))
                 }
-                return ChatLogRecord(
-                    timestampMs: entry.timestampMs,
-                    channelKey: channelKey,
-                    channelLabel: channelLabel,
-                    senderName: entry.fromName,
-                    message: entry.text,
-                    outgoing: entry.outgoing
+
+                if !isSuppressedRlva, !isSuppressedRecvim {
+                    let channelKey: String
+                    let channelLabel: String
+                    if isImKind, let sid = sessionUuid {
+                        if isGroupSession {
+                            channelKey = "group_\(sid.uuidString.lowercased())"
+                            channelLabel = "Group · \(membershipNames[sid] ?? sid.uuidString)"
+                        } else {
+                            channelKey = "im_\(sid.uuidString.lowercased())"
+                            channelLabel = "IM · \(entry.fromName)"
+                        }
+                    } else {
+                        channelKey = "local"
+                        channelLabel = "Local Chat"
+                    }
+                    logRecords.append(ChatLogRecord(
+                        timestampMs: entry.timestampMs,
+                        channelKey: channelKey,
+                        channelLabel: channelLabel,
+                        senderName: entry.fromName,
+                        message: entry.text,
+                        outgoing: entry.outgoing
+                    ))
+
+                    if isGroupSession, let sid = sessionUuid {
+                        let gid = sid.uuidString
+                        groupedNotificationInputs[gid, default: []].append(BackgroundSessionGroupInput(
+                            id: entry.id,
+                            groupID: gid,
+                            outgoing: entry.outgoing,
+                            fromName: entry.fromName,
+                            text: entry.text
+                        ))
+                    } else {
+                        let mappedKind: BackgroundSessionPolicy.ChatKind
+                        if isImKind {
+                            mappedKind = .im
+                        } else if entry.kind == linkpoint_base.ChatKind.objectIm {
+                            mappedKind = .objectIm
+                        } else if entry.kind == linkpoint_base.ChatKind.local {
+                            mappedKind = .local
+                        } else {
+                            mappedKind = .system
+                        }
+                        let key = entry.sessionId.map { "\($0)" }
+                            ?? entry.fromId.map { "\($0)" }
+                        nonGroupNotificationInputs.append(BackgroundSessionChatInput(
+                            id: entry.id,
+                            kind: mappedKind,
+                            outgoing: entry.outgoing,
+                            fromName: entry.fromName,
+                            text: entry.text,
+                            sessionKey: key
+                        ))
+                    }
+                }
+            }
+
+            if isDelta {
+                socialChatStore?.applyChatDelta(
+                    localEntries: localEntries,
+                    groupEntries: groupEntries,
+                    imEntries: imEntries,
+                    logRecords: logRecords
+                )
+            } else {
+                socialChatStore?.applyChatSnapshot(
+                    localEntries: localEntries,
+                    groupEntries: groupEntries,
+                    imEntries: imEntries,
+                    logRecords: logRecords
                 )
             }
-            socialChatStore?.applyLocalChatEntries(localEntries)
-            socialChatStore?.applyGroupChatEntries(groupEntries, logRecords: logRecords)
-            socialChatStore?.applyImChatEntries(imEntries)
-            self?.evaluateBackgroundNotifications(
-                chatRows: list.filter {
-                    !suppressedIds.contains($0.id)
-                        && !suppressedRecvimIds.contains($0.id)
-                },
-                groupIds: groupIds,
-                membershipNames: Dictionary(uniqueKeysWithValues: membershipNames.map { ($0.key.uuidString, $0.value) })
+            self.evaluateBackgroundNotifications(
+                nonGroupInputs: nonGroupNotificationInputs,
+                groupedInputs: groupedNotificationInputs,
+                membershipNames: Dictionary(
+                    uniqueKeysWithValues: membershipNames.map { ($0.key.uuidString, $0.value) }
+                )
             )
         }
 

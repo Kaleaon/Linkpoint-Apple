@@ -501,3 +501,113 @@ public enum ImThreadBuilder {
         }
     }
 }
+
+// MARK: - Incremental chat delta ingestion
+
+/// Outcome of comparing a newly emitted `session.chat` array against the
+/// previously processed cursor and group-membership set.
+public enum ChatDeltaIngestionPlan<Element> {
+    /// No new entries were appended and group classification is unchanged.
+    case noChange
+    /// Append-only emission with unchanged `groupIds`: process only the newly
+    /// appended slice whose IDs are strictly greater than `lastProcessedChatId`.
+    case delta(ArraySlice<Element>)
+    /// First emission, session reset, list shrink/eviction, or `groupIds` change:
+    /// rebuild state in a single pass from the full snapshot.
+    case snapshot([Element])
+}
+
+/// Per-session cursor state tracking the highest processed `session.chat` entry ID,
+/// prefix boundaries, and active `groupIds` set so append-only emissions run in O(K)
+/// while resets, evictions, and group-membership changes cleanly fall back to a
+/// single-pass full snapshot rebuild.
+public struct ChatDeltaIngestionState: Equatable, Sendable {
+    public private(set) var hasIngestedInitialSnapshot: Bool = false
+    public private(set) var lastProcessedChatId: Int64?
+    public private(set) var lastProcessedCount: Int = 0
+    public private(set) var lastProcessedFirstId: Int64?
+    public private(set) var lastProcessedGroupIds: Set<UUID> = []
+
+    public init() {}
+
+    /// Reset all cursor state on session bind, logout, or account switch.
+    public mutating func reset() {
+        hasIngestedInitialSnapshot = false
+        lastProcessedChatId = nil
+        lastProcessedCount = 0
+        lastProcessedFirstId = nil
+        lastProcessedGroupIds.removeAll()
+    }
+
+    /// Decide whether `entries` can be ingested as an append-only delta or requires
+    /// a single-pass full snapshot rebuild, advancing cursor state accordingly.
+    public mutating func planIngestion<Element>(
+        entries: [Element],
+        groupIds: Set<UUID>,
+        idOf: (Element) -> Int64
+    ) -> ChatDeltaIngestionPlan<Element> {
+        let count = entries.count
+        let firstId = entries.first.map(idOf)
+        let lastId = entries.last.map(idOf)
+
+        let canUseIncremental = hasIngestedInitialSnapshot
+            && groupIds == lastProcessedGroupIds
+            && count >= lastProcessedCount
+            && (lastProcessedCount == 0
+                || (firstId == lastProcessedFirstId
+                    && idOf(entries[lastProcessedCount - 1]) == lastProcessedChatId))
+
+        if canUseIncremental {
+            if count == lastProcessedCount {
+                return .noChange
+            }
+            let slice = entries[lastProcessedCount...]
+            var runningMaxId = lastProcessedChatId ?? Int64.min
+            var strictlyIncreasing = true
+            for element in slice {
+                let entryId = idOf(element)
+                if entryId <= runningMaxId {
+                    strictlyIncreasing = false
+                    break
+                }
+                runningMaxId = entryId
+            }
+            if strictlyIncreasing {
+                lastProcessedCount = count
+                lastProcessedFirstId = firstId
+                lastProcessedChatId = runningMaxId
+                return .delta(slice)
+            }
+        }
+
+        hasIngestedInitialSnapshot = true
+        lastProcessedCount = count
+        lastProcessedFirstId = firstId
+        lastProcessedChatId = lastId
+        lastProcessedGroupIds = groupIds
+        return .snapshot(entries)
+    }
+}
+
+/// Pure helper that slices only newly arrived trailing `LocalChatEntry` rows
+/// with `id > lastIngestedId` in O(K) time for `ChatAnnouncementCoalescer`.
+public enum ChatAnnouncementSliceHelper {
+    public static func newEntries(
+        in lines: [LocalChatEntry],
+        after lastIngestedId: Int64
+    ) -> ArraySlice<LocalChatEntry> {
+        guard !lines.isEmpty else {
+            return lines[lines.endIndex...]
+        }
+        var startIndex = lines.endIndex
+        while startIndex > lines.startIndex {
+            let previousIndex = lines.index(before: startIndex)
+            if lines[previousIndex].id > lastIngestedId {
+                startIndex = previousIndex
+            } else {
+                break
+            }
+        }
+        return lines[startIndex...]
+    }
+}

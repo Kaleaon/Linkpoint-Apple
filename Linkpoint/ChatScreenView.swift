@@ -583,6 +583,12 @@ private struct LocalChatTranscriptView: View {
     @State private var coalescer = ChatAnnouncementCoalescer()
     @State private var announceTask: Task<Void, Never>?
     @State private var announcerLifecycle = ConversationAnnouncerLifecycle()
+    @State private var lastIngestedAnnouncementId: Int64 = .min
+
+    private struct TranscriptChangeKey: Equatable {
+        let count: Int
+        let lastId: Int64?
+    }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -600,21 +606,18 @@ private struct LocalChatTranscriptView: View {
                         lifecycleStore: lifecycleStore,
                         hideResidentNames: hideResidentNames
                     )
+                    let keywordMatcher = KeywordAlertMatcher.compile(
+                        config: voiceStore.keywordAlertConfig,
+                        avatarName: lifecycleStore.signedInDisplayName
+                    )
+                    let keywordHighlightStyle = voiceStore.keywordAlertConfig.highlightStyle
                     ForEach(lines) { line in
                         LocalChatRowView(
                             line: line,
                             hideResidentNames: hideResidentNames,
-                            keywordMatcher:
-                            KeywordAlertMatcher.compile(
-                                config: voiceStore
-                                    .keywordAlertConfig,
-                                avatarName: lifecycleStore
-                                    .signedInDisplayName
-                            ),
-                            keywordHighlightStyle:
-                            voiceStore.keywordAlertConfig
-                                .highlightStyle,
-                            links: socialChatStore.parseInlineChatLinks(in: line.displayText),
+                            keywordMatcher: keywordMatcher,
+                            keywordHighlightStyle: keywordHighlightStyle,
+                            links: socialChatStore.parseInlineChatLinks(for: line),
                             linkLabelProvider: linkWiring.linkLabelProvider,
                             isLinkLoadingProvider: linkWiring.isLinkLoadingProvider,
                             onTapLink: { span in
@@ -657,10 +660,29 @@ private struct LocalChatTranscriptView: View {
                 switch announcerLifecycle.select(identity) {
                 case .start, .replace:
                     coalescer.reset()
+                    lastIngestedAnnouncementId = .min
                 case .keep, .stop:
                     break
                 }
-                _ = coalescer.ingest(lines.map { announcedEntry(for: $0) })
+                if lastIngestedAnnouncementId == .min {
+                    if let last = lines.last {
+                        _ = coalescer.ingest([announcedEntry(for: last)])
+                        lastIngestedAnnouncementId = last.id
+                    } else {
+                        _ = coalescer.ingest([])
+                    }
+                } else {
+                    let delta = ChatAnnouncementSliceHelper.newEntries(
+                        in: lines,
+                        after: lastIngestedAnnouncementId
+                    )
+                    if !delta.isEmpty {
+                        _ = coalescer.ingest(delta.map { announcedEntry(for: $0) })
+                        if let maxId = delta.last?.id {
+                            lastIngestedAnnouncementId = max(lastIngestedAnnouncementId, maxId)
+                        }
+                    }
+                }
                 if let last = lines.last {
                     proxy.scrollTo(last.id, anchor: .bottom)
                 }
@@ -673,13 +695,10 @@ private struct LocalChatTranscriptView: View {
                 // into the next segment.
                 if case .stop = announcerLifecycle.sessionEnded() {
                     coalescer.reset()
+                    lastIngestedAnnouncementId = .min
                 }
             }
-            .onChange(of: lines.last?.id) { _, _ in
-                socialChatStore.markLocalChatRead()
-                ingestAndScheduleAnnouncement()
-            }
-            .onChange(of: lines.count) { _, _ in
+            .onChange(of: TranscriptChangeKey(count: lines.count, lastId: lines.last?.id)) { _, _ in
                 socialChatStore.markLocalChatRead()
                 ingestAndScheduleAnnouncement()
                 guard let last = lines.last else { return }
@@ -719,8 +738,22 @@ private struct LocalChatTranscriptView: View {
 
     @MainActor
     private func ingestAndScheduleAnnouncement() {
+        guard let last = lines.last else {
+            lastIngestedAnnouncementId = .min
+            return
+        }
+        if last.id < lastIngestedAnnouncementId {
+            // Transcript was reset to an earlier ID sequence.
+            lastIngestedAnnouncementId = .min
+        }
+        let newLines = ChatAnnouncementSliceHelper.newEntries(
+            in: lines,
+            after: lastIngestedAnnouncementId
+        )
+        guard !newLines.isEmpty else { return }
+        lastIngestedAnnouncementId = max(lastIngestedAnnouncementId, last.id)
         coalescer.ingestAndSchedulePoliteAnnouncement(
-            lines.map { announcedEntry(for: $0) },
+            newLines.map { announcedEntry(for: $0) },
             announceTask: &announceTask
         )
     }
