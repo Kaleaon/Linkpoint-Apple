@@ -270,7 +270,7 @@ struct CustomThemeStudioView: View {
                     .foregroundStyle(theme.scheme.onErrorContainer.color)
                     .frame(minWidth: Self.minTouchTarget, minHeight: Self.minTouchTarget)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.linkpointFocusable)
             .accessibilityLabel(L10n.Shell.Appearance.dismissErrorLabel.key)
             .accessibilityIdentifier("custom_theme_dismiss_error_button")
         }
@@ -433,7 +433,7 @@ struct CustomThemeStudioView: View {
                         .background(theme.scheme.primary.color)
                         .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.linkpointFocusable(cornerRadius: theme.layout.cornerSmall))
                 .accessibilityIdentifier("custom_theme_save_button")
 
                 if let shareURL {
@@ -450,7 +450,7 @@ struct CustomThemeStudioView: View {
                                     .stroke(theme.scheme.primary.color, lineWidth: 1)
                             }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.linkpointFocusable(cornerRadius: theme.layout.cornerSmall))
                     .accessibilityIdentifier("custom_theme_share_button")
                 }
             }
@@ -475,7 +475,7 @@ struct CustomThemeStudioView: View {
                                 .stroke(theme.scheme.outlineVariant.color, lineWidth: 1)
                         }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.linkpointFocusable(cornerRadius: theme.layout.cornerSmall))
                 .accessibilityIdentifier("custom_theme_export_button")
 
                 Button {
@@ -494,7 +494,7 @@ struct CustomThemeStudioView: View {
                                 .stroke(theme.scheme.outlineVariant.color, lineWidth: 1)
                         }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.linkpointFocusable(cornerRadius: theme.layout.cornerSmall))
                 .accessibilityIdentifier("custom_theme_import_button")
 
                 Button(role: .destructive) {
@@ -518,7 +518,7 @@ struct CustomThemeStudioView: View {
                                 .stroke(theme.scheme.error.color.opacity(0.6), lineWidth: 1)
                         }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.linkpointFocusable(cornerRadius: theme.layout.cornerSmall))
                 .accessibilityIdentifier("custom_theme_reset_button")
             }
         }

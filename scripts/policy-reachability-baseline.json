@@ -163,7 +163,7 @@
       }
     ]
   },
-  "max_unwired_policy_symbols": 1877,
+  "max_unwired_policy_symbols": 1875,
   "unwired_policy_symbols": {
     "Linkpoint/AgentWearablesCofSyncPolicy.swift": [
       "AgentWearablesCofSyncPolicy.decodedEntryCount",
@@ -1409,8 +1409,7 @@
       "OverlayAlertAccessibilityPolicy.politeToastSortPriority",
       "OverlayAlertAccessibilityPolicy.toastAnnouncement",
       "OverlayAlertAccessibilityPolicy.toastPriority",
-      "OverlayAlertAccessibilityPolicy.toastText",
-      "View.linkpointAlertToastLiveRegion"
+      "OverlayAlertAccessibilityPolicy.toastText"
     ],
     "Linkpoint/ParcelAdminGatingPolicy.swift": [
       "ParcelAdminGatingPolicy.canManageParcel",
@@ -1732,7 +1731,6 @@
       "RlvaRunSitLockPolicy.bareSitTpMeters",
       "RlvaRunSitLockPolicy.disableRlvaAlwaysEnabled",
       "RlvaRunSitLockPolicy.emergencyClearAlwaysEnabled",
-      "RlvaRunSitLockPolicy.groundSitChipEnabled",
       "RlvaRunSitLockPolicy.localizationKeys",
       "RlvaRunSitLockPolicy.sitDistanceEpsilonMeters"
     ],

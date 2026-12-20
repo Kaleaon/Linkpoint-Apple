@@ -26,6 +26,7 @@ struct SoundSettingsView: View {
     @State private var newAllowedDomainInput = ""
     @State private var newBlockedDomainInput = ""
     @State private var sharedMediaStatusMessage: String?
+    @State private var pendingDestructiveAction: PendingDestructiveAction?
     @State private var keywordPreviewSample =
         "Hey, are you coming to the event tonight?"
 
@@ -35,6 +36,7 @@ struct SoundSettingsView: View {
                 verbatimTitle: MoreScreen.sound.label,
                 embeddedInNavigationStack: embeddedInNavigationStack
             )
+            .destructiveConfirmation($pendingDestructiveAction)
     }
 
     private var settingsList: some View {
@@ -657,9 +659,15 @@ struct SoundSettingsView: View {
 
             Button(L10n.Shell.SharedMedia.clearGridWebData.key, role: .destructive) {
                 let gridKey = lifecycleStore.lastGridKey ?? GridWebDataStorePolicy.defaultKey
-                let actions = sharedMediaStore.clearGrid(gridKey)
-                GridWebStoreWebKitExecutor.execute(actions)
-                sharedMediaStatusMessage = "Cleared isolated web data for \(GridWebDataStorePolicy.sanitize(gridKey))."
+                let sanitizedGridKey = GridWebDataStorePolicy.sanitize(gridKey)
+                pendingDestructiveAction = PendingDestructiveAction.fromPolicy(
+                    .clearGridWebData,
+                    name: sanitizedGridKey
+                ) {
+                    let actions = sharedMediaStore.clearGrid(gridKey)
+                    GridWebStoreWebKitExecutor.execute(actions)
+                    sharedMediaStatusMessage = "Cleared isolated web data for \(sanitizedGridKey)."
+                }
             }
             .frame(minHeight: 44)
             .accessibilityIdentifier("sound_settings_shared_media_clear_grid_data")
