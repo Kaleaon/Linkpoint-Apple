@@ -340,7 +340,9 @@ struct VirtualTouchJoystick: View {
     var onSwitchToDPad: (() -> Void)?
 
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.scenePhase) private var scenePhase
 
+    @FocusState private var isFocused: Bool
     @State private var knobNormX: CGFloat = 0
     @State private var knobNormY: CGFloat = 0
     @State private var isPressed = false
@@ -348,6 +350,7 @@ struct VirtualTouchJoystick: View {
     @State private var pressHapticCount = 0
     @State private var detentHapticCount = 0
     @State private var holdState = HoldActionState()
+    @State private var keyboardState = JoystickKeyboardState()
 
     private static let actionLabels = VirtualJoystickActionLabels(
         moveForward: "Step Forward",
@@ -402,6 +405,28 @@ struct VirtualTouchJoystick: View {
             onSwitchToDPad?()
         }
         .accessibilityIdentifier("world_touch_joystick")
+        .focusable()
+        .focused($isFocused)
+        .linkpointFocusRing(isFocused: isFocused, shape: Circle())
+        .onKeyPress(phases: .all) { keyPress in
+            guard let direction = Self.direction(for: keyPress) else {
+                return .ignored
+            }
+            keyboardState.setShiftHeld(keyPress.modifiers.contains(.shift))
+            if keyPress.phase.contains(.up) {
+                keyboardState.keyUp(direction)
+                if keyboardState.pressedDirections.isEmpty {
+                    _ = holdState.release(.keyboard)
+                }
+            } else if keyPress.phase.contains(.down) || keyPress.phase.contains(.repeat) {
+                keyboardState.keyDown(direction)
+                if holdState.press(.keyboard) == .startHold {
+                    pressHapticCount += 1
+                }
+            }
+            applyKeyboardState()
+            return .handled
+        }
         .gatedSensoryFeedback(.impact, trigger: pressHapticCount)
         .gatedSensoryFeedback(.selection, trigger: detentHapticCount)
         .gesture(
@@ -414,18 +439,66 @@ struct VirtualTouchJoystick: View {
                     emit(for: value.location)
                 }
                 .onEnded { _ in
-                    _ = holdState.release(.touch)
-                    reset()
+                    if holdState.release(.touch) == .endHold {
+                        reset()
+                    } else {
+                        applyKeyboardState()
+                    }
                 }
         )
+        .onChange(of: isFocused) { _, focused in
+            if !focused {
+                resetAllInput()
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active {
+                resetAllInput()
+            }
+        }
         .onChange(of: horizontalMode) { _, _ in
-            _ = holdState.forceReleaseAll()
-            reset()
+            resetAllInput()
         }
         .onDisappear {
-            _ = holdState.forceReleaseAll()
-            onStateChanged(.neutral)
+            resetAllInput()
         }
+    }
+
+    private static func direction(for keyPress: KeyPress) -> JoystickDirection? {
+        switch keyPress.key {
+        case .upArrow:
+            return JoystickDirection.from(arrow: .up)
+        case .downArrow:
+            return JoystickDirection.from(arrow: .down)
+        case .leftArrow:
+            return JoystickDirection.from(arrow: .left)
+        case .rightArrow:
+            return JoystickDirection.from(arrow: .right)
+        default:
+            return JoystickDirection.from(character: keyPress.key.character)
+        }
+    }
+
+    private func applyKeyboardState() {
+        let (state, knob) = VirtualJoystickAccessibility.resolveKeysState(
+            pressedDirections: keyboardState.pressedDirections,
+            horizontalMode: horizontalMode,
+            shiftHeld: keyboardState.shiftHeld
+        )
+        knobNormX = CGFloat(knob.x)
+        knobNormY = CGFloat(knob.y)
+        isPressed = holdState.isHeld || state.active
+        if state.runDetent && !isRunDetent {
+            detentHapticCount += 1
+        }
+        isRunDetent = state.runDetent
+        onStateChanged(state)
+    }
+
+    private func resetAllInput() {
+        keyboardState.resetToNeutral()
+        _ = holdState.forceReleaseAll()
+        reset()
     }
 
     /// Resolve the touch location (measured from the pad centre, as
