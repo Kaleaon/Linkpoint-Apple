@@ -12,9 +12,6 @@
 // - Group chat sessions are NEVER auto-joined at login.
 
 import SwiftUI
-#if canImport(Translation)
-    import Translation
-#endif
 
 enum ChatScreenSegment: String, CaseIterable, Identifiable {
     case local = "Local"
@@ -992,10 +989,14 @@ private struct LocalChatRowView: View {
                         if #available(iOS 18.0, macOS 15.0, visionOS 2.0, *) {
                             InlineChatTranslationView(
                                 sourceText: line.displayText,
-                                targetLanguage: locale.language
+                                targetLanguage: locale.language,
+                                accessibilityIdentifier: "local_chat_inline_translation"
                             )
                         } else if #available(iOS 17.4, macOS 14.4, visionOS 2.0, *) {
-                            SheetChatTranslationButton(sourceText: line.displayText)
+                            SheetChatTranslationButton(
+                                sourceText: line.displayText,
+                                accessibilityIdentifier: "local_chat_translate_sheet_button"
+                            )
                         }
                     }
                 #endif
@@ -1069,89 +1070,3 @@ private struct LocalChatRowView: View {
             .foregroundStyle(.secondary)
     }
 }
-
-#if canImport(Translation)
-    @available(iOS 18.0, macOS 15.0, visionOS 2.0, *)
-    private struct InlineChatTranslationView: View {
-        let sourceText: String
-        let targetLanguage: Locale.Language
-
-        @State private var translatedText: String?
-        @State private var configuration: TranslationSession.Configuration?
-
-        var body: some View {
-            Group {
-                if let translatedText,
-                   !translatedText.isEmpty,
-                   translatedText.caseInsensitiveCompare(sourceText) != .orderedSame {
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Image(systemName: "character.bubble")
-                            .linkpointFont(.caption2)
-                            .foregroundStyle(.secondary)
-                            .accessibilityHidden(true)
-                        Text(translatedText)
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .padding(.top, 2)
-                    .accessibilityIdentifier("local_chat_inline_translation")
-                }
-            }
-            .onAppear {
-                triggerTranslation()
-            }
-            .onChange(of: sourceText) { _, _ in
-                translatedText = nil
-                triggerTranslation()
-            }
-            .onChange(of: targetLanguage) { _, _ in
-                translatedText = nil
-                triggerTranslation()
-            }
-            .translationTask(configuration) { session in
-                do {
-                    let response = try await session.translate(sourceText)
-                    let trimmed = response.targetText.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if !trimmed.isEmpty {
-                        await MainActor.run {
-                            translatedText = trimmed
-                        }
-                    }
-                } catch {
-                    // Non-blocking: missing language packs or same-language text leave the original line untouched.
-                }
-            }
-        }
-
-        private func triggerTranslation() {
-            if configuration == nil {
-                configuration = TranslationSession.Configuration(
-                    source: nil,
-                    target: targetLanguage
-                )
-            } else {
-                configuration?.invalidate()
-            }
-        }
-    }
-
-    @available(iOS 17.4, macOS 14.4, visionOS 2.0, *)
-    private struct SheetChatTranslationButton: View {
-        let sourceText: String
-        @State private var showingSheet = false
-
-        var body: some View {
-            Button {
-                showingSheet = true
-            } label: {
-                Label(L10n.Settings.translateChat.key, systemImage: "character.bubble")
-                    .linkpointFont(.caption)
-            }
-            .buttonStyle(.borderless)
-            .frame(minHeight: 48, alignment: .leading)
-            .accessibilityIdentifier("local_chat_translate_sheet_button")
-            .translationPresentation(isPresented: $showingSheet, text: sourceText)
-        }
-    }
-#endif

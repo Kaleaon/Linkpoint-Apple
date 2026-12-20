@@ -459,6 +459,108 @@ final class LocalChatAndMessagesTests: XCTestCase {
         XCTAssertTrue(store.conferenceSessions.contains { $0.id == expectedSessionId })
     }
 
+    @MainActor
+    func testSocialChatStoreToggleTranslateIncomingChatPersists() {
+        let suiteName = "linkpoint.tests.chat.translate.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let store = SocialChatStore(chatLogStore: nil, muteDefaults: defaults)
+        XCTAssertFalse(store.translateIncomingChat)
+
+        store.toggleTranslateIncomingChat()
+        XCTAssertTrue(store.translateIncomingChat)
+        XCTAssertTrue(SocialChatStore(chatLogStore: nil, muteDefaults: defaults).translateIncomingChat)
+
+        store.toggleTranslateIncomingChat()
+        XCTAssertFalse(store.translateIncomingChat)
+        XCTAssertFalse(SocialChatStore(chatLogStore: nil, muteDefaults: defaults).translateIncomingChat)
+    }
+
+    @MainActor
+    func testChatTranscriptViewTranslationGatingAndIdentifiers() {
+        XCTAssertTrue(
+            ChatTranscriptView<ImChatEntry>.shouldRenderTranslation(
+                translateIncoming: true,
+                outgoing: false,
+                text: "Bonjour tout le monde"
+            )
+        )
+        XCTAssertFalse(
+            ChatTranscriptView<ImChatEntry>.shouldRenderTranslation(
+                translateIncoming: false,
+                outgoing: false,
+                text: "Bonjour tout le monde"
+            )
+        )
+        XCTAssertFalse(
+            ChatTranscriptView<ImChatEntry>.shouldRenderTranslation(
+                translateIncoming: true,
+                outgoing: true,
+                text: "Bonjour tout le monde"
+            )
+        )
+        XCTAssertFalse(
+            ChatTranscriptView<ImChatEntry>.shouldRenderTranslation(
+                translateIncoming: true,
+                outgoing: false,
+                text: ""
+            )
+        )
+        XCTAssertFalse(
+            ChatTranscriptView<GroupChatEntry>.shouldRenderTranslation(
+                translateIncoming: true,
+                outgoing: false,
+                text: "   \n\t "
+            )
+        )
+
+        XCTAssertEqual(
+            ChatTranscriptView<ImChatEntry>.translationAccessibilityIdentifier(
+                prefix: "im_chat",
+                suffix: "inline_translation"
+            ),
+            "im_chat_inline_translation"
+        )
+        XCTAssertEqual(
+            ChatTranscriptView<GroupChatEntry>.translationAccessibilityIdentifier(
+                prefix: "group_chat",
+                suffix: "translate_sheet_button"
+            ),
+            "group_chat_translate_sheet_button"
+        )
+        XCTAssertEqual(
+            ChatTranscriptView<ImChatEntry>.translationAccessibilityIdentifier(
+                prefix: nil,
+                suffix: "inline_translation"
+            ),
+            "chat_inline_translation"
+        )
+        XCTAssertEqual(
+            ChatTranscriptView<ImChatEntry>.translationAccessibilityIdentifier(
+                prefix: "",
+                suffix: "translate_sheet_button"
+            ),
+            "chat_translate_sheet_button"
+        )
+
+        let imTranscript = ChatTranscriptView<ImChatEntry>(
+            lines: [],
+            emptyMessage: "No messages yet",
+            translateIncoming: true,
+            translationAccessibilityIdentifierPrefix: "im_chat"
+        )
+        XCTAssertTrue(imTranscript.translateIncoming)
+        XCTAssertEqual(imTranscript.translationAccessibilityIdentifierPrefix, "im_chat")
+
+        let groupTranscript = ChatTranscriptView<GroupChatEntry>(
+            lines: [],
+            emptyMessage: "No group messages yet"
+        )
+        XCTAssertFalse(groupTranscript.translateIncoming)
+        XCTAssertNil(groupTranscript.translationAccessibilityIdentifierPrefix)
+    }
+
     // MARK: - Shared Local Chat Input History
 
     func testLocalChatInputHistoryRecordsFiltersDuplicatesAndEvictsOldestAtFifty() {

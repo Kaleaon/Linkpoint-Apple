@@ -506,7 +506,7 @@ final class MovementDispatchTests: XCTestCase {
         XCTAssertEqual(sink.received[0].forward, 1)
         // After the 160 ms pulse window the step is gone; the
         // change back to zero dispatches again.
-        try await Task.sleep(nanoseconds: 200_000_000)
+        try await Task.sleep(for: .milliseconds(200))
         loop.tick(stepMs: 16)
         XCTAssertEqual(sink.received.count, 2)
         XCTAssertEqual(sink.received[1].forward, 0)
@@ -564,11 +564,11 @@ final class MovementDispatchTests: XCTestCase {
         loop.tick(stepMs: 16)
         XCTAssertEqual(sink.received[0].forward, 1)
         // Still stepping at 200 ms (inside the 350 ms window).
-        try await Task.sleep(nanoseconds: 200_000_000)
+        try await Task.sleep(for: .milliseconds(200))
         loop.tick(stepMs: 16)
         XCTAssertEqual(sink.received.count, 1)
         // Gone after the window: the change back dispatches zero.
-        try await Task.sleep(nanoseconds: 200_000_000)
+        try await Task.sleep(for: .milliseconds(200))
         loop.tick(stepMs: 16)
         XCTAssertEqual(sink.received.count, 2)
         XCTAssertEqual(sink.received[1].forward, 0)
