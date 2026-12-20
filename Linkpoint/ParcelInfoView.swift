@@ -2036,6 +2036,7 @@ private struct BuyLandSheetView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointReduceTransparency) private var reduceTransparency
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
     @Environment(TeleportStore.self) private var teleportStore
@@ -2489,7 +2490,9 @@ private struct BuyLandSheetView: View {
             .padding(.vertical, 12)
             .accessibilityIdentifier("buy_land_confirm_button")
         }
-        .background(.regularMaterial)
+        .background(
+            theme.translucentSurfaceStyle(.regularMaterial, reduceTransparency: reduceTransparency)
+        )
     }
 
     private func startCovenantRequest(isRetry: Bool) {

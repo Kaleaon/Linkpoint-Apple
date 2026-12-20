@@ -603,6 +603,7 @@ extension MorePresenceStatus {
 /// `DesignPackPresenceChipStyle`.
 struct DesignPackPresenceChip: View {
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointReduceTransparency) private var reduceTransparency
 
     let status: MorePresenceStatus
     let isActive: Bool
@@ -622,19 +623,18 @@ struct DesignPackPresenceChip: View {
     var body: some View {
         let chrome = theme.layout.navChrome
         let scheme = theme.scheme
+        let opaqueSurfaces = reduceTransparency || !theme.glassEffectsEnabled
+        let inactiveAlpha = theme.resolvedSurfaceAlpha(
+            DesignPackPresenceChipStyle.inactiveBackgroundAlpha(for: chrome),
+            reduceTransparency: reduceTransparency
+        )
         let background: Color = isActive
             ? scheme.primary.color
             : {
                 switch chrome {
-                case .pipBoy: return scheme.background.color.opacity(
-                        DesignPackPresenceChipStyle.inactiveBackgroundAlpha(for: chrome)
-                    )
-                case .stargateCommand: return scheme.surfaceContainerLow.color.opacity(
-                        DesignPackPresenceChipStyle.inactiveBackgroundAlpha(for: chrome)
-                    )
-                default: return scheme.surfaceContainerHigh.color.opacity(
-                        DesignPackPresenceChipStyle.inactiveBackgroundAlpha(for: chrome)
-                    )
+                case .pipBoy: return scheme.background.color.opacity(inactiveAlpha)
+                case .stargateCommand: return scheme.surfaceContainerLow.color.opacity(inactiveAlpha)
+                default: return scheme.surfaceContainerHigh.color.opacity(inactiveAlpha)
                 }
             }()
         let foreground: Color = isActive
@@ -648,9 +648,12 @@ struct DesignPackPresenceChip: View {
         let borderColor: Color = {
             if isActive { return scheme.primary.color }
             switch DesignPackPresenceChipStyle.inactiveBorderRole(for: chrome) {
-            case .accentFaded: return scheme.primary.color.opacity(0.55)
-            case .outlineVariant: return scheme.outlineVariant.color
-            case .onSurfaceFaded: return scheme.onSurface.color.opacity(0.22)
+            case .accentFaded:
+                return opaqueSurfaces ? scheme.primary.color : scheme.primary.color.opacity(0.55)
+            case .outlineVariant:
+                return scheme.outlineVariant.color
+            case .onSurfaceFaded:
+                return opaqueSurfaces ? scheme.outlineVariant.color : scheme.onSurface.color.opacity(0.22)
             }
         }()
         Button(action: onSelect) {
@@ -1710,10 +1713,15 @@ extension DesignPackTab {
 /// same radius — the value is recorded in the style table.
 struct LiquidGlassShellView<Content: View>: View {
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointReduceTransparency) private var reduceTransparency
     @Environment(\.locale) private var locale
 
     let context: DesignPackShellContext
     @ViewBuilder let content: () -> Content
+
+    private var prefersOpaqueSurfaces: Bool {
+        reduceTransparency || !theme.glassEffectsEnabled
+    }
 
     private var rimGradient: LinearGradient {
         let scheme = theme.scheme
@@ -1724,6 +1732,18 @@ struct LiquidGlassShellView<Content: View>: View {
             ],
             startPoint: .top, endPoint: .bottom
         )
+    }
+
+    private var rimStrokeStyle: AnyShapeStyle {
+        prefersOpaqueSurfaces
+            ? AnyShapeStyle(theme.scheme.outlineVariant.color)
+            : AnyShapeStyle(rimGradient)
+    }
+
+    private var rimBorderWidth: CGFloat {
+        prefersOpaqueSurfaces
+            ? max(theme.effectiveCardBorderWidth, LiquidGlassShellStyle.railBorderWidth)
+            : LiquidGlassShellStyle.railBorderWidth
     }
 
     var body: some View {
@@ -1750,7 +1770,12 @@ struct LiquidGlassShellView<Content: View>: View {
                                 .padding(.vertical, LiquidGlassShellStyle.pillVerticalPadding)
                                 .padding(.horizontal, LiquidGlassShellStyle.pillHorizontalPadding)
                                 .background(active
-                                    ? scheme.primaryContainer.color.opacity(LiquidGlassShellStyle.pillActiveBackgroundAlpha)
+                                    ? scheme.primaryContainer.color.opacity(
+                                        theme.resolvedSurfaceAlpha(
+                                            LiquidGlassShellStyle.pillActiveBackgroundAlpha,
+                                            reduceTransparency: reduceTransparency
+                                        )
+                                    )
                                     : .clear)
                                 .clipShape(RoundedRectangle(cornerRadius: LiquidGlassShellStyle.pillCornerRadius))
                             }
@@ -1767,11 +1792,18 @@ struct LiquidGlassShellView<Content: View>: View {
                     .padding(.horizontal, LiquidGlassShellStyle.railColumnHorizontalPadding)
                 }
                 .frame(width: LiquidGlassShellStyle.railWidth)
-                .background(scheme.surfaceContainerHigh.color.opacity(LiquidGlassShellStyle.railSurfaceAlpha))
+                .background(
+                    scheme.surfaceContainerHigh.color.opacity(
+                        theme.resolvedSurfaceAlpha(
+                            LiquidGlassShellStyle.railSurfaceAlpha,
+                            reduceTransparency: reduceTransparency
+                        )
+                    )
+                )
                 .clipShape(RoundedRectangle(cornerRadius: LiquidGlassShellStyle.railCornerRadius))
                 .overlay {
                     RoundedRectangle(cornerRadius: LiquidGlassShellStyle.railCornerRadius)
-                        .stroke(rimGradient, lineWidth: LiquidGlassShellStyle.railBorderWidth)
+                        .stroke(rimStrokeStyle, lineWidth: rimBorderWidth)
                 }
                 .shadow(color: .black.opacity(0.18), radius: LiquidGlassShellStyle.railElevation, x: 0, y: 3)
                 .padding(.leading, LiquidGlassShellStyle.railPadding)
@@ -1802,11 +1834,18 @@ struct LiquidGlassShellView<Content: View>: View {
                 .padding(.leading, LiquidGlassShellStyle.canopyRowStartPadding)
                 .padding(.trailing, LiquidGlassShellStyle.canopyRowEndPadding)
                 .padding(.vertical, LiquidGlassShellStyle.canopyRowVerticalPadding)
-                .background(scheme.surfaceContainerHigh.color.opacity(LiquidGlassShellStyle.canopySurfaceAlpha))
+                .background(
+                    scheme.surfaceContainerHigh.color.opacity(
+                        theme.resolvedSurfaceAlpha(
+                            LiquidGlassShellStyle.canopySurfaceAlpha,
+                            reduceTransparency: reduceTransparency
+                        )
+                    )
+                )
                 .clipShape(RoundedRectangle(cornerRadius: LiquidGlassShellStyle.canopyCornerRadius))
                 .overlay {
                     RoundedRectangle(cornerRadius: LiquidGlassShellStyle.canopyCornerRadius)
-                        .stroke(rimGradient, lineWidth: 1)
+                        .stroke(rimStrokeStyle, lineWidth: rimBorderWidth)
                 }
                 .shadow(color: .black.opacity(0.18), radius: LiquidGlassShellStyle.canopyElevation, x: 0, y: 3)
                 .padding(.horizontal, LiquidGlassShellStyle.canopyHorizontalPadding)
@@ -1835,7 +1874,12 @@ struct LiquidGlassShellView<Content: View>: View {
                                 .padding(.vertical, 6)
                                 .padding(.horizontal, 2)
                                 .background(active
-                                    ? scheme.primaryContainer.color.opacity(LiquidGlassShellStyle.pillActiveBackgroundAlpha)
+                                    ? scheme.primaryContainer.color.opacity(
+                                        theme.resolvedSurfaceAlpha(
+                                            LiquidGlassShellStyle.pillActiveBackgroundAlpha,
+                                            reduceTransparency: reduceTransparency
+                                        )
+                                    )
                                     : .clear)
                                 .clipShape(RoundedRectangle(cornerRadius: LiquidGlassShellStyle.dockPillCornerRadius))
                             }
@@ -1849,11 +1893,18 @@ struct LiquidGlassShellView<Content: View>: View {
                     }
                     .padding(.horizontal, LiquidGlassShellStyle.dockRowHorizontalPadding)
                     .padding(.vertical, LiquidGlassShellStyle.dockRowVerticalPadding)
-                    .background(scheme.surfaceContainerHigh.color.opacity(LiquidGlassShellStyle.dockSurfaceAlpha))
+                    .background(
+                        scheme.surfaceContainerHigh.color.opacity(
+                            theme.resolvedSurfaceAlpha(
+                                LiquidGlassShellStyle.dockSurfaceAlpha,
+                                reduceTransparency: reduceTransparency
+                            )
+                        )
+                    )
                     .clipShape(RoundedRectangle(cornerRadius: LiquidGlassShellStyle.dockCornerRadius))
                     .overlay {
                         RoundedRectangle(cornerRadius: LiquidGlassShellStyle.dockCornerRadius)
-                            .stroke(rimGradient, lineWidth: 1)
+                            .stroke(rimStrokeStyle, lineWidth: rimBorderWidth)
                     }
                     .shadow(color: .black.opacity(0.18), radius: LiquidGlassShellStyle.dockElevation, x: 0, y: 3)
                     .padding(.horizontal, LiquidGlassShellStyle.dockHorizontalPadding)
