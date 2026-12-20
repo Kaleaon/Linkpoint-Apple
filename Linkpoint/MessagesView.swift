@@ -498,12 +498,7 @@ private struct ImConversationListView: View {
 
 private struct ImThreadDetailView: View {
     @Environment(\.locale) private var locale
-    @Environment(SocialChatStore.self) private var socialChatStore
-    @Environment(SessionLifecycleStore.self) private var lifecycleStore
-    @Environment(TeleportStore.self) private var teleportStore
-    @Environment(ViewerUriRouter.self) private var viewerUriRouter
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
-    @Environment(VoiceStore.self) private var voiceStore
     let partnerId: UUID
     let partnerName: String
     let isDetached: Bool
@@ -523,32 +518,10 @@ private struct ImThreadDetailView: View {
     @State private var shareError: String?
     @State private var isSharing = false
 
-    private var lines: [ImChatEntry] {
-        socialChatStore.imChatEntries.filter { $0.partnerId == partnerId }
-    }
-
-    /// `@shownames=n` (session 1483): partner/sender names
-    /// anonymise everywhere in the thread; ids and profile
-    /// resolution keep the real name internally.
-    private var hideResidentNames: Bool {
-        RlvaUiGateDecision.decide(
-            store: commerceInventoryStore.rlvaRestrictions
-        ).hideNames
-    }
-
     private var displayPartnerName: String {
-        hideResidentNames ? "Resident" : partnerName
-    }
-
-    /// `@recvim=n` per-partner notice (session 1491):
-    /// nil for a per-sender exception partner, so the
-    /// banner never claims a block that does not apply
-    /// to this thread.
-    private var receiveImBlockedNotice: String? {
-        RlvaUiGateDecision.receiveImBlockedNotice(
-            store: commerceInventoryStore.rlvaRestrictions,
-            senderId: partnerId,
-            locale: locale
+        ImConversationBodyView.displayPartnerName(
+            partnerName,
+            rlvaRestrictions: commerceInventoryStore.rlvaRestrictions
         )
     }
 
@@ -615,8 +588,10 @@ private struct ImThreadDetailView: View {
                     items: switcherThreads.map { thread in
                         BoundedFlowActionItem(
                             id: thread.id.uuidString,
-                            title: hideResidentNames
-                                ? "Resident" : thread.partnerName,
+                            title: ImConversationBodyView.displayPartnerName(
+                                thread.partnerName,
+                                rlvaRestrictions: commerceInventoryStore.rlvaRestrictions
+                            ),
                             isSelected: thread.id == partnerId,
                             accessibilityIdentifier: "im_thread_switcher_\(thread.id.uuidString)"
                         )
@@ -634,84 +609,15 @@ private struct ImThreadDetailView: View {
 
             Divider()
 
-            ChatTranscriptView(
-                lines: lines,
-                emptyMessage: AppLocalization.string(
-                    .chatMessagesEmptyThread,
-                    locale: locale,
-                    placeholders: ["name": displayPartnerName]
-                ),
-                fallbackSenderName: displayPartnerName,
-                onOpenProfile: { line in openSenderProfile(for: line) },
-                inlineLinkWiring: ChatInlineLinkWiring(
-                    viewerUriRouter: viewerUriRouter,
-                    socialChatStore: socialChatStore,
-                    teleportStore: teleportStore,
-                    lifecycleStore: lifecycleStore,
-                    hideResidentNames: hideResidentNames,
-                    fallbackSenderName: partnerName
-                ),
-                announcerIdentity: ConversationAnnouncerIdentity(
-                    kind: .im, conversationId: partnerId
-                ),
-                hideResidentNames: hideResidentNames,
-                keywordMatcher: KeywordAlertMatcher.compile(
-                    config: voiceStore.keywordAlertConfig,
-                    avatarName: lifecycleStore.signedInDisplayName
-                ),
-                keywordScope: .privateIm,
-                keywordHighlightStyle:
-                voiceStore.keywordAlertConfig.highlightStyle
-            )
-
-            if let typingText = socialChatStore.typingIndicatorText(for: partnerId, partnerName: displayPartnerName) {
-                ChatTypingIndicatorRow(
-                    text: typingText,
-                    accessibilityIdentifier: "im_typing_indicator"
-                )
-            }
-
-            if let receiveImBlockedNotice {
-                HStack(spacing: 6) {
-                    Image(systemName: "lock.fill")
-                        .linkpointFont(.caption)
-                        .foregroundStyle(Color.accentColor)
-                        .accessibilityHidden(true)
-                    Text(verbatim: receiveImBlockedNotice)
-                        .linkpointFont(.caption)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 4)
-                .accessibilityIdentifier("im_recvim_blocked_banner")
-            }
-
-            Divider()
-
-            ChatMessageComposerView(
-                hint: AppLocalization.string(
-                    .chatMessagesComposerPlaceholder,
-                    locale: locale,
-                    placeholders: ["name": displayPartnerName]
-                ),
-                blockedNotice: RlvaUiGateDecision
-                    .sendImBlockedNotice(
-                        store: commerceInventoryStore.rlvaRestrictions,
-                        targetId: partnerId,
-                        locale: locale
-                    ),
-                mentionCandidatesProvider: MentionCompletion.candidatesProvider(
-                    socialChatStore: socialChatStore,
-                    lifecycleStore: lifecycleStore,
-                    hideResidentNames: hideResidentNames
-                ),
-                textFieldAccessibilityIdentifier: "im_composer_field",
-                sendButtonAccessibilityIdentifier: "im_composer_send_button",
-                onTypingStateChanged: { isTyping in
-                    socialChatStore.sendImTyping(partnerId: partnerId, typing: isTyping)
-                },
-                onSend: { socialChatStore.sendInstantMessage(partnerId: partnerId, text: $0) }
+            ImConversationBodyView(
+                partnerId: partnerId,
+                partnerName: partnerName,
+                onOpenProfile: onOpenProfile,
+                typingIndicatorAccessibilityId: "im_typing_indicator",
+                receiveImBlockedBannerAccessibilityId: "im_recvim_blocked_banner",
+                composerTextFieldAccessibilityId: "im_composer_field",
+                composerSendButtonAccessibilityId: "im_composer_send_button",
+                showsComposerDivider: true
             )
         }
         .cockpitWorldDropHost(
@@ -719,19 +625,11 @@ private struct ImThreadDetailView: View {
         ) { payloads in
             handleChatDrop(payloads)
         }
-        .onAppear {
-            socialChatStore.noteImConversationVisible(partnerId, visible: true)
-        }
-        .onChange(of: partnerId) { oldPartnerId, newPartnerId in
-            socialChatStore.noteImConversationVisible(oldPartnerId, visible: false)
-            socialChatStore.sendImTyping(partnerId: oldPartnerId, typing: false)
-            socialChatStore.noteImConversationVisible(newPartnerId, visible: true)
+        .onChange(of: partnerId) { _, _ in
             pendingShare = nil
             shareError = nil
         }
         .onDisappear {
-            socialChatStore.noteImConversationVisible(partnerId, visible: false)
-            socialChatStore.sendImTyping(partnerId: partnerId, typing: false)
             pendingShare = nil
             dropTargeted = false
         }
@@ -857,15 +755,6 @@ private struct ImThreadDetailView: View {
                 shareError = error.localizedDescription
             }
         }
-    }
-
-    private func openSenderProfile(for line: ImChatEntry) {
-        let resolvedId = line.fromId ?? (line.outgoing ? lifecycleStore.selfId : partnerId)
-        guard let targetId = resolvedId else { return }
-        let name = hideResidentNames && !line.outgoing
-            ? "Resident"
-            : (line.fromName.isEmpty ? partnerName : line.fromName)
-        onOpenProfile(targetId, name)
     }
 }
 
