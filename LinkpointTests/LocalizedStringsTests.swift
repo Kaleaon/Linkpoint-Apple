@@ -439,3 +439,94 @@ final class TravellerFallbackNameLabelsTests: XCTestCase {
         XCTAssertEqual(resolved, "Reisender")
     }
 }
+
+
+/// Mirror cycle 822 (iOS): planet viewport VoiceOver label
+/// vectors, mirroring Android `c2bf41dc` semantics.
+final class PlanetViewportDescriptionLabelsTests: XCTestCase {
+    private typealias Labels = PlanetViewportDescriptionLabels
+
+    private func resolve(
+        _ name: String?,
+        unnamed: String,
+        named: String
+    ) -> String {
+        Labels.resolve(planetName: name) { key in
+            key.rawValue == Labels.namedKey.rawValue ? named : unnamed
+        }
+    }
+
+    func testNamedSubstitutesTrimmedName() {
+        XCTAssertEqual(
+            resolve("  Aurora  ", unnamed: "U", named: "Vue : %1$@"),
+            "Vue : Aurora"
+        )
+    }
+
+    func testBlankNameSelectsUnnamed() {
+        XCTAssertEqual(resolve("   ", unnamed: "U", named: "N %1$@"), "U")
+        XCTAssertEqual(resolve(nil, unnamed: "U", named: "N %1$@"), "U")
+    }
+
+    func testLegacyAndroidPlaceholderAccepted() {
+        XCTAssertEqual(
+            resolve("Aurora", unnamed: "U", named: "Vista: %1$s"),
+            "Vista: Aurora"
+        )
+    }
+
+    func testNamePercentIsLiteralNotSpecifier() {
+        XCTAssertEqual(
+            resolve("100%@ %1$@", unnamed: "U", named: "P: %1$@"),
+            "P: 100%@ %1$@"
+        )
+    }
+
+    func testTemplateWithoutPlaceholderDegradesKeepingName() {
+        XCTAssertEqual(
+            resolve("Aurora", unnamed: "U", named: "Planet view"),
+            "3D planet viewport: Aurora"
+        )
+    }
+
+    func testDoubleOrStraySpecifierDegrades() {
+        XCTAssertEqual(
+            resolve("Aurora", unnamed: "U", named: "%1$@ %1$@"),
+            "3D planet viewport: Aurora"
+        )
+        XCTAssertEqual(
+            resolve("Aurora", unnamed: "U", named: "100%% %1$@"),
+            "3D planet viewport: Aurora"
+        )
+    }
+
+    func testRawKeyAndBlankDegradeToEnglish() {
+        XCTAssertEqual(
+            resolve(
+                "Aurora",
+                unnamed: "U",
+                named: "planet_viewport_content_description_named"
+            ),
+            "3D planet viewport: Aurora"
+        )
+        XCTAssertEqual(
+            resolve("", unnamed: "  ", named: "N %1$@"),
+            "3D planet viewport"
+        )
+        XCTAssertEqual(
+            resolve(
+                nil,
+                unnamed: "shell.world.planet_viewport_content_description",
+                named: "N %1$@"
+            ),
+            "3D planet viewport"
+        )
+    }
+
+    func testUnnamedWithSpecifierDegrades() {
+        XCTAssertEqual(
+            resolve(nil, unnamed: "View %1$@", named: "N %1$@"),
+            "3D planet viewport"
+        )
+    }
+}

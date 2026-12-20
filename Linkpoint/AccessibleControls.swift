@@ -3489,3 +3489,99 @@ public enum TravellerFallbackNameLabels {
         return value
     }
 }
+
+
+/// Mirror cycle 822 (iOS): planet viewport VoiceOver label,
+/// mirroring Android `c2bf41dc` planet viewport TalkBack
+/// description i18n (2 keys x11 locales). A non-blank planet
+/// name selects the named template with the trimmed name
+/// substituted; blank selects the unnamed label.
+///
+/// iOS parameters: single-window touch shell; this is the
+/// VoiceOver `accessibilityLabel` for the planet viewport
+/// element (safe-area/full-bleed layout is the view's concern,
+/// not the label's), resolved at element-build time so a
+/// locale change re-resolves instead of freezing a String.
+/// No iOS planet viewport surface exists yet, so there is no
+/// call site — no fake caller; wiring lands with the surface.
+public enum PlanetViewportDescriptionLabels {
+    public static let englishUnnamed = "3D planet viewport"
+    public static let englishNamedTemplate = "3D planet viewport: %1$@"
+
+    public static let unnamedKey =
+        L10n.Shell.World.planetViewportContentDescription
+    public static let namedKey =
+        L10n.Shell.World.planetViewportContentDescriptionNamed
+
+    // Android source keys, rejected if a catalog lookup ever
+    // returns them unresolved.
+    static let androidUnnamedKey = "planet_viewport_content_description"
+    static let androidNamedKey =
+        "planet_viewport_content_description_named"
+
+    /// VoiceOver label for the planet viewport in `locale`.
+    public static func resolve(planetName: String?, in locale: Locale) -> String {
+        resolve(planetName: planetName) { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        planetName: String?,
+        localized: (L10nKey) -> String
+    ) -> String {
+        let name = (planetName ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if name.isEmpty {
+            let value = localized(unnamedKey)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if isUsableUnnamed(value) {
+                return value
+            }
+            return englishUnnamed
+        }
+        let template = localized(namedKey)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if let rendered = render(template: template, name: name) {
+            return rendered
+        }
+        // English fallback always carries the name; literal
+        // placeholder replacement, never String(format:) with
+        // the name anywhere near the format position, so a
+        // name containing "%" cannot act as a specifier.
+        return englishNamedTemplate
+            .replacingOccurrences(of: "%1$@", with: name)
+    }
+
+    static func isUsableUnnamed(_ value: String) -> Bool {
+        !value.isEmpty
+            && value != unnamedKey.rawValue
+            && value != androidUnnamedKey
+            && !value.contains("%")
+            && !value.unicodeScalars.contains {
+                CharacterSet.controlCharacters.contains($0)
+            }
+    }
+
+    /// Renders a named template, or nil to degrade to English.
+    /// Exactly one placeholder is required — a template without
+    /// one would silently drop the planet name (not copied
+    /// from any locale; all 11 Android named values carry
+    /// %1$s). The legacy Android %1$s spelling is accepted and
+    /// normalized; any other "%" (second specifier, stray,
+    /// %%) degrades rather than reaching VoiceOver raw.
+    static func render(template: String, name: String) -> String? {
+        guard !template.isEmpty,
+              template != namedKey.rawValue,
+              template != androidNamedKey,
+              !template.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        let placeholder = template.contains("%1$@") ? "%1$@" : "%1$s"
+        let parts = template.components(separatedBy: placeholder)
+        guard parts.count == 2,
+              !parts[0].contains("%"),
+              !parts[1].contains("%")
+        else { return nil }
+        return parts[0] + name + parts[1]
+    }
+}

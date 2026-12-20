@@ -306681,6 +306681,146 @@
         }
       }
     },
+      "shell.world.planet_viewport_content_description": {
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "منفذ عرض الكوكب ثلاثي الأبعاد"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "3D-Planetenansicht"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "3D planet viewport"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Vista del planeta 3D"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Vue de la planète 3D"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Vista pianeta 3D"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "3D惑星ビューポート"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "3D 행성 뷰포트"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Visualização do planeta 3D"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "3D-вид планеты"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "3D 星球视口"
+            }
+          }
+        }
+      },
+      "shell.world.planet_viewport_content_description_named": {
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "منفذ عرض الكوكب ثلاثي الأبعاد: %1$@"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "3D-Planetenansicht: %1$@"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "3D planet viewport: %1$@"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Vista del planeta 3D: %1$@"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Vue de la planète 3D : %1$@"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Vista pianeta 3D: %1$@"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "3D惑星ビューポート: %1$@"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "3D 행성 뷰포트: %1$@"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Visualização do planeta 3D: %1$@"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "3D-вид планеты: %1$@"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "3D 星球视口：%1$@"
+            }
+          }
+        }
+      },
       "shell.world.traveller_fallback_name": {
         "localizations": {
           "ar": {
