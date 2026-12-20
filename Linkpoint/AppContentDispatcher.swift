@@ -219,7 +219,7 @@ struct RadarScreenView: View {
             let alertSettings = teleportStore.radarAlertSettings
             let residents = (snapshot.map(RadarScreenModel.residents(from:)) ?? [])
                 .map { resident -> RadarResident in
-                    let bornOn = resident.uuid.flatMap { socialChatStore.cachedProfileDetails[$0]?.bornOn }
+                    let bornOn = resident.uuid.flatMap { socialChatStore.cachedBornOn(for: $0) }
                     let ageDays = RadarAvatarAgeParser.ageDays(from: bornOn)
                     let isYoung = RadarAvatarAgeParser.isYoungAvatar(
                         ageDays: ageDays,

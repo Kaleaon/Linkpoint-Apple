@@ -351,7 +351,9 @@ final class SocialChatStore {
     private(set) var hasActiveSession: Bool = false
     @ObservationIgnored private(set) var capabilities: [String: String] = [:]
     @ObservationIgnored private(set) var endpointSecurityPolicy: EndpointSecurityPolicy = .publicOnly
-    @ObservationIgnored private var residentProfileFetchTask: Task<Void, Never>?
+    @ObservationIgnored private(set) var inFlightProfileFetchIds: Set<UUID> = []
+    @ObservationIgnored private var inFlightProfileFetchCounts: [UUID: Int] = [:]
+    @ObservationIgnored private(set) var inFlightProfileSummaryFetchIds: Set<UUID> = []
     @ObservationIgnored private var groupSnoozeAccount: (gridKey: String, name: String)?
     @ObservationIgnored private var chatLogAccount: (gridKey: String, name: String)?
     @ObservationIgnored private var lastRecordedChatId: Int64 = Int64.min
@@ -364,8 +366,10 @@ final class SocialChatStore {
     // Protocol-typed resident profile & social actions gateway (wired by SessionBridge)
     @ObservationIgnored var residentProfileGateway: any ResidentProfileGateway = PendingBaseResidentProfileGateway()
     private(set) var cachedProfileDetails: [UUID: ResidentProfileDetails] = [:]
+    private(set) var cachedProfileBornOn: [UUID: String] = [:]
     private(set) var profileLoadStates: [UUID: ResidentProfileLoadState] = [:]
     @ObservationIgnored var onProfileDetailsCached: ((UUID, ResidentProfileDetails) -> Void)?
+    @ObservationIgnored var onProfileBornOnCached: ((UUID, String) -> Void)?
     @ObservationIgnored private var inFlightRadarProfileLookups: Set<UUID> = []
     @ObservationIgnored private var completedRadarProfileLookups: Set<UUID> = []
     @ObservationIgnored private var pendingRadarProfileQueue: [UUID] = []
@@ -1219,14 +1223,16 @@ final class SocialChatStore {
         friendsList = []
         nearbyResidents = []
         imTarget = nil
-        residentProfileFetchTask?.cancel()
-        residentProfileFetchTask = nil
+        inFlightProfileFetchIds = []
+        inFlightProfileFetchCounts = [:]
+        inFlightProfileSummaryFetchIds = []
         profileTarget = nil
         detachedImPartners = []
         mutedResidents = []
         mutedResidentIds = []
         muteListLoaded = false
         cachedProfileDetails = [:]
+        cachedProfileBornOn = [:]
         profileLoadStates = [:]
         inFlightRadarProfileLookups = []
         completedRadarProfileLookups = []
@@ -2705,9 +2711,6 @@ final class SocialChatStore {
     /// Present the unified `ResidentProfileSheet` for the given resident and
     /// kick off a live `AgentProfile` / UDP profile fetch when connected.
     func openProfile(id: UUID, name: String) {
-        residentProfileFetchTask?.cancel()
-        residentProfileFetchTask = nil
-
         let cached = cachedProfileDetails[id]
         let initialState: ResidentProfileLoadState = {
             if !hasActiveSession {
@@ -2764,8 +2767,6 @@ final class SocialChatStore {
             openProfile(id: fromId, name: entry.fromName)
             return
         }
-        residentProfileFetchTask?.cancel()
-        residentProfileFetchTask = nil
         profileTarget = ResidentProfileTarget(
             id: ResidentProfile.nilUUID,
             name: name,
@@ -2784,8 +2785,6 @@ final class SocialChatStore {
 
     /// Dismiss the unified `ResidentProfileSheet`.
     func dismissProfile() {
-        residentProfileFetchTask?.cancel()
-        residentProfileFetchTask = nil
         profileTarget = nil
     }
 
@@ -3287,7 +3286,11 @@ final class SocialChatStore {
         )
     }
 
-    func refreshProfile(id: UUID, fallbackName: String? = nil) {
+    func cachedBornOn(for id: UUID) -> String? {
+        cachedProfileDetails[id]?.bornOn ?? cachedProfileBornOn[id]
+    }
+
+    func refreshProfile(id: UUID, fallbackName: String? = nil, force: Bool = false) {
         guard id != ResidentProfile.nilUUID else { return }
         let name = fallbackName ?? profileTarget?.displayName ?? "Resident"
         guard hasActiveSession else {
@@ -3303,18 +3306,31 @@ final class SocialChatStore {
             }
             return
         }
+        guard force || !inFlightProfileFetchIds.contains(id) else { return }
+        inFlightProfileFetchIds.insert(id)
+        inFlightProfileFetchCounts[id, default: 0] += 1
         residentProfileGateway.fetchProfile(id: id, hasSession: hasActiveSession) { [weak self] outcome in
             Task { @MainActor [weak self] in
                 guard let self else { return }
+                let remaining = max(0, (self.inFlightProfileFetchCounts[id] ?? 1) - 1)
+                if remaining == 0 {
+                    self.inFlightProfileFetchCounts.removeValue(forKey: id)
+                    self.inFlightProfileFetchIds.remove(id)
+                } else {
+                    self.inFlightProfileFetchCounts[id] = remaining
+                }
                 self.inFlightViewerUriAgentLookups.remove(id)
+                guard self.hasActiveSession else { return }
                 self.completedViewerUriAgentLookups.insert(id)
-                let wasRadarLookup = self.inFlightRadarProfileLookups.remove(id) != nil
-                self.completedRadarProfileLookups.insert(id)
                 switch outcome {
                 case .live(let details):
                     self.cachedProfileDetails[id] = details
                     self.profileLoadStates[id] = .loaded
                     self.onProfileDetailsCached?(id, details)
+                    if let bornOn = details.bornOn, !bornOn.isEmpty {
+                        self.cachedProfileBornOn[id] = bornOn
+                        self.onProfileBornOnCached?(id, bornOn)
+                    }
                     if self.profileTarget?.id == id {
                         self.profileTarget = self.buildProfileTarget(
                             id: id,
@@ -3348,9 +3364,6 @@ final class SocialChatStore {
                         )
                     }
                 }
-                if wasRadarLookup {
-                    self.drainRadarProfilePrefetchQueue()
-                }
             }
         }
     }
@@ -3374,6 +3387,10 @@ final class SocialChatStore {
                     if let refreshed {
                         self.cachedProfileDetails[selfId] = refreshed
                         self.profileLoadStates[selfId] = .loaded
+                        if let bornOn = refreshed.bornOn, !bornOn.isEmpty {
+                            self.cachedProfileBornOn[selfId] = bornOn
+                            self.onProfileBornOnCached?(selfId, bornOn)
+                        }
                         if self.profileTarget?.id == selfId {
                             self.profileTarget = self.buildProfileTarget(
                                 id: selfId,
@@ -3383,7 +3400,7 @@ final class SocialChatStore {
                             )
                         }
                     } else {
-                        self.refreshProfile(id: selfId)
+                        self.refreshProfile(id: selfId, force: true)
                     }
                 }
                 completion(outcome)
@@ -4223,6 +4240,9 @@ final class SocialChatStore {
         for id in ids {
             guard id != ResidentProfile.nilUUID else { continue }
             if cachedProfileDetails[id] != nil
+                || cachedProfileBornOn[id] != nil
+                || inFlightProfileFetchIds.contains(id)
+                || inFlightProfileSummaryFetchIds.contains(id)
                 || inFlightRadarProfileLookups.contains(id)
                 || completedRadarProfileLookups.contains(id)
                 || pendingRadarProfileQueuedSet.contains(id) {
@@ -4241,12 +4261,34 @@ final class SocialChatStore {
             let nextId = pendingRadarProfileQueue.removeFirst()
             pendingRadarProfileQueuedSet.remove(nextId)
             if cachedProfileDetails[nextId] != nil
+                || cachedProfileBornOn[nextId] != nil
+                || inFlightProfileFetchIds.contains(nextId)
+                || inFlightProfileSummaryFetchIds.contains(nextId)
                 || inFlightRadarProfileLookups.contains(nextId)
                 || completedRadarProfileLookups.contains(nextId) {
                 continue
             }
             inFlightRadarProfileLookups.insert(nextId)
-            refreshProfile(id: nextId)
+            inFlightProfileSummaryFetchIds.insert(nextId)
+            residentProfileGateway.fetchProfileSummary(
+                id: nextId,
+                hasSession: hasActiveSession
+            ) { [weak self] outcome in
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    self.inFlightProfileSummaryFetchIds.remove(nextId)
+                    self.inFlightRadarProfileLookups.remove(nextId)
+                    guard self.hasActiveSession else { return }
+                    self.completedRadarProfileLookups.insert(nextId)
+                    if case .live(let details) = outcome,
+                       let bornOn = details.bornOn,
+                       !bornOn.isEmpty {
+                        self.cachedProfileBornOn[nextId] = bornOn
+                        self.onProfileBornOnCached?(nextId, bornOn)
+                    }
+                    self.drainRadarProfilePrefetchQueue()
+                }
+            }
         }
     }
 
