@@ -740,4 +740,129 @@ final class LiveTaskInventoryAndLSLEditorTests: XCTestCase {
             }
         }
     #endif
+
+    // MARK: - ContentsActionsPolicy Shared Workspace Logic
+
+    func testContentsActionsPolicyCapabilitiesGateEnforcesSessionPermissionsAndCapabilities() {
+        let disconnected = ContentsActionsPolicy.CapabilitiesGate.evaluate(
+            hasActiveSession: false,
+            canModifyObject: true,
+            objectLocked: false,
+            capabilities: .allLive
+        )
+        XCTAssertFalse(disconnected.canRead)
+        XCTAssertFalse(disconnected.canCopy)
+        XCTAssertFalse(disconnected.canInsert)
+        XCTAssertFalse(disconnected.canCreateScript)
+        XCTAssertFalse(disconnected.canRemove)
+        XCTAssertFalse(disconnected.canControlScripts)
+        XCTAssertNotNil(disconnected.notice)
+
+        let locked = ContentsActionsPolicy.CapabilitiesGate.evaluate(
+            hasActiveSession: true,
+            canModifyObject: true,
+            objectLocked: true,
+            capabilities: .allLive
+        )
+        XCTAssertTrue(locked.canRead)
+        XCTAssertTrue(locked.canCopy)
+        XCTAssertFalse(locked.canInsert)
+        XCTAssertFalse(locked.canCreateScript)
+        XCTAssertFalse(locked.canRemove)
+        XCTAssertFalse(locked.canControlScripts)
+        XCTAssertTrue(locked.notice?.contains("locked") == true)
+
+        let noModify = ContentsActionsPolicy.CapabilitiesGate.evaluate(
+            hasActiveSession: true,
+            canModifyObject: false,
+            objectLocked: false,
+            capabilities: .allLive
+        )
+        XCTAssertTrue(noModify.canRead)
+        XCTAssertTrue(noModify.canCopy)
+        XCTAssertFalse(noModify.canInsert)
+        XCTAssertFalse(noModify.canCreateScript)
+        XCTAssertFalse(noModify.canRemove)
+        XCTAssertFalse(noModify.canControlScripts)
+        XCTAssertTrue(noModify.notice?.contains("modify permission") == true)
+
+        let readOnlyCaps = LinkpointBaseCapabilities.probe(
+            sessionRespondsTo: { $0 == "requestTaskInventoryLocalId:" },
+            groupInfoRespondsTo: { _ in false }
+        )
+        let missingScriptControl = ContentsActionsPolicy.CapabilitiesGate.evaluate(
+            hasActiveSession: true,
+            canModifyObject: true,
+            objectLocked: false,
+            capabilities: readOnlyCaps
+        )
+        XCTAssertTrue(missingScriptControl.canRead)
+        XCTAssertFalse(missingScriptControl.canControlScripts)
+        XCTAssertTrue(missingScriptControl.notice?.contains("controlling scripts") == true)
+
+        let allLive = ContentsActionsPolicy.CapabilitiesGate.evaluate(
+            hasActiveSession: true,
+            canModifyObject: true,
+            objectLocked: false,
+            capabilities: .allLive
+        )
+        XCTAssertTrue(allLive.canRead)
+        XCTAssertTrue(allLive.canCopy)
+        XCTAssertTrue(allLive.canInsert)
+        XCTAssertTrue(allLive.canCreateScript)
+        XCTAssertTrue(allLive.canRemove)
+        XCTAssertTrue(allLive.canControlScripts)
+        XCTAssertNil(allLive.notice)
+    }
+
+    func testContentsActionsPolicyFiltersByNameAndTypeAndFormatsScriptStatuses() {
+        let script = ShoppingTaskItem(
+            itemId: UUID(),
+            name: "Door Controller",
+            assetType: 10,
+            typeLabel: "Script",
+            nextOwnerMask: 0x0000_8000
+        )
+        let notecard = ShoppingTaskItem(
+            itemId: UUID(),
+            name: "Config Notes",
+            assetType: 7,
+            typeLabel: "Notecard",
+            nextOwnerMask: 0x0000_8000
+        )
+        let texture = ShoppingTaskItem(
+            itemId: UUID(),
+            name: "Wood Albedo",
+            assetType: 0,
+            typeLabel: "Texture",
+            nextOwnerMask: 0x0000_8000
+        )
+        let items = [script, notecard, texture]
+
+        XCTAssertEqual(ContentsActionsPolicy.filterItems(items, query: "   "), items)
+        XCTAssertEqual(ContentsActionsPolicy.filterItems(items, query: "door"), [script])
+        XCTAssertEqual(ContentsActionsPolicy.filterItems(items, query: "NOTECARD"), [notecard])
+        XCTAssertEqual(ContentsActionsPolicy.filterItems(items, query: "missing"), [])
+        XCTAssertEqual(ContentsActionsPolicy.scriptItems(in: items), [script])
+
+        let allReset = ContentsActionsPolicy.resetScriptsSummary(resetCount: 2, totalCount: 2)
+        XCTAssertEqual(allReset.message, "Reset 2 scripts.")
+        XCTAssertFalse(allReset.isError)
+
+        let partialReset = ContentsActionsPolicy.resetScriptsSummary(resetCount: 1, totalCount: 2)
+        XCTAssertEqual(partialReset.message, "Reset 1 of 2 scripts.")
+        XCTAssertTrue(partialReset.isError)
+
+        let runningOn = ContentsActionsPolicy.scriptRunningStatus(name: "Door Controller", running: true, succeeded: true)
+        XCTAssertFalse(runningOn.isError)
+        XCTAssertTrue(runningOn.message.contains("running"))
+
+        let runningFail = ContentsActionsPolicy.scriptRunningStatus(name: "Door Controller", running: false, succeeded: false)
+        XCTAssertTrue(runningFail.isError)
+
+        let singleResetOk = ContentsActionsPolicy.resetSingleScriptStatus(name: "Door Controller", succeeded: true)
+        XCTAssertFalse(singleResetOk.isError)
+        let singleResetFail = ContentsActionsPolicy.resetSingleScriptStatus(name: "Door Controller", succeeded: false)
+        XCTAssertTrue(singleResetFail.isError)
+    }
 }

@@ -621,4 +621,71 @@ final class EndpointSecurityPolicyTests: XCTestCase {
         XCTAssertNoThrow(try P.publicOnly.validateUrl("https://login.agni.lindenlab.com/"))
         XCTAssertNoThrow(try P.allowLocal.validateUrl("http://127.1:9000/"))
     }
+
+    @MainActor
+    func testSoundAssetPipelineUsesEphemeralRedirectGuardedSessionAndBlocksLocalRedirects() {
+        var activePolicy: EndpointSecurityPolicy = .publicOnly
+        let pipeline = WorldSoundAssetPipeline(
+            capabilityUrlProvider: { "https://asset-cdn.secondlife.com/cap/viewer-asset" },
+            policyProvider: { activePolicy }
+        )
+
+        // Default sound session uses ephemeral configuration with no cache or cookie jar.
+        XCTAssertNotNil(pipeline.soundSessionConfiguration)
+        XCTAssertNil(pipeline.soundSessionConfiguration?.urlCache)
+        XCTAssertNil(pipeline.soundSessionConfiguration?.httpCookieStorage)
+        XCTAssertEqual(
+            pipeline.soundSessionConfiguration?.requestCachePolicy,
+            .reloadIgnoringLocalCacheData
+        )
+        XCTAssertEqual(pipeline.soundSessionConfiguration?.httpShouldSetCookies, false)
+        XCTAssertEqual(pipeline.soundSessionConfiguration?.timeoutIntervalForRequest, 15)
+
+        let delegate = pipeline.soundSessionDelegate as? EndpointPolicyRedirectDelegate
+        XCTAssertEqual(delegate?.policy, .publicOnly)
+
+        // 302 redirect from a valid HTTPS ViewerAsset sound URL to loopback or RFC 1918 is blocked under .publicOnly.
+        let soundId = UUID()
+        let initialUrl = ViewerAssetSoundURL.build(
+            capabilityUrl: "https://asset-cdn.secondlife.com/cap/viewer-asset",
+            soundId: soundId,
+            policy: .publicOnly
+        )!
+        let initialRequest = URLRequest(url: initialUrl)
+        let blockedTargets = [
+            "http://127.0.0.1:8080/healthz",
+            "http://10.0.0.1/internal-audio",
+            "http://172.16.0.1/internal-audio",
+            "http://192.168.1.1/internal-audio",
+            "https://192.168.1.10/sound.ogg",
+        ]
+        for (index, target) in blockedTargets.enumerated() {
+            let redirectResp = makeHttpResponse(
+                url: initialUrl.absoluteString,
+                statusCode: 302,
+                location: target
+            )
+            let nextReq = URLRequest(url: URL(string: target)!)
+            XCTAssertNil(
+                delegate?.resolveRedirect(
+                    taskIdentifier: 500 + index,
+                    response: redirectResp,
+                    originalRequest: initialRequest,
+                    newRequest: nextReq
+                ),
+                "Expected redirect to \(target) to be blocked under .publicOnly"
+            )
+        }
+
+        // Updating policy switches the redirect delegate to .allowLocal.
+        activePolicy = .allowLocal
+        pipeline.updateEndpointSecurityPolicy(.allowLocal)
+        let localDelegate = pipeline.soundSessionDelegate as? EndpointPolicyRedirectDelegate
+        XCTAssertEqual(localDelegate?.policy, .allowLocal)
+
+        // cancelInFlight resets and invalidates the session back to .publicOnly.
+        pipeline.cancelInFlight()
+        let resetDelegate = pipeline.soundSessionDelegate as? EndpointPolicyRedirectDelegate
+        XCTAssertEqual(resetDelegate?.policy, .publicOnly)
+    }
 }

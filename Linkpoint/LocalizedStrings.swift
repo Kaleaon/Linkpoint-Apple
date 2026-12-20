@@ -1142,6 +1142,7 @@ extension LocalizedStrings.Shell {
         public static let applyGeneral = L10nKey(rawValue: "shell.build_studio.apply_general")
         public static let applyShape = L10nKey(rawValue: "shell.build_studio.apply_shape")
         public static let applyTransform = L10nKey(rawValue: "shell.build_studio.apply_transform")
+        public static let bumpiness = L10nKey(rawValue: "shell.build_studio.bumpiness")
         public static let clickAction = L10nKey(rawValue: "shell.build_studio.click_action")
         public static let copyToInventory = L10nKey(rawValue: "shell.build_studio.copy_to_inventory")
         public static let createNewPrim = L10nKey(rawValue: "shell.build_studio.create_new_prim")
@@ -1157,6 +1158,7 @@ extension LocalizedStrings.Shell {
         public static let goToCreateTab = L10nKey(rawValue: "shell.build_studio.go_to_create_tab")
         public static let linkCount = L10nKey(rawValue: "shell.build_studio.link_count")
         public static let locked = L10nKey(rawValue: "shell.build_studio.locked")
+        public static let mapping = L10nKey(rawValue: "shell.build_studio.mapping")
         public static let nextOwnerCopy = L10nKey(rawValue: "shell.build_studio.next_owner_copy")
         public static let nextOwnerModify = L10nKey(rawValue: "shell.build_studio.next_owner_modify")
         public static let nextOwnerTransfer = L10nKey(rawValue: "shell.build_studio.next_owner_transfer")
@@ -1181,6 +1183,7 @@ extension LocalizedStrings.Shell {
         public static let salePrice = L10nKey(rawValue: "shell.build_studio.sale_price")
         public static let saleType = L10nKey(rawValue: "shell.build_studio.sale_type")
         public static let shareWithGroup = L10nKey(rawValue: "shell.build_studio.share_with_group")
+        public static let shininess = L10nKey(rawValue: "shell.build_studio.shininess")
         public static let snap = L10nKey(rawValue: "shell.build_studio.snap")
         public static let tabA11y = L10nKey(rawValue: "shell.build_studio.tab_a11y")
         public static let take = L10nKey(rawValue: "shell.build_studio.take")
@@ -1194,7 +1197,7 @@ extension LocalizedStrings.Shell {
         public static let transform = L10nKey(rawValue: "shell.build_studio.transform")
         public static let transparency = L10nKey(rawValue: "shell.build_studio.transparency")
         public static let unlink = L10nKey(rawValue: "shell.build_studio.unlink")
-        public static let allKeys: [L10nKey] = [applyFlags, applyGeneral, applyShape, applyTransform, clickAction, copyToInventory, createNewPrim, createPrim, duplicate, editLinked, editLinkedParts, everyoneCopy, everyoneMove, faceColorTint, generalProperties, gizmoModeA11y, goToCreateTab, linkCount, locked, nextOwnerCopy, nextOwnerModify, nextOwnerTransfer, noContentsLoaded, noObjectSelected, noObjectSelectedHint, objectContents, objectDescription, objectDescriptionPrompt, objectName, objectNamePrompt, objectVerbs, paste, permissionsSection, phantom, physical, primShapeA11y, primShapeParameters, propertiesAndFlags, rezHere, saleAndClickAction, salePrice, saleType, shareWithGroup, snap, tabA11y, take, takeCopy, tapGround, tapGroundToRez, temporary, toggleEditLinkedA11y, toggleGridSnapA11y, toggleMultiselectA11y, transform, transparency, unlink]
+        public static let allKeys: [L10nKey] = [applyFlags, applyGeneral, applyShape, applyTransform, bumpiness, clickAction, copyToInventory, createNewPrim, createPrim, duplicate, editLinked, editLinkedParts, everyoneCopy, everyoneMove, faceColorTint, generalProperties, gizmoModeA11y, goToCreateTab, linkCount, locked, mapping, nextOwnerCopy, nextOwnerModify, nextOwnerTransfer, noContentsLoaded, noObjectSelected, noObjectSelectedHint, objectContents, objectDescription, objectDescriptionPrompt, objectName, objectNamePrompt, objectVerbs, paste, permissionsSection, phantom, physical, primShapeA11y, primShapeParameters, propertiesAndFlags, rezHere, saleAndClickAction, salePrice, saleType, shareWithGroup, shininess, snap, tabA11y, take, takeCopy, tapGround, tapGroundToRez, temporary, toggleEditLinkedA11y, toggleGridSnapA11y, toggleMultiselectA11y, transform, transparency, unlink]
     }
 
     public enum BuyLandValidation {
