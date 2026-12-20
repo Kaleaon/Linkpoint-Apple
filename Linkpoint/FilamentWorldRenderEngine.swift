@@ -395,6 +395,9 @@
         private var appliedSunShadowActive: Bool?
         private var appliedSunShadowMapSize: Int = 0
         private var sculptRebuildNeeded: Bool = false
+        private let processMemorySampler = ProcessMemoryFootprintSampler()
+        private var lastDisplayLinkTimestamp: CFTimeInterval = 0
+        private let targetFrameRate: Int = 60
 
         // SwapChain lifecycle & display link
         private weak var metalLayerView: FilamentMetalLayerView?
@@ -1330,6 +1333,8 @@
         private func stopDisplayLink() {
             displayLink?.invalidate()
             displayLink = nil
+            lastDisplayLinkTimestamp = 0
+            framePacingTelemetry.resetWindow()
         }
 
         private func currentPbrThermalState() -> PbrMaterialUnifyPolicy.ThermalState {
@@ -1847,11 +1852,31 @@
                 return
             }
 
+            let frameStartUptimeNs = Int64(DispatchTime.now().uptimeNanoseconds)
             let nowNs = Int64(link.timestamp * 1_000_000_000.0)
+            let frameDeltaNs: Int64
+            if lastDisplayLinkTimestamp > 0, link.timestamp > lastDisplayLinkTimestamp {
+                frameDeltaNs = Int64((link.timestamp - lastDisplayLinkTimestamp) * 1_000_000_000.0)
+            } else if lastFrameTimestampNs > 0, nowNs > lastFrameTimestampNs {
+                frameDeltaNs = nowNs - lastFrameTimestampNs
+            } else {
+                frameDeltaNs = 0
+            }
+            lastDisplayLinkTimestamp = link.timestamp
+
+            let targetIntervalNs: Int64
+            if link.targetTimestamp > link.timestamp {
+                targetIntervalNs = Int64((link.targetTimestamp - link.timestamp) * 1_000_000_000.0)
+            } else {
+                targetIntervalNs = Int64(1_000_000_000 / max(targetFrameRate, 1))
+            }
+
             let dt = SwapChainFrameGate.windowFrameDt(lastFrameNs: lastFrameTimestampNs, frameNs: nowNs)
             lastFrameTimestampNs = nowNs
             flexibleElapsedSeconds += max(dt, 0)
             frameIndex &+= 1
+
+            let syncStartNs = Int64(DispatchTime.now().uptimeNanoseconds)
 
             // Pump bounded streamed 2D texture uploads on the main/Filament thread
             pumpAndUploadTextures()
@@ -1882,6 +1907,11 @@
 
             // beginFrame gating: update and render only inside a successful beginFrame.
             guard bridge.beginFrame(with: activeSwapChain) else {
+                let workNs = max(Int64(DispatchTime.now().uptimeNanoseconds) - frameStartUptimeNs, 0)
+                framePacingTelemetry.recordSkippedFrame(
+                    targetFrameIntervalNanos: targetIntervalNs,
+                    workNanos: workNs
+                )
                 return
             }
             defer {
@@ -1943,8 +1973,10 @@
             )
 
             // Step per-avatar poses and CPU-reskin rigged meshes within 48m when poseRevision changes
+            let avatarSkinStartNs = Int64(DispatchTime.now().uptimeNanoseconds)
             stepAvatarPoses(dt: Float(dt), cameraPosition: pose.eye)
             reskinActiveRiggedEntitiesIfNeeded(cameraPosition: pose.eye)
+            let avatarSkinPart1EndNs = Int64(DispatchTime.now().uptimeNanoseconds)
 
             // Update culled/staggered flexible prims using FlexiScratchBuffers
             updateFlexiblePrims(pose: pose)
@@ -1988,6 +2020,7 @@
             applyWaterDriver(step: step, pose: pose)
 
             // Apply MeshSkinner joint palettes to visible skinned avatars
+            let bonePaletteStartNs = Int64(DispatchTime.now().uptimeNanoseconds)
             for (localId, palette) in step.avatarJointPalettes {
                 if let record = primEntities[localId], record.isAvatar {
                     let flat = palette.flatMap { $0 }
@@ -2000,6 +2033,7 @@
                     }
                 }
             }
+            let bonePaletteEndNs = Int64(DispatchTime.now().uptimeNanoseconds)
 
             // Apply sun CSM & SpotShadow punctual lights
             applyLighting(step: step)
@@ -2010,14 +2044,17 @@
             // Update PBR terrain layers & CPU billboard particle pass
             pumpTerrainPbrTextures()
             updateParticles(dt: Float(dt), pose: pose)
+            let swapPhaseStartNs = Int64(DispatchTime.now().uptimeNanoseconds)
 
             // Render half-res RefractionPass BEFORE the main View
             pipeline.refractionPass?.render()
 
             // Render main View
             bridge.renderView(mainView)
+            let uiPassStartNs = Int64(DispatchTime.now().uptimeNanoseconds)
 
             // Render translucent orthographic HUD View immediately after main View
+            let hudDrawnCount: Int
             if hudLayout.hasVisibleHuds && !hudEntities.isEmpty {
                 let frustum = WorldHudMath.orthoFrustum(aspect: Float(aspect), layout: hudLayout)
                 bridge.setOrthographicProjectionLeft(
@@ -2030,8 +2067,58 @@
                     on: hudCamera
                 )
                 bridge.renderView(hudView)
+                hudDrawnCount = hudEntities.count
+            } else {
+                hudDrawnCount = 0
             }
+            let uiPassEndNs = Int64(DispatchTime.now().uptimeNanoseconds)
             hasRenderedFirstFrame = true
+
+            // Record rolling frame pacing, phase timings, draw load, and GPU/process memory
+            let avatarSkinNanos = max(avatarSkinPart1EndNs - avatarSkinStartNs, 0)
+                + max(bonePaletteEndNs - bonePaletteStartNs, 0)
+            let totalPreRenderNanos = max(swapPhaseStartNs - syncStartNs, 0)
+            let syncNanos = max(totalPreRenderNanos - avatarSkinNanos, 0)
+            let swapNanos = max(uiPassStartNs - swapPhaseStartNs, 0)
+            let uiNanos = max(uiPassEndNs - uiPassStartNs, 0)
+
+            var frameDrawCalls = 2 + hudDrawnCount // terrain + region water + HUD quads
+            var frameTriangles = 2050 + hudDrawnCount * 2
+            for record in step.drawnRecords {
+                let faces = max(record.faceCount, 1)
+                frameDrawCalls += faces
+                frameTriangles += faces * 12
+            }
+            for batch in particleBatches.values where batch.activeIndexCount > 0 {
+                frameDrawCalls += 1
+                frameTriangles += Int(batch.activeIndexCount / 3)
+            }
+
+            let totalGpuBytes = Int64(bridge.estimatedGpuBytes)
+            let shadowBufferBytes: Int64
+            if appliedSunShadowActive == true, appliedSunShadowMapSize > 0 {
+                shadowBufferBytes = Int64(appliedSunShadowMapSize) * Int64(appliedSunShadowMapSize) * 16
+            } else {
+                shadowBufferBytes = 0
+            }
+            let textureBytes = min(resourcePool.texturePoolBytes, max(totalGpuBytes - shadowBufferBytes, 0))
+            let geometryBytes = max(totalGpuBytes - textureBytes - shadowBufferBytes, 0)
+
+            processMemorySampler.pollIfNeeded(nowNanos: frameStartUptimeNs, telemetry: framePacingTelemetry)
+            let deadlineMissed = frameDeltaNs > (targetIntervalNs + targetIntervalNs / 4)
+            framePacingTelemetry.recordRenderLoopFrame(
+                frameDurationNanos: frameDeltaNs,
+                deadlineMissed: deadlineMissed,
+                syncNanos: syncNanos,
+                avatarSkinNanos: avatarSkinNanos,
+                uiNanos: uiNanos,
+                swapNanos: swapNanos,
+                drawCalls: frameDrawCalls,
+                triangleCount: frameTriangles,
+                textureBytes: textureBytes,
+                geometryBytes: geometryBytes,
+                shadowBufferBytes: shadowBufferBytes
+            )
 
             // Update live SceneDiagnosticsSnapshot fields & FPS telemetry
             updateFpsAndDiagnostics(now: link.timestamp, step: step)
@@ -4175,9 +4262,16 @@
             if lastFpsWindowTimestamp == 0 {
                 lastFpsWindowTimestamp = now
             } else if now - lastFpsWindowTimestamp >= 1.0 {
-                let elapsed = now - lastFpsWindowTimestamp
-                let fps = Int((Double(framesInCurrentWindow) / max(elapsed, 0.001)).rounded())
+                let elapsed = max(now - lastFpsWindowTimestamp, 0.001)
+                let fps = Int((Double(framesInCurrentWindow) / elapsed).rounded())
+                let meanMs = Float((elapsed * 1_000.0) / Double(max(framesInCurrentWindow, 1)))
                 measuredFps = fps
+                frameTelemetry = framePacingTelemetry.toDiagnosticsTelemetry(
+                    fps: fps,
+                    targetFps: targetFrameRate,
+                    meanFrameMs: meanMs,
+                    nowNanos: Int64(DispatchTime.now().uptimeNanoseconds)
+                )
                 framesInCurrentWindow = 0
                 lastFpsWindowTimestamp = now
                 onFpsSample?(fps)

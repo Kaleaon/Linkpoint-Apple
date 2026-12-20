@@ -1604,25 +1604,32 @@ extension LocalizedStrings.Shell {
         public static let clearAllConfirmMessage = L10nKey(rawValue: "shell.diagnostics.clear_all_confirm_message")
         public static let clearAllConfirmTitle = L10nKey(rawValue: "shell.diagnostics.clear_all_confirm_title")
         public static let copiedMarkdownNotice = L10nKey(rawValue: "shell.diagnostics.copied_markdown_notice")
+        public static let copyJson = L10nKey(rawValue: "shell.diagnostics.copy_json")
         public static let copySummary = L10nKey(rawValue: "shell.diagnostics.copy_summary")
         public static let endpointOverrideEmptyDefault = L10nKey(rawValue: "shell.diagnostics.endpoint_override_empty_default")
         public static let exportActions = L10nKey(rawValue: "shell.diagnostics.export_actions")
+        public static let jsonCopied = L10nKey(rawValue: "shell.diagnostics.json_copied")
         public static let noReportsQueued = L10nKey(rawValue: "shell.diagnostics.no_reports_queued")
         public static let openedGithubFingerprintCopied = L10nKey(rawValue: "shell.diagnostics.opened_github_fingerprint_copied")
         public static let openedGithubFingerprintMarkdown = L10nKey(rawValue: "shell.diagnostics.opened_github_fingerprint_markdown")
         public static let openedGithubPrefilled = L10nKey(rawValue: "shell.diagnostics.opened_github_prefilled")
         public static let openedGithubReportCopied = L10nKey(rawValue: "shell.diagnostics.opened_github_report_copied")
+        public static let perfDrawLoadRow = L10nKey(rawValue: "shell.diagnostics.perf_draw_load_row")
+        public static let perfMemoryRow = L10nKey(rawValue: "shell.diagnostics.perf_memory_row")
+        public static let perfPacingRow = L10nKey(rawValue: "shell.diagnostics.perf_pacing_row")
+        public static let perfPhasesRow = L10nKey(rawValue: "shell.diagnostics.perf_phases_row")
         public static let queuedReports = L10nKey(rawValue: "shell.diagnostics.queued_reports")
         public static let reportAProblemManually = L10nKey(rawValue: "shell.diagnostics.report_a_problem_manually")
         public static let saveLocalSnapshot = L10nKey(rawValue: "shell.diagnostics.save_local_snapshot")
         public static let sendNow = L10nKey(rawValue: "shell.diagnostics.send_now")
         public static let sentToGithub = L10nKey(rawValue: "shell.diagnostics.sent_to_github")
         public static let sessionDiagnostics = L10nKey(rawValue: "shell.diagnostics.session_diagnostics")
+        public static let shareJson = L10nKey(rawValue: "shell.diagnostics.share_json")
         public static let shareSummary = L10nKey(rawValue: "shell.diagnostics.share_summary")
         public static let summaryCopied = L10nKey(rawValue: "shell.diagnostics.summary_copied")
         public static let sceneStatsSummary = L10nKey(rawValue: "shell.diagnostics.scene_stats_summary")
         public static let staleBadge = L10nKey(rawValue: "shell.diagnostics.stale_badge")
-        public static let allKeys: [L10nKey] = [automaticSending, clearAll, clearAllConfirmMessage, clearAllConfirmTitle, copiedMarkdownNotice, copySummary, endpointOverrideEmptyDefault, exportActions, noReportsQueued, openedGithubFingerprintCopied, openedGithubFingerprintMarkdown, openedGithubPrefilled, openedGithubReportCopied, queuedReports, reportAProblemManually, saveLocalSnapshot, sendNow, sentToGithub, sessionDiagnostics, shareSummary, summaryCopied, sceneStatsSummary, staleBadge]
+        public static let allKeys: [L10nKey] = [automaticSending, clearAll, clearAllConfirmMessage, clearAllConfirmTitle, copiedMarkdownNotice, copyJson, copySummary, endpointOverrideEmptyDefault, exportActions, jsonCopied, noReportsQueued, openedGithubFingerprintCopied, openedGithubFingerprintMarkdown, openedGithubPrefilled, openedGithubReportCopied, perfDrawLoadRow, perfMemoryRow, perfPacingRow, perfPhasesRow, queuedReports, reportAProblemManually, saveLocalSnapshot, sendNow, sentToGithub, sessionDiagnostics, shareJson, shareSummary, summaryCopied, sceneStatsSummary, staleBadge]
     }
 
     public enum Director {

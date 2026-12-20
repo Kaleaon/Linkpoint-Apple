@@ -318,14 +318,16 @@
 
         #if canImport(UIKit)
             @objc func handleDisplayLinkTick(_ link: CADisplayLink) {
-                _ = link
-                engine?.handleDisplayTick()
+                engine?.handleDisplayTick(
+                    linkTimestamp: link.timestamp,
+                    targetTimestamp: link.targetTimestamp
+                )
             }
         #endif
 
         @objc func handleTimerTick(_ timer: Timer) {
             _ = timer
-            engine?.handleDisplayTick()
+            engine?.handleDisplayTick(linkTimestamp: nil, targetTimestamp: nil)
         }
 
         func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
@@ -511,8 +513,19 @@
         private var started = false
         private var destroyed = false
         private var lastFrameNs: Int64 = 0
+        private var lastDisplayLinkTimestamp: CFTimeInterval = 0
         private var fpsWindowStartNs: Int64 = 0
         private var fpsFrameCount: Int = 0
+        private var lastDrawCallsCount: Int = 0
+        private var lastTriangleCount: Int = 0
+        private var lastDrawSyncNanos: Int64 = 0
+        private var lastDrawUiNanos: Int64 = 0
+        private var lastDrawSwapNanos: Int64 = 0
+        private let processMemorySampler = ProcessMemoryFootprintSampler()
+
+        private var targetFrameRate: Int {
+            backend == .metalReduced ? 30 : 60
+        }
 
         init(requestedBackend: RenderBackend = .metalReduced) throws {
             guard let device = MTLCreateSystemDefaultDevice() else {
@@ -1333,9 +1346,14 @@
                 displayTimer = nil
             #endif
             lastFrameNs = 0
+            lastDisplayLinkTimestamp = 0
+            framePacingTelemetry.resetWindow()
         }
 
-        fileprivate func handleDisplayTick() {
+        fileprivate func handleDisplayTick(
+            linkTimestamp: CFTimeInterval? = nil,
+            targetTimestamp: CFTimeInterval? = nil
+        ) {
             guard SwapChainFrameGate.shouldRunFrame(started: started, destroyed: destroyed),
                   let view = mtkView,
                   let token = swapChainPolicy.windowSwapChain,
@@ -1348,24 +1366,73 @@
             }
 
             let nowNs = Int64(DispatchTime.now().uptimeNanoseconds)
+            let mediaTime = linkTimestamp ?? CACurrentMediaTime()
+            let frameDeltaNs: Int64
+            if lastDisplayLinkTimestamp > 0, mediaTime > lastDisplayLinkTimestamp {
+                frameDeltaNs = Int64((mediaTime - lastDisplayLinkTimestamp) * 1_000_000_000.0)
+            } else if lastFrameNs > 0, nowNs > lastFrameNs {
+                frameDeltaNs = nowNs - lastFrameNs
+            } else {
+                frameDeltaNs = 0
+            }
+            lastDisplayLinkTimestamp = mediaTime
+
+            let targetIntervalNs: Int64
+            if let linkTimestamp, let targetTimestamp, targetTimestamp > linkTimestamp {
+                targetIntervalNs = Int64((targetTimestamp - linkTimestamp) * 1_000_000_000.0)
+            } else {
+                targetIntervalNs = Int64(1_000_000_000 / max(targetFrameRate, 1))
+            }
+
             let dt = SwapChainFrameGate.windowFrameDt(lastFrameNs: lastFrameNs, frameNs: nowNs)
             lastFrameNs = nowNs
 
+            let syncStartNs = Int64(DispatchTime.now().uptimeNanoseconds)
             if let locomotion = locomotionProvider?() {
                 updateMovementStep(locomotion: locomotion, dt: dt)
             }
+            let skinStartNs = Int64(DispatchTime.now().uptimeNanoseconds)
             stepAvatarPoses(dt: dt, cameraPosition: cameraPose.eye)
+            let skinEndNs = Int64(DispatchTime.now().uptimeNanoseconds)
 
             view.draw()
 
-            // Measure FPS once per second.
+            processMemorySampler.pollIfNeeded(nowNanos: nowNs, telemetry: framePacingTelemetry)
+
+            let totalGpuBytes = Int64(device.currentAllocatedSize)
+            let textureBytes = min(resourcePool.texturePoolBytes, totalGpuBytes)
+            let geometryBytes = max(totalGpuBytes - textureBytes, 0)
+            let deadlineMissed = frameDeltaNs > (targetIntervalNs + targetIntervalNs / 4)
+            framePacingTelemetry.recordRenderLoopFrame(
+                frameDurationNanos: frameDeltaNs,
+                deadlineMissed: deadlineMissed,
+                syncNanos: max(skinStartNs - syncStartNs, 0) + lastDrawSyncNanos,
+                avatarSkinNanos: max(skinEndNs - skinStartNs, 0),
+                uiNanos: lastDrawUiNanos,
+                swapNanos: lastDrawSwapNanos,
+                drawCalls: lastDrawCallsCount,
+                triangleCount: lastTriangleCount,
+                textureBytes: textureBytes,
+                geometryBytes: geometryBytes,
+                shadowBufferBytes: 0
+            )
+
+            // Measure FPS and publish rolling telemetry once per second.
             fpsFrameCount += 1
             if fpsWindowStartNs == 0 {
                 fpsWindowStartNs = nowNs
             } else if nowNs - fpsWindowStartNs >= 1_000_000_000 {
+                let elapsedNs = max(nowNs - fpsWindowStartNs, 1)
                 let fps = fpsFrameCount
+                let meanMs = Float(Double(elapsedNs) / (Double(max(fps, 1)) * 1_000_000.0))
                 measuredFps = fps
                 measuredVramMb = Int(device.currentAllocatedSize / (1024 * 1024))
+                frameTelemetry = framePacingTelemetry.toDiagnosticsTelemetry(
+                    fps: fps,
+                    targetFps: targetFrameRate,
+                    meanFrameMs: meanMs,
+                    nowNanos: nowNs
+                )
                 fpsFrameCount = 0
                 fpsWindowStartNs = nowNs
                 onFpsSample?(fps)
@@ -1437,6 +1504,9 @@
             let viewEye = SIMD3<Float>(viewCam.eye[0], viewCam.eye[1], viewCam.eye[2])
 
             // Wait for the next slot in the triple-buffered instance ring before touching its shared MTLBuffer.
+            let drawSyncStartNs = Int64(DispatchTime.now().uptimeNanoseconds)
+            var frameDrawCalls = 0
+            var frameTriangleCount = 0
             inFlightSemaphore.wait()
             let ringSlot = currentRingSlot
             currentRingSlot = (currentRingSlot + 1) % Self.maxInFlightFrames
@@ -1551,6 +1621,8 @@
             encoder.setDepthStencilState(skyDepthState)
             encoder.setFragmentBytes(&frameUniforms, length: MemoryLayout<MetalFrameUniforms>.stride, index: 0)
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            frameDrawCalls += 1
+            frameTriangleCount += 1
 
             // 2. Octree + frustum visibility query and instanced batch assembly
             let culling = queryVisibleScene(pose: pose, viewportAspect: aspect)
@@ -1927,6 +1999,7 @@
             frameInstanceStaging.append(contentsOf: batchPlan.instances)
 
             // 3. Textured lit terrain + instanced prims, remote avatars & animesh pass
+            let drawSyncEndNs = Int64(DispatchTime.now().uptimeNanoseconds)
             if let instanceBuffer = acquireInstanceBuffer(forSlot: ringSlot, instanceCount: frameInstanceStaging.count) {
                 frameInstanceStaging.withUnsafeBytes { rawBytes in
                     if let baseAddress = rawBytes.baseAddress {
@@ -1956,6 +2029,8 @@
                     baseVertex: 0,
                     baseInstance: 0
                 )
+                frameDrawCalls += 1
+                frameTriangleCount += terrainIndexCount / 3
 
                 // Instanced prim submeshes & avatar rigs (offset +1 past terrain instance)
                 for batch in batchPlan.batches {
@@ -1972,6 +2047,8 @@
                         baseVertex: 0,
                         baseInstance: 1 + batch.firstInstance
                     )
+                    frameDrawCalls += 1
+                    frameTriangleCount += (res.indexCount / 3) * batch.instanceCount
                 }
             }
 
@@ -2001,6 +2078,8 @@
                 indexBuffer: regionWaterIndexBuffer,
                 indexBufferOffset: 0
             )
+            frameDrawCalls += 1
+            frameTriangleCount += regionWaterIndexCount / 3
 
             var primWaterModel = MetalModelUniforms(
                 modelMatrix: matrix_identity_float4x4,
@@ -2018,9 +2097,12 @@
                     indexBuffer: waterEntry.buffers.indexBuffer,
                     indexBufferOffset: 0
                 )
+                frameDrawCalls += 1
+                frameTriangleCount += waterEntry.indexCount / 3
             }
 
             // 4b. Interactive 3D Build Studio gizmo pass (always-on-top colored move/rotate/scale handles)
+            let uiPassStartNs = Int64(DispatchTime.now().uptimeNanoseconds)
             if gizmoState.isVisible {
                 let (gizmoVerts, gizmoIndices) = WorldGizmoGeometryBuilder.buildMesh(
                     for: gizmoState,
@@ -2061,17 +2143,48 @@
                         indexBuffer: iBuf,
                         indexBufferOffset: 0
                     )
+                    frameDrawCalls += 1
+                    frameTriangleCount += gizmoIndices.count / 3
                 }
             }
+            let swapStartNs = Int64(DispatchTime.now().uptimeNanoseconds)
             encoder.endEncoding()
             commandBuffer.present(drawable)
             inFlightGroup.enter()
             let ringSemaphore = inFlightSemaphore
-            commandBuffer.addCompletedHandler { [weak self] _ in
+            let jankBudgetNs = Int64(1_250_000_000 / max(targetFrameRate, 1))
+            commandBuffer.addCompletedHandler { [weak self] completedBuffer in
+                let kernelStart = completedBuffer.kernelStartTime
+                let gpuStart = completedBuffer.gpuStartTime
+                let gpuEnd = completedBuffer.gpuEndTime
+                if gpuEnd > gpuStart {
+                    let gpuDurationNs = Int64((gpuEnd - gpuStart) * 1_000_000_000.0)
+                    let uiToSwapNs: Int64
+                    let totalDurationNs: Int64
+                    if kernelStart > 0, gpuStart >= kernelStart {
+                        uiToSwapNs = Int64((gpuStart - kernelStart) * 1_000_000_000.0)
+                        totalDurationNs = Int64((gpuEnd - kernelStart) * 1_000_000_000.0)
+                    } else {
+                        uiToSwapNs = 0
+                        totalDurationNs = gpuDurationNs
+                    }
+                    self?.framePacingTelemetry.recordFrameMetricsSample(
+                        totalDurationNanos: totalDurationNs,
+                        uiToSwapNanos: uiToSwapNs,
+                        jank: totalDurationNs > jankBudgetNs,
+                        sampleTimestampNanos: Int64(DispatchTime.now().uptimeNanoseconds)
+                    )
+                }
                 ringSemaphore.signal()
                 self?.inFlightGroup.leave()
             }
             commandBuffer.commit()
+            let swapEndNs = Int64(DispatchTime.now().uptimeNanoseconds)
+            lastDrawCallsCount = frameDrawCalls
+            lastTriangleCount = frameTriangleCount
+            lastDrawSyncNanos = max(drawSyncEndNs - drawSyncStartNs, 0)
+            lastDrawUiNanos = max(swapStartNs - uiPassStartNs, 0)
+            lastDrawSwapNanos = max(swapEndNs - swapStartNs, 0)
         }
 
         /// Renders a native offscreen 3D frame at the requested pixel dimensions via

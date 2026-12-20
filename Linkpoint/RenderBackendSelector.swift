@@ -722,6 +722,11 @@ struct SceneDiagnosticsSnapshot: Equatable {
     /// view supplies it — the inspector hides the section, never
     /// invents values.
     var pipelineTelemetry: RenderPipelineTelemetry?
+    /// Rolling frame pacing, phase timing, draw-load, and GPU/process
+    /// memory telemetry (parity with Android `FramePerformanceTelemetry`,
+    /// `SceneDiagnostics.kt:364-398`). Nil until an active renderer
+    /// publishes a sample.
+    var frameTelemetry: FramePerformanceTelemetry?
 
     /// The trunk's stats-strip line, iOS wording: "[Metal]
     /// 12/48 objs · 60 fps · 128MB".
@@ -743,7 +748,8 @@ enum SceneDiagnostics {
         jellyDolls: Int,
         fps: Int,
         vramUsedMb: Int,
-        pipelineTelemetry: RenderPipelineTelemetry? = nil
+        pipelineTelemetry: RenderPipelineTelemetry? = nil,
+        frameTelemetry: FramePerformanceTelemetry? = nil
     ) -> SceneDiagnosticsSnapshot {
         SceneDiagnosticsSnapshot(
             engineLabel: backend.shortLabel,
@@ -754,7 +760,8 @@ enum SceneDiagnostics {
             jellyDolls: jellyDolls,
             fps: fps,
             vramUsedMb: vramUsedMb,
-            pipelineTelemetry: pipelineTelemetry
+            pipelineTelemetry: pipelineTelemetry,
+            frameTelemetry: frameTelemetry
         )
     }
 }

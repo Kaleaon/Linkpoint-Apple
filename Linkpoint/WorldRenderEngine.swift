@@ -3368,6 +3368,10 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     var measuredAvatarCount: Int?
     /// Optional render-pipeline & post-processing telemetry supplied by the active engine.
     var pipelineTelemetry: RenderPipelineTelemetry?
+    /// Shared zero-allocation rolling frame pacing telemetry collector.
+    let framePacingTelemetry = FramePacingTelemetry()
+    /// Latest 1 Hz rolling frame performance telemetry snapshot published by the active engine.
+    var frameTelemetry: FramePerformanceTelemetry?
 
     /// Optional locomotion snapshot provider polled once per frame by active engines.
     var locomotionProvider: (() -> MovementLocomotionState)?
@@ -3914,7 +3918,8 @@ class BaseWorldRenderEngine: WorldRenderEngine {
             jellyDolls: jellyDollCount,
             fps: measuredFps,
             vramUsedMb: measuredVramMb,
-            pipelineTelemetry: pipelineTelemetry
+            pipelineTelemetry: pipelineTelemetry,
+            frameTelemetry: frameTelemetry
         )
     }
 
@@ -4721,6 +4726,7 @@ struct WorldFrameDiagnostics: Equatable {
     var totalFramesRendered: UInt64
     var activeMaterialInstances: Int
     var pipelineTelemetry: RenderPipelineTelemetry?
+    var frameTelemetry: FramePerformanceTelemetry?
 
     static func empty(backend: RenderBackend) -> WorldFrameDiagnostics {
         WorldFrameDiagnostics(
@@ -4734,7 +4740,8 @@ struct WorldFrameDiagnostics: Equatable {
             vramUsedMb: 0,
             totalFramesRendered: 0,
             activeMaterialInstances: 0,
-            pipelineTelemetry: nil
+            pipelineTelemetry: nil,
+            frameTelemetry: nil
         )
     }
 
@@ -4748,7 +4755,8 @@ struct WorldFrameDiagnostics: Equatable {
             jellyDolls: jellyDolls,
             fps: fps,
             vramUsedMb: vramUsedMb,
-            pipelineTelemetry: pipelineTelemetry
+            pipelineTelemetry: pipelineTelemetry,
+            frameTelemetry: frameTelemetry
         )
     }
 }
