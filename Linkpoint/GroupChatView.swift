@@ -747,6 +747,29 @@ struct GroupSessionView: View {
                     .controlSize(.large)
                     .frame(minHeight: 48)
                     .accessibilityIdentifier("group_session_snooze_button")
+                    #if canImport(Translation)
+                        if #available(iOS 17.4, macOS 14.4, visionOS 2.0, *) {
+                            Button {
+                                socialChatStore.toggleTranslateIncomingChat()
+                            } label: {
+                                Label(
+                                    L10n.Settings.translateChat.key,
+                                    systemImage: socialChatStore.translateIncomingChat
+                                        ? "character.bubble.fill"
+                                        : "character.bubble"
+                                )
+                                .labelStyle(.titleAndIcon)
+                                .fontWeight(socialChatStore.translateIncomingChat ? .semibold : .regular)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.large)
+                            .tint(socialChatStore.translateIncomingChat ? Color.accentColor : nil)
+                            .frame(minHeight: 48)
+                            .accessibilityIdentifier("group_session_translate_toggle")
+                            .accessibilityLabel(L10n.Settings.translateChat.key)
+                            .accessibilityAddTraits(socialChatStore.translateIncomingChat ? .isSelected : [])
+                        }
+                    #endif
                     if isActive {
                         Button(
                             isConference ? L10n.Shell.Groups.leave.key : L10n.Shell.Groups.closeChat.key,
@@ -941,7 +964,9 @@ struct GroupSessionView: View {
                     avatarName: lifecycleStore.signedInDisplayName
                 ),
                 keywordScope: .groupChat,
-                keywordHighlightStyle: voiceStore.keywordAlertConfig.highlightStyle
+                keywordHighlightStyle: voiceStore.keywordAlertConfig.highlightStyle,
+                translateIncoming: socialChatStore.translateIncomingChat,
+                translationAccessibilityIdentifierPrefix: "group_chat"
             )
             ChatMessageComposerView(
                 hint: "Message \(resolvedName)",

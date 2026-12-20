@@ -14,7 +14,7 @@ final class LoginAttemptCoordinatorTests: XCTestCase {
         let coordinator = LoginAttemptCoordinator(
             timeoutMs: 80,
             sleep: { ms in
-                try await Task.sleep(nanoseconds: UInt64(ms) * 1_000_000)
+                try await Task.sleep(for: .milliseconds(ms))
             }
         )
         coordinator.onTimeout = { _, _ in
@@ -35,7 +35,7 @@ final class LoginAttemptCoordinatorTests: XCTestCase {
         XCTAssertFalse(coordinator.completeAttempt(first))
 
         // Wait past the deadline to verify timer was disarmed.
-        try? await Task.sleep(nanoseconds: 140_000_000)
+        try? await Task.sleep(for: .milliseconds(140))
         XCTAssertEqual(timeoutCalls, 0)
         XCTAssertEqual(abortCalls, 0)
 
@@ -51,7 +51,7 @@ final class LoginAttemptCoordinatorTests: XCTestCase {
         let coordinator = LoginAttemptCoordinator(
             timeoutMs: 200,
             sleep: { ms in
-                try await Task.sleep(nanoseconds: UInt64(ms) * 1_000_000)
+                try await Task.sleep(for: .milliseconds(ms))
             }
         )
         coordinator.onTimeout = { _, _ in
@@ -72,7 +72,7 @@ final class LoginAttemptCoordinatorTests: XCTestCase {
         XCTAssertFalse(coordinator.completeAttempt(token))
 
         // Deadline must not fire after cancellation.
-        try? await Task.sleep(nanoseconds: 250_000_000)
+        try? await Task.sleep(for: .milliseconds(250))
         XCTAssertEqual(timeoutCalls, 0)
     }
 
@@ -95,7 +95,7 @@ final class LoginAttemptCoordinatorTests: XCTestCase {
         let coordinator = LoginAttemptCoordinator(
             timeoutMs: NetworkHandoverRecoveryPolicy.loginOverallTimeoutMs,
             sleep: { _ in
-                try await Task.sleep(nanoseconds: 25_000_000)
+                try await Task.sleep(for: .milliseconds(25))
             }
         )
         coordinator.onTimeout = { token, message in
@@ -148,7 +148,7 @@ final class LoginAttemptCoordinatorTests: XCTestCase {
         let launched = tracker.run { shouldDeliver in
             startedExpectation.fulfill()
             do {
-                try await Task.sleep(nanoseconds: 5_000_000_000)
+                try await Task.sleep(for: .seconds(5))
                 if shouldDeliver() {
                     deliveredLock.withLock { deliveredCount += 1 }
                 }

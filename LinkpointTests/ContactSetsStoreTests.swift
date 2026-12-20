@@ -272,6 +272,104 @@ final class ContactSetsStoreTests: XCTestCase {
         XCTAssertFalse(smallPlan.requiresLargeSetWarning)
     }
 
+    func testBatchTeleportFeedbackFormattingForZeroSingularAndPluralCounts() {
+        let emptyPlan = ContactSetBatchTeleportPlan(
+            setId: UUID(),
+            setName: "Empty Set",
+            recipients: []
+        )
+        XCTAssertEqual(
+            ContactSetsPolicy.batchTeleportFeedback(sentCount: 0, plan: emptyPlan),
+            "Sent 0 of 0 teleport offers for \"Empty Set\"."
+        )
+
+        let singlePlan = ContactSetBatchTeleportPlan(
+            setId: UUID(),
+            setName: "VIP",
+            recipients: [FriendRow(id: UUID(), name: "Alice Resident", online: true)]
+        )
+        XCTAssertEqual(
+            ContactSetsPolicy.batchTeleportFeedback(sentCount: 1, plan: singlePlan),
+            "Sent 1 of 1 teleport offer for \"VIP\"."
+        )
+        XCTAssertEqual(
+            ContactSetsPolicy.batchTeleportFeedback(sentCount: 0, plan: singlePlan),
+            "Sent 0 of 1 teleport offer for \"VIP\"."
+        )
+
+        let pluralPlan = ContactSetBatchTeleportPlan(
+            setId: UUID(),
+            setName: "Guild",
+            recipients: [
+                FriendRow(id: UUID(), name: "Alice Resident", online: true),
+                FriendRow(id: UUID(), name: "Bob Resident", online: true),
+                FriendRow(id: UUID(), name: "Cara Resident", online: true),
+            ]
+        )
+        XCTAssertEqual(
+            ContactSetsPolicy.batchTeleportFeedback(sentCount: 2, plan: pluralPlan),
+            "Sent 2 of 3 teleport offers for \"Guild\"."
+        )
+        XCTAssertEqual(
+            ContactSetsPolicy.batchTeleportFeedback(sentCount: 3, plan: pluralPlan),
+            "Sent 3 of 3 teleport offers for \"Guild\"."
+        )
+    }
+
+    @MainActor
+    func testSocialChatStoreDispatchBatchTeleportOrdersRecipientsAndFormatsFeedback() throws {
+        let suite = "contact-sets-batch-tp-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        addTeardownBlock {
+            defaults.removePersistentDomain(forName: suite)
+        }
+
+        let store = SocialChatStore(muteDefaults: defaults)
+        let mock = MockBatchTeleportSocialActionsGateway()
+        store.socialActionsGateway = mock
+
+        let friendA = FriendRow(id: UUID(), name: "Alice Resident", online: true)
+        let friendB = FriendRow(id: UUID(), name: "Bob Resident", online: true)
+        let friendC = FriendRow(id: UUID(), name: "Cara Resident", online: true)
+
+        let pluralPlan = ContactSetBatchTeleportPlan(
+            setId: UUID(),
+            setName: "Guild",
+            recipients: [friendA, friendB, friendC]
+        )
+
+        // Disconnected session sends 0 of 3 without invoking gateway dispatch.
+        let offlineFeedback = store.dispatchBatchTeleport(pluralPlan)
+        XCTAssertEqual(offlineFeedback, "Sent 0 of 3 teleport offers for \"Guild\".")
+        XCTAssertTrue(mock.offeredTeleports.isEmpty)
+
+        // Connected session dispatches in order and counts only succeeded offers.
+        store.bindSession(
+            gridKey: "agni",
+            name: "Tester Resident",
+            agentId: UUID().uuidString,
+            displayName: "Tester"
+        )
+        mock.failingRecipientIds = [friendB.id]
+
+        let partialFeedback = store.dispatchBatchTeleport(pluralPlan)
+        XCTAssertEqual(partialFeedback, "Sent 2 of 3 teleport offers for \"Guild\".")
+        XCTAssertEqual(mock.offeredTeleports.map(\.0), [friendA.id, friendB.id, friendC.id])
+
+        // Singular recipient uses singular "offer".
+        mock.offeredTeleports.removeAll()
+        mock.failingRecipientIds.removeAll()
+        let singlePlan = ContactSetBatchTeleportPlan(
+            setId: UUID(),
+            setName: "VIP",
+            recipients: [friendA]
+        )
+        let singularFeedback = store.dispatchBatchTeleport(singlePlan)
+        XCTAssertEqual(singularFeedback, "Sent 1 of 1 teleport offer for \"VIP\".")
+        XCTAssertEqual(mock.offeredTeleports.map(\.0), [friendA.id])
+    }
+
     // MARK: - Filter Merging (Friends, Nearby, Contacts)
 
     func testFilterMergingCombinesSetFilterAndAliasSearch() {
@@ -318,5 +416,75 @@ final class ContactSetsStoreTests: XCTestCase {
         let aliasFiltered = ContactSetsPolicy.filterContacts(merged, query: "casey builds", set: set, aliases: aliases)
         XCTAssertEqual(aliasFiltered.count, 1)
         XCTAssertEqual(aliasFiltered.first?.residentId, nonFriendId)
+    }
+}
+
+private final class MockBatchTeleportSocialActionsGateway: SocialActionsGateway {
+    var capabilityStatus: CapabilityAvailability = .available
+    var supportsTeleportRequest: Bool = true
+    var offeredTeleports: [(UUID, String)] = []
+    var failingRecipientIds: Set<UUID> = []
+
+    func offerTeleport(toId: UUID, message: String, hasSession: Bool) -> SocialActionResult {
+        guard hasSession else {
+            return .disconnected(reason: PendingBaseSocialActionsGateway.disconnectedReason)
+        }
+        offeredTeleports.append((toId, message))
+        if failingRecipientIds.contains(toId) {
+            return .failed(reason: "Simulated teleport failure")
+        }
+        return .succeeded(message: "Teleport offer sent.")
+    }
+
+    func requestTeleport(toId: UUID, message: String, hasSession: Bool) -> SocialActionResult {
+        _ = (toId, message)
+        guard hasSession else {
+            return .disconnected(reason: PendingBaseSocialActionsGateway.disconnectedReason)
+        }
+        return .succeeded(message: "Teleport request sent.")
+    }
+
+    func offerFriendship(toId: UUID, message: String, hasSession: Bool) -> SocialActionResult {
+        _ = (toId, message)
+        guard hasSession else {
+            return .disconnected(reason: PendingBaseSocialActionsGateway.disconnectedReason)
+        }
+        return .succeeded(message: "Friend request sent.")
+    }
+
+    func terminateFriendship(friendId: UUID, hasSession: Bool) -> SocialActionResult {
+        _ = friendId
+        guard hasSession else {
+            return .disconnected(reason: PendingBaseSocialActionsGateway.disconnectedReason)
+        }
+        return .succeeded(message: "Friend removed.")
+    }
+
+    func grantUserRights(friendId: UUID, rightsMask: Int, hasSession: Bool) -> SocialActionResult {
+        _ = (friendId, rightsMask)
+        guard hasSession else {
+            return .disconnected(reason: PendingBaseSocialActionsGateway.disconnectedReason)
+        }
+        return .succeeded(message: "Friend permissions updated.")
+    }
+
+    func muteAvatar(agentId: UUID, name: String, hasSession: Bool) -> SocialActionResult {
+        _ = agentId
+        guard hasSession else {
+            return .disconnected(reason: PendingBaseSocialActionsGateway.disconnectedReason)
+        }
+        return .succeeded(message: "Muted \(name).")
+    }
+
+    func unmuteAvatar(agentId: UUID, name: String, hasSession: Bool) -> SocialActionResult {
+        _ = agentId
+        guard hasSession else {
+            return .disconnected(reason: PendingBaseSocialActionsGateway.disconnectedReason)
+        }
+        return .succeeded(message: "Unmuted \(name).")
+    }
+
+    func requestMuteList(hasSession: Bool) {
+        _ = hasSession
     }
 }
