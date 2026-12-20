@@ -520,25 +520,18 @@ struct RoutinesAndRulesView: View {
 
                     Spacer()
 
-                    Button {
-                        automation.moveCustomRoutine(id: routine.id, delta: -1)
-                    } label: {
-                        Image(systemName: "arrow.up")
-                    }
-                    .buttonStyle(.bordered)
-                    .disabled(!canMoveUp)
-                    .linkpointTouchTarget(minWidth: 48, minHeight: 48)
-                    .accessibilityLabel(L10n.Shell.Automation.moveRoutineUpA11y.formatted(in: locale, ["name": routine.name]))
-
-                    Button {
-                        automation.moveCustomRoutine(id: routine.id, delta: 1)
-                    } label: {
-                        Image(systemName: "arrow.down")
-                    }
-                    .buttonStyle(.bordered)
-                    .disabled(!canMoveDown)
-                    .linkpointTouchTarget(minWidth: 48, minHeight: 48)
-                    .accessibilityLabel(L10n.Shell.Automation.moveRoutineDownA11y.formatted(in: locale, ["name": routine.name]))
+                    AccessibleReorderButtons(
+                        canMoveUp: canMoveUp,
+                        canMoveDown: canMoveDown,
+                        moveUpLabel: L10n.Shell.Automation.moveRoutineUpA11y.formatted(in: locale, ["name": routine.name]),
+                        moveDownLabel: L10n.Shell.Automation.moveRoutineDownA11y.formatted(in: locale, ["name": routine.name]),
+                        onMoveUp: {
+                            automation.moveCustomRoutine(id: routine.id, delta: -1)
+                        },
+                        onMoveDown: {
+                            automation.moveCustomRoutine(id: routine.id, delta: 1)
+                        }
+                    )
 
                     Button {
                         routineSheetMode = .edit(routine)
@@ -763,20 +756,54 @@ struct RoutineBuilderSheet: View {
                 .accessibilityIdentifier("routine_builder_add_step_button")
             }
 
-            Section(L10n.Shell.Automation.orderedStepsHeader.formatted(in: locale, ["count": "\(steps.count)"])) {
+            Section {
                 if steps.isEmpty {
                     Text(L10n.Shell.Automation.addAtLeastOneStep.key)
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 } else {
-                    ForEach(steps) { step in
-                        HStack(spacing: 10) {
-                            Image(systemName: AutomationStepKind.fromToolName(step.toolName)?.systemImage ?? "sparkles")
-                                .linkpointFont(.subheadline)
-                                .accessibilityHidden(true)
-                            Text(step.label)
-                                .linkpointFont(.body)
+                    ForEach(Array(steps.enumerated()), id: \.element.id) { index, step in
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 10) {
+                                Image(systemName: AutomationStepKind.fromToolName(step.toolName)?.systemImage ?? "sparkles")
+                                    .linkpointFont(.subheadline)
+                                    .accessibilityHidden(true)
+                                Text(step.label)
+                                    .linkpointFont(.body)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+
+                            HStack(spacing: 8) {
+                                Spacer()
+
+                                AccessibleReorderButtons(
+                                    canMoveUp: index > 0,
+                                    canMoveDown: index < steps.count - 1,
+                                    moveUpLabel: L10n.Shell.Automation.moveRoutineUpA11y.formatted(in: locale, ["name": step.label]),
+                                    moveDownLabel: L10n.Shell.Automation.moveRoutineDownA11y.formatted(in: locale, ["name": step.label]),
+                                    moveUpIdentifier: "routine_builder_move_step_up_\(step.id)",
+                                    moveDownIdentifier: "routine_builder_move_step_down_\(step.id)",
+                                    onMoveUp: {
+                                        steps = AutomationStepBuilders.moveStep(steps, id: step.id, delta: -1)
+                                    },
+                                    onMoveDown: {
+                                        steps = AutomationStepBuilders.moveStep(steps, id: step.id, delta: 1)
+                                    }
+                                )
+
+                                Button(role: .destructive) {
+                                    steps = AutomationStepBuilders.deleteStep(steps, id: step.id)
+                                } label: {
+                                    Image(systemName: "trash")
+                                }
+                                .buttonStyle(.bordered)
+                                .linkpointTouchTarget(minWidth: 48, minHeight: 48)
+                                .accessibilityLabel(L10n.Shell.Automation.deleteRoutineA11y.formatted(in: locale, ["name": step.label]))
+                                .accessibilityIdentifier("routine_builder_delete_step_\(step.id)")
+                            }
                         }
+                        .padding(.vertical, 4)
+                        .accessibilityElement(children: .contain)
                     }
                     .onDelete { offsets in
                         steps.remove(atOffsets: offsets)
@@ -784,6 +811,18 @@ struct RoutineBuilderSheet: View {
                     .onMove { offsets, destination in
                         steps.move(fromOffsets: offsets, toOffset: destination)
                     }
+                }
+            } header: {
+                HStack {
+                    Text(L10n.Shell.Automation.orderedStepsHeader.formatted(in: locale, ["count": "\(steps.count)"]))
+                        .linkpointFont(.footnote, weight: .semibold)
+                    Spacer()
+                    #if canImport(UIKit)
+                        if !steps.isEmpty {
+                            EditButton()
+                                .linkpointFont(.footnote, weight: .semibold)
+                        }
+                    #endif
                 }
             }
         }
