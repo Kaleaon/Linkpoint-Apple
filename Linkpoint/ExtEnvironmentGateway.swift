@@ -269,42 +269,57 @@ protocol ExtEnvironmentGateway {
     ) async -> ExtEnvironmentApplyOutcome
 }
 
-/// Pure-Swift `ExtEnvironmentGateway` backed by `URLSession` (or an injectable
-/// `DataLoader` for unit tests), `EndpointSecurityPolicy.filterCapabilityUrls`,
-/// `ParcelAdminGatingPolicy`, and `CapsGonePolicy`.
+/// Pure-Swift `ExtEnvironmentGateway` backed by `EndpointPolicySessionHolder`
+/// (or an injectable `DataLoader` for unit tests),
+/// `EndpointSecurityPolicy.filterCapabilityUrls`, `ParcelAdminGatingPolicy`,
+/// and `CapsGonePolicy`.
 final class LiveExtEnvironmentGateway: ExtEnvironmentGateway {
     typealias DataLoader = (URLRequest) async throws -> (Data, Int)
 
     private let capabilitiesProvider: @MainActor () -> [String: String]
     private let endpointPolicyProvider: @MainActor () -> EndpointSecurityPolicy
     private let onCapabilityGone: (@MainActor (String) -> Void)?
+    private let sessionHolder: EndpointPolicySessionHolder?
     private let dataLoader: DataLoader
 
-    private static func makeEphemeralSession() -> URLSession {
-        let config = URLSessionConfiguration.ephemeral
-        #if !os(Linux)
-            config.waitsForConnectivity = false
-        #endif
-        config.timeoutIntervalForRequest = 30
-        config.timeoutIntervalForResource = 60
-        return URLSession(configuration: config)
+    /// Exposes the active `URLSessionConfiguration` for unit tests.
+    var sessionConfiguration: URLSessionConfiguration? {
+        sessionHolder?.currentConfiguration
+    }
+
+    /// Exposes the active `URLSessionDelegate` for unit tests.
+    var sessionDelegate: URLSessionDelegate? {
+        sessionHolder?.currentSession.delegate
     }
 
     init(
         capabilitiesProvider: @escaping @MainActor () -> [String: String],
         endpointPolicyProvider: @escaping @MainActor () -> EndpointSecurityPolicy = { .publicOnly },
         onCapabilityGone: (@MainActor (String) -> Void)? = nil,
+        maxResponseBytes: Int = HttpResponseCapPolicy.maxCapabilityResponseBytes,
+        sessionHolder: EndpointPolicySessionHolder? = nil,
         dataLoader: DataLoader? = nil
     ) {
         self.capabilitiesProvider = capabilitiesProvider
         self.endpointPolicyProvider = endpointPolicyProvider
         self.onCapabilityGone = onCapabilityGone
         if let dataLoader {
+            self.sessionHolder = nil
             self.dataLoader = dataLoader
         } else {
-            let session = Self.makeEphemeralSession()
+            let holder = sessionHolder ?? EndpointPolicySessionHolder(
+                policy: .publicOnly,
+                timeoutIntervalForRequest: 30,
+                timeoutIntervalForResource: 60
+            )
+            self.sessionHolder = holder
             self.dataLoader = { request in
-                let (data, response) = try await session.data(for: request)
+                let policy = await endpointPolicyProvider()
+                holder.updatePolicy(policy)
+                let (data, response) = try await holder.boundedData(
+                    for: request,
+                    maxResponseBytes: maxResponseBytes
+                )
                 let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                 return (data, status)
             }

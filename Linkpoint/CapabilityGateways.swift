@@ -1638,17 +1638,18 @@ final class LiveAgentProfileGateway: ResidentProfileGateway {
     private let endpointPolicyProvider: () -> EndpointSecurityPolicy
     private let hasSessionProvider: () -> Bool
     private let hasUdpFallbackProvider: () -> Bool
+    private let sessionHolder: EndpointPolicySessionHolder?
     private let dataLoader: DataLoader
     private let udpFallback: UdpFallback?
 
-    private static func makeEphemeralSession() -> URLSession {
-        let config = URLSessionConfiguration.ephemeral
-        #if !os(Linux)
-            config.waitsForConnectivity = false
-        #endif
-        config.timeoutIntervalForRequest = 30
-        config.timeoutIntervalForResource = 60
-        return URLSession(configuration: config)
+    /// Exposes the active `URLSessionConfiguration` for unit tests.
+    var sessionConfiguration: URLSessionConfiguration? {
+        sessionHolder?.currentConfiguration
+    }
+
+    /// Exposes the active `URLSessionDelegate` for unit tests.
+    var sessionDelegate: URLSessionDelegate? {
+        sessionHolder?.currentSession.delegate
     }
 
     init(
@@ -1656,6 +1657,8 @@ final class LiveAgentProfileGateway: ResidentProfileGateway {
         endpointPolicyProvider: @escaping () -> EndpointSecurityPolicy = { .publicOnly },
         hasSessionProvider: @escaping () -> Bool,
         hasUdpFallbackProvider: @escaping () -> Bool = { false },
+        maxResponseBytes: Int = HttpResponseCapPolicy.maxCapabilityResponseBytes,
+        sessionHolder: EndpointPolicySessionHolder? = nil,
         dataLoader: DataLoader? = nil,
         udpFallback: UdpFallback? = nil
     ) {
@@ -1665,11 +1668,21 @@ final class LiveAgentProfileGateway: ResidentProfileGateway {
         self.hasUdpFallbackProvider = hasUdpFallbackProvider
         self.udpFallback = udpFallback
         if let dataLoader {
+            self.sessionHolder = nil
             self.dataLoader = dataLoader
         } else {
-            let session = Self.makeEphemeralSession()
+            let holder = sessionHolder ?? EndpointPolicySessionHolder(
+                policy: endpointPolicyProvider(),
+                timeoutIntervalForRequest: 30,
+                timeoutIntervalForResource: 60
+            )
+            self.sessionHolder = holder
             self.dataLoader = { request in
-                let (data, response) = try await session.data(for: request)
+                holder.updatePolicy(endpointPolicyProvider())
+                let (data, response) = try await holder.boundedData(
+                    for: request,
+                    maxResponseBytes: maxResponseBytes
+                )
                 let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                 return (data, status)
             }
