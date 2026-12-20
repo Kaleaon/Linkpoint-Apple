@@ -1,6 +1,6 @@
 {
   "entry": "Linkpoint/LinkpointApp.swift",
-  "max_deferred_files": 17,
+  "max_deferred_files": 18,
   "deferred_files": {
     "Linkpoint/AgentPositionPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -51,6 +51,11 @@
       "owner_wave": "wave-3-world-state",
       "reason_category": "ffi_blocked",
       "dependency": "Requires linkpoint-base raw MapBlockReply packet dispatch export beside NavigationCoordinator.swift and SessionBridge.swift (cycle 563)"
+    },
+    "Linkpoint/PickerFilterGenerationPolicy.swift": {
+      "owner_wave": "wave-3-inventory-appearance",
+      "reason_category": "ui_wiring_pending",
+      "dependency": "InventoryAssetPickerSheetView still filters synchronously in the view body; wire PickerFilterGenerationGate when that filter moves off the main actor (mirror cycle 824/825, Android 5176cc1e)"
     },
     "Linkpoint/RendererCrashSafetyPolicy.swift": {
       "owner_wave": "wave-3-rendering",

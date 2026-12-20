@@ -953,6 +953,7 @@ final class ClientAoTests: XCTestCase {
 
     // MARK: - Drawer UI wiring (s1654)
 
+    @MainActor
     func testStoreAoDrawerOptionsAndSlotConfig() {
         let store = ClientAoStore(account: nil)
         store.updateActiveSetOptions(
@@ -1010,6 +1011,7 @@ final class ClientAoTests: XCTestCase {
 
     // MARK: - Rename set + move animation (s1655)
 
+    @MainActor
     func testStoreRenameSetAndMoveAnimation() {
         let store = ClientAoStore(account: nil)
         // Rename trims and persists on the active set.
