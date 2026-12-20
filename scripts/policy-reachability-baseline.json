@@ -121,7 +121,7 @@
       }
     ]
   },
-  "max_unwired_policy_symbols": 1875,
+  "max_unwired_policy_symbols": 1874,
   "unwired_policy_symbols": {
     "Linkpoint/AgentWearablesCofSyncPolicy.swift": [
       "AgentWearablesCofSyncPolicy.decodedEntryCount",
@@ -1366,8 +1366,7 @@
       "OverlayAlertAccessibilityPolicy.politeToastSortPriority",
       "OverlayAlertAccessibilityPolicy.toastAnnouncement",
       "OverlayAlertAccessibilityPolicy.toastPriority",
-      "OverlayAlertAccessibilityPolicy.toastText",
-      "View.linkpointAlertToastLiveRegion"
+      "OverlayAlertAccessibilityPolicy.toastText"
     ],
     "Linkpoint/ParcelAdminGatingPolicy.swift": [
       "ParcelAdminGatingPolicy.canManageParcel",

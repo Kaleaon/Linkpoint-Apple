@@ -26,6 +26,7 @@
 #include <filament/Engine.h>
 #include <filament/IndexBuffer.h>
 #include <filament/IndirectLight.h>
+#include <filament/InstanceBuffer.h>
 #include <filament/LightManager.h>
 #include <filament/Material.h>
 #include <filament/MaterialInstance.h>
@@ -91,6 +92,13 @@ static void *lpCopyDataToHeap(NSData *data, size_t *outSize) {
 }
 
 static TextureSampler lpSamplerForMode(LPFilamentSamplerMode mode) {
+    if (mode == LPFilamentSamplerModeClampNearest) {
+        return TextureSampler(
+            TextureSampler::MinFilter::NEAREST,
+            TextureSampler::MagFilter::NEAREST,
+            TextureSampler::WrapMode::CLAMP_TO_EDGE
+        );
+    }
     TextureSampler sampler(
         TextureSampler::MinFilter::LINEAR_MIPMAP_LINEAR,
         TextureSampler::MagFilter::LINEAR,
@@ -155,6 +163,7 @@ static TextureSampler lpSamplerForMode(LPFilamentSamplerMode mode) {
 @property (nonatomic, assign, readwrite) uint8_t levels;
 @property (nonatomic, assign, readwrite) BOOL cubemap;
 @property (nonatomic, assign) NSUInteger estimatedBytes;
+@property (nonatomic, strong, nullable) id<MTLTexture> externalMetalTexture;
 @end
 @implementation LPFilamentTexture
 @end
@@ -197,6 +206,14 @@ static TextureSampler lpSamplerForMode(LPFilamentSamplerMode mode) {
 @implementation LPFilamentIndexBuffer
 @end
 
+@interface LPFilamentInstanceBuffer ()
+@property (nonatomic, assign) InstanceBuffer *native;
+@property (nonatomic, assign, readwrite) uint32_t instanceCount;
+@property (nonatomic, assign) NSUInteger estimatedBytes;
+@end
+@implementation LPFilamentInstanceBuffer
+@end
+
 @interface LPFilamentEntity ()
 @property (nonatomic, assign) utils::Entity native;
 @end
@@ -215,7 +232,9 @@ static TextureSampler lpSamplerForMode(LPFilamentSamplerMode mode) {
 @property (nonatomic, assign, readwrite) NSUInteger estimatedGpuBytes;
 @end
 
-@implementation LPFilamentMetalBridge
+@implementation LPFilamentMetalBridge {
+    std::vector<mat4f> _boneScratchBuffer;
+}
 
 - (nullable instancetype)initWithError:(NSError * _Nullable * _Nullable)error {
     self = [super init];
@@ -320,6 +339,8 @@ static TextureSampler lpSamplerForMode(LPFilamentSamplerMode mode) {
     _engine = nullptr;
     Engine::destroy(&engineToDestroy);
     _estimatedGpuBytes = 0;
+    _boneScratchBuffer.clear();
+    _boneScratchBuffer.shrink_to_fit();
 }
 
 // MARK: Renderer Frame Loop
@@ -1459,6 +1480,7 @@ static TextureSampler lpSamplerForMode(LPFilamentSamplerMode mode) {
     }
     _engine->destroy(texture.native);
     texture.native = nullptr;
+    texture.externalMetalTexture = nil;
 }
 
 - (nullable LPFilamentRenderTarget *)createOffscreenRenderTargetWithWidth:(uint32_t)width height:(uint32_t)height {
@@ -1472,6 +1494,76 @@ static TextureSampler lpSamplerForMode(LPFilamentSamplerMode mode) {
         .sampler(Texture::Sampler::SAMPLER_2D)
         .format(Texture::InternalFormat::RGBA8)
         .usage(Texture::Usage::COLOR_ATTACHMENT | Texture::Usage::SAMPLEABLE | Texture::Usage::BLIT_SRC)
+        .build(*_engine);
+    if (!colorNative) {
+        return nil;
+    }
+
+    Texture *depthNative = Texture::Builder()
+        .width(width)
+        .height(height)
+        .levels(1)
+        .sampler(Texture::Sampler::SAMPLER_2D)
+        .format(Texture::InternalFormat::DEPTH24)
+        .usage(Texture::Usage::DEPTH_ATTACHMENT | Texture::Usage::SAMPLEABLE)
+        .build(*_engine);
+    if (!depthNative) {
+        _engine->destroy(colorNative);
+        return nil;
+    }
+
+    RenderTarget *rtNative = RenderTarget::Builder()
+        .texture(RenderTarget::AttachmentPoint::COLOR, colorNative)
+        .texture(RenderTarget::AttachmentPoint::DEPTH, depthNative)
+        .build(*_engine);
+    if (!rtNative) {
+        _engine->destroy(colorNative);
+        _engine->destroy(depthNative);
+        return nil;
+    }
+
+    LPFilamentTexture *colorTex = [[LPFilamentTexture alloc] init];
+    colorTex.native = colorNative;
+    colorTex.width = width;
+    colorTex.height = height;
+    colorTex.levels = 1;
+    colorTex.cubemap = NO;
+    colorTex.estimatedBytes = static_cast<NSUInteger>(width) * static_cast<NSUInteger>(height) * 4;
+
+    LPFilamentTexture *depthTex = [[LPFilamentTexture alloc] init];
+    depthTex.native = depthNative;
+    depthTex.width = width;
+    depthTex.height = height;
+    depthTex.levels = 1;
+    depthTex.cubemap = NO;
+    depthTex.estimatedBytes = static_cast<NSUInteger>(width) * static_cast<NSUInteger>(height) * 4;
+
+    self.estimatedGpuBytes += colorTex.estimatedBytes + depthTex.estimatedBytes;
+
+    LPFilamentRenderTarget *wrapper = [[LPFilamentRenderTarget alloc] init];
+    wrapper.native = rtNative;
+    wrapper.colorTexture = colorTex;
+    wrapper.depthTexture = depthTex;
+    wrapper.width = width;
+    wrapper.height = height;
+    return wrapper;
+}
+
+- (nullable LPFilamentRenderTarget *)createRenderTargetWithExternalMetalTexture:(id<MTLTexture>)metalTexture
+                                                                          width:(uint32_t)width
+                                                                         height:(uint32_t)height {
+    if (!_engine || _destroyed || !metalTexture || width == 0 || height == 0) {
+        return nil;
+    }
+
+    Texture *colorNative = Texture::Builder()
+        .width(width)
+        .height(height)
+        .levels(1)
+        .sampler(Texture::Sampler::SAMPLER_2D)
+        .format(Texture::InternalFormat::RGBA8)
+        .usage(Texture::Usage::COLOR_ATTACHMENT | Texture::Usage::SAMPLEABLE)
+        .import(reinterpret_cast<intptr_t>((__bridge void *)metalTexture))
         .build(*_engine);
     if (!colorNative) {
         return nil;
@@ -1507,6 +1599,7 @@ static TextureSampler lpSamplerForMode(LPFilamentSamplerMode mode) {
     colorTex.levels = 1;
     colorTex.cubemap = NO;
     colorTex.estimatedBytes = static_cast<NSUInteger>(width) * static_cast<NSUInteger>(height) * 4;
+    colorTex.externalMetalTexture = metalTexture;
 
     LPFilamentTexture *depthTex = [[LPFilamentTexture alloc] init];
     depthTex.native = depthNative;
@@ -1791,15 +1884,14 @@ static TextureSampler lpSamplerForMode(LPFilamentSamplerMode mode) {
     if (!_engine || _destroyed || vertexCount == 0) {
         return nil;
     }
-    // float3 pos (12) + ubyte4 normalized color (4) + float2 uv0 (8) = 24 bytes
-    constexpr uint8_t kStride = 24;
+    // float3 pos (12) + unnormalized half4 linear HDR color (8) + float2 uv0 (8) = 28 bytes
+    constexpr uint8_t kStride = 28;
     VertexBuffer *native = VertexBuffer::Builder()
         .vertexCount(vertexCount)
         .bufferCount(1)
         .attribute(VertexAttribute::POSITION, 0, VertexBuffer::AttributeType::FLOAT3, 0, kStride)
-        .attribute(VertexAttribute::COLOR, 0, VertexBuffer::AttributeType::UBYTE4, 12, kStride)
-        .normalized(VertexAttribute::COLOR)
-        .attribute(VertexAttribute::UV0, 0, VertexBuffer::AttributeType::FLOAT2, 16, kStride)
+        .attribute(VertexAttribute::COLOR, 0, VertexBuffer::AttributeType::HALF4, 12, kStride)
+        .attribute(VertexAttribute::UV0, 0, VertexBuffer::AttributeType::FLOAT2, 20, kStride)
         .build(*_engine);
     if (!native) {
         return nil;
@@ -1875,6 +1967,118 @@ static TextureSampler lpSamplerForMode(LPFilamentSamplerMode mode) {
     }
     _engine->destroy(indexBuffer.native);
     indexBuffer.native = nullptr;
+}
+
+- (nullable LPFilamentInstanceBuffer *)createInstanceBufferWithCapacity:(uint32_t)instanceCount
+                                                        localTransforms:(const simd_float4x4 *)localTransforms {
+    if (!_engine || _destroyed || instanceCount == 0 || !localTransforms) {
+        return nil;
+    }
+    std::vector<mat4f> mats(static_cast<size_t>(instanceCount));
+    for (uint32_t i = 0; i < instanceCount; ++i) {
+        const simd_float4x4 &m = localTransforms[i];
+        mats[i] = mat4f(
+            float4{m.columns[0].x, m.columns[0].y, m.columns[0].z, m.columns[0].w},
+            float4{m.columns[1].x, m.columns[1].y, m.columns[1].z, m.columns[1].w},
+            float4{m.columns[2].x, m.columns[2].y, m.columns[2].z, m.columns[2].w},
+            float4{m.columns[3].x, m.columns[3].y, m.columns[3].z, m.columns[3].w}
+        );
+    }
+    InstanceBuffer *native = InstanceBuffer::Builder(static_cast<size_t>(instanceCount))
+        .localTransforms(mats.data())
+        .build(*_engine);
+    if (!native) {
+        return nil;
+    }
+    LPFilamentInstanceBuffer *wrapper = [[LPFilamentInstanceBuffer alloc] init];
+    wrapper.native = native;
+    wrapper.instanceCount = instanceCount;
+    wrapper.estimatedBytes = static_cast<NSUInteger>(instanceCount) * sizeof(mat4f);
+    self.estimatedGpuBytes += wrapper.estimatedBytes;
+    return wrapper;
+}
+
+- (void)updateInstanceBuffer:(LPFilamentInstanceBuffer *)instanceBuffer
+             localTransforms:(const simd_float4x4 *)localTransforms
+                       count:(uint32_t)instanceCount {
+    if (!_engine || _destroyed || !instanceBuffer.native || !localTransforms || instanceCount == 0) {
+        return;
+    }
+    const uint32_t clamped = std::min(instanceCount, instanceBuffer.instanceCount);
+    std::vector<mat4f> mats(static_cast<size_t>(clamped));
+    for (uint32_t i = 0; i < clamped; ++i) {
+        const simd_float4x4 &m = localTransforms[i];
+        mats[i] = mat4f(
+            float4{m.columns[0].x, m.columns[0].y, m.columns[0].z, m.columns[0].w},
+            float4{m.columns[1].x, m.columns[1].y, m.columns[1].z, m.columns[1].w},
+            float4{m.columns[2].x, m.columns[2].y, m.columns[2].z, m.columns[2].w},
+            float4{m.columns[3].x, m.columns[3].y, m.columns[3].z, m.columns[3].w}
+        );
+    }
+    instanceBuffer.native->setLocalTransforms(mats.data(), static_cast<size_t>(clamped), 0);
+}
+
+- (void)destroyInstanceBuffer:(LPFilamentInstanceBuffer *)instanceBuffer {
+    if (!_engine || _destroyed || !instanceBuffer.native) {
+        instanceBuffer.native = nullptr;
+        return;
+    }
+    if (self.estimatedGpuBytes >= instanceBuffer.estimatedBytes) {
+        self.estimatedGpuBytes -= instanceBuffer.estimatedBytes;
+    }
+    _engine->destroy(instanceBuffer.native);
+    instanceBuffer.native = nullptr;
+}
+
+- (void)buildInstancedRenderableOnEntity:(LPFilamentEntity *)entity
+                            vertexBuffer:(LPFilamentVertexBuffer *)vertexBuffer
+                             indexBuffer:(LPFilamentIndexBuffer *)indexBuffer
+                        materialInstance:(LPFilamentMaterialInstance *)materialInstance
+                          instanceBuffer:(LPFilamentInstanceBuffer *)instanceBuffer
+                           instanceCount:(uint32_t)instanceCount
+                               boundsMin:(simd_float3)boundsMin
+                               boundsMax:(simd_float3)boundsMax
+                         layerMaskSelect:(uint8_t)layerMaskSelect
+                         layerMaskValues:(uint8_t)layerMaskValues
+                                 culling:(BOOL)culling
+                             castShadows:(BOOL)castShadows
+                          receiveShadows:(BOOL)receiveShadows {
+    if (!_engine || _destroyed || entity.native.isNull() || !vertexBuffer.native || !indexBuffer.native || !materialInstance.native || !instanceBuffer.native || instanceCount == 0) {
+        return;
+    }
+    float3 center = float3{
+        (boundsMin.x + boundsMax.x) * 0.5f,
+        (boundsMin.y + boundsMax.y) * 0.5f,
+        (boundsMin.z + boundsMax.z) * 0.5f
+    };
+    float3 halfExtent = float3{
+        (boundsMax.x - boundsMin.x) * 0.5f,
+        (boundsMax.y - boundsMin.y) * 0.5f,
+        (boundsMax.z - boundsMin.z) * 0.5f
+    };
+
+    RenderableManager::Builder builder(1);
+    builder.boundingBox(Box{center, halfExtent})
+           .material(0, materialInstance.native)
+           .geometry(0, RenderableManager::PrimitiveType::TRIANGLES, vertexBuffer.native, indexBuffer.native, 0, indexBuffer.indexCount)
+           .instances(static_cast<size_t>(instanceCount), instanceBuffer.native)
+           .layerMask(layerMaskSelect, layerMaskValues)
+           .culling(culling == YES)
+           .castShadows(castShadows == YES)
+           .receiveShadows(receiveShadows == YES);
+
+    builder.build(*_engine, entity.native);
+}
+
+- (void)setReceiveShadows:(BOOL)receiveShadows onEntity:(LPFilamentEntity *)entity {
+    if (!_engine || _destroyed || entity.native.isNull()) {
+        return;
+    }
+    auto &rm = _engine->getRenderableManager();
+    auto inst = rm.getInstance(entity.native);
+    if (inst) {
+        rm.setReceiveShadows(inst, receiveShadows == YES);
+    }
 }
 
 - (void)buildRenderableOnEntity:(LPFilamentEntity *)entity
@@ -1961,17 +2165,24 @@ static TextureSampler lpSamplerForMode(LPFilamentSamplerMode mode) {
     if (!inst) {
         return;
     }
-    std::vector<mat4f> mats(static_cast<size_t>(boneCount));
-    for (size_t i = 0; i < static_cast<size_t>(boneCount); ++i) {
+    const size_t count = static_cast<size_t>(boneCount);
+    constexpr size_t kStackBoneCapacity = 64;
+    mat4f stackMats[kStackBoneCapacity];
+    mat4f *dst = stackMats;
+    if (count > kStackBoneCapacity) {
+        _boneScratchBuffer.resize(count);
+        dst = _boneScratchBuffer.data();
+    }
+    for (size_t i = 0; i < count; ++i) {
         const float *m = matrices16 + i * 16;
-        mats[i] = mat4f(
+        dst[i] = mat4f(
             float4{m[0], m[1], m[2], m[3]},
             float4{m[4], m[5], m[6], m[7]},
             float4{m[8], m[9], m[10], m[11]},
             float4{m[12], m[13], m[14], m[15]}
         );
     }
-    rm.setBones(inst, mats.data(), mats.size());
+    rm.setBones(inst, dst, count);
 }
 
 - (void)setTransformMatrix:(simd_float4x4)matrix onEntity:(LPFilamentEntity *)entity {

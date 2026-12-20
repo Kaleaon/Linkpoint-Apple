@@ -375,4 +375,99 @@ final class NotificationCenterPolicyTests: XCTestCase {
         XCTAssertTrue(caps.forceScriptControlRelease)
         XCTAssertTrue(caps.supportsLiveNotificationProtocols)
     }
+
+    // MARK: - NotificationBellAndCalendarChooserLabels (session 1670)
+
+    func testNotificationBellAndCalendarChooserLabels() {
+        let english =
+            NotificationBellAndCalendarChooserLabels.english
+        XCTAssertEqual(
+            english.bellLabel(
+                unread: 0, hasCaution: false,
+                doNotDisturb: false
+            ),
+            "Notifications"
+        )
+        XCTAssertEqual(
+            english.bellLabel(
+                unread: 2, hasCaution: true,
+                doNotDisturb: true
+            ),
+            "Notifications, 2 unread, "
+                + "security warning pending, "
+                + "Do Not Disturb enabled"
+        )
+        XCTAssertEqual(english.saveEventChooserTitle, "Save event")
+        XCTAssertEqual(
+            P.bellAccessibilityLabel(
+                unread: 2, hasCaution: true,
+                doNotDisturb: true
+            ),
+            english.bellLabel(
+                unread: 2, hasCaution: true,
+                doNotDisturb: true
+            )
+        )
+        let german =
+            NotificationBellAndCalendarChooserLabels
+                .resolve { key in
+                    if key == L10n.Shell.Notifications.title {
+                        return "Mitteilungen"
+                    }
+                    if key
+                        == L10n.Shell.Notifications.bellUnreadCd {
+                        return "%1$lld ungelesen"
+                    }
+                    if key
+                        == L10n.Shell.Notifications
+                            .bellSecurityWarningCd {
+                        return "Sicherheitswarnung ausstehend"
+                    }
+                    if key
+                        == L10n.Shell.Notifications
+                            .bellDoNotDisturbCd {
+                        return "Nicht st\u{00F6}ren aktiviert"
+                    }
+                    if key
+                        == L10n.Shell.Calendar
+                            .saveEventChooserTitle {
+                        return "Termin speichern"
+                    }
+                    return key.rawValue
+                }
+        XCTAssertEqual(
+            german.bellLabel(
+                unread: 3, hasCaution: false,
+                doNotDisturb: false
+            ),
+            "Mitteilungen, 3 ungelesen"
+        )
+        XCTAssertEqual(
+            german.saveEventChooserTitle, "Termin speichern"
+        )
+        // Raw-key / placeholder-broken values degrade.
+        let broken =
+            NotificationBellAndCalendarChooserLabels
+                .resolve { key in
+                    key
+                        == L10n.Shell.Notifications.bellUnreadCd
+                        ? "ungelesen"
+                        : key.rawValue
+                }
+        XCTAssertEqual(broken, .english)
+        for key in [
+            L10n.Shell.Notifications.bellDoNotDisturbCd,
+            L10n.Shell.Notifications.bellSecurityWarningCd,
+            L10n.Shell.Notifications.bellUnreadCd,
+        ] {
+            XCTAssertTrue(
+                L10n.Shell.Notifications.allKeys.contains(key)
+            )
+        }
+        XCTAssertTrue(
+            L10n.Shell.Calendar.allKeys.contains(
+                L10n.Shell.Calendar.saveEventChooserTitle
+            )
+        )
+    }
 }

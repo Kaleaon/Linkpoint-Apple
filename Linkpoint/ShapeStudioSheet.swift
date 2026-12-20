@@ -144,6 +144,8 @@ struct SsaAppearanceSyncBannerView: View {
 
 struct ShapeStudioSheet: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(ClientAoSessionAdapter.self) private var clientAoAdapter
+    @Environment(ClientAoStore.self) private var clientAoStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
@@ -169,6 +171,7 @@ struct ShapeStudioSheet: View {
     @State private var unifiedState = UnifiedShapeEditorState()
     @State private var previewHover = PreviewHover()
     @State private var searchQuery: String = ""
+    @State private var startedPoseStandInShapeStudio: Bool = false
 
     private let sliders: [ShapeSliderSpec] = ShapeSliderCatalog.canonicalSliders
     private let categories: [String] = BodyShapeEditorPolicy.shapeCategories
@@ -359,6 +362,22 @@ struct ShapeStudioSheet: View {
             }
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button {
+                    togglePoseStand()
+                } label: {
+                    Image(systemName: "figure.arms.open")
+                        .foregroundStyle(
+                            clientAoAdapter.runtime.poseStandActive
+                                ? theme.accent.color
+                                : .primary
+                        )
+                        .frame(minWidth: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt),
+                               minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
+                }
+                .disabled(!commerceInventoryStore.isConnected)
+                .accessibilityLabel(L10n.Shell.AvatarHealth.poseStand.key)
+                .accessibilityIdentifier("shape_studio_pose_stand_button")
+
+                Button {
                     performUndo()
                 } label: {
                     Image(systemName: "arrow.uturn.backward")
@@ -400,6 +419,10 @@ struct ShapeStudioSheet: View {
         }
         .onDisappear {
             commerceInventoryStore.clearLiveShapePreview()
+            if startedPoseStandInShapeStudio, clientAoAdapter.runtime.poseStandActive {
+                clientAoAdapter.stopPoseStand(profile: clientAoStore.profile)
+            }
+            startedPoseStandInShapeStudio = false
         }
         .onChange(of: syncState) { _, newState in
             var guardState = saveSwitchGuard
@@ -942,6 +965,16 @@ struct ShapeStudioSheet: View {
                     typeCode: UnifiedShapeEditorPolicy.shapeTypeCode
                 )
             )
+        }
+    }
+
+    private func togglePoseStand() {
+        guard commerceInventoryStore.isConnected else { return }
+        if clientAoAdapter.runtime.poseStandActive {
+            clientAoAdapter.stopPoseStand(profile: clientAoStore.profile)
+            startedPoseStandInShapeStudio = false
+        } else if clientAoAdapter.startPoseStand() {
+            startedPoseStandInShapeStudio = true
         }
     }
 }
