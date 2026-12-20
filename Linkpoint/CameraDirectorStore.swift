@@ -210,6 +210,13 @@ final class CameraDirectorStore {
     private(set) var directorValidationErrors: [String] = []
     private(set) var directorIsRecording: Bool = false
     private(set) var directorRecordFps: Int = 30
+    private(set) var directorRecordResolution: VideoResolutionPreset = .hd720p
+    private(set) var directorEncodedFrameCount: Int64 = 0
+    private(set) var directorLastSavedVideoURL: URL?
+    private(set) var directorRecordingStatusMessage: String?
+    private(set) var directorRecordingError: String?
+    private(set) var directorIsReplayArmed: Bool = false
+    private(set) var directorReplayWindowSeconds: Int = 15
     private(set) var directorCanUndo: Bool = false
     private(set) var directorCanRedo: Bool = false
 
@@ -220,7 +227,7 @@ final class CameraDirectorStore {
     @ObservationIgnored private var directorRedoStack: [DirectorTrackValue] = []
     @ObservationIgnored private var hasActiveSession: Bool = false
 
-    // Session action callbacks (wired by SessionBridge)
+    // Session action callbacks (wired by SessionBridge / WorldViewportHostView)
     @ObservationIgnored var onApplyCameraPresetSettings: ((CameraPresetSettingsValue) -> Void)?
     @ObservationIgnored var onApplyCoreCameraPreset: ((String) -> Bool)?
     @ObservationIgnored var onSaveCoreCameraPreset: ((CameraPresetValue) -> Bool)?
@@ -228,6 +235,11 @@ final class CameraDirectorStore {
     @ObservationIgnored var onResetCoreCameraPresets: (() -> Void)?
     @ObservationIgnored var onDriveCoreCamera: ((CameraStateValue) -> Void)?
     @ObservationIgnored var onRememberedAccount: (() -> (gridKey: String, name: String)?)?
+    @ObservationIgnored var onDirectorStartRecording: ((VideoResolutionPreset, Int) -> Bool)?
+    @ObservationIgnored var onDirectorStopRecording: ((VideoStopReason) -> Void)?
+    @ObservationIgnored var onDirectorTickRecording: ((Int64, Int) -> Void)?
+    @ObservationIgnored var onDirectorSetReplayArmed: ((Bool, VideoResolutionPreset, Int) -> Bool)?
+    @ObservationIgnored var onDirectorSaveReplayClip: (() async -> (url: URL?, status: String?, error: String?))?
 
     // MARK: - Session Binding
 
@@ -511,7 +523,10 @@ final class CameraDirectorStore {
         if let ret = directorPlayer.stop() {
             driveCamera(to: ret)
         }
-        directorIsRecording = false
+        if directorIsRecording {
+            directorIsRecording = false
+            onDirectorStopRecording?(.userStopped)
+        }
         directorPublishPlayback()
     }
 
@@ -559,8 +574,14 @@ final class CameraDirectorStore {
         if let view = directorPlayer.tick(currentCamera: camera) {
             driveCamera(to: view)
         }
-        if !directorPlayer.isActive && directorIsRecording {
-            directorIsRecording = false
+        if directorIsRecording {
+            if !directorPlayer.isActive {
+                directorIsRecording = false
+                onDirectorStopRecording?(.userStopped)
+            } else {
+                let frameIndex = directorFrameIndex()
+                onDirectorTickRecording?(frameIndex, directorRecordFps)
+            }
         }
         directorPublishPlayback()
     }
@@ -569,14 +590,80 @@ final class CameraDirectorStore {
         directorDenial = nil
     }
 
-    func directorSetRecording(_ recording: Bool) {
+    func directorSetRecording(_ recording: Bool, stopReason: VideoStopReason = .userStopped) {
         guard recording == false || directorPlayer.isActive else { return }
-        directorIsRecording = recording
+        if recording {
+            guard !directorIsRecording else { return }
+            directorRecordingError = nil
+            directorRecordingStatusMessage = nil
+            directorEncodedFrameCount = 0
+            if let startCallback = onDirectorStartRecording {
+                let started = startCallback(directorRecordResolution, directorRecordFps)
+                directorIsRecording = started
+                if !started, directorRecordingError == nil {
+                    directorRecordingError = "Unable to start video encoder."
+                }
+            } else {
+                directorIsRecording = true
+            }
+        } else {
+            let wasRecording = directorIsRecording
+            directorIsRecording = false
+            if wasRecording {
+                onDirectorStopRecording?(stopReason)
+            }
+        }
     }
 
     func directorSetRecordFps(_ fps: Int) {
-        guard fps == 24 || fps == 30 || fps == 60 else { return }
+        guard VideoRecordingPolicy.supportedFrameRates.contains(fps) else { return }
         directorRecordFps = fps
+    }
+
+    func directorSetRecordResolution(_ resolution: VideoResolutionPreset) {
+        directorRecordResolution = resolution
+    }
+
+    func directorReportRecordingProgress(encodedFrameCount: Int64) {
+        directorEncodedFrameCount = max(encodedFrameCount, 0)
+    }
+
+    func directorReportRecordingFinished(url: URL?, statusMessage: String?, error: String?) {
+        directorIsRecording = false
+        if let url {
+            directorLastSavedVideoURL = url
+        }
+        directorRecordingStatusMessage = statusMessage
+        directorRecordingError = error
+    }
+
+    func directorSetReplayWindowSeconds(_ seconds: Int) {
+        let clamped = min(max(seconds, VideoRecordingPolicy.minReplayWindowSeconds), VideoRecordingPolicy.maxReplayWindowSeconds)
+        directorReplayWindowSeconds = clamped
+    }
+
+    func directorSetReplayArmed(_ armed: Bool) {
+        directorRecordingError = nil
+        if let callback = onDirectorSetReplayArmed {
+            let result = callback(armed, directorRecordResolution, directorReplayWindowSeconds)
+            directorIsReplayArmed = armed ? result : false
+            if armed && !result && directorRecordingError == nil {
+                directorRecordingError = "Instant Replay is currently unavailable."
+            }
+        } else {
+            directorIsReplayArmed = armed
+        }
+    }
+
+    func directorSaveReplayClip() async {
+        guard directorIsReplayArmed else { return }
+        guard let callback = onDirectorSaveReplayClip else { return }
+        let outcome = await callback()
+        if let url = outcome.url {
+            directorLastSavedVideoURL = url
+        }
+        directorRecordingStatusMessage = outcome.status
+        directorRecordingError = outcome.error
     }
 
     func directorFrameIndex() -> Int64 {
@@ -1013,6 +1100,7 @@ final class CameraDirectorStore {
         directorDenial = nil
         directorValidationErrors = []
         directorIsRecording = false
+        directorIsReplayArmed = false
         directorUndoStack = []
         directorRedoStack = []
         directorCanUndo = false

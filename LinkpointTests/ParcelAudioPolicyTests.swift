@@ -42,7 +42,8 @@ final class ParcelAudioPolicyTests: XCTestCase {
             mainVolume: 0.8,
             voiceVolume: 1.0,
             parcelStreamVolume: 0.5,
-            earsAtCamera: true
+            earsAtCamera: true,
+            parcelStreamEnabled: true
         )
 
         XCTAssertEqual(
@@ -77,7 +78,8 @@ final class ParcelAudioPolicyTests: XCTestCase {
             mainVolume: 2.5,
             voiceVolume: 1.0,
             parcelStreamVolume: 1.8,
-            earsAtCamera: true
+            earsAtCamera: true,
+            parcelStreamEnabled: true
         )
         XCTAssertEqual(outOfRange.effectiveParcelStreamVolume(mediaState: .gained), 1.0, accuracy: 1e-5)
         XCTAssertEqual(outOfRange.effectiveParcelStreamVolume(mediaState: .ducked), 0.2, accuracy: 1e-5)
@@ -87,7 +89,8 @@ final class ParcelAudioPolicyTests: XCTestCase {
             mainVolume: 0.5,
             voiceVolume: 1.0,
             parcelStreamVolume: -0.4,
-            earsAtCamera: true
+            earsAtCamera: true,
+            parcelStreamEnabled: true
         )
         XCTAssertEqual(negative.effectiveParcelStreamVolume(mediaState: .gained), 0.0, accuracy: 1e-5)
 
@@ -96,7 +99,8 @@ final class ParcelAudioPolicyTests: XCTestCase {
             mainVolume: .nan,
             voiceVolume: 1.0,
             parcelStreamVolume: .infinity,
-            earsAtCamera: true
+            earsAtCamera: true,
+            parcelStreamEnabled: true
         )
         // Non-finite values fall back to default (mainVolume=1.0, parcelStreamVolume=0.7).
         XCTAssertEqual(nonFinite.effectiveParcelStreamVolume(mediaState: .gained), 0.7, accuracy: 1e-5)
@@ -386,16 +390,97 @@ final class ParcelAudioPolicyTests: XCTestCase {
         }
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
-        XCTAssertTrue(SoundAudioSettingsStore.load(defaults: defaults).parcelStreamEnabled)
+        let fresh = SoundAudioSettingsStore.load(defaults: defaults)
+        XCTAssertFalse(fresh.parcelStreamEnabled)
+        XCTAssertEqual(fresh.effectiveParcelStreamVolume(mediaState: .gained), 0.0, accuracy: 0.0001)
 
-        var disabled = SoundAudioSettings.default
+        var enabled = SoundAudioSettings.default
+        enabled.parcelStreamEnabled = true
+        XCTAssertEqual(
+            enabled.effectiveParcelStreamVolume(mediaState: .gained),
+            SoundAudioSettings.default.parcelStreamVolume,
+            accuracy: 0.0001
+        )
+
+        SoundAudioSettingsStore.save(enabled, defaults: defaults)
+        let loadedEnabled = SoundAudioSettingsStore.load(defaults: defaults)
+        XCTAssertTrue(loadedEnabled.parcelStreamEnabled)
+        XCTAssertEqual(
+            loadedEnabled.effectiveParcelStreamVolume(mediaState: .gained),
+            SoundAudioSettings.default.parcelStreamVolume,
+            accuracy: 0.0001
+        )
+
+        var disabled = loadedEnabled
         disabled.parcelStreamEnabled = false
-        XCTAssertEqual(disabled.effectiveParcelStreamVolume(mediaState: .gained), 0.0, accuracy: 0.0001)
-
         SoundAudioSettingsStore.save(disabled, defaults: defaults)
-        let loaded = SoundAudioSettingsStore.load(defaults: defaults)
-        XCTAssertFalse(loaded.parcelStreamEnabled)
-        XCTAssertEqual(loaded.effectiveParcelStreamVolume(mediaState: .gained), 0.0, accuracy: 0.0001)
+        let loadedDisabled = SoundAudioSettingsStore.load(defaults: defaults)
+        XCTAssertFalse(loadedDisabled.parcelStreamEnabled)
+        XCTAssertEqual(loadedDisabled.effectiveParcelStreamVolume(mediaState: .gained), 0.0, accuracy: 0.0001)
+    }
+
+    func testParcelAudioHudControlPolicyVisibilityAndStates() {
+        XCTAssertEqual(ParcelAudioHudControlPolicy.accessibilityIdentifier, "world_parcel_audio_control")
+        XCTAssertGreaterThanOrEqual(ParcelAudioHudControlPolicy.minTouchTargetPt, 48.0)
+
+        let idleWithoutStream = ParcelAudioHudControlPolicy.presentation(
+            playbackState: .idle,
+            hasValidatedStream: false,
+            isParcelMuted: false,
+            mainMuted: false,
+            activeStreamOnly: false
+        )
+        XCTAssertFalse(idleWithoutStream.isVisible)
+        XCTAssertFalse(idleWithoutStream.isActive)
+
+        let stoppedWithStreamNormalHud = ParcelAudioHudControlPolicy.presentation(
+            playbackState: .stopped,
+            hasValidatedStream: true,
+            isParcelMuted: false,
+            mainMuted: false,
+            activeStreamOnly: false
+        )
+        XCTAssertTrue(stoppedWithStreamNormalHud.isVisible)
+        XCTAssertFalse(stoppedWithStreamNormalHud.isActive)
+        XCTAssertTrue(stoppedWithStreamNormalHud.nextStreamEnabled)
+        XCTAssertEqual(stoppedWithStreamNormalHud.systemImage, "play.circle.fill")
+
+        let stoppedWithStreamZenOrShell = ParcelAudioHudControlPolicy.presentation(
+            playbackState: .stopped,
+            hasValidatedStream: true,
+            isParcelMuted: false,
+            mainMuted: false,
+            activeStreamOnly: true
+        )
+        XCTAssertFalse(stoppedWithStreamZenOrShell.isVisible)
+
+        let playingZenOrShell = ParcelAudioHudControlPolicy.presentation(
+            playbackState: .playing,
+            hasValidatedStream: true,
+            isParcelMuted: false,
+            mainMuted: false,
+            activeStreamOnly: true
+        )
+        XCTAssertTrue(playingZenOrShell.isVisible)
+        XCTAssertTrue(playingZenOrShell.isActive)
+        XCTAssertFalse(playingZenOrShell.isConnecting)
+        XCTAssertFalse(playingZenOrShell.isEffectivelyMuted)
+        XCTAssertFalse(playingZenOrShell.nextStreamEnabled)
+        XCTAssertEqual(playingZenOrShell.systemImage, "stop.circle.fill")
+
+        let loadingMuted = ParcelAudioHudControlPolicy.presentation(
+            playbackState: .loading,
+            hasValidatedStream: true,
+            isParcelMuted: true,
+            mainMuted: false,
+            activeStreamOnly: true
+        )
+        XCTAssertTrue(loadingMuted.isVisible)
+        XCTAssertTrue(loadingMuted.isActive)
+        XCTAssertTrue(loadingMuted.isConnecting)
+        XCTAssertTrue(loadingMuted.isEffectivelyMuted)
+        XCTAssertFalse(loadingMuted.nextStreamEnabled)
+        XCTAssertEqual(loadingMuted.systemImage, "speaker.slash.fill")
     }
 
     func testParcelStreamStatusLabelsMirrorAndroidPrecedence() {
