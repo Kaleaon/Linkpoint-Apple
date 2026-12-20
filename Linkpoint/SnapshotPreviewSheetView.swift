@@ -580,7 +580,13 @@
             VStack(alignment: .leading, spacing: 8) {
                 ZStack(alignment: .bottomTrailing) {
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(theme.scheme.scrim.color.opacity(0.85))
+                        .fill(
+                            theme.scrimSurfaceColor(
+                                theme.scheme.scrim,
+                                opacity: 0.85,
+                                reduceTransparency: reduceTransparency
+                            )
+                        )
                         .overlay {
                             if let image = filteredPreviewImage ?? capturedImage {
                                 Image(uiImage: image)
@@ -619,7 +625,11 @@
                                     .background(
                                         state.framingMode == mode
                                             ? Color.accentColor
-                                            : theme.scheme.scrim.color.opacity(0.65),
+                                            : theme.scrimSurfaceColor(
+                                                theme.scheme.scrim,
+                                                opacity: 0.65,
+                                                reduceTransparency: reduceTransparency
+                                            ),
                                         in: Capsule()
                                     )
                                     .foregroundStyle(theme.scheme.onPrimary.color)
@@ -1323,7 +1333,7 @@
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
-            .background(.bar)
+            .background(theme.translucentBarStyle(reduceTransparency: reduceTransparency))
         }
 
         // MARK: - Actions
@@ -2053,6 +2063,7 @@
         @Environment(\.dismiss) private var dismiss
         @Environment(\.locale) private var locale
         @Environment(\.linkpointTheme) private var theme
+        @Environment(\.linkpointReduceTransparency) private var reduceTransparency
         @Environment(SessionLifecycleStore.self) private var lifecycleStore
         @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
         @Environment(CameraDirectorStore.self) private var cameraDirectorStore
@@ -2276,7 +2287,13 @@
             VStack(alignment: .leading, spacing: 8) {
                 ZStack(alignment: .bottomTrailing) {
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(theme.scheme.scrim.color.opacity(0.85))
+                        .fill(
+                            theme.scrimSurfaceColor(
+                                theme.scheme.scrim,
+                                opacity: 0.85,
+                                reduceTransparency: reduceTransparency
+                            )
+                        )
                         .overlay {
                             if let image = filteredPreviewImage ?? capturedImage {
                                 Image(nsImage: image)
@@ -2308,7 +2325,11 @@
                                     .background(
                                         state.framingMode == mode
                                             ? Color.accentColor
-                                            : theme.scheme.scrim.color.opacity(0.65),
+                                            : theme.scrimSurfaceColor(
+                                                theme.scheme.scrim,
+                                                opacity: 0.65,
+                                                reduceTransparency: reduceTransparency
+                                            ),
                                         in: Capsule()
                                     )
                                     .foregroundStyle(theme.scheme.onPrimary.color)

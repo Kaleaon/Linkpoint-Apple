@@ -152,6 +152,7 @@ private struct AlertToastCardView: View {
     let onTextInputFocusChanged: (Bool) -> Void
 
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointReduceTransparency) private var reduceTransparency
     @Environment(\.locale) private var locale
     @State private var isQuickReplyExpanded = false
     @State private var replyDraft = ""
@@ -298,7 +299,11 @@ private struct AlertToastCardView: View {
         .padding(.trailing, 4)
         .padding(.vertical, 10)
         .background(
-            theme.scheme.surfaceContainer.color.opacity(0.96),
+            theme.scrimSurfaceColor(
+                theme.scheme.surfaceContainer,
+                opacity: 0.96,
+                reduceTransparency: reduceTransparency
+            ),
             in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium, style: .continuous)
         )
         .overlay {
@@ -363,6 +368,7 @@ private struct RegionRestartCountdownBannerView: View {
     let onDismiss: () -> Void
 
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointReduceTransparency) private var reduceTransparency
     @Environment(\.locale) private var locale
 
     private var minTouchTarget: CGFloat {
@@ -459,7 +465,11 @@ private struct RegionRestartCountdownBannerView: View {
             .padding(.trailing, 8)
             .padding(.vertical, 10)
             .background(
-                theme.scheme.surfaceContainerHigh.color.opacity(0.98),
+                theme.scrimSurfaceColor(
+                    theme.scheme.surfaceContainerHigh,
+                    opacity: 0.98,
+                    reduceTransparency: reduceTransparency
+                ),
                 in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium, style: .continuous)
             )
             .overlay {
