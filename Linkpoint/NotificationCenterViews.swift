@@ -14,6 +14,7 @@ import SwiftUI
 // MARK: - Header bell badge button
 
 struct NotificationBellButton: View {
+    @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(VoiceStore.self) private var voiceStore
@@ -60,7 +61,9 @@ struct NotificationBellButton: View {
             NotificationCenterPolicy.bellAccessibilityLabel(
                 unread: unread,
                 hasCaution: hasCaution,
-                doNotDisturb: dnd
+                doNotDisturb: dnd,
+                labels: NotificationBellAndCalendarChooserLabels
+                    .localized(in: locale)
             )
         )
     }

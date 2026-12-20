@@ -39,6 +39,91 @@ import Foundation
     import UniformTypeIdentifiers
 #endif
 
+/// Upload fee policy for an asset category.
+enum UploadFeePolicy: Equatable, Sendable {
+    case fixed(Int)
+    case quotedByServer
+}
+
+/// Auxiliary mesh file slots selectable in the 3D Mesh upload pipeline.
+enum MeshLodTier: String, CaseIterable, Identifiable, Sendable {
+    case medium
+    case low
+    case lowest
+    case physics
+
+    var id: String { rawValue }
+
+    var displayLabel: String {
+        switch self {
+        case .medium: return "Medium LOD"
+        case .low: return "Low LOD"
+        case .lowest: return "Lowest LOD"
+        case .physics: return "Physics Shape"
+        }
+    }
+}
+
+/// Physics collision shape generation mode for 3D mesh uploads.
+enum MeshPhysicsMode: String, CaseIterable, Identifiable, Sendable {
+    case none
+    case boundingBoxHull
+    case fromHighLod
+    case customFile
+
+    var id: String { rawValue }
+
+    var displayLabel: String {
+        switch self {
+        case .none: return "None"
+        case .boundingBoxHull: return "Bounding Box Hull"
+        case .fromHighLod: return "Use High LOD"
+        case .customFile: return "Custom Physics File"
+        }
+    }
+}
+
+/// Parsed auxiliary mesh file attached to a Medium/Low/Lowest LOD or Physics slot.
+struct MeshTierSource {
+    let fileName: String
+    let parsedModel: ParsedModel
+}
+
+/// Multi-file LOD, physics shape, and rigging options for a 3D mesh upload.
+struct MeshUploadConfiguration {
+    var mediumLod: MeshTierSource?
+    var lowLod: MeshTierSource?
+    var lowestLod: MeshTierSource?
+    var physicsMode: MeshPhysicsMode
+    var customPhysics: MeshTierSource?
+    var includeSkinWeights: Bool
+
+    init(
+        mediumLod: MeshTierSource? = nil,
+        lowLod: MeshTierSource? = nil,
+        lowestLod: MeshTierSource? = nil,
+        physicsMode: MeshPhysicsMode = .none,
+        customPhysics: MeshTierSource? = nil,
+        includeSkinWeights: Bool = false
+    ) {
+        self.mediumLod = mediumLod
+        self.lowLod = lowLod
+        self.lowestLod = lowestLod
+        self.physicsMode = physicsMode
+        self.customPhysics = customPhysics
+        self.includeSkinWeights = includeSkinWeights
+    }
+
+    func tierSource(for tier: MeshLodTier) -> MeshTierSource? {
+        switch tier {
+        case .medium: return mediumLod
+        case .low: return lowLod
+        case .lowest: return lowestLod
+        case .physics: return customPhysics
+        }
+    }
+}
+
 /// Categories supported by the Local Asset Upload Studio (trunk `UploadAssetKind`).
 enum UploadAssetKind: String, CaseIterable, Identifiable {
     case mesh = "MESH"
@@ -101,10 +186,22 @@ enum UploadAssetKind: String, CaseIterable, Identifiable {
         }
     }
 
-    var expectedUploadCostLinden: Int {
+    var uploadFeePolicy: UploadFeePolicy {
         switch self {
-        case .mesh, .image, .animation, .sound: return 10
-        case .material, .text: return 0
+        case .mesh: return .quotedByServer
+        case .image, .animation, .sound: return .fixed(10)
+        case .material, .text: return .fixed(0)
+        }
+    }
+
+    var requiresServerFeeQuote: Bool {
+        uploadFeePolicy == .quotedByServer
+    }
+
+    var expectedUploadCostLinden: Int {
+        switch uploadFeePolicy {
+        case .fixed(let cost): return cost
+        case .quotedByServer: return 0
         }
     }
 
@@ -201,6 +298,39 @@ enum AssetInspection {
         let glbBytes: Data?
         let llMeshBytes: Data
         let diagnostics: MeshAssetDiagnosticReport
+        let configuration: MeshUploadConfiguration
+        let blockSizes: MeshEncodedBlockSizes
+
+        init(
+            isColladaSource: Bool,
+            conversionResult: ColladaConversionResult?,
+            parsedModel: ParsedModel,
+            glbBytes: Data?,
+            llMeshBytes: Data,
+            diagnostics: MeshAssetDiagnosticReport,
+            configuration: MeshUploadConfiguration? = nil,
+            blockSizes: MeshEncodedBlockSizes? = nil
+        ) {
+            self.isColladaSource = isColladaSource
+            self.conversionResult = conversionResult
+            self.parsedModel = parsedModel
+            self.glbBytes = glbBytes
+            self.llMeshBytes = llMeshBytes
+            self.diagnostics = diagnostics
+            self.configuration = configuration ?? MeshUploadConfiguration(
+                includeSkinWeights: parsedModel.hasRigging
+            )
+            self.blockSizes = blockSizes ?? MeshEncodedBlockSizes(
+                highLod: llMeshBytes.count,
+                mediumLod: nil,
+                lowLod: nil,
+                lowestLod: nil,
+                physicsShape: nil,
+                physicsConvex: nil,
+                skin: nil,
+                totalBytes: llMeshBytes.count
+            )
+        }
     }
 
     struct Image {
@@ -426,6 +556,7 @@ struct AssetUploadQueueItem: Identifiable {
     var animationOptions: BvhAnimationOptions?
     var validationError: String?
     var status: AssetUploadQueueItemStatus
+    var meshQuote: NewFileAgentInventoryQuote?
 
     init(
         id: UUID = UUID(),
@@ -438,7 +569,8 @@ struct AssetUploadQueueItem: Identifiable {
         meshStage: MeshConversionStage = .noFile,
         animationOptions: BvhAnimationOptions? = nil,
         validationError: String? = nil,
-        status: AssetUploadQueueItemStatus = .ready
+        status: AssetUploadQueueItemStatus = .ready,
+        meshQuote: NewFileAgentInventoryQuote? = nil
     ) {
         self.id = id
         self.fileName = fileName
@@ -452,6 +584,7 @@ struct AssetUploadQueueItem: Identifiable {
         self.animationOptions = animationOptions
         self.validationError = validationError
         self.status = status
+        self.meshQuote = meshQuote
     }
 
     static func defaultAssetName(from fileName: String) -> String {
@@ -515,12 +648,33 @@ struct AssetUploadQueueItem: Identifiable {
     }
 
     var estimatedUploadCostLinden: Int {
-        kind.expectedUploadCostLinden
+        if kind.requiresServerFeeQuote {
+            return meshQuote?.uploadPrice ?? quotedUploadPrice ?? 0
+        }
+        return kind.expectedUploadCostLinden
+    }
+
+    var requiresServerFeeQuote: Bool {
+        kind.requiresServerFeeQuote
+    }
+
+    var hasValidServerFeeQuote: Bool {
+        meshQuote != nil && quotedUploadPrice != nil
+    }
+
+    /// True when this item is ready to proceed to upload confirmation.
+    /// Mesh items require a fresh server-negotiated fee quote first.
+    var canConfirmUpload: Bool {
+        guard isReadyForGridUpload else { return false }
+        if kind.requiresServerFeeQuote {
+            return hasValidServerFeeQuote
+        }
+        return true
     }
 
     var quotedUploadPrice: Int? {
         if case let .quoted(price) = status { return price }
-        return nil
+        return meshQuote?.uploadPrice
     }
 
     var convertedFromCollada: Bool {
@@ -641,6 +795,17 @@ struct AssetUploadQueueState {
     var hasReadyItems: Bool { !readyItems.isEmpty }
     var hasFailedItems: Bool { !failedItems.isEmpty }
     var hasSucceededItems: Bool { !succeededItems.isEmpty }
+
+    /// Ready `.mesh` items that do not yet have a valid server fee quote.
+    var meshItemsNeedingQuote: [AssetUploadQueueItem] {
+        readyItems.filter { $0.kind.requiresServerFeeQuote && !$0.hasValidServerFeeQuote }
+    }
+
+    /// True when the primary upload button can be enabled: at least one ready
+    /// item exists and every ready `.mesh` item has a valid server fee quote.
+    var canSubmitPrimaryUpload: Bool {
+        hasReadyItems && meshItemsNeedingQuote.isEmpty
+    }
 
     func item(for id: UUID) -> AssetUploadQueueItem? {
         items.first(where: { $0.id == id })
@@ -807,13 +972,36 @@ struct AssetUploadQueueState {
         resetQuoteStatusIfNeeded(at: idx)
     }
 
+    /// Re-encodes a queued `.mesh` item with updated LOD, physics, or skin
+    /// configuration and invalidates any previously negotiated server fee quote.
+    mutating func updateMeshConfiguration(
+        id: UUID,
+        configuration: MeshUploadConfiguration
+    ) throws {
+        guard let idx = items.firstIndex(where: { $0.id == id }),
+              case let .mesh(existing) = items[idx].inspection else { return }
+        let rebuilt = try AssetUploadLogic.rebuildMeshInspection(
+            existing,
+            configuration: configuration
+        )
+        items[idx].inspection = .mesh(rebuilt)
+        items[idx].validationError = nil
+        resetQuoteStatusIfNeeded(at: idx)
+    }
+
     mutating func markQuoting(id: UUID) {
         guard let idx = items.firstIndex(where: { $0.id == id }) else { return }
+        items[idx].meshQuote = nil
         items[idx].status = .quoting
     }
 
-    mutating func markQuoted(id: UUID, uploadPrice: Int) {
+    mutating func markQuoted(
+        id: UUID,
+        uploadPrice: Int,
+        quote: NewFileAgentInventoryQuote? = nil
+    ) {
         guard let idx = items.firstIndex(where: { $0.id == id }) else { return }
+        items[idx].meshQuote = quote
         items[idx].status = .quoted(uploadPrice: uploadPrice)
     }
 
@@ -829,6 +1017,7 @@ struct AssetUploadQueueState {
 
     mutating func markFailed(id: UUID, error: String) {
         guard let idx = items.firstIndex(where: { $0.id == id }) else { return }
+        items[idx].meshQuote = nil
         items[idx].status = .failed(error)
     }
 
@@ -836,6 +1025,7 @@ struct AssetUploadQueueState {
     /// confirmation or edits shared permissions/folder).
     mutating func invalidateQuotes() {
         for idx in items.indices {
+            items[idx].meshQuote = nil
             if case .quoted = items[idx].status {
                 items[idx].status = .ready
             }
@@ -876,6 +1066,7 @@ struct AssetUploadQueueState {
     }
 
     private mutating func resetQuoteStatusIfNeeded(at idx: Int) {
+        items[idx].meshQuote = nil
         if case .quoted = items[idx].status {
             items[idx].status = .ready
         }
@@ -890,6 +1081,25 @@ struct NewFileAgentInventoryQuote: Equatable, Sendable {
     let assetType: String
     let inventoryType: String
     let expectedUploadCost: Int
+    let landImpactWeights: MeshLandImpactWeights?
+
+    init(
+        uploaderURL: URL,
+        uploadPrice: Int,
+        targetFolderId: UUID,
+        assetType: String,
+        inventoryType: String,
+        expectedUploadCost: Int,
+        landImpactWeights: MeshLandImpactWeights? = nil
+    ) {
+        self.uploaderURL = uploaderURL
+        self.uploadPrice = uploadPrice
+        self.targetFolderId = targetFolderId
+        self.assetType = assetType
+        self.inventoryType = inventoryType
+        self.expectedUploadCost = expectedUploadCost
+        self.landImpactWeights = landImpactWeights
+    }
 }
 
 /// Step 2 completion returned by the one-time `NewFileAgentInventory` uploader URL.
@@ -1034,7 +1244,10 @@ enum AssetUploadLogic {
                 let started = Date()
                 if let verifiedModel = try? MeshUploadEncoder.parseGlb(cachedGlb, fileName: "\(meta.modelName).glb"),
                    let gltfJson = extractPrettyGltfJson(fromGlb: cachedGlb),
-                   let llMesh = try? MeshUploadEncoder.encodeToLlMesh(verifiedModel) {
+                   let encoded = try? MeshUploadEncoder.encodeToLlMeshWithBlockSizes(
+                       verifiedModel,
+                       skin: verifiedModel.skin
+                   ) {
                     let diagFaces = verifiedModel.submeshes.enumerated().map { idx, sm in
                         MeshFace(faceIndex: idx, positions: sm.positions, normals: sm.normals, uvs: sm.uvs, indices: sm.indices)
                     }
@@ -1043,7 +1256,8 @@ enum AssetUploadLogic {
                         name: meta.modelName,
                         sourceKind: .llmesh,
                         lod: "HIGH",
-                        faces: diagFaces
+                        faces: diagFaces,
+                        skin: verifiedModel.skin
                     )
                     let elapsedMs = max(0, Int64(Date().timeIntervalSince(started) * 1000))
                     let conversionResult = ColladaConversionResult(
@@ -1065,8 +1279,10 @@ enum AssetUploadLogic {
                         conversionResult: conversionResult,
                         parsedModel: verifiedModel,
                         glbBytes: cachedGlb,
-                        llMeshBytes: llMesh,
-                        diagnostics: diagnostics
+                        llMeshBytes: encoded.data,
+                        diagnostics: diagnostics,
+                        configuration: MeshUploadConfiguration(includeSkinWeights: verifiedModel.hasRigging),
+                        blockSizes: encoded.blockSizes
                     )
                 }
             }
@@ -1093,21 +1309,29 @@ enum AssetUploadLogic {
             }
         }
         let verifiedModel = try MeshUploadEncoder.parseGlb(glbBytes, fileName: "\(converted.modelName).glb")
-        let llMesh = try MeshUploadEncoder.encodeToLlMesh(verifiedModel)
+        let encoded = try MeshUploadEncoder.encodeToLlMeshWithBlockSizes(
+            verifiedModel,
+            skin: verifiedModel.skin
+        )
         return AssetInspection.Mesh(
             isColladaSource: true,
             conversionResult: converted,
             parsedModel: verifiedModel,
             glbBytes: glbBytes,
-            llMeshBytes: llMesh,
-            diagnostics: converted.diagnostics
+            llMeshBytes: encoded.data,
+            diagnostics: converted.diagnostics,
+            configuration: MeshUploadConfiguration(includeSkinWeights: verifiedModel.hasRigging),
+            blockSizes: encoded.blockSizes
         )
     }
 
     /// Prepare a direct `.glb` or embedded `.gltf` 3D mesh for grid upload + diagnostics.
     static func prepareDirectGltfMesh(bytes: Data, fileName: String) throws -> AssetInspection.Mesh {
         let parsed = try MeshUploadEncoder.parseModel(bytes, fileName: fileName)
-        let llMesh = try MeshUploadEncoder.encodeToLlMesh(parsed)
+        let encoded = try MeshUploadEncoder.encodeToLlMeshWithBlockSizes(
+            parsed,
+            skin: parsed.skin
+        )
         let diagFaces = parsed.submeshes.enumerated().map { idx, sm in
             MeshFace(faceIndex: idx, positions: sm.positions, normals: sm.normals, uvs: sm.uvs, indices: sm.indices)
         }
@@ -1116,7 +1340,8 @@ enum AssetUploadLogic {
             name: parsed.name,
             sourceKind: .llmesh,
             lod: "HIGH",
-            faces: diagFaces
+            faces: diagFaces,
+            skin: parsed.skin
         )
         let isGlb = bytes.count >= 4 && bytes[0] == 0x67 && bytes[1] == 0x6C && bytes[2] == 0x54 && bytes[3] == 0x46
         return AssetInspection.Mesh(
@@ -1124,8 +1349,133 @@ enum AssetUploadLogic {
             conversionResult: nil,
             parsedModel: parsed,
             glbBytes: isGlb ? bytes : nil,
-            llMeshBytes: llMesh,
-            diagnostics: diagnostics
+            llMeshBytes: encoded.data,
+            diagnostics: diagnostics,
+            configuration: MeshUploadConfiguration(includeSkinWeights: parsed.hasRigging),
+            blockSizes: encoded.blockSizes
+        )
+    }
+
+    /// Parses and validates an auxiliary mesh file (`.dae`, `.glb`, `.gltf`) for a
+    /// Medium/Low/Lowest LOD or custom Physics Shape slot, failing closed on invalid geometry.
+    static func parseAuxiliaryMeshTier(bytes: Data, fileName: String) throws -> MeshTierSource {
+        guard !bytes.isEmpty else { throw AssetUploadError.emptyPayload }
+        let parsed = try MeshUploadEncoder.parseModel(bytes, fileName: fileName, includeSkin: false)
+        for (index, submesh) in parsed.submeshes.enumerated() {
+            let vertexCount = submesh.positions.count / 3
+            guard vertexCount > 0, vertexCount <= 65535 else {
+                throw AssetUploadError.malformedMesh(
+                    "Auxiliary mesh '\(fileName)' submesh \(index) has \(vertexCount) vertices (limit 65,535)."
+                )
+            }
+        }
+        return MeshTierSource(fileName: fileName, parsedModel: parsed)
+    }
+
+    /// Re-encodes an inspected 3D mesh with the supplied LOD, physics, and rigging
+    /// configuration, failing closed if any LOD, physics, or skin buffer is malformed.
+    static func rebuildMeshInspection(
+        _ mesh: AssetInspection.Mesh,
+        configuration: MeshUploadConfiguration
+    ) throws -> AssetInspection.Mesh {
+        let physicsShape: ParsedModel?
+        let physicsConvex: MeshPhysicsConvexHull?
+        switch configuration.physicsMode {
+        case .none:
+            physicsShape = nil
+            physicsConvex = nil
+        case .boundingBoxHull:
+            physicsShape = nil
+            physicsConvex = try MeshUploadEncoder.generateBoundingBoxConvexHull(from: mesh.parsedModel)
+        case .fromHighLod:
+            physicsShape = mesh.parsedModel
+            physicsConvex = nil
+        case .customFile:
+            physicsShape = configuration.customPhysics?.parsedModel
+            physicsConvex = nil
+        }
+
+        let activeSkin: MeshSkin? = configuration.includeSkinWeights ? mesh.parsedModel.skin : nil
+        let encoded = try MeshUploadEncoder.encodeToLlMeshWithBlockSizes(
+            mesh.parsedModel,
+            mediumLod: configuration.mediumLod?.parsedModel,
+            lowLod: configuration.lowLod?.parsedModel,
+            lowestLod: configuration.lowestLod?.parsedModel,
+            physicsShape: physicsShape,
+            physicsConvex: physicsConvex,
+            skin: activeSkin
+        )
+        let diagFaces = mesh.parsedModel.submeshes.enumerated().map { idx, sm in
+            MeshFace(faceIndex: idx, positions: sm.positions, normals: sm.normals, uvs: sm.uvs, indices: sm.indices)
+        }
+        let diagnostics = MeshAssetDiagnostics.analyzeAsset(
+            assetId: mesh.diagnostics.assetId,
+            name: mesh.parsedModel.name,
+            sourceKind: .llmesh,
+            lod: "HIGH",
+            faces: diagFaces,
+            skin: activeSkin
+        )
+        return AssetInspection.Mesh(
+            isColladaSource: mesh.isColladaSource,
+            conversionResult: mesh.conversionResult,
+            parsedModel: mesh.parsedModel,
+            glbBytes: mesh.glbBytes,
+            llMeshBytes: encoded.data,
+            diagnostics: diagnostics,
+            configuration: configuration,
+            blockSizes: encoded.blockSizes
+        )
+    }
+
+    /// Builds the `asset_resources` LLSD metadata for Step 1 of `NewFileAgentInventory`
+    /// from an inspected 3D mesh.
+    static func buildMeshAssetResourcesQuote(
+        for mesh: AssetInspection.Mesh,
+        name: String
+    ) -> MeshAssetResourcesQuote {
+        var minX = Float.greatestFiniteMagnitude
+        var minY = Float.greatestFiniteMagnitude
+        var minZ = Float.greatestFiniteMagnitude
+        var maxX = -Float.greatestFiniteMagnitude
+        var maxY = -Float.greatestFiniteMagnitude
+        var maxZ = -Float.greatestFiniteMagnitude
+        var hasVerts = false
+        for submesh in mesh.parsedModel.submeshes {
+            let count = submesh.positions.count / 3
+            for idx in 0 ..< count {
+                let x = submesh.positions[idx * 3]
+                let y = submesh.positions[idx * 3 + 1]
+                let z = submesh.positions[idx * 3 + 2]
+                if x.isFinite, y.isFinite, z.isFinite {
+                    hasVerts = true
+                    if x < minX { minX = x }
+                    if y < minY { minY = y }
+                    if z < minZ { minZ = z }
+                    if x > maxX { maxX = x }
+                    if y > maxY { maxY = y }
+                    if z > maxZ { maxZ = z }
+                }
+            }
+        }
+        let scaleX = hasVerts ? max(Double(maxX - minX), 0.01) : 1.0
+        let scaleY = hasVerts ? max(Double(maxY - minY), 0.01) : 1.0
+        let scaleZ = hasVerts ? max(Double(maxZ - minZ), 0.01) : 1.0
+        return MeshAssetResourcesQuote(
+            meshName: name.isEmpty ? mesh.parsedModel.name : name,
+            scaleX: scaleX,
+            scaleY: scaleY,
+            scaleZ: scaleZ,
+            highLodBytes: mesh.blockSizes.highLod,
+            mediumLodBytes: mesh.blockSizes.mediumLod ?? 0,
+            lowLodBytes: mesh.blockSizes.lowLod ?? 0,
+            lowestLodBytes: mesh.blockSizes.lowestLod ?? 0,
+            physicsShapeBytes: mesh.blockSizes.physicsShape ?? 0,
+            physicsConvexBytes: mesh.blockSizes.physicsConvex ?? 0,
+            skinBytes: mesh.blockSizes.skin ?? 0,
+            submeshCount: mesh.parsedModel.submeshes.count,
+            hasSkin: (mesh.blockSizes.skin ?? 0) > 0,
+            meshPayloadBytes: mesh.llMeshBytes
         )
     }
 
@@ -1325,7 +1675,7 @@ enum AssetUploadLogic {
         case .mesh:
             assetType = "mesh"
             inventoryType = "mesh"
-            expectedUploadCost = 10
+            expectedUploadCost = kind.expectedUploadCostLinden
         case .image:
             assetType = "texture"
             inventoryType = "texture"

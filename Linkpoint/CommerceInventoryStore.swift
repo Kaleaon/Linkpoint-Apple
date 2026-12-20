@@ -174,6 +174,7 @@ final class CommerceInventoryStore {
     // MARK: - Inventory State (mirror cycle 83 & 140)
 
     private(set) var inventorySnapshot = InventorySnapshot()
+    private(set) var inventoryRevision: UInt64 = 0
     @ObservationIgnored private var folderThumbnailOverlay: [UUID: UUID?] = [:]
     @ObservationIgnored private var itemThumbnailOverlay: [UUID: UUID?] = [:]
     @ObservationIgnored private var hydratedThumbnailFolderIds: Set<UUID> = []
@@ -1135,8 +1136,13 @@ final class CommerceInventoryStore {
         )
     }
 
+    private func commitInventorySnapshot(_ next: InventorySnapshot) {
+        inventorySnapshot = next
+        inventoryRevision &+= 1
+    }
+
     func applyInventorySnapshot(_ snapshot: InventorySnapshot) {
-        inventorySnapshot = applyThumbnailOverlay(to: snapshot)
+        commitInventorySnapshot(applyThumbnailOverlay(to: snapshot))
         if let myOutfitsId = inventorySnapshot.myOutfitsFolderId(),
            inventorySnapshot.loaded.contains(myOutfitsId) {
             let validFolderIds = Set(inventorySnapshot.children(of: myOutfitsId).map(\.id))
@@ -1145,49 +1151,10 @@ final class CommerceInventoryStore {
     }
 
     private func applyThumbnailOverlay(to snapshot: InventorySnapshot) -> InventorySnapshot {
-        guard !folderThumbnailOverlay.isEmpty || !itemThumbnailOverlay.isEmpty else {
-            return snapshot
-        }
-        var updatedFolders = snapshot.folders
-        var foldersChanged = false
-        for (folderId, overlayThumb) in folderThumbnailOverlay {
-            guard var folder = updatedFolders[folderId] else { continue }
-            let normalized = LlsdXmlCodec.normalizeThumbnailId(overlayThumb)
-            if folder.thumbnailId != normalized {
-                folder.thumbnailId = normalized
-                updatedFolders[folderId] = folder
-                foldersChanged = true
-            }
-        }
-        var updatedItems = snapshot.items
-        var itemsChanged = false
-        if !itemThumbnailOverlay.isEmpty {
-            for (parentId, list) in snapshot.items {
-                var newList = list
-                var listChanged = false
-                for index in newList.indices {
-                    let itemId = newList[index].id
-                    if let overlayThumb = itemThumbnailOverlay[itemId] {
-                        let normalized = LlsdXmlCodec.normalizeThumbnailId(overlayThumb)
-                        if newList[index].thumbnailId != normalized {
-                            newList[index].thumbnailId = normalized
-                            listChanged = true
-                        }
-                    }
-                }
-                if listChanged {
-                    updatedItems[parentId] = newList
-                    itemsChanged = true
-                }
-            }
-        }
-        guard foldersChanged || itemsChanged else { return snapshot }
-        return InventorySnapshot(
-            rootId: snapshot.rootId,
-            folders: updatedFolders,
-            items: updatedItems,
-            loaded: snapshot.loaded
-        )
+        snapshot.applyingThumbnailOverlay(
+            folderOverlay: folderThumbnailOverlay,
+            itemOverlay: itemThumbnailOverlay
+        ).snapshot
     }
 
     func requestInventoryReveal(_ request: InventoryRevealRequest) {
@@ -4060,22 +4027,7 @@ final class CommerceInventoryStore {
     }
 
     private func upsertLocalInventoryItem(_ item: InventoryItemInfo) {
-        var nextItems = inventorySnapshot.items
-        for (folderId, list) in nextItems {
-            let filtered = list.filter { $0.id != item.id }
-            if filtered.count != list.count {
-                nextItems[folderId] = filtered
-            }
-        }
-        var dest = nextItems[item.parentId] ?? []
-        dest.append(item)
-        nextItems[item.parentId] = dest
-        inventorySnapshot = InventorySnapshot(
-            rootId: inventorySnapshot.rootId,
-            folders: inventorySnapshot.folders,
-            items: nextItems,
-            loaded: inventorySnapshot.loaded
-        )
+        commitInventorySnapshot(inventorySnapshot.upsertingItem(item))
     }
 
     private func removeLocalInventoryItem(itemId: UUID) {
@@ -4083,23 +4035,9 @@ final class CommerceInventoryStore {
     }
 
     private func removeLocalInventoryItems(itemIds: Set<UUID>) {
-        guard !itemIds.isEmpty else { return }
-        var nextItems = inventorySnapshot.items
-        var changed = false
-        for (folderId, list) in nextItems {
-            let filtered = list.filter { !itemIds.contains($0.id) }
-            if filtered.count != list.count {
-                nextItems[folderId] = filtered
-                changed = true
-            }
-        }
+        let (next, changed) = inventorySnapshot.removingItems(ids: itemIds)
         if changed {
-            inventorySnapshot = InventorySnapshot(
-                rootId: inventorySnapshot.rootId,
-                folders: inventorySnapshot.folders,
-                items: nextItems,
-                loaded: inventorySnapshot.loaded
-            )
+            commitInventorySnapshot(next)
         }
     }
 
@@ -4677,6 +4615,7 @@ final class CommerceInventoryStore {
         expectedUploadCost: Int,
         targetFolderId: UUID? = nil,
         nextOwnerMask: Int = AssetUploadLogic.fullPermissionsMask,
+        assetResources: MeshAssetResourcesQuote? = nil,
         urlSession: URLSession? = nil
     ) async throws -> NewFileAgentInventoryQuote {
         guard hasActiveSession else {
@@ -4703,7 +4642,8 @@ final class CommerceInventoryStore {
             assetType: assetType,
             inventoryType: inventoryType,
             expectedUploadCost: expectedUploadCost,
-            nextOwnerMask: nextOwnerMask
+            nextOwnerMask: nextOwnerMask,
+            assetResources: assetResources
         )
 
         var httpRequest = NotecardFetchSession.makeRequest(url: capURL)
@@ -4742,7 +4682,8 @@ final class CommerceInventoryStore {
             targetFolderId: resolvedFolderId,
             assetType: assetType,
             inventoryType: inventoryType,
-            expectedUploadCost: expectedUploadCost
+            expectedUploadCost: expectedUploadCost,
+            landImpactWeights: parsed.landImpactWeights
         )
     }
 
@@ -4821,6 +4762,7 @@ final class CommerceInventoryStore {
         payload: Data,
         targetFolderId: UUID? = nil,
         nextOwnerMask: Int = AssetUploadLogic.fullPermissionsMask,
+        assetResources: MeshAssetResourcesQuote? = nil,
         urlSession: URLSession? = nil,
         onServerUploadPrice: (@MainActor (Int) -> Void)? = nil
     ) async throws -> UUID {
@@ -4844,7 +4786,8 @@ final class CommerceInventoryStore {
                 assetType: assetType,
                 inventoryType: inventoryType,
                 expectedUploadCost: expectedUploadCost,
-                nextOwnerMask: nextOwnerMask
+                nextOwnerMask: nextOwnerMask,
+                assetResources: assetResources
             )
             let completion = try await capabilityUploadClient.uploadNewFileAgentInventory(
                 capUrl: capUrl,
@@ -4886,6 +4829,7 @@ final class CommerceInventoryStore {
             expectedUploadCost: expectedUploadCost,
             targetFolderId: targetFolderId,
             nextOwnerMask: nextOwnerMask,
+            assetResources: assetResources,
             urlSession: urlSession
         )
         onServerUploadPrice?(quote.uploadPrice)
@@ -5271,6 +5215,25 @@ final class CommerceInventoryStore {
         }
         let descriptor = AssetUploadLogic.wireDescriptor(for: kind, inspection: inspection)
         let folder = targetFolderId ?? uploadFolderId(forTypeDefault: descriptor.defaultFolderType)
+        let assetResources: MeshAssetResourcesQuote?
+        if kind == .mesh {
+            if case .mesh(let meshInspection) = inspection {
+                assetResources = AssetUploadLogic.buildMeshAssetResourcesQuote(
+                    for: meshInspection,
+                    name: name
+                )
+            } else if let rawBytes, !rawBytes.isEmpty {
+                assetResources = MeshAssetResourcesQuote(
+                    meshName: name,
+                    highLodBytes: rawBytes.count,
+                    meshPayloadBytes: rawBytes
+                )
+            } else {
+                assetResources = nil
+            }
+        } else {
+            assetResources = nil
+        }
         return try await requestNewFileAgentInventoryQuote(
             name: name,
             description: description,
@@ -5279,6 +5242,7 @@ final class CommerceInventoryStore {
             expectedUploadCost: descriptor.expectedUploadCost,
             targetFolderId: folder,
             nextOwnerMask: nextOwnerMask,
+            assetResources: assetResources,
             urlSession: urlSession
         )
     }
@@ -5307,6 +5271,7 @@ final class CommerceInventoryStore {
         inspection: AssetInspection? = nil,
         fileName: String? = nil,
         animationOptions: BvhAnimationOptions = BvhAnimationOptions(),
+        labels: UploadDefaultAndThumbnailAssetLabels = .english,
         urlSession: URLSession? = nil,
         onServerUploadPrice: (@MainActor (Int) -> Void)? = nil
     ) async throws -> UUID {
@@ -5318,7 +5283,8 @@ final class CommerceInventoryStore {
                 bytes: bytes,
                 inspection: inspection,
                 fileName: fileName,
-                animationOptions: animationOptions
+                animationOptions: animationOptions,
+                defaultAssetName: labels.defaultAssetName
             )
             let folder = targetFolderId ?? uploadFolderId(forTypeDefault: kind.defaultFolderType)
             return try await uploadNewFileAgentInventory(
@@ -5330,6 +5296,7 @@ final class CommerceInventoryStore {
                 payload: prepared.payload,
                 targetFolderId: folder,
                 nextOwnerMask: nextOwnerMask,
+                assetResources: prepared.assetResources,
                 onServerUploadPrice: onServerUploadPrice
             )
         }
@@ -5366,6 +5333,23 @@ final class CommerceInventoryStore {
         }
         let descriptor = AssetUploadLogic.wireDescriptor(for: kind, inspection: inspection)
         let folder = targetFolderId ?? uploadFolderId(forTypeDefault: descriptor.defaultFolderType)
+        let assetResources: MeshAssetResourcesQuote?
+        if kind == .mesh {
+            if case .mesh(let meshInspection) = inspection {
+                assetResources = AssetUploadLogic.buildMeshAssetResourcesQuote(
+                    for: meshInspection,
+                    name: name
+                )
+            } else {
+                assetResources = MeshAssetResourcesQuote(
+                    meshName: name,
+                    highLodBytes: payload.count,
+                    meshPayloadBytes: payload
+                )
+            }
+        } else {
+            assetResources = nil
+        }
         return try await uploadNewFileAgentInventory(
             name: name,
             description: description,
@@ -5375,6 +5359,7 @@ final class CommerceInventoryStore {
             payload: payload,
             targetFolderId: folder,
             nextOwnerMask: nextOwnerMask,
+            assetResources: assetResources,
             urlSession: urlSession,
             onServerUploadPrice: onServerUploadPrice
         )
@@ -5855,7 +5840,7 @@ final class CommerceInventoryStore {
         sessionLoginEpochSec = nil
         capabilities = [:]
         clearPaymentState()
-        inventorySnapshot = InventorySnapshot()
+        commitInventorySnapshot(InventorySnapshot())
         folderThumbnailOverlay = [:]
         itemThumbnailOverlay = [:]
         hydratedThumbnailFolderIds = []
@@ -6275,7 +6260,13 @@ extension CommerceInventoryStore: WearablesTransport {
                 itemThumbnailOverlay[itemId] = thumb
             }
             hydratedThumbnailFolderIds.insert(folderId)
-            inventorySnapshot = applyThumbnailOverlay(to: inventorySnapshot)
+            let overlaid = inventorySnapshot.applyingThumbnailOverlay(
+                folderOverlay: folderThumbnailOverlay,
+                itemOverlay: itemThumbnailOverlay
+            )
+            if overlaid.changed {
+                commitInventorySnapshot(overlaid.snapshot)
+            }
 
             if folderId == inventorySnapshot.myOutfitsFolderId() {
                 await syncOutfitLookbookThumbnails(for: inventorySnapshot.children(of: folderId))
@@ -6367,7 +6358,13 @@ extension CommerceInventoryStore: WearablesTransport {
         }
 
         folderThumbnailOverlay[folderId] = effectiveThumb
-        inventorySnapshot = applyThumbnailOverlay(to: inventorySnapshot)
+        let overlaid = inventorySnapshot.applyingThumbnailOverlay(
+            folderOverlay: folderThumbnailOverlay,
+            itemOverlay: itemThumbnailOverlay
+        )
+        if overlaid.changed {
+            commitInventorySnapshot(overlaid.snapshot)
+        }
         if effectiveThumb == nil {
             outfitLookbookStore.removeThumbnail(for: folderId)
         }
@@ -6417,7 +6414,13 @@ extension CommerceInventoryStore: WearablesTransport {
         }
 
         itemThumbnailOverlay[itemId] = effectiveThumb
-        inventorySnapshot = applyThumbnailOverlay(to: inventorySnapshot)
+        let overlaid = inventorySnapshot.applyingThumbnailOverlay(
+            folderOverlay: folderThumbnailOverlay,
+            itemOverlay: itemThumbnailOverlay
+        )
+        if overlaid.changed {
+            commitInventorySnapshot(overlaid.snapshot)
+        }
         return true
     }
 
@@ -6428,12 +6431,17 @@ extension CommerceInventoryStore: WearablesTransport {
     func requestThumbnailUploadQuote(
         targetName: String,
         expectedUploadCost: Int = 10,
+        labels: UploadDefaultAndThumbnailAssetLabels = .english,
         urlSession: URLSession? = nil
     ) async throws -> NewFileAgentInventoryQuote {
         let texturesFolderId = uploadFolderId(forTypeDefault: 0)
         return try await requestNewFileAgentInventoryQuote(
-            name: InventoryThumbnailLogic.uploadTextureName(for: targetName),
-            description: "",
+            name: InventoryThumbnailLogic.uploadTextureName(
+                for: targetName, labels: labels
+            ),
+            description: labels.thumbnailDescription(
+                targetName: targetName
+            ),
             assetType: "texture",
             inventoryType: "texture",
             expectedUploadCost: expectedUploadCost,

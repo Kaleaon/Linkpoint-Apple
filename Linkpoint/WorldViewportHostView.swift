@@ -883,6 +883,7 @@ struct WorldViewportHostView: View {
     private var showRenderStats: Bool = RenderStatsHudPolicy.defaultShowRenderStats
     @AppStorage(RenderStatsHudPolicy.performanceMonitorDefaultsKey)
     private var performanceMonitorEnabled: Bool = RenderStatsHudPolicy.defaultPerformanceMonitorEnabled
+    @State private var statsHudExpanded = false
     #if canImport(UIKit)
         @State private var showingSnapshotPreviewSheet = false
         @State private var capturedSnapshotImage: UIImage?
@@ -2696,65 +2697,133 @@ struct WorldViewportHostView: View {
                 snapshot: simSnap,
                 nowMs: nowMs
             )
+            let lagSnapshot = LagMeterPolicy.evaluate(
+                sceneDiagnostics: sceneSnap,
+                simTelemetry: simSnap,
+                nowMs: nowMs,
+                thermalState: ProcessInfo.processInfo.thermalState
+            )
+            let lagRows = [lagSnapshot.client, lagSnapshot.network, lagSnapshot.server]
+            let showRawTelemetry = statsHudExpanded || surface == .performanceMonitorOverlay
+            let lagSummary = LagMeterPolicy.accessibilitySummary(
+                snapshot: lagSnapshot,
+                expanded: showRawTelemetry,
+                localStrip: localStrip,
+                simCompact: simCompact
+            )
+            let lagHint = LagMeterPolicy.toggleAccessibilityHint(expanded: statsHudExpanded)
 
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(statusColor)
-                        .frame(width: 7, height: 7)
-                        .accessibilityHidden(true)
-                    Text(localStrip)
-                        .linkpointMonospacedFont(.caption2, weight: .semibold)
-                        .foregroundStyle(theme.scheme.onSurface.color)
-                        .lineLimit(1)
-                }
+            Button {
+                statsHudExpanded.toggle()
+            } label: {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(lagRows) { row in
+                        let rowColor = lagMeterSeverityColor(row.severity)
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 6) {
+                                Circle()
+                                    .fill(rowColor)
+                                    .frame(width: 8, height: 8)
+                                    .accessibilityHidden(true)
+                                Text(row.label)
+                                    .linkpointFont(.caption2, weight: .semibold)
+                                    .foregroundStyle(theme.scheme.onSurface.color)
+                                    .lineLimit(1)
+                                Spacer(minLength: 8)
+                                Text(row.severity.statusLabel)
+                                    .linkpointFont(.caption2, weight: .semibold)
+                                    .foregroundStyle(rowColor)
+                                    .lineLimit(1)
+                            }
 
-                Text(simCompact)
-                    .linkpointMonospacedFont(.caption2)
-                    .foregroundStyle(valueColor)
-                    .lineLimit(1)
-
-                if surface == .performanceMonitorOverlay {
-                    if let sceneSnap {
-                        Text(
-                            L10n.Shell.Diagnostics.sceneStatsSummary.formatted(
-                                in: locale,
-                                values: [
-                                    "drawn": "\(sceneSnap.drawn)",
-                                    "total": "\(sceneSnap.objectsInRegion)",
-                                    "culled": "\(sceneSnap.culled)",
-                                    "avatars": "\(sceneSnap.avatars)",
-                                    "vram": "\(sceneSnap.vramUsedMb)",
-                                ]
-                            )
-                        )
-                        .linkpointMonospacedFont(.caption2)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                            if statsHudExpanded {
+                                Text(row.cause)
+                                    .linkpointFont(.caption2)
+                                    .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                                    .lineLimit(2)
+                                    .padding(.leading, 14)
+                            }
+                        }
                     }
-                    Text(plan.statusLine)
-                        .linkpointFont(.caption2, weight: isLive ? .semibold : .regular)
-                        .foregroundStyle(statusColor)
-                        .lineLimit(2)
+
+                    if showRawTelemetry {
+                        Divider()
+                            .overlay(theme.scheme.outlineVariant.color.opacity(0.5))
+
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(statusColor)
+                                .frame(width: 7, height: 7)
+                                .accessibilityHidden(true)
+                            Text(localStrip)
+                                .linkpointMonospacedFont(.caption2, weight: .semibold)
+                                .foregroundStyle(theme.scheme.onSurface.color)
+                                .lineLimit(1)
+                        }
+
+                        Text(simCompact)
+                            .linkpointMonospacedFont(.caption2)
+                            .foregroundStyle(valueColor)
+                            .lineLimit(1)
+
+                        if surface == .performanceMonitorOverlay {
+                            if let sceneSnap {
+                                Text(
+                                    L10n.Shell.Diagnostics.sceneStatsSummary.formatted(
+                                        in: locale,
+                                        values: [
+                                            "drawn": "\(sceneSnap.drawn)",
+                                            "total": "\(sceneSnap.objectsInRegion)",
+                                            "culled": "\(sceneSnap.culled)",
+                                            "avatars": "\(sceneSnap.avatars)",
+                                            "vram": "\(sceneSnap.vramUsedMb)",
+                                        ]
+                                    )
+                                )
+                                .linkpointMonospacedFont(.caption2)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                            }
+                            Text(plan.statusLine)
+                                .linkpointFont(.caption2, weight: isLive ? .semibold : .regular)
+                                .foregroundStyle(statusColor)
+                                .lineLimit(2)
+                        }
+                    }
                 }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(
+                    RoundedRectangle(cornerRadius: 10)
+                        .fill(
+                            reduceTransparency
+                                ? theme.scheme.surfaceContainerHigh.color
+                                : theme.scheme.surfaceContainerHigh.color.opacity(0.88)
+                        )
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10)
+                        .stroke(theme.scheme.outlineVariant.color.opacity(0.5), lineWidth: 1)
+                )
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(
-                RoundedRectangle(cornerRadius: 10)
-                    .fill(
-                        reduceTransparency
-                            ? theme.scheme.surfaceContainerHigh.color
-                            : theme.scheme.surfaceContainerHigh.color.opacity(0.88)
-                    )
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 10)
-                    .stroke(theme.scheme.outlineVariant.color.opacity(0.5), lineWidth: 1)
-            )
+            .buttonStyle(.plain)
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("\(localStrip). \(simCompact). \(plan.statusLine)")
+            .accessibilityLabel(lagSummary)
+            .accessibilityHint(lagHint)
             .accessibilityIdentifier(RenderStatsHudPolicy.overlayIdentifier)
+        }
+    }
+
+    private func lagMeterSeverityColor(_ severity: LagMeterSeverity) -> Color {
+        switch severity {
+        case .good:
+            return theme.extra.ok.color
+        case .warning:
+            return theme.extra.warn.color
+        case .critical:
+            return theme.scheme.error.color
+        case .stale:
+            return theme.extra.mutedOnSurface.color
         }
     }
 

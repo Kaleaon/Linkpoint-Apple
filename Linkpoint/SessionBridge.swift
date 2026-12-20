@@ -114,6 +114,7 @@ final class SessionBridge {
     }
 
     private let flowSubscriptions = FlowSubscriptionBag()
+    private let inventorySnapshotBridge = InventorySnapshotBridge()
     /// Mirror cycle 653: retained initial-connect result
     /// (attempt token, supersede-at-dispatch, MFA
     /// single-owner). A late/duplicate login callback for
@@ -801,6 +802,7 @@ final class SessionBridge {
         objectPropertiesGateway: (any ObjectPropertiesGateway)? = nil,
         objectCommerceGateway: (any ObjectCommerceGateway)? = nil,
         taskInventoryGateway: (any TaskInventoryGateway)? = nil,
+        groupChatModerationGateway: (any GroupChatModerationGateway)? = nil,
         localRegionRuntime: LocalRegionRuntime? = nil
     ) {
         self.localRegionRuntime = localRegionRuntime ?? LocalRegionRuntime()
@@ -999,6 +1001,12 @@ final class SessionBridge {
         anchor.bridge = self
         self.socialChatStore.residentProfileGateway = residentProfileGateway
             ?? LiveResidentProfileGateway(bridge: self, agentProfileFallback: httpProfileGateway)
+        self.socialChatStore.groupChatModerationGateway = groupChatModerationGateway
+            ?? LiveGroupChatModerationGateway(
+                capabilityUrlProvider: { anchor.bridge?.lifecycleStore.sessionCapabilities["ChatSessionRequest"] },
+                endpointPolicyProvider: { anchor.bridge?.lifecycleStore.endpointSecurityPolicy ?? .publicOnly },
+                hasSessionProvider: { anchor.bridge?.session != nil }
+            )
 
         wireStoreCallbacks()
         wireMcpBridgeHostActions()
@@ -1676,6 +1684,36 @@ final class SessionBridge {
                 authority: authority,
                 hasSession: self.session != nil
             )
+        }
+        teleportStore.requestParcelObjectOwnersHandler = { [weak self] parcelLocalId in
+            guard let self else { return .failed("Session unavailable.") }
+            return await self.parcelAdminGateway.requestParcelObjectOwners(
+                parcelLocalId: parcelLocalId,
+                hasSession: self.session != nil
+            )
+        }
+        teleportStore.resolveParcelObjectOwnerNamesHandler = { [weak self] entries in
+            guard let self else { return entries }
+            if let session = self.session {
+                let residentIds: [UUID?] = entries.compactMap { $0.isGroupOwned ? nil : $0.ownerId }
+                if !residentIds.isEmpty {
+                    await self.resolveMissingAgentNames(for: residentIds, in: session)
+                }
+            }
+            let knownAgentNames = self.commerceInventoryStore.knownAgentNames
+            return entries.map { entry in
+                var updated = entry
+                if entry.isGroupOwned {
+                    let groupName = self.socialChatStore.resolveGroupName(for: entry.ownerId)
+                    if !groupName.isEmpty, groupName != "Invited group" {
+                        updated.displayName = groupName
+                    }
+                } else if let resolved = knownAgentNames[entry.ownerId],
+                          !resolved.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    updated.displayName = resolved
+                }
+                return updated
+            }
         }
         teleportStore.requestEstateCovenantHandler = { [weak self] parcelLocalId in
             guard let self else { return .failed("Session unavailable.") }
@@ -5407,6 +5445,7 @@ final class SessionBridge {
         hasSeededPaymentCueKeys = false
         seenGroupNoticeCueIds.removeAll()
         hasSeededGroupNoticeCueIds = false
+        inventorySnapshotBridge.reset()
     }
 
     // MARK: - Thin Teleport & MapItem Transport (driven by SessionBridgeNavigationDriver)
@@ -7973,6 +8012,7 @@ final class SessionBridge {
     // MARK: - Reactive Kotlin StateFlow / SharedFlow Collectors (Zero `.value_` Polls)
 
     private func startFlowCollectors(for session: ViewerSession) {
+        inventorySnapshotBridge.reset()
         // Probe runtime linkpoint_base capabilities so older XCFrameworks
         // cleanly fall back to read-only / pending states (Requirement 7).
         let baseCaps = Self.probeBaseCapabilities(for: session)
@@ -9234,9 +9274,9 @@ final class SessionBridge {
             session.inventory,
             as: linkpoint_base.InventoryState.self,
             in: flowSubscriptions
-        ) { [weak commerceInventoryStore, weak socialChatStore, weak session] inv in
-            if let inv {
-                commerceInventoryStore?.applyInventorySnapshot(InventorySnapshot(inv))
+        ) { [weak self, weak commerceInventoryStore, weak socialChatStore, weak session] inv in
+            if let inv, let self {
+                commerceInventoryStore?.applyInventorySnapshot(self.inventorySnapshotBridge.convert(inv))
                 if socialChatStore?.textModePreferences.noAssetFetch == false {
                     session?.refreshActiveGestureTriggers()
                 }
@@ -11323,6 +11363,51 @@ final class SessionBridge {
                         )
                     }
                     socialChatStore?.applyGroupBans(bans, for: groupId)
+                }
+            }
+        }
+        let participantsFlowKey: String? = [
+            "sessionParticipants",
+            "chatParticipants",
+            "participants",
+            "agentListUpdates",
+        ].first {
+            groupStoreObj.responds(to: NSSelectorFromString($0))
+        }
+        if let participantsFlowKey,
+           let flow = groupStoreObj.value(forKey: participantsFlowKey) as? Kotlinx_coroutines_coreStateFlow {
+            FlowBridge.collectStateFlow(
+                flow,
+                as: NSDictionary.self,
+                in: flowSubscriptions
+            ) { [weak socialChatStore, weak session] rawMap in
+                guard let dict = rawMap as? [AnyHashable: Any] else { return }
+                for (key, value) in dict {
+                    guard let sessionId = UUID(uuidString: "\(key)"),
+                          let items = value as? [Any] else { continue }
+                    let rows: [GroupSessionParticipantRow] = items.compactMap { element in
+                        guard let obj = element as? NSObject,
+                              let agentId = Self.dynamicUuidProperty(obj, keys: ["agentId", "id"]) else {
+                            return nil
+                        }
+                        var name = Self.dynamicStringProperty(obj, keys: ["displayName", "name"]) ?? ""
+                        if name.isEmpty, let coreAgentId = Uuid.companion.parse(text: agentId.uuidString) {
+                            name = session?.nameOf(id: coreAgentId) ?? ""
+                        }
+                        let isModerator = Self.dynamicBoolProperty(obj, keys: ["isModerator", "moderator"])
+                        let isTextMuted = Self.dynamicBoolProperty(obj, keys: ["isTextMuted", "textMuted", "muteText"])
+                        let isVoiceMuted = Self.dynamicBoolProperty(obj, keys: ["isVoiceMuted", "voiceMuted", "muteVoice"])
+                        let isSpeaking = Self.dynamicBoolProperty(obj, keys: ["isSpeaking", "speaking"])
+                        return GroupSessionParticipantRow(
+                            id: agentId,
+                            displayName: name,
+                            isModerator: isModerator,
+                            isTextMuted: isTextMuted,
+                            isVoiceMuted: isVoiceMuted,
+                            isSpeaking: isSpeaking
+                        )
+                    }
+                    socialChatStore?.applySessionParticipants(rows, for: sessionId, isLive: true)
                 }
             }
         }

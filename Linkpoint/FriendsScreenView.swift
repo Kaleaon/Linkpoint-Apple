@@ -206,7 +206,11 @@ struct FriendsScreenView: View {
         let displayName = contactSetsStore.displayName(for: friend.id, gridName: gridName)
         let subtitleGridName = contactSetsStore.secondaryGridName(for: friend.id, gridName: gridName)
         let memberSets = contactSetsStore.sets(for: friend.id)
-        return HStack(spacing: 12) {
+        return AccessibleAdaptiveStack(
+            horizontalAlignment: .center,
+            verticalAlignment: .leading,
+            spacing: 12
+        ) {
             Button {
                 socialChatStore.openProfile(id: friend.id, name: gridName)
             } label: {
@@ -219,10 +223,15 @@ struct FriendsScreenView: View {
                         Text(displayName)
                             .fontWeight(.semibold)
                             .foregroundStyle(.primary)
-                            .lineLimit(1)
+                            .accessibleLineLimit(1)
                             .truncationMode(.tail)
                             .layoutPriority(1)
-                        HStack(spacing: 6) {
+                        AccessibleAdaptiveStack(
+                            horizontalAlignment: .center,
+                            verticalAlignment: .leading,
+                            spacing: 6,
+                            verticalSpacing: 2
+                        ) {
                             Text(friend.online ? "Online" : "Offline")
                                 .linkpointFont(.caption)
                                 .foregroundStyle(friend.online ? theme.extra.ok.color : Color.secondary)
@@ -230,7 +239,7 @@ struct FriendsScreenView: View {
                                 Text(verbatim: "· \(subtitleGridName)")
                                     .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
-                                    .lineLimit(1)
+                                    .accessibleLineLimit(1)
                             }
                         }
                         ContactSetBadgesRow(sets: memberSets)
@@ -244,31 +253,33 @@ struct FriendsScreenView: View {
             .buttonStyle(.plain)
             .accessibilityLabel(L10n.Shell.Ui.openProfile.formatted(in: locale, ["v1": "\(displayName)", "v2": "\(friend.online ? "Online" : "Offline")"]))
 
-            Button {
-                voiceStore.callResident(agentId: friend.id, residentName: displayName)
-            } label: {
-                Image(systemName: "phone.fill")
-                    .frame(minWidth: 48, minHeight: 48)
-            }
-            .buttonStyle(.bordered)
-            .disabled(voiceStore.voiceConnecting || !voiceStore.voiceAvailability.permitsJoin)
-            .accessibilityIdentifier("friend_call_button_\(friend.id.uuidString)")
-            .accessibilityLabel(L10n.Shell.Ui.call.formatted(in: locale, ["v1": "\(displayName)"]))
+            HStack(spacing: 12) {
+                Button {
+                    voiceStore.callResident(agentId: friend.id, residentName: displayName)
+                } label: {
+                    Image(systemName: "phone.fill")
+                        .frame(minWidth: 48, minHeight: 48)
+                }
+                .buttonStyle(.bordered)
+                .disabled(voiceStore.voiceConnecting || !voiceStore.voiceAvailability.permitsJoin)
+                .accessibilityIdentifier("friend_call_button_\(friend.id.uuidString)")
+                .accessibilityLabel(L10n.Shell.Ui.call.formatted(in: locale, ["v1": "\(displayName)"]))
 
-            Button {
-                socialChatStore.openIm(partnerId: friend.id, partnerName: displayName)
-            } label: {
-                Image(systemName: "message.fill")
-                    .frame(minWidth: 48, minHeight: 48)
-            }
-            .buttonStyle(.bordered)
-            .accessibilityIdentifier("friend_im_button_\(friend.id.uuidString)")
-            .accessibilityLabel(L10n.Shell.Ui.message.formatted(in: locale, ["v1": "\(displayName)"]))
+                Button {
+                    socialChatStore.openIm(partnerId: friend.id, partnerName: displayName)
+                } label: {
+                    Image(systemName: "message.fill")
+                        .frame(minWidth: 48, minHeight: 48)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("friend_im_button_\(friend.id.uuidString)")
+                .accessibilityLabel(L10n.Shell.Ui.message.formatted(in: locale, ["v1": "\(displayName)"]))
 
-            ResidentSocialQuickMenu(
-                residentId: friend.id,
-                residentName: displayName
-            )
+                ResidentSocialQuickMenu(
+                    residentId: friend.id,
+                    residentName: displayName
+                )
+            }
         }
         .accessibilityIdentifier("friend_row_\(friend.id.uuidString)")
     }
@@ -304,7 +315,11 @@ struct FriendsScreenView: View {
         let subtitleGridName = contactSetsStore.secondaryGridName(for: resident.id, gridName: gridName)
         let memberSets = contactSetsStore.sets(for: resident.id)
         let distanceLabel = formattedDistance(resident.distanceMetres)
-        return HStack(spacing: 12) {
+        return AccessibleAdaptiveStack(
+            horizontalAlignment: .center,
+            verticalAlignment: .leading,
+            spacing: 12
+        ) {
             Button {
                 socialChatStore.openProfile(id: resident.id, name: gridName)
             } label: {
@@ -313,24 +328,34 @@ struct FriendsScreenView: View {
                         .foregroundStyle(resident.isFriend ? Color.accentColor : Color.secondary)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 6) {
+                        AccessibleAdaptiveStack(
+                            horizontalAlignment: .center,
+                            verticalAlignment: .leading,
+                            spacing: 6,
+                            verticalSpacing: 4
+                        ) {
                             Text(displayName)
                                 .fontWeight(.semibold)
                                 .foregroundStyle(.primary)
-                                .lineLimit(1)
+                                .accessibleLineLimit(1)
                                 .truncationMode(.tail)
                                 .layoutPriority(1)
                             if resident.isFriend {
                                 Text(LocalizedStringKey("radar.badge.friend"))
-                                    .fixedSize()
                                     .linkpointFont(.caption2)
+                                    .accessibleLineLimit(1)
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 2)
                                     .background(Color.accentColor.opacity(0.18))
                                     .clipShape(RoundedRectangle(cornerRadius: 4))
                             }
                         }
-                        HStack(spacing: 6) {
+                        AccessibleAdaptiveStack(
+                            horizontalAlignment: .center,
+                            verticalAlignment: .leading,
+                            spacing: 6,
+                            verticalSpacing: 2
+                        ) {
                             Text(AppLocalization.string("people.distance_value", locale: locale, placeholders: ["distance": distanceLabel]))
                                 .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
@@ -338,7 +363,7 @@ struct FriendsScreenView: View {
                                 Text(verbatim: "· \(subtitleGridName)")
                                     .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
-                                    .lineLimit(1)
+                                    .accessibleLineLimit(1)
                             }
                         }
                         ContactSetBadgesRow(sets: memberSets)
@@ -352,31 +377,33 @@ struct FriendsScreenView: View {
             .buttonStyle(.plain)
             .accessibilityLabel(L10n.Shell.Ui.openProfile.formatted(in: locale, ["v1": "\(displayName)", "v2": "\(distanceLabel)"]))
 
-            Button {
-                voiceStore.callResident(agentId: resident.id, residentName: displayName)
-            } label: {
-                Image(systemName: "phone.fill")
-                    .frame(minWidth: 48, minHeight: 48)
-            }
-            .buttonStyle(.bordered)
-            .disabled(voiceStore.voiceConnecting || !voiceStore.voiceAvailability.permitsJoin)
-            .accessibilityIdentifier("nearby_call_button_\(resident.id.uuidString)")
-            .accessibilityLabel(L10n.Shell.Ui.call.formatted(in: locale, ["v1": "\(displayName)"]))
+            HStack(spacing: 12) {
+                Button {
+                    voiceStore.callResident(agentId: resident.id, residentName: displayName)
+                } label: {
+                    Image(systemName: "phone.fill")
+                        .frame(minWidth: 48, minHeight: 48)
+                }
+                .buttonStyle(.bordered)
+                .disabled(voiceStore.voiceConnecting || !voiceStore.voiceAvailability.permitsJoin)
+                .accessibilityIdentifier("nearby_call_button_\(resident.id.uuidString)")
+                .accessibilityLabel(L10n.Shell.Ui.call.formatted(in: locale, ["v1": "\(displayName)"]))
 
-            Button {
-                socialChatStore.openIm(partnerId: resident.id, partnerName: displayName)
-            } label: {
-                Image(systemName: "message.fill")
-                    .frame(minWidth: 48, minHeight: 48)
-            }
-            .buttonStyle(.bordered)
-            .accessibilityIdentifier("nearby_im_button_\(resident.id.uuidString)")
-            .accessibilityLabel(L10n.Shell.Ui.message.formatted(in: locale, ["v1": "\(displayName)"]))
+                Button {
+                    socialChatStore.openIm(partnerId: resident.id, partnerName: displayName)
+                } label: {
+                    Image(systemName: "message.fill")
+                        .frame(minWidth: 48, minHeight: 48)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("nearby_im_button_\(resident.id.uuidString)")
+                .accessibilityLabel(L10n.Shell.Ui.message.formatted(in: locale, ["v1": "\(displayName)"]))
 
-            ResidentSocialQuickMenu(
-                residentId: resident.id,
-                residentName: displayName
-            )
+                ResidentSocialQuickMenu(
+                    residentId: resident.id,
+                    residentName: displayName
+                )
+            }
         }
         .accessibilityIdentifier("nearby_row_\(resident.id.uuidString)")
     }
