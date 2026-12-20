@@ -453,7 +453,9 @@ extension ChatTranscriptView {
         searchQuery: String = "",
         isSearchOpen: Bool = false,
         activeSearchMatch: TranscriptSearchMatch? = nil,
-        searchNavigationRevision: Int = 0
+        searchNavigationRevision: Int = 0,
+        translateIncoming: Bool = false,
+        translationAccessibilityIdentifierPrefix: String? = nil
     ) {
         self.init(
             lines: lines,
@@ -475,7 +477,9 @@ extension ChatTranscriptView {
             searchQuery: searchQuery,
             isSearchOpen: isSearchOpen,
             activeSearchMatch: activeSearchMatch,
-            searchNavigationRevision: searchNavigationRevision
+            searchNavigationRevision: searchNavigationRevision,
+            translateIncoming: translateIncoming,
+            translationAccessibilityIdentifierPrefix: translationAccessibilityIdentifierPrefix
         )
     }
 }
@@ -663,7 +667,9 @@ extension MentionCompletion {
                     searchQuery: searchState.query,
                     isSearchOpen: searchState.isOpen,
                     activeSearchMatch: searchState.activeMatch(in: searchMatches),
-                    searchNavigationRevision: searchState.navigationRevision
+                    searchNavigationRevision: searchState.navigationRevision,
+                    translateIncoming: socialChatStore.translateIncomingChat,
+                    translationAccessibilityIdentifierPrefix: "detached_im"
                 )
                 if let typing = socialChatStore.typingIndicatorText(for: partnerId, partnerName: displayPartnerName) {
                     ChatTypingIndicatorRow(
@@ -744,28 +750,44 @@ extension MentionCompletion {
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("detached_conversation_reattach_button")
                 }
-                ToolbarItem(placement: .primaryAction) {
-                    HStack(spacing: 4) {
-                        TranscriptSearchHeaderButton(
-                            isOpen: searchState.isOpen,
-                            accessibilityIdentifierPrefix: "detached_im"
-                        ) {
-                            searchState.toggle()
-                            recomputeSearchMatches()
-                        }
-                        Button {
-                            if let onOpenProfile {
-                                onOpenProfile(partnerId, partnerName)
-                            } else {
-                                socialChatStore.openProfile(id: partnerId, name: partnerName)
-                            }
-                        } label: {
-                            Image(systemName: "person.crop.circle")
-                                .frame(minWidth: 44, minHeight: 44)
-                        }
-                        .accessibilityIdentifier("detached_conversation_profile_button")
-                        .accessibilityLabel(L10n.Shell.Ui.openProfileFor.formatted(in: locale, ["v1": "\(displayPartnerName)"]))
+                ToolbarItemGroup(placement: .primaryAction) {
+                    TranscriptSearchHeaderButton(
+                        isOpen: searchState.isOpen,
+                        accessibilityIdentifierPrefix: "detached_im"
+                    ) {
+                        searchState.toggle()
+                        recomputeSearchMatches()
                     }
+                    #if canImport(Translation)
+                        if #available(iOS 17.4, macOS 14.4, visionOS 2.0, *) {
+                            Button {
+                                socialChatStore.toggleTranslateIncomingChat()
+                            } label: {
+                                Image(
+                                    systemName: socialChatStore.translateIncomingChat
+                                        ? "character.bubble.fill"
+                                        : "character.bubble"
+                                )
+                                .frame(minWidth: 44, minHeight: 44)
+                            }
+                            .tint(socialChatStore.translateIncomingChat ? Color.accentColor : nil)
+                            .accessibilityIdentifier("detached_conversation_translate_toggle")
+                            .accessibilityLabel(L10n.Settings.translateChat.key)
+                            .accessibilityAddTraits(socialChatStore.translateIncomingChat ? .isSelected : [])
+                        }
+                    #endif
+                    Button {
+                        if let onOpenProfile {
+                            onOpenProfile(partnerId, partnerName)
+                        } else {
+                            socialChatStore.openProfile(id: partnerId, name: partnerName)
+                        }
+                    } label: {
+                        Image(systemName: "person.crop.circle")
+                            .frame(minWidth: 44, minHeight: 44)
+                    }
+                    .accessibilityIdentifier("detached_conversation_profile_button")
+                    .accessibilityLabel(L10n.Shell.Ui.openProfileFor.formatted(in: locale, ["v1": "\(displayPartnerName)"]))
                 }
             }
             .linkpointSheetChrome(

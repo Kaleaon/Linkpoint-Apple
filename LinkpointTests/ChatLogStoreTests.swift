@@ -283,6 +283,63 @@ final class ChatLogStoreTests: XCTestCase {
         XCTAssertEqual(store.loadAll(accountKey: "Agni_Alice").count, 1)
     }
 
+    func testStoreRepeatedAppendsToExistingFilePreserveOrderAndUTF8() throws {
+        let (store, root) = try tempStore()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let key = "Agni_Repeated"
+
+        // First append creates transcript.log via the new-file branch.
+        store.append(accountKey: key, record: ChatLogRecord(
+            timestampMs: 100, channelKey: "local", channelLabel: "Local Chat",
+            senderName: "Alice", message: "first line", outgoing: false
+        ))
+        // Subsequent appends exercise the existing-file FileHandle.write(contentsOf:) path.
+        store.append(accountKey: key, record: ChatLogRecord(
+            timestampMs: 200, channelKey: "local", channelLabel: "Local Chat",
+            senderName: "Bob", message: "second line · café 👋", outgoing: true
+        ))
+        store.appendBatch(accountKey: key, records: [
+            ChatLogRecord(
+                timestampMs: 300, channelKey: "im_bob", channelLabel: "IM · Bob",
+                senderName: "Alice", message: "third line", outgoing: false
+            ),
+            ChatLogRecord(
+                timestampMs: 400, channelKey: "im_bob", channelLabel: "IM · Bob",
+                senderName: "Bob", message: "fourth line 日本語", outgoing: true
+            ),
+        ])
+
+        let loaded = store.loadAll(accountKey: key)
+        XCTAssertEqual(loaded.map(\.timestampMs), [100, 200, 300, 400])
+        XCTAssertEqual(
+            loaded.map(\.message),
+            ["first line", "second line · café 👋", "third line", "fourth line 日本語"]
+        )
+    }
+
+    func testStoreAppendHandlesUnwritableTranscriptPathSilently() throws {
+        let (store, root) = try tempStore()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let key = "Agni_Unwritable"
+        let url = store.transcriptURL(accountKey: key)
+
+        // Placing a directory at transcript.log makes the file path unwritable
+        // regardless of process privileges.
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+
+        let record = ChatLogRecord(
+            timestampMs: 500, channelKey: "local", channelLabel: "Local Chat",
+            senderName: "Alice", message: "should fail silently", outgoing: false
+        )
+        store.append(accountKey: key, record: record)
+        store.appendBatch(accountKey: key, records: [record])
+
+        var isDirectory: ObjCBool = false
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory))
+        XCTAssertTrue(isDirectory.boolValue)
+        XCTAssertEqual(store.loadAll(accountKey: key), [])
+    }
+
     func testGlobalCapTrimsOldestInactiveAccountFirst() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("linkpoint-chatlog-test-\(UUID().uuidString)")

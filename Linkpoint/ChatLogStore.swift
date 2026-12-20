@@ -398,7 +398,7 @@ struct ChatLogStore: Sendable {
                let handle = try? FileHandle(forWritingTo: url) {
                 defer { try? handle.close() }
                 try handle.seekToEnd()
-                handle.write(Data(text.utf8))
+                try handle.write(contentsOf: Data(text.utf8))
             } else {
                 try text.write(to: url, atomically: true, encoding: .utf8)
             }

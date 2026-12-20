@@ -687,6 +687,29 @@ private struct ImThreadDetailView: View {
                     recomputeSearchMatches()
                 }
 
+                #if canImport(Translation)
+                    if #available(iOS 17.4, macOS 14.4, visionOS 2.0, *) {
+                        Button {
+                            socialChatStore.toggleTranslateIncomingChat()
+                        } label: {
+                            Label(
+                                L10n.Settings.translateChat.key,
+                                systemImage: socialChatStore.translateIncomingChat
+                                    ? "character.bubble.fill"
+                                    : "character.bubble"
+                            )
+                            .labelStyle(.iconOnly)
+                            .frame(minWidth: 48, minHeight: 48)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
+                        .tint(socialChatStore.translateIncomingChat ? Color.accentColor : nil)
+                        .accessibilityIdentifier("im_thread_translate_toggle")
+                        .accessibilityLabel(L10n.Settings.translateChat.key)
+                        .accessibilityAddTraits(socialChatStore.translateIncomingChat ? .isSelected : [])
+                    }
+                #endif
+
                 Button(action: onDetach) {
                     Label {
                         Text(AppLocalization.string(.chatMessagesDetach, locale: locale))
@@ -785,7 +808,9 @@ private struct ImThreadDetailView: View {
                 searchQuery: searchState.query,
                 isSearchOpen: searchState.isOpen,
                 activeSearchMatch: searchState.activeMatch(in: searchMatches),
-                searchNavigationRevision: searchState.navigationRevision
+                searchNavigationRevision: searchState.navigationRevision,
+                translateIncoming: socialChatStore.translateIncomingChat,
+                translationAccessibilityIdentifierPrefix: "im_chat"
             )
 
             if let typingText = socialChatStore.typingIndicatorText(for: partnerId, partnerName: displayPartnerName) {
