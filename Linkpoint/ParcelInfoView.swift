@@ -348,6 +348,8 @@ struct ParcelInfoView: View {
                         effectiveVolume: effectiveVolume,
                         isMuted: isEffectivelyMuted,
                         isMainMuted: settings.mainMuted,
+                        endpointSecurityPolicy: lifecycleStore.endpointSecurityPolicy,
+                        blockedDomains: sharedMediaStore.preferences.blockedDomains,
                         onToggleMute: {
                             isParcelVideoMuted.toggle()
                         },
