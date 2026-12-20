@@ -188,7 +188,9 @@ struct McpControlCenterView: View {
                 accessibilityIdentifier: McpControlCenterPolicy.enableTag
             )
 
-            Text(coordinator.statusSummary)
+            Text(coordinator.statusSummary(
+                labels: .localized(in: locale)
+            ))
                 .linkpointFont(.subheadline)
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("mcp_status_summary")
@@ -406,7 +408,11 @@ struct McpControlCenterView: View {
                 let selected = coordinator.permissionProfile == profile
                 Button {
                     coordinator.applyPermissionProfile(profile)
-                    noticeMessage = McpControlCenterPolicy.profileAppliedNotice(profile)
+                    noticeMessage = McpControlCenterPolicy
+                        .profileAppliedNotice(
+                            profile,
+                            labels: .localized(in: locale)
+                        )
                 } label: {
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 2) {

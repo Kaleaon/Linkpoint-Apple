@@ -228,4 +228,77 @@ final class McpControlTeleportUiPolicyTests: XCTestCase {
             limit: 30, maxBreadcrumbs: 100, available: 50
         ), 30)
     }
+
+    func testMcpControlCenterLocalizedLabelsAndDegradation() {
+        let german: [String: String] = [
+            L10n.Shell.Mcp.controlCenterAppliedPreset.rawValue:
+                "Voreinstellung angewendet: %1$@",
+            L10n.Shell.Mcp.controlCenterStatusFailed.rawValue:
+                "Fehlgeschlagen: %1$@",
+            L10n.Shell.Mcp.controlCenterStatusRunning.rawValue:
+                "Läuft · %1$@",
+            L10n.Shell.Mcp.controlCenterStatusRunningRelay.rawValue:
+                "Läuft · %1$@ (%2$@)",
+            L10n.Shell.Mcp.controlCenterStatusStarting.rawValue:
+                "MCP-Server wird gestartet...",
+            L10n.Shell.Mcp.controlCenterStatusStopped.rawValue:
+                "Gestoppt · Einschalten",
+        ]
+        let labels = McpControlCenterLabels.resolve {
+            german[$0.rawValue] ?? $0.rawValue
+        }
+        XCTAssertEqual(
+            McpControlCenterPolicy.statusSummary(
+                .running(scope: .internetRelay),
+                relayStatusText: "Verbunden",
+                labels: labels
+            ),
+            "Läuft · Internet WSS Relay (Verbunden)"
+        )
+        XCTAssertEqual(
+            McpControlCenterPolicy.statusSummary(
+                .starting, relayStatusText: "", labels: labels
+            ),
+            "MCP-Server wird gestartet..."
+        )
+        XCTAssertEqual(
+            McpControlCenterPolicy.statusSummary(
+                .failed(message: "boom"),
+                relayStatusText: "",
+                labels: labels
+            ),
+            "Fehlgeschlagen: boom"
+        )
+        XCTAssertEqual(
+            labels.appliedPresetNotice(profileLabel: "%1$@"),
+            "Voreinstellung angewendet: %1$@"
+        )
+        // Blank, raw-key, placeholder-less, and stray-%
+        // templates degrade per field to English.
+        let degraded = McpControlCenterLabels.resolve { key in
+            switch key {
+            case L10n.Shell.Mcp.controlCenterStatusRunning:
+                return "Running without placeholder"
+            case L10n.Shell.Mcp.controlCenterStatusStarting:
+                return "  "
+            case L10n.Shell.Mcp.controlCenterStatusStopped:
+                return "Stopped 100%"
+            default:
+                return key.rawValue
+            }
+        }
+        XCTAssertEqual(degraded, .english)
+        XCTAssertEqual(
+            McpControlCenterPolicy.statusSummary(
+                .stopped, relayStatusText: "", labels: degraded
+            ),
+            "Stopped · Toggle on to control & test "
+                + "Linkpoint via MCP"
+        )
+        let profile = McpControlCenterPolicy.profileOrder[0]
+        XCTAssertTrue(
+            McpControlCenterPolicy.profileAppliedNotice(profile)
+                .hasPrefix("Applied preset: ")
+        )
+    }
 }

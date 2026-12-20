@@ -4335,6 +4335,12 @@ extension LocalizedStrings.Shell {
         public static let clipboardLabelBearerToken = L10nKey(rawValue: "shell.mcp.clipboard_label_bearer_token")
         public static let clipboardLabelClientJson = L10nKey(rawValue: "shell.mcp.clipboard_label_client_json")
         public static let clipboardLabelConnectionBlock = L10nKey(rawValue: "shell.mcp.clipboard_label_connection_block")
+        public static let controlCenterAppliedPreset = L10nKey(rawValue: "shell.mcp.control_center_applied_preset")
+        public static let controlCenterStatusFailed = L10nKey(rawValue: "shell.mcp.control_center_status_failed")
+        public static let controlCenterStatusRunning = L10nKey(rawValue: "shell.mcp.control_center_status_running")
+        public static let controlCenterStatusRunningRelay = L10nKey(rawValue: "shell.mcp.control_center_status_running_relay")
+        public static let controlCenterStatusStarting = L10nKey(rawValue: "shell.mcp.control_center_status_starting")
+        public static let controlCenterStatusStopped = L10nKey(rawValue: "shell.mcp.control_center_status_stopped")
         public static let copiedNotice = L10nKey(rawValue: "shell.mcp.copied_notice")
         public static let copyClientConfigJson = L10nKey(rawValue: "shell.mcp.copy_client_config_json")
         public static let copyConnectionBlock = L10nKey(rawValue: "shell.mcp.copy_connection_block")
@@ -4348,7 +4354,7 @@ extension LocalizedStrings.Shell {
         public static let serverIdProtocol = L10nKey(rawValue: "shell.mcp.server_id_protocol")
         public static let toolApprovalRequired = L10nKey(rawValue: "shell.mcp.tool_approval_required")
         public static let toolLabel = L10nKey(rawValue: "shell.mcp.tool_label")
-        public static let allKeys: [L10nKey] = [allowOnce, allowSession, argumentsLabel, auditLogHeader, bearerTokenAndConfigHeader, bearerTokenRotatedNotice, bridgeStatusFooter, bridgeStatusHeader, clientLabel, clipboardLabelBearerToken, clipboardLabelClientJson, clipboardLabelConnectionBlock, copiedNotice, copyClientConfigJson, copyConnectionBlock, copyToken, emergencyKillSwitchHeader, engageEmergencyKillSwitch, hubSubtitle, pendingApprovalHeader, resumeAgentActions, rotateToken, serverIdProtocol, toolApprovalRequired, toolLabel]
+        public static let allKeys: [L10nKey] = [allowOnce, allowSession, argumentsLabel, auditLogHeader, bearerTokenAndConfigHeader, bearerTokenRotatedNotice, bridgeStatusFooter, bridgeStatusHeader, clientLabel, clipboardLabelBearerToken, clipboardLabelClientJson, clipboardLabelConnectionBlock, controlCenterAppliedPreset, controlCenterStatusFailed, controlCenterStatusRunning, controlCenterStatusRunningRelay, controlCenterStatusStarting, controlCenterStatusStopped, copiedNotice, copyClientConfigJson, copyConnectionBlock, copyToken, emergencyKillSwitchHeader, engageEmergencyKillSwitch, hubSubtitle, pendingApprovalHeader, resumeAgentActions, rotateToken, serverIdProtocol, toolApprovalRequired, toolLabel]
     }
 
     public enum People {

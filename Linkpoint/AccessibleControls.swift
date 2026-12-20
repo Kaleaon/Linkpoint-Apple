@@ -3990,3 +3990,178 @@ struct ChatAnnouncementPluralLabels: Equatable {
         return resolved
     }
 }
+
+/// MCP control-center status + preset-notice copy
+/// (session 1665, Android 0b0b7d10). English defaults
+/// keep the pure policy testable and existing callers
+/// unchanged; the live control-center view passes
+/// `localized(in:)` in the in-app locale. Degradation
+/// follows cycles 822/830: blank, raw-key, stray-`%`,
+/// placeholder-missing-or-duplicated, or control
+/// templates fall back to English per field, so a
+/// placeholder-less locale never drops a value.
+/// Rendering is single-pass literal substitution: an
+/// inserted scope, relay state, message, or preset
+/// label is never rescanned. Scope and preset labels
+/// themselves stay caller-supplied (Android resolves
+/// them from their own label resources).
+public struct McpControlCenterLabels: Equatable {
+    public var appliedPreset = "Applied preset: %1$@"
+    public var statusFailed = "Failed: %1$@"
+    public var statusRunning = "Running · %1$@"
+    public var statusRunningRelay =
+        "Running · %1$@ (%2$@)"
+    public var statusStarting = "Starting MCP server..."
+    public var statusStopped =
+        "Stopped · Toggle on to control & test "
+        + "Linkpoint via MCP"
+
+    public init() {}
+
+    public static let english = McpControlCenterLabels()
+
+    public static func localized(
+        in locale: Locale
+    ) -> McpControlCenterLabels {
+        resolve { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> McpControlCenterLabels {
+        var labels = english
+        labels.appliedPreset = template(
+            localized(L10n.Shell.Mcp.controlCenterAppliedPreset),
+            key: L10n.Shell.Mcp.controlCenterAppliedPreset,
+            androidKey:
+                "settings_mcp_control_center_applied_preset",
+            placeholders: ["%1$@"]
+        ) ?? english.appliedPreset
+        labels.statusFailed = template(
+            localized(L10n.Shell.Mcp.controlCenterStatusFailed),
+            key: L10n.Shell.Mcp.controlCenterStatusFailed,
+            androidKey:
+                "settings_mcp_control_center_status_failed",
+            placeholders: ["%1$@"]
+        ) ?? english.statusFailed
+        labels.statusRunning = template(
+            localized(L10n.Shell.Mcp.controlCenterStatusRunning),
+            key: L10n.Shell.Mcp.controlCenterStatusRunning,
+            androidKey:
+                "settings_mcp_control_center_status_running",
+            placeholders: ["%1$@"]
+        ) ?? english.statusRunning
+        labels.statusRunningRelay = template(
+            localized(
+                L10n.Shell.Mcp.controlCenterStatusRunningRelay
+            ),
+            key: L10n.Shell.Mcp.controlCenterStatusRunningRelay,
+            androidKey:
+                "settings_mcp_control_center_status_running_relay",
+            placeholders: ["%1$@", "%2$@"]
+        ) ?? english.statusRunningRelay
+        labels.statusStarting = plain(
+            localized(L10n.Shell.Mcp.controlCenterStatusStarting),
+            key: L10n.Shell.Mcp.controlCenterStatusStarting,
+            androidKey:
+                "settings_mcp_control_center_status_starting"
+        ) ?? english.statusStarting
+        labels.statusStopped = plain(
+            localized(L10n.Shell.Mcp.controlCenterStatusStopped),
+            key: L10n.Shell.Mcp.controlCenterStatusStopped,
+            androidKey:
+                "settings_mcp_control_center_status_stopped"
+        ) ?? english.statusStopped
+        return labels
+    }
+
+    private static func plain(
+        _ value: String, key: L10nKey, androidKey: String
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        guard !trimmed.isEmpty,
+              trimmed != key.rawValue,
+              trimmed != androidKey,
+              !trimmed.contains("%"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        return trimmed
+    }
+
+    private static func template(
+        _ value: String,
+        key: L10nKey,
+        androidKey: String,
+        placeholders: [String]
+    ) -> String? {
+        var normalized = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        normalized = normalized.replacingOccurrences(
+            of: "%1$s", with: "%1$@"
+        )
+        normalized = normalized.replacingOccurrences(
+            of: "%2$s", with: "%2$@"
+        )
+        var remainder = normalized
+        for placeholder in placeholders {
+            guard normalized.components(
+                separatedBy: placeholder
+            ).count == 2 else { return nil }
+            remainder = remainder.replacingOccurrences(
+                of: placeholder, with: ""
+            )
+        }
+        guard !normalized.isEmpty,
+              normalized != key.rawValue,
+              normalized != androidKey,
+              !remainder.contains("%"),
+              !normalized.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        return normalized
+    }
+
+    /// Single-pass literal substitution over the
+    /// template's placeholders in order.
+    func render(_ template: String, _ values: [String]) -> String {
+        var result = ""
+        var rest = Substring(template)
+        for (index, value) in values.enumerated() {
+            let placeholder = "%\(index + 1)$@"
+            guard let range = rest.range(of: placeholder) else {
+                return template
+            }
+            result += rest[..<range.lowerBound]
+            result += value
+            rest = rest[range.upperBound...]
+        }
+        result += rest
+        return result
+    }
+
+    public func appliedPresetNotice(
+        profileLabel: String
+    ) -> String {
+        render(appliedPreset, [profileLabel])
+    }
+
+    public func failed(message: String) -> String {
+        render(statusFailed, [message])
+    }
+
+    public func running(scopeLabel: String) -> String {
+        render(statusRunning, [scopeLabel])
+    }
+
+    public func runningRelay(
+        scopeLabel: String, relayStatusText: String
+    ) -> String {
+        render(statusRunningRelay, [scopeLabel, relayStatusText])
+    }
+}

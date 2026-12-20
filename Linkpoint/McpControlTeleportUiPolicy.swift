@@ -100,20 +100,25 @@ public enum McpControlCenterPolicy {
     }
 
     public static func statusSummary(
-        _ status: RuntimeStatus, relayStatusText: String
+        _ status: RuntimeStatus,
+        relayStatusText: String,
+        labels: McpControlCenterLabels = .english
     ) -> String {
         switch status {
         case .running(let scope):
             if scope == .internetRelay {
-                return "Running · \(scope.label) (\(relayStatusText))"
+                return labels.runningRelay(
+                    scopeLabel: scope.label,
+                    relayStatusText: relayStatusText
+                )
             }
-            return "Running · \(scope.label)"
+            return labels.running(scopeLabel: scope.label)
         case .starting:
-            return "Starting MCP server..."
+            return labels.statusStarting
         case .failed(let message):
-            return "Failed: \(message)"
+            return labels.failed(message: message)
         case .stopped:
-            return "Stopped · Toggle on to control & test Linkpoint via MCP"
+            return labels.statusStopped
         }
     }
 
@@ -227,9 +232,10 @@ public enum McpControlCenterPolicy {
     }
 
     public static func profileAppliedNotice(
-        _ profile: McpPermissionProfile
+        _ profile: McpPermissionProfile,
+        labels: McpControlCenterLabels = .english
     ) -> String {
-        "Applied preset: \(profile.label)"
+        labels.appliedPresetNotice(profileLabel: profile.label)
     }
 
     public static let emptyAuditText =
