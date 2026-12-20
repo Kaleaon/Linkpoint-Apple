@@ -306,6 +306,7 @@ final class TeleportStore {
 
     // Reactive minimap source caches (fed by FlowBridge, never polled via `.value_`)
     @ObservationIgnored private var latestRegion: MinimapRegionInput?
+    @ObservationIgnored private var latestParcelOverlay: MinimapParcelOverlay?
     @ObservationIgnored private var latestNearby: [MinimapNearbyAvatarInput] = []
     @ObservationIgnored private var latestFriendIds: Set<String> = []
     @ObservationIgnored private var latestCameraYawRadians: Float?
@@ -2360,9 +2361,25 @@ final class TeleportStore {
     // MARK: - Reactive Minimap & Waypoint State
 
     func applyRegionInfo(_ region: MinimapRegionInput?) {
+        let previousHandle = latestRegion?.regionHandle
         latestRegion = region
+        if let region {
+            if let previousHandle, previousHandle != 0, region.regionHandle != 0, previousHandle != region.regionHandle {
+                if latestParcelOverlay?.regionHandle != region.regionHandle {
+                    latestParcelOverlay = nil
+                }
+            }
+        } else {
+            latestParcelOverlay = nil
+        }
         onRegionNameChanged?(region?.regionName)
         recordRegionForLoginHistoryIfChanged(region)
+        rebuildMinimapSnapshot()
+    }
+
+    func applyParcelOverlay(_ overlay: MinimapParcelOverlay?) {
+        guard latestParcelOverlay != overlay else { return }
+        latestParcelOverlay = overlay
         rebuildMinimapSnapshot()
     }
 
@@ -2561,6 +2578,14 @@ final class TeleportStore {
         } else if verifiedCameraYaw == nil, hasVerifiedHeadingYaw {
             verifiedCameraYaw = MinimapGeometry.cameraYawFromBodyYaw(latestMovementBodyYaw)
         }
+        let activeParcelOverlay: MinimapParcelOverlay?
+        if let overlay = latestParcelOverlay,
+           overlay.isValid,
+           regionHandle == 0 || overlay.regionHandle == 0 || overlay.regionHandle == regionHandle {
+            activeParcelOverlay = overlay
+        } else {
+            activeParcelOverlay = nil
+        }
         let nextSnapshot = MinimapSnapshot(
             regionName: regionName,
             regionHandle: regionHandle,
@@ -2568,7 +2593,8 @@ final class TeleportStore {
             markers: markers,
             waypoint: waypoint,
             isVectorGrid: isVectorGrid,
-            cameraYawRadians: verifiedCameraYaw
+            cameraYawRadians: verifiedCameraYaw,
+            parcelOverlay: activeParcelOverlay
         )
         if minimapSnapshot != nextSnapshot {
             minimapSnapshot = nextSnapshot
@@ -3317,6 +3343,7 @@ final class TeleportStore {
         lastRecordedLoginRegion = nil
         waypoint = nil
         latestRegion = nil
+        latestParcelOverlay = nil
         latestNearby = []
         latestFriendIds = []
         latestCameraYawRadians = nil

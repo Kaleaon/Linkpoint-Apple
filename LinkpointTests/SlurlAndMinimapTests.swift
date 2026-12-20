@@ -1177,4 +1177,310 @@ final class SlurlAndMinimapTests: XCTestCase {
             crossRegionNamelessWp.slurlDestination(currentRegionName: "Ahern", currentRegionHandle: handle)
         )
     }
+
+    // MARK: - Live ParcelOverlay (4m grid bitmask, edge extraction, projection & cache)
+
+    func testParcelOverlayBitmaskDecoding() {
+        let publicCell = MinimapParcelCellFlags(rawByte: 0x00)
+        XCTAssertEqual(publicCell.ownership, .publicLand)
+        XCTAssertFalse(publicCell.hasHiddenAvatars)
+        XCTAssertFalse(publicCell.hasCollision)
+        XCTAssertFalse(publicCell.hasWestLine)
+        XCTAssertFalse(publicCell.hasSouthLine)
+        XCTAssertFalse(publicCell.isForSaleOrAuction)
+
+        let ownedBorder = MinimapParcelCellFlags(
+            rawByte: MinimapParcelOwnership.owned.rawValue
+                | MinimapParcelOverlayBitmask.westLine
+                | MinimapParcelOverlayBitmask.southLine
+        )
+        XCTAssertEqual(ownedBorder.ownership, .owned)
+        XCTAssertTrue(ownedBorder.hasWestLine)
+        XCTAssertTrue(ownedBorder.hasSouthLine)
+        XCTAssertFalse(ownedBorder.hasCollision)
+
+        let groupRestricted = MinimapParcelCellFlags(
+            rawByte: MinimapParcelOwnership.groupOwned.rawValue
+                | MinimapParcelOverlayBitmask.collision
+                | MinimapParcelOverlayBitmask.hiddenAvatars
+        )
+        XCTAssertEqual(groupRestricted.ownership, .groupOwned)
+        XCTAssertTrue(groupRestricted.hasCollision)
+        XCTAssertTrue(groupRestricted.hasHiddenAvatars)
+        XCTAssertFalse(groupRestricted.isForSaleOrAuction)
+
+        let forSaleCell = MinimapParcelCellFlags(
+            rawByte: MinimapParcelOwnership.forSale.rawValue | MinimapParcelOverlayBitmask.southLine
+        )
+        XCTAssertEqual(forSaleCell.ownership, .forSale)
+        XCTAssertTrue(forSaleCell.isForSaleOrAuction)
+        XCTAssertTrue(forSaleCell.hasSouthLine)
+
+        let auctionCell = MinimapParcelCellFlags(
+            rawByte: MinimapParcelOwnership.auction.rawValue | MinimapParcelOverlayBitmask.westLine
+        )
+        XCTAssertEqual(auctionCell.ownership, .auction)
+        XCTAssertTrue(auctionCell.isForSaleOrAuction)
+        XCTAssertTrue(auctionCell.hasWestLine)
+
+        let selfCell = MinimapParcelCellFlags(rawByte: MinimapParcelOwnership.selfOwned.rawValue)
+        XCTAssertEqual(selfCell.ownership, .selfOwned)
+    }
+
+    func testParcelOverlayMultiChunkReassembly() {
+        let handle = MinimapGeometry.regionHandle(gridX: 1000, gridY: 1000)
+        var chunk0 = [UInt8](repeating: 0, count: MinimapParcelOverlay.standardChunkSize)
+        var chunk1 = [UInt8](repeating: 0, count: MinimapParcelOverlay.standardChunkSize)
+        var chunk2 = [UInt8](repeating: 0, count: MinimapParcelOverlay.standardChunkSize)
+        var chunk3 = [UInt8](repeating: 0, count: MinimapParcelOverlay.standardChunkSize)
+
+        // Row 0, col 3 (in chunk 0): south + west line
+        chunk0[3] = MinimapParcelOwnership.owned.rawValue
+            | MinimapParcelOverlayBitmask.southLine
+            | MinimapParcelOverlayBitmask.westLine
+        // Row 16, col 5 (in chunk 1, offset 5): for sale
+        chunk1[5] = MinimapParcelOwnership.forSale.rawValue
+        // Row 32, col 7 (in chunk 2, offset 7): auction
+        chunk2[7] = MinimapParcelOwnership.auction.rawValue
+        // Row 48, col 9 (in chunk 3, offset 9): ban-line collision
+        chunk3[9] = MinimapParcelOwnership.groupOwned.rawValue | MinimapParcelOverlayBitmask.collision
+
+        // Deliver out of order and include an invalid negative chunk that must be ignored.
+        let overlay = MinimapParcelOverlay.reassemble(
+            regionHandle: handle,
+            chunks: [
+                (sequenceId: -1, data: [0xFF]),
+                (sequenceId: 3, data: chunk3),
+                (sequenceId: 0, data: chunk0),
+                (sequenceId: 2, data: chunk2),
+                (sequenceId: 1, data: chunk1),
+                (sequenceId: 9, data: chunk0),
+            ],
+            revision: 4
+        )
+        XCTAssertNotNil(overlay)
+        XCTAssertEqual(overlay?.gridWidth, 64)
+        XCTAssertEqual(overlay?.gridHeight, 64)
+        XCTAssertEqual(overlay?.cells.count, 4096)
+        XCTAssertEqual(overlay?.cellFlags(col: 3, row: 0)?.hasSouthLine, true)
+        XCTAssertEqual(overlay?.cellFlags(col: 3, row: 0)?.hasWestLine, true)
+        XCTAssertEqual(overlay?.cellFlags(col: 5, row: 16)?.ownership, .forSale)
+        XCTAssertEqual(overlay?.cellFlags(col: 7, row: 32)?.ownership, .auction)
+        XCTAssertEqual(overlay?.cellFlags(col: 9, row: 48)?.hasCollision, true)
+        XCTAssertNil(overlay?.cellFlags(col: 64, row: 0))
+    }
+
+    func testParcelOverlayEdgeExtractionAndCellRunMerging() {
+        let handle = MinimapGeometry.regionHandle(gridX: 1001, gridY: 1002)
+        var cells = [UInt8](repeating: 0, count: 64 * 64)
+
+        // Contiguous south border on row 10, cols 4...6 (x = 16...28, y = 40)
+        for col in 4 ... 6 {
+            cells[10 * 64 + col] |= MinimapParcelOverlayBitmask.southLine
+        }
+        // Contiguous west border on col 4, rows 10...12 (x = 16, y = 40...52)
+        for row in 10 ... 12 {
+            cells[row * 64 + 4] |= MinimapParcelOverlayBitmask.westLine
+        }
+        // Contiguous for-sale cells on row 20, cols 10...11 (x = 40...48, y = 80...84)
+        cells[20 * 64 + 10] = MinimapParcelOwnership.forSale.rawValue
+        cells[20 * 64 + 11] = MinimapParcelOwnership.forSale.rawValue
+        // Auction cell on row 21, col 10 (x = 40...44, y = 84...88)
+        cells[21 * 64 + 10] = MinimapParcelOwnership.auction.rawValue
+        // Restricted/ban-line cells on row 30, cols 2...3 (x = 8...16, y = 120...124)
+        cells[30 * 64 + 2] = MinimapParcelOverlayBitmask.collision
+        cells[30 * 64 + 3] = MinimapParcelOverlayBitmask.collision
+
+        let overlay = MinimapParcelOverlay(
+            regionHandle: handle,
+            gridWidth: 64,
+            gridHeight: 64,
+            cellSizeMetres: 4.0,
+            cells: cells,
+            revision: 1
+        )
+        let geometry = MinimapParcelOverlayGeometry.extract(from: overlay)
+        XCTAssertNotNil(geometry)
+        XCTAssertEqual(
+            geometry?.borderSegments,
+            [
+                MinimapParcelLineSegment(startX: 16, startY: 40, endX: 28, endY: 40),
+                MinimapParcelLineSegment(startX: 16, startY: 40, endX: 16, endY: 52),
+            ]
+        )
+        XCTAssertEqual(
+            geometry?.forSaleCells,
+            [MinimapParcelCellRect(minX: 40, minY: 80, maxX: 48, maxY: 84)]
+        )
+        XCTAssertEqual(
+            geometry?.auctionCells,
+            [MinimapParcelCellRect(minX: 40, minY: 84, maxX: 44, maxY: 88)]
+        )
+        XCTAssertEqual(
+            geometry?.restrictedCells,
+            [MinimapParcelCellRect(minX: 8, minY: 120, maxX: 16, maxY: 124)]
+        )
+    }
+
+    func testParcelOverlayProjectionAcrossZoomLevelsAndRotation() {
+        let selfPos = (x: 128.0, y: 128.0)
+        let canvasSize = 256.0
+        let segment = MinimapParcelLineSegment(startX: 128, startY: 160, endX: 160, endY: 160)
+
+        // North-up across all three zoom levels (CLOSE=64m, MEDIUM=128m, FAR=256m).
+        for zoom in [MinimapZoom.close, .medium, .far] {
+            let scale = canvasSize / zoom.spanMetres
+            let projected = MinimapGeometry.projectSegment(
+                segment,
+                selfPosition: selfPos,
+                spanMetres: zoom.spanMetres,
+                canvasSize: canvasSize,
+                headingDegrees: 0
+            )
+            XCTAssertEqual(projected.start.x, 128.0, accuracy: 0.001)
+            XCTAssertEqual(projected.start.y, 128.0 - 32.0 * scale, accuracy: 0.001)
+            XCTAssertEqual(projected.end.x, 128.0 + 32.0 * scale, accuracy: 0.001)
+            XCTAssertEqual(projected.end.y, 128.0 - 32.0 * scale, accuracy: 0.001)
+        }
+
+        // Heading 90° East: North (+Y = 32m) rotates to the left (-X on screen),
+        // and East (+X = 32m) rotates straight up (-Y on screen).
+        let rotatedEast = MinimapGeometry.projectRegionPoint(
+            x: 128.0,
+            y: 160.0,
+            selfPosition: selfPos,
+            spanMetres: MinimapZoom.far.spanMetres,
+            canvasSize: canvasSize,
+            headingDegrees: 90
+        )
+        XCTAssertEqual(rotatedEast.x, 96.0, accuracy: 0.001)
+        XCTAssertEqual(rotatedEast.y, 128.0, accuracy: 0.001)
+
+        // Heading 180° South: North (+Y = 32m) rotates down (+Y on screen).
+        let rotatedSouth = MinimapGeometry.projectRegionPoint(
+            x: 128.0,
+            y: 160.0,
+            selfPosition: selfPos,
+            spanMetres: MinimapZoom.far.spanMetres,
+            canvasSize: canvasSize,
+            headingDegrees: 180
+        )
+        XCTAssertEqual(rotatedSouth.x, 128.0, accuracy: 0.001)
+        XCTAssertEqual(rotatedSouth.y, 160.0, accuracy: 0.001)
+    }
+
+    func testParcelOverlayCacheRevisionAndRegionInvalidation() {
+        let handleA = MinimapGeometry.regionHandle(gridX: 1000, gridY: 1000)
+        let handleB = MinimapGeometry.regionHandle(gridX: 1001, gridY: 1000)
+        var cellsA = [UInt8](repeating: 0, count: 64 * 64)
+        cellsA[0] = MinimapParcelOverlayBitmask.southLine
+        var cellsB = [UInt8](repeating: 0, count: 64 * 64)
+        cellsB[0] = MinimapParcelOwnership.forSale.rawValue
+
+        let overlayA1 = MinimapParcelOverlay(
+            regionHandle: handleA,
+            gridWidth: 64,
+            gridHeight: 64,
+            cellSizeMetres: 4.0,
+            cells: cellsA,
+            revision: 1
+        )
+        let overlayA2 = MinimapParcelOverlay(
+            regionHandle: handleA,
+            gridWidth: 64,
+            gridHeight: 64,
+            cellSizeMetres: 4.0,
+            cells: cellsA,
+            revision: 2
+        )
+        let overlayB1 = MinimapParcelOverlay(
+            regionHandle: handleB,
+            gridWidth: 64,
+            gridHeight: 64,
+            cellSizeMetres: 4.0,
+            cells: cellsB,
+            revision: 1
+        )
+
+        let cache = MinimapParcelOverlayCache()
+        let first = cache.geometry(for: overlayA1)
+        XCTAssertNotNil(first)
+        XCTAssertEqual(cache.rebuildCount, 1)
+
+        // Repeated 1-second minimap ticks with the same revision reuse cached geometry.
+        let cachedTick = cache.geometry(for: overlayA1)
+        XCTAssertEqual(cachedTick, first)
+        XCTAssertEqual(cache.rebuildCount, 1)
+
+        // Revision increment rebuilds once.
+        let rev2 = cache.geometry(for: overlayA2)
+        XCTAssertEqual(rev2?.revision, 2)
+        XCTAssertEqual(cache.rebuildCount, 2)
+
+        // Region change invalidates and rebuilds for the new region.
+        let regionB = cache.geometry(for: overlayB1)
+        XCTAssertEqual(regionB?.regionHandle, handleB)
+        XCTAssertEqual(regionB?.forSaleCells.count, 1)
+        XCTAssertEqual(cache.rebuildCount, 3)
+
+        // Nil clears cached geometry cleanly.
+        XCTAssertNil(cache.geometry(for: nil))
+    }
+
+    func testParcelOverlayLocalizationKeys() {
+        let en = Locale(identifier: "en")
+        XCTAssertEqual(L10n.Shell.Minimap.propertyLines.localized(in: en), "Property lines")
+        XCTAssertEqual(L10n.Shell.Minimap.parcelsForSale.localized(in: en), "Parcels for sale")
+        XCTAssertEqual(L10n.Shell.Minimap.propertyLinesShownA11y.localized(in: en), "property lines shown")
+        XCTAssertEqual(L10n.Shell.Minimap.parcelsForSaleShownA11y.localized(in: en), "parcels for sale shown")
+        for key in [
+            L10n.Shell.Minimap.propertyLines,
+            L10n.Shell.Minimap.propertyLinesA11y,
+            L10n.Shell.Minimap.propertyLinesShownA11y,
+            L10n.Shell.Minimap.parcelsForSale,
+            L10n.Shell.Minimap.parcelsForSaleA11y,
+            L10n.Shell.Minimap.parcelsForSaleShownA11y,
+        ] {
+            XCTAssertTrue(L10n.Shell.Minimap.allKeys.contains(key))
+            XCTAssertFalse(key.localized(in: en).isEmpty)
+        }
+    }
+
+    @MainActor
+    func testTeleportStoreParcelOverlayInvalidatesOnRegionChange() {
+        let store = TeleportStore()
+        let handleA = MinimapGeometry.regionHandle(gridX: 1000, gridY: 1000)
+        let handleB = MinimapGeometry.regionHandle(gridX: 1001, gridY: 1000)
+        var cells = [UInt8](repeating: 0, count: 64 * 64)
+        cells[0] = MinimapParcelOverlayBitmask.southLine | MinimapParcelOwnership.forSale.rawValue
+        let overlayA = MinimapParcelOverlay(
+            regionHandle: handleA,
+            gridWidth: 64,
+            gridHeight: 64,
+            cellSizeMetres: 4.0,
+            cells: cells,
+            revision: 1
+        )
+
+        store.bindSession(gridKey: "agni", name: "Resident")
+        store.applyRegionInfo(
+            MinimapRegionInput(
+                regionName: "Ahern",
+                regionHandle: handleA,
+                selfPosition: (x: 128, y: 128, z: 25)
+            )
+        )
+        store.applyParcelOverlay(overlayA)
+        XCTAssertEqual(store.minimapSnapshot?.parcelOverlay, overlayA)
+
+        // Crossing into a new region clears stale parcel overlay data immediately.
+        store.applyRegionInfo(
+            MinimapRegionInput(
+                regionName: "Morris",
+                regionHandle: handleB,
+                selfPosition: (x: 10, y: 128, z: 25)
+            )
+        )
+        XCTAssertNil(store.minimapSnapshot?.parcelOverlay)
+    }
 }

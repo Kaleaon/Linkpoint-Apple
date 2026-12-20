@@ -8227,6 +8227,7 @@ final class SessionBridge {
                     )
                     self.clearSceneStore()
                     self.clearTemporaryBlacklist()
+                    teleportStore?.applyParcelOverlay(nil)
                     let action = self.voiceCoordinator.onRegionEntered()
                     if action == .leaveSpatialKeepIntent {
                         self.stopVoiceSpatialTick()
@@ -8284,6 +8285,28 @@ final class SessionBridge {
             }
             self.lastObservedParcelLocalId = localId
             self.refreshParcelVoiceForAutoRejoin(session: session)
+        }
+
+        FlowBridge.collectStateFlow(
+            session.parcelOverlay,
+            as: linkpoint_base.ParcelOverlayGrid.self,
+            in: flowSubscriptions
+        ) { [weak self, weak teleportStore] grid in
+            guard let self, self.session === session else { return }
+            guard let grid else {
+                teleportStore?.applyParcelOverlay(nil)
+                return
+            }
+            let rawBytes = Array(Self.data(from: grid.cells))
+            let mapped = MinimapParcelOverlay(
+                regionHandle: grid.regionHandle,
+                gridWidth: Int(grid.gridWidth),
+                gridHeight: Int(grid.gridHeight),
+                cellSizeMetres: Double(grid.cellSizeMeters),
+                cells: rawBytes,
+                revision: grid.revision
+            )
+            teleportStore?.applyParcelOverlay(mapped)
         }
 
         FlowBridge.collectStateFlow(
