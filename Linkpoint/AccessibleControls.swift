@@ -210,6 +210,16 @@ enum AccessibleControlsDefaults {
     /// NOT the trunk's 48dp.
     static let minControlRowHeight: CGFloat = 44
 
+    /// Resolves an optional caller-supplied minimum control height against
+    /// the 44pt HIG floor (`minControlRowHeight`), ignoring `nil` or
+    /// non-finite values.
+    static func resolvedControlMinHeight(_ requested: CGFloat?) -> CGFloat {
+        guard let requested, requested.isFinite else {
+            return minControlRowHeight
+        }
+        return max(requested, minControlRowHeight)
+    }
+
     /// The chat announcement throttle window, milliseconds — the
     /// trunk's CHAT_ANNOUNCE_THROTTLE_MS, unchanged.
     static let chatAnnounceThrottleMs: Int64 = 1_500
@@ -2918,10 +2928,12 @@ struct AccessibleHoldOrToggleAction: Equatable {
     /// the `.isSelected` accessibility trait (WCAG 1.4.1, 4.1.2, 2.5.8).
     struct AccessibleFilterChip: View {
         @Environment(\.linkpointTheme) private var theme
+        @Environment(\.isEnabled) private var isEnabled
         let label: String
         let isSelected: Bool
         var tint: Color = .accentColor
         var isFullWidth: Bool = false
+        var minHeight: CGFloat = AccessibleControlsDefaults.minControlRowHeight
         var accessibilityLabelText: String?
         /// Entity this chip acts on (mirror cycle 477): when set and
         /// no explicit accessibility label is given, the spoken name
@@ -2936,6 +2948,7 @@ struct AccessibleHoldOrToggleAction: Equatable {
             isSelected: Bool,
             tint: Color = .accentColor,
             isFullWidth: Bool = false,
+            minHeight: CGFloat? = nil,
             accessibilityLabel: String? = nil,
             entityName: String? = nil,
             fallbackEntity: String = "",
@@ -2945,6 +2958,7 @@ struct AccessibleHoldOrToggleAction: Equatable {
             self.isSelected = isSelected
             self.tint = tint
             self.isFullWidth = isFullWidth
+            self.minHeight = AccessibleControlsDefaults.resolvedControlMinHeight(minHeight)
             self.accessibilityLabelText = accessibilityLabel
             self.entityName = entityName
             self.fallbackEntity = fallbackEntity
@@ -2955,6 +2969,27 @@ struct AccessibleHoldOrToggleAction: Equatable {
             accessibilityLabelText ?? AccessibleControlsDefaults.formatEntityActionLabel(
                 action: label, entity: entityName, fallbackEntity: fallbackEntity
             )
+        }
+
+        private var foregroundColor: Color {
+            if !isEnabled {
+                return .secondary
+            }
+            return isSelected ? tint : .primary
+        }
+
+        private var backgroundColor: Color {
+            if !isEnabled {
+                return theme.scheme.surfaceVariant.color.opacity(0.55)
+            }
+            return isSelected ? tint.opacity(0.15) : theme.scheme.surfaceVariant.color
+        }
+
+        private var borderColor: Color {
+            if !isEnabled {
+                return separatorBorderColor
+            }
+            return isSelected ? tint : separatorBorderColor
         }
 
         var body: some View {
@@ -2973,16 +3008,16 @@ struct AccessibleHoldOrToggleAction: Equatable {
                 .padding(.horizontal, 12)
                 .frame(
                     maxWidth: isFullWidth ? .infinity : nil,
-                    minHeight: AccessibleControlsDefaults.minControlRowHeight
+                    minHeight: minHeight
                 )
-                .foregroundStyle(isSelected ? tint : .primary)
+                .foregroundStyle(foregroundColor)
                 .background(
-                    isSelected ? tint.opacity(0.15) : theme.scheme.surfaceVariant.color,
+                    backgroundColor,
                     in: RoundedRectangle(cornerRadius: 10)
                 )
                 .overlay {
                     RoundedRectangle(cornerRadius: 10)
-                        .stroke(isSelected ? tint : separatorBorderColor, lineWidth: isSelected ? 2 : 1)
+                        .stroke(borderColor, lineWidth: isSelected ? 2 : 1)
                 }
                 .contentShape(RoundedRectangle(cornerRadius: 10))
             }
