@@ -189,9 +189,6 @@ public enum MapSearchTeleportPolicy {
         return "Teleport to \"" + regionName + "\" failed: " + r
     }
 
-    public static func slashTeleportNotStarted(regionName: String) -> String {
-        return "Teleport to \"" + regionName + "\" could not be started"
-    }
 
     // MapBlockReply merge: store blocks with x>0||y>0 keyed (x,y);
     // complete a name-lookup waiter only on match, canonical sentinel

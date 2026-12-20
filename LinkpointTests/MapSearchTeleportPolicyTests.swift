@@ -134,8 +134,6 @@ final class MapSearchTeleportPolicyTests: XCTestCase {
             regionName: "Nowhere", reason: nil
         ),
         "Teleport to \"Nowhere\" failed: Region lookup failed")
-        XCTAssertEqual(MapSearchTeleportPolicy.slashTeleportNotStarted(regionName: "Nowhere"),
-                       "Teleport to \"Nowhere\" could not be started")
         let coords = MapSearchTeleportPolicy.directoryCoords(
             globalX: 0, globalY: 0, globalZ: 10, flags: 1
         )

@@ -503,20 +503,12 @@ struct ParcelStreamStatusLabels: Equatable, Sendable {
     var paused: String
     var idle: String
 
-    static let english = ParcelStreamStatusLabels(
-        offMuted: "Off / Muted",
-        couldNotPlay: "Could not play",
-        connecting: "Connecting\u{2026}",
-        playing: "Playing",
-        paused: "Paused",
-        idle: "Idle"
-    )
 }
 
 extension ParcelAudioPlaybackState {
     func localizedStatusLabel(
         enabled: Bool,
-        labels: ParcelStreamStatusLabels = .english
+        labels: ParcelStreamStatusLabels
     ) -> String {
         guard enabled else { return labels.offMuted }
         switch self {

@@ -462,9 +462,5 @@ final class ParcelAudioPolicyTests: XCTestCase {
                 .localizedStatusLabel(enabled: true, labels: labels),
             "Paused (Background)"
         )
-        XCTAssertEqual(
-            ParcelStreamStatusLabels.english.connecting,
-            "Connecting\u{2026}"
-        )
     }
 }

@@ -235,6 +235,27 @@ final class ParcelAudioPlayerController {
             playbackState = .blocked(reason)
             publishParcelAudioState()
         case .allowed(let url):
+            // Live cleartext-scope gate at playback: re-check the
+            // media-only ATS scope here so no future validator
+            // change can start a cleartext grid/private stream.
+            // Local targets stay exempt (local OpenSim grids).
+            if url.scheme?.lowercased() == "http",
+               !EndpointSecurityPolicy.isLocalHostTarget(url.host ?? ""),
+               !EndpointSecurityPolicy.isParcelMediaUrlAllowed(
+                   url.absoluteString
+               ) {
+                validatedStreamUrl = nil
+                clearStreamMetadataAndNowPlaying()
+                tearDownPlayer(deactivateFocus: true)
+                playbackState = .blocked(
+                    "Blocked cleartext HTTP audio stream on "
+                        + "'\(url.host ?? "")'. Cleartext parcel "
+                        + "streams are only allowed on public "
+                        + "non-grid hosts."
+                )
+                publishParcelAudioState()
+                return
+            }
             let previousUrl = validatedStreamUrl
             validatedStreamUrl = url
             if previousUrl == url, isStreamEnabled, playbackState.isPlayingOrLoading {
