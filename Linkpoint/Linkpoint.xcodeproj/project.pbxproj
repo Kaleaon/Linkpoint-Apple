@@ -102,6 +102,7 @@
 		A1B2C3D4E5F6032C /* SkyWorldDomainPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6032D /* SkyWorldDomainPolicy.swift */; };
 		A1B2C3D4E5F60330 /* CameraRigCouplingPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60331 /* CameraRigCouplingPolicy.swift */; };
 		A1B2C3D4E5F60334 /* RenderStatsHudPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60335 /* RenderStatsHudPolicy.swift */; };
+		A1B2C3D4E5F6FA20 /* LagMeterPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6FA21 /* LagMeterPolicy.swift */; };
 		A1B2C3D4E5F60338 /* CinematicLookPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60339 /* CinematicLookPolicy.swift */; };
 		A1B2C3D4E5F6033C /* MfaHardeningPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6033D /* MfaHardeningPolicy.swift */; };
 		A1B2C3D4E5F66530 /* ConnectResultRetention653.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F66531 /* ConnectResultRetention653.swift */; };
@@ -388,6 +389,7 @@
 		A1B2C3D4E5F6032E /* SkyWorldDomainPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6032F /* SkyWorldDomainPolicyTests.swift */; };
 		A1B2C3D4E5F60332 /* CameraRigCouplingPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60333 /* CameraRigCouplingPolicyTests.swift */; };
 		A1B2C3D4E5F60336 /* RenderStatsHudPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60337 /* RenderStatsHudPolicyTests.swift */; };
+		A1B2C3D4E5F6FA22 /* LagMeterPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6FA23 /* LagMeterPolicyTests.swift */; };
 		A1B2C3D4E5F6033A /* CinematicLookPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6033B /* CinematicLookPolicyTests.swift */; };
 		A1B2C3D4E5F6033E /* MfaHardeningPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6033F /* MfaHardeningPolicyTests.swift */; };
 		A1B2C3D4E5F66532 /* ConnectResultRetention653Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F66533 /* ConnectResultRetention653Tests.swift */; };
@@ -1172,6 +1174,7 @@
 		A1B2C3D4E5F6032D /* SkyWorldDomainPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkyWorldDomainPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60331 /* CameraRigCouplingPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraRigCouplingPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60335 /* RenderStatsHudPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderStatsHudPolicy.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6FA21 /* LagMeterPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LagMeterPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60339 /* CinematicLookPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CinematicLookPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6033D /* MfaHardeningPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MfaHardeningPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F66531 /* ConnectResultRetention653.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectResultRetention653.swift; sourceTree = "<group>"; };
@@ -1458,6 +1461,7 @@
 		A1B2C3D4E5F6032F /* SkyWorldDomainPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkyWorldDomainPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60333 /* CameraRigCouplingPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraRigCouplingPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60337 /* RenderStatsHudPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderStatsHudPolicyTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6FA23 /* LagMeterPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LagMeterPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6033B /* CinematicLookPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CinematicLookPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6033F /* MfaHardeningPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MfaHardeningPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F66533 /* ConnectResultRetention653Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectResultRetention653Tests.swift; sourceTree = "<group>"; };
@@ -2248,6 +2252,7 @@
 				A1B2C3D4E5F6032D /* SkyWorldDomainPolicy.swift */,
 				A1B2C3D4E5F60331 /* CameraRigCouplingPolicy.swift */,
 				A1B2C3D4E5F60335 /* RenderStatsHudPolicy.swift */,
+				A1B2C3D4E5F6FA21 /* LagMeterPolicy.swift */,
 				A1B2C3D4E5F60339 /* CinematicLookPolicy.swift */,
 				A1B2C3D4E5F6033D /* MfaHardeningPolicy.swift */,
 				A1B2C3D4E5F66531 /* ConnectResultRetention653.swift */,
@@ -2853,6 +2858,7 @@
 				A1B2C3D4E5F6032F /* SkyWorldDomainPolicyTests.swift */,
 				A1B2C3D4E5F60333 /* CameraRigCouplingPolicyTests.swift */,
 				A1B2C3D4E5F60337 /* RenderStatsHudPolicyTests.swift */,
+				A1B2C3D4E5F6FA23 /* LagMeterPolicyTests.swift */,
 				A1B2C3D4E5F6033B /* CinematicLookPolicyTests.swift */,
 				A1B2C3D4E5F6033F /* MfaHardeningPolicyTests.swift */,
 				A1B2C3D4E5F66533 /* ConnectResultRetention653Tests.swift */,
@@ -3418,6 +3424,7 @@
 				A1B2C3D4E5F6032C /* SkyWorldDomainPolicy.swift in Sources */,
 				A1B2C3D4E5F60330 /* CameraRigCouplingPolicy.swift in Sources */,
 				A1B2C3D4E5F60334 /* RenderStatsHudPolicy.swift in Sources */,
+				A1B2C3D4E5F6FA20 /* LagMeterPolicy.swift in Sources */,
 				A1B2C3D4E5F60338 /* CinematicLookPolicy.swift in Sources */,
 				A1B2C3D4E5F6033C /* MfaHardeningPolicy.swift in Sources */,
 				A1B2C3D4E5F66530 /* ConnectResultRetention653.swift in Sources */,
@@ -3998,6 +4005,7 @@
 				A1B2C3D4E5F6032E /* SkyWorldDomainPolicyTests.swift in Sources */,
 				A1B2C3D4E5F60332 /* CameraRigCouplingPolicyTests.swift in Sources */,
 				A1B2C3D4E5F60336 /* RenderStatsHudPolicyTests.swift in Sources */,
+				A1B2C3D4E5F6FA22 /* LagMeterPolicyTests.swift in Sources */,
 				A1B2C3D4E5F6033A /* CinematicLookPolicyTests.swift in Sources */,
 				A1B2C3D4E5F6033E /* MfaHardeningPolicyTests.swift in Sources */,
 				A1B2C3D4E5F66532 /* ConnectResultRetention653Tests.swift in Sources */,
