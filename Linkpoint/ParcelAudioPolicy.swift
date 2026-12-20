@@ -73,6 +73,39 @@ enum ParcelStreamUrlValidation: Equatable, Sendable {
         }
         return .allowed(validatedUrl)
     }
+
+    /// Validates a parcel audio HTTP redirect hop against
+    /// `EndpointSecurityPolicy.redirectDecision` (status set, `maxRedirects`,
+    /// no `https://` -> `http://` downgrade, no userinfo, no private/loopback
+    /// targets under `.publicOnly`) and re-checks `decision.nextUrl` with
+    /// `ParcelStreamUrlValidation.validate` so cleartext redirects to Linden
+    /// Lab grid hosts (`lindenlab.com`, `secondlife.com`) are rejected.
+    static func validateRedirectHop(
+        status: Int,
+        method: String = "GET",
+        current: URL,
+        location: String,
+        redirectsSoFar: Int,
+        policy: EndpointSecurityPolicy
+    ) throws -> EndpointSecurityPolicy.RedirectDecision {
+        let decision = try policy.redirectDecision(
+            status: status,
+            method: method,
+            current: current,
+            location: location,
+            redirectsSoFar: redirectsSoFar
+        )
+        switch validate(decision.nextUrl.absoluteString, policy: policy) {
+        case .allowed:
+            return decision
+        case .blockedCleartextAts(_, let message):
+            throw EndpointBlockedError(message)
+        case .blocked(let reason):
+            throw EndpointBlockedError(reason)
+        case .empty:
+            throw EndpointBlockedError("Blocked redirect to empty URL")
+        }
+    }
 }
 
 /// Validation outcome for `ParcelSnapshot.mediaUrl` before presenting `SFSafariViewController`.
