@@ -234,7 +234,7 @@ struct InventorySharePickerSheetView: View {
                 Label(folder.name, systemImage: "folder")
                     .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.linkpointFocusable)
             .accessibilityLabel(L10n.Shell.Ui.openFolder.formatted(in: locale, ["v1": "\(folder.name)"]))
             Button {
                 pendingTarget = .folder(folder)
@@ -271,7 +271,7 @@ struct InventorySharePickerSheetView: View {
             }
             .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.linkpointFocusable)
         .disabled(isSending)
         .accessibilityLabel(L10n.Shell.Ui.shareItemWith.formatted(in: locale, ["v1": "\(item.name)", "v2": "\(recipientName)"]))
         .accessibilityIdentifier("inventory_share_picker_item_\(item.id.uuidString)")
