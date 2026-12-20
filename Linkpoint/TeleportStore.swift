@@ -6,6 +6,8 @@ import Foundation
 import Observation
 #if canImport(UIKit)
     import UIKit
+#elseif canImport(AppKit)
+    import AppKit
 #endif
 
 /// Pure-Swift snapshot of region state fed reactively from `session.region`.
@@ -167,6 +169,16 @@ final class TeleportStore {
     /// Bounded LRU cache (64 entries) and sanitized login `map-server-url`
     /// for grid-aware world map tiles. Cleared on logout and grid switch.
     let worldMapTileStore = WorldMapTileStore()
+    #if canImport(ImageIO) && (canImport(UIKit) || canImport(AppKit))
+        /// Bounded 64-entry LRU cache of pre-decoded `PlatformImage` tiles for
+        /// `loadMapTileImage`, synchronized with `worldMapTileStore.cacheGeneration`.
+        @ObservationIgnored private let decodedMapTileCache = MapTileLRUCache<PlatformImage>(
+            maxEntries: WorldMapTileStore.defaultMaxEntries
+        )
+        @ObservationIgnored private var decodedMapTileGeneration: UInt64 = 0
+        /// Optional test hook observing whether `loadMapTileImage` decoded off `@MainActor`.
+        @ObservationIgnored var onMapTileImageDecode: (@Sendable (Bool) -> Void)?
+    #endif
     /// Policy-enforcing ephemeral `URLSession` holder for world map tile fetches.
     @ObservationIgnored private let mapTileSessionHolder = EndpointPolicySessionHolder(policy: .publicOnly)
     /// Active grid `EndpointSecurityPolicy` enforced on `map-server-url` and tile fetches.
@@ -402,6 +414,7 @@ final class TeleportStore {
             rawMapServerURL: nil,
             policy: endpointSecurityPolicy
         )
+        syncDecodedMapTileCache()
         worldMapBlocks = [:]
         worldMapBlocksUpdatedAt = nil
         lastTeleportTarget = nil
@@ -426,6 +439,7 @@ final class TeleportStore {
                 rawMapServerURL: worldMapTileStore.mapServerURL,
                 policy: policy
             )
+            syncDecodedMapTileCache()
         }
         rebuildMinimapSnapshot()
     }
@@ -868,6 +882,7 @@ final class TeleportStore {
             rawMapServerURL: raw,
             policy: effectivePolicy
         )
+        syncDecodedMapTileCache()
         rebuildMinimapSnapshot()
     }
 
@@ -1226,13 +1241,47 @@ final class TeleportStore {
         currentRegionTerrainHeights = heights
     }
 
-    #if canImport(UIKit)
+    private func syncDecodedMapTileCache() {
+        #if canImport(ImageIO) && (canImport(UIKit) || canImport(AppKit))
+            let currentGeneration = worldMapTileStore.cacheGeneration
+            if decodedMapTileGeneration != currentGeneration {
+                decodedMapTileCache.clear()
+                decodedMapTileGeneration = currentGeneration
+            }
+        #endif
+    }
+
+    #if canImport(ImageIO) && (canImport(UIKit) || canImport(AppKit))
+        /// Number of decoded `PlatformImage` entries currently cached for `loadMapTileImage` (<= 64).
+        var cachedMapTileImageCount: Int {
+            syncDecodedMapTileCache()
+            return decodedMapTileCache.size()
+        }
+
         /// Asynchronously loads a grid-aware map tile image using `MapSearchTeleportPolicy.tileURL`
-        /// and `WorldMapTileStore` (`MapTileLRUCache`, 64 entries). Returns nil when `map-server-url`
-        /// is absent/invalid (never falling back to Second Life tile hosts).
-        func loadMapTileImage(x: Int, y: Int, zoomLevel: Int = 1) async -> UIImage? {
-            if let cached = worldMapTileStore.cachedTileData(x: x, y: y, zoomLevel: zoomLevel),
-               let image = UIImage(data: cached) {
+        /// and `WorldMapTileStore` (`MapTileLRUCache`, 64 entries). Decodes tile bytes off
+        /// `@MainActor` via `MapTileImageDecoder` and caches decoded `PlatformImage` instances
+        /// in a bounded 64-entry LRU cache that clears on grid switch or logout.
+        /// Returns nil when `map-server-url` is absent/invalid (never falling back to Second Life tile hosts).
+        func loadMapTileImage(x: Int, y: Int, zoomLevel: Int = 1) async -> PlatformImage? {
+            syncDecodedMapTileCache()
+            let tileKey = WorldMapTileKey(x: x, y: y, zoomLevel: zoomLevel).cacheKey
+            let startGeneration = worldMapTileStore.cacheGeneration
+            if let cachedImage = decodedMapTileCache.get(tileKey) {
+                return cachedImage
+            }
+            if let cachedData = worldMapTileStore.cachedTileData(x: x, y: y, zoomLevel: zoomLevel) {
+                let decodeHook = onMapTileImageDecode
+                guard let cgImage = await MapTileImageDecoder.decodeCGImageOffMain(
+                          from: cachedData,
+                          onDecode: decodeHook
+                      ),
+                      worldMapTileStore.cacheGeneration == startGeneration else {
+                    syncDecodedMapTileCache()
+                    return nil
+                }
+                let image = MapTileImageDecoder.makePlatformImage(from: cgImage)
+                decodedMapTileCache.put(tileKey, image)
                 return image
             }
             guard let url = worldMapTileStore.tileURL(x: x, y: y, zoomLevel: zoomLevel),
@@ -1246,15 +1295,31 @@ final class TeleportStore {
                 )
                 guard let http = response as? HTTPURLResponse,
                       (200 ... 299).contains(http.statusCode),
-                      let image = UIImage(data: data) else {
+                      !data.isEmpty,
+                      worldMapTileStore.cacheGeneration == startGeneration else {
+                    syncDecodedMapTileCache()
                     return nil
                 }
+                let decodeHook = onMapTileImageDecode
+                guard let cgImage = await MapTileImageDecoder.decodeCGImageOffMain(
+                          from: data,
+                          onDecode: decodeHook
+                      ),
+                      worldMapTileStore.cacheGeneration == startGeneration else {
+                    syncDecodedMapTileCache()
+                    return nil
+                }
+                let image = MapTileImageDecoder.makePlatformImage(from: cgImage)
                 worldMapTileStore.storeTileData(data, x: x, y: y, zoomLevel: zoomLevel)
+                decodedMapTileCache.put(tileKey, image)
                 return image
             } catch {
                 return nil
             }
         }
+    #endif
+
+    #if canImport(UIKit)
 
         /// Renders a procedural terrain tile for the current region using
         /// `WorldMapTerrainRenderer.renderTerrainRGBA` and `MapSearchTeleportPolicy.terrainBandColor`.
@@ -3464,6 +3529,7 @@ final class TeleportStore {
         lastRadarAlertBanner = nil
         recentRadarAlerts = []
         worldMapTileStore.clear()
+        syncDecodedMapTileCache()
         mapTileSessionHolder.resetAndInvalidate(policy: .publicOnly)
         worldMapBlocks = [:]
         worldMapBlocksUpdatedAt = nil

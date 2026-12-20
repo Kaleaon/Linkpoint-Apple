@@ -476,12 +476,12 @@ struct WorldMapView: View {
         let block = navigation.mapBlocks["\(gx),\(gy)"]
         let mapPalette = theme.mapCartographicPalette
         ZStack(alignment: .bottomLeading) {
-            #if canImport(UIKit)
+            #if canImport(UIKit) || canImport(AppKit)
                 if let server = navigation.mapServerURL,
-                   let uiImage = navigation.tileLoader.cachedImage(
+                   let tileImage = navigation.tileLoader.cachedImage(
                        x: gx, y: gy, mapServerURL: server, zoomLevel: 1
                    ) {
-                    Image(uiImage: uiImage)
+                    Image(platformImage: tileImage)
                         .resizable()
                         .interpolation(.medium)
                         .frame(width: tileSize, height: tileSize)
