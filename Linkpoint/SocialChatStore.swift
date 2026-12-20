@@ -98,6 +98,9 @@ final class SocialChatStore {
     // MARK: - Chat Modernisation (mirror cycle 139)
 
     private(set) var localChatEntries: [LocalChatEntry] = []
+    /// Session-scoped sent-line history shared across `WorldChatBar` and
+    /// `LocalChatPaneView`; cleared in `resetForLogout()`.
+    var localChatInputHistory = LocalChatInputHistory()
     /// Live chat retained across the last disconnect for
     /// the login banner's View-chat strip (G-698-1).
     /// Captured in `resetForLogout` before the entries
@@ -5008,6 +5011,7 @@ final class SocialChatStore {
         expireAndResetNotificationsOnLogout()
         chatReadCursors.reset()
         chatUnreadCounts = ChatUnreadCounts485()
+        localChatInputHistory.clear()
         clearGroupChat()
         groupSnoozeAccount = nil
         groupSnoozes = [:]

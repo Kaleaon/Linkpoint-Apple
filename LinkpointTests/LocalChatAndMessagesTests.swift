@@ -458,4 +458,101 @@ final class LocalChatAndMessagesTests: XCTestCase {
         XCTAssertEqual(store.conferenceTarget?.id, expectedSessionId)
         XCTAssertTrue(store.conferenceSessions.contains { $0.id == expectedSessionId })
     }
+
+    // MARK: - Shared Local Chat Input History
+
+    func testLocalChatInputHistoryRecordsFiltersDuplicatesAndEvictsOldestAtFifty() {
+        var history = LocalChatInputHistory()
+        XCTAssertTrue(history.isEmpty)
+        XCTAssertEqual(history.recentLines, [])
+        XCTAssertNil(history.stepUp(currentDraft: "draft"))
+        XCTAssertNil(history.stepDown())
+
+        history.record("")
+        history.record("   \t\n  ")
+        XCTAssertTrue(history.isEmpty)
+
+        history.record("hello")
+        history.record("hello")
+        history.record("  hello  ")
+        XCTAssertEqual(history.entries, ["hello"])
+
+        // Non-consecutive duplicates are preserved.
+        history.record("/1 dance")
+        history.record("hello")
+        XCTAssertEqual(history.entries, ["hello", "/1 dance", "hello"])
+        XCTAssertEqual(history.recentLines, ["hello", "/1 dance", "hello"])
+
+        // Exceed 50-line default capacity and verify FIFO eviction.
+        history.clear()
+        for index in 1 ... 55 {
+            history.record("line \(index)")
+        }
+        XCTAssertEqual(history.count, 50)
+        XCTAssertEqual(history.entries.first, "line 6")
+        XCTAssertEqual(history.entries.last, "line 55")
+        XCTAssertEqual(history.recentLines.first, "line 55")
+        XCTAssertEqual(history.recentLines.last, "line 6")
+    }
+
+    func testLocalChatInputHistoryStepUpDownStashesAndRestoresDraft() {
+        var history = LocalChatInputHistory()
+        history.record("first")
+        history.record("second")
+        history.record("third")
+
+        XCTAssertTrue(history.canStepUp)
+        XCTAssertFalse(history.canStepDown)
+        XCTAssertFalse(history.isNavigating)
+
+        XCTAssertEqual(history.stepUp(currentDraft: "in progress"), "third")
+        XCTAssertTrue(history.isNavigating)
+        XCTAssertTrue(history.canStepDown)
+        XCTAssertEqual(history.stepUp(currentDraft: "ignored while navigating"), "second")
+        XCTAssertEqual(history.stepUp(currentDraft: "ignored"), "first")
+        XCTAssertFalse(history.canStepUp)
+        XCTAssertNil(history.stepUp(currentDraft: "ignored"))
+
+        XCTAssertEqual(history.stepDown(), "second")
+        XCTAssertEqual(history.stepDown(), "third")
+        XCTAssertEqual(history.stepDown(), "in progress")
+        XCTAssertFalse(history.isNavigating)
+        XCTAssertFalse(history.canStepDown)
+        XCTAssertNil(history.stepDown())
+    }
+
+    func testLocalChatInputHistoryManualEditResetsNavigationCursor() {
+        var history = LocalChatInputHistory()
+        history.record("alpha")
+        history.record("beta")
+
+        XCTAssertEqual(history.stepUp(currentDraft: "original"), "beta")
+        XCTAssertEqual(history.stepUp(currentDraft: "ignored"), "alpha")
+        XCTAssertTrue(history.isNavigating)
+
+        history.noteManualEdit()
+        XCTAssertFalse(history.isNavigating)
+        XCTAssertFalse(history.canStepDown)
+
+        // Next Up press starts from the newest entry and stashes the edited text.
+        XCTAssertEqual(history.stepUp(currentDraft: "alpha edited"), "beta")
+        XCTAssertEqual(history.stepDown(), "alpha edited")
+    }
+
+    @MainActor
+    func testSocialChatStoreClearsSharedLocalChatInputHistoryOnLogout() {
+        let suiteName = "linkpoint.tests.chat.history.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let store = SocialChatStore(chatLogStore: nil, muteDefaults: defaults)
+        store.localChatInputHistory.record("hello from world bar")
+        store.localChatInputHistory.record("/1 dance")
+        XCTAssertEqual(store.localChatInputHistory.recentLines, ["/1 dance", "hello from world bar"])
+
+        store.resetForLogout()
+        XCTAssertTrue(store.localChatInputHistory.isEmpty)
+        XCTAssertEqual(store.localChatInputHistory.recentLines, [])
+        XCTAssertNil(store.localChatInputHistory.stepUp(currentDraft: "after logout"))
+    }
 }
