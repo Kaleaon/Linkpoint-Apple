@@ -2798,6 +2798,25 @@ struct WorldViewportHostView: View {
         }
     }
 
+    private func performDerender(pick: WorldPickResult, isAvatar: Bool, permanent: Bool) {
+        let derendered = renderingSettingsStore.onDerenderObject?(
+            pick.localId,
+            pick.label,
+            isAvatar,
+            permanent
+        ) ?? false
+        if derendered {
+            controller.dismissPick()
+            controller.buildStatusMessage = permanent
+                ? "Added \(pick.label) to permanent Asset Blacklist."
+                : "Temporarily derendered \(pick.label) for this session."
+        } else {
+            controller.buildStatusMessage = permanent
+                ? "Could not blacklist \(pick.label)."
+                : "Could not derender \(pick.label)."
+        }
+    }
+
     private func openValidatedParcelMediaFromClickAction() {
         let parcel = teleportStore.currentParcel
         let decision = ParcelMediaLaunchPolicy.resolve(
@@ -3382,6 +3401,10 @@ struct WorldViewportHostView: View {
             return L10n.Shell.Typed.WorldAction.zoomIn
         case .toggleMute:
             return action.isDestructive ? L10n.Shell.Radar.mute : L10n.Shell.Ui.unmute
+        case .derender:
+            return L10n.Shell.Ui.derender
+        case .derenderBlacklist:
+            return L10n.Shell.Ui.blacklist
         case .inspect:
             return L10n.Shell.Docked.inspect
         }
@@ -3410,6 +3433,10 @@ struct WorldViewportHostView: View {
             return action.isDestructive
                 ? L10n.Shell.Ui.mute.formatted(in: locale, ["v1": residentName])
                 : L10n.Shell.Ui.unmute2.formatted(in: locale, ["v1": residentName])
+        case .derender:
+            return L10n.Shell.Ui.temporarilyDerender.formatted(in: locale, ["v1": residentName])
+        case .derenderBlacklist:
+            return L10n.Shell.Ui.permanentlyBlacklist.formatted(in: locale, ["v1": residentName])
         case .inspect:
             return L10n.Shell.Ui.inspect.formatted(in: locale, ["v1": residentName])
         }
@@ -3453,6 +3480,10 @@ struct WorldViewportHostView: View {
             } else {
                 pendingAvatarMuteAction = .muteResident(id: avatarId, name: pick.label)
             }
+        case .derender:
+            performDerender(pick: pick, isAvatar: true, permanent: false)
+        case .derenderBlacklist:
+            performDerender(pick: pick, isAvatar: true, permanent: true)
         case .inspect:
             inspectedObjectFocus = .overview
             inspectedObject = pick.fullId != nil
@@ -3681,6 +3712,32 @@ struct WorldViewportHostView: View {
                         .buttonStyle(.bordered)
                         .accessibilityLabel(L10n.Shell.Ui.inspectInBuildStudio.key)
                         .accessibilityIdentifier("world_pick_build_button")
+                    }
+
+                    if resolved.showDerender {
+                        Button {
+                            performDerender(pick: pick, isAvatar: false, permanent: false)
+                        } label: {
+                            Label(L10n.Shell.Ui.derender.key, systemImage: "eye.slash")
+                                .frame(maxWidth: .infinity, minHeight: 48)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityLabel(
+                            L10n.Shell.Ui.temporarilyDerender.formatted(in: locale, ["v1": "\(pick.label)"])
+                        )
+                        .accessibilityIdentifier("world_pick_derender_button")
+
+                        Button(role: .destructive) {
+                            performDerender(pick: pick, isAvatar: false, permanent: true)
+                        } label: {
+                            Label(L10n.Shell.Ui.blacklist.key, systemImage: "eye.slash.fill")
+                                .frame(maxWidth: .infinity, minHeight: 48)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityLabel(
+                            L10n.Shell.Ui.permanentlyBlacklist.formatted(in: locale, ["v1": "\(pick.label)"])
+                        )
+                        .accessibilityIdentifier("world_pick_blacklist_button")
                     }
 
                     if resolved.showDelete {
@@ -3991,6 +4048,18 @@ struct WorldViewportHostView: View {
                                     initialFaceIndex: pick.face
                                 )
                             )
+                        }
+                    )
+                }
+                if resolved.showDerender {
+                    actions.append(
+                        DesktopObjectContextMenuAction(title: L10n.Shell.Ui.derender.localized(in: locale)) {
+                            performDerender(pick: pick, isAvatar: false, permanent: false)
+                        }
+                    )
+                    actions.append(
+                        DesktopObjectContextMenuAction(title: L10n.Shell.Ui.blacklist.localized(in: locale)) {
+                            performDerender(pick: pick, isAvatar: false, permanent: true)
                         }
                     )
                 }
