@@ -234,6 +234,7 @@ final class AccessibleHeadingAuditTests: XCTestCase {
             "TeleportProgressView.swift",
             "AssetStreamingView.swift",
             "CrashReportPopup.swift",
+            "DesignPackShells.swift",
         ]
 
         for fileName in requiredFiles {
