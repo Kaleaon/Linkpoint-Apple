@@ -1,6 +1,6 @@
 {
   "description": "Strict ratchet allowlist of unwired Linkpoint/**/*Policy.swift files. Remove entries as they gain live callers; never add new unwired policies.",
-  "max_unwired_policies": 18,
+  "max_unwired_policies": 17,
   "unwired_policies": {
     "Linkpoint/AgentPositionPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -103,12 +103,6 @@
       "disposition": "deferred-renderer-pass",
       "kind": "zero-caller",
       "reason": "Metal GPU texture upload completion callback for CPU buffer eviction"
-    },
-    "Linkpoint/WearableUdpPersistencePolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "disposition": "deferred-base-export",
-      "kind": "zero-caller",
-      "reason": "Staged docs/linkpoint-base-inventory-verbs.patch (CreateInventoryItem/UpdateCreateInventoryItem/BulkUpdateInventory) not yet landed in linkpoint-base XCFramework beside WearablesController.swift (cycle 566)"
     }
   },
   "required_policy_symbols": {
@@ -163,7 +157,7 @@
       }
     ]
   },
-  "max_unwired_policy_symbols": 1878,
+  "max_unwired_policy_symbols": 1896,
   "unwired_policy_symbols": {
     "Linkpoint/AgentWearablesCofSyncPolicy.swift": [
       "AgentWearablesCofSyncPolicy.decodedEntryCount",
@@ -544,7 +538,6 @@
       "EepSettingsKind.fromFlagSubtype",
       "EepSettingsPolicy.assetTypeSettings",
       "EepSettingsPolicy.collectRows",
-      "EepSettingsPolicy.defaultDayOffsetSeconds",
       "EepSettingsPolicy.defaultMaxCachedBytes",
       "EepSettingsPolicy.defaultMaxConcurrent",
       "EepSettingsPolicy.estimatedCachedBytes",
@@ -2293,6 +2286,27 @@
     ],
     "Linkpoint/WearableSaveSwitchGuardPolicy.swift": [
       "WearableSaveSwitchGuard.savedStatusText"
+    ],
+    "Linkpoint/WearableUdpPersistencePolicy.swift": [
+      "WearableUdpPersistencePolicy.bodyPartAssetType",
+      "WearableUdpPersistencePolicy.clothingAssetType",
+      "WearableUdpPersistencePolicy.cofSyncOutcome",
+      "WearableUdpPersistencePolicy.copyPermissions",
+      "WearableUdpPersistencePolicy.createTimeoutMs",
+      "WearableUdpPersistencePolicy.existingAssetPlan",
+      "WearableUdpPersistencePolicy.failureAnnouncementIsAssertive",
+      "WearableUdpPersistencePolicy.failureOffersRetry",
+      "WearableUdpPersistencePolicy.fallbackPollDelayMs",
+      "WearableUdpPersistencePolicy.legacyShapeCacheKey",
+      "WearableUdpPersistencePolicy.lifecycleAction",
+      "WearableUdpPersistencePolicy.matchCreation",
+      "WearableUdpPersistencePolicy.matchUpdate",
+      "WearableUdpPersistencePolicy.minimumTouchTargetPt",
+      "WearableUdpPersistencePolicy.pendingCapacity",
+      "WearableUdpPersistencePolicy.register",
+      "WearableUdpPersistencePolicy.targetFolder",
+      "WearableUdpPersistencePolicy.updateTimeoutMs",
+      "WearableUdpPersistencePolicy.wearableInvType"
     ],
     "Linkpoint/WorldHudSlotArchitecturePolicy.swift": [
       "CamSheetModel.bookmarkIdentifiers",

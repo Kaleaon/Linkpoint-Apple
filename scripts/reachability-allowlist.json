@@ -1,6 +1,6 @@
 {
   "entry": "Linkpoint/LinkpointApp.swift",
-  "max_deferred_files": 18,
+  "max_deferred_files": 17,
   "deferred_files": {
     "Linkpoint/AgentPositionPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -86,11 +86,6 @@
       "owner_wave": "wave-3-rendering",
       "reason_category": "ffi_blocked",
       "dependency": "Metal GPU texture upload completion callback for CPU buffer eviction"
-    },
-    "Linkpoint/WearableUdpPersistencePolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "reason_category": "ffi_blocked",
-      "dependency": "Staged docs/linkpoint-base-inventory-verbs.patch (CreateInventoryItem/UpdateCreateInventoryItem/BulkUpdateInventory) not yet landed in linkpoint-base XCFramework beside WearablesController.swift (cycle 566)"
     }
   }
 }

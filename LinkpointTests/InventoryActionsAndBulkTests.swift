@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+    import FoundationNetworking
+#endif
 import XCTest
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
@@ -1352,5 +1355,428 @@ final class InventoryActionsAndBulkTests: XCTestCase {
             state: f.snap, currentFolderId: userFolderId,
             isGlobalSearch: false, isRecentView: false,
             clipboard: [InventoryClipboardItem]()))
+    }
+
+    // MARK: - Unified Create New menu capabilities, targeting, transport & errors
+
+    func testCanCreateItemsBlocksTrashCurrentOutfitAndReadOnlyStates() {
+        let cofId = UUID(uuidString: "10000000-0000-4000-8000-000000000099")!
+        let cofChildId = UUID(uuidString: "10000000-0000-4000-8000-00000000009A")!
+        var base = makeSnapshot()
+        var folders = base.folders
+        folders[cofId] = InventoryFolderInfo(
+            id: cofId,
+            parentId: rootId,
+            name: "Current Outfit",
+            typeDefault: 46,
+            version: 1
+        )
+        folders[cofChildId] = InventoryFolderInfo(
+            id: cofChildId,
+            parentId: cofId,
+            name: "COF Nested",
+            typeDefault: -1,
+            version: 1
+        )
+        base = InventorySnapshot(
+            rootId: base.rootId,
+            folders: folders,
+            items: base.items,
+            loaded: base.loaded
+        )
+
+        let userCaps = InventoryActionLogic.capabilitiesFor(
+            state: base,
+            target: .folder(folders[userFolderId]!)
+        )
+        XCTAssertTrue(userCaps.canCreateItems)
+
+        let readOnlyCaps = InventoryActionLogic.capabilitiesFor(
+            state: base,
+            target: .folder(folders[userFolderId]!),
+            isReadOnly: true
+        )
+        XCTAssertFalse(readOnlyCaps.canCreateItems)
+
+        let trashCaps = InventoryActionLogic.capabilitiesFor(
+            state: base,
+            target: .folder(folders[trashId]!)
+        )
+        XCTAssertFalse(trashCaps.canCreateItems)
+
+        let trashedFolderCaps = InventoryActionLogic.capabilitiesFor(
+            state: base,
+            target: .folder(folders[trashedFolderId]!)
+        )
+        XCTAssertFalse(trashedFolderCaps.canCreateItems)
+
+        let cofCaps = InventoryActionLogic.capabilitiesFor(
+            state: base,
+            target: .folder(folders[cofId]!)
+        )
+        XCTAssertFalse(cofCaps.canCreateItems)
+
+        let cofChildCaps = InventoryActionLogic.capabilitiesFor(
+            state: base,
+            target: .folder(folders[cofChildId]!)
+        )
+        XCTAssertFalse(cofChildCaps.canCreateItems)
+
+        // Toolbar gate blocks Trash, COF, multi-select, global search, Recent, and read-only.
+        XCTAssertTrue(InventoryActionLogic.canCreateInCurrentFolder(
+            state: base,
+            currentFolderId: userFolderId,
+            isGlobalSearch: false,
+            isRecentView: false,
+            isMultiSelectMode: false,
+            isReadOnly: false
+        ))
+        XCTAssertFalse(InventoryActionLogic.canCreateInCurrentFolder(
+            state: base,
+            currentFolderId: trashId,
+            isGlobalSearch: false,
+            isRecentView: false,
+            isMultiSelectMode: false
+        ))
+        XCTAssertFalse(InventoryActionLogic.canCreateInCurrentFolder(
+            state: base,
+            currentFolderId: cofId,
+            isGlobalSearch: false,
+            isRecentView: false,
+            isMultiSelectMode: false
+        ))
+        XCTAssertFalse(InventoryActionLogic.canCreateInCurrentFolder(
+            state: base,
+            currentFolderId: userFolderId,
+            isGlobalSearch: false,
+            isRecentView: false,
+            isMultiSelectMode: true
+        ))
+        XCTAssertFalse(InventoryActionLogic.canCreateInCurrentFolder(
+            state: base,
+            currentFolderId: userFolderId,
+            isGlobalSearch: true,
+            isRecentView: false,
+            isMultiSelectMode: false
+        ))
+        XCTAssertFalse(InventoryActionLogic.canCreateInCurrentFolder(
+            state: base,
+            currentFolderId: userFolderId,
+            isGlobalSearch: false,
+            isRecentView: true,
+            isMultiSelectMode: false
+        ))
+        XCTAssertFalse(InventoryActionLogic.canCreateInCurrentFolder(
+            state: base,
+            currentFolderId: userFolderId,
+            isGlobalSearch: false,
+            isRecentView: false,
+            isMultiSelectMode: false,
+            isReadOnly: true
+        ))
+
+        // Action sheet visibility mirrors canCreateItems.
+        let writableSheet = InventoryActionSheetVisibility.evaluate(
+            target: .folder(folders[userFolderId]!),
+            capabilities: userCaps,
+            showsWearableAttachRow: false,
+            supportsPurgeInventoryFolder: true,
+            supportsNotecardEditing: true,
+            supportsBoxUnpacking: true
+        )
+        XCTAssertTrue(writableSheet.showsCreateNew)
+
+        let trashSheet = InventoryActionSheetVisibility.evaluate(
+            target: .folder(folders[trashId]!),
+            capabilities: trashCaps,
+            showsWearableAttachRow: false,
+            supportsPurgeInventoryFolder: true,
+            supportsNotecardEditing: true,
+            supportsBoxUnpacking: true
+        )
+        XCTAssertFalse(trashSheet.showsCreateNew)
+    }
+
+    func testCreateNewMenuHierarchyAndDefaultPayloadsAreValid() throws {
+        XCTAssertEqual(InventoryCreateItemKind.clothingSlots.count, 13)
+        XCTAssertEqual(InventoryCreateItemKind.bodyPartSlots.count, 4)
+        XCTAssertEqual(InventoryCreateItemKind.settingKinds, [.sky, .water, .dayCycle])
+        XCTAssertTrue(InventoryCreateItemKind.clothing(.shirt).usesUdpCreateInventoryItem)
+        XCTAssertTrue(InventoryCreateItemKind.bodyPart(.shape).usesUdpCreateInventoryItem)
+        XCTAssertFalse(InventoryCreateItemKind.script.usesUdpCreateInventoryItem)
+        XCTAssertFalse(InventoryCreateItemKind.material.usesUdpCreateInventoryItem)
+        XCTAssertTrue(InventoryCreateItemKind.script.opensEditorOnCreate)
+        XCTAssertTrue(InventoryCreateItemKind.notecard.opensEditorOnCreate)
+        XCTAssertTrue(InventoryCreateItemKind.gesture.opensEditorOnCreate)
+        XCTAssertFalse(InventoryCreateItemKind.material.opensEditorOnCreate)
+
+        let materialBytes = InventoryCreatePayloadBuilder.defaultMaterialGltfPayload(name: "Chrome")
+        let inspectedMaterial = try AssetUploadLogic.inspectMaterial(bytes: materialBytes)
+        XCTAssertEqual(inspectedMaterial.materialName, "Chrome")
+
+        for kind in EepSettingsKind.allCases {
+            let xmlBytes = InventoryCreatePayloadBuilder.defaultEepSettingsLlsdPayload(kind: kind)
+            let xml = String(decoding: xmlBytes, as: UTF8.self)
+            XCTAssertTrue(xml.contains("<llsd><map>"))
+            switch kind {
+            case .sky:
+                XCTAssertTrue(xml.contains("<key>type</key><string>sky</string>"))
+                XCTAssertTrue(xml.contains("<key>sunlight_color</key>"))
+            case .water:
+                XCTAssertTrue(xml.contains("<key>type</key><string>water</string>"))
+                XCTAssertTrue(xml.contains("<key>water_fog_color</key>"))
+            case .dayCycle:
+                XCTAssertTrue(xml.contains("<key>type</key><string>daycycle</string>"))
+                XCTAssertTrue(xml.contains("<key>tracks</key>"))
+                XCTAssertTrue(xml.contains("<key>frames</key>"))
+            }
+        }
+
+        let shirtParams = InventoryCreatePayloadBuilder.wearableCreateParameters(slot: .shirt)
+        XCTAssertEqual(shirtParams?.assetType, WearableUdpPersistencePolicy.clothingAssetType)
+        XCTAssertEqual(shirtParams?.invType, WearableUdpPersistencePolicy.wearableInvType)
+        XCTAssertEqual(shirtParams?.wearableTypeCode, WearableResolutionPolicy.Slot.shirt.code)
+
+        let shapeParams = InventoryCreatePayloadBuilder.wearableCreateParameters(slot: .shape)
+        XCTAssertEqual(shapeParams?.assetType, WearableUdpPersistencePolicy.bodyPartAssetType)
+        XCTAssertEqual(shapeParams?.invType, WearableUdpPersistencePolicy.wearableInvType)
+        XCTAssertEqual(shapeParams?.wearableTypeCode, WearableResolutionPolicy.Slot.shape.code)
+    }
+
+    @MainActor
+    func testCreateInventoryEntryRoutesScriptGestureMaterialAndSettingsToTargetFolder() async throws {
+        let createdItemId = UUID(uuidString: "30000000-0000-4000-8000-000000000001")!
+        let createdAssetId = UUID(uuidString: "30000000-0000-4000-8000-000000000002")!
+        let transport = CreateNewMockCapabilityTransport { _, callIndex in
+            if callIndex % 2 == 0 {
+                return (Data("""
+                <llsd><map>
+                    <key>state</key><string>upload</string>
+                    <key>uploader</key><string>https://sim.secondlife.com/cap/create-new-uploader</string>
+                </map></llsd>
+                """.utf8), 200)
+            }
+            return (Data("""
+            <llsd><map>
+                <key>state</key><string>complete</string>
+                <key>new_asset</key><uuid>\(createdAssetId.uuidString.lowercased())</uuid>
+                <key>new_inventory_item</key><uuid>\(createdItemId.uuidString.lowercased())</uuid>
+            </map></llsd>
+            """.utf8), 200)
+        }
+
+        let store = CommerceInventoryStore(uploadTransport: transport)
+        store.bindSession(gridKey: "agni", name: "Creator Resident", agentId: UUID())
+        store.applyCapabilities([
+            "NewFileAgentInventory": "https://sim.secondlife.com/cap/new-file",
+        ])
+        store.applyInventorySnapshot(makeSnapshot())
+
+        // Script creation targets childFolderId with lsltext/script and default LSL source.
+        let scriptResult = try await store.createInventoryEntry(kind: .script, in: childFolderId)
+        guard case .item(let createdScript) = scriptResult else {
+            return XCTFail("Expected created script item")
+        }
+        XCTAssertEqual(createdScript.id, createdItemId)
+        XCTAssertEqual(createdScript.parentId, childFolderId)
+        XCTAssertEqual(createdScript.assetType, InventoryActionLogic.assetScript)
+        let scriptQuoteXml = String(decoding: transport.requests[0].body, as: UTF8.self)
+        XCTAssertTrue(scriptQuoteXml.contains("<key>asset_type</key><string>lsltext</string>"))
+        XCTAssertTrue(scriptQuoteXml.contains("<key>inventory_type</key><string>script</string>"))
+        XCTAssertTrue(scriptQuoteXml.contains(childFolderId.uuidString.lowercased()))
+        XCTAssertEqual(
+            String(decoding: transport.requests[1].body, as: UTF8.self),
+            LSLEditorRules.defaultNewScriptSource
+        )
+
+        // Folder-aware gesture targets childFolderId instead of default Gestures folder.
+        var capturedGestureFolder: UUID?
+        store.onCreateGesture = { folderId, name, desc, _ in
+            capturedGestureFolder = folderId
+            return InventoryItemInfo(
+                id: UUID(),
+                parentId: folderId,
+                name: name,
+                assetType: InventoryActionLogic.assetGesture,
+                description: desc,
+                assetId: createdAssetId,
+                invType: InventoryActionLogic.assetGesture
+            )
+        }
+        _ = try await store.createInventoryEntry(kind: .gesture, in: childFolderId)
+        XCTAssertEqual(capturedGestureFolder, childFolderId)
+
+        // Material routes through uploadNewFileAgentInventory with asset_type=material.
+        let materialResult = try await store.createInventoryEntry(kind: .material, in: userFolderId)
+        guard case .item(let createdMaterial) = materialResult else {
+            return XCTFail("Expected created material item")
+        }
+        XCTAssertEqual(createdMaterial.parentId, userFolderId)
+        XCTAssertEqual(createdMaterial.assetType, InventoryActionLogic.assetMaterial)
+
+        // EEP settings route through uploadNewFileAgentInventory with asset_type=settings.
+        let skyResult = try await store.createInventoryEntry(kind: .settings(.sky), in: userFolderId)
+        guard case .item(let createdSky) = skyResult else {
+            return XCTFail("Expected created sky settings item")
+        }
+        XCTAssertEqual(createdSky.parentId, userFolderId)
+        XCTAssertEqual(createdSky.assetType, InventoryActionLogic.assetSettings)
+    }
+
+    @MainActor
+    func testCreateInventoryWearableUsesUdpPipelineAndNeverFabricatesUuidOnTimeout() async throws {
+        let transport = CreateNewMockCapabilityTransport { _, _ in
+            XCTFail("Wearable creation must never call NewFileAgentInventory")
+            return (Data(), 500)
+        }
+        let store = CommerceInventoryStore(uploadTransport: transport)
+        store.bindSession(gridKey: "agni", name: "Creator Resident", agentId: UUID())
+        store.applyCapabilities([
+            "NewFileAgentInventory": "https://sim.secondlife.com/cap/new-file",
+        ])
+        store.applyInventorySnapshot(makeSnapshot())
+
+        let realShirtId = UUID(uuidString: "40000000-0000-4000-8000-000000000001")!
+        var capturedFolder: UUID?
+        var capturedParams: WearableUdpPersistencePolicy.CreateParameters?
+        var capturedCallbackId: UInt32 = 0
+        store.onCreateUdpWearable = { folderId, params, _, callbackId in
+            capturedFolder = folderId
+            capturedParams = params
+            capturedCallbackId = callbackId
+            return realShirtId
+        }
+
+        let result = try await store.createInventoryEntry(kind: .clothing(.jacket), in: childFolderId)
+        guard case .item(let createdJacket) = result else {
+            return XCTFail("Expected created clothing item")
+        }
+        XCTAssertEqual(createdJacket.id, realShirtId)
+        XCTAssertEqual(createdJacket.parentId, childFolderId)
+        XCTAssertEqual(capturedFolder, childFolderId)
+        XCTAssertEqual(capturedParams?.assetType, WearableUdpPersistencePolicy.clothingAssetType)
+        XCTAssertEqual(capturedParams?.invType, WearableUdpPersistencePolicy.wearableInvType)
+        XCTAssertEqual(capturedParams?.wearableTypeCode, WearableResolutionPolicy.Slot.jacket.code)
+        XCTAssertNotEqual(capturedCallbackId, 0)
+        XCTAssertTrue(transport.requests.isEmpty)
+
+        // Timeout (nil) or nullUUID must throw wearableCreationTimedOut and never insert a fake item.
+        let countBeforeTimeout = (store.inventorySnapshot.items[childFolderId] ?? []).count
+        store.onCreateUdpWearable = { _, _, _, _ in nil }
+        do {
+            _ = try await store.createInventoryEntry(kind: .bodyPart(.eyes), in: childFolderId)
+            XCTFail("Expected wearableCreationTimedOut")
+        } catch let error as InventoryBridgeError {
+            XCTAssertEqual(error, .wearableCreationTimedOut)
+        }
+        XCTAssertEqual((store.inventorySnapshot.items[childFolderId] ?? []).count, countBeforeTimeout)
+    }
+
+    @MainActor
+    func testCreateInventoryEntryErrorsWhenOfflineBlockedOrMissingCapability() async {
+        let store = CommerceInventoryStore()
+        store.applyInventorySnapshot(makeSnapshot())
+
+        // Offline throws noSession.
+        do {
+            _ = try await store.createInventoryEntry(kind: .script, in: userFolderId)
+            XCTFail("Expected noSession")
+        } catch let error as InventoryBridgeError {
+            XCTAssertEqual(error, .noSession)
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+
+        store.bindSession(gridKey: "agni", name: "Creator Resident", agentId: UUID())
+
+        // Blocked folder (Trash) throws folderNotWritable.
+        do {
+            _ = try await store.createInventoryEntry(kind: .script, in: trashId)
+            XCTFail("Expected folderNotWritable")
+        } catch let error as InventoryBridgeError {
+            XCTAssertEqual(error, .folderNotWritable)
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+
+        // Missing NewFileAgentInventory capability throws actionable errors.
+        do {
+            _ = try await store.createInventoryEntry(kind: .script, in: userFolderId)
+            XCTFail("Expected scriptCreateUnavailable")
+        } catch let error as InventoryBridgeError {
+            XCTAssertEqual(error, .scriptCreateUnavailable)
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+
+        do {
+            _ = try await store.createInventoryEntry(kind: .material, in: userFolderId)
+            XCTFail("Expected materialCreateUnavailable")
+        } catch let error as InventoryBridgeError {
+            XCTAssertEqual(error, .materialCreateUnavailable)
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+
+        do {
+            _ = try await store.createInventoryEntry(kind: .settings(.water), in: userFolderId)
+            XCTFail("Expected settingsCreateUnavailable")
+        } catch let error as InventoryBridgeError {
+            XCTAssertEqual(error, .settingsCreateUnavailable)
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+
+        do {
+            _ = try await store.createInventoryEntry(kind: .clothing(.shirt), in: userFolderId)
+            XCTFail("Expected wearableCreateUnavailable")
+        } catch let error as InventoryBridgeError {
+            XCTAssertEqual(error, .wearableCreateUnavailable)
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+    }
+}
+
+private final class CreateNewMockCapabilityTransport: CapabilityHTTPTransport, @unchecked Sendable {
+    struct RecordedRequest {
+        let method: String
+        let url: String
+        let body: Data
+    }
+
+    private let lock = NSLock()
+    private var recorded: [RecordedRequest] = []
+    private let handler: (URLRequest, Int) throws -> (Data, Int)
+
+    init(handler: @escaping (URLRequest, Int) throws -> (Data, Int)) {
+        self.handler = handler
+    }
+
+    var requests: [RecordedRequest] {
+        lock.lock()
+        defer { lock.unlock() }
+        return recorded
+    }
+
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        lock.lock()
+        let callIndex = recorded.count
+        recorded.append(
+            RecordedRequest(
+                method: request.httpMethod ?? "GET",
+                url: request.url?.absoluteString ?? "",
+                body: request.httpBody ?? Data()
+            )
+        )
+        lock.unlock()
+        let (data, statusCode) = try handler(request, callIndex)
+        let response = HTTPURLResponse(
+            url: request.url ?? URL(string: "https://sim.secondlife.com")!,
+            statusCode: statusCode,
+            httpVersion: nil,
+            headerFields: nil
+        )!
+        return (data, response)
     }
 }
