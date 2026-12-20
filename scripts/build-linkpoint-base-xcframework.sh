@@ -571,6 +571,9 @@ if index == 0:
 PYEOF
 
   for obj in "$obj_dir"/*.o; do
+    # vtool platform names are the SDK names xros / xrsimulator;
+    # visionos / visionossimulator are rejected ("unknown platform",
+    # visionOS CI on 3cbaabb1, Xcode 16.4).
     xcrun vtool -set-build-version "$vtool_platform" 2.0 2.0 -replace -output "$obj.xros" "$obj"
     mv "$obj.xros" "$obj"
   done
@@ -721,11 +724,11 @@ if [ -n "${LINKPOINT_BASE_SLICES:-}" ]; then
       if [ "$xtarget" = "xrosSimulatorArm64" ]; then
         SRC_FW="$(find_framework "$BASE/build/bin/iosSimulatorArm64")"
         DST_FW="$XROS_STAGE_DIR/xrosSimulatorArm64/linkpoint_base.framework"
-        synthesize_xros_framework "$SRC_FW" "$DST_FW" "visionossimulator" "XRSimulator"
+        synthesize_xros_framework "$SRC_FW" "$DST_FW" "xrsimulator" "XRSimulator"
       else
         SRC_FW="$(find_framework "$BASE/build/bin/iosArm64")"
         DST_FW="$XROS_STAGE_DIR/xrosArm64/linkpoint_base.framework"
-        synthesize_xros_framework "$SRC_FW" "$DST_FW" "visionos" "XROS"
+        synthesize_xros_framework "$SRC_FW" "$DST_FW" "xros" "XROS"
       fi
       echo "Synthesized visionOS framework ($xtarget): $DST_FW"
       set -- "$@" -framework "$DST_FW"
