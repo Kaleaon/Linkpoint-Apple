@@ -49,7 +49,7 @@ struct ContactSetFilterBar: View {
                             )
                             .foregroundStyle(theme.scheme.onSurface.color)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.linkpointFocusableCapsule)
                     .accessibilityIdentifier("contact_set_new_button")
                 }
             }
@@ -77,7 +77,7 @@ struct ContactSetFilterBar: View {
                     isSelected ? theme.scheme.onPrimary.color : theme.scheme.onSurface.color
                 )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.linkpointFocusableCapsule)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("contact_set_chip_all")
     }
@@ -124,7 +124,7 @@ struct ContactSetFilterBar: View {
             )
             .foregroundStyle(fg)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.linkpointFocusableCapsule)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("contact_set_chip_\(set.id.uuidString)")
     }
@@ -369,7 +369,7 @@ struct ContactSetEditorSheet: View {
                                     .strokeBorder(isSelected ? resolved : Color.clear, lineWidth: 2)
                             )
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.linkpointFocusable(cornerRadius: 10))
                         .accessibilityLabel(preset.name)
                         .accessibilityAddTraits(isSelected ? .isSelected : [])
                         .accessibilityIdentifier("contact_set_color_\(preset.id)")
@@ -522,7 +522,7 @@ struct ResidentContactSetPickerSheet: View {
                             .contentShape(Rectangle())
                             .frame(minHeight: 48)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.linkpointFocusable)
                         .accessibilityAddTraits(isMember ? .isSelected : [])
                         .accessibilityIdentifier("resident_set_toggle_\(set.id.uuidString)")
                     }

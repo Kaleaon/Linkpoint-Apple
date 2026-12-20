@@ -90,7 +90,7 @@ struct AutomationStatusBannerView: View {
                 Image(systemName: "xmark")
                     .linkpointFont(.footnote, weight: .semibold)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.linkpointFocusable)
             .linkpointTouchTarget(minWidth: 48, minHeight: 48)
             .accessibilityLabel(L10n.Shell.Automation.dismissBannerA11y.key)
             .accessibilityIdentifier("automation_banner_dismiss_button")
@@ -348,7 +348,7 @@ struct RoutinesAndRulesView: View {
                     )
                     .foregroundStyle(automation.isKillSwitchEngaged ? theme.scheme.error.color : theme.scheme.onSurface.color)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.linkpointFocusableCapsule)
                 .linkpointTouchTarget(minWidth: 48, minHeight: 48)
                 .accessibilityLabel(
                     automation.isKillSwitchEngaged
