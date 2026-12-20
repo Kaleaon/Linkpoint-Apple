@@ -685,6 +685,47 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         #endif
     }
 
+    /// Reloads all per-account persisted preferences and settings files for the
+    /// currently bound session (or remembered pre-login account when signed out)
+    /// after a backup restore completes.
+    func reloadPersistedPreferencesForActiveAccount() {
+        guard let account = graphicsRenderAccount else {
+            loadRememberedPreLoginSettings(account: onRememberedAccount?())
+            return
+        }
+        graphicsRenderPreferences = GraphicsRenderPreferences.load(
+            gridKey: account.gridKey,
+            name: account.name
+        )
+        predictivePreloader.enabled = graphicsRenderPreferences.predictiveTexturePreloading
+        renderBackend = RenderBackend.byKey(graphicsRenderPreferences.renderBackendKey)
+
+        let storedLodPrefs = LodPreferences.load(
+            gridKey: account.gridKey,
+            name: account.name
+        )
+        let reconciledLodPrefs = LodPreferences.reconciled(
+            with: graphicsRenderPreferences,
+            showLodDebug: storedLodPrefs.showLodDebug
+        )
+        applyLodPreferences(reconciledLodPrefs)
+
+        loadCachePreferences(gridKey: account.gridKey, name: account.name)
+        loadWorldInputSettings()
+        eepPresets = eepPresetStore.load(gridKey: account.gridKey, name: account.name)
+        loadAppearance()
+        loadAccessibilitySettings()
+
+        #if !SWIFT_PACKAGE
+            animeshPreferences = AnimeshPreferences.load(
+                gridKey: account.gridKey,
+                name: account.name
+            )
+            onApplyCoreAnimeshSettings?(animeshPreferences)
+            loadLanguagePreference()
+        #endif
+    }
+
     func applyCapabilities(_ capabilities: [String: String]) {
         sessionCapabilities = capabilities
     }

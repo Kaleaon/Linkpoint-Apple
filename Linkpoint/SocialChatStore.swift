@@ -537,6 +537,35 @@ final class SocialChatStore {
         #endif
     }
 
+    /// Reloads per-account chat/filter/macro/snooze preferences for the currently
+    /// bound session after a backup restore completes.
+    func reloadPersistedPreferencesForActiveAccount() {
+        if let account = groupSnoozeAccount {
+            groupSnoozes = GroupSnooze.pruneExpired(
+                GroupSnooze.parse(GroupSnoozeStore.load(gridKey: account.gridKey, name: account.name)),
+                nowMs: Int64(Date().timeIntervalSince1970 * 1_000)
+            )
+        }
+        #if !SWIFT_PACKAGE
+            if let account = macroAccount {
+                macroPreferences = MacroPreferences.load(gridKey: account.gridKey, name: account.name)
+                onApplyMacroSettings?(macroPreferences)
+            }
+            if let account = textModeAccount {
+                textModePreferences = TextModePreferences.load(gridKey: account.gridKey, name: account.name)
+                onApplyTextModeSettings?(textModePreferences)
+            }
+            if let account = omnifilterAccount {
+                omnifilterPreferences = OmnifilterPreferences.load(gridKey: account.gridKey, name: account.name)
+                onApplyOmnifilterSettings?(omnifilterPreferences)
+            }
+            if let account = cmdLineAccount {
+                cmdLinePreferences = CmdLinePreferences.load(gridKey: account.gridKey, name: account.name)
+                onApplyCmdLineSettings?(cmdLinePreferences)
+            }
+        #endif
+    }
+
     // MARK: - Reactive StateFlow Intake (Zero `.value_` Polling)
 
     func applyGroupMemberships(_ rows: [GroupMembership]) {

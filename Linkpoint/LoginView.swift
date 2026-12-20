@@ -123,6 +123,9 @@ struct LoginView: View {
     @State private var bugReportsSheetOpen = false
     /// The unified "Help & About" sheet, opened from the login options menu.
     @State private var helpSheetOpen = false
+    /// Pre-login Backup & Restore sheet so fresh installs can import custom
+    /// grids, saved login profiles, and account settings before signing in.
+    @State private var backupRestoreSheetOpen = false
     /// Post-disconnect retained-chat sheet (G-698-1),
     /// opened from the disconnect banner's View-chat
     /// strip; read-only, like Android's sheet.
@@ -251,7 +254,7 @@ struct LoginView: View {
     }
 
     private var isAnySecondarySheetOpen: Bool {
-        joinSheetOpen || languageSheetOpen || appearanceSheetOpen || bugReportsSheetOpen || helpSheetOpen
+        joinSheetOpen || languageSheetOpen || appearanceSheetOpen || bugReportsSheetOpen || helpSheetOpen || backupRestoreSheetOpen
             || retainedChatSheetOpen
     }
 
@@ -835,6 +838,16 @@ struct LoginView: View {
         .sheet(isPresented: $helpSheetOpen) {
             HelpAndAboutView()
                 .linkpointScreenSurface()
+        }
+        .sheet(isPresented: $backupRestoreSheetOpen) {
+            SettingsBackupView(
+                embeddedInNavigationStack: false,
+                preLoginMode: true,
+                onRestoreCompleted: {
+                    reloadAfterBackupRestore()
+                }
+            )
+            .linkpointScreenSurface()
         }
         .sheet(isPresented: $retainedChatSheetOpen) {
             RetainedChatSheetView(
@@ -1998,6 +2011,17 @@ struct LoginView: View {
                 .accessibilityIdentifier("login_disabled_reason")
         }
 
+        Button {
+            backupRestoreSheetOpen = true
+        } label: {
+            Label(L10n.Shell.Login.restoreBackup.key, systemImage: "arrow.counterclockwise.circle")
+                .linkpointFont(.subheadline)
+                .frame(maxWidth: .infinity, minHeight: 44)
+        }
+        .buttonStyle(.bordered)
+        .disabled(working)
+        .accessibilityIdentifier("login_restore_backup_button")
+
         Text(L10n.Shell.Login.passwordsAreSentOnlyTo.key)
             .linkpointFont(13)
             .foregroundStyle(.secondary)
@@ -2057,6 +2081,17 @@ struct LoginView: View {
                 .accessibilityIdentifier("appearance-settings")
 
                 Button {
+                    backupRestoreSheetOpen = true
+                } label: {
+                    Label {
+                        Text(L10n.Shell.Login.restoreBackup.key)
+                    } icon: {
+                        Image(systemName: "arrow.counterclockwise.circle")
+                    }
+                }
+                .accessibilityIdentifier("login_menu_restore_backup_button")
+
+                Button {
                     bugReportsSheetOpen = true
                 } label: {
                     Label(
@@ -2103,6 +2138,30 @@ struct LoginView: View {
                     : "Options"
             )
             .accessibilityIdentifier("login_options_menu")
+        }
+    }
+
+    /// Reloads custom grids, saved login profiles, login destinations, and
+    /// remembered pre-login settings immediately after a pre-login backup restore.
+    private func reloadAfterBackupRestore() {
+        let defaults = UserDefaults.standard
+        let reloadedProfiles = LoginProfileStore.load(from: defaults)
+        profiles = reloadedProfiles
+        customGrids = CustomGridStore.load(from: defaults)
+        if let currentSelection = selectedProfile,
+           !reloadedProfiles.contains(where: { $0.normalizedIdentity() == currentSelection.normalizedIdentity() }) {
+            selectedProfile = nil
+        }
+        grid = SessionBridge.grid(forKey: grid.key)
+        reloadLoginDestinations()
+        if !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            renderingSettingsStore.loadRememberedPreLoginSettings(
+                account: (gridKey: grid.key, name: name)
+            )
+        } else if let firstProfile = reloadedProfiles.first {
+            renderingSettingsStore.loadRememberedPreLoginSettings(
+                account: (gridKey: firstProfile.gridKey, name: firstProfile.name)
+            )
         }
     }
 
