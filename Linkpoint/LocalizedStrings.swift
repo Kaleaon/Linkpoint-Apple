@@ -1212,12 +1212,17 @@ extension LocalizedStrings.Shell {
         public static let operationClearAllSuccess = L10nKey(rawValue: "shell.cache.operation_clear_all_success")
         public static let operationClearRunning = L10nKey(rawValue: "shell.cache.operation_clear_running")
         public static let operationClearSuccess = L10nKey(rawValue: "shell.cache.operation_clear_success")
+        public static let operationMoveRunningExternal = L10nKey(rawValue: "shell.cache.operation_move_running_external")
+        public static let operationMoveRunningInternal = L10nKey(rawValue: "shell.cache.operation_move_running_internal")
+        public static let operationPurgeRunning = L10nKey(rawValue: "shell.cache.operation_purge_running")
+        public static let operationPurged = L10nKey(rawValue: "shell.cache.operation_purged")
+        public static let operationRemoveRunning = L10nKey(rawValue: "shell.cache.operation_remove_running")
         public static let perAccountCacheInThe = L10nKey(rawValue: "shell.cache.per_account_cache_in_the")
         public static let sizeGb = L10nKey(rawValue: "shell.cache.size_gb")
         public static let sizeMb = L10nKey(rawValue: "shell.cache.size_mb")
         public static let used = L10nKey(rawValue: "shell.cache.used")
         public static let v256MbTo100Gb = L10nKey(rawValue: "shell.cache.v_256_mb_to_100_gb")
-        public static let allKeys: [L10nKey] = [bgQueued, bucketDisabled, bucketHitsMisses, bucketItems, cache5010ThePersistentCache, cacheBuckets, cacheBudget, clearAllCaches, enableDiskCache, freeSpace, localSoundsStreamingMediaTextures, maxTotal, noteConfiguredCapExceedsCurrent, operationClearAllRunning, operationClearAllSuccess, operationClearRunning, operationClearSuccess, perAccountCacheInThe, sizeGb, sizeMb, used, v256MbTo100Gb]
+        public static let allKeys: [L10nKey] = [bgQueued, bucketDisabled, bucketHitsMisses, bucketItems, cache5010ThePersistentCache, cacheBuckets, cacheBudget, clearAllCaches, enableDiskCache, freeSpace, localSoundsStreamingMediaTextures, maxTotal, noteConfiguredCapExceedsCurrent, operationClearAllRunning, operationClearAllSuccess, operationClearRunning, operationClearSuccess, operationMoveRunningExternal, operationMoveRunningInternal, operationPurgeRunning, operationPurged, operationRemoveRunning, perAccountCacheInThe, sizeGb, sizeMb, used, v256MbTo100Gb]
     }
 
     public enum Calendar {

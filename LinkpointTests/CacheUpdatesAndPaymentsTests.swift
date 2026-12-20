@@ -1936,6 +1936,64 @@ final class CacheUpdatesAndPaymentsTests: XCTestCase {
                 L10n.Shell.Cache.operationClearSuccess
             )
         )
+        // Mirror cycle 835: move/purge/remove ellipsis
+        // labels + purged plural (Android 744f3da9).
+        XCTAssertEqual(
+            labels.moveRunningText(external: true),
+            "Moving cache to external storage\u{2026}"
+        )
+        XCTAssertEqual(
+            labels.moveRunningText(external: false),
+            "Moving cache to internal storage\u{2026}"
+        )
+        XCTAssertEqual(
+            labels.purgeRunningText,
+            "Purging older cached assets\u{2026}"
+        )
+        XCTAssertEqual(
+            labels.removeRunningText(name: "Agni"),
+            "Removing Agni\u{2026}"
+        )
+        XCTAssertEqual(
+            labels.removeRunningText(name: "  "),
+            "Removing item\u{2026}"
+        )
+        XCTAssertEqual(
+            labels.purgedText(count: 1, reason: "age"),
+            "Purged 1 older cached file (age)."
+        )
+        XCTAssertEqual(
+            labels.purgedText(count: -3, reason: ""),
+            "Purged 0 older cached files."
+        )
+        let german = CacheOperationStatusLabels.localized(
+            in: Locale(identifier: "de")
+        )
+        XCTAssertFalse(
+            german.purgedText(count: 2, reason: "quota")
+                .contains("%")
+        )
+        var broken835 = labels
+        broken835.purgeRunning =
+            "shell.cache.operation_purge_running"
+        broken835.removeRunning = "Removing"
+        XCTAssertEqual(
+            broken835.purgeRunningText,
+            "Purging older cached assets\u{2026}"
+        )
+        XCTAssertEqual(
+            broken835.removeRunningText(name: "Agni"),
+            "Removing item\u{2026}"
+        )
+        for key in [
+            L10n.Shell.Cache.operationMoveRunningExternal,
+            L10n.Shell.Cache.operationMoveRunningInternal,
+            L10n.Shell.Cache.operationPurgeRunning,
+            L10n.Shell.Cache.operationPurged,
+            L10n.Shell.Cache.operationRemoveRunning,
+        ] {
+            XCTAssertTrue(L10n.Shell.Cache.allKeys.contains(key))
+        }
     }
     // MARK: - CacheBucketAndSizeLabels (session 1649)
 

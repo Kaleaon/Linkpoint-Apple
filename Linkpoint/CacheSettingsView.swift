@@ -80,10 +80,13 @@ let cacheBudgetPresetsMb: [Int] = [512, 2048, 10240, 25600, 51200, 102400]
 
 /// Cache clear operation status shown in the cache sheet
 /// (session 1635, Android 18e78ee0 cache-operation status
-/// i18n). Only running/success land: iOS clear calls report
-/// no failure signal, and move/purge/grid-remove have no
-/// iOS surface (no external storage, D75.3) — those Android
-/// labels stay queued, no fake callers.
+/// i18n). Only clear running/success have a live status
+/// case: iOS clear calls report no failure signal, and
+/// move/purge/grid-remove have no iOS surface yet (no
+/// external storage, D75.3). Their labels land in
+/// CacheOperationStatusLabels (mirror cycle 835, Android
+/// 744f3da9 ellipsis/plural) as policy only — no fake
+/// status cases or callers.
 public enum CacheOperationStatus: Equatable, Sendable {
     case clearingAll
     case clearedAll
@@ -101,6 +104,24 @@ public struct CacheOperationStatusLabels: Equatable, Sendable {
     public var clearRunning: String
     /// Template containing one %1$@ for the bucket label.
     public var clearSuccess: String
+    // Mirror cycle 835 (Android 744f3da9, c817 stage):
+    // move/purge/remove running labels + purged plural.
+    // Defaulted so existing constructions are unchanged;
+    // no iOS move/purge/remove surface yet (see above).
+    public var moveRunningExternal: String =
+        "Moving cache to external storage\u{2026}"
+    public var moveRunningInternal: String =
+        "Moving cache to internal storage\u{2026}"
+    public var purgeRunning: String =
+        "Purging older cached assets\u{2026}"
+    /// Template containing one %1$@ for the grid label.
+    public var removeRunning: String = "Removing %1$@\u{2026}"
+    /// Plural template containing %1$lld and %2$@ (reason);
+    /// English singular/plural render directly when no
+    /// locale is set, catalog variations otherwise.
+    public var purged: String =
+        "Purged %1$lld older cached files (%2$@)."
+    public var localeIdentifier: String?
 
     public static let english = CacheOperationStatusLabels(
         clearAllRunning: "Clearing all grid caches…",
@@ -121,7 +142,20 @@ public struct CacheOperationStatusLabels: Equatable, Sendable {
             clearRunning: L10n.Shell.Cache
                 .operationClearRunning.localized(in: locale),
             clearSuccess: L10n.Shell.Cache
-                .operationClearSuccess.localized(in: locale)
+                .operationClearSuccess.localized(in: locale),
+            moveRunningExternal: L10n.Shell.Cache
+                .operationMoveRunningExternal
+                .localized(in: locale),
+            moveRunningInternal: L10n.Shell.Cache
+                .operationMoveRunningInternal
+                .localized(in: locale),
+            purgeRunning: L10n.Shell.Cache
+                .operationPurgeRunning.localized(in: locale),
+            removeRunning: L10n.Shell.Cache
+                .operationRemoveRunning.localized(in: locale),
+            purged: L10n.Shell.Cache
+                .operationPurged.localized(in: locale),
+            localeIdentifier: locale.identifier
         )
     }
 
@@ -154,6 +188,82 @@ public struct CacheOperationStatusLabels: Equatable, Sendable {
                 bucket
             )
         }
+    }
+
+    /// Move-running label (policy only, no iOS surface).
+    public func moveRunningText(external: Bool) -> String {
+        external
+            ? Self.plain(
+                moveRunningExternal,
+                fallback: Self.english.moveRunningExternal
+            )
+            : Self.plain(
+                moveRunningInternal,
+                fallback: Self.english.moveRunningInternal
+            )
+    }
+
+    public var purgeRunningText: String {
+        Self.plain(
+            purgeRunning, fallback: Self.english.purgeRunning
+        )
+    }
+
+    /// Remove-running label for a grid/bucket name; a
+    /// blank name degrades to the English template with
+    /// no dangling gap (Android interpolates raw).
+    public func removeRunningText(name: String) -> String {
+        let trimmed = name.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        let template = Self.plain(
+            removeRunning, fallback: Self.english.removeRunning
+        )
+        guard template.contains("%1$@")
+            || template.contains("%@")
+        else { return Self.english.removeRunning }
+        if trimmed.isEmpty {
+            return Self.interpolate(
+                Self.english.removeRunning, "item"
+            )
+        }
+        return Self.interpolate(template, trimmed)
+    }
+
+    /// Purged-count label (Android 744f3da9 CLDR plural,
+    /// quantity = files removed, %2$@ = reason). Negative
+    /// counts clamp to zero (Android interpolates raw;
+    /// not copied). Catalog plural variations select the
+    /// category when a locale is set; blank/raw-key or
+    /// malformed resolutions degrade to English.
+    public func purgedText(count: Int, reason: String) -> String {
+        let quantity = max(0, count)
+        let trimmedReason = reason.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        if let localeIdentifier {
+            let resolved = AppLocalization.plural(
+                L10n.Shell.Cache.operationPurged.rawValue,
+                count: quantity,
+                locale: Locale(identifier: localeIdentifier),
+                stringArguments: [trimmedReason]
+            )
+            let trimmed = resolved.trimmingCharacters(
+                in: .whitespacesAndNewlines
+            )
+            if !trimmed.isEmpty,
+               trimmed != L10n.Shell.Cache.operationPurged.rawValue,
+               !resolved.contains("%")
+            {
+                return resolved
+            }
+        }
+        let noun = quantity == 1 ? "file" : "files"
+        if trimmedReason.isEmpty {
+            return "Purged \(quantity) older cached \(noun)."
+        }
+        return "Purged \(quantity) older cached \(noun) "
+            + "(\(trimmedReason))."
     }
 
     /// Blank or raw-key catalog values degrade to English.
