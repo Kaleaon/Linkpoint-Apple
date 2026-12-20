@@ -465,16 +465,22 @@ import os
         /// peripheral sound-radar blips (mirror cycle 800 policy,
         /// previously unreachable). Pose/gain come from the same
         /// `computeSourcePose` the renderer uses, so a blip's
-        /// intensity is the audible gain. Voice-participant blips
-        /// stay pending: `VoiceParticipantRow` carries no position
-        /// yet, and a guessed azimuth would be a lie. Gesture
+        /// intensity is the audible gain. Speaking voice
+        /// participants project the same way (session 1630):
+        /// `objectPositionProvider` resolves the participant's
+        /// avatar scene object by full id (an avatar object's
+        /// full id is its agent id), and a participant with no
+        /// avatar object in the scene gets no blip rather than
+        /// a guessed azimuth. Gesture
         /// channel sounds are avatar sounds (own-avatar triggers
         /// route there); labels stay empty until object names are
         /// plumbed, the ring's summary uses kind + direction.
         func soundRadarBlips(
             nowMs: Int64,
             mutedIds: Set<UUID>,
-            enabled: Bool
+            enabled: Bool,
+            voiceParticipants: [VoiceParticipantRow] = [],
+            selfId: UUID? = nil
         ) -> [SoundRadarBlip] {
             let duckScale = Float(mediaAudioState.volumeScale)
             var sources: [SoundRadarSource] = []
@@ -507,11 +513,41 @@ import os
                     label: ""
                 ))
             }
+            var voices: [SoundRadarVoice] = []
+            for participant in voiceParticipants where participant.speaking {
+                guard let agentId = UUID(uuidString: participant.id),
+                      agentId != selfId,
+                      !mutedIds.contains(agentId),
+                      let pos = objectPositionProvider(agentId),
+                      let pose = BinauralHrtfMixerPolicy.computeSourcePose(
+                          listenerPosition: listenerPosition,
+                          listenerForward: listenerForward,
+                          listenerUp: listenerUp,
+                          source: pos,
+                          gain: SoundRadarTracker.voiceGain(
+                              level: participant.level
+                          ),
+                          masterVolume: 1
+                      )
+                else {
+                    continue
+                }
+                voices.append(SoundRadarVoice(
+                    agentId: agentId,
+                    speaking: participant.speaking,
+                    level: participant.level,
+                    poseGain: pose.gain,
+                    azimuthRad: pose.azimuthRad,
+                    elevationRad: pose.elevationRad,
+                    distanceMeters: pose.distance,
+                    label: participant.displayName
+                ))
+            }
             return soundRadarTracker.update(
                 nowMs: nowMs,
                 sources: sources,
-                voices: [],
-                selfId: nil,
+                voices: voices,
+                selfId: selfId,
                 mutedIds: mutedIds,
                 enabled: enabled
             )

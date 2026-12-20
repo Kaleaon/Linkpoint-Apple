@@ -6438,7 +6438,9 @@ final class SessionBridge {
             inWorldAudioEngine.soundRadarBlips(
                 nowMs: Int64(Date().timeIntervalSince1970 * 1000),
                 mutedIds: mutedIds,
-                enabled: !voiceStore.soundAudioSettings.mainMuted
+                enabled: !voiceStore.soundAudioSettings.mainMuted,
+                voiceParticipants: voiceStore.voiceParticipants,
+                selfId: lifecycleStore.selfId
             )
         )
     }
