@@ -317,6 +317,7 @@ struct ResidentProfileSheet: View {
                         )
                         .linkpointFont(.title3)
                         .fontWeight(.bold)
+                        .linkpointHeading(.h1)
                         if isSelf {
                             Text(LocalizedStringKey("profile.badge.you"))
                                 .linkpointFont(.caption)
@@ -935,6 +936,7 @@ private struct ResidentProfilePickDetailSheet: View {
                 Text(displayTitle)
                     .linkpointFont(.title3)
                     .fontWeight(.bold)
+                    .linkpointHeading(.h1)
 
                 if !pick.simName.isEmpty {
                     LabeledContent(L10n.Profile.region.key, value: pick.simName)
@@ -1049,6 +1051,7 @@ private struct ResidentProfileClassifiedDetailSheet: View {
                 Text(displayTitle)
                     .linkpointFont(.title3)
                     .fontWeight(.bold)
+                    .linkpointHeading(.h1)
 
                 LabeledContent(L10n.Profile.price.key, value: "L$\(classified.priceForListing)")
                 LabeledContent(L10n.Profile.category.key, value: classified.categoryLabel)

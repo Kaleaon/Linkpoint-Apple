@@ -1168,6 +1168,7 @@ struct LinkpointApp: App {
                                 locale: locale
                             ))
                             .linkpointFont(.headline)
+                            .linkpointHeading(.h1)
                             Text(
                                 L10n.Shell.AppShell.eepPresetLabel.formatted(
                                     in: locale,
@@ -4915,6 +4916,7 @@ struct UnavailableFeatureSheetView: View {
                     Text(title)
                         .linkpointFont(.title3, weight: .semibold)
                         .foregroundStyle(.primary)
+                        .linkpointHeading(.h1)
 
                     Text(
                         L10n.Shell.AppShell.desktopWindowSignInPrompt.formatted(
@@ -4947,6 +4949,7 @@ struct UnavailableFeatureSheetView: View {
                         Text(selection.label)
                             .linkpointFont(.headline)
                             .lineLimit(1)
+                            .linkpointHeading(.h1)
                         Spacer()
                         Button(L10n.Shell.AppShell.chooseObject.key) {
                             shellCommandRouter.selectBuildStudioTarget(nil)

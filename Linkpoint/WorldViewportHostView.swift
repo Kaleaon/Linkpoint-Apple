@@ -1876,6 +1876,7 @@ struct WorldViewportHostView: View {
                 Text(LocalizedStringKey("world.viewport.unavailable"))
                     .linkpointFont(.headline)
                     .foregroundStyle(.primary)
+                    .linkpointHeading(.h2)
                 Text(reason)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)

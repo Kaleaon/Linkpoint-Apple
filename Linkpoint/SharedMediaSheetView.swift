@@ -734,6 +734,7 @@ struct SharedMediaSheetView: View {
                 .accessibilityHidden(true)
             Text(L10n.Settings.sharedMedia.key)
                 .linkpointFont(.headline)
+                .linkpointHeading(.h2)
             Text(L10n.Shell.SharedMedia.disabledMessage.key)
                 .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)

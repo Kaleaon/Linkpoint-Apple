@@ -2167,6 +2167,7 @@
                 HStack {
                     Text(L10n.Shell.Ui.snapshotPreview.key)
                         .linkpointFont(.headline)
+                        .linkpointHeading(.h1)
                     Spacer()
                     Button {
                         Task { await handleRetakeTapped() }

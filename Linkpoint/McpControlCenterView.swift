@@ -74,6 +74,7 @@ struct McpApprovalSheetView: View {
             Label(L10n.Shell.Mcp.toolApprovalRequired.key, systemImage: "exclamationmark.shield.fill")
                 .linkpointFont(.headline)
                 .foregroundStyle(theme.scheme.primary.color)
+                .linkpointHeading(.h1)
 
             VStack(alignment: .leading, spacing: 6) {
                 Text(
