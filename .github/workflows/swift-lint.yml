@@ -26,9 +26,9 @@ concurrency:
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
   SWIFTLINT_VERSION: "0.65.1"
-  SWIFTLINT_SHA256: "c1e429b0599cf1b516f369a2d9ec04eaf0e436f3c12b637df8851fa52ff694d0"
+  SWIFTLINT_SHA256: "caeed6f4a679c35539ffaf124f6c4ab4a8416917f7d8796279dc52b74026059d"
   SWIFTFORMAT_VERSION: "0.64.8"
-  SWIFTFORMAT_SHA256: "0e72c4bbd35c795723fcb1d9baf672eecac1a9569fed1bd8afc2f79f0c0ce67b"
+  SWIFTFORMAT_SHA256: "948ceac1e546861725c884027d67af936ceeea0e28ef52d269893e625559ce32"
 
 jobs:
   detect-changes:
@@ -87,32 +87,56 @@ jobs:
     name: SwiftFormat & SwiftLint (strict)
     needs: detect-changes
     if: needs.detect-changes.outputs.should_lint == 'true'
-    runs-on: macos-15
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - name: Check out Linkpoint-Apple
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - name: Cache pinned SwiftLint and SwiftFormat binaries
+        id: swift-tools-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/swift-tools
+          key: ${{ runner.os }}-swift-tools-swiftlint-${{ env.SWIFTLINT_VERSION }}-${{ env.SWIFTLINT_SHA256 }}-swiftformat-${{ env.SWIFTFORMAT_VERSION }}-${{ env.SWIFTFORMAT_SHA256 }}
+
       - name: Install pinned SwiftLint and SwiftFormat
+        if: steps.swift-tools-cache.outputs.cache-hit != 'true'
+        shell: bash
         run: |
           set -euo pipefail
-          TOOLS_DIR="${RUNNER_TEMP}/swift-tools"
-          mkdir -p "${TOOLS_DIR}"
+          TOOLS_DIR="${HOME}/.cache/swift-tools"
+          DOWNLOAD_DIR="${RUNNER_TEMP}/swift-tools-downloads"
+          rm -rf "${TOOLS_DIR}"
+          mkdir -p "${TOOLS_DIR}" "${DOWNLOAD_DIR}"
 
           curl --fail --silent --show-error --location \
-            "https://github.com/realm/SwiftLint/releases/download/${SWIFTLINT_VERSION}/portable_swiftlint.zip" \
-            -o "${TOOLS_DIR}/portable_swiftlint.zip"
-          printf '%s  %s\n' "${SWIFTLINT_SHA256}" "${TOOLS_DIR}/portable_swiftlint.zip" | shasum -a 256 -c -
-          unzip -q -o "${TOOLS_DIR}/portable_swiftlint.zip" swiftlint -d "${TOOLS_DIR}"
+            "https://github.com/realm/SwiftLint/releases/download/${SWIFTLINT_VERSION}/swiftlint_linux_amd64.zip" \
+            -o "${DOWNLOAD_DIR}/swiftlint_linux_amd64.zip"
+          printf '%s  %s\n' "${SWIFTLINT_SHA256}" "${DOWNLOAD_DIR}/swiftlint_linux_amd64.zip" | sha256sum -c -
+          unzip -q -o "${DOWNLOAD_DIR}/swiftlint_linux_amd64.zip" swiftlint -d "${TOOLS_DIR}"
           chmod +x "${TOOLS_DIR}/swiftlint"
 
           curl --fail --silent --show-error --location \
-            "https://github.com/nicklockwood/SwiftFormat/releases/download/${SWIFTFORMAT_VERSION}/swiftformat.zip" \
-            -o "${TOOLS_DIR}/swiftformat.zip"
-          printf '%s  %s\n' "${SWIFTFORMAT_SHA256}" "${TOOLS_DIR}/swiftformat.zip" | shasum -a 256 -c -
-          unzip -q -o "${TOOLS_DIR}/swiftformat.zip" swiftformat -d "${TOOLS_DIR}"
+            "https://github.com/nicklockwood/SwiftFormat/releases/download/${SWIFTFORMAT_VERSION}/swiftformat_linux.zip" \
+            -o "${DOWNLOAD_DIR}/swiftformat_linux.zip"
+          printf '%s  %s\n' "${SWIFTFORMAT_SHA256}" "${DOWNLOAD_DIR}/swiftformat_linux.zip" | sha256sum -c -
+          unzip -q -o "${DOWNLOAD_DIR}/swiftformat_linux.zip" -d "${DOWNLOAD_DIR}/swiftformat"
+          if [ -f "${DOWNLOAD_DIR}/swiftformat/swiftformat" ]; then
+            mv -f "${DOWNLOAD_DIR}/swiftformat/swiftformat" "${TOOLS_DIR}/swiftformat"
+          elif [ -f "${DOWNLOAD_DIR}/swiftformat/swiftformat_linux" ]; then
+            mv -f "${DOWNLOAD_DIR}/swiftformat/swiftformat_linux" "${TOOLS_DIR}/swiftformat"
+          else
+            echo "::error::Expected swiftformat or swiftformat_linux binary in swiftformat_linux.zip"
+            exit 1
+          fi
           chmod +x "${TOOLS_DIR}/swiftformat"
 
+      - name: Configure Swift tools PATH and verify versions
+        shell: bash
+        run: |
+          set -euo pipefail
+          TOOLS_DIR="${HOME}/.cache/swift-tools"
           echo "${TOOLS_DIR}" >> "${GITHUB_PATH}"
           "${TOOLS_DIR}/swiftlint" version
           "${TOOLS_DIR}/swiftformat" --version
