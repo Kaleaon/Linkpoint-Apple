@@ -114,6 +114,7 @@ final class SessionBridge {
     }
 
     private let flowSubscriptions = FlowSubscriptionBag()
+    private let inventorySnapshotBridge = InventorySnapshotBridge()
     /// Mirror cycle 653: retained initial-connect result
     /// (attempt token, supersede-at-dispatch, MFA
     /// single-owner). A late/duplicate login callback for
@@ -5444,6 +5445,7 @@ final class SessionBridge {
         hasSeededPaymentCueKeys = false
         seenGroupNoticeCueIds.removeAll()
         hasSeededGroupNoticeCueIds = false
+        inventorySnapshotBridge.reset()
     }
 
     // MARK: - Thin Teleport & MapItem Transport (driven by SessionBridgeNavigationDriver)
@@ -8010,6 +8012,7 @@ final class SessionBridge {
     // MARK: - Reactive Kotlin StateFlow / SharedFlow Collectors (Zero `.value_` Polls)
 
     private func startFlowCollectors(for session: ViewerSession) {
+        inventorySnapshotBridge.reset()
         // Probe runtime linkpoint_base capabilities so older XCFrameworks
         // cleanly fall back to read-only / pending states (Requirement 7).
         let baseCaps = Self.probeBaseCapabilities(for: session)
@@ -9271,9 +9274,9 @@ final class SessionBridge {
             session.inventory,
             as: linkpoint_base.InventoryState.self,
             in: flowSubscriptions
-        ) { [weak commerceInventoryStore, weak socialChatStore, weak session] inv in
-            if let inv {
-                commerceInventoryStore?.applyInventorySnapshot(InventorySnapshot(inv))
+        ) { [weak self, weak commerceInventoryStore, weak socialChatStore, weak session] inv in
+            if let inv, let self {
+                commerceInventoryStore?.applyInventorySnapshot(self.inventorySnapshotBridge.convert(inv))
                 if socialChatStore?.textModePreferences.noAssetFetch == false {
                     session?.refreshActiveGestureTriggers()
                 }
