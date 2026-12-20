@@ -39,19 +39,10 @@ final class LandmarkOrganizationPolicyTests: XCTestCase {
             id: id,
             parentId: parentId,
             name: name,
-            description: description,
             assetType: assetType,
-            invType: invType,
+            description: description,
             assetId: assetId,
-            creatorId: nil,
-            ownerId: nil,
-            baseMask: 0x7FFF_FFFF,
-            ownerMask: 0x7FFF_FFFF,
-            groupMask: 0,
-            everyoneMask: 0,
-            nextOwnerMask: 0,
-            flags: 0,
-            creationDate: 0
+            invType: invType
         )
     }
 

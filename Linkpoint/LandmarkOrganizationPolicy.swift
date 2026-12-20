@@ -77,7 +77,7 @@ enum LandmarkHistoryDateBucket: String, CaseIterable, Equatable, Hashable, Senda
 }
 
 /// Date-grouped section of teleport history entries.
-struct LandmarkHistoryDateSection: Identifiable, Equatable, Sendable {
+struct LandmarkHistoryDateSection: Identifiable, Equatable {
     var id: LandmarkHistoryDateBucket { bucket }
     let bucket: LandmarkHistoryDateBucket
     let entries: [TeleportHistoryEntry]
