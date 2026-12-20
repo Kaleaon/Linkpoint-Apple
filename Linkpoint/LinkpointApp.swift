@@ -1771,10 +1771,10 @@ struct LinkpointApp: App {
             @MainActor
             private func requestAsyncTexture(id: UUID) {
                 guard textureResources[id] == nil,
-                      !inFlightTextureIds.contains(id),
-                      let source = commerceInventoryStore.textureFetchSource else {
+                      !inFlightTextureIds.contains(id) else {
                     return
                 }
+                let source: TextureFetchSource = commerceInventoryStore.effectiveTextureFetchSource
                 if let cached = source.peek(id: id) ?? source.peekMip(id: id) {
                     scheduleTextureUpload(id: id, data: cached)
                     return

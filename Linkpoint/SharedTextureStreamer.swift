@@ -550,6 +550,18 @@ final class SharedTextureStreamer {
         pool.peekTexture(id: id)
     }
 
+    func evictTracks(_ ids: Set<UUID>) {
+        guard !ids.isEmpty else { return }
+        pendingQueue.remove(ids: ids)
+        readyForGpuQueue.remove(ids: ids)
+        stateLock.lock()
+        for id in ids {
+            tracks.removeValue(forKey: id)
+            activeIds.remove(id)
+        }
+        stateLock.unlock()
+    }
+
     func clear() {
         pendingQueue.clear()
         readyForGpuQueue.clear()

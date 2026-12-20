@@ -184,6 +184,12 @@
 		B30600000000000000000001 /* BuildStudioTextureLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30600000000000000000002 /* BuildStudioTextureLogic.swift */; };
 		B30600000000000000000003 /* InventoryAssetPickerSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30600000000000000000004 /* InventoryAssetPickerSheetView.swift */; };
 		B30600000000000000000005 /* BuildStudioSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30600000000000000000006 /* BuildStudioSheetView.swift */; };
+		C98000000000000000000001 /* CameraTextureCaptureSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C98000000000000000000002 /* CameraTextureCaptureSheetView.swift */; };
+		C98000000000000000000003 /* LocalOverrideTextureFetchSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = C98000000000000000000004 /* LocalOverrideTextureFetchSource.swift */; };
+		C98000000000000000000005 /* LocalTexturePickerSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C98000000000000000000006 /* LocalTexturePickerSheetView.swift */; };
+		C98000000000000000000007 /* LocalTextureRegistry.swift in Sources */ = {isa = PBXBuildFile; fileRef = C98000000000000000000008 /* LocalTextureRegistry.swift */; };
+		C98000000000000000000009 /* MicPcmCaptureBuffer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9800000000000000000000A /* MicPcmCaptureBuffer.swift */; };
+		C9800000000000000000000B /* MicSoundRecorderSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9800000000000000000000C /* MicSoundRecorderSheetView.swift */; };
 		B30600000000000000000011 /* ModifyMaterialParamsClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30600000000000000000012 /* ModifyMaterialParamsClient.swift */; };
 		F10B00000000000000000001 /* OutfitLookbookStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10B00000000000000000002 /* OutfitLookbookStore.swift */; };
 		F10C00000000000000000001 /* LandmarkFavoritesStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10C00000000000000000002 /* LandmarkFavoritesStore.swift */; };
@@ -466,6 +472,7 @@
 		C475475475475462 /* BuildStudioAssetPickerPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C475475475475463 /* BuildStudioAssetPickerPolicyTests.swift */; };
 		B30900000000000000000001 /* GroupNoticeComposerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30900000000000000000002 /* GroupNoticeComposerTests.swift */; };
 		B30600000000000000000007 /* BuildStudioTextureLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30600000000000000000008 /* BuildStudioTextureLogicTests.swift */; };
+		C9800000000000000000000D /* LocalTextureAndCaptureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9800000000000000000000E /* LocalTextureAndCaptureTests.swift */; };
 		B30600000000000000000009 /* BuildStudioPrimAndGizmoTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3060000000000000000000A /* BuildStudioPrimAndGizmoTests.swift */; };
 		B30600000000000000000013 /* BuildStudioLiveCommitTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30600000000000000000014 /* BuildStudioLiveCommitTests.swift */; };
 		F10B00000000000000000007 /* OutfitLookbookStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10B00000000000000000008 /* OutfitLookbookStoreTests.swift */; };
@@ -1226,6 +1233,12 @@
 		B30600000000000000000002 /* BuildStudioTextureLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildStudioTextureLogic.swift; sourceTree = "<group>"; };
 		B30600000000000000000004 /* InventoryAssetPickerSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryAssetPickerSheetView.swift; sourceTree = "<group>"; };
 		B30600000000000000000006 /* BuildStudioSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildStudioSheetView.swift; sourceTree = "<group>"; };
+		C98000000000000000000002 /* CameraTextureCaptureSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraTextureCaptureSheetView.swift; sourceTree = "<group>"; };
+		C98000000000000000000004 /* LocalOverrideTextureFetchSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalOverrideTextureFetchSource.swift; sourceTree = "<group>"; };
+		C98000000000000000000006 /* LocalTexturePickerSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalTexturePickerSheetView.swift; sourceTree = "<group>"; };
+		C98000000000000000000008 /* LocalTextureRegistry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalTextureRegistry.swift; sourceTree = "<group>"; };
+		C9800000000000000000000A /* MicPcmCaptureBuffer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MicPcmCaptureBuffer.swift; sourceTree = "<group>"; };
+		C9800000000000000000000C /* MicSoundRecorderSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MicSoundRecorderSheetView.swift; sourceTree = "<group>"; };
 		B30600000000000000000012 /* ModifyMaterialParamsClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModifyMaterialParamsClient.swift; sourceTree = "<group>"; };
 		F10B00000000000000000002 /* OutfitLookbookStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutfitLookbookStore.swift; sourceTree = "<group>"; };
 		F10C00000000000000000002 /* LandmarkFavoritesStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LandmarkFavoritesStore.swift; sourceTree = "<group>"; };
@@ -1508,6 +1521,7 @@
 		C475475475475463 /* BuildStudioAssetPickerPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildStudioAssetPickerPolicyTests.swift; sourceTree = "<group>"; };
 		B30900000000000000000002 /* GroupNoticeComposerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroupNoticeComposerTests.swift; sourceTree = "<group>"; };
 		B30600000000000000000008 /* BuildStudioTextureLogicTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildStudioTextureLogicTests.swift; sourceTree = "<group>"; };
+		C9800000000000000000000E /* LocalTextureAndCaptureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalTextureAndCaptureTests.swift; sourceTree = "<group>"; };
 		B3060000000000000000000A /* BuildStudioPrimAndGizmoTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildStudioPrimAndGizmoTests.swift; sourceTree = "<group>"; };
 		B30600000000000000000014 /* BuildStudioLiveCommitTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildStudioLiveCommitTests.swift; sourceTree = "<group>"; };
 		F10B00000000000000000008 /* OutfitLookbookStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutfitLookbookStoreTests.swift; sourceTree = "<group>"; };
@@ -2273,6 +2287,12 @@
 				B30600000000000000000002 /* BuildStudioTextureLogic.swift */,
 				B30600000000000000000004 /* InventoryAssetPickerSheetView.swift */,
 				B30600000000000000000006 /* BuildStudioSheetView.swift */,
+				C98000000000000000000002 /* CameraTextureCaptureSheetView.swift */,
+				C98000000000000000000004 /* LocalOverrideTextureFetchSource.swift */,
+				C98000000000000000000006 /* LocalTexturePickerSheetView.swift */,
+				C98000000000000000000008 /* LocalTextureRegistry.swift */,
+				C9800000000000000000000A /* MicPcmCaptureBuffer.swift */,
+				C9800000000000000000000C /* MicSoundRecorderSheetView.swift */,
 				B30600000000000000000012 /* ModifyMaterialParamsClient.swift */,
 				F10B00000000000000000002 /* OutfitLookbookStore.swift */,
 				F10C00000000000000000002 /* LandmarkFavoritesStore.swift */,
@@ -2861,6 +2881,7 @@
 				C475475475475463 /* BuildStudioAssetPickerPolicyTests.swift */,
 				B30900000000000000000002 /* GroupNoticeComposerTests.swift */,
 				B30600000000000000000008 /* BuildStudioTextureLogicTests.swift */,
+				C9800000000000000000000E /* LocalTextureAndCaptureTests.swift */,
 				B3060000000000000000000A /* BuildStudioPrimAndGizmoTests.swift */,
 				B30600000000000000000014 /* BuildStudioLiveCommitTests.swift */,
 				F10B00000000000000000008 /* OutfitLookbookStoreTests.swift */,
@@ -3415,6 +3436,12 @@
 				B30600000000000000000001 /* BuildStudioTextureLogic.swift in Sources */,
 				B30600000000000000000003 /* InventoryAssetPickerSheetView.swift in Sources */,
 				B30600000000000000000005 /* BuildStudioSheetView.swift in Sources */,
+				C98000000000000000000001 /* CameraTextureCaptureSheetView.swift in Sources */,
+				C98000000000000000000003 /* LocalOverrideTextureFetchSource.swift in Sources */,
+				C98000000000000000000005 /* LocalTexturePickerSheetView.swift in Sources */,
+				C98000000000000000000007 /* LocalTextureRegistry.swift in Sources */,
+				C98000000000000000000009 /* MicPcmCaptureBuffer.swift in Sources */,
+				C9800000000000000000000B /* MicSoundRecorderSheetView.swift in Sources */,
 				B30600000000000000000011 /* ModifyMaterialParamsClient.swift in Sources */,
 				F10B00000000000000000001 /* OutfitLookbookStore.swift in Sources */,
 				F10C00000000000000000001 /* LandmarkFavoritesStore.swift in Sources */,
@@ -3977,6 +4004,7 @@
 				C475475475475462 /* BuildStudioAssetPickerPolicyTests.swift in Sources */,
 				B30900000000000000000001 /* GroupNoticeComposerTests.swift in Sources */,
 				B30600000000000000000007 /* BuildStudioTextureLogicTests.swift in Sources */,
+				C9800000000000000000000D /* LocalTextureAndCaptureTests.swift in Sources */,
 				B30600000000000000000009 /* BuildStudioPrimAndGizmoTests.swift in Sources */,
 				B30600000000000000000013 /* BuildStudioLiveCommitTests.swift in Sources */,
 				F10B00000000000000000007 /* OutfitLookbookStoreTests.swift in Sources */,

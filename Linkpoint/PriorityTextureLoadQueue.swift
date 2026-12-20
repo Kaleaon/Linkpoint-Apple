@@ -170,6 +170,16 @@ final class PriorityTextureLoadQueue {
         return nil
     }
 
+    /// Cancel any pending requests matching `ids` without clearing unrelated entries.
+    func remove(ids: Set<UUID>) {
+        guard !ids.isEmpty else { return }
+        lock.lock()
+        for id in ids {
+            latestById.removeValue(forKey: id)
+        }
+        lock.unlock()
+    }
+
     // MARK: - Binary min-heap (lock held by callers)
 
     private func heapPush(_ req: Request) {

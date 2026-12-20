@@ -3664,6 +3664,26 @@
 
         // MARK: - Streamed 2D Texture Uploads (`WorldTextureUploadDriver`)
 
+        override func evictTextures(_ ids: Set<UUID>) {
+            guard !ids.isEmpty, !isDestroyed else { return }
+            _ = textureUploadDriver.evictTextures(ids) { [weak self] id, texture in
+                guard let self else { return }
+                self.rebindTextureReferences(for: id, to: self.whiteTexture2D, enabled: false)
+                self.bridge.destroy(texture)
+            }
+            super.evictTextures(ids)
+        }
+
+        override func evictLocalTextures() {
+            guard !isDestroyed else { return }
+            _ = textureUploadDriver.evictLocalTextures { [weak self] id, texture in
+                guard let self else { return }
+                self.rebindTextureReferences(for: id, to: self.whiteTexture2D, enabled: false)
+                self.bridge.destroy(texture)
+            }
+            super.evictLocalTextures()
+        }
+
         private func resolveGpuTexture(
             id: UUID?,
             priorityTier: Int,

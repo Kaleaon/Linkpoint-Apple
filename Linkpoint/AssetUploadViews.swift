@@ -42,8 +42,11 @@ struct AssetUploadView: View {
     @Environment(\.locale) private var locale
 
     let initialFolderId: UUID?
+    let prequeuedFiles: [(Data, String)]
+    let onUploadCompleted: (([UploadedAssetReceipt]) -> Void)?
 
-    @State private var kind: UploadAssetKind = .mesh
+    @State private var kind: UploadAssetKind
+    @State private var didEnqueueInitialFiles: Bool = false
     @State private var queue = AssetUploadQueueState()
     @State private var imagePreviews: [UUID: PlatformImage] = [:]
     @State private var defaultDescriptionText: String = "Uploaded from Linkpoint"
@@ -61,6 +64,8 @@ struct AssetUploadView: View {
     @State private var applyUnitScale: Bool = true
     @State private var showPhotoPicker: Bool = false
     @State private var showDocumentPicker: Bool = false
+    @State private var showCameraCapture: Bool = false
+    @State private var showMicRecorder: Bool = false
     @State private var showGlbSaver: Bool = false
     @State private var isLoadingFile: Bool = false
     @State private var loadTask: Task<Void, Never>?
@@ -86,8 +91,16 @@ struct AssetUploadView: View {
         let summary: AssetUploadBatchQuoteSummary
     }
 
-    init(initialFolderId: UUID? = nil) {
+    init(
+        initialFolderId: UUID? = nil,
+        initialKind: UploadAssetKind = .mesh,
+        prequeuedFiles: [(Data, String)] = [],
+        onUploadCompleted: (([UploadedAssetReceipt]) -> Void)? = nil
+    ) {
         self.initialFolderId = initialFolderId
+        self.prequeuedFiles = prequeuedFiles
+        self.onUploadCompleted = onUploadCompleted
+        _kind = State(initialValue: initialKind)
     }
 
     private var selectedItem: AssetUploadQueueItem? {
@@ -299,6 +312,26 @@ struct AssetUploadView: View {
                 }
             )
         }
+        .sheet(isPresented: $showCameraCapture) {
+            CameraTextureCaptureSheetView { pngData, fileName in
+                errorText = nil
+                kind = .image
+                enqueuePickedFiles([(pngData, fileName)])
+            }
+        }
+        .sheet(isPresented: $showMicRecorder) {
+            MicSoundRecorderSheetView { wavData, fileName in
+                errorText = nil
+                kind = .sound
+                enqueuePickedFiles([(wavData, fileName)])
+            }
+        }
+        .onAppear {
+            if !didEnqueueInitialFiles, !prequeuedFiles.isEmpty {
+                didEnqueueInitialFiles = true
+                enqueuePickedFiles(prequeuedFiles)
+            }
+        }
         .sheet(
             isPresented: $showGlbSaver,
             onDismiss: {
@@ -460,6 +493,19 @@ struct AssetUploadView: View {
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         .disabled(isLoadingFile || uploading)
                         .accessibilityIdentifier("upload_pick_photo_btn")
+
+                    Button(L10n.Shell.LocalCapture.capturePhoto.key) { showCameraCapture = true }
+                        .buttonStyle(.bordered)
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        .disabled(isLoadingFile || uploading)
+                        .accessibilityIdentifier("upload_capture_photo_btn")
+                }
+                if kind == .sound {
+                    Button(L10n.Shell.LocalCapture.recordSound.key) { showMicRecorder = true }
+                        .buttonStyle(.borderedProminent)
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        .disabled(isLoadingFile || uploading)
+                        .accessibilityIdentifier("upload_record_sound_btn")
                 }
                 Button(queue.isEmpty ? (kind == .image ? "Pick Files…" : "Pick Files") : "Add More Files…") {
                     showDocumentPicker = true
@@ -976,6 +1022,11 @@ struct AssetUploadView: View {
                 failedCount += 1
                 queue.markFailed(id: item.id, error: error.localizedDescription)
             }
+        }
+
+        if succeededCount > 0 {
+            let batchReceipts = Array(receipts.prefix(succeededCount))
+            onUploadCompleted?(batchReceipts)
         }
 
         if pending.items.count == 1, succeededCount == 1, let firstReceipt = receipts.first {
