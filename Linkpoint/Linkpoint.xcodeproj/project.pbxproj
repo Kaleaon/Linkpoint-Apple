@@ -278,6 +278,7 @@
 		A1B2C3D4E5F6B004 /* MessagesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6B005 /* MessagesView.swift */; };
 		A1B2C3D4E5F6B008 /* ResidentProfileSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6B009 /* ResidentProfileSheet.swift */; };
 		A1B2C3D4E5F6B200 /* WorldRenderEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6B201 /* WorldRenderEngine.swift */; };
+		B111B0A4D1A8E10000000001 /* WorldBillboardLabelSystem.swift in Sources */ = {isa = PBXBuildFile; fileRef = B111B0A4D1A8E10000000002 /* WorldBillboardLabelSystem.swift */; };
 		A1B2C3D4E5F6B206 /* WorldRenderSceneSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6B207 /* WorldRenderSceneSupport.swift */; };
 		A1B2C3D4E5F6B202 /* MetalWorldRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6B203 /* MetalWorldRenderer.swift */; };
 		F846821D51784B8DBE270001 /* MetalHudOverlayRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = F846821D51784B8DBE270002 /* MetalHudOverlayRenderer.swift */; };
@@ -913,6 +914,7 @@
 		D113100000000905 /* OnboardingStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D113100000000906 /* OnboardingStateTests.swift */; };
 		A1B2C3D4E5F60424 /* LaunchModalAndLoginValidationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60425 /* LaunchModalAndLoginValidationTests.swift */; };
 		A1B2C3D4E5F6042A /* WorldRenderEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6042B /* WorldRenderEngineTests.swift */; };
+		B111B0A4D1A8E10000000003 /* WorldBillboardLabelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B111B0A4D1A8E10000000004 /* WorldBillboardLabelTests.swift */; };
 		A1B2C3D4E5F60446 /* CoreVideo.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60447 /* CoreVideo.framework */; };
 		A1B2C3D4E5F60F00 /* Outfits.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60F01 /* Outfits.swift */; };
 		A1B2C3D4E5F60F04 /* ViewerAssetTextureFetchSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60F05 /* ViewerAssetTextureFetchSource.swift */; };
@@ -1320,6 +1322,7 @@
 		A1B2C3D4E5F6B005 /* MessagesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessagesView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6B009 /* ResidentProfileSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResidentProfileSheet.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6B201 /* WorldRenderEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldRenderEngine.swift; sourceTree = "<group>"; };
+		B111B0A4D1A8E10000000002 /* WorldBillboardLabelSystem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldBillboardLabelSystem.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6B207 /* WorldRenderSceneSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldRenderSceneSupport.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6B203 /* MetalWorldRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalWorldRenderer.swift; sourceTree = "<group>"; };
 		F846821D51784B8DBE270002 /* MetalHudOverlayRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalHudOverlayRenderer.swift; sourceTree = "<group>"; };
@@ -1957,6 +1960,7 @@
 		D113100000000906 /* OnboardingStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingStateTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60425 /* LaunchModalAndLoginValidationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchModalAndLoginValidationTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6042B /* WorldRenderEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldRenderEngineTests.swift; sourceTree = "<group>"; };
+		B111B0A4D1A8E10000000004 /* WorldBillboardLabelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldBillboardLabelTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60447 /* CoreVideo.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreVideo.framework; path = System/Library/Frameworks/CoreVideo.framework; sourceTree = SDKROOT; };
 		A1B2C3D4E5F60F01 /* Outfits.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Outfits.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60F05 /* ViewerAssetTextureFetchSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewerAssetTextureFetchSource.swift; sourceTree = "<group>"; };
@@ -2462,6 +2466,7 @@
 				A1B2C3D4E5F6B005 /* MessagesView.swift */,
 				A1B2C3D4E5F6B009 /* ResidentProfileSheet.swift */,
 				A1B2C3D4E5F6B201 /* WorldRenderEngine.swift */,
+				B111B0A4D1A8E10000000002 /* WorldBillboardLabelSystem.swift */,
 				A1B2C3D4E5F6B207 /* WorldRenderSceneSupport.swift */,
 				A1B2C3D4E5F6B203 /* MetalWorldRenderer.swift */,
 				F846821D51784B8DBE270002 /* MetalHudOverlayRenderer.swift */,
@@ -3101,6 +3106,7 @@
 				A1B2C3D4E5F60425 /* LaunchModalAndLoginValidationTests.swift */,
 				D113100000000906 /* OnboardingStateTests.swift */,
 				A1B2C3D4E5F6042B /* WorldRenderEngineTests.swift */,
+				B111B0A4D1A8E10000000004 /* WorldBillboardLabelTests.swift */,
 				A1B2C3D4E5F60F07 /* OutfitsPresentationTests.swift */,
 				A1B2C3D4E5F60F09 /* ViewerAssetTextureFetchSourceTests.swift */,
 				A1B2C3D4E5F6D91B /* SocialSuiteTests.swift */,
@@ -3603,6 +3609,7 @@
 				A1B2C3D4E5F6B004 /* MessagesView.swift in Sources */,
 				A1B2C3D4E5F6B008 /* ResidentProfileSheet.swift in Sources */,
 				A1B2C3D4E5F6B200 /* WorldRenderEngine.swift in Sources */,
+				B111B0A4D1A8E10000000001 /* WorldBillboardLabelSystem.swift in Sources */,
 				A1B2C3D4E5F6B206 /* WorldRenderSceneSupport.swift in Sources */,
 				A1B2C3D4E5F6B202 /* MetalWorldRenderer.swift in Sources */,
 				F846821D51784B8DBE270001 /* MetalHudOverlayRenderer.swift in Sources */,
@@ -4218,6 +4225,7 @@
 				A1B2C3D4E5F60424 /* LaunchModalAndLoginValidationTests.swift in Sources */,
 				D113100000000905 /* OnboardingStateTests.swift in Sources */,
 				A1B2C3D4E5F6042A /* WorldRenderEngineTests.swift in Sources */,
+				B111B0A4D1A8E10000000003 /* WorldBillboardLabelTests.swift in Sources */,
 				A1B2C3D4E5F60F06 /* OutfitsPresentationTests.swift in Sources */,
 				A1B2C3D4E5F60F08 /* ViewerAssetTextureFetchSourceTests.swift in Sources */,
 				A1B2C3D4E5F6D91A /* SocialSuiteTests.swift in Sources */,

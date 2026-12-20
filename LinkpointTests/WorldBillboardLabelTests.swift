@@ -1,0 +1,246 @@
+// WorldBillboardLabelTests.swift — Pure-Swift unit tests for 3D avatar name tags,
+// in-world `llSetText` hover text projection, distance culling/fade, back-to-front
+// sorting, settings clamping/persistence, and bounded LRU shelf atlas packing.
+
+import Foundation
+import simd
+import XCTest
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
+
+final class WorldBillboardLabelTests: XCTestCase {
+    private func makeForwardPose() -> WorldEngineCameraPose {
+        WorldEngineCameraPose(
+            eye: SIMD3<Float>(0, 0, 2),
+            center: SIMD3<Float>(10, 0, 2),
+            up: SIMD3<Float>(0, 0, 1),
+            fovDegrees: 60
+        )
+    }
+
+    func testSettingsClampMaxDistance() {
+        var low = WorldBillboardLabelSettings.defaultSettings
+        low.maxDistanceMeters = 1.0
+        XCTAssertEqual(low.clamped().maxDistanceMeters, WorldBillboardLabelSettings.minMaxDistanceMeters)
+
+        var high = WorldBillboardLabelSettings.defaultSettings
+        high.maxDistanceMeters = 999.0
+        XCTAssertEqual(high.clamped().maxDistanceMeters, WorldBillboardLabelSettings.maxMaxDistanceMeters)
+    }
+
+    func testAvatarNameTagProjectionWithFriendColorUsernameAndDistance() {
+        let friendAvatar = WorldRenderPrim(
+            localId: 101,
+            name: "Fallback",
+            avatarDisplayName: "Nova",
+            avatarUsername: "nova.resident",
+            isFriend: true,
+            position: SIMD3<Float>(12, 0, 1.5),
+            scale: SIMD3<Float>(0.5, 0.5, 1.8),
+            isAvatar: true,
+            isSelfAvatar: false
+        )
+        let selfAvatar = WorldRenderPrim(
+            localId: 102,
+            name: "Self",
+            avatarDisplayName: "Me",
+            avatarUsername: "me.resident",
+            isFriend: false,
+            position: SIMD3<Float>(4, 0, 1.5),
+            scale: SIMD3<Float>(0.5, 0.5, 1.8),
+            isAvatar: true,
+            isSelfAvatar: true
+        )
+
+        var settings = WorldBillboardLabelSettings.defaultSettings
+        settings.nameTagMode = .othersOnly
+        settings.showUsername = true
+        settings.showDistance = true
+        settings.friendColor = .cyan
+
+        let projected = WorldBillboardLabelProjector.collectAndProject(
+            prims: [friendAvatar, selfAvatar],
+            pose: makeForwardPose(),
+            viewportSize: SIMD2<Float>(1200, 800),
+            settings: settings
+        )
+
+        XCTAssertEqual(projected.count, 1)
+        let label = projected[0]
+        XCTAssertEqual(label.descriptor.entityId, 101)
+        XCTAssertEqual(label.descriptor.kind, .avatarNameTag)
+        XCTAssertEqual(label.descriptor.primaryText, "Nova")
+        XCTAssertEqual(label.descriptor.secondaryText, "nova.resident · 12 m")
+        XCTAssertEqual(label.descriptor.textColor, FriendNameTagColor.cyan.rgb)
+        XCTAssertTrue(label.descriptor.hasBackdrop)
+    }
+
+    func testHoverTextRespectsColorAlphaAndExcludesWaterMarkersAndHuds() {
+        let hoverPrim = WorldRenderPrim(
+            localId: 201,
+            name: "Tip Jar",
+            hoverText: "Line 1\nLine 2",
+            hoverTextAlpha: 0.75,
+            hoverTextColor: SIMD3<Float>(0.2, 0.9, 0.4),
+            position: SIMD3<Float>(10, 0, 1.8),
+            scale: SIMD3<Float>(0.5, 0.5, 0.5)
+        )
+        let waterMarkerPrim = WorldRenderPrim(
+            localId: 202,
+            name: "Water",
+            hoverText: "linkpoint:water:v1",
+            hoverTextAlpha: 1.0,
+            position: SIMD3<Float>(10, 1, 1.8),
+            isWaterPrim: true
+        )
+        let hudPrim = WorldRenderPrim(
+            localId: 203,
+            name: "HUD Button",
+            hoverText: "HUD Hover",
+            hoverTextAlpha: 1.0,
+            position: SIMD3<Float>(10, -1, 1.8),
+            attachmentPoint: 31
+        )
+
+        let projected = WorldBillboardLabelProjector.collectAndProject(
+            prims: [hoverPrim, waterMarkerPrim, hudPrim],
+            pose: makeForwardPose(),
+            viewportSize: SIMD2<Float>(1200, 800),
+            settings: .defaultSettings
+        )
+
+        XCTAssertEqual(projected.count, 1)
+        let label = projected[0]
+        XCTAssertEqual(label.descriptor.entityId, 201)
+        XCTAssertEqual(label.descriptor.kind, .hoverText)
+        XCTAssertEqual(label.descriptor.primaryText, "Line 1\nLine 2")
+        XCTAssertEqual(label.descriptor.textColor, SIMD3<Float>(0.2, 0.9, 0.4))
+        XCTAssertEqual(label.descriptor.alpha, 0.75, accuracy: 0.02)
+    }
+
+    func testBackToFrontSortingAndDistanceCulling() {
+        let nearPrim = WorldRenderPrim(
+            localId: 301,
+            name: "Near",
+            hoverText: "Near",
+            position: SIMD3<Float>(6, 0, 1.8)
+        )
+        let farPrim = WorldRenderPrim(
+            localId: 302,
+            name: "Far",
+            hoverText: "Far",
+            position: SIMD3<Float>(28, 0, 1.8)
+        )
+        let culledPrim = WorldRenderPrim(
+            localId: 303,
+            name: "TooFar",
+            hoverText: "TooFar",
+            position: SIMD3<Float>(80, 0, 1.8)
+        )
+
+        var settings = WorldBillboardLabelSettings.defaultSettings
+        settings.maxDistanceMeters = 32.0
+
+        let projected = WorldBillboardLabelProjector.collectAndProject(
+            prims: [nearPrim, farPrim, culledPrim],
+            pose: makeForwardPose(),
+            viewportSize: SIMD2<Float>(1200, 800),
+            settings: settings
+        )
+
+        XCTAssertEqual(projected.map(\.descriptor.entityId), [302, 301])
+        XCTAssertLessThan(projected[0].descriptor.alpha, 1.0)
+        XCTAssertEqual(projected[1].descriptor.alpha, 1.0, accuracy: 0.01)
+    }
+
+    func testIdleGatingReturnsFalseWhenDisabledOrEmpty() {
+        let plainPrim = WorldRenderPrim(
+            localId: 401,
+            name: "Plain Box",
+            position: SIMD3<Float>(10, 0, 1.8)
+        )
+        XCTAssertFalse(
+            WorldBillboardLabelProjector.hasEligibleLabels(
+                prims: [plainPrim],
+                settings: .defaultSettings
+            )
+        )
+
+        let avatar = WorldRenderPrim(
+            localId: 402,
+            name: "Visitor",
+            position: SIMD3<Float>(10, 0, 1.8),
+            isAvatar: true
+        )
+        var disabled = WorldBillboardLabelSettings.defaultSettings
+        disabled.nameTagMode = .off
+        disabled.showHoverText = false
+        XCTAssertFalse(
+            WorldBillboardLabelProjector.hasEligibleLabels(
+                prims: [avatar],
+                settings: disabled
+            )
+        )
+        XCTAssertTrue(
+            WorldBillboardLabelProjector.hasEligibleLabels(
+                prims: [avatar],
+                settings: .defaultSettings
+            )
+        )
+    }
+
+    func testAtlasPackerBoundsEntriesAndEvictsLru() {
+        var packer = BillboardAtlasPacker<String>(
+            atlasWidth: 256,
+            atlasHeight: 256,
+            maxEntries: 3,
+            padding: 2
+        )
+
+        let first = packer.allocate(for: "a", pixelWidth: 80, pixelHeight: 32, pointWidth: 40, pointHeight: 16)
+        let second = packer.allocate(for: "b", pixelWidth: 80, pixelHeight: 32, pointWidth: 40, pointHeight: 16)
+        let third = packer.allocate(for: "c", pixelWidth: 80, pixelHeight: 32, pointWidth: 40, pointHeight: 16)
+        XCTAssertNotNil(first)
+        XCTAssertNotNil(second)
+        XCTAssertNotNil(third)
+        XCTAssertEqual(packer.entryCount, 3)
+
+        // Touch "a" so "b" becomes least recently used.
+        XCTAssertNotNil(packer.lookup("a"))
+        let evicted = packer.evictLeastRecentlyUsed(keepingAtMost: 2)
+        XCTAssertEqual(evicted, ["b"])
+        XCTAssertEqual(packer.entryCount, 2)
+
+        // Allocating beyond maxEntries resets the atlas rather than growing unbounded.
+        _ = packer.allocate(for: "d", pixelWidth: 80, pixelHeight: 32, pointWidth: 40, pointHeight: 16)
+        let overflow = packer.allocate(for: "e", pixelWidth: 80, pixelHeight: 32, pointWidth: 40, pointHeight: 16)
+        XCTAssertEqual(overflow?.didResetAtlas, true)
+        XCTAssertEqual(packer.entryCount, 1)
+    }
+
+    func testSettingsPersistenceRoundTrip() {
+        let suiteName = "WorldBillboardLabelTests.\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: suiteName) else {
+            XCTFail("Expected isolated UserDefaults suite")
+            return
+        }
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        var expected = WorldBillboardLabelSettings.defaultSettings
+        expected.nameTagMode = .all
+        expected.showUsername = false
+        expected.showDistance = true
+        expected.friendColor = .lavender
+        expected.showHoverText = false
+        expected.maxDistanceMeters = 120.0
+
+        if let encoded = try? JSONEncoder().encode(expected) {
+            defaults.set(encoded, forKey: RenderingSettingsStore.nameTagSettingsDefaultsKey)
+        }
+        let loaded = RenderingSettingsStore.loadNameTagSettings(defaults: defaults)
+        XCTAssertEqual(loaded, expected)
+    }
+}

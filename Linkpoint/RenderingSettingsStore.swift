@@ -42,6 +42,8 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     static let autoResetSkeletonAfterStandUpDefaultsKey = "linkpoint.avatarHealth.autoResetSkeletonAfterStandUp"
     /// Optional Camera preference (Firestorm parity: DisableCameraConstraints) lifting the 64 m / 80 m distance limits to 512 m.
     static let disableCameraConstraintsDefaultsKey = "linkpoint.camera.disableCameraConstraints"
+    /// Persisted 3D avatar name tag & in-world hover text overlay settings.
+    static let nameTagSettingsDefaultsKey = "linkpoint.overlay.nameTagAndHoverTextSettings.v1"
     /// The interrupted-start check runs once per process: a later
     /// bindSession must not mistake this process's live attempt
     /// marker for a previous process's interrupted one.
@@ -66,6 +68,25 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     func setDisableCameraConstraints(_ enabled: Bool) {
         disableCameraConstraints = enabled
         UserDefaults.standard.set(enabled, forKey: Self.disableCameraConstraintsDefaultsKey)
+    }
+
+    /// 3D billboard name tag and floating object hover text visibility settings.
+    private(set) var nameTagSettings: WorldBillboardLabelSettings = RenderingSettingsStore.loadNameTagSettings()
+
+    func updateNameTagSettings(_ settings: WorldBillboardLabelSettings) {
+        let clamped = settings.clamped()
+        nameTagSettings = clamped
+        if let encoded = try? JSONEncoder().encode(clamped) {
+            UserDefaults.standard.set(encoded, forKey: Self.nameTagSettingsDefaultsKey)
+        }
+    }
+
+    static func loadNameTagSettings(defaults: UserDefaults = .standard) -> WorldBillboardLabelSettings {
+        guard let data = defaults.data(forKey: nameTagSettingsDefaultsKey),
+              let decoded = try? JSONDecoder().decode(WorldBillboardLabelSettings.self, from: data) else {
+            return .defaultSettings
+        }
+        return decoded.clamped()
     }
 
     /// Native iOS `SceneStore` conforming to `SceneCullIndex`, populated from

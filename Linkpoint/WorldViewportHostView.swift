@@ -484,6 +484,7 @@ final class WorldViewportHostController {
             engine.isFlying = renderingStore.quickPrefsIsFlying
             engine.hoverHeight = renderingStore.quickPrefsHoverHeight
             engine.disableCameraConstraints = renderingStore.disableCameraConstraints
+            engine.nameTagSettings = renderingStore.nameTagSettings
             engine.skyConfig = renderingStore.resolvedWorldSkyConfig
             engine.applyGraphicsSettings(renderingStore.graphicsRenderPreferences.snapshot())
             engine.setHudSuppressedByRlva(
@@ -1203,6 +1204,9 @@ struct WorldViewportHostView: View {
             .onChange(of: renderingSettingsStore.disableCameraConstraints) { _, _ in
                 syncHostFromStores()
             }
+            .onChange(of: renderingSettingsStore.nameTagSettings) { _, _ in
+                syncHostFromStores()
+            }
             .onChange(of: activeRegionName) { oldRegion, newRegion in
                 guard oldRegion != newRegion else { return }
                 controller.engine?.clearFocusTargetForRegionChange()
@@ -1764,6 +1768,7 @@ struct WorldViewportHostView: View {
                         engine: engine,
                         focusController: focus,
                         suppressHudForSnapshot: suppressWornHudsForSnapshot,
+                        suppressNameTagsForSnapshot: suppressNameTagsForSnapshot,
                         onPickResult: { pick in
                             handlePrimaryPick(pick)
                         },
@@ -1802,6 +1807,7 @@ struct WorldViewportHostView: View {
                         engine: engine,
                         focusController: focus,
                         suppressHudForSnapshot: suppressWornHudsForSnapshot,
+                        suppressNameTagsForSnapshot: suppressNameTagsForSnapshot,
                         onPickResult: { pick in
                             handlePrimaryPick(pick)
                         },

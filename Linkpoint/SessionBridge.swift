@@ -389,7 +389,14 @@ final class SessionBridge {
     /// never overwrites the last known state, and a
     /// friend absent from this map has no known state
     /// yet, so first sight stays silent.
+    private struct CachedAgentIdentity {
+        var displayName: String?
+        var username: String?
+    }
+
     private var lastKnownFriendOnline: [UUID: Bool] = [:]
+    private var cachedFriendIds: Set<UUID> = []
+    private var cachedAgentIdentities: [UUID: CachedAgentIdentity] = [:]
     /// Whether the previous teleport-session emission
     /// was already completed (session 1504); nil before
     /// the first emission and after a nil emission, so
@@ -5374,6 +5381,8 @@ final class SessionBridge {
         cachedKeywordMatcher = nil
         cachedKeywordAvatarName = nil
         lastKnownFriendOnline.removeAll()
+        cachedFriendIds.removeAll()
+        cachedAgentIdentities.removeAll()
         previousTeleportWasCompleted = nil
         seenPaymentCueKeys.removeAll()
         hasSeededPaymentCueKeys = false
@@ -8339,11 +8348,13 @@ final class SessionBridge {
             // presence stay silent, and unknown never
             // overwrites the last known state.
             if let self {
+                var friendUuidSet: Set<UUID> = []
+                friendUuidSet.reserveCapacity(list.count)
                 var cued = false
                 for friend in list {
-                    guard let id = UUID(uuidString: "\(friend.id)"),
-                          let online = friend.online?.boolValue
-                    else { continue }
+                    guard let id = UUID(uuidString: "\(friend.id)") else { continue }
+                    friendUuidSet.insert(id)
+                    guard let online = friend.online?.boolValue else { continue }
                     if !cued,
                        UiSoundEventCuePolicy
                            .effectForFriendOnline(
@@ -8358,6 +8369,7 @@ final class SessionBridge {
                     }
                     self.lastKnownFriendOnline[id] = online
                 }
+                self.cachedFriendIds = friendUuidSet
             }
             teleportStore?.applyFriendIds(Set(list.map { $0.id.description }))
             let friendRows: [FriendRow] = list.compactMap { friend -> FriendRow? in
@@ -9168,19 +9180,30 @@ final class SessionBridge {
             session.nameStore.names,
             as: [linkpoint_base.Uuid: linkpoint_base.AgentName].self,
             in: flowSubscriptions
-        ) { [weak commerceInventoryStore] names in
+        ) { [weak self, weak commerceInventoryStore] names in
             let rawMap: [linkpoint_base.Uuid: linkpoint_base.AgentName] = names ?? [:]
             var resolved: [UUID: String] = [:]
+            var identities: [UUID: CachedAgentIdentity] = [:]
             resolved.reserveCapacity(rawMap.count)
+            identities.reserveCapacity(rawMap.count)
             for (key, agentName) in rawMap {
                 guard let uuid = UUID(uuidString: "\(key)") else { continue }
                 let display = agentName.displayName?.trimmingCharacters(in: .whitespacesAndNewlines)
                 let full = agentName.fullName.trimmingCharacters(in: .whitespacesAndNewlines)
-                let preferred = (display?.isEmpty == false ? display : nil) ?? full
+                let cleanDisplay = display?.isEmpty == false ? display : nil
+                let cleanFull = full.isEmpty ? nil : full
+                let preferred = cleanDisplay ?? full
                 if !preferred.isEmpty {
                     resolved[uuid] = preferred
                 }
+                if cleanDisplay != nil || cleanFull != nil {
+                    identities[uuid] = CachedAgentIdentity(
+                        displayName: cleanDisplay ?? cleanFull,
+                        username: cleanFull
+                    )
+                }
             }
+            self?.cachedAgentIdentities = identities
             commerceInventoryStore?.applyKnownAgentNames(resolved)
         }
 
@@ -11918,11 +11941,34 @@ final class SessionBridge {
                 }
             }
 
+            let cachedIdentity: CachedAgentIdentity? = obj.isAvatar
+                ? fullId.flatMap { cachedAgentIdentities[$0] }
+                : nil
+            let resolvedAvatarDisplayName: String?
+            let resolvedAvatarUsername: String?
+            let primIsFriend: Bool
+            if obj.isAvatar {
+                if isSelfAvatar {
+                    resolvedAvatarDisplayName = cachedIdentity?.displayName ?? connected.displayName
+                    resolvedAvatarUsername = cachedIdentity?.username
+                    primIsFriend = false
+                } else {
+                    let knownName = fullId.flatMap { commerceInventoryStore.knownAgentNames[$0] }
+                    resolvedAvatarDisplayName = cachedIdentity?.displayName ?? cachedIdentity?.username ?? knownName
+                    resolvedAvatarUsername = cachedIdentity?.username
+                    primIsFriend = fullId.map { cachedFriendIds.contains($0) } ?? false
+                }
+            } else {
+                resolvedAvatarDisplayName = nil
+                resolvedAvatarUsername = nil
+                primIsFriend = false
+            }
+
             let displayName: String
             if let text = hoverText, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !isWaterMarker {
                 displayName = text
             } else if obj.isAvatar {
-                displayName = isSelfAvatar ? connected.displayName : "Avatar \(localId)"
+                displayName = resolvedAvatarDisplayName ?? (isSelfAvatar ? connected.displayName : "Avatar \(localId)")
             } else if obj.isAnimeshRoot || animeshRootIds.contains(localId) {
                 displayName = "Animesh \(localId)"
             } else {
@@ -11978,6 +12024,7 @@ final class SessionBridge {
             }
 
             let hoverTextAlpha = resolveHoverTextAlpha(obj)
+            let hoverTextColor = resolveHoverTextColor(obj)
             let primTextureAnim = resolveTextureAnim(obj)
             let primClickAction = resolveClickAction(obj)
             let rawLocalPos = SIMD3<Float>(obj.position.x, obj.position.y, obj.position.z)
@@ -12030,6 +12077,10 @@ final class SessionBridge {
                 name: displayName,
                 hoverText: isWaterMarker ? nil : hoverText,
                 hoverTextAlpha: hoverTextAlpha,
+                hoverTextColor: hoverTextColor,
+                avatarDisplayName: resolvedAvatarDisplayName,
+                avatarUsername: resolvedAvatarUsername,
+                isFriend: primIsFriend,
                 position: resolvedPos,
                 rotation: resolvedRot,
                 scale: scale,
@@ -12270,6 +12321,25 @@ final class SessionBridge {
             return alpha > 1.0 ? min(max(alpha / 255.0, 0), 1) : min(max(alpha, 0), 1)
         }
         return 1.0
+    }
+
+    private func resolveHoverTextColor(_ obj: linkpoint_base.SimObject) -> SIMD3<Float> {
+        guard obj.responds(to: NSSelectorFromString("textColor")),
+              let raw = obj.value(forKey: "textColor") as? NSObject else {
+            return SIMD3<Float>(1.0, 1.0, 1.0)
+        }
+        func normalizedChannel(_ key: String) -> Float {
+            guard raw.responds(to: NSSelectorFromString(key)),
+                  let value = (raw.value(forKey: key) as? NSNumber)?.floatValue else {
+                return 1.0
+            }
+            return value > 1.0 ? min(max(value / 255.0, 0), 1) : min(max(value, 0), 1)
+        }
+        return SIMD3<Float>(
+            normalizedChannel("r"),
+            normalizedChannel("g"),
+            normalizedChannel("b")
+        )
     }
 
     private func resolveTextureAnim(_ obj: linkpoint_base.SimObject) -> WorldPrimTextureAnim? {

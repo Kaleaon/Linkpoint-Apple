@@ -444,6 +444,10 @@ struct WorldRenderPrim: Equatable, Identifiable {
     var name: String
     var hoverText: String?
     var hoverTextAlpha: Float
+    var hoverTextColor: SIMD3<Float>
+    var avatarDisplayName: String?
+    var avatarUsername: String?
+    var isFriend: Bool
     var position: SIMD3<Float>
     var rotation: simd_quatf
     var scale: SIMD3<Float>
@@ -475,6 +479,10 @@ struct WorldRenderPrim: Equatable, Identifiable {
         name: String,
         hoverText: String? = nil,
         hoverTextAlpha: Float = 1.0,
+        hoverTextColor: SIMD3<Float> = SIMD3<Float>(1, 1, 1),
+        avatarDisplayName: String? = nil,
+        avatarUsername: String? = nil,
+        isFriend: Bool = false,
         position: SIMD3<Float>,
         rotation: simd_quatf = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1),
         scale: SIMD3<Float> = SIMD3<Float>(1, 1, 1),
@@ -507,6 +515,10 @@ struct WorldRenderPrim: Equatable, Identifiable {
         self.name = name
         self.hoverText = hoverText
         self.hoverTextAlpha = hoverTextAlpha
+        self.hoverTextColor = hoverTextColor
+        self.avatarDisplayName = avatarDisplayName
+        self.avatarUsername = avatarUsername
+        self.isFriend = isFriend
         self.position = position
         self.rotation = rotation
         self.scale = scale
@@ -1004,6 +1016,8 @@ protocol WorldRenderEngine: AnyObject {
     var stereoPreviewEnabled: Bool { get set }
     var hudOverlayRevision: UInt64 { get }
     var hasVisibleHuds: Bool { get }
+    var nameTagSettings: WorldBillboardLabelSettings { get set }
+    var hasVisibleInWorldLabels: Bool { get }
     var resourcePool: SharedRenderResourcePool { get }
     var skyConfig: WorldSkyConfig { get set }
     var scenePrims: [WorldRenderPrim] { get }
@@ -3311,6 +3325,21 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     private(set) var hudOverlayRevision: UInt64 = 0
     var hasVisibleHuds: Bool {
         !visibleHudLinksets().isEmpty
+    }
+
+    var nameTagSettings: WorldBillboardLabelSettings = .defaultSettings {
+        didSet {
+            if nameTagSettings != oldValue {
+                noteHudOverlayChanged()
+            }
+        }
+    }
+
+    var hasVisibleInWorldLabels: Bool {
+        WorldBillboardLabelProjector.hasEligibleLabels(
+            prims: scenePrims,
+            settings: nameTagSettings
+        )
     }
 
     /// Shared decoded CPU texture & geometry pool reused by Filament, Reduced Metal, and the HUD overlay.

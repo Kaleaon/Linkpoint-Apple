@@ -76,6 +76,8 @@ struct GraphicsSettingsView: View {
     @State private var skyAuroraIntensityDraft: Float = GraphicsRenderPreferences.default.auroraSkyIntensity
     @State private var fogDensityDraft: Float = GraphicsRenderPreferences.default.auroraFogDensityMultiplier
     @State private var bloomStrengthDraft: Float = GraphicsRenderPreferences.default.auroraBloomStrength
+    @State private var nameTagSettings: WorldBillboardLabelSettings = .defaultSettings
+    @State private var nameTagMaxDistanceDraft: Float = WorldBillboardLabelSettings.defaultMaxDistanceMeters
 
     private var snapshot: GraphicsQualitySnapshot {
         prefs.snapshot(shadowDetail: renderingSettingsStore.shadowDetail, glowOn: renderingSettingsStore.glowOn)
@@ -138,6 +140,37 @@ struct GraphicsSettingsView: View {
         bloomStrengthDraft = prefs.auroraBloomStrength
         qualityLevelDraft = Float(WorldRenderOptimization.nearestPresetLevel(snapshot))
         renderingSettingsStore.updateGraphicsRenderPreferences(prefs)
+    }
+
+    private func commitNameTags(_ next: WorldBillboardLabelSettings) {
+        let clamped = next.clamped()
+        nameTagSettings = clamped
+        nameTagMaxDistanceDraft = clamped.maxDistanceMeters
+        renderingSettingsStore.updateNameTagSettings(clamped)
+    }
+
+    private func nameTagModeTitle(_ mode: NameTagDisplayMode) -> L10nKey {
+        switch mode {
+        case .off:
+            return L10n.Shell.Graphics.nameTagsModeOff
+        case .othersOnly:
+            return L10n.Shell.Graphics.nameTagsModeOthers
+        case .all:
+            return L10n.Shell.Graphics.nameTagsModeAll
+        }
+    }
+
+    private func friendColorTitle(_ color: FriendNameTagColor) -> L10nKey {
+        switch color {
+        case .gold:
+            return L10n.Shell.Graphics.nameTagsFriendColorGold
+        case .green:
+            return L10n.Shell.Graphics.nameTagsFriendColorGreen
+        case .cyan:
+            return L10n.Shell.Graphics.nameTagsFriendColorCyan
+        case .lavender:
+            return L10n.Shell.Graphics.nameTagsFriendColorLavender
+        }
     }
 
     var body: some View {
@@ -731,6 +764,117 @@ struct GraphicsSettingsView: View {
                     .accessibilityAddTraits(.isHeader)
             }
 
+            Section {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(L10n.Shell.Graphics.nameTagsMode.key)
+                        .linkpointFont(.headline)
+                        .linkpointHeading(.h3)
+                    Picker(L10n.Shell.Graphics.nameTagsMode.key, selection: Binding(
+                        get: { nameTagSettings.nameTagMode },
+                        set: { next in
+                            var updated = nameTagSettings
+                            updated.nameTagMode = next
+                            commitNameTags(updated)
+                        }
+                    )) {
+                        ForEach(NameTagDisplayMode.allCases) { mode in
+                            Text(nameTagModeTitle(mode).key)
+                                .tag(mode)
+                                .accessibilityIdentifier("settings_nametags_mode_\(mode.rawValue)")
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityLabel(L10n.Shell.Graphics.nameTagsMode.key)
+                }
+
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Graphics.nameTagsShowUsername.localized(in: locale),
+                    isOn: Binding(
+                        get: { nameTagSettings.showUsername },
+                        set: { next in
+                            var updated = nameTagSettings
+                            updated.showUsername = next
+                            commitNameTags(updated)
+                        }
+                    ),
+                    accessibilityIdentifier: "settings_nametags_show_username_toggle"
+                )
+                .disabled(nameTagSettings.nameTagMode == .off)
+
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Graphics.nameTagsShowDistance.localized(in: locale),
+                    isOn: Binding(
+                        get: { nameTagSettings.showDistance },
+                        set: { next in
+                            var updated = nameTagSettings
+                            updated.showDistance = next
+                            commitNameTags(updated)
+                        }
+                    ),
+                    accessibilityIdentifier: "settings_nametags_show_distance_toggle"
+                )
+                .disabled(nameTagSettings.nameTagMode == .off)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(L10n.Shell.Graphics.nameTagsFriendColor.key)
+                        .linkpointFont(.headline)
+                        .linkpointHeading(.h3)
+                    Picker(L10n.Shell.Graphics.nameTagsFriendColor.key, selection: Binding(
+                        get: { nameTagSettings.friendColor },
+                        set: { next in
+                            var updated = nameTagSettings
+                            updated.friendColor = next
+                            commitNameTags(updated)
+                        }
+                    )) {
+                        ForEach(FriendNameTagColor.allCases) { color in
+                            Text(friendColorTitle(color).key)
+                                .tag(color)
+                                .accessibilityIdentifier("settings_nametags_friend_color_\(color.rawValue)")
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityLabel(L10n.Shell.Graphics.nameTagsFriendColor.key)
+                }
+                .disabled(nameTagSettings.nameTagMode == .off)
+
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Graphics.nameTagsShowHoverText.localized(in: locale),
+                    isOn: Binding(
+                        get: { nameTagSettings.showHoverText },
+                        set: { next in
+                            var updated = nameTagSettings
+                            updated.showHoverText = next
+                            commitNameTags(updated)
+                        }
+                    ),
+                    accessibilityIdentifier: "settings_nametags_show_hover_text_toggle"
+                )
+
+                AccessibleLabeledSlider(
+                    label: L10n.Shell.Graphics.nameTagsMaxDistance.localized(in: locale),
+                    value: $nameTagMaxDistanceDraft,
+                    range: WorldBillboardLabelSettings.minMaxDistanceMeters ... WorldBillboardLabelSettings.maxMaxDistanceMeters,
+                    step: 4,
+                    enabled: nameTagSettings.isAnyLabelEnabled,
+                    accessibilityIdentifier: "settings_nametags_max_distance_slider",
+                    onEditingChanged: { editing in
+                        if !editing {
+                            var updated = nameTagSettings
+                            updated.maxDistanceMeters = nameTagMaxDistanceDraft
+                            commitNameTags(updated)
+                        }
+                    },
+                    formatValue: { "\(Int($0.rounded())) m" }
+                )
+            } header: {
+                Text(L10n.Shell.Graphics.nameTagsSection.key)
+                    .accessibilityAddTraits(.isHeader)
+            } footer: {
+                Text(L10n.Shell.Graphics.nameTagsFooter.key)
+                    .linkpointFont(.footnote)
+            }
+
             Button(L10n.Shell.Graphics.resetGraphicsToRecommendedMid.key) {
                 commit(prefs.resetToRecommended())
                 // A hand-picked preset re-pins the
@@ -754,6 +898,8 @@ struct GraphicsSettingsView: View {
             skyAuroraIntensityDraft = prefs.auroraSkyIntensity
             fogDensityDraft = prefs.auroraFogDensityMultiplier
             bloomStrengthDraft = prefs.auroraBloomStrength
+            nameTagSettings = renderingSettingsStore.nameTagSettings
+            nameTagMaxDistanceDraft = nameTagSettings.maxDistanceMeters
         }
         .onChange(of: renderingSettingsStore.shadowDetail) { _, _ in
             qualityLevelDraft = Float(sliderLevel)

@@ -2059,6 +2059,21 @@ extension LocalizedStrings.Shell {
         public static let hapticFeedback = L10nKey(rawValue: "shell.graphics.haptic_feedback")
         public static let maxRenderedObjects = L10nKey(rawValue: "shell.graphics.max_rendered_objects")
         public static let meshAvatars = L10nKey(rawValue: "shell.graphics.mesh_avatars")
+        public static let nameTagsFooter = L10nKey(rawValue: "settings.graphics.nametags.footer")
+        public static let nameTagsFriendColor = L10nKey(rawValue: "settings.graphics.nametags.friend_color")
+        public static let nameTagsFriendColorCyan = L10nKey(rawValue: "settings.graphics.nametags.friend_color.cyan")
+        public static let nameTagsFriendColorGold = L10nKey(rawValue: "settings.graphics.nametags.friend_color.gold")
+        public static let nameTagsFriendColorGreen = L10nKey(rawValue: "settings.graphics.nametags.friend_color.green")
+        public static let nameTagsFriendColorLavender = L10nKey(rawValue: "settings.graphics.nametags.friend_color.lavender")
+        public static let nameTagsMaxDistance = L10nKey(rawValue: "settings.graphics.nametags.max_distance")
+        public static let nameTagsMode = L10nKey(rawValue: "settings.graphics.nametags.mode")
+        public static let nameTagsModeAll = L10nKey(rawValue: "settings.graphics.nametags.mode.all")
+        public static let nameTagsModeOff = L10nKey(rawValue: "settings.graphics.nametags.mode.off")
+        public static let nameTagsModeOthers = L10nKey(rawValue: "settings.graphics.nametags.mode.others")
+        public static let nameTagsSection = L10nKey(rawValue: "settings.graphics.nametags.section")
+        public static let nameTagsShowDistance = L10nKey(rawValue: "settings.graphics.nametags.show_distance")
+        public static let nameTagsShowHoverText = L10nKey(rawValue: "settings.graphics.nametags.show_hover_text")
+        public static let nameTagsShowUsername = L10nKey(rawValue: "settings.graphics.nametags.show_username")
         public static let nightTwilightSkyAurora = L10nKey(rawValue: "shell.graphics.night_twilight_sky_aurora")
         public static let objectMeshDetailLodFactor = L10nKey(rawValue: "shell.graphics.object_mesh_detail_lod_factor")
         public static let performanceVsQuality = L10nKey(rawValue: "shell.graphics.performance_vs_quality")
@@ -2081,7 +2096,7 @@ extension LocalizedStrings.Shell {
         public static let vSyncFramePacing = L10nKey(rawValue: "shell.graphics.v_sync_frame_pacing")
         public static let vSyncMode = L10nKey(rawValue: "shell.graphics.v_sync_mode")
         public static let visibilityHorizonForPrimsMeshes = L10nKey(rawValue: "shell.graphics.visibility_horizon_for_prims_meshes")
-        public static let allKeys: [L10nKey] = [adaptiveDisabledDetail, adaptiveEnabledDetail, adaptiveQuality, adaptiveQualityDeltafps, animatedNorthernLightsCurtainsAcross, atmosphericFogDensity, auroraAtmosphereShaders, batterySaverCapsTheFrame, bloomGlowStrength, capsSimultaneousVisibleObjectsClosest, crepuscularRadialLightShaftsAround, dynamicResolutionScaling, general, godRayIntensity, hapticFeedback, maxRenderedObjects, meshAvatars, nightTwilightSkyAurora, objectMeshDetailLodFactor, performanceVsQuality, powerEfficiencyAdaptiveVSync, predictiveTexturePreloading, presetNameEGClubbing, progressiveAvatarLoadIn, qualityAndSpeedLowTo, resetGraphicsToRecommendedMid, saveCustomGraphicsProfilesE, savedGraphicsPresets, scalesHeightAwareAtmosphericHaze, skyAuroraIntensity, storeYourCurrentDrawDistance, streamsYourAvatarNearbyResidents, sunMoonGodRays, switchBetweenFullMetalFilament, v3dRenderEngine, v3dRenderEngine2, vSyncFramePacing, vSyncMode, visibilityHorizonForPrimsMeshes]
+        public static let allKeys: [L10nKey] = [adaptiveDisabledDetail, adaptiveEnabledDetail, adaptiveQuality, adaptiveQualityDeltafps, animatedNorthernLightsCurtainsAcross, atmosphericFogDensity, auroraAtmosphereShaders, batterySaverCapsTheFrame, bloomGlowStrength, capsSimultaneousVisibleObjectsClosest, crepuscularRadialLightShaftsAround, dynamicResolutionScaling, general, godRayIntensity, hapticFeedback, maxRenderedObjects, meshAvatars, nameTagsFooter, nameTagsFriendColor, nameTagsFriendColorCyan, nameTagsFriendColorGold, nameTagsFriendColorGreen, nameTagsFriendColorLavender, nameTagsMaxDistance, nameTagsMode, nameTagsModeAll, nameTagsModeOff, nameTagsModeOthers, nameTagsSection, nameTagsShowDistance, nameTagsShowHoverText, nameTagsShowUsername, nightTwilightSkyAurora, objectMeshDetailLodFactor, performanceVsQuality, powerEfficiencyAdaptiveVSync, predictiveTexturePreloading, presetNameEGClubbing, progressiveAvatarLoadIn, qualityAndSpeedLowTo, resetGraphicsToRecommendedMid, saveCustomGraphicsProfilesE, savedGraphicsPresets, scalesHeightAwareAtmosphericHaze, skyAuroraIntensity, storeYourCurrentDrawDistance, streamsYourAvatarNearbyResidents, sunMoonGodRays, switchBetweenFullMetalFilament, v3dRenderEngine, v3dRenderEngine2, vSyncFramePacing, vSyncMode, visibilityHorizonForPrimsMeshes]
     }
 
     public enum Groups {
