@@ -154,6 +154,64 @@ struct ParcelVideoPlayerSheetView: View {
     }
 }
 
+struct ParcelVideoPlayerSheetModifier: ViewModifier {
+    @Environment(ParcelAudioPlayerController.self) private var parcelAudioPlayer
+    @Environment(VoiceStore.self) private var voiceStore
+
+    @Binding var activeParcelVideo: ParcelVideoTarget?
+    @Binding var isParcelVideoMuted: Bool
+
+    func body(content: Content) -> some View {
+        content.sheet(
+            item: $activeParcelVideo,
+            onDismiss: {
+                parcelAudioPlayer.setParcelVideoActive(false)
+            },
+            content: { target in
+                let settings = voiceStore.soundAudioSettings
+                let mediaState = parcelAudioPlayer.mediaAudioState
+                let effectiveVolume = ParcelVideoAudioPolicy.effectiveVolume(
+                    settings: settings,
+                    mediaState: mediaState,
+                    isVideoMuted: isParcelVideoMuted
+                )
+                let isEffectivelyMuted = ParcelVideoAudioPolicy.isEffectivelyMuted(
+                    settings: settings,
+                    mediaState: mediaState,
+                    isVideoMuted: isParcelVideoMuted
+                )
+                ParcelVideoPlayerSheetView(
+                    target: target,
+                    effectiveVolume: effectiveVolume,
+                    isMuted: isEffectivelyMuted,
+                    isMainMuted: settings.mainMuted,
+                    onToggleMute: {
+                        isParcelVideoMuted.toggle()
+                    },
+                    onClose: {
+                        activeParcelVideo = nil
+                        parcelAudioPlayer.setParcelVideoActive(false)
+                    }
+                )
+            }
+        )
+    }
+}
+
+extension View {
+    func parcelVideoPlayerSheet(
+        activeParcelVideo: Binding<ParcelVideoTarget?>,
+        isParcelVideoMuted: Binding<Bool>
+    ) -> some View {
+        modifier(
+            ParcelVideoPlayerSheetModifier(
+                activeParcelVideo: activeParcelVideo,
+                isParcelVideoMuted: isParcelVideoMuted
+            )
+        )
+    }
+}
+
 #if canImport(AVKit) && canImport(UIKit)
     private struct ParcelVideoAvPlayerViewControllerRepresentable: UIViewControllerRepresentable {
         let player: AVPlayer
