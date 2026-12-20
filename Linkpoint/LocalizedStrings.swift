@@ -672,6 +672,15 @@ public enum LocalizedStrings {
     }
 
     public enum World {
+        public static let actionSitBlockedRlva = L10nKey(rawValue: "world_action_sit_blocked_rlva")
+        public static let actionSitBlockedRlvaMax = L10nKey(rawValue: "world_action_sit_blocked_rlva_max")
+        public static let actionStandBlockedRlva = L10nKey(rawValue: "world_action_stand_blocked_rlva")
+        public static let screenBannerSittingOn = L10nKey(rawValue: "world_screen_banner_sitting_on")
+        public static let screenBannerTouchBlockedRlva = L10nKey(rawValue: "world_screen_banner_touch_blocked_rlva")
+        public static let screenBannerTouchBlockedRlvaSimple = L10nKey(rawValue: "world_screen_banner_touch_blocked_rlva_simple")
+        public static let screenBannerTouchedFace = L10nKey(rawValue: "world_screen_banner_touched_face")
+        public static let screenBannerUnableToSitOn = L10nKey(rawValue: "world_screen_banner_unable_to_sit_on")
+        public static let screenBannerUnableToTouch = L10nKey(rawValue: "world_screen_banner_unable_to_touch")
         public static let clearTarget = L10nKey(rawValue: "world.clear_target")
         public static let closeHud = L10nKey(rawValue: "world.close_hud")
         public static let closeNavMenu = L10nKey(rawValue: "world.close_nav_menu")
@@ -705,7 +714,7 @@ public enum LocalizedStrings {
         public static let toggleRun = L10nKey(rawValue: "world.toggle_run")
         public static let viewportIosOnly = L10nKey(rawValue: "world.viewport_ios_only")
         public static let viewportUnavailable = L10nKey(rawValue: "world.viewport.unavailable")
-        public static let allKeys: [L10nKey] = [clearTarget, closeHud, closeNavMenu, closePanel, closeTargetPicker, donePickingHuds, flyDown, flyUp, hideTouchControls, hudBringToFront, hudBringToFrontNamed, hudFrontBadge, moveBackward, moveForward, moveLeft, moveRight, openHudPicker, openNavMenu, openTargetPicker, orbitDown, orbitLeft, orbitRight, orbitUp, payAmount, pieMenuHint, resetView, showTouchControls, takeSnapshot, toggleCameraHud, toggleMode, toggleRun, viewportIosOnly, viewportUnavailable]
+        public static let allKeys: [L10nKey] = [actionSitBlockedRlva, actionSitBlockedRlvaMax, actionStandBlockedRlva, screenBannerSittingOn, screenBannerTouchBlockedRlva, screenBannerTouchBlockedRlvaSimple, screenBannerTouchedFace, screenBannerUnableToSitOn, screenBannerUnableToTouch, clearTarget, closeHud, closeNavMenu, closePanel, closeTargetPicker, donePickingHuds, flyDown, flyUp, hideTouchControls, hudBringToFront, hudBringToFrontNamed, hudFrontBadge, moveBackward, moveForward, moveLeft, moveRight, openHudPicker, openNavMenu, openTargetPicker, orbitDown, orbitLeft, orbitRight, orbitUp, payAmount, pieMenuHint, resetView, showTouchControls, takeSnapshot, toggleCameraHud, toggleMode, toggleRun, viewportIosOnly, viewportUnavailable]
     }
 
     public enum Shell {}
