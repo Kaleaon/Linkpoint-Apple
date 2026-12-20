@@ -1354,4 +1354,83 @@ extension SharedStateSimStatsPolicyTests {
             )
         }
     }
+
+    // MARK: - InventoryClipboardPasteAndTextureClipLabels (session 1669)
+
+    func testInventoryClipboardPasteAndTextureClipLabels() {
+        let english =
+            InventoryClipboardPasteAndTextureClipLabels.english
+        XCTAssertEqual(english.pasteFailed, "Could not paste")
+        XCTAssertEqual(
+            english.pasteAsLinkFailed,
+            "Could not paste as link"
+        )
+        XCTAssertEqual(
+            english.textureUuidClipLabel, "Texture UUID"
+        )
+        XCTAssertEqual(
+            english.pasteFailureMessage(detail: "  "),
+            "Could not paste"
+        )
+        XCTAssertEqual(
+            english.pasteFailureMessage(
+                detail: "Could not paste"
+            ),
+            "Could not paste"
+        )
+        XCTAssertEqual(
+            english.pasteFailureMessage(detail: "No session"),
+            "Could not paste: No session"
+        )
+        XCTAssertEqual(
+            english.pasteAsLinkFailureMessage(detail: ""),
+            "Could not paste as link"
+        )
+        let german =
+            InventoryClipboardPasteAndTextureClipLabels
+                .resolve { key in
+                    if key
+                        == L10n.Shell.InventoryExt
+                            .clipboardPasteFailed {
+                        return "Einf\u{00FC}gen fehlgeschlagen"
+                    }
+                    if key
+                        == L10n.Shell.InventoryExt
+                            .clipboardPasteAsLinkFailed {
+                        return "Als Link einf\u{00FC}gen "
+                            + "fehlgeschlagen"
+                    }
+                    if key
+                        == L10n.Shell.InventoryExt
+                            .textureUuidClipLabel {
+                        return "Textur-UUID"
+                    }
+                    return key.rawValue
+                }
+        XCTAssertEqual(german.textureUuidClipLabel, "Textur-UUID")
+        XCTAssertTrue(
+            german.pasteFailureMessage(detail: "x")
+                .hasSuffix(": x")
+        )
+        // Raw-key / placeholder-bearing values degrade.
+        let broken =
+            InventoryClipboardPasteAndTextureClipLabels
+                .resolve { key in
+                    key
+                        == L10n.Shell.InventoryExt
+                            .clipboardPasteFailed
+                        ? "Konnte %1$@ nicht einf\u{00FC}gen"
+                        : key.rawValue
+                }
+        XCTAssertEqual(broken, .english)
+        for key in [
+            L10n.Shell.InventoryExt.clipboardPasteFailed,
+            L10n.Shell.InventoryExt.clipboardPasteAsLinkFailed,
+            L10n.Shell.InventoryExt.textureUuidClipLabel,
+        ] {
+            XCTAssertTrue(
+                L10n.Shell.InventoryExt.allKeys.contains(key)
+            )
+        }
+    }
 }

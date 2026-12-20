@@ -2071,7 +2071,11 @@ struct InventoryView: View {
                 .pasteClipboardItems(into: folderId)
             mutationBusy = false
             if result.pasted == 0, let err = result.error {
-                error = err.localizedDescription
+                error = InventoryClipboardPasteAndTextureClipLabels
+                    .localized(in: locale)
+                    .pasteFailureMessage(
+                        detail: err.localizedDescription
+                    )
             } else if result.pasted == 1 {
                 bulkSummaryMessage = L10n.Shell.InventoryExt
                     .pastedIntoFolderNotice.formatted(
@@ -2114,7 +2118,11 @@ struct InventoryView: View {
                         ["count": String(count), "folder": folderName]
                     )
             case .failure(let err):
-                error = err.localizedDescription
+                error = InventoryClipboardPasteAndTextureClipLabels
+                    .localized(in: locale)
+                    .pasteAsLinkFailureMessage(
+                        detail: err.localizedDescription
+                    )
             }
         }
     }

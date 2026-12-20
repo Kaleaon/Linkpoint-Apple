@@ -2097,3 +2097,100 @@ struct UploadDefaultAndThumbnailAssetLabels: Equatable {
         template.replacingOccurrences(of: "%1$@", with: value)
     }
 }
+
+// MARK: - InventoryClipboardPasteAndTextureClipLabels (session 1669)
+
+/// Android aea0d9ee: localized inventory clipboard
+/// paste / paste-as-link failure messages and the
+/// texture-preview UUID clip label. English defaults
+/// reproduce the Android literals; blank, raw-key,
+/// placeholder-bearing, or control-character catalog
+/// values degrade per-field to English (cycle-822/830
+/// shape).
+struct InventoryClipboardPasteAndTextureClipLabels: Equatable {
+    var pasteFailed = "Could not paste"
+    var pasteAsLinkFailed = "Could not paste as link"
+    var textureUuidClipLabel = "Texture UUID"
+
+    static let english =
+        InventoryClipboardPasteAndTextureClipLabels()
+
+    static func localized(
+        in locale: Locale
+    ) -> InventoryClipboardPasteAndTextureClipLabels {
+        resolve { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> InventoryClipboardPasteAndTextureClipLabels {
+        InventoryClipboardPasteAndTextureClipLabels(
+            pasteFailed: plain(
+                localized(
+                    L10n.Shell.InventoryExt.clipboardPasteFailed
+                ),
+                key: L10n.Shell.InventoryExt.clipboardPasteFailed,
+                androidKey: "inventory_clipboard_paste_failed"
+            ) ?? english.pasteFailed,
+            pasteAsLinkFailed: plain(
+                localized(
+                    L10n.Shell.InventoryExt
+                        .clipboardPasteAsLinkFailed
+                ),
+                key: L10n.Shell.InventoryExt
+                    .clipboardPasteAsLinkFailed,
+                androidKey:
+                    "inventory_clipboard_paste_as_link_failed"
+            ) ?? english.pasteAsLinkFailed,
+            textureUuidClipLabel: plain(
+                localized(
+                    L10n.Shell.InventoryExt.textureUuidClipLabel
+                ),
+                key: L10n.Shell.InventoryExt.textureUuidClipLabel,
+                androidKey: "commerce_texture_uuid_clip_label"
+            ) ?? english.textureUuidClipLabel
+        )
+    }
+
+    /// Paste failure for display: the localized message
+    /// alone when the underlying detail is blank or
+    /// already that message, otherwise the localized
+    /// message prefixing the detail (Android keeps the
+    /// cause as the reason; iOS detail stays visible).
+    func pasteFailureMessage(detail: String) -> String {
+        message(pasteFailed, detail: detail)
+    }
+
+    func pasteAsLinkFailureMessage(detail: String) -> String {
+        message(pasteAsLinkFailed, detail: detail)
+    }
+
+    private func message(
+        _ base: String, detail: String
+    ) -> String {
+        let trimmed = detail.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        guard !trimmed.isEmpty, trimmed != base else {
+            return base
+        }
+        return "\(base): \(trimmed)"
+    }
+
+    private static func plain(
+        _ value: String, key: L10nKey, androidKey: String
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        guard !trimmed.isEmpty,
+              trimmed != key.rawValue,
+              trimmed != androidKey,
+              !trimmed.contains("%"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        return trimmed
+    }
+}
