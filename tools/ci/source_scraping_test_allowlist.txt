@@ -36,7 +36,7 @@ LinkpointTests/AppLocalizationTests.swift 20
 LinkpointTests/BiometricUnlockFeedbackPolicyTests.swift 11
 LinkpointTests/BuildManifestIntegrityPolicyTests.swift 6
 LinkpointTests/BuyLindenShortfallPolicyTests.swift 18
-LinkpointTests/DesignPackShellsTests.swift 7
+LinkpointTests/DesignPackShellsTests.swift 5
 LinkpointTests/DisplayScaleAuditTests.swift 6
 LinkpointTests/DockedPanelWiringAuditTests.swift 149
 LinkpointTests/InWorldSoundEngineTests.swift 27

@@ -1,5 +1,6 @@
-// Linkpoint — Shared SwiftUI depth-of-field and local studio light controls
-// used across Docked Photo Tools and iOS/macOS Snapshot Preview quick look.
+// Linkpoint — Shared SwiftUI optics, exposure/tone mapping, sun position,
+// depth-of-field, and local studio light controls used across Docked Photo Tools
+// and iOS/macOS Snapshot Preview quick look.
 
 import Foundation
 import SwiftUI
@@ -17,6 +18,51 @@ func resolvedPhotoToolsThermalResolution(
 }
 
 // MARK: - Accessibility Identifier Bundles
+
+struct CameraOpticsControlIdentifiers {
+    let fovSlider: String
+    let resetButton: String
+
+    init(
+        fovSlider: String,
+        resetButton: String
+    ) {
+        self.fovSlider = fovSlider
+        self.resetButton = resetButton
+    }
+}
+
+struct ExposureToneMappingControlIdentifiers {
+    let exposureSlider: String
+    let toneMapperPicker: String
+    let resetButton: String
+
+    init(
+        exposureSlider: String,
+        toneMapperPicker: String,
+        resetButton: String
+    ) {
+        self.exposureSlider = exposureSlider
+        self.toneMapperPicker = toneMapperPicker
+        self.resetButton = resetButton
+    }
+}
+
+struct SunPositionControlIdentifiers {
+    let azimuthSlider: String
+    let elevationSlider: String
+    let revertButton: String
+
+    init(
+        azimuthSlider: String,
+        elevationSlider: String,
+        revertButton: String
+    ) {
+        self.azimuthSlider = azimuthSlider
+        self.elevationSlider = elevationSlider
+        self.revertButton = revertButton
+    }
+}
 
 struct DepthOfFieldControlIdentifiers {
     let toggle: String
@@ -53,6 +99,169 @@ struct StudioLightControlIdentifiers {
         self.intensitySlider = intensitySlider
         self.temperatureSlider = temperatureSlider
         self.presetPrefix = presetPrefix
+    }
+}
+
+// MARK: - Shared Camera Optics Controls
+
+struct CameraOpticsControlsContent: View {
+    @Environment(\.locale) private var locale
+    @Environment(CameraDirectorStore.self) private var cameraDirectorStore
+
+    let identifiers: CameraOpticsControlIdentifiers
+    var minTouchTarget: CGFloat?
+
+    private var effectiveTouchTarget: CGFloat {
+        max(minTouchTarget ?? AccessibleControlsDefaults.minControlRowHeight, AccessibleControlsDefaults.minControlRowHeight)
+    }
+
+    var body: some View {
+        AccessibleLabeledSlider(
+            label: L10n.Shell.Camera.fieldOfView.localized(in: locale),
+            value: Binding<Float>(
+                get: { cameraDirectorStore.effectiveLiveFovDegrees },
+                set: { next in
+                    cameraDirectorStore.setLiveFovDegrees(next)
+                }
+            ),
+            range: CameraDirectorStore.liveFovDegreesRange,
+            unit: .degrees,
+            accessibilityIdentifier: identifiers.fovSlider
+        )
+
+        Button {
+            cameraDirectorStore.resetLiveFovDegrees()
+        } label: {
+            Label(L10n.Shell.Docked.photoToolsOpticsReset.key, systemImage: "arrow.counterclockwise")
+                .frame(maxWidth: .infinity, minHeight: effectiveTouchTarget, alignment: .leading)
+        }
+        .disabled(cameraDirectorStore.liveFovOverrideDegrees == nil)
+        .accessibilityIdentifier(identifiers.resetButton)
+    }
+}
+
+// MARK: - Shared Exposure & Tone Mapping Controls
+
+struct ExposureToneMappingControlsContent: View {
+    @Environment(\.locale) private var locale
+    @Environment(CameraDirectorStore.self) private var cameraDirectorStore
+
+    let identifiers: ExposureToneMappingControlIdentifiers
+    var minTouchTarget: CGFloat?
+
+    private var effectiveTouchTarget: CGFloat {
+        max(minTouchTarget ?? AccessibleControlsDefaults.minControlRowHeight, AccessibleControlsDefaults.minControlRowHeight)
+    }
+
+    var body: some View {
+        AccessibleLabeledSlider(
+            label: L10n.Shell.Docked.photoToolsExposure.localized(in: locale),
+            value: Binding<Double>(
+                get: { cameraDirectorStore.cinematicLookState.exposure },
+                set: { next in
+                    var updated = cameraDirectorStore.cinematicLookState
+                    updated.exposure = next
+                    cameraDirectorStore.updateCinematicLook(updated)
+                }
+            ),
+            range: -2.5 ... 2.5,
+            accessibilityIdentifier: identifiers.exposureSlider,
+            formatValue: { value in
+                if abs(value) < 0.005 {
+                    return "0.00 EV"
+                }
+                return String(format: "%+.2f EV", locale: Locale(identifier: "en_US"), value)
+            }
+        )
+
+        Picker(
+            L10n.Shell.Docked.photoToolsToneMapper.localized(in: locale),
+            selection: Binding<ToneMapperCurve>(
+                get: { cameraDirectorStore.cinematicLookState.toneMapper },
+                set: { next in
+                    var updated = cameraDirectorStore.cinematicLookState
+                    updated.toneMapper = next
+                    cameraDirectorStore.updateCinematicLook(updated)
+                }
+            )
+        ) {
+            ForEach(ToneMapperCurve.allCases, id: \.self) { curve in
+                Text(curve.label)
+                    .tag(curve)
+            }
+        }
+        .frame(minHeight: effectiveTouchTarget)
+        .accessibilityIdentifier(identifiers.toneMapperPicker)
+
+        Button {
+            cameraDirectorStore.resetCinematicLook()
+        } label: {
+            Label(L10n.Shell.Docked.photoToolsGradingReset.key, systemImage: "arrow.counterclockwise")
+                .frame(maxWidth: .infinity, minHeight: effectiveTouchTarget, alignment: .leading)
+        }
+        .disabled(cameraDirectorStore.cinematicLookState == CinematicLookState())
+        .accessibilityIdentifier(identifiers.resetButton)
+    }
+}
+
+// MARK: - Shared Sun Position Controls
+
+struct SunPositionControlsContent: View {
+    @Environment(\.locale) private var locale
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+
+    let identifiers: SunPositionControlIdentifiers
+    var minTouchTarget: CGFloat?
+    var onRevert: (() -> Void)?
+
+    private var effectiveTouchTarget: CGFloat {
+        max(minTouchTarget ?? AccessibleControlsDefaults.minControlRowHeight, AccessibleControlsDefaults.minControlRowHeight)
+    }
+
+    private var hasActiveLocalSkyOverride: Bool {
+        renderingSettingsStore.eepLocalPreview != nil
+            || renderingSettingsStore.quickPrefsSkyPreset != .region
+    }
+
+    var body: some View {
+        AccessibleLabeledSlider(
+            label: L10n.Shell.Ui.eepSliderSunAzimuth.localized(in: locale),
+            value: Binding<Float>(
+                get: { renderingSettingsStore.resolvedEepSkyState.sunAzimuthDegrees },
+                set: { next in
+                    renderingSettingsStore.updateLocalSunPreview(azimuthDegrees: next)
+                }
+            ),
+            range: EepRanges.sunAzimuth,
+            unit: .degrees,
+            accessibilityIdentifier: identifiers.azimuthSlider
+        )
+
+        AccessibleLabeledSlider(
+            label: L10n.Shell.Ui.eepSliderSunElevation.localized(in: locale),
+            value: Binding<Float>(
+                get: { renderingSettingsStore.resolvedEepSkyState.sunElevationDegrees },
+                set: { next in
+                    renderingSettingsStore.updateLocalSunPreview(elevationDegrees: next)
+                }
+            ),
+            range: EepRanges.sunElevation,
+            unit: .degrees,
+            accessibilityIdentifier: identifiers.elevationSlider
+        )
+
+        Button {
+            if let onRevert {
+                onRevert()
+            } else {
+                renderingSettingsStore.applyQuickSkyPreset(.region)
+            }
+        } label: {
+            Label(L10n.Shell.Docked.photoToolsSunRevert.key, systemImage: "arrow.counterclockwise")
+                .frame(maxWidth: .infinity, minHeight: effectiveTouchTarget, alignment: .leading)
+        }
+        .disabled(!hasActiveLocalSkyOverride)
+        .accessibilityIdentifier(identifiers.revertButton)
     }
 }
 
@@ -214,19 +423,15 @@ struct StudioLightControlsContent: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(StudioLightPlacementPreset.allCases) { preset in
-                        let isSelected = studioLight.placement == preset
-                        Button {
+                        AccessibleFilterChip(
+                            label: preset.label,
+                            isSelected: studioLight.placement == preset,
+                            minHeight: minTouchTarget
+                        ) {
                             var updated = cameraDirectorStore.studioLightState
                             updated.placement = preset
                             cameraDirectorStore.updateStudioLight(updated)
-                        } label: {
-                            Text(preset.label)
-                                .linkpointFont(.subheadline)
-                                .padding(.horizontal, 12)
-                                .frame(minHeight: minTouchTarget)
                         }
-                        .buttonStyle(.bordered)
-                        .tint(isSelected ? .accentColor : .secondary)
                         .disabled(!studioLight.enabled)
                         .accessibilityIdentifier("\(identifiers.presetPrefix ?? "")\(preset.rawValue)")
                     }
