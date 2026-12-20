@@ -178,6 +178,7 @@ final class EndpointSecurityPolicyTests: XCTestCase {
 
     func testAtsContractPinned() {
         XCTAssertFalse(P.atsAllowsArbitraryLoads)
+        XCTAssertTrue(P.atsAllowsArbitraryLoadsForMedia)
         XCTAssertTrue(P.atsAllowsLocalNetworking)
     }
 

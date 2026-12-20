@@ -572,6 +572,7 @@
     "Linkpoint/EndpointSecurityPolicy.swift": [
       "EndpointPolicyRedirectDelegate.resolveRedirect",
       "EndpointSecurityPolicy.atsAllowsArbitraryLoads",
+      "EndpointSecurityPolicy.atsAllowsArbitraryLoadsForMedia",
       "EndpointSecurityPolicy.atsAllowsLocalNetworking",
       "EndpointSecurityPolicy.isDisallowedIpv4",
       "EndpointSecurityPolicy.isDisallowedIpv6",

@@ -212,17 +212,49 @@ final class ParcelAudioPolicyTests: XCTestCase {
             XCTFail("Expected valid HTTPS stream URL to be allowed")
         }
 
-        // Remote cleartext HTTP is blocked by ATS even under allowLocal
+        // Cleartext scope (Android c5d75e2c): plain HTTP on a
+        // public non-grid stream host plays under the media-only
+        // ATS exception, under either policy.
         for policy in [EndpointSecurityPolicy.publicOnly, EndpointSecurityPolicy.allowLocal] {
-            if case .blockedCleartextAts(let host, let message) = ParcelStreamUrlValidation.validate(
+            if case .allowed(let url) = ParcelStreamUrlValidation.validate(
                 "http://radio.example.com:8000/stream",
                 policy: policy
             ) {
-                XCTAssertEqual(host, "radio.example.com")
-                XCTAssertTrue(message.contains("App Transport Security"))
+                XCTAssertEqual(url.host, "radio.example.com")
             } else {
-                XCTFail("Expected remote cleartext HTTP stream to be blocked by ATS")
+                XCTFail("Expected public cleartext HTTP stream to be allowed")
             }
+        }
+        XCTAssertTrue(EndpointSecurityPolicy.isParcelMediaUrlAllowed("http://peace.str3am.com:8000/stream"))
+        XCTAssertTrue(EndpointSecurityPolicy.isParcelMediaUrlAllowed("http://93.184.216.34:8000/stream"))
+        XCTAssertTrue(EndpointSecurityPolicy.isParcelMediaUrlAllowed("https://streams.example.org/live"))
+        XCTAssertTrue(EndpointSecurityPolicy.isParcelMediaUrlAllowed("https://viewer-splash.secondlife.com/x"))
+
+        // Cleartext to Linden Lab grid hosts stays blocked;
+        // non-public targets stay blocked on either scheme.
+        for gridUrl in [
+            "http://login.agni.lindenlab.com/stream",
+            "http://secondlife.com/stream",
+            "http://agni.lindenlab.com/stream",
+        ] {
+            XCTAssertFalse(EndpointSecurityPolicy.isParcelMediaUrlAllowed(gridUrl), gridUrl)
+            if case .blockedCleartextAts(let host, let message) = ParcelStreamUrlValidation.validate(
+                gridUrl,
+                policy: .publicOnly
+            ) {
+                XCTAssertTrue(message.contains("public non-grid"), message)
+                XCTAssertFalse(host.isEmpty)
+            } else {
+                XCTFail("Expected cleartext grid stream to be blocked: \(gridUrl)")
+            }
+        }
+        for privateUrl in [
+            "http://127.0.0.1:8000/stream",
+            "http://192.168.1.10/stream",
+            "http://localhost/stream",
+            "ftp://streams.example.org/live",
+        ] {
+            XCTAssertFalse(EndpointSecurityPolicy.isParcelMediaUrlAllowed(privateUrl), privateUrl)
         }
 
         // Loopback HTTP is blocked under publicOnly but allowed under allowLocal
@@ -335,7 +367,11 @@ final class ParcelAudioPolicyTests: XCTestCase {
         XCTAssertTrue(parcelInfo.contains("parcel_media_open_button"))
 
         let infoPlist = try readRepoFile("Linkpoint/Info.plist")
-        XCTAssertFalse(infoPlist.contains("NSAllowsArbitraryLoads"))
+        // Media-only ATS exception for parcel streams; the
+        // general arbitrary-loads key must never appear.
+        XCTAssertTrue(infoPlist.contains("<key>NSAllowsArbitraryLoadsForMedia</key>"))
+        XCTAssertFalse(infoPlist.contains("<key>NSAllowsArbitraryLoads</key>"))
+        XCTAssertFalse(infoPlist.contains("NSAllowsArbitraryLoadsInWebContent"))
         XCTAssertTrue(infoPlist.contains("<string>audio</string>"))
     }
 

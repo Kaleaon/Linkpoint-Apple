@@ -36,8 +36,10 @@ enum ParcelStreamUrlValidation: Equatable, Sendable {
     case blocked(reason: String)
 
     /// Validates a parcel audio stream URL against `EndpointSecurityPolicy.validateUrl`
-    /// and strict App Transport Security (`NSAllowsArbitraryLoads = false`,
-    /// `NSAllowsLocalNetworking = true`).
+    /// and App Transport Security (`NSAllowsArbitraryLoads = false`,
+    /// `NSAllowsLocalNetworking = true`, media-only
+    /// `NSAllowsArbitraryLoadsForMedia = true` for AVPlayer parcel
+    /// streams, scoped by `EndpointSecurityPolicy.isParcelMediaUrlAllowed`).
     static func validate(
         _ rawUrl: String?,
         policy: EndpointSecurityPolicy
@@ -56,10 +58,17 @@ enum ParcelStreamUrlValidation: Equatable, Sendable {
         }
         let scheme = validatedUrl.scheme?.lowercased() ?? ""
         let host = validatedUrl.host ?? ""
-        if scheme == "http" && !EndpointSecurityPolicy.isLocalHostTarget(host) {
+        // Cleartext scope (Android c5d75e2c): plain HTTP plays on
+        // public non-grid stream hosts under the media-only ATS
+        // exception; cleartext to Linden Lab grid hosts and
+        // non-public targets stay blocked. Local targets reach
+        // here only under `.allowLocal` (local OpenSim).
+        if scheme == "http"
+            && !EndpointSecurityPolicy.isLocalHostTarget(host)
+            && !EndpointSecurityPolicy.isParcelMediaUrlAllowed(trimmed) {
             return .blockedCleartextAts(
                 host: host,
-                message: "Blocked cleartext HTTP audio stream on '\(host)'. iOS App Transport Security requires HTTPS for remote parcel streams."
+                message: "Blocked cleartext HTTP audio stream on '\(host)'. Cleartext parcel streams are only allowed on public non-grid hosts."
             )
         }
         return .allowed(validatedUrl)

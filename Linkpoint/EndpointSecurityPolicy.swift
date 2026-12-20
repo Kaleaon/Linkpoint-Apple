@@ -77,6 +77,12 @@ public struct EndpointSecurityPolicy: Equatable, Sendable {
     /// ATS shape already declared in Info.plist; pinned so
     /// a future plist edit cannot silently widen cleartext.
     public static let atsAllowsArbitraryLoads = false
+    /// Media-only ATS exception (`NSAllowsArbitraryLoadsForMedia`):
+    /// parcel audio streams are commonly plain HTTP on arbitrary
+    /// third-party hosts (SHOUTcast/Icecast) and AVFoundation
+    /// cannot wildcard them; every non-media load stays under
+    /// strict ATS. Scoped in code by `isParcelMediaUrlAllowed`.
+    public static let atsAllowsArbitraryLoadsForMedia = true
     public static let atsAllowsLocalNetworking = true
 
     // MARK: - Host literals
@@ -413,6 +419,35 @@ public struct EndpointSecurityPolicy: Equatable, Sendable {
 
     public func isUrlAllowed(_ rawUrl: String) -> Bool {
         (try? validateUrl(rawUrl)) != nil
+    }
+
+    /// Parcel media/music scope for cleartext (Android
+    /// `EndpointPolicy.isParcelMediaUrlAllowed`, c5d75e2c):
+    /// Second Life parcel streams live on arbitrary third-party
+    /// hosts and are commonly plain HTTP, so `http://` is
+    /// permitted for public non-grid hosts under the media-only
+    /// ATS exception. Cleartext to Linden Lab grid hosts is
+    /// never permitted here, and loopback/private literals stay
+    /// blocked. Credentials, caps, login, splash, updater, and
+    /// MCP traffic do not use this scope; they keep
+    /// `requireHttpsOrLoopback` / `wss://` enforcement.
+    public static func isParcelMediaUrlAllowed(_ rawUrl: String) -> Bool {
+        guard let url = try? parseHttpUrl(rawUrl),
+              let host = url.host, !host.isEmpty else {
+            return false
+        }
+        if url.scheme?.lowercased() == "http" && isTrustedGridHost(host) {
+            return false
+        }
+        return publicOnly.isUrlAllowed(rawUrl)
+    }
+
+    /// Linden Lab grid hosts (Android `isTrustedGridHost`):
+    /// `lindenlab.com` / `secondlife.com` and their subdomains.
+    static func isTrustedGridHost(_ rawHost: String) -> Bool {
+        let host = normalizedHost(rawHost)
+        return host == "lindenlab.com" || host.hasSuffix(".lindenlab.com")
+            || host == "secondlife.com" || host.hasSuffix(".secondlife.com")
     }
 
     /// Capability-map filtering (Android `Caps`): entries
