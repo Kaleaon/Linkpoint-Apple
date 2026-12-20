@@ -1291,6 +1291,9 @@ struct WorldViewportHostView: View {
             .onChange(of: cameraDirectorStore.studioLightState) { _, nextLight in
                 controller.engine?.updateStudioLight(nextLight)
             }
+            .onChange(of: cameraDirectorStore.effectiveLiveFovDegrees) { _, nextFov in
+                controller.engine?.fovDegrees = nextFov
+            }
             .onChange(of: renderingSettingsStore.selfSkeletonResetToken) { _, _ in
                 controller.engine?.forceSelfSkeletonReskin()
             }
@@ -1732,6 +1735,7 @@ struct WorldViewportHostView: View {
             aoAdapter: clientAoAdapter
         )
         controller.engine?.skyConfig = renderingSettingsStore.resolvedWorldSkyConfig
+        controller.engine?.fovDegrees = cameraDirectorStore.effectiveLiveFovDegrees
         controller.engine?.updateSelfPoserOverrides(
             cameraDirectorStore.selfPoserOverrides.overrides(isSelf: true)
         )

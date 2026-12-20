@@ -3258,6 +3258,9 @@ struct DockedPhotoToolsPanelHost: View {
                     .accessibilityAddTraits(.isHeader)
             }
 
+            cameraOpticsSection
+            exposureToneMappingSection
+            sunPositionSection
             depthOfFieldSection
             studioLightSection
 
@@ -3463,6 +3466,65 @@ struct DockedPhotoToolsPanelHost: View {
             y: 128,
             z: 25
         )
+    }
+
+    private var cameraOpticsSection: some View {
+        Section {
+            CameraOpticsControlsContent(
+                identifiers: CameraOpticsControlIdentifiers(
+                    fovSlider: "photo_tools_fov_slider",
+                    resetButton: "photo_tools_fov_reset_button"
+                ),
+                minTouchTarget: 44
+            )
+        } header: {
+            Text(L10n.Shell.Docked.photoToolsOpticsSection.key)
+                .accessibilityAddTraits(.isHeader)
+        } footer: {
+            Text(L10n.Shell.Docked.photoToolsOpticsFooter.key)
+                .linkpointFont(.footnote)
+        }
+    }
+
+    private var exposureToneMappingSection: some View {
+        Section {
+            ExposureToneMappingControlsContent(
+                identifiers: ExposureToneMappingControlIdentifiers(
+                    exposureSlider: "photo_tools_exposure_slider",
+                    toneMapperPicker: "photo_tools_tone_mapper_picker",
+                    resetButton: "photo_tools_grading_reset_button"
+                ),
+                minTouchTarget: 44
+            )
+        } header: {
+            Text(L10n.Shell.Docked.photoToolsGradingSection.key)
+                .accessibilityAddTraits(.isHeader)
+        } footer: {
+            Text(L10n.Shell.Docked.photoToolsGradingFooter.key)
+                .linkpointFont(.footnote)
+        }
+    }
+
+    private var sunPositionSection: some View {
+        Section {
+            SunPositionControlsContent(
+                identifiers: SunPositionControlIdentifiers(
+                    azimuthSlider: "photo_tools_sun_azimuth_slider",
+                    elevationSlider: "photo_tools_sun_elevation_slider",
+                    revertButton: "photo_tools_sun_revert_button"
+                ),
+                minTouchTarget: 44,
+                onRevert: {
+                    applyQuickSkyPreview(.region)
+                }
+            )
+        } header: {
+            Text(L10n.Shell.Docked.photoToolsSunSection.key)
+                .accessibilityAddTraits(.isHeader)
+        } footer: {
+            Text(L10n.Shell.Docked.photoToolsSunFooter.key)
+                .linkpointFont(.footnote)
+        }
     }
 
     private var depthOfFieldSection: some View {
