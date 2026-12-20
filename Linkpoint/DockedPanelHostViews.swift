@@ -3230,6 +3230,20 @@ struct DockedPhotoToolsPanelHost: View {
                 }
                 .disabled(!renderingSettingsStore.viewportPhotoToolsAvailable)
                 .accessibilityIdentifier("photo_tools_capture_snapshot_button")
+
+                Button {
+                    dismiss()
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(150))
+                        _ = renderingSettingsStore.requestOpenVisualLens()
+                    }
+                } label: {
+                    Label(L10n.Shell.VisualLens.launchFromPhotoTools.key, systemImage: "viewfinder")
+                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                }
+                .disabled(!renderingSettingsStore.viewportPhotoToolsAvailable)
+                .accessibilityLabel(L10n.Shell.VisualLens.launchFromPhotoTools.key)
+                .accessibilityIdentifier("photo_tools_visual_lens_button")
             } header: {
                 Text(L10n.Shell.Docked.environmentAndSnapshotTools.key)
                     .accessibilityAddTraits(.isHeader)

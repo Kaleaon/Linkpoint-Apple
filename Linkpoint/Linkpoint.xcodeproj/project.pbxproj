@@ -1020,6 +1020,12 @@
 		F4A8C2D10000000000000103 /* InventoryLinkManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4A8C2D10000000000000104 /* InventoryLinkManager.swift */; };
 		F4A8C2D10000000000000105 /* InventoryLinkManagerSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4A8C2D10000000000000106 /* InventoryLinkManagerSheetView.swift */; };
 		F4A8C2D10000000000000201 /* InventoryLinkManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4A8C2D10000000000000202 /* InventoryLinkManagerTests.swift */; };
+		5E5510990000000000000001 /* VisualLensModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5510990000000000000002 /* VisualLensModels.swift */; };
+		5E5510990000000000000003 /* VisualLensImageResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5510990000000000000004 /* VisualLensImageResolver.swift */; };
+		5E5510990000000000000005 /* VisualLensScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5510990000000000000006 /* VisualLensScanner.swift */; };
+		5E5510990000000000000007 /* VisualLensCropOverlayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5510990000000000000008 /* VisualLensCropOverlayView.swift */; };
+		5E5510990000000000000009 /* VisualLensSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E551099000000000000000A /* VisualLensSheetView.swift */; };
+		5E551099000000000000000B /* VisualLensTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E551099000000000000000C /* VisualLensTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -2067,6 +2073,12 @@
 		F4A8C2D10000000000000104 /* InventoryLinkManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryLinkManager.swift; sourceTree = "<group>"; };
 		F4A8C2D10000000000000106 /* InventoryLinkManagerSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryLinkManagerSheetView.swift; sourceTree = "<group>"; };
 		F4A8C2D10000000000000202 /* InventoryLinkManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryLinkManagerTests.swift; sourceTree = "<group>"; };
+		5E5510990000000000000002 /* VisualLensModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisualLensModels.swift; sourceTree = "<group>"; };
+		5E5510990000000000000004 /* VisualLensImageResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisualLensImageResolver.swift; sourceTree = "<group>"; };
+		5E5510990000000000000006 /* VisualLensScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisualLensScanner.swift; sourceTree = "<group>"; };
+		5E5510990000000000000008 /* VisualLensCropOverlayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisualLensCropOverlayView.swift; sourceTree = "<group>"; };
+		5E551099000000000000000A /* VisualLensSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisualLensSheetView.swift; sourceTree = "<group>"; };
+		5E551099000000000000000C /* VisualLensTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisualLensTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -2723,6 +2735,11 @@
 				F4A8C2D10000000000000102 /* WearableLayerOrderCodec.swift */,
 				F4A8C2D10000000000000104 /* InventoryLinkManager.swift */,
 				F4A8C2D10000000000000106 /* InventoryLinkManagerSheetView.swift */,
+				5E5510990000000000000002 /* VisualLensModels.swift */,
+				5E5510990000000000000004 /* VisualLensImageResolver.swift */,
+				5E5510990000000000000006 /* VisualLensScanner.swift */,
+				5E5510990000000000000008 /* VisualLensCropOverlayView.swift */,
+				5E551099000000000000000A /* VisualLensSheetView.swift */,
 			);
 			name = Linkpoint;
 			sourceTree = "<group>";
@@ -3130,6 +3147,7 @@
 				D8767E2BB3C8DB03CA923851 /* ChatAutoReplaceTests.swift */,
 				A1B2C3D4E5F69A010000000A /* VoiceLiveCaptionTests.swift */,
 				F4A8C2D10000000000000202 /* InventoryLinkManagerTests.swift */,
+				5E551099000000000000000C /* VisualLensTests.swift */,
 			);
 			name = LinkpointTests;
 			path = ../LinkpointTests;
@@ -3849,6 +3867,11 @@
 				F4A8C2D10000000000000101 /* WearableLayerOrderCodec.swift in Sources */,
 				F4A8C2D10000000000000103 /* InventoryLinkManager.swift in Sources */,
 				F4A8C2D10000000000000105 /* InventoryLinkManagerSheetView.swift in Sources */,
+				5E5510990000000000000001 /* VisualLensModels.swift in Sources */,
+				5E5510990000000000000003 /* VisualLensImageResolver.swift in Sources */,
+				5E5510990000000000000005 /* VisualLensScanner.swift in Sources */,
+				5E5510990000000000000007 /* VisualLensCropOverlayView.swift in Sources */,
+				5E5510990000000000000009 /* VisualLensSheetView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -4247,6 +4270,7 @@
 				3BE1FC618D9EFBEF44D185BE /* ChatAutoReplaceTests.swift in Sources */,
 				A1B2C3D4E5F69A0100000009 /* VoiceLiveCaptionTests.swift in Sources */,
 				F4A8C2D10000000000000201 /* InventoryLinkManagerTests.swift in Sources */,
+				5E551099000000000000000B /* VisualLensTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

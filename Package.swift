@@ -191,6 +191,8 @@ let package = Package(
                 "UiInteractionCuePlayer.swift",
                 "ViewerNoticeBannerView.swift",
                 "ViewerUriSheets.swift",
+                "VisualLensCropOverlayView.swift",
+                "VisualLensSheetView.swift",
                 "VoiceCallKitCoordinator.swift",
                 "VoiceControlsView.swift",
                 "VoiceLiveCaptionOverlayView.swift",
