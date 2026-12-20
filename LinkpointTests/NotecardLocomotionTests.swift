@@ -171,8 +171,8 @@ final class NotecardLocomotionTests: XCTestCase {
     func testDetectSlotSitBeatsFly() {
         XCTAssertEqual(ClientAoLocomotionState(forward: 1, isFlying: true, isSeated: true).detectSlot(), .sit)
         XCTAssertEqual(ClientAoLocomotionState(up: 1, isFlying: true, isGroundSitting: true).detectSlot(), .groundSit)
-        // Seated beats ground-sitting.
-        XCTAssertEqual(ClientAoLocomotionState(isSeated: true, isGroundSitting: true).detectSlot(), .sit)
+        // Ground-sitting beats seated (c829 trunk precedence).
+        XCTAssertEqual(ClientAoLocomotionState(isSeated: true, isGroundSitting: true).detectSlot(), .groundSit)
     }
 
     func testDetectSlotPrecedenceFlyOverJump() {

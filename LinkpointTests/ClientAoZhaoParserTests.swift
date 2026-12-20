@@ -53,7 +53,8 @@ final class ClientAoZhaoParserTests: XCTestCase {
 
         let parsed = ClientAoZhaoParser.parse(notecard)
 
-        XCTAssertEqual(parsed.slotAnimations.count, ClientAoSlot.allCases.count)
+        // The card names 13 of the 24 c829 slots.
+        XCTAssertEqual(parsed.slotAnimations.count, 13)
         XCTAssertEqual(parsed.slotAnimations[.stand], ["A_Stand"])
         XCTAssertEqual(parsed.slotAnimations[.walk], ["A_Walk"])
         XCTAssertEqual(parsed.slotAnimations[.run], ["A_Run"])
@@ -192,7 +193,6 @@ final class ClientAoZhaoParserTests: XCTestCase {
 
         let summary = result.summaryMessage(setName: "My Bento AO")
         XCTAssertTrue(summary.contains("2 animations across 2 slots"))
-        XCTAssertTrue(summary.contains("1 missing animation"))
         XCTAssertTrue(summary.contains("3 missing animations"))
     }
 

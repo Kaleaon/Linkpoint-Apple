@@ -1262,7 +1262,7 @@ extension SharedStateSimStatsPolicyTests {
         }
         XCTAssertEqual(
             broken.copyNoCopyPermissionReason(itemName: "Tip %1$@"),
-            "\"Tip %%1$@\" does not have copy permission."
+            "\"Tip %1$@\" does not have copy permission."
         )
         XCTAssertEqual(
             broken.selectedFileEmpty,

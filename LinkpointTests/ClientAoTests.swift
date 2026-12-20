@@ -285,12 +285,13 @@ final class ClientAoTests: XCTestCase {
         )
         XCTAssertEqual(r3.detectedSlot, .jump)
         XCTAssertEqual(r3.playingAssetId, jump.assetId)
-        // Crouch beats walk.
+        // Crouch-walk (c829 trunk precedence) beats walk;
+        // its animation falls back to the crouch entry.
         let (_, r4) = controller.evaluate(
             profile: profile,
             locomotion: ClientAoLocomotionState(forward: 1, up: -1), nowMs: 4_000
         )
-        XCTAssertEqual(r4.detectedSlot, .crouch)
+        XCTAssertEqual(r4.detectedSlot, .crouchWalk)
         XCTAssertEqual(r4.playingAssetId, crouch.assetId)
         // Turn right with no TURN entry falls back to
         // STAND — and STAND is empty here, so it stops.
@@ -380,8 +381,8 @@ final class ClientAoTests: XCTestCase {
     func testFromKeyIsCaseInsensitive() {
         XCTAssertEqual(ClientAoSlot.fromKey("stand"), .stand)
         XCTAssertEqual(ClientAoSlot.fromKey("  Fly_Up "), .flyUp)
-        XCTAssertNil(ClientAoSlot.fromKey("FALL"))
-        XCTAssertNil(ClientAoSlot.fromKey("TYPING"))
+        XCTAssertEqual(ClientAoSlot.fromKey("FALL"), .fall)
+        XCTAssertEqual(ClientAoSlot.fromKey("TYPING"), .typing)
         XCTAssertNil(ClientAoSlot.fromKey(nil))
         XCTAssertNil(ClientAoSlot.fromKey("  "))
     }

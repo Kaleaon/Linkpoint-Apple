@@ -217014,73 +217014,73 @@
         }
       }
     },
-    "shell.minimap.autopilot_announce_stopped": {
+    "shell.minimap.autopilot_announce_arrived": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "توقف الطيار الآلي"
+            "value": "وصلت إلى %1$@"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Auto-Pilot gestoppt"
+            "value": "Angekommen bei %1$@"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Auto-Pilot stopped"
+            "value": "Arrived at %1$@"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Piloto automático detenido"
+            "value": "Llegaste a %1$@"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pilote automatique arrêté"
+            "value": "Arrivé à %1$@"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pilota automatico fermato"
+            "value": "Arrivato a %1$@"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "オートパイロットを停止しました"
+            "value": "%1$@ に到着しました"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "자동 조종이 중지되었습니다"
+            "value": "%1$@에 도착했습니다"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Piloto automático parado"
+            "value": "Chegou a %1$@"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Автопилот остановлен"
+            "value": "Прибытие: %1$@"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "自动驾驶已停止"
+            "value": "已到达 %1$@"
           }
         }
       }
@@ -217156,6 +217156,77 @@
         }
       }
     },
+    "shell.minimap.autopilot_announce_stopped": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "توقف الطيار الآلي"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto-Pilot gestoppt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto-Pilot stopped"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Piloto automático detenido"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pilote automatique arrêté"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pilota automatico fermato"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "オートパイロットを停止しました"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "자동 조종이 중지되었습니다"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Piloto automático parado"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Автопилот остановлен"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动驾驶已停止"
+          }
+        }
+      }
+    },
     "shell.minimap.autopilot_announce_walking_to": {
       "extractionState": "manual",
       "localizations": {
@@ -217223,77 +217294,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在走向 %1$@"
-          }
-        }
-      }
-    },
-    "shell.minimap.autopilot_announce_arrived": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "وصلت إلى %1$@"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Angekommen bei %1$@"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Arrived at %1$@"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Llegaste a %1$@"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Arrivé à %1$@"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Arrivato a %1$@"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@ に到着しました"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@에 도착했습니다"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chegou a %1$@"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Прибытие: %1$@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已到达 %1$@"
           }
         }
       }
