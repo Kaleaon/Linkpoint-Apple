@@ -558,7 +558,7 @@ public enum RegionRestartEvacuationPolicy {
                 return lhs.element.isFavourite
             }
             return lhs.offset < rhs.offset
-} .map { $0.element }
+}.map { $0.element }
     }
 
     private static func isBetter(

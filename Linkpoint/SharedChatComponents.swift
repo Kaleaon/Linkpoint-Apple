@@ -69,9 +69,9 @@ enum KeywordChatHighlightRendering {
                 ),
                 aLower < aUpper
             else { continue }
-            result[aLower..<aUpper].font = .body.bold()
-            result[aLower..<aUpper].foregroundColor = color
-            result[aLower..<aUpper].backgroundColor =
+            result[aLower ..< aUpper].font = .body.bold()
+            result[aLower ..< aUpper].foregroundColor = color
+            result[aLower ..< aUpper].backgroundColor =
                 color.opacity(0.18)
         }
         return result

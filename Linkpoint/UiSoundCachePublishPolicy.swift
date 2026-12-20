@@ -390,7 +390,7 @@ final class UiSoundCacheStore: @unchecked Sendable {
               fileLength > Int64(wavHeaderBytes) else { return false }
         let bytes = [UInt8](header.prefix(wavHeaderBytes))
         func tag(_ offset: Int) -> String {
-            String(bytes: bytes[offset..<(offset + 4)], encoding: .ascii) ?? ""
+            String(bytes: bytes[offset ..< (offset + 4)], encoding: .ascii) ?? ""
         }
         func int32LE(_ offset: Int) -> Int64 {
             Int64(bytes[offset])

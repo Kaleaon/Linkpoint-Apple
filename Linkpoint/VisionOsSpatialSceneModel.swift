@@ -200,7 +200,7 @@ struct VisionOsEepEnvironmentState: Equatable, Sendable {
 
         bytes.withUnsafeMutableBytes { rawBuffer in
             guard let ptr = rawBuffer.bindMemory(to: UInt8.self).baseAddress else { return }
-            for y in 0..<clampedH {
+            for y in 0 ..< clampedH {
                 let v = (Float(y) + 0.5) / Float(clampedH)
                 let theta = v * Float.pi // 0 = zenith (+Y), pi = nadir (-Y)
                 let sinTheta = sin(theta)
@@ -217,7 +217,7 @@ struct VisionOsEepEnvironmentState: Equatable, Sendable {
                     baseSky = horizonColor * (1.0 - t) + groundColor * t
                 }
 
-                for x in 0..<clampedW {
+                for x in 0 ..< clampedW {
                     let u = (Float(x) + 0.5) / Float(clampedW)
                     let phi = (u * 2.0 - 1.0) * Float.pi
                     let dir = SIMD3<Float>(

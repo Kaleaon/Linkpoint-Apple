@@ -71,7 +71,7 @@ public enum McpConnectionBlockPolicy {
         guard parts.count == 4 else { return false }
         return parts[0] == 127 || parts[0] == 10
             || (parts[0] == 192 && parts[1] == 168)
-            || (parts[0] == 172 && (16...31).contains(parts[1]))
+            || (parts[0] == 172 && (16 ... 31).contains(parts[1]))
             || (parts[0] == 169 && parts[1] == 254)
     }
 

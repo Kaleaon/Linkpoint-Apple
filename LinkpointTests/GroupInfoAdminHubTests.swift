@@ -105,14 +105,14 @@ final class GroupInfoAdminHubTests: XCTestCase {
             XCTFail("Expected valid deduplicated batch")
         }
 
-        let exactly100 = (0..<100).map { _ in UUID() }
+        let exactly100 = (0 ..< 100).map { _ in UUID() }
         if case .valid(let accepted) = GroupInviteBatchValidation.validate(residentIds: exactly100) {
             XCTAssertEqual(accepted.count, 100)
         } else {
             XCTFail("100 unique residents should be accepted")
         }
 
-        let overLimit101 = (0..<101).map { _ in UUID() }
+        let overLimit101 = (0 ..< 101).map { _ in UUID() }
         if case .valid = GroupInviteBatchValidation.validate(residentIds: overLimit101) {
             XCTFail("101 unique residents must be rejected")
         }
@@ -131,7 +131,7 @@ final class GroupInfoAdminHubTests: XCTestCase {
 
     func testGroupRosterFilterSearchesByNameAndTitleAndPaginates() {
         let groupId = UUID()
-        let members = (0..<65).map { idx in
+        let members = (0 ..< 65).map { idx in
             GroupMemberRow(
                 id: UUID(),
                 groupId: groupId,
