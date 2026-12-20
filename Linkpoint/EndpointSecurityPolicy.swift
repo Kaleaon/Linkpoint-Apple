@@ -83,7 +83,11 @@ public struct EndpointSecurityPolicy: Equatable, Sendable {
     /// cannot wildcard them; every non-media load stays under
     /// strict ATS. Scoped in code by `isParcelMediaUrlAllowed`.
     public static let atsAllowsArbitraryLoadsForMedia = true
-    public static let atsAllowsLocalNetworking = true
+    #if DEBUG
+        public static let atsAllowsLocalNetworking = true
+    #else
+        public static let atsAllowsLocalNetworking = false
+    #endif
 
     // MARK: - Host literals
 

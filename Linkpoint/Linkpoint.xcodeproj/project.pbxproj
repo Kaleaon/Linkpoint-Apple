@@ -4334,12 +4334,12 @@
 				);
 				BUG_REPORT_ENDPOINT = "";
 				BUG_REPORT_KEY = "";
-				INFOPLIST_FILE = Info.plist;
-				"INFOPLIST_FILE[sdk=iphoneos*]" = Info.plist;
-				"INFOPLIST_FILE[sdk=iphonesimulator*]" = Info.plist;
-				"INFOPLIST_FILE[sdk=macosx*]" = "Info-macOS.plist";
-				"INFOPLIST_FILE[sdk=xros*]" = "Info-visionOS.plist";
-				"INFOPLIST_FILE[sdk=xrsimulator*]" = "Info-visionOS.plist";
+				INFOPLIST_FILE = "Info-Debug.plist";
+				"INFOPLIST_FILE[sdk=iphoneos*]" = "Info-Debug.plist";
+				"INFOPLIST_FILE[sdk=iphonesimulator*]" = "Info-Debug.plist";
+				"INFOPLIST_FILE[sdk=macosx*]" = "Info-macOS-Debug.plist";
+				"INFOPLIST_FILE[sdk=xros*]" = "Info-visionOS-Debug.plist";
+				"INFOPLIST_FILE[sdk=xrsimulator*]" = "Info-visionOS-Debug.plist";
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-lc++",
