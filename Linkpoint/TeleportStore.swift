@@ -2795,9 +2795,8 @@ final class TeleportStore {
             confirmedMessage: confirmedMessage
         )
 
-        let timeoutNs = UInt64(ParcelSaveSyncWait.timeoutSeconds * 1_000_000_000)
         parcelSaveTimeoutTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: timeoutNs)
+            try? await Task.sleep(for: .seconds(ParcelSaveSyncWait.timeoutSeconds))
             guard let self, !Task.isCancelled else { return }
             self.checkParcelSaveWaitTimeout()
         }
@@ -2992,7 +2991,7 @@ final class TeleportStore {
                 )
                 return outcome
             }
-            try? await Task.sleep(nanoseconds: parcelSaveWaitPollIntervalNs)
+            try? await Task.sleep(for: .nanoseconds(parcelSaveWaitPollIntervalNs))
         }
     }
 

@@ -100,7 +100,7 @@ final class AppLifecycleCoordinatorTests: XCTestCase {
             flushDiagnostics: {
                 flushStarted.fulfill()
                 do {
-                    try await Task.sleep(nanoseconds: 30_000_000_000)
+                    try await Task.sleep(for: .seconds(30))
                 } catch {
                     if Task.isCancelled {
                         flushObservedCancellation.fulfill()
@@ -179,7 +179,7 @@ final class AppLifecycleCoordinatorTests: XCTestCase {
             flushDiagnostics: {
                 flushStarted.fulfill()
                 do {
-                    try await Task.sleep(nanoseconds: 30_000_000_000)
+                    try await Task.sleep(for: .seconds(30))
                 } catch {
                     if Task.isCancelled {
                         flushCancelled.fulfill()
@@ -341,7 +341,7 @@ final class AppLifecycleCoordinatorTests: XCTestCase {
     ) async {
         let deadline = Date().addingTimeInterval(timeoutSeconds)
         while !condition() && Date() < deadline {
-            try? await Task.sleep(nanoseconds: 10_000_000)
+            try? await Task.sleep(for: .milliseconds(10))
         }
     }
 }

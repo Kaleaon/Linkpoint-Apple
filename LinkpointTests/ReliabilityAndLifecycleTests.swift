@@ -137,6 +137,86 @@ final class ReliabilityAndLifecycleTests: XCTestCase {
         XCTAssertTrue(themeReset)
     }
 
+    func testPendingDestructiveActionPolicyBridgeForSevenGatedDestructiveControls() {
+        var clearedDestinations = false
+        let clearDestinations = PendingDestructiveAction.fromPolicy(.clearLoginDestinationHistory) {
+            clearedDestinations = true
+        }
+        XCTAssertEqual(clearDestinations.confirmAccessibilityIdentifier, "privacy_clear_login_destinations_confirm")
+        XCTAssertEqual(clearDestinations.cancelAccessibilityIdentifier, "confirm_destructive_dismiss")
+        XCTAssertEqual(clearDestinations.cancelAccessibilityLabel, "Cancel")
+        XCTAssertFalse(clearedDestinations)
+        clearDestinations.confirm()
+        XCTAssertTrue(clearedDestinations)
+
+        var clearedGridWeb = false
+        let clearGridWeb = PendingDestructiveAction.fromPolicy(.clearGridWebData, name: "second-life") {
+            clearedGridWeb = true
+        }
+        XCTAssertEqual(clearGridWeb.confirmAccessibilityIdentifier, "sound_settings_shared_media_clear_grid_data_confirm")
+        XCTAssertTrue(clearGridWeb.message.contains("second-life"))
+        XCTAssertFalse(clearedGridWeb)
+        clearGridWeb.confirm()
+        XCTAssertTrue(clearedGridWeb)
+
+        var rotatedMcpToken = false
+        let rotateToken = PendingDestructiveAction.fromPolicy(.rotateMcpToken) {
+            rotatedMcpToken = true
+        }
+        XCTAssertEqual(rotateToken.confirmAccessibilityIdentifier, "mcp_rotate_token_confirm")
+        XCTAssertFalse(rotatedMcpToken)
+        rotateToken.confirm()
+        XCTAssertTrue(rotatedMcpToken)
+
+        var resetGuardrails = false
+        let resetSpend = PendingDestructiveAction.fromPolicy(.resetSpendGuardrails) {
+            resetGuardrails = true
+        }
+        XCTAssertEqual(resetSpend.confirmAccessibilityIdentifier, "spend_guardrails_reset_confirm")
+        XCTAssertFalse(resetGuardrails)
+        resetSpend.confirm()
+        XCTAssertTrue(resetGuardrails)
+
+        var unlinkedPrims = false
+        let unlinkAction = PendingDestructiveAction.fromPolicy(.unlinkSelectedPrims, name: "House", count: 4) {
+            unlinkedPrims = true
+        }
+        XCTAssertEqual(unlinkAction.confirmAccessibilityIdentifier, "build_obj_unlink_confirm")
+        XCTAssertTrue(unlinkAction.message.contains("4 selected prims"))
+        XCTAssertFalse(unlinkedPrims)
+        unlinkAction.confirm()
+        XCTAssertTrue(unlinkedPrims)
+
+        var resetAllPoser = false
+        let poserReset = PendingDestructiveAction.fromPolicy(.resetAllPoserOverrides) {
+            resetAllPoser = true
+        }
+        XCTAssertEqual(poserReset.confirmAccessibilityIdentifier, "poser_reset_all_confirm")
+        XCTAssertFalse(resetAllPoser)
+        poserReset.confirm()
+        XCTAssertTrue(resetAllPoser)
+
+        var mutedResident = false
+        let muteAction = PendingDestructiveAction.fromPolicy(.muteResident, name: "Alice Resident") {
+            mutedResident = true
+        }
+        XCTAssertEqual(muteAction.confirmAccessibilityIdentifier, "radar_mute_resident_confirm")
+        XCTAssertTrue(muteAction.message.contains("Alice Resident"))
+        XCTAssertFalse(mutedResident)
+        muteAction.confirm()
+        XCTAssertTrue(mutedResident)
+
+        var derenderedAvatar = false
+        let derenderAction = PendingDestructiveAction.fromPolicy(.derenderAvatar, name: "Bob Resident") {
+            derenderedAvatar = true
+        }
+        XCTAssertEqual(derenderAction.confirmAccessibilityIdentifier, "radar_derender_avatar_confirm")
+        XCTAssertTrue(derenderAction.message.contains("Bob Resident"))
+        XCTAssertFalse(derenderedAvatar)
+        derenderAction.confirm()
+        XCTAssertTrue(derenderedAvatar)
+    }
+
     // MARK: - ActionErrorFeedbackState
 
     @MainActor
