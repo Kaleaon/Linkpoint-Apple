@@ -2483,6 +2483,7 @@ struct DockedPoserPanelHost: View {
     @State private var loopPose: Bool = true
     @State private var showingPublishConfirmSheet: Bool = false
     @State private var statusMessage: String?
+    @State private var pendingDestructiveAction: PendingDestructiveAction?
     var onClose: (() -> Void)?
 
     private var minTouchTarget: CGFloat {
@@ -2603,27 +2604,29 @@ struct DockedPoserPanelHost: View {
                     identifier: "poser_slider_roll"
                 )
 
-                HStack(spacing: 12) {
-                    Button(L10n.Shell.Docked.poserResetJoint.key) {
-                        cameraDirectorStore.resetSelfPoserBone(selectedJoint.rawValue)
-                    }
-                    .buttonStyle(.bordered)
-                    .frame(maxWidth: .infinity, minHeight: minTouchTarget)
-                    .disabled(cameraDirectorStore.selfPoserAngles(for: selectedJoint.rawValue).isZero)
-                    .accessibilityIdentifier("poser_reset_joint_button")
-
-                    Button(L10n.Shell.Docked.poserResetAll.key, role: .destructive) {
-                        cameraDirectorStore.resetAllSelfPoserOverrides()
-                        statusMessage = L10n.Shell.Docked.poserResetAllDone.localized(in: locale)
-                    }
-                    .buttonStyle(.bordered)
-                    .frame(maxWidth: .infinity, minHeight: minTouchTarget)
-                    .disabled(!cameraDirectorStore.hasActiveSelfPoserOverrides)
-                    .accessibilityIdentifier("poser_reset_all_button")
+                Button(L10n.Shell.Docked.poserResetJoint.key) {
+                    cameraDirectorStore.resetSelfPoserBone(selectedJoint.rawValue)
                 }
+                .buttonStyle(.bordered)
+                .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                .disabled(cameraDirectorStore.selfPoserAngles(for: selectedJoint.rawValue).isZero)
+                .accessibilityIdentifier("poser_reset_joint_button")
             } header: {
                 Text(L10n.Shell.Docked.poserRotationSection.key)
                     .accessibilityAddTraits(.isHeader)
+            }
+
+            Section {
+                Button(L10n.Shell.Docked.poserResetAll.key, role: .destructive) {
+                    pendingDestructiveAction = PendingDestructiveAction.fromPolicy(.resetAllPoserOverrides) {
+                        cameraDirectorStore.resetAllSelfPoserOverrides()
+                        statusMessage = L10n.Shell.Docked.poserResetAllDone.localized(in: locale)
+                    }
+                }
+                .buttonStyle(.bordered)
+                .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                .disabled(!cameraDirectorStore.hasActiveSelfPoserOverrides)
+                .accessibilityIdentifier("poser_reset_all_button")
             }
 
             Section {
@@ -2758,6 +2761,7 @@ struct DockedPoserPanelHost: View {
                 )
             }
         }
+        .destructiveConfirmation($pendingDestructiveAction)
     }
 
     private func requestPublishLivePoseQuote() {

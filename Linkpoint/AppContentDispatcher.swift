@@ -180,6 +180,7 @@ struct RadarScreenView: View {
         @State private var nearbySceneObjects: [TextModeObject] = []
         @State private var pulseActive = false
         @State private var showAlertSettings = false
+        @State private var pendingDestructiveAction: PendingDestructiveAction?
 
         private static let waterColor = Color(red: 27 / 255, green: 58 / 255, blue: 92 / 255) // linkpoint-theme-opt-out: 2D radar/map water surface rendering tint
 
@@ -342,6 +343,7 @@ struct RadarScreenView: View {
                     }
                 }
             }
+            .destructiveConfirmation($pendingDestructiveAction)
         }
 
         private func radarResidentActionSheet(for resident: RadarResident) -> some View {
@@ -838,7 +840,8 @@ struct RadarScreenView: View {
                 isConnected: isConnected,
                 hasValidUUID: resident.uuid != nil,
                 canModerateLand: canModerateLand,
-                isBlocked: isBlocked
+                isBlocked: isBlocked,
+                supportedLandModerationActions: []
             )
             let showingModeration = moderationBarResidentIds.contains(resident.id)
             let hideNames = !commerceInventoryStore.rlvaRestrictions.canShowNames()
@@ -1086,7 +1089,8 @@ struct RadarScreenView: View {
                         spacing: 6
                     ) {
                         ForEach(RadarModerationAction.allCases) { modAction in
-                            let enabled = moderationAvailability.isEnabled(modAction)
+                            let disabledReason = moderationAvailability.disabledReason(for: modAction)
+                            let enabled = disabledReason == nil
                             Button(role: .destructive) {
                                 performModerationAction(modAction, for: resident, availability: moderationAvailability)
                             } label: {
@@ -1100,8 +1104,17 @@ struct RadarScreenView: View {
                             .buttonStyle(.bordered)
                             .disabled(!enabled)
                             .accessibilityLabel("\(modAction.title(isBlocked: isBlocked)) \(resident.displayName)")
+                            .accessibilityHint(disabledReason ?? "")
                             .accessibilityIdentifier("radar_mod_\(modAction.rawValue)_\(resident.id)")
                         }
+                    }
+
+                    if moderationAvailability.hasUnsupportedLandModerationActions {
+                        Text(RadarModerationAvailability.unsupportedLandModerationSummary)
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("radar_mod_unsupported_notice_\(resident.id)")
                     }
                 }
             }
@@ -1336,22 +1349,36 @@ struct RadarScreenView: View {
             guard let uuid = resident.uuid else { return }
             switch action {
             case .muteOrUnblock:
-                let outcome = availability.isBlocked
-                    ? socialChatStore.unmuteResident(agentId: uuid, name: resident.displayName)
-                    : socialChatStore.muteResident(agentId: uuid, name: resident.displayName)
-                statusBanner = outcome.statusMessage
+                if availability.isBlocked {
+                    let outcome = socialChatStore.unmuteResident(agentId: uuid, name: resident.displayName)
+                    statusBanner = outcome.statusMessage
+                } else {
+                    pendingDestructiveAction = PendingDestructiveAction.fromPolicy(
+                        .muteResident,
+                        name: resident.displayName
+                    ) {
+                        let outcome = socialChatStore.muteResident(agentId: uuid, name: resident.displayName)
+                        statusBanner = outcome.statusMessage
+                    }
+                }
             case .derender:
-                let entry = AssetBlacklistEntry(
-                    id: uuid,
-                    name: resident.displayName,
-                    type: .avatar,
-                    regionName: teleportStore.minimapSnapshot?.regionName ?? "",
-                    timestampMs: Int64(Date().timeIntervalSince1970 * 1000)
-                )
-                _ = socialChatStore.addAssetBlacklistEntry(entry, permanent: false)
-                statusBanner = "\(RadarPolarScopeCopy.derenderedPrefix.localized(in: locale)) \(resident.displayName)"
+                let regionName = teleportStore.minimapSnapshot?.regionName ?? ""
+                pendingDestructiveAction = PendingDestructiveAction.fromPolicy(
+                    .derenderAvatar,
+                    name: resident.displayName
+                ) {
+                    let entry = AssetBlacklistEntry(
+                        id: uuid,
+                        name: resident.displayName,
+                        type: .avatar,
+                        regionName: regionName,
+                        timestampMs: Int64(Date().timeIntervalSince1970 * 1000)
+                    )
+                    _ = socialChatStore.addAssetBlacklistEntry(entry, permanent: false)
+                    statusBanner = "\(RadarPolarScopeCopy.derenderedPrefix.localized(in: locale)) \(resident.displayName)"
+                }
             case .freeze, .eject, .ban, .returnObjects:
-                statusBanner = "\(action.title()) \(resident.displayName)"
+                statusBanner = RadarModerationAvailability.unsupportedLandModerationReason(for: action)
             case .report:
                 activeModal = .reportAbuse(AbuseReportPrefill(
                     source: .radar,
