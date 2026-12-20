@@ -425,49 +425,49 @@ final class NavigationCoordinatorTests: XCTestCase {
         // 1. Channel-0 navigation slash commands execute locally and never broadcast chat.
         XCTAssertEqual(
             send("/tp 128 128 30"),
-            .navigationHandled(notice: "Teleporting to Ahern (128, 128, 30).")
+            .navigationHandled(notice: "Teleporting to 128, 128, 30")
         )
         XCTAssertEqual(driver.namedRegionCalls.count, 1)
         XCTAssertEqual(driver.namedRegionCalls.last?.0, "Ahern")
 
         XCTAssertEqual(
             send("/teleport SandBox/64/96/40"),
-            .navigationHandled(notice: "Teleporting to SandBox (64, 96, 40).")
+            .navigationHandled(notice: "Teleporting to SandBox")
         )
         XCTAssertEqual(driver.namedRegionCalls.count, 2)
         XCTAssertEqual(driver.namedRegionCalls.last?.0, "SandBox")
 
-        XCTAssertEqual(send("/home"), .navigationHandled(notice: "Teleporting home."))
-        XCTAssertEqual(send("/gth"), .navigationHandled(notice: "Teleporting home."))
+        XCTAssertEqual(send("/home"), .navigationHandled(notice: "Teleporting home"))
+        XCTAssertEqual(send("/gth"), .navigationHandled(notice: "Teleporting home"))
         XCTAssertEqual(driver.homeCalls, 2)
 
-        XCTAssertEqual(send("/sethome"), .navigationHandled(notice: "Home location updated."))
+        XCTAssertEqual(send("/sethome"), .navigationHandled(notice: "Home location set"))
         XCTAssertEqual(driver.setHomeCalls, ["Ahern"])
 
         if case .navigationHandled(let notice)? = send("/landmark") {
-            XCTAssertTrue(notice?.contains("Created landmark") == true)
+            XCTAssertTrue(notice?.contains("Landmark") == true)
         } else {
             XCTFail("Expected .navigationHandled for /landmark")
         }
         XCTAssertEqual(
             send("/lm Cafe"),
-            .navigationHandled(notice: "Created landmark “Cafe”.")
+            .navigationHandled(notice: "Landmark \"Cafe\" created")
         )
         XCTAssertEqual(driver.createdLandmarks.count, 2)
 
         XCTAssertEqual(
             send("/follow Alice"),
-            .navigationHandled(notice: "Following Alice Resident.")
+            .navigationHandled(notice: "Following Alice Resident")
         )
         XCTAssertNotEqual(coordinator.autoPilotState, .idle)
 
         XCTAssertEqual(
             send("/lookat Alice"),
-            .navigationHandled(notice: "Looking at Alice Resident.")
+            .navigationHandled(notice: "Looking at Alice Resident")
         )
         XCTAssertEqual(driver.lookAtYaws.count, 1)
 
-        XCTAssertEqual(send("/stop"), .navigationHandled(notice: "Auto-pilot stopped."))
+        XCTAssertEqual(send("/stop"), .navigationHandled(notice: "Auto-Pilot stopped"))
         XCTAssertEqual(coordinator.autoPilotState, .idle)
 
         // 2. Missing nearby resident returns .navigationNotice without broadcasting chat.
@@ -491,7 +491,7 @@ final class NavigationCoordinatorTests: XCTestCase {
         store.sendChatLine("/home", mode: .shout, channel: 0) { outcome in
             modeOutcome = outcome
         }
-        XCTAssertEqual(modeOutcome, .navigationHandled(notice: "Teleporting home."))
+        XCTAssertEqual(modeOutcome, .navigationHandled(notice: "Teleporting home"))
         XCTAssertEqual(driver.homeCalls, 3)
 
         // Zero packets forwarded for all handled, failed, or incomplete navigation commands above.

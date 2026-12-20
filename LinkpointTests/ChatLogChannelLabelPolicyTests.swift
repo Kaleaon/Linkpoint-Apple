@@ -1,5 +1,10 @@
+import Foundation
 import XCTest
-@testable import Linkpoint
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 
 final class ChatLogChannelLabelPolicyTests: XCTestCase {
     private let german: [String: String] = [
