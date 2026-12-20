@@ -246,7 +246,7 @@ struct InventoryLinkManagerSheetView: View {
                         )
                 )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.linkpointFocusable(cornerRadius: 10))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier(identifier)
     }
@@ -698,7 +698,7 @@ struct InventoryLinkManagerSheetView: View {
                         )
                 )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.linkpointFocusableCapsule)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier(identifier)
     }
@@ -953,7 +953,7 @@ private struct LinkManagerItemPickerSheetView: View {
                             }
                             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.linkpointFocusable)
                     }
                 }
             }

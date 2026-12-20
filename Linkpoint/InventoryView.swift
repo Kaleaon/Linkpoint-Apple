@@ -37,6 +37,7 @@ import SwiftUI
 struct InventoryView: View {
     @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointReduceTransparency) private var reduceTransparency
     @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
     @Environment(\.linkpointReduceMotion) private var linkpointReduceMotion
     var embeddedInNavigationStack: Bool = false
@@ -1435,7 +1436,7 @@ struct InventoryView: View {
                 }
             }
         }
-        .background(.bar)
+        .background(theme.translucentBarStyle(reduceTransparency: reduceTransparency))
     }
 
     private func bulkActionIcon(_ action: InventoryBulkAction) -> String {

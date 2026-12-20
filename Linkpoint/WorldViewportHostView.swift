@@ -375,6 +375,7 @@ final class WorldViewportHostController {
         createdEngine.textureFetchSource = commerceStore.textureFetchSource
         createdEngine.meshSupply = renderingStore.waterPrimMeshSupply
         createdEngine.applyGraphicsSettings(renderingStore.graphicsRenderPreferences.snapshot())
+        createdEngine.updateAvatarRenderOverrides(renderingStore.avatarRenderOverrides)
         createdEngine.setHudSuppressedByRlva(
             RlvaUiGateDecision.decide(store: commerceStore.rlvaRestrictions).hudHidden
         )
@@ -488,6 +489,7 @@ final class WorldViewportHostController {
             engine.disableCameraConstraints = renderingStore.disableCameraConstraints
             engine.skyConfig = renderingStore.resolvedWorldSkyConfig
             engine.applyGraphicsSettings(renderingStore.graphicsRenderPreferences.snapshot())
+            engine.updateAvatarRenderOverrides(renderingStore.avatarRenderOverrides)
             engine.setHudSuppressedByRlva(
                 RlvaUiGateDecision.decide(store: commerceStore.rlvaRestrictions).hudHidden
             )
@@ -513,6 +515,8 @@ final class WorldViewportHostController {
         cockpit.aoSlotShortLabel = aoAdapter.runtime.detectedSlot.shortLabel
         cockpit.buildStudioAvailable = lifecycleStore.hasLiveSession
         cockpit.poserAvailable = true
+        cockpit.poseStandAvailable = true
+        cockpit.poseStandActive = aoAdapter.runtime.poseStandActive
         cockpit.outfitsAvailable = true
         cockpit.avatarHealthAvailable = true
         cockpit.animationExplorerAvailable = true
@@ -793,6 +797,7 @@ struct WorldViewportHostView: View {
     @Environment(NavigationCoordinator.self) private var navigation: NavigationCoordinator?
     @Environment(ShellCommandRouter.self) private var shellCommandRouter
     @Environment(ParcelAudioPlayerController.self) private var parcelAudioPlayer
+    @Environment(ParcelMediaFilterStore.self) private var parcelMediaFilterStore
     @Environment(SharedMediaStore.self) private var sharedMediaStore
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.locale) private var locale
@@ -822,11 +827,13 @@ struct WorldViewportHostView: View {
     @State private var pendingDeletePick: WorldPickResult?
     @State private var activeParcelVideo: ParcelVideoTarget?
     @State private var isParcelVideoMuted = false
+    @State private var pendingParcelMediaLaunch: PendingWorldParcelMediaLaunch?
     @State private var paymentTarget: PaymentTarget?
     @State private var pendingAvatarMuteAction: SocialDestructiveAction?
     @State private var showingGraphicsSettingsSheet = false
     @State private var showingAreaSearchSheet = false
     @State private var showingPoserSheet = false
+    @State private var showingPoseStandSheet = false
     @State private var showingOutfitLookbookSheet = false
     @State private var showingAvatarHealthSheet = false
     @State private var showingMcpControlCenterSheet = false
@@ -1023,7 +1030,14 @@ struct WorldViewportHostView: View {
             // and strictly below HUD, safe-area controls, and emergency RLVa escape sheets.
             rlvaVisionSphereOverlay
 
-            // 1b. Projected HUD llSetText hover labels inside safe-area bounds
+            // 1b. Projected 3D in-world avatar name tags and non-HUD object llSetText hover text
+            if !suppressNameTagsForSnapshot
+                && renderingSettingsStore.worldOverlayLabelSettings.hasAnyLabelsEnabled
+                && controller.lifecycleState.isResolved {
+                worldLabelsCanvasLayer
+            }
+
+            // 1c. Projected HUD llSetText hover labels inside safe-area bounds
             if !suppressNameTagsForSnapshot && !controller.hudHoverLabels.isEmpty {
                 hudHoverLabelsLayer
             }
@@ -1247,6 +1261,14 @@ struct WorldViewportHostView: View {
                     lifecycleStore: lifecycleStore
                 )
             }
+            .onChange(of: teleportStore.currentParcel?.localId) { _, _ in
+                pendingParcelMediaLaunch = nil
+                parcelMediaFilterStore.supersedePendingPrompt(matchingKinds: [.video, .webPage, .safari])
+            }
+            .onChange(of: teleportStore.currentParcel?.mediaUrl) { _, _ in
+                pendingParcelMediaLaunch = nil
+                parcelMediaFilterStore.supersedePendingPrompt(matchingKinds: [.video, .webPage, .safari])
+            }
             .onChange(of: lifecycleStore.state) { _, _ in
                 controller.syncLiveScene(
                     renderingStore: renderingSettingsStore,
@@ -1297,8 +1319,14 @@ struct WorldViewportHostView: View {
             .onChange(of: cameraDirectorStore.studioLightState) { _, nextLight in
                 controller.engine?.updateStudioLight(nextLight)
             }
+            .onChange(of: cameraDirectorStore.effectiveLiveFovDegrees) { _, nextFov in
+                controller.engine?.fovDegrees = nextFov
+            }
             .onChange(of: renderingSettingsStore.selfSkeletonResetToken) { _, _ in
                 controller.engine?.forceSelfSkeletonReskin()
+            }
+            .onChange(of: renderingSettingsStore.avatarRenderOverrides) { _, nextOverrides in
+                controller.engine?.updateAvatarRenderOverrides(nextOverrides)
             }
             .onChange(of: commerceInventoryStore.liveShapePreviewVisualParams) { _, nextParams in
                 controller.engine?.updateSelfShapePreview(visualParams: nextParams)
@@ -1553,6 +1581,10 @@ struct WorldViewportHostView: View {
                     controller.cockpit.activeTool = .animationExplorer
                 })
             }
+            .sheet(isPresented: $showingPoseStandSheet) {
+                PoseStandSheetView()
+                    .presentationDetents([.medium, .large])
+            }
         #if canImport(UIKit)
             .onAppear {
                 commerceInventoryStore.onCaptureViewportThumbnail = {
@@ -1712,6 +1744,7 @@ struct WorldViewportHostView: View {
             aoAdapter: clientAoAdapter
         )
         controller.engine?.skyConfig = renderingSettingsStore.resolvedWorldSkyConfig
+        controller.engine?.fovDegrees = cameraDirectorStore.effectiveLiveFovDegrees
         controller.engine?.updateSelfPoserOverrides(
             cameraDirectorStore.selfPoserOverrides.overrides(isSelf: true)
         )
@@ -1932,6 +1965,159 @@ struct WorldViewportHostView: View {
     }
 
     @ViewBuilder
+    private var worldLabelsCanvasLayer: some View {
+        let settings = renderingSettingsStore.worldOverlayLabelSettings
+        let scrimColor = theme.scheme.scrim.color
+        TimelineView(
+            .animation(
+                minimumInterval: 1.0 / 60.0,
+                paused: suppressNameTagsForSnapshot || !controller.lifecycleState.isResolved
+            )
+        ) { timeline in
+            Canvas(opaque: false, colorMode: .nonLinear, rendersAsynchronously: false) { context, size in
+                _ = timeline.date
+                guard let engine = controller.engine,
+                      size.width > 0, size.height > 0 else {
+                    return
+                }
+                let labels = engine.projectedWorldLabels(
+                    viewportSize: SIMD2<Float>(Float(size.width), Float(size.height)),
+                    settings: settings
+                )
+                for label in labels {
+                    Self.drawProjectedWorldLabel(
+                        label,
+                        in: &context,
+                        canvasSize: size,
+                        scrimColor: scrimColor
+                    )
+                }
+            }
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .accessibilityIdentifier("world_in_world_labels_canvas")
+    }
+
+    private static func drawProjectedWorldLabel(
+        _ label: WorldProjectedLabel,
+        in context: inout GraphicsContext,
+        canvasSize: CGSize,
+        scrimColor: Color
+    ) {
+        let alpha = Double(min(max(label.alpha, 0), 1))
+        guard alpha > 0.001 else { return }
+
+        let labelColor = Color(
+            red: Double(label.color.x),
+            green: Double(label.color.y),
+            blue: Double(label.color.z)
+        )
+        let onScrimColor = Color(red: 1.0, green: 1.0, blue: 1.0)
+        let anchorX = CGFloat(label.screenX)
+        let anchorY = CGFloat(label.screenY)
+        let maxTextWidth = min(max(canvasSize.width * 0.65, 140), 280)
+
+        switch label.kind {
+        case .avatarNameTag:
+            let titleText = Text(label.primaryText)
+                .font(.caption.weight(.semibold)) // linkpoint-theme-opt-out: Canvas GraphicsContext.resolve requires SwiftUI Text.font(_:)
+                .foregroundStyle(labelColor.opacity(alpha))
+            let resolvedTitle = context.resolve(titleText)
+            let titleSize = resolvedTitle.measure(in: CGSize(width: maxTextWidth, height: 60))
+
+            var detailParts: [String] = []
+            if let secondary = label.secondaryText, !secondary.isEmpty {
+                detailParts.append(secondary)
+            }
+            if let distanceText = label.distanceText, !distanceText.isEmpty {
+                detailParts.append(distanceText)
+            }
+            let detailLine = detailParts.joined(separator: " · ")
+
+            let resolvedDetail: GraphicsContext.ResolvedText?
+            let detailSize: CGSize
+            if !detailLine.isEmpty {
+                let detailText = Text(detailLine)
+                    .font(.caption2) // linkpoint-theme-opt-out: Canvas GraphicsContext.resolve requires SwiftUI Text.font(_:)
+                    .foregroundStyle(onScrimColor.opacity(0.84 * alpha))
+                let resolved = context.resolve(detailText)
+                resolvedDetail = resolved
+                detailSize = resolved.measure(in: CGSize(width: maxTextWidth, height: 40))
+            } else {
+                resolvedDetail = nil
+                detailSize = .zero
+            }
+
+            let padH: CGFloat = 8
+            let padV: CGFloat = 4
+            let lineSpacing: CGFloat = resolvedDetail == nil ? 0 : 2
+            let contentWidth = max(titleSize.width, detailSize.width)
+            let contentHeight = titleSize.height + lineSpacing + detailSize.height
+            let pillWidth = contentWidth + padH * 2
+            let pillHeight = contentHeight + padV * 2
+
+            let pillRect = CGRect(
+                x: anchorX - pillWidth * 0.5,
+                y: anchorY - pillHeight,
+                width: pillWidth,
+                height: pillHeight
+            )
+            let pillPath = Path(roundedRect: pillRect, cornerRadius: 7, style: .continuous)
+            context.fill(pillPath, with: .color(scrimColor.opacity(0.68 * alpha)))
+            let borderColor = label.isFriend
+                ? labelColor.opacity(0.75 * alpha)
+                : onScrimColor.opacity(0.18 * alpha)
+            context.stroke(pillPath, with: .color(borderColor), lineWidth: label.isFriend ? 1.2 : 0.75)
+
+            let titleOrigin = CGPoint(
+                x: pillRect.midX,
+                y: pillRect.minY + padV + titleSize.height * 0.5
+            )
+            context.draw(resolvedTitle, at: titleOrigin, anchor: .center)
+
+            if let resolvedDetail {
+                let detailOrigin = CGPoint(
+                    x: pillRect.midX,
+                    y: pillRect.minY + padV + titleSize.height + lineSpacing + detailSize.height * 0.5
+                )
+                context.draw(resolvedDetail, at: detailOrigin, anchor: .center)
+            }
+
+        case .objectHoverText:
+            let hoverText = Text(label.primaryText)
+                .font(.caption.weight(.medium)) // linkpoint-theme-opt-out: Canvas GraphicsContext.resolve requires SwiftUI Text.font(_:)
+                .foregroundStyle(labelColor.opacity(alpha))
+                .multilineTextAlignment(.center)
+            let resolvedHover = context.resolve(hoverText)
+            let measuredSize = resolvedHover.measure(in: CGSize(width: maxTextWidth, height: 220))
+            guard measuredSize.width > 0, measuredSize.height > 0 else { return }
+
+            let padH: CGFloat = 7
+            let padV: CGFloat = 4
+            let pillWidth = measuredSize.width + padH * 2
+            let pillHeight = measuredSize.height + padV * 2
+            let pillRect = CGRect(
+                x: anchorX - pillWidth * 0.5,
+                y: anchorY - pillHeight,
+                width: pillWidth,
+                height: pillHeight
+            )
+            let pillPath = Path(roundedRect: pillRect, cornerRadius: 6, style: .continuous)
+            context.fill(pillPath, with: .color(scrimColor.opacity(0.56 * alpha)))
+
+            let textRect = CGRect(
+                x: pillRect.minX + padH,
+                y: pillRect.minY + padV,
+                width: measuredSize.width,
+                height: measuredSize.height
+            )
+            context.draw(resolvedHover, in: textRect)
+        }
+    }
+
+    @ViewBuilder
     private var hudHoverLabelsLayer: some View {
         ZStack(alignment: .topLeading) {
             ForEach(controller.hudHoverLabels, id: \.localId) { label in
@@ -1999,6 +2185,11 @@ struct WorldViewportHostView: View {
                             gyroController.recenter()
                         #endif
                     }
+
+                    ParcelAudioHudControl(
+                        style: controller.cockpit.zenMode ? .icon : .chip,
+                        activeStreamOnly: controller.cockpit.zenMode
+                    )
 
                     WorldZenToggle(
                         zenMode: $controller.cockpit.zenMode,
@@ -2069,6 +2260,18 @@ struct WorldViewportHostView: View {
                         )
                         .padding(.horizontal, 10)
                         .accessibilityIdentifier("world_build_status_banner")
+                }
+
+                if !controller.cockpit.zenMode, let prompt = parcelMediaFilterStore.pendingPrompt {
+                    ParcelMediaFilterPromptCard(
+                        prompt: prompt,
+                        isInline: false,
+                        accessibilityPrefix: "world_media_filter_prompt"
+                    ) { action in
+                        handleMediaFilterPromptAction(action, prompt: prompt)
+                    }
+                    .frame(maxWidth: 420)
+                    .padding(.horizontal, 10)
                 }
                 Spacer(minLength: 0)
             }
@@ -2904,14 +3107,86 @@ struct WorldViewportHostView: View {
         )
         switch decision {
         case .directVideo(let target):
-            controller.buildStatusMessage = nil
+            switch parcelMediaFilterStore.evaluate(url: target.url) {
+            case .deny(let reason):
+                pendingParcelMediaLaunch = nil
+                controller.buildStatusMessage = reason
+            case .prompt(let normalizedHost):
+                controller.buildStatusMessage = nil
+                pendingParcelMediaLaunch = .directVideo(target)
+                parcelMediaFilterStore.setPendingPrompt(
+                    PendingParcelMediaPrompt(
+                        url: target.url,
+                        host: normalizedHost,
+                        parcelName: parcel?.displayName ?? "Current Parcel",
+                        mediaKind: .video
+                    )
+                )
+            case .allow:
+                pendingParcelMediaLaunch = nil
+                launchApprovedWorldParcelMedia(.directVideo(target))
+            }
+        case .webPage(let snapshot):
+            guard let rawFaceUrl = snapshot.faces.first?.currentUrl,
+                  let url = URL(string: rawFaceUrl) else {
+                pendingParcelMediaLaunch = nil
+                launchApprovedWorldParcelMedia(.webPage(snapshot))
+                return
+            }
+            switch parcelMediaFilterStore.evaluate(url: url) {
+            case .deny(let reason):
+                pendingParcelMediaLaunch = nil
+                controller.buildStatusMessage = reason
+            case .prompt(let normalizedHost):
+                controller.buildStatusMessage = nil
+                pendingParcelMediaLaunch = .webPage(snapshot)
+                parcelMediaFilterStore.setPendingPrompt(
+                    PendingParcelMediaPrompt(
+                        url: url,
+                        host: normalizedHost,
+                        parcelName: parcel?.displayName ?? "Current Parcel",
+                        mediaKind: .webPage
+                    )
+                )
+            case .allow:
+                pendingParcelMediaLaunch = nil
+                launchApprovedWorldParcelMedia(.webPage(snapshot))
+            }
+        case .blocked(let reason):
+            pendingParcelMediaLaunch = nil
+            controller.buildStatusMessage = reason
+        }
+    }
+
+    private func handleMediaFilterPromptAction(
+        _ action: ParcelMediaFilterAction,
+        prompt: PendingParcelMediaPrompt
+    ) {
+        parcelMediaFilterStore.recordDecision(action, for: prompt.host)
+        guard prompt.mediaKind != .audio else { return }
+        let pending = pendingParcelMediaLaunch
+        pendingParcelMediaLaunch = nil
+
+        switch action {
+        case .allowOnce, .alwaysAllow:
+            if let pending {
+                launchApprovedWorldParcelMedia(pending)
+            }
+        case .denyOnce, .alwaysDeny:
+            if case .deny(let reason) = parcelMediaFilterStore.evaluate(url: prompt.url) {
+                controller.buildStatusMessage = reason
+            }
+        }
+    }
+
+    private func launchApprovedWorldParcelMedia(_ launch: PendingWorldParcelMediaLaunch) {
+        controller.buildStatusMessage = nil
+        switch launch {
+        case .directVideo(let target):
             parcelAudioPlayer.setParcelVideoActive(true)
             activeParcelVideo = target
         case .webPage(let snapshot):
-            controller.buildStatusMessage = nil
             controller.openSharedMedia(snapshot, faceIndex: 0)
-        case .blocked(let reason):
-            controller.buildStatusMessage = reason
         }
     }
 
@@ -3119,6 +3394,8 @@ struct WorldViewportHostView: View {
             }
         case .presentPoserSheet:
             showingPoserSheet = true
+        case .presentPoseStandSheet:
+            showingPoseStandSheet = true
         case .presentOutfitLookbookSheet:
             showingOutfitLookbookSheet = true
         case .presentAvatarHealthSheet:
@@ -4449,4 +4726,9 @@ struct SoundRadarRingView: View {
         return "Sound radar: \(blips.count) nearby \(noun), "
             + "loudest \(loudest.compassDirection)"
     }
+}
+
+private enum PendingWorldParcelMediaLaunch {
+    case directVideo(ParcelVideoTarget)
+    case webPage(ObjectMediaSnapshot)
 }

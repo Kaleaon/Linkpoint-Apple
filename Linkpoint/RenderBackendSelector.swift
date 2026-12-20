@@ -495,6 +495,11 @@ final class AvatarPoseCoordinator {
     /// leg wires it to the stored ARC pref.
     var maxAvatarComplexity: Int = 350_000
 
+    /// Per-avatar render overrides (`alwaysRender` / `doNotRender`) keyed by
+    /// avatar UUID, synced from `RenderingSettingsStore` for both Metal and
+    /// Filament renderers.
+    var avatarRenderOverrides: [UUID: AvatarRenderSetting] = [:]
+
     /// Toggles a local-only animation preview overlay on the self avatar without
     /// transmitting any `AgentAnimation` packet. Returns `true` when `animationId`
     /// is now actively previewing, or `false` when the preview was cleared.

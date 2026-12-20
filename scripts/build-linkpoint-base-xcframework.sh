@@ -522,6 +522,20 @@ if [ -f "$ANIMATION_EXPLORER_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
   fi
 fi
 
+# Apply staged profile pick/classified write verbs patch (PickInfoUpdate Low 185,
+# PickDelete Low 186, ClassifiedInfoUpdate Low 45, ClassifiedDelete Low 46, and
+# ViewerSession.updatePick/deletePick/updateClassified/deleteClassified alongside
+# existing AvatarNotesRequest/AvatarNotesUpdate) if upstream linkpoint-base has
+# not landed them yet (idempotent).
+PROFILE_WRITE_VERBS_PATCH="$REPO_ROOT/docs/linkpoint-base-profile-write-verbs.patch"
+if [ -f "$PROFILE_WRITE_VERBS_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+  if ! grep -q "fun updatePick(" "$VIEWER_SESSION_KT"; then
+    echo "Applying staged profile write verbs patch to $BASE"
+    git -C "$BASE" apply --check "$PROFILE_WRITE_VERBS_PATCH"
+    git -C "$BASE" apply "$PROFILE_WRITE_VERBS_PATCH"
+  fi
+fi
+
 # Stock Kotlin/Native 2.4.21 does not ship xrosArm64()/xrosSimulatorArm64()
 # Gradle DSL targets (see docs/MIRROR-CYCLE-634.md). Because linkpoint-base's
 # appleMain uses only Foundation/CoreFoundation/CFNetwork/POSIX, we can

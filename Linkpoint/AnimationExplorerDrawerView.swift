@@ -142,7 +142,7 @@ struct AnimationExplorerDrawerView: View {
                 .frame(minWidth: minTouchTarget, minHeight: minTouchTarget)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.linkpointFocusable)
         .accessibilityLabel(
             (isCollapsed
                 ? L10n.Shell.AnimationExplorer.expandA11y
@@ -197,7 +197,7 @@ struct AnimationExplorerDrawerView: View {
                 )
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.linkpointFocusable)
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
         .accessibilityIdentifier(identifier)
     }
@@ -279,7 +279,7 @@ struct AnimationExplorerDrawerView: View {
                     .frame(maxWidth: .infinity, minHeight: minTouchTarget, alignment: .leading)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.linkpointFocusableRectangle)
                 .accessibilityIdentifier("animation_explorer_row_\(row.animationId.uuidString.lowercased())")
 
                 if !isExpanded && row.active {
@@ -296,7 +296,7 @@ struct AnimationExplorerDrawerView: View {
                             )
                             .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.linkpointFocusable)
                     .disabled(!isConnected)
                     .accessibilityIdentifier("animation_explorer_quick_stop_\(row.animationId.uuidString.lowercased())")
                 }
@@ -404,7 +404,7 @@ struct AnimationExplorerDrawerView: View {
                 )
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.linkpointFocusable)
         .disabled(isDisabled)
         .accessibilityIdentifier(identifier)
     }

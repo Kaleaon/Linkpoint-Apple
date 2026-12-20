@@ -1249,6 +1249,51 @@ enum ResidentProfileFetchOutcome: Equatable, Sendable {
     case unavailable(String)
 }
 
+/// Bounded parallel batcher for resident profile detail requests (picks and
+/// classifieds) that caps active simulator calls while preserving summary order.
+enum ResidentProfileDetailBatcher {
+    static let maxDetailConcurrency = 4
+    static let maxDetailItems = 12
+
+    /// Runs `operation` across `items` with at most `maxConcurrency` child tasks
+    /// in flight at once, returning non-nil results in the exact order of `items`.
+    static func mapOrdered<Input, Output: Sendable>(
+        _ items: [Input],
+        maxConcurrency: Int = maxDetailConcurrency,
+        operation: @escaping @Sendable (Input) async -> Output?
+    ) async -> [Output] {
+        guard !items.isEmpty else { return [] }
+        let limit = max(1, min(maxConcurrency, items.count))
+        return await withTaskGroup(of: (Int, Output?).self) { group in
+            var results = [Output?](repeating: nil, count: items.count)
+            var nextIndex = 0
+
+            while nextIndex < limit {
+                let index = nextIndex
+                let item = items[index]
+                nextIndex += 1
+                group.addTask {
+                    (index, await operation(item))
+                }
+            }
+
+            while let (index, output) = await group.next() {
+                results[index] = output
+                if nextIndex < items.count {
+                    let indexToRun = nextIndex
+                    let item = items[indexToRun]
+                    nextIndex += 1
+                    group.addTask {
+                        (indexToRun, await operation(item))
+                    }
+                }
+            }
+
+            return results.compactMap { $0 }
+        }
+    }
+}
+
 /// Protocol-typed gateway for resident profiles and social verbs:
 /// queries the Second Life `AgentProfile` HTTP/LLSD capability when advertised
 /// (with `linkpoint-base` UDP `AvatarPropertiesRequest` fallback on OpenSimulator),
@@ -1260,6 +1305,12 @@ protocol ResidentProfileGateway {
     func fetchProfile(avatarId: UUID, hasSession: Bool) async -> ResidentProfileFetchOutcome
 
     func fetchProfile(
+        id: UUID,
+        hasSession: Bool,
+        completion: @escaping (SocialProfileGatewayOutcome<ResidentProfileDetails>) -> Void
+    )
+
+    func fetchProfileSummary(
         id: UUID,
         hasSession: Bool,
         completion: @escaping (SocialProfileGatewayOutcome<ResidentProfileDetails>) -> Void
@@ -1302,6 +1353,41 @@ protocol ResidentProfileGateway {
         name: String,
         hasSession: Bool
     ) -> SocialProfileGatewayOutcome<Void>
+
+    func savePick(
+        agentId: UUID,
+        draft: ResidentProfilePickDraft,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?>
+
+    func deletePick(
+        agentId: UUID,
+        pickId: UUID,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?>
+
+    func saveClassified(
+        agentId: UUID,
+        draft: ResidentProfileClassifiedDraft,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?>
+
+    func deleteClassified(
+        agentId: UUID,
+        classifiedId: UUID,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?>
+
+    func fetchNotes(
+        avatarId: UUID,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<String>
+
+    func updateNotes(
+        avatarId: UUID,
+        notes: String,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<String>
 }
 
 extension ResidentProfileGateway {
@@ -1325,6 +1411,14 @@ extension ResidentProfileGateway {
         }
     }
 
+    func fetchProfileSummary(
+        id: UUID,
+        hasSession: Bool,
+        completion: @escaping (SocialProfileGatewayOutcome<ResidentProfileDetails>) -> Void
+    ) {
+        fetchProfile(id: id, hasSession: hasSession, completion: completion)
+    }
+
     func updateOwnProfile(
         agentId: UUID,
         draft: ResidentProfileEditDraft,
@@ -1337,6 +1431,77 @@ extension ResidentProfileGateway {
             return
         }
         completion(.unsupported("Profile editing is not available on this gateway."))
+    }
+
+    func savePick(
+        agentId: UUID,
+        draft: ResidentProfilePickDraft,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?> {
+        _ = (agentId, draft)
+        guard hasSession else {
+            return .failed("Not connected to Second Life.")
+        }
+        return .unsupported("Saving picks is not available on this gateway.")
+    }
+
+    func deletePick(
+        agentId: UUID,
+        pickId: UUID,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?> {
+        _ = (agentId, pickId)
+        guard hasSession else {
+            return .failed("Not connected to Second Life.")
+        }
+        return .unsupported("Deleting picks is not available on this gateway.")
+    }
+
+    func saveClassified(
+        agentId: UUID,
+        draft: ResidentProfileClassifiedDraft,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?> {
+        _ = (agentId, draft)
+        guard hasSession else {
+            return .failed("Not connected to Second Life.")
+        }
+        return .unsupported("Saving classifieds is not available on this gateway.")
+    }
+
+    func deleteClassified(
+        agentId: UUID,
+        classifiedId: UUID,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?> {
+        _ = (agentId, classifiedId)
+        guard hasSession else {
+            return .failed("Not connected to Second Life.")
+        }
+        return .unsupported("Deleting classifieds is not available on this gateway.")
+    }
+
+    func fetchNotes(
+        avatarId: UUID,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<String> {
+        _ = avatarId
+        guard hasSession else {
+            return .failed("Not connected to Second Life.")
+        }
+        return .unsupported("Loading resident notes is not available on this gateway.")
+    }
+
+    func updateNotes(
+        avatarId: UUID,
+        notes: String,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<String> {
+        _ = (avatarId, notes)
+        guard hasSession else {
+            return .failed("Not connected to Second Life.")
+        }
+        return .unsupported("Saving resident notes is not available on this gateway.")
     }
 
     func sendFriendRequest(

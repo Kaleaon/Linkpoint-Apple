@@ -133,6 +133,12 @@ final class ClientAoSessionAdapter {
 
     /// Detach on logout / teardown.
     func detach() {
+        if isConnected,
+           let inventoryStore,
+           inventoryStore.isConnected,
+           let activePreset = runtime.poseStandPreset ?? controller.poseStandPreset {
+            inventoryStore.stopAnimation(id: activePreset.assetId.uuidString.lowercased())
+        }
         inventoryStore = nil
         isConnected = false
         _ = controller.reset()
@@ -238,10 +244,8 @@ final class ClientAoSessionAdapter {
             selectAssetId: selectAssetId
         )
         runtime = newRuntime
-        #if canImport(UIKit)
-            guard isConnected, let inventoryStore else { return updates }
-            apply(updates, via: inventoryStore)
-        #endif
+        guard isConnected, let inventoryStore, inventoryStore.isConnected else { return updates }
+        apply(updates, via: inventoryStore)
         return updates
     }
 
@@ -254,6 +258,70 @@ final class ClientAoSessionAdapter {
             runtime.playingAssetId = controller.currentPlayingAssetId()
         }
         return cleared
+    }
+
+    // MARK: - Pose Stand lifecycle
+
+    /// Enter built-in Pose Stand mode: pause the Client AO without mutating
+    /// the persisted `ClientAoProfile.enabled` flag, stop active avatar
+    /// animations, and start the selected fitting pose. Fails closed offline
+    /// so no animation packets are queued while disconnected.
+    @discardableResult
+    func startPoseStand(preset: ClientAoPoseStandPreset = .defaultPreset) -> Bool {
+        guard isConnected, let inventoryStore, inventoryStore.isConnected else {
+            return false
+        }
+        if runtime.poseStandActive {
+            if runtime.poseStandPreset == preset {
+                return true
+            }
+            return selectPoseStandPreset(preset)
+        }
+        _ = controller.suspendForPoseStand(preset: preset)
+        inventoryStore.stopAllAnimations()
+        inventoryStore.startAnimation(id: preset.assetId.uuidString.lowercased())
+        runtime.poseStandActive = true
+        runtime.poseStandPreset = preset
+        runtime.playingAssetId = nil
+        runtime.playingName = nil
+        return true
+    }
+
+    /// Switch the active Pose Stand fitting pose (stop previous pose UUID,
+    /// then start the newly selected pose UUID). If Pose Stand is not active,
+    /// starts Pose Stand with `preset`.
+    @discardableResult
+    func selectPoseStandPreset(_ preset: ClientAoPoseStandPreset) -> Bool {
+        guard isConnected, let inventoryStore, inventoryStore.isConnected else {
+            return false
+        }
+        if !runtime.poseStandActive {
+            return startPoseStand(preset: preset)
+        }
+        if runtime.poseStandPreset == preset {
+            return true
+        }
+        if let previous = runtime.poseStandPreset ?? controller.poseStandPreset {
+            inventoryStore.stopAnimation(id: previous.assetId.uuidString.lowercased())
+        }
+        controller.updatePoseStandPreset(preset)
+        runtime.poseStandPreset = preset
+        inventoryStore.startAnimation(id: preset.assetId.uuidString.lowercased())
+        return true
+    }
+
+    /// Exit Pose Stand mode, stop the active fitting pose, and re-evaluate
+    /// `profile` so an enabled Client AO resumes automatically.
+    func stopPoseStand(profile: ClientAoProfile) {
+        guard runtime.poseStandActive || controller.isPoseStandSuspended else { return }
+        let activePreset = runtime.poseStandPreset ?? controller.poseStandPreset
+        controller.resumeFromPoseStand()
+        if isConnected, let inventoryStore, inventoryStore.isConnected, let activePreset {
+            inventoryStore.stopAnimation(id: activePreset.assetId.uuidString.lowercased())
+        }
+        runtime.poseStandActive = false
+        runtime.poseStandPreset = nil
+        reevaluate(profile: profile)
     }
 
     /// Re-evaluate after a profile change (master toggle,
@@ -305,15 +373,13 @@ final class ClientAoSessionAdapter {
     /// is at most two toggles, applied stop-then-start.
     /// The store is itself a no-op while disconnected,
     /// so this is double-guarded with `isConnected`.
-    #if canImport(UIKit)
-        private func apply(_ updates: [(UUID, Bool)], via store: CommerceInventoryStore) {
-            for (assetId, start) in updates {
-                if start {
-                    store.startAnimation(id: assetId.uuidString.lowercased())
-                } else {
-                    store.stopAnimation(id: assetId.uuidString.lowercased())
-                }
+    private func apply(_ updates: [(UUID, Bool)], via store: CommerceInventoryStore) {
+        for (assetId, start) in updates {
+            if start {
+                store.startAnimation(id: assetId.uuidString.lowercased())
+            } else {
+                store.stopAnimation(id: assetId.uuidString.lowercased())
             }
         }
-    #endif
+    }
 }
