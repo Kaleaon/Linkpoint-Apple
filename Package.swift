@@ -173,6 +173,7 @@ let package = Package(
                 "ParcelAudioHudControl.swift",
                 "ParcelAudioPlayerController.swift",
                 "ParcelInfoView.swift",
+                "ParcelMediaFilterViews.swift",
                 "ParcelVideoPlayerSheetView.swift",
                 "PhotoToolsLookControlsView.swift",
                 "PlacesDrawerView.swift",

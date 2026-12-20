@@ -4657,7 +4657,43 @@ extension LocalizedStrings.Shell {
         public static let allKeys: [L10nKey] = [aisUnavailableNotice, captureFailedNotice, captureViewport, captureViewportHint, captureViewportSubtitle, changeThumbnail, changeThumbnailA11y, changeThumbnailHint, chooseDevicePhoto, chooseDevicePhotoHint, chooseDevicePhotoSubtitle, chooseInventoryTexture, chooseInventoryTextureHint, chooseInventoryTextureSubtitle, clearThumbnail, clearThumbnailHint, clearThumbnailSubtitle, clearedNotice, confirmUploadAction, confirmUploadFreeAction, confirmUploadFreeMessage, confirmUploadMessage, confirmUploadTitle, currentPreviewA11y, encodeFailedNotice, errorFolderInTrash, errorInventoryLinkReadOnly, errorItemInCurrentOutfit, errorItemInTrash, errorLibraryFolderReadOnly, errorLibraryItemReadOnly, localOnlyOutfitStatusLabel, noThumbnailPlaceholderA11y, pickTextureTitle, quotingFeeStatus, savingStatus, syncedStatusLabel, updateFailedNotice, updatedLocalNotice, updatedNotice, uploadCapabilityUnavailable, uploadingStatus]
     }
 
-    public static var allKeys: [L10nKey] { [Accessibility.allKeys, AutoReplace.allKeys, Places.allKeys, LinkManager.allKeys, RegionRestart.allKeys, Mcp.allKeys, People.allKeys, AvatarHealth.allKeys, AbuseReport.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, BugReport.allKeys, BuildStudio.allKeys, BuyLandValidation.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, Groups.allKeys, Help.allKeys, Inventory.allKeys, InventoryExt.allKeys, Language.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Logo.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, Notifications.allKeys, Omnifilter.allKeys, Onboarding.allKeys, Outfits.allKeys, Payment.allKeys, Pip.allKeys, PrivacyShield.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDialog.allKeys, ShapeStudio.allKeys, SharedMedia.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Thumbnail.allKeys, Typed.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
+    public enum MediaFilter {
+        public static let addAllowed = L10nKey(rawValue: "shell.media_filter.add_allowed")
+        public static let addBlocked = L10nKey(rawValue: "shell.media_filter.add_blocked")
+        public static let allow = L10nKey(rawValue: "shell.media_filter.allow")
+        public static let allowA11y = L10nKey(rawValue: "shell.media_filter.allow_a11y")
+        public static let allowedDomainLabel = L10nKey(rawValue: "shell.media_filter.allowed_domain_label")
+        public static let allowedDomainPrompt = L10nKey(rawValue: "shell.media_filter.allowed_domain_prompt")
+        public static let alwaysAllow = L10nKey(rawValue: "shell.media_filter.always_allow")
+        public static let alwaysAllowA11y = L10nKey(rawValue: "shell.media_filter.always_allow_a11y")
+        public static let alwaysDeny = L10nKey(rawValue: "shell.media_filter.always_deny")
+        public static let alwaysDenyA11y = L10nKey(rawValue: "shell.media_filter.always_deny_a11y")
+        public static let blockedDomainLabel = L10nKey(rawValue: "shell.media_filter.blocked_domain_label")
+        public static let blockedDomainPrompt = L10nKey(rawValue: "shell.media_filter.blocked_domain_prompt")
+        public static let clearSession = L10nKey(rawValue: "shell.media_filter.clear_session")
+        public static let clearSessionA11y = L10nKey(rawValue: "shell.media_filter.clear_session_a11y")
+        public static let deny = L10nKey(rawValue: "shell.media_filter.deny")
+        public static let denyA11y = L10nKey(rawValue: "shell.media_filter.deny_a11y")
+        public static let mediaKindAudio = L10nKey(rawValue: "shell.media_filter.media_kind_audio")
+        public static let mediaKindSafari = L10nKey(rawValue: "shell.media_filter.media_kind_safari")
+        public static let mediaKindVideo = L10nKey(rawValue: "shell.media_filter.media_kind_video")
+        public static let mediaKindWebPage = L10nKey(rawValue: "shell.media_filter.media_kind_web_page")
+        public static let promptSubtitle = L10nKey(rawValue: "shell.media_filter.prompt_subtitle")
+        public static let promptTitle = L10nKey(rawValue: "shell.media_filter.prompt_title")
+        public static let removeAllowedA11y = L10nKey(rawValue: "shell.media_filter.remove_allowed_a11y")
+        public static let removeBlockedA11y = L10nKey(rawValue: "shell.media_filter.remove_blocked_a11y")
+        public static let sectionTitle = L10nKey(rawValue: "shell.media_filter.section_title")
+        public static let sessionDecisionsSummary = L10nKey(rawValue: "shell.media_filter.session_decisions_summary")
+        public static let statusAddedAllowed = L10nKey(rawValue: "shell.media_filter.status_added_allowed")
+        public static let statusAddedBlocked = L10nKey(rawValue: "shell.media_filter.status_added_blocked")
+        public static let statusClearedSession = L10nKey(rawValue: "shell.media_filter.status_cleared_session")
+        public static let statusInvalidPattern = L10nKey(rawValue: "shell.media_filter.status_invalid_pattern")
+        public static let toggleSummary = L10nKey(rawValue: "shell.media_filter.toggle_summary")
+        public static let toggleTitle = L10nKey(rawValue: "shell.media_filter.toggle_title")
+        public static let allKeys: [L10nKey] = [addAllowed, addBlocked, allow, allowA11y, allowedDomainLabel, allowedDomainPrompt, alwaysAllow, alwaysAllowA11y, alwaysDeny, alwaysDenyA11y, blockedDomainLabel, blockedDomainPrompt, clearSession, clearSessionA11y, deny, denyA11y, mediaKindAudio, mediaKindSafari, mediaKindVideo, mediaKindWebPage, promptSubtitle, promptTitle, removeAllowedA11y, removeBlockedA11y, sectionTitle, sessionDecisionsSummary, statusAddedAllowed, statusAddedBlocked, statusClearedSession, statusInvalidPattern, toggleSummary, toggleTitle]
+    }
+
+    public static var allKeys: [L10nKey] { [Accessibility.allKeys, AutoReplace.allKeys, Places.allKeys, LinkManager.allKeys, RegionRestart.allKeys, Mcp.allKeys, People.allKeys, AvatarHealth.allKeys, AbuseReport.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, BugReport.allKeys, BuildStudio.allKeys, BuyLandValidation.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, Groups.allKeys, Help.allKeys, Inventory.allKeys, InventoryExt.allKeys, Language.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Logo.allKeys, MediaFilter.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, Notifications.allKeys, Omnifilter.allKeys, Onboarding.allKeys, Outfits.allKeys, Payment.allKeys, Pip.allKeys, PrivacyShield.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDialog.allKeys, ShapeStudio.allKeys, SharedMedia.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Thumbnail.allKeys, Typed.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
 }
 
 public extension String {

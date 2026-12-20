@@ -17,6 +17,7 @@ struct ParcelInfoView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(ParcelAudioPlayerController.self) private var parcelAudioPlayer
+    @Environment(ParcelMediaFilterStore.self) private var parcelMediaFilterStore
     @Environment(SharedMediaStore.self) private var sharedMediaStore
     @Environment(VoiceStore.self) private var voiceStore
     @Environment(\.openURL) private var openURL
@@ -42,6 +43,8 @@ struct ParcelInfoView: View {
     @State private var activeParcelWebSnapshot: ObjectMediaSnapshot?
     @State private var isParcelVideoMuted = false
     @State private var mediaErrorMessage: String?
+    @State private var pendingMediaPrompt: PendingParcelMediaPrompt?
+    @State private var pendingMediaLaunch: PendingParcelInfoMediaLaunch?
     @State private var experiencesState =
         LandExperiencesPolicy.State()
     @State private var experiencesKind:
@@ -309,6 +312,16 @@ struct ParcelInfoView: View {
                 showsDismissButton: false
             )
             .accessibilityIdentifier("parcel_info_view")
+            .onChange(of: teleportStore.currentParcel?.localId) { _, _ in
+                pendingMediaPrompt = nil
+                pendingMediaLaunch = nil
+                mediaErrorMessage = nil
+            }
+            .onChange(of: teleportStore.currentParcel?.mediaUrl) { _, _ in
+                pendingMediaPrompt = nil
+                pendingMediaLaunch = nil
+                mediaErrorMessage = nil
+            }
             .sheet(item: $activeSafariMediaUrl) { item in
                 #if canImport(SafariServices) && canImport(UIKit)
                     SafariMediaSheetView(url: item.url)
@@ -1079,7 +1092,23 @@ struct ParcelInfoView: View {
                 .lineLimit(2)
                 .textSelection(.enabled)
 
-            if case .blocked(let reason) = state {
+            if case .awaitingConsent(let host) = state {
+                let promptUrl = URL(string: musicUrl)
+                    ?? URL(string: "https://\(host)")
+                    ?? URL(string: "https://example.invalid")!
+                ParcelMediaFilterPromptCard(
+                    prompt: PendingParcelMediaPrompt(
+                        url: promptUrl,
+                        host: host,
+                        parcelName: parcel?.displayName ?? "Current Parcel",
+                        mediaKind: .audio
+                    ),
+                    isInline: true,
+                    accessibilityPrefix: "parcel_info_audio_filter_prompt"
+                ) { action in
+                    parcelMediaFilterStore.recordDecision(action, for: host)
+                }
+            } else if case .blocked(let reason) = state {
                 Text(reason)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.orange)
@@ -1196,6 +1225,16 @@ struct ParcelInfoView: View {
                     .accessibilityIdentifier("parcel_media_error_notice")
             }
 
+            if let pendingMediaPrompt {
+                ParcelMediaFilterPromptCard(
+                    prompt: pendingMediaPrompt,
+                    isInline: true,
+                    accessibilityPrefix: "parcel_info_media_filter_prompt"
+                ) { action in
+                    handlePendingMediaPromptAction(action, prompt: pendingMediaPrompt)
+                }
+            }
+
             HStack(spacing: 10) {
                 Button {
                     openValidatedParcelMedia(mediaUrl)
@@ -1234,13 +1273,55 @@ struct ParcelInfoView: View {
         )
         switch decision {
         case .directVideo(let target):
-            mediaErrorMessage = nil
-            parcelAudioPlayer.setParcelVideoActive(true)
-            activeParcelVideo = target
+            switch parcelMediaFilterStore.evaluate(url: target.url) {
+            case .deny(let reason):
+                pendingMediaPrompt = nil
+                pendingMediaLaunch = nil
+                mediaErrorMessage = reason
+            case .prompt(let normalizedHost):
+                mediaErrorMessage = nil
+                pendingMediaLaunch = .directVideo(target)
+                pendingMediaPrompt = PendingParcelMediaPrompt(
+                    url: target.url,
+                    host: normalizedHost,
+                    parcelName: parcel?.displayName ?? "Current Parcel",
+                    mediaKind: .video
+                )
+            case .allow:
+                pendingMediaPrompt = nil
+                pendingMediaLaunch = nil
+                launchApprovedParcelMedia(.directVideo(target))
+            }
         case .webPage(let snapshot):
-            mediaErrorMessage = nil
-            activeParcelWebSnapshot = snapshot
+            guard let rawFaceUrl = snapshot.faces.first?.currentUrl,
+                  let url = URL(string: rawFaceUrl) else {
+                pendingMediaPrompt = nil
+                pendingMediaLaunch = nil
+                launchApprovedParcelMedia(.webPage(snapshot))
+                return
+            }
+            switch parcelMediaFilterStore.evaluate(url: url) {
+            case .deny(let reason):
+                pendingMediaPrompt = nil
+                pendingMediaLaunch = nil
+                mediaErrorMessage = reason
+            case .prompt(let normalizedHost):
+                mediaErrorMessage = nil
+                pendingMediaLaunch = .webPage(snapshot)
+                pendingMediaPrompt = PendingParcelMediaPrompt(
+                    url: url,
+                    host: normalizedHost,
+                    parcelName: parcel?.displayName ?? "Current Parcel",
+                    mediaKind: .webPage
+                )
+            case .allow:
+                pendingMediaPrompt = nil
+                pendingMediaLaunch = nil
+                launchApprovedParcelMedia(.webPage(snapshot))
+            }
         case .blocked(let reason):
+            pendingMediaPrompt = nil
+            pendingMediaLaunch = nil
             mediaErrorMessage = reason
         }
     }
@@ -1252,22 +1333,81 @@ struct ParcelInfoView: View {
         )
         switch validation {
         case .allowed(let url, _):
-            mediaErrorMessage = nil
+            switch parcelMediaFilterStore.evaluate(url: url) {
+            case .deny(let reason):
+                pendingMediaPrompt = nil
+                pendingMediaLaunch = nil
+                mediaErrorMessage = reason
+            case .prompt(let normalizedHost):
+                mediaErrorMessage = nil
+                pendingMediaLaunch = .safari(url: url)
+                pendingMediaPrompt = PendingParcelMediaPrompt(
+                    url: url,
+                    host: normalizedHost,
+                    parcelName: parcel?.displayName ?? "Current Parcel",
+                    mediaKind: .safari
+                )
+            case .allow:
+                pendingMediaPrompt = nil
+                pendingMediaLaunch = nil
+                launchApprovedParcelMedia(.safari(url: url))
+            }
+        case .blocked(let reason):
+            pendingMediaPrompt = nil
+            pendingMediaLaunch = nil
+            mediaErrorMessage = reason
+        case .empty:
+            pendingMediaPrompt = nil
+            pendingMediaLaunch = nil
+            mediaErrorMessage = "No parcel media URL is set for this parcel."
+        }
+    }
+
+    private func handlePendingMediaPromptAction(
+        _ action: ParcelMediaFilterAction,
+        prompt: PendingParcelMediaPrompt
+    ) {
+        parcelMediaFilterStore.recordDecision(action, for: prompt.host)
+        let launch = pendingMediaLaunch
+        pendingMediaPrompt = nil
+        pendingMediaLaunch = nil
+
+        switch action {
+        case .allowOnce, .alwaysAllow:
+            if let launch {
+                launchApprovedParcelMedia(launch)
+            }
+        case .denyOnce, .alwaysDeny:
+            if case .deny(let reason) = parcelMediaFilterStore.evaluate(url: prompt.url) {
+                mediaErrorMessage = reason
+            }
+        }
+    }
+
+    private func launchApprovedParcelMedia(_ launch: PendingParcelInfoMediaLaunch) {
+        mediaErrorMessage = nil
+        switch launch {
+        case .directVideo(let target):
+            parcelAudioPlayer.setParcelVideoActive(true)
+            activeParcelVideo = target
+        case .webPage(let snapshot):
+            activeParcelWebSnapshot = snapshot
+        case .safari(let url):
             #if canImport(SafariServices) && canImport(UIKit)
                 activeSafariMediaUrl = IdentifiableMediaUrl(url: url)
             #else
                 openURL(url)
             #endif
-        case .blocked(let reason):
-            mediaErrorMessage = reason
-        case .empty:
-            mediaErrorMessage = "No parcel media URL is set for this parcel."
         }
     }
 
     private func isAudioBlocked(_ state: ParcelAudioPlaybackState) -> Bool {
-        if case .blocked = state { return true }
-        return false
+        switch state {
+        case .blocked, .awaitingConsent:
+            return true
+        case .idle, .stopped, .loading, .playing, .ducked, .pausedByFocus, .failed:
+            return false
+        }
     }
 
     private func audioStatusLabel(for state: ParcelAudioPlaybackState) -> String {
@@ -1287,7 +1427,7 @@ struct ParcelInfoView: View {
         switch state {
         case .playing:
             return .green
-        case .ducked:
+        case .ducked, .awaitingConsent:
             return .orange
         case .blocked, .failed:
             return .red
@@ -2853,3 +2993,9 @@ private struct DeedParcelSheetView: View {
         func updateUIViewController(_ uiViewController: SFSafariViewController, context: Context) {}
     }
 #endif
+
+private enum PendingParcelInfoMediaLaunch {
+    case directVideo(ParcelVideoTarget)
+    case webPage(ObjectMediaSnapshot)
+    case safari(url: URL)
+}
