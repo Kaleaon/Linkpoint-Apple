@@ -4655,6 +4655,21 @@ final class SocialChatStore {
     }
 
     @discardableResult
+    func dispatchBatchTeleport(
+        _ plan: ContactSetBatchTeleportPlan,
+        message: String = "Join me"
+    ) -> String {
+        var sent = 0
+        for member in plan.recipients {
+            let result = offerTeleport(toId: member.id, name: member.name, message: message)
+            if case .succeeded = result {
+                sent += 1
+            }
+        }
+        return ContactSetsPolicy.batchTeleportFeedback(sentCount: sent, plan: plan)
+    }
+
+    @discardableResult
     func requestTeleport(
         toId: UUID,
         name: String,
