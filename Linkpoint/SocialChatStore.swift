@@ -113,6 +113,7 @@ final class SocialChatStore {
         NetworkHandoverRecoveryPolicy.RetainedChatSnapshot?
     private(set) var friendsList: [FriendRow] = []
     private(set) var nearbyResidents: [NearbyResidentRow] = []
+    private(set) var recentPeople: [RecentPerson] = []
     private(set) var imTarget: ImTarget?
     private(set) var profileTarget: ResidentProfileTarget?
     private(set) var detachedImPartners: Set<UUID> = []
@@ -289,6 +290,12 @@ final class SocialChatStore {
     var notificationsDoNotDisturb: Bool { notificationDoNotDisturb }
 
     @ObservationIgnored let localContactsStore: LocalContactsStore
+    @ObservationIgnored private let recentPeopleTracker = RecentPeopleTracker()
+    @ObservationIgnored private let recentPeopleStore: RecentPeopleStore
+    @ObservationIgnored private var recentPeopleAccount: (gridKey: String, name: String)?
+    @ObservationIgnored private var previousNearbyResidentIds: Set<UUID> = []
+    @ObservationIgnored private var lastRecentLocalChatId: Int64 = Int64.min
+    @ObservationIgnored private var lastRecentImChatId: Int64 = Int64.min
     @ObservationIgnored private let muteStore: ResidentMuteStore
     @ObservationIgnored private let preferencesDefaults: UserDefaults
     @ObservationIgnored private var pendingTeleportRequests: [PendingOfferRow] = []
@@ -463,10 +470,12 @@ final class SocialChatStore {
 
     init(
         chatLogStore: ChatLogStore? = ChatLogStore.appStore(),
-        muteDefaults: UserDefaults = .standard
+        muteDefaults: UserDefaults = .standard,
+        recentPeopleRootDirectory: URL? = nil
     ) {
         self.chatLogStore = chatLogStore
         self.localContactsStore = LocalContactsStore(defaults: muteDefaults)
+        self.recentPeopleStore = RecentPeopleStore(rootDirectory: recentPeopleRootDirectory)
         self.muteStore = ResidentMuteStore(defaults: muteDefaults)
         self.preferencesDefaults = muteDefaults
         self.translateIncomingChat = muteDefaults.bool(forKey: Self.translateIncomingChatDefaultsKey)
@@ -496,6 +505,18 @@ final class SocialChatStore {
         signedInAgentId = agentId.flatMap { UUID(uuidString: $0) }
         signedInDisplayName = displayName ?? name
         localContactsStore.bindAccount(gridKey: gridKey, name: name)
+        recentPeopleAccount = (gridKey: gridKey, name: name)
+        previousNearbyResidentIds = []
+        lastRecentLocalChatId = Int64.min
+        lastRecentImChatId = Int64.min
+        let persistedRecent = recentPeopleStore.load(gridKey: gridKey, name: name)
+        recentPeople = recentPeopleTracker.hydrate(
+            persistedRecent,
+            selfId: signedInAgentId,
+            knownNameLookup: { [weak self] id in
+                self?.resolveViewerUriAgentName(for: id)
+            }
+        )
         muteStore.bindAccount(gridKey: gridKey, avatarName: name)
         mutedResidents = muteStore.entries
         mutedResidentIds = Set(mutedResidents.map(\.id))
@@ -632,10 +653,26 @@ final class SocialChatStore {
     func applyLocalChatEntries(_ rows: [LocalChatEntry]) {
         let filtered = muteStore.filterLocalChat(rows)
         localChatEntries = filtered
+        var latestRecentSnapshot: [RecentPerson]?
         for entry in filtered {
             if let fromId = entry.fromId {
                 noteResolvedAgentName(id: fromId, name: entry.fromName)
             }
+            if entry.id > lastRecentLocalChatId {
+                lastRecentLocalChatId = entry.id
+                if let updated = recentPeopleTracker.recordLocalChatEntry(
+                    entry,
+                    selfId: signedInAgentId,
+                    knownNameLookup: { [weak self] id in
+                        self?.resolveViewerUriAgentName(for: id)
+                    }
+                ) {
+                    latestRecentSnapshot = updated
+                }
+            }
+        }
+        if let latestRecentSnapshot {
+            publishRecentPeople(latestRecentSnapshot)
         }
         recomputeChatUnreadCounts()
         rebuildMentionCandidates()
@@ -724,8 +761,62 @@ final class SocialChatStore {
         for resident in nearbyResidents {
             noteResolvedAgentName(id: resident.id, name: resident.name)
         }
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1_000)
+        let currentNearby = nearbyResidents.map { (id: $0.id, name: Optional($0.name)) }
+        if let updated = recentPeopleTracker.recordNearbyUpdate(
+            currentNearby: currentNearby,
+            previousNearbyIds: previousNearbyResidentIds,
+            timestampMs: nowMs,
+            selfId: signedInAgentId,
+            knownNameLookup: { [weak self] id in
+                self?.resolveViewerUriAgentName(for: id)
+            }
+        ) {
+            publishRecentPeople(updated)
+        }
+        previousNearbyResidentIds = Set(nearbyResidents.map(\.id))
         nearbyAvatarNames = nearbyResidents.map(\.name).filter { !$0.isEmpty }
         rebuildMentionCandidates()
+    }
+
+    func ingestRecentPeopleFromImEntries(_ entries: [ImChatEntry]) {
+        var latestRecentSnapshot: [RecentPerson]?
+        for entry in entries where entry.id > lastRecentImChatId {
+            lastRecentImChatId = entry.id
+            if let updated = recentPeopleTracker.recordImEntry(
+                partnerId: entry.partnerId,
+                fromId: entry.fromId,
+                fromName: entry.fromName,
+                outgoing: entry.outgoing,
+                history: entry.history,
+                timestampMs: entry.timestampMs,
+                selfId: signedInAgentId,
+                knownNameLookup: { [weak self] id in
+                    self?.resolveViewerUriAgentName(for: id)
+                }
+            ) {
+                latestRecentSnapshot = updated
+            }
+        }
+        if let latestRecentSnapshot {
+            publishRecentPeople(latestRecentSnapshot)
+        }
+    }
+
+    /// Clears all tracked recent encounters in memory and deletes the active
+    /// account's persisted recent-people file on disk.
+    func clearRecentPeople() {
+        recentPeople = recentPeopleTracker.clear()
+        if let account = recentPeopleAccount {
+            recentPeopleStore.clear(gridKey: account.gridKey, name: account.name)
+        }
+    }
+
+    private func publishRecentPeople(_ snapshot: [RecentPerson]) {
+        recentPeople = snapshot
+        if let account = recentPeopleAccount {
+            recentPeopleStore.save(snapshot, gridKey: account.gridKey, name: account.name)
+        }
     }
 
     // s1385: apply* feed verbs are platform-neutral (state above is
@@ -741,6 +832,7 @@ final class SocialChatStore {
                     noteResolvedAgentName(id: fromId, name: entry.fromName)
                 }
             }
+            ingestRecentPeopleFromImEntries(filtered)
             var pendingAutoReplies: [(partnerId: UUID, text: String)] = []
             let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
             for entry in filtered where entry.id > lastAutoReplyChatId {
@@ -4363,6 +4455,9 @@ final class SocialChatStore {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed.lowercased() != id.uuidString.lowercased() else { return }
         cachedViewerUriAgentNames[id] = trimmed
+        if let updated = recentPeopleTracker.updateKnownName(id: id, name: trimmed) {
+            publishRecentPeople(updated)
+        }
     }
 
     /// Resolves an agent display name from the in-session cache, signed-in
@@ -5295,6 +5390,11 @@ final class SocialChatStore {
         signedInAgentId = nil
         signedInDisplayName = nil
         localContactsStore.resetForLogout()
+        recentPeopleAccount = nil
+        previousNearbyResidentIds = []
+        lastRecentLocalChatId = Int64.min
+        lastRecentImChatId = Int64.min
+        recentPeople = recentPeopleTracker.clear()
         muteList = []
         muteListLoading = false
         muteListStatusMessage = nil

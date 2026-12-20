@@ -12,6 +12,7 @@ import SwiftUI
 enum PeopleSegment: String, CaseIterable, Identifiable {
     case friends = "Friends"
     case nearby = "Nearby"
+    case recent = "Recent"
 
     var id: String { rawValue }
 }
@@ -144,6 +145,12 @@ struct FriendsScreenView: View {
                 friendsListView
             case .nearby:
                 nearbyListView
+            case .recent:
+                RecentPeopleView(
+                    searchText: $searchText,
+                    activeContactSet: activeContactSet,
+                    hideResidentNames: hideResidentNames
+                )
             }
         }
     }
@@ -152,6 +159,7 @@ struct FriendsScreenView: View {
         Picker(L10n.Shell.Ui.peopleSection.key, selection: $segment) {
             Text(AppLocalization.string("people.segment.friends_count", locale: locale, placeholders: ["count": "\(socialChatStore.friendsList.count)"])).tag(PeopleSegment.friends)
             Text(AppLocalization.string("people.segment.nearby_count", locale: locale, placeholders: ["count": "\(socialChatStore.nearbyResidents.count)"])).tag(PeopleSegment.nearby)
+            Text(AppLocalization.string("people.segment.recent_count", locale: locale, placeholders: ["count": "\(socialChatStore.recentPeople.count)"])).tag(PeopleSegment.recent)
         }
         .pickerStyle(.segmented)
         .accessibilityIdentifier("people_segment_picker")

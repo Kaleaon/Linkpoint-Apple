@@ -741,6 +741,7 @@
 		A1B2C3D4E5F6A105 /* TouchTargetPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6A106 /* TouchTargetPolicyTests.swift */; };
 		A1B2C3D4E5F6A107 /* AccessibleTextFieldAuditTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6A108 /* AccessibleTextFieldAuditTests.swift */; };
 		C0A7AC750000000000000005 /* ContactSetsStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A7AC750000000000000006 /* ContactSetsStoreTests.swift */; };
+		E9C3A7010000000000000005 /* RecentPeopleTrackerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9C3A7010000000000000006 /* RecentPeopleTrackerTests.swift */; };
 		A1B2C3D4E5F6A109 /* AccessibleLoadingAuditTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6A10A /* AccessibleLoadingAuditTests.swift */; };
 		A1B2C3D4E5F6A103 /* MotionAndShadowSharedControlsPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6A104 /* MotionAndShadowSharedControlsPolicyTests.swift */; };
 		A1B2C3D4E5F60422 /* AppLocalizationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60423 /* AppLocalizationTests.swift */; };
@@ -954,6 +955,8 @@
 		A1B2C3D4E5F6F416 /* EventReminderStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F417 /* EventReminderStoreTests.swift */; };
 		A1B2C3D4E5F6F314 /* ContactsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F315 /* ContactsView.swift */; };
 		C0A7AC750000000000000001 /* ContactSetsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A7AC750000000000000002 /* ContactSetsStore.swift */; };
+		E9C3A7010000000000000001 /* RecentPeopleTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9C3A7010000000000000002 /* RecentPeopleTracker.swift */; };
+		E9C3A7010000000000000003 /* RecentPeopleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9C3A7010000000000000004 /* RecentPeopleView.swift */; };
 		C0A7AC750000000000000003 /* ContactSetsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A7AC750000000000000004 /* ContactSetsViews.swift */; };
 		A1B2C3D4E5F6F216 /* DeveloperSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F217 /* DeveloperSettingsView.swift */; };
 		A1B2C3D4E5F6F218 /* LocalContactsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F219 /* LocalContactsStore.swift */; };
@@ -1803,6 +1806,7 @@
 		A1B2C3D4E5F6A106 /* TouchTargetPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TouchTargetPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6A108 /* AccessibleTextFieldAuditTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessibleTextFieldAuditTests.swift; sourceTree = "<group>"; };
 		C0A7AC750000000000000006 /* ContactSetsStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactSetsStoreTests.swift; sourceTree = "<group>"; };
+		E9C3A7010000000000000006 /* RecentPeopleTrackerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentPeopleTrackerTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6A10A /* AccessibleLoadingAuditTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessibleLoadingAuditTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6A104 /* MotionAndShadowSharedControlsPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionAndShadowSharedControlsPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60423 /* AppLocalizationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLocalizationTests.swift; sourceTree = "<group>"; };
@@ -2018,6 +2022,8 @@
 		A1B2C3D4E5F6F417 /* EventReminderStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventReminderStoreTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6F315 /* ContactsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactsView.swift; sourceTree = "<group>"; };
 		C0A7AC750000000000000002 /* ContactSetsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactSetsStore.swift; sourceTree = "<group>"; };
+		E9C3A7010000000000000002 /* RecentPeopleTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentPeopleTracker.swift; sourceTree = "<group>"; };
+		E9C3A7010000000000000004 /* RecentPeopleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentPeopleView.swift; sourceTree = "<group>"; };
 		C0A7AC750000000000000004 /* ContactSetsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactSetsViews.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6F217 /* DeveloperSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeveloperSettingsView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6F219 /* LocalContactsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalContactsStore.swift; sourceTree = "<group>"; };
@@ -2715,6 +2721,8 @@
 				A1B2C3D4E5F6F415 /* EventReminderNotificationCoordinator.swift */,
 				A1B2C3D4E5F6F315 /* ContactsView.swift */,
 				C0A7AC750000000000000002 /* ContactSetsStore.swift */,
+				E9C3A7010000000000000002 /* RecentPeopleTracker.swift */,
+				E9C3A7010000000000000004 /* RecentPeopleView.swift */,
 				C0A7AC750000000000000004 /* ContactSetsViews.swift */,
 				A1B2C3D4E5F6F217 /* DeveloperSettingsView.swift */,
 				A1B2C3D4E5F6F219 /* LocalContactsStore.swift */,
@@ -3087,6 +3095,7 @@
 				A1B2C3D4E5F6A106 /* TouchTargetPolicyTests.swift */,
 				A1B2C3D4E5F6A108 /* AccessibleTextFieldAuditTests.swift */,
 				C0A7AC750000000000000006 /* ContactSetsStoreTests.swift */,
+				E9C3A7010000000000000006 /* RecentPeopleTrackerTests.swift */,
 				A1B2C3D4E5F6A10A /* AccessibleLoadingAuditTests.swift */,
 				A1B2C3D4E5F6F303 /* DockedPanelWiringAuditTests.swift */,
 				A1B2C3D4E5F6F407 /* WorldToolsAndMuteListTests.swift */,
@@ -3867,6 +3876,8 @@
 				A1B2C3D4E5F6F414 /* EventReminderNotificationCoordinator.swift in Sources */,
 				A1B2C3D4E5F6F314 /* ContactsView.swift in Sources */,
 				C0A7AC750000000000000001 /* ContactSetsStore.swift in Sources */,
+				E9C3A7010000000000000001 /* RecentPeopleTracker.swift in Sources */,
+				E9C3A7010000000000000003 /* RecentPeopleView.swift in Sources */,
 				C0A7AC750000000000000003 /* ContactSetsViews.swift in Sources */,
 				A1B2C3D4E5F6F216 /* DeveloperSettingsView.swift in Sources */,
 				A1B2C3D4E5F6F218 /* LocalContactsStore.swift in Sources */,
@@ -4223,6 +4234,7 @@
 				A1B2C3D4E5F6A105 /* TouchTargetPolicyTests.swift in Sources */,
 				A1B2C3D4E5F6A107 /* AccessibleTextFieldAuditTests.swift in Sources */,
 				C0A7AC750000000000000005 /* ContactSetsStoreTests.swift in Sources */,
+				E9C3A7010000000000000005 /* RecentPeopleTrackerTests.swift in Sources */,
 				A1B2C3D4E5F6A109 /* AccessibleLoadingAuditTests.swift in Sources */,
 				A1B2C3D4E5F6F302 /* DockedPanelWiringAuditTests.swift in Sources */,
 				A1B2C3D4E5F6F406 /* WorldToolsAndMuteListTests.swift in Sources */,
