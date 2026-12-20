@@ -183,6 +183,7 @@ let package = Package(
                 "SessionRecoveryBannerView646.swift",
                 "SharedMediaSheetView.swift",
                 "SnapshotPreviewSheetView.swift",
+                "SoundExplorerView.swift",
                 "SoundSettingsView.swift",
                 "SpotShadowView.swift",
                 "TeleportProgressView.swift",

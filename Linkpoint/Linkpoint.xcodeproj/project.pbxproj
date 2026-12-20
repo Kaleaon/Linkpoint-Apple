@@ -934,6 +934,9 @@
 		A1B2C3D4E5F60F12 /* VoiceMixerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60F13 /* VoiceMixerView.swift */; };
 		A1B2C3D4E5F6F20E /* VoiceControlsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F20F /* VoiceControlsView.swift */; };
 		A1B2C3D4E5F60F14 /* SoundSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60F15 /* SoundSettingsView.swift */; };
+		9F7A00000000000000000002 /* SoundExplorerPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F7A00000000000000000001 /* SoundExplorerPolicy.swift */; };
+		9F7A00000000000000000004 /* SoundExplorerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F7A00000000000000000003 /* SoundExplorerView.swift */; };
+		9F7A00000000000000000006 /* SoundExplorerPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F7A00000000000000000005 /* SoundExplorerPolicyTests.swift */; };
 		D9005A010000000000000001 /* ObjectMediaModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9005A010000000000000002 /* ObjectMediaModel.swift */; };
 		D9005A010000000000000003 /* SharedMediaPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9005A010000000000000004 /* SharedMediaPolicy.swift */; };
 		D9005A010000000000000005 /* SharedMediaSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9005A010000000000000006 /* SharedMediaSheetView.swift */; };
@@ -1978,6 +1981,9 @@
 		A1B2C3D4E5F60F13 /* VoiceMixerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceMixerView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6F20F /* VoiceControlsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceControlsView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60F15 /* SoundSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundSettingsView.swift; sourceTree = "<group>"; };
+		9F7A00000000000000000001 /* SoundExplorerPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundExplorerPolicy.swift; sourceTree = "<group>"; };
+		9F7A00000000000000000003 /* SoundExplorerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundExplorerView.swift; sourceTree = "<group>"; };
+		9F7A00000000000000000005 /* SoundExplorerPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundExplorerPolicyTests.swift; sourceTree = "<group>"; };
 		D9005A010000000000000002 /* ObjectMediaModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ObjectMediaModel.swift; sourceTree = "<group>"; };
 		D9005A010000000000000004 /* SharedMediaPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedMediaPolicy.swift; sourceTree = "<group>"; };
 		D9005A010000000000000006 /* SharedMediaSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedMediaSheetView.swift; sourceTree = "<group>"; };
@@ -2658,6 +2664,8 @@
 				A1B2C3D4E5F60F13 /* VoiceMixerView.swift */,
 				A1B2C3D4E5F6F20F /* VoiceControlsView.swift */,
 				A1B2C3D4E5F60F15 /* SoundSettingsView.swift */,
+				9F7A00000000000000000001 /* SoundExplorerPolicy.swift */,
+				9F7A00000000000000000003 /* SoundExplorerView.swift */,
 				D9005A010000000000000002 /* ObjectMediaModel.swift */,
 				D9005A010000000000000004 /* SharedMediaPolicy.swift */,
 				D9005A010000000000000006 /* SharedMediaSheetView.swift */,
@@ -3077,6 +3085,7 @@
 				A1B2C3D4E5F60303 /* SettingsThemeStyleTests.swift */,
 				A1B2C3D4E5F602FD /* ThemedToolChromeTests.swift */,
 				A1B2C3D4E5F602F5 /* WorldCockpitTests.swift */,
+				9F7A00000000000000000005 /* SoundExplorerPolicyTests.swift */,
 				A1B2C3D4E5F6F225 /* EepDraftStateTests.swift */,
 				A1B2C3D4E5F60401 /* SessionPromptAndGraphicsReconciliationTests.swift */,
 				5E55104A0000000000000004 /* SessionModalCoordinatorTests.swift */,
@@ -3790,6 +3799,8 @@
 				A1B2C3D4E5F60F12 /* VoiceMixerView.swift in Sources */,
 				A1B2C3D4E5F6F20E /* VoiceControlsView.swift in Sources */,
 				A1B2C3D4E5F60F14 /* SoundSettingsView.swift in Sources */,
+				9F7A00000000000000000002 /* SoundExplorerPolicy.swift in Sources */,
+				9F7A00000000000000000004 /* SoundExplorerView.swift in Sources */,
 				D9005A010000000000000001 /* ObjectMediaModel.swift in Sources */,
 				D9005A010000000000000003 /* SharedMediaPolicy.swift in Sources */,
 				D9005A010000000000000005 /* SharedMediaSheetView.swift in Sources */,
@@ -4193,6 +4204,7 @@
 				A1B2C3D4E5F60302 /* SettingsThemeStyleTests.swift in Sources */,
 				A1B2C3D4E5F602FC /* ThemedToolChromeTests.swift in Sources */,
 				A1B2C3D4E5F602F4 /* WorldCockpitTests.swift in Sources */,
+				9F7A00000000000000000006 /* SoundExplorerPolicyTests.swift in Sources */,
 				A1B2C3D4E5F6F224 /* EepDraftStateTests.swift in Sources */,
 				A1B2C3D4E5F60400 /* SessionPromptAndGraphicsReconciliationTests.swift in Sources */,
 				5E55104A0000000000000003 /* SessionModalCoordinatorTests.swift in Sources */,

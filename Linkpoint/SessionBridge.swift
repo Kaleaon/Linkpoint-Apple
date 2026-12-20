@@ -167,6 +167,10 @@ final class SessionBridge {
                 return BinauralHrtfMixerPolicy.Vec3(x: pos.x, y: pos.y, z: pos.z)
             }
             return nil
+        },
+        soundMetadataProvider: { [weak self] objectId, ownerId in
+            guard let self else { return (nil, nil, false) }
+            return self.resolveCachedSoundMetadata(objectId: objectId, ownerId: ownerId)
         }
     )
     /// Adaptive Cellular & iOS Low Data Mode Saver + Apple Thermal/Power observer.
@@ -1019,6 +1023,9 @@ final class SessionBridge {
         }
         self.inWorldAudioEngine.onSpatialStatusChanged = { [weak self] status in
             self?.voiceStore.applySpatialAudioStatus(status)
+        }
+        self.inWorldAudioEngine.onSoundHistoryChanged = { [weak self] entries in
+            self?.voiceStore.applySoundExplorerEntries(entries)
         }
         self.inWorldAudioEngine.applySoundAudioSettings(self.voiceStore.soundAudioSettings)
         self.voiceStore.applySpatialAudioStatus(self.inWorldAudioEngine.currentSpatialStatus)
@@ -1967,6 +1974,23 @@ final class SessionBridge {
         voiceStore.onClearLiveCaptionsTranscript = { [weak self] in
             self?.voiceLiveCaptionController.clearTranscript()
         }
+        voiceStore.onPreviewSoundLocally = { [weak self] soundId in
+            self?.inWorldAudioEngine.previewSoundLocally(soundId)
+        }
+        voiceStore.onStopLocalSoundPreview = { [weak self] in
+            self?.inWorldAudioEngine.stopLocalPreview()
+        }
+        voiceStore.onStopActiveSound = { [weak self] channelId, soundId in
+            guard let self else { return }
+            if let channelId {
+                self.inWorldAudioEngine.stopVoice(channelId: channelId)
+            } else {
+                self.inWorldAudioEngine.stopSounds(matching: [soundId])
+            }
+        }
+        voiceStore.onClearSoundExplorerHistory = { [weak self] in
+            self?.inWorldAudioEngine.clearSoundHistory()
+        }
         voiceStore.applyVoiceCaptionState(voiceLiveCaptionController.currentState)
 
         // Camera & Director wiring
@@ -2653,7 +2677,12 @@ final class SessionBridge {
             )
         }
         socialChatStore.onLocalDerenderChanged = { [weak self] snapshot in
-            guard let self, let session = self.session else { return }
+            guard let self else { return }
+            let blacklistedSoundIds = snapshot.soundIds
+            if !blacklistedSoundIds.isEmpty {
+                self.inWorldAudioEngine.stopSounds(matching: blacklistedSoundIds)
+            }
+            guard let session = self.session else { return }
             let derenderedIds = snapshot.objectAndAvatarIds
             guard !derenderedIds.isEmpty else { return }
             for obj in session.scene.snapshot() {
@@ -6534,10 +6563,13 @@ final class SessionBridge {
             else {
                 return
             }
+            let ownerId = Self.dynamicUuidProperty(attached as NSObject, keys: ["ownerId", "ownerID"])
+                ?? resolveCachedObjectOwnerId(objectId: objectId, session: session)
             inWorldAudioEngine.handleEvent(
                 .attached(
                     soundId: soundId,
                     objectId: objectId,
+                    ownerId: ownerId,
                     gain: attached.gain,
                     flags: InWorldAudioSoundFlags(rawValue: Int(attached.flags)),
                     position: nil
@@ -9313,15 +9345,92 @@ final class SessionBridge {
         gain: Float,
         flags: InWorldSoundFlags
     ) {
-        _ = ownerId
+        let resolvedOwnerId = ownerId ?? session.flatMap {
+            resolveCachedObjectOwnerId(objectId: objectId, session: $0)
+        }
         inWorldAudioEngine.handleEvent(
             .attached(
                 soundId: soundId,
                 objectId: objectId,
+                ownerId: resolvedOwnerId,
                 gain: gain,
                 flags: InWorldAudioSoundFlags(rawValue: Int(flags.rawValue)),
                 position: BinauralHrtfMixerPolicy.Vec3(x: position.x, y: position.y, z: position.z)
             )
+        )
+    }
+
+    private func resolveCachedObjectOwnerId(
+        objectId: UUID,
+        session: ViewerSession
+    ) -> UUID? {
+        for obj in sceneStore.allObjects() where obj.fullId == objectId {
+            if let cachedOwner = commerceInventoryStore.objectPropertiesByLocalId[obj.localId]?.ownerId {
+                return cachedOwner
+            }
+            if obj.isAvatar {
+                return objectId
+            }
+            break
+        }
+        if let coreId = Uuid.companion.parse(text: objectId.uuidString),
+           let props = session.propertiesStore.get(fullId: coreId) {
+            return UUID(uuidString: "\(props.ownerId)")
+        }
+        return nil
+    }
+
+    private func resolveCachedSoundMetadata(
+        objectId: UUID,
+        ownerId: UUID?
+    ) -> (ownerName: String?, objectName: String?, isAvatar: Bool) {
+        var resolvedIsAvatar = false
+        var resolvedObjectName: String?
+        var resolvedOwnerId = ownerId
+        var resolvedOwnerName: String?
+
+        let knownNames = commerceInventoryStore.knownAgentNames
+        for obj in sceneStore.allObjects() where obj.fullId == objectId {
+            resolvedIsAvatar = obj.isAvatar
+            if let cached = commerceInventoryStore.objectPropertiesByLocalId[obj.localId] {
+                resolvedObjectName = ObjectPropertiesMapper.normalizedText(cached.name)
+                resolvedOwnerName = ObjectPropertiesMapper.normalizedText(cached.ownerName)
+                if resolvedOwnerId == nil {
+                    resolvedOwnerId = cached.ownerId
+                }
+            }
+            break
+        }
+
+        if let session,
+           let coreId = Uuid.companion.parse(text: objectId.uuidString),
+           let props = session.propertiesStore.get(fullId: coreId) {
+            if resolvedObjectName == nil {
+                resolvedObjectName = ObjectPropertiesMapper.normalizedText(props.name)
+            }
+            if resolvedOwnerId == nil {
+                resolvedOwnerId = UUID(uuidString: "\(props.ownerId)")
+            }
+        }
+
+        if resolvedOwnerName == nil, let resolvedOwnerId {
+            resolvedOwnerName = ObjectPropertiesMapper.normalizedText(knownNames[resolvedOwnerId])
+        }
+        if resolvedOwnerName == nil, let resolvedOwnerId {
+            let ownerKey = resolvedOwnerId.uuidString.lowercased()
+            if let participant = voiceStore.voiceParticipants.first(where: { $0.id.lowercased() == ownerKey }) {
+                resolvedOwnerName = ObjectPropertiesMapper.normalizedText(participant.displayName)
+            }
+        }
+        if resolvedIsAvatar, resolvedObjectName == nil {
+            resolvedObjectName = resolvedOwnerName
+                ?? ObjectPropertiesMapper.normalizedText(knownNames[objectId])
+        }
+
+        return (
+            ownerName: resolvedOwnerName,
+            objectName: resolvedObjectName,
+            isAvatar: resolvedIsAvatar
         )
     }
 

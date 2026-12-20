@@ -21,6 +21,7 @@ struct SoundSettingsView: View {
     @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
     @State private var showingVoiceMixer = false
+    @State private var showingSoundExplorer = false
     @State private var previousSpatialStatus: HeadTrackedSpatialAudioPolicy.Status?
     @State private var spatialAnnouncementText: String?
     @State private var newAllowedDomainInput = ""
@@ -57,6 +58,19 @@ struct SoundSettingsView: View {
                     }
                 }
                 .accessibilityIdentifier("sound_settings_open_voice_mixer")
+
+                Button {
+                    showingSoundExplorer = true
+                } label: {
+                    HStack {
+                        Label(L10n.Shell.Sound.openSoundExplorer.key, systemImage: "speaker.wave.3.fill")
+                        Spacer()
+                        Text("\(voiceStore.soundExplorerEntries.count)")
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .accessibilityIdentifier("sound_settings_open_sound_explorer")
 
                 HStack {
                     Text(L10n.Shell.Sound.microphone.key)
@@ -387,6 +401,10 @@ struct SoundSettingsView: View {
         }
         .sheet(isPresented: $showingVoiceMixer) {
             VoiceMixerView()
+                .linkpointScreenSurface()
+        }
+        .sheet(isPresented: $showingSoundExplorer) {
+            SoundExplorerView()
                 .linkpointScreenSurface()
         }
     }
