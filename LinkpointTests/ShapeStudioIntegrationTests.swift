@@ -471,7 +471,7 @@ final class ShapeStudioIntegrationTests: XCTestCase {
         // loaded runner (Appetize 49060401372) and subscripting
         // the empty array then trapped, aborting the suite.
         for _ in 0 ..< 500 where transport.requests.isEmpty {
-            try await Task.sleep(nanoseconds: 10_000_000)
+            try await Task.sleep(for: .milliseconds(10))
         }
 
         XCTAssertEqual(transport.requests.count, 1)
@@ -506,7 +506,7 @@ final class ShapeStudioIntegrationTests: XCTestCase {
         ])
         store.setQuickPrefsHoverHeight(0.0, syncImmediately: true)
         for _ in 0 ..< 500 where transport.requests.isEmpty {
-            try await Task.sleep(nanoseconds: 10_000_000)
+            try await Task.sleep(for: .milliseconds(10))
         }
 
         XCTAssertEqual(transport.requests.count, 1)
@@ -533,7 +533,7 @@ final class ShapeStudioIntegrationTests: XCTestCase {
         // Background/disconnect before debounce fires cancels the POST and keeps local value.
         store.handleHoverSyncDisconnectOrBackground()
 
-        try await Task.sleep(nanoseconds: 100_000_000)
+        try await Task.sleep(for: .milliseconds(100))
         XCTAssertEqual(transport.requests.count, 0)
         XCTAssertEqual(store.quickPrefsHoverHeight, -0.25, accuracy: 0.0001)
         XCTAssertEqual(store.hoverSyncCoordinator.gate.localHover, -0.25, accuracy: 0.0001)

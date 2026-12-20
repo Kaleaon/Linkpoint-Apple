@@ -297,10 +297,47 @@ final class RadarPolarScopeTests: XCTestCase {
         XCTAssertFalse(basicOnline.isEnabled(.ban))
         XCTAssertFalse(basicOnline.isEnabled(.returnObjects))
 
-        let parcelMod = RadarModerationAvailability(isConnected: true, hasValidUUID: true, canModerateLand: true)
-        XCTAssertTrue(parcelMod.isEnabled(.freeze))
-        XCTAssertTrue(parcelMod.isEnabled(.eject))
-        XCTAssertTrue(parcelMod.isEnabled(.ban))
-        XCTAssertTrue(parcelMod.isEnabled(.returnObjects))
+        let unbackedParcelMod = RadarModerationAvailability(isConnected: true, hasValidUUID: true, canModerateLand: true)
+        XCTAssertTrue(unbackedParcelMod.hasUnsupportedLandModerationActions)
+        XCTAssertTrue(unbackedParcelMod.isEnabled(.muteOrUnblock))
+        XCTAssertTrue(unbackedParcelMod.isEnabled(.derender))
+        XCTAssertTrue(unbackedParcelMod.isEnabled(.report))
+        XCTAssertFalse(unbackedParcelMod.isEnabled(.freeze))
+        XCTAssertFalse(unbackedParcelMod.isEnabled(.eject))
+        XCTAssertFalse(unbackedParcelMod.isEnabled(.ban))
+        XCTAssertFalse(unbackedParcelMod.isEnabled(.returnObjects))
+        XCTAssertEqual(
+            unbackedParcelMod.disabledReason(for: .freeze),
+            RadarModerationAvailability.unsupportedLandModerationReason(for: .freeze)
+        )
+        XCTAssertEqual(
+            unbackedParcelMod.disabledReason(for: .returnObjects),
+            RadarModerationAvailability.unsupportedLandModerationReason(for: .returnObjects)
+        )
+
+        let backedWithoutPermission = RadarModerationAvailability(
+            isConnected: true,
+            hasValidUUID: true,
+            canModerateLand: false,
+            supportedLandModerationActions: [.freeze, .eject, .ban, .returnObjects]
+        )
+        XCTAssertFalse(backedWithoutPermission.hasUnsupportedLandModerationActions)
+        XCTAssertFalse(backedWithoutPermission.isEnabled(.freeze))
+        XCTAssertEqual(
+            backedWithoutPermission.disabledReason(for: .freeze),
+            "Requires parcel or estate moderation permissions."
+        )
+
+        let backedParcelMod = RadarModerationAvailability(
+            isConnected: true,
+            hasValidUUID: true,
+            canModerateLand: true,
+            supportedLandModerationActions: [.freeze, .eject, .ban, .returnObjects]
+        )
+        XCTAssertFalse(backedParcelMod.hasUnsupportedLandModerationActions)
+        XCTAssertTrue(backedParcelMod.isEnabled(.freeze))
+        XCTAssertTrue(backedParcelMod.isEnabled(.eject))
+        XCTAssertTrue(backedParcelMod.isEnabled(.ban))
+        XCTAssertTrue(backedParcelMod.isEnabled(.returnObjects))
     }
 }
