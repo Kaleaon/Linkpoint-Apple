@@ -163,6 +163,7 @@ jobs:
             echo "::error::Invalid SHA length in $PIN_FILE: '${#PINNED_SHA}' (expected 40 lowercase hex characters)"
             exit 1
           fi
+          RESOLVED_REF="$PINNED_SHA"
           if [ -n "${INPUT_REF:-}" ]; then
             case "$INPUT_REF" in
               *[!A-Za-z0-9._/-]*)
@@ -171,35 +172,24 @@ jobs:
                 ;;
             esac
             echo "Using workflow_dispatch linkpoint_base_ref override: $INPUT_REF (pinned: $PINNED_SHA)"
-            echo "sha=$INPUT_REF" >> "$GITHUB_OUTPUT"
+            RESOLVED_REF="$INPUT_REF"
           else
             echo "Using pinned linkpoint-base commit from linkpoint-base.rev: $PINNED_SHA"
-            echo "sha=$PINNED_SHA" >> "$GITHUB_OUTPUT"
           fi
-
-      - name: Check out linkpoint-base (sibling, for the XCFramework)
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: Kaleaon/linkpoint-base
-          ref: ${{ steps.pin.outputs.sha }}
-          path: linkpoint-base
-
-      - name: Set up JDK 17 (Kotlin/Native in linkpoint-base)
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - name: Cache Gradle & Kotlin/Native toolchain
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-            ~/.konan
-          key: ${{ runner.os }}-konan-gradle-${{ hashFiles('linkpoint-base/gradle/**', 'linkpoint-base/*.gradle.kts') }}
-          restore-keys: |
-            ${{ runner.os }}-konan-gradle-
+          IS_PINNED_SHA="false"
+          case "$RESOLVED_REF" in
+            *[!0123456789abcdef]*|"")
+              ;;
+            *)
+              if [ "${#RESOLVED_REF}" -eq 40 ]; then
+                IS_PINNED_SHA="true"
+              fi
+              ;;
+          esac
+          {
+            echo "sha=$RESOLVED_REF"
+            echo "is_pinned_sha=$IS_PINNED_SHA"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Show Xcode and Swift versions
         id: toolchain
@@ -219,12 +209,61 @@ jobs:
             SWIFT_VER=$(printf '%s\n' "$SWIFT_OUT" | head -n 1 | tr -cs 'A-Za-z0-9._-' '-' | sed 's/^-//; s/-$//')
           fi
 
-          LINKPOINT_BASE_SHA=$(git -C linkpoint-base rev-parse HEAD)
           {
             echo "xcode_version=$XCODE_VER"
             echo "swift_version=$SWIFT_VER"
-            echo "linkpoint_base_sha=$LINKPOINT_BASE_SHA"
           } >> "$GITHUB_OUTPUT"
+
+      - name: Cache linkpoint_base XCFramework (iosSimulatorArm64)
+        id: xcframework_cache
+        if: steps.pin.outputs.is_pinned_sha == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: Linkpoint-Apple/Linkpoint/Frameworks/linkpoint_base.xcframework
+          key: ${{ runner.os }}-xcframework-iosSimulatorArm64-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.pin.outputs.sha }}-${{ hashFiles('Linkpoint-Apple/docs/linkpoint-base-*.patch', 'Linkpoint-Apple/scripts/build-linkpoint-base-xcframework.sh') }}
+
+      - name: Check out linkpoint-base (sibling, for the XCFramework)
+        if: steps.xcframework_cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Kaleaon/linkpoint-base
+          ref: ${{ steps.pin.outputs.sha }}
+          path: linkpoint-base
+
+      - name: Resolve linkpoint-base commit SHA
+        id: base_sha
+        shell: sh
+        env:
+          XCFRAMEWORK_CACHE_HIT: ${{ steps.xcframework_cache.outputs.cache-hit }}
+          PINNED_SHA: ${{ steps.pin.outputs.sha }}
+        run: |
+          set -eu
+          if [ "${XCFRAMEWORK_CACHE_HIT:-}" = "true" ]; then
+            LINKPOINT_BASE_SHA="$PINNED_SHA"
+          else
+            LINKPOINT_BASE_SHA="$(git -C linkpoint-base rev-parse HEAD)"
+          fi
+          echo "Resolved linkpoint_base_sha=$LINKPOINT_BASE_SHA"
+          echo "linkpoint_base_sha=$LINKPOINT_BASE_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Set up JDK 17 (Kotlin/Native in linkpoint-base)
+        if: steps.xcframework_cache.outputs.cache-hit != 'true'
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Cache Gradle & Kotlin/Native toolchain
+        if: steps.xcframework_cache.outputs.cache-hit != 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.konan
+          key: ${{ runner.os }}-konan-gradle-${{ hashFiles('linkpoint-base/gradle/**', 'linkpoint-base/*.gradle.kts') }}
+          restore-keys: |
+            ${{ runner.os }}-konan-gradle-
 
       - name: Cache SwiftPM build (.build)
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -246,6 +285,7 @@ jobs:
           fi
 
       - name: Build linkpoint_base XCFramework (simulator arm64)
+        if: steps.xcframework_cache.outputs.cache-hit != 'true'
         working-directory: Linkpoint-Apple
         env:
           LINKPOINT_BASE_REF: ${{ steps.pin.outputs.sha }}
@@ -301,9 +341,9 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: Linkpoint-Apple/build-appetize/DerivedData
-          key: ${{ runner.os }}-xcode-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.toolchain.outputs.linkpoint_base_sha }}-${{ hashFiles('Linkpoint-Apple/docs/linkpoint-base-*.patch') }}-${{ hashFiles('Linkpoint-Apple/Linkpoint/Linkpoint.xcodeproj/project.pbxproj', 'Linkpoint-Apple/Linkpoint/Linkpoint.xcodeproj/xcshareddata/xcschemes/Linkpoint.xcscheme') }}
+          key: ${{ runner.os }}-xcode-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.base_sha.outputs.linkpoint_base_sha }}-${{ hashFiles('Linkpoint-Apple/docs/linkpoint-base-*.patch') }}-${{ hashFiles('Linkpoint-Apple/Linkpoint/Linkpoint.xcodeproj/project.pbxproj', 'Linkpoint-Apple/Linkpoint/Linkpoint.xcodeproj/xcshareddata/xcschemes/Linkpoint.xcscheme') }}
           restore-keys: |
-            ${{ runner.os }}-xcode-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.toolchain.outputs.linkpoint_base_sha }}-${{ hashFiles('Linkpoint-Apple/docs/linkpoint-base-*.patch') }}-
+            ${{ runner.os }}-xcode-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.base_sha.outputs.linkpoint_base_sha }}-${{ hashFiles('Linkpoint-Apple/docs/linkpoint-base-*.patch') }}-
 
       - name: Build and zip for Appetize
         working-directory: Linkpoint-Apple
@@ -470,6 +510,7 @@ jobs:
         run: |
           set -eu
           PINNED_SHA="$(sh Linkpoint-Apple/scripts/read-linkpoint-base-pin.sh Linkpoint-Apple/linkpoint-base.rev)"
+          RESOLVED_REF="$PINNED_SHA"
           if [ -n "${INPUT_REF:-}" ]; then
             case "$INPUT_REF" in
               *[!A-Za-z0-9._/-]*)
@@ -478,36 +519,24 @@ jobs:
                 ;;
             esac
             echo "Using workflow_dispatch linkpoint_base_ref override: $INPUT_REF (pinned: $PINNED_SHA)"
-            echo "sha=$INPUT_REF" >> "$GITHUB_OUTPUT"
+            RESOLVED_REF="$INPUT_REF"
           else
             echo "Using pinned linkpoint-base commit from linkpoint-base.rev: $PINNED_SHA"
-            echo "sha=$PINNED_SHA" >> "$GITHUB_OUTPUT"
           fi
-
-      - name: Check out linkpoint-base (pinned SHA, sibling for the XCFramework)
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: Kaleaon/linkpoint-base
-          ref: ${{ steps.pin.outputs.sha }}
-          path: linkpoint-base
-
-      - name: Set up JDK 17 (Kotlin/Native in linkpoint-base)
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - name: Cache Gradle & Kotlin/Native toolchain
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-            ~/.konan
-          key: ${{ runner.os }}-konan-gradle-device-${{ hashFiles('linkpoint-base/gradle/**', 'linkpoint-base/*.gradle.kts') }}
-          restore-keys: |
-            ${{ runner.os }}-konan-gradle-device-
-            ${{ runner.os }}-konan-gradle-
+          IS_PINNED_SHA="false"
+          case "$RESOLVED_REF" in
+            *[!0123456789abcdef]*|"")
+              ;;
+            *)
+              if [ "${#RESOLVED_REF}" -eq 40 ]; then
+                IS_PINNED_SHA="true"
+              fi
+              ;;
+          esac
+          {
+            echo "sha=$RESOLVED_REF"
+            echo "is_pinned_sha=$IS_PINNED_SHA"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Show Xcode and Swift versions
         id: toolchain
@@ -527,14 +556,65 @@ jobs:
             SWIFT_VER=$(printf '%s\n' "$SWIFT_OUT" | head -n 1 | tr -cs 'A-Za-z0-9._-' '-' | sed 's/^-//; s/-$//')
           fi
 
-          LINKPOINT_BASE_SHA=$(git -C linkpoint-base rev-parse HEAD)
           {
             echo "xcode_version=$XCODE_VER"
             echo "swift_version=$SWIFT_VER"
-            echo "linkpoint_base_sha=$LINKPOINT_BASE_SHA"
           } >> "$GITHUB_OUTPUT"
 
+      - name: Cache linkpoint_base XCFramework (iosArm64)
+        id: xcframework_cache
+        if: steps.pin.outputs.is_pinned_sha == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: Linkpoint-Apple/Linkpoint/Frameworks/linkpoint_base.xcframework
+          key: ${{ runner.os }}-xcframework-iosArm64-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.pin.outputs.sha }}-${{ hashFiles('Linkpoint-Apple/docs/linkpoint-base-*.patch', 'Linkpoint-Apple/scripts/build-linkpoint-base-xcframework.sh') }}
+
+      - name: Check out linkpoint-base (pinned SHA, sibling for the XCFramework)
+        if: steps.xcframework_cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Kaleaon/linkpoint-base
+          ref: ${{ steps.pin.outputs.sha }}
+          path: linkpoint-base
+
+      - name: Resolve linkpoint-base commit SHA
+        id: base_sha
+        shell: sh
+        env:
+          XCFRAMEWORK_CACHE_HIT: ${{ steps.xcframework_cache.outputs.cache-hit }}
+          PINNED_SHA: ${{ steps.pin.outputs.sha }}
+        run: |
+          set -eu
+          if [ "${XCFRAMEWORK_CACHE_HIT:-}" = "true" ]; then
+            LINKPOINT_BASE_SHA="$PINNED_SHA"
+          else
+            LINKPOINT_BASE_SHA="$(git -C linkpoint-base rev-parse HEAD)"
+          fi
+          echo "Resolved linkpoint_base_sha=$LINKPOINT_BASE_SHA"
+          echo "linkpoint_base_sha=$LINKPOINT_BASE_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Set up JDK 17 (Kotlin/Native in linkpoint-base)
+        if: steps.xcframework_cache.outputs.cache-hit != 'true'
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Cache Gradle & Kotlin/Native toolchain
+        if: steps.xcframework_cache.outputs.cache-hit != 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.konan
+          key: ${{ runner.os }}-konan-gradle-device-${{ hashFiles('linkpoint-base/gradle/**', 'linkpoint-base/*.gradle.kts') }}
+          restore-keys: |
+            ${{ runner.os }}-konan-gradle-device-
+            ${{ runner.os }}-konan-gradle-
+
       - name: Build linkpoint_base XCFramework (iosArm64)
+        if: steps.xcframework_cache.outputs.cache-hit != 'true'
         working-directory: Linkpoint-Apple
         env:
           LINKPOINT_BASE_REF: ${{ steps.pin.outputs.sha }}
@@ -546,9 +626,9 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: Linkpoint-Apple/build-device/DerivedData
-          key: ${{ runner.os }}-xcode-device-release-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.toolchain.outputs.linkpoint_base_sha }}-${{ hashFiles('Linkpoint-Apple/docs/linkpoint-base-*.patch') }}-${{ hashFiles('Linkpoint-Apple/Linkpoint/Linkpoint.xcodeproj/project.pbxproj', 'Linkpoint-Apple/Linkpoint/Linkpoint.xcodeproj/xcshareddata/xcschemes/Linkpoint.xcscheme') }}
+          key: ${{ runner.os }}-xcode-device-release-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.base_sha.outputs.linkpoint_base_sha }}-${{ hashFiles('Linkpoint-Apple/docs/linkpoint-base-*.patch') }}-${{ hashFiles('Linkpoint-Apple/Linkpoint/Linkpoint.xcodeproj/project.pbxproj', 'Linkpoint-Apple/Linkpoint/Linkpoint.xcodeproj/xcshareddata/xcschemes/Linkpoint.xcscheme') }}
           restore-keys: |
-            ${{ runner.os }}-xcode-device-release-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.toolchain.outputs.linkpoint_base_sha }}-${{ hashFiles('Linkpoint-Apple/docs/linkpoint-base-*.patch') }}-
+            ${{ runner.os }}-xcode-device-release-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.base_sha.outputs.linkpoint_base_sha }}-${{ hashFiles('Linkpoint-Apple/docs/linkpoint-base-*.patch') }}-
 
       - name: Build Linkpoint (Release, iphoneos, unsigned)
         working-directory: Linkpoint-Apple
@@ -583,9 +663,9 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: Linkpoint-Apple/build-device-tests/DerivedData
-          key: ${{ runner.os }}-xcode-device-tests-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.toolchain.outputs.linkpoint_base_sha }}-${{ hashFiles('Linkpoint-Apple/docs/linkpoint-base-*.patch') }}-${{ hashFiles('Linkpoint-Apple/Linkpoint/Linkpoint.xcodeproj/project.pbxproj', 'Linkpoint-Apple/Linkpoint/Linkpoint.xcodeproj/xcshareddata/xcschemes/Linkpoint.xcscheme') }}
+          key: ${{ runner.os }}-xcode-device-tests-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.base_sha.outputs.linkpoint_base_sha }}-${{ hashFiles('Linkpoint-Apple/docs/linkpoint-base-*.patch') }}-${{ hashFiles('Linkpoint-Apple/Linkpoint/Linkpoint.xcodeproj/project.pbxproj', 'Linkpoint-Apple/Linkpoint/Linkpoint.xcodeproj/xcshareddata/xcschemes/Linkpoint.xcscheme') }}
           restore-keys: |
-            ${{ runner.os }}-xcode-device-tests-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.toolchain.outputs.linkpoint_base_sha }}-${{ hashFiles('Linkpoint-Apple/docs/linkpoint-base-*.patch') }}-
+            ${{ runner.os }}-xcode-device-tests-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.base_sha.outputs.linkpoint_base_sha }}-${{ hashFiles('Linkpoint-Apple/docs/linkpoint-base-*.patch') }}-
 
       - name: Verify LinkpointTests links against ios-arm64 (iphoneos build-for-testing)
         working-directory: Linkpoint-Apple
@@ -663,6 +743,7 @@ jobs:
         run: |
           set -eu
           PINNED_SHA="$(sh Linkpoint-Apple/scripts/read-linkpoint-base-pin.sh Linkpoint-Apple/linkpoint-base.rev)"
+          RESOLVED_REF="$PINNED_SHA"
           if [ -n "${INPUT_REF:-}" ]; then
             case "$INPUT_REF" in
               *[!A-Za-z0-9._/-]*)
@@ -670,34 +751,22 @@ jobs:
                 exit 1
                 ;;
             esac
-            echo "sha=$INPUT_REF" >> "$GITHUB_OUTPUT"
-          else
-            echo "sha=$PINNED_SHA" >> "$GITHUB_OUTPUT"
+            RESOLVED_REF="$INPUT_REF"
           fi
-
-      - name: Check out linkpoint-base (sibling, for the XCFramework)
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: Kaleaon/linkpoint-base
-          ref: ${{ steps.pin.outputs.sha }}
-          path: linkpoint-base
-
-      - name: Set up JDK 17 (Kotlin/Native in linkpoint-base)
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - name: Cache Gradle & Kotlin/Native toolchain
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-            ~/.konan
-          key: ${{ runner.os }}-konan-gradle-${{ hashFiles('linkpoint-base/gradle/**', 'linkpoint-base/*.gradle.kts') }}
-          restore-keys: |
-            ${{ runner.os }}-konan-gradle-
+          IS_PINNED_SHA="false"
+          case "$RESOLVED_REF" in
+            *[!0123456789abcdef]*|"")
+              ;;
+            *)
+              if [ "${#RESOLVED_REF}" -eq 40 ]; then
+                IS_PINNED_SHA="true"
+              fi
+              ;;
+          esac
+          {
+            echo "sha=$RESOLVED_REF"
+            echo "is_pinned_sha=$IS_PINNED_SHA"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Show Xcode and Swift versions
         id: toolchain
@@ -717,14 +786,64 @@ jobs:
             SWIFT_VER=$(printf '%s\n' "$SWIFT_OUT" | head -n 1 | tr -cs 'A-Za-z0-9._-' '-' | sed 's/^-//; s/-$//')
           fi
 
-          LINKPOINT_BASE_SHA=$(git -C linkpoint-base rev-parse HEAD)
           {
             echo "xcode_version=$XCODE_VER"
             echo "swift_version=$SWIFT_VER"
-            echo "linkpoint_base_sha=$LINKPOINT_BASE_SHA"
           } >> "$GITHUB_OUTPUT"
 
+      - name: Cache linkpoint_base XCFramework (macosArm64)
+        id: xcframework_cache
+        if: steps.pin.outputs.is_pinned_sha == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: Linkpoint-Apple/Linkpoint/Frameworks/linkpoint_base.xcframework
+          key: ${{ runner.os }}-xcframework-macosArm64-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.pin.outputs.sha }}-${{ hashFiles('Linkpoint-Apple/docs/linkpoint-base-*.patch', 'Linkpoint-Apple/scripts/build-linkpoint-base-xcframework.sh') }}
+
+      - name: Check out linkpoint-base (sibling, for the XCFramework)
+        if: steps.xcframework_cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Kaleaon/linkpoint-base
+          ref: ${{ steps.pin.outputs.sha }}
+          path: linkpoint-base
+
+      - name: Resolve linkpoint-base commit SHA
+        id: base_sha
+        shell: sh
+        env:
+          XCFRAMEWORK_CACHE_HIT: ${{ steps.xcframework_cache.outputs.cache-hit }}
+          PINNED_SHA: ${{ steps.pin.outputs.sha }}
+        run: |
+          set -eu
+          if [ "${XCFRAMEWORK_CACHE_HIT:-}" = "true" ]; then
+            LINKPOINT_BASE_SHA="$PINNED_SHA"
+          else
+            LINKPOINT_BASE_SHA="$(git -C linkpoint-base rev-parse HEAD)"
+          fi
+          echo "Resolved linkpoint_base_sha=$LINKPOINT_BASE_SHA"
+          echo "linkpoint_base_sha=$LINKPOINT_BASE_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Set up JDK 17 (Kotlin/Native in linkpoint-base)
+        if: steps.xcframework_cache.outputs.cache-hit != 'true'
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Cache Gradle & Kotlin/Native toolchain
+        if: steps.xcframework_cache.outputs.cache-hit != 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.konan
+          key: ${{ runner.os }}-konan-gradle-${{ hashFiles('linkpoint-base/gradle/**', 'linkpoint-base/*.gradle.kts') }}
+          restore-keys: |
+            ${{ runner.os }}-konan-gradle-
+
       - name: Build linkpoint_base XCFramework (macosArm64)
+        if: steps.xcframework_cache.outputs.cache-hit != 'true'
         working-directory: Linkpoint-Apple
         env:
           LINKPOINT_BASE_REF: ${{ steps.pin.outputs.sha }}
@@ -736,9 +855,9 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: Linkpoint-Apple/build-macos/DerivedData
-          key: ${{ runner.os }}-xcode-macos-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.toolchain.outputs.linkpoint_base_sha }}-${{ hashFiles('Linkpoint-Apple/docs/linkpoint-base-*.patch') }}-${{ hashFiles('Linkpoint-Apple/Linkpoint/Linkpoint.xcodeproj/project.pbxproj', 'Linkpoint-Apple/Linkpoint/Linkpoint.xcodeproj/xcshareddata/xcschemes/Linkpoint.xcscheme') }}
+          key: ${{ runner.os }}-xcode-macos-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.base_sha.outputs.linkpoint_base_sha }}-${{ hashFiles('Linkpoint-Apple/docs/linkpoint-base-*.patch') }}-${{ hashFiles('Linkpoint-Apple/Linkpoint/Linkpoint.xcodeproj/project.pbxproj', 'Linkpoint-Apple/Linkpoint/Linkpoint.xcodeproj/xcshareddata/xcschemes/Linkpoint.xcscheme') }}
           restore-keys: |
-            ${{ runner.os }}-xcode-macos-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.toolchain.outputs.linkpoint_base_sha }}-${{ hashFiles('Linkpoint-Apple/docs/linkpoint-base-*.patch') }}-
+            ${{ runner.os }}-xcode-macos-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.base_sha.outputs.linkpoint_base_sha }}-${{ hashFiles('Linkpoint-Apple/docs/linkpoint-base-*.patch') }}-
 
       - name: Build and test native macOS app target
         working-directory: Linkpoint-Apple
@@ -805,6 +924,7 @@ jobs:
         run: |
           set -eu
           PINNED_SHA="$(sh Linkpoint-Apple/scripts/read-linkpoint-base-pin.sh Linkpoint-Apple/linkpoint-base.rev)"
+          RESOLVED_REF="$PINNED_SHA"
           if [ -n "${INPUT_REF:-}" ]; then
             case "$INPUT_REF" in
               *[!A-Za-z0-9._/-]*)
@@ -812,34 +932,22 @@ jobs:
                 exit 1
                 ;;
             esac
-            echo "sha=$INPUT_REF" >> "$GITHUB_OUTPUT"
-          else
-            echo "sha=$PINNED_SHA" >> "$GITHUB_OUTPUT"
+            RESOLVED_REF="$INPUT_REF"
           fi
-
-      - name: Check out linkpoint-base (sibling, for the XCFramework)
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: Kaleaon/linkpoint-base
-          ref: ${{ steps.pin.outputs.sha }}
-          path: linkpoint-base
-
-      - name: Set up JDK 17 (Kotlin/Native in linkpoint-base)
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - name: Cache Gradle & Kotlin/Native toolchain
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-            ~/.konan
-          key: ${{ runner.os }}-konan-gradle-${{ hashFiles('linkpoint-base/gradle/**', 'linkpoint-base/*.gradle.kts') }}
-          restore-keys: |
-            ${{ runner.os }}-konan-gradle-
+          IS_PINNED_SHA="false"
+          case "$RESOLVED_REF" in
+            *[!0123456789abcdef]*|"")
+              ;;
+            *)
+              if [ "${#RESOLVED_REF}" -eq 40 ]; then
+                IS_PINNED_SHA="true"
+              fi
+              ;;
+          esac
+          {
+            echo "sha=$RESOLVED_REF"
+            echo "is_pinned_sha=$IS_PINNED_SHA"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Show Xcode and Swift versions
         id: toolchain
@@ -859,12 +967,61 @@ jobs:
             SWIFT_VER=$(printf '%s\n' "$SWIFT_OUT" | head -n 1 | tr -cs 'A-Za-z0-9._-' '-' | sed 's/^-//; s/-$//')
           fi
 
-          LINKPOINT_BASE_SHA=$(git -C linkpoint-base rev-parse HEAD)
           {
             echo "xcode_version=$XCODE_VER"
             echo "swift_version=$SWIFT_VER"
-            echo "linkpoint_base_sha=$LINKPOINT_BASE_SHA"
           } >> "$GITHUB_OUTPUT"
+
+      - name: Cache linkpoint_base XCFramework (xrosSimulatorArm64)
+        id: xcframework_cache
+        if: steps.pin.outputs.is_pinned_sha == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: Linkpoint-Apple/Linkpoint/Frameworks/linkpoint_base.xcframework
+          key: ${{ runner.os }}-xcframework-xrosSimulatorArm64-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.pin.outputs.sha }}-${{ hashFiles('Linkpoint-Apple/docs/linkpoint-base-*.patch', 'Linkpoint-Apple/scripts/build-linkpoint-base-xcframework.sh') }}
+
+      - name: Check out linkpoint-base (sibling, for the XCFramework)
+        if: steps.xcframework_cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Kaleaon/linkpoint-base
+          ref: ${{ steps.pin.outputs.sha }}
+          path: linkpoint-base
+
+      - name: Resolve linkpoint-base commit SHA
+        id: base_sha
+        shell: sh
+        env:
+          XCFRAMEWORK_CACHE_HIT: ${{ steps.xcframework_cache.outputs.cache-hit }}
+          PINNED_SHA: ${{ steps.pin.outputs.sha }}
+        run: |
+          set -eu
+          if [ "${XCFRAMEWORK_CACHE_HIT:-}" = "true" ]; then
+            LINKPOINT_BASE_SHA="$PINNED_SHA"
+          else
+            LINKPOINT_BASE_SHA="$(git -C linkpoint-base rev-parse HEAD)"
+          fi
+          echo "Resolved linkpoint_base_sha=$LINKPOINT_BASE_SHA"
+          echo "linkpoint_base_sha=$LINKPOINT_BASE_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Set up JDK 17 (Kotlin/Native in linkpoint-base)
+        if: steps.xcframework_cache.outputs.cache-hit != 'true'
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Cache Gradle & Kotlin/Native toolchain
+        if: steps.xcframework_cache.outputs.cache-hit != 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.konan
+          key: ${{ runner.os }}-konan-gradle-${{ hashFiles('linkpoint-base/gradle/**', 'linkpoint-base/*.gradle.kts') }}
+          restore-keys: |
+            ${{ runner.os }}-konan-gradle-
 
       - name: Ensure visionOS Simulator SDK is available
         run: |
@@ -879,6 +1036,7 @@ jobs:
           fi
 
       - name: Build linkpoint_base XCFramework (xrosSimulatorArm64)
+        if: steps.xcframework_cache.outputs.cache-hit != 'true'
         working-directory: Linkpoint-Apple
         env:
           LINKPOINT_BASE_REF: ${{ steps.pin.outputs.sha }}
@@ -928,9 +1086,9 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: Linkpoint-Apple/build-visionos/DerivedData
-          key: ${{ runner.os }}-xcode-visionos-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.toolchain.outputs.linkpoint_base_sha }}-${{ hashFiles('Linkpoint-Apple/docs/linkpoint-base-*.patch') }}-${{ hashFiles('Linkpoint-Apple/Linkpoint/Linkpoint.xcodeproj/project.pbxproj', 'Linkpoint-Apple/Linkpoint/Linkpoint.xcodeproj/xcshareddata/xcschemes/Linkpoint.xcscheme') }}
+          key: ${{ runner.os }}-xcode-visionos-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.base_sha.outputs.linkpoint_base_sha }}-${{ hashFiles('Linkpoint-Apple/docs/linkpoint-base-*.patch') }}-${{ hashFiles('Linkpoint-Apple/Linkpoint/Linkpoint.xcodeproj/project.pbxproj', 'Linkpoint-Apple/Linkpoint/Linkpoint.xcodeproj/xcshareddata/xcschemes/Linkpoint.xcscheme') }}
           restore-keys: |
-            ${{ runner.os }}-xcode-visionos-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.toolchain.outputs.linkpoint_base_sha }}-${{ hashFiles('Linkpoint-Apple/docs/linkpoint-base-*.patch') }}-
+            ${{ runner.os }}-xcode-visionos-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.base_sha.outputs.linkpoint_base_sha }}-${{ hashFiles('Linkpoint-Apple/docs/linkpoint-base-*.patch') }}-
 
       - name: Build native visionOS Simulator app target
         working-directory: Linkpoint-Apple

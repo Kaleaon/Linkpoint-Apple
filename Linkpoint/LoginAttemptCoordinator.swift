@@ -236,8 +236,6 @@ final class LoginAttemptCoordinator {
 
     private static func defaultSleep(milliseconds: Int64) async throws {
         guard milliseconds > 0 else { return }
-        let clamped = UInt64(milliseconds)
-        let nanoseconds = clamped.multipliedReportingOverflow(by: 1_000_000).partialValue
-        try await Task.sleep(nanoseconds: nanoseconds)
+        try await Task.sleep(for: .milliseconds(milliseconds))
     }
 }
