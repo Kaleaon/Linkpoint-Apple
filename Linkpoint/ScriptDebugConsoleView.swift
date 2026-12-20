@@ -148,7 +148,7 @@ struct ScriptDebugConsoleView: View {
                 )
                 .foregroundStyle(selected ? theme.scheme.primary.color : .primary)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.linkpointFocusableCapsule)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier(accessibilityId)
     }
