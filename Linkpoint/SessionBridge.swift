@@ -12025,6 +12025,31 @@ final class SessionBridge {
                 particleEmitters.append(emitter)
             }
 
+            let rawObjForFoliage = obj as NSObject
+            let primPCode: Int = {
+                if rawObjForFoliage.responds(to: NSSelectorFromString("pcode")),
+                   let value = rawObjForFoliage.value(forKey: "pcode") as? NSNumber {
+                    return value.intValue
+                }
+                if rawObjForFoliage.responds(to: NSSelectorFromString("pCode")),
+                   let value = rawObjForFoliage.value(forKey: "pCode") as? NSNumber {
+                    return value.intValue
+                }
+                return obj.isAvatar ? PCode.avatar.rawValue : PCode.prim.rawValue
+            }()
+            let primTreeSpecies: Int = {
+                if rawObjForFoliage.responds(to: NSSelectorFromString("treeSpecies")),
+                   let value = rawObjForFoliage.value(forKey: "treeSpecies") as? NSNumber {
+                    return value.intValue
+                }
+                if rawObjForFoliage.responds(to: NSSelectorFromString("state")),
+                   let value = rawObjForFoliage.value(forKey: "state") as? NSNumber,
+                   primPCode == PCode.tree.rawValue || primPCode == PCode.newTree.rawValue || primPCode == PCode.grass.rawValue {
+                    return value.intValue
+                }
+                return 0
+            }()
+
             prims.append(WorldRenderPrim(
                 localId: localId,
                 name: displayName,
@@ -12052,7 +12077,9 @@ final class SessionBridge {
                 hasSkin: primHasSkin,
                 isFlying: primIsFlying,
                 velocity: primVelocity,
-                clickAction: primClickAction
+                clickAction: primClickAction,
+                pcode: primPCode,
+                treeSpecies: primTreeSpecies
             ))
         }
 
@@ -12378,6 +12405,9 @@ final class SessionBridge {
             var rot: Float = 0
             var fullbright = false
             var glow: Float = 0
+            var bump: Int = 0
+            var shiny: Int = 0
+            var texGen: Int = 0
             if let rawObj = rawFace as AnyObject as? NSObject {
                 let r = (rawObj.responds(to: NSSelectorFromString("colorR"))
                     ? (rawObj.value(forKey: "colorR") as? NSNumber)?.floatValue : nil) ?? 1
@@ -12402,6 +12432,19 @@ final class SessionBridge {
                     ? (rawObj.value(forKey: "fullbright") as? NSNumber)?.boolValue : nil) ?? false
                 glow = (rawObj.responds(to: NSSelectorFromString("glow"))
                     ? (rawObj.value(forKey: "glow") as? NSNumber)?.floatValue : nil) ?? 0
+                if rawObj.responds(to: NSSelectorFromString("bump")) {
+                    bump = (rawObj.value(forKey: "bump") as? NSNumber)?.intValue ?? 0
+                } else if rawObj.responds(to: NSSelectorFromString("bumpiness")) {
+                    bump = (rawObj.value(forKey: "bumpiness") as? NSNumber)?.intValue ?? 0
+                }
+                if rawObj.responds(to: NSSelectorFromString("shiny")) {
+                    shiny = (rawObj.value(forKey: "shiny") as? NSNumber)?.intValue ?? 0
+                } else if rawObj.responds(to: NSSelectorFromString("shininess")) {
+                    shiny = (rawObj.value(forKey: "shininess") as? NSNumber)?.intValue ?? 0
+                }
+                if rawObj.responds(to: NSSelectorFromString("texGen")) {
+                    texGen = (rawObj.value(forKey: "texGen") as? NSNumber)?.intValue ?? 0
+                }
             }
             let pbrMaterialId = objectMaterialIds[idx]
             let pbrMaterial = pbrMaterialId.flatMap { resolveCachedPbrMaterial(id: $0, session: session) }
@@ -12416,6 +12459,9 @@ final class SessionBridge {
                 rotation: rot,
                 fullbright: fullbright,
                 glow: glow,
+                bump: bump,
+                shiny: shiny,
+                texGen: texGen,
                 pbrMaterialId: pbrMaterialId,
                 pbrMaterial: pbrMaterial
             )

@@ -261,6 +261,26 @@
         var ownedIndexBuffers: [LPFilamentIndexBuffer]
     }
 
+    private struct FilamentFoliageBatchKey: Hashable {
+        let pcode: Int
+        let species: Int
+        let detailTier: FoliageDetailTier
+        let faceIndex: Int
+        let textureId: UUID?
+        let colorHash: Int
+    }
+
+    private struct FilamentFoliageBatchRecord {
+        let entity: LPFilamentEntity
+        let vertexBuffer: LPFilamentVertexBuffer
+        let indexBuffer: LPFilamentIndexBuffer
+        let instanceBuffer: LPFilamentInstanceBuffer
+        let materialInstance: LPFilamentMaterialInstance
+        let instanceCount: UInt32
+        let textureId: UUID?
+        var boundTextureId: UUID?
+    }
+
     // MARK: - FilamentWorldRenderEngine
 
     /// Native Filament v1.81.0 Metal implementation of `WorldRenderEngine`.
@@ -373,12 +393,16 @@
 
         // Texture streaming & GPU upload cache (`SharedRenderResourcePool` + `TextureUploadFrameCoordinator`)
         private let textureUploadDriver = WorldTextureUploadDriver<LPFilamentTexture>()
+        private let legacyBumpCache: FilamentLegacyBumpCache
+        private var decodedDiffuseForBump: [UUID: (width: Int, height: Int, rgbaBytes: Data)] = [:]
 
-        // Active dynamic entities
+        // Active dynamic entities & hardware-instanced foliage batches
         private var primEntities: [Int64: FilamentPrimEntityRecord] = [:]
+        private var foliageBatches: [FilamentFoliageBatchKey: FilamentFoliageBatchRecord] = [:]
         private var punctualLightEntities: [Int64: LPFilamentEntity] = [:]
         private var appliedPunctualLightSpecs: [Int64: FilamentLightSpec] = [:]
         private var activeIndirectLight: LPFilamentIndirectLight?
+        private var waterShadowSwitchState = WaterShadowSwitchState()
 
         // Frame pipeline coordinator (9 rendering modules + BackgroundFramePrepWorker + FilamentWorldPipeline)
         private let pipeline: FilamentFramePipelineCoordinator
@@ -705,6 +729,7 @@
             self.terrainEntity = createdBridge.createEntity()
             self.waterEntity = createdBridge.createEntity()
             self.weatherEntity = createdBridge.createEntity()
+            self.legacyBumpCache = FilamentLegacyBumpCache(bridge: createdBridge)
 
             let initialFlatSkybox = createdBridge.createFlatColorSkyboxR(0.14, g: 0.34, b: 0.68, a: 1.0)
             if let initialFlatSkybox {
@@ -811,26 +836,43 @@
         }
 
         private func bindWaterRefractionMap(_ textureObj: AnyObject?) {
-            guard !isDestroyed, let waterMi = sharedInstances["water"] else { return }
+            guard !isDestroyed else { return }
             let samplerMode: LPFilamentSamplerMode = RefractionMapSampler.wrapMode == .clampToEdge
                 ? .clampLinear
                 : .repeatLinear
-            if let tex = textureObj as? LPFilamentTexture {
-                bridge.setTexture(
-                    tex,
-                    samplerMode: samplerMode,
-                    forParameter: RefractionMapSampler.uniformName,
-                    on: waterMi
-                )
-                bridge.setFloat(1.0, forParameter: "uUseRefraction", on: waterMi)
-            } else {
-                bridge.setTexture(
-                    whiteTexture2D,
-                    samplerMode: samplerMode,
-                    forParameter: RefractionMapSampler.uniformName,
-                    on: waterMi
-                )
-                bridge.setFloat(0.0, forParameter: "uUseRefraction", on: waterMi)
+            let waterInstances = [sharedInstances["water"], sharedInstances["water_lit"]].compactMap { $0 }
+            let depthTex = (textureObj != nil) ? (pipeline.refractionPass?.depthTexture as? LPFilamentTexture) : nil
+            for waterMi in waterInstances {
+                if let tex = textureObj as? LPFilamentTexture {
+                    bridge.setTexture(
+                        tex,
+                        samplerMode: samplerMode,
+                        forParameter: RefractionMapSampler.uniformName,
+                        on: waterMi
+                    )
+                    bridge.setFloat(1.0, forParameter: "uUseRefraction", on: waterMi)
+                } else {
+                    bridge.setTexture(
+                        whiteTexture2D,
+                        samplerMode: samplerMode,
+                        forParameter: RefractionMapSampler.uniformName,
+                        on: waterMi
+                    )
+                    bridge.setFloat(0.0, forParameter: "uUseRefraction", on: waterMi)
+                }
+                if let depthTex {
+                    bridge.setTexture(depthTex, samplerMode: .clampNearest, forParameter: "uRefractionDepthMap", on: waterMi)
+                    bridge.setFloat(1.0, forParameter: "uUseRefractionDepth", on: waterMi)
+                } else {
+                    bridge.setTexture(whiteTexture2D, samplerMode: .clampNearest, forParameter: "uRefractionDepthMap", on: waterMi)
+                    bridge.setFloat(0.0, forParameter: "uUseRefractionDepth", on: waterMi)
+                }
+            }
+            if depthTex == nil {
+                for record in particleBatches.values {
+                    bridge.setTexture(whiteTexture2D, samplerMode: .clampNearest, forParameter: "uSceneDepthMap", on: record.materialInstance)
+                    bridge.setFloat(0.0, forParameter: "uUseSceneDepth", on: record.materialInstance)
+                }
             }
         }
 
@@ -895,13 +937,21 @@
             lifecycleHelper.removeObservers()
             lifecycleHelper.cancelDeferredSwapChainDrain()
 
-            // Unbind water env/refraction maps BEFORE ReflectionsManager destroys cubemap
-            // (WaterMaterialDriverPolicy.unbindBeforeUninstall).
-            if let waterMi = sharedInstances["water"] {
-                bridge.setTexture(whiteCubemap, samplerMode: .repeatLinear, forParameter: "uEnvironmentMap", on: waterMi)
-                bridge.setFloat(0, forParameter: "uUseEnvironmentMap", on: waterMi)
-                bridge.setTexture(whiteTexture2D, samplerMode: .clampLinear, forParameter: RefractionMapSampler.uniformName, on: waterMi)
-                bridge.setFloat(0, forParameter: "uUseRefraction", on: waterMi)
+            // Unbind water env/refraction/depth maps and particle scene depth BEFORE
+            // ReflectionsManager and RefractionPass destroy their GPU textures.
+            for waterKey in ["water", "water_lit"] {
+                if let waterMi = sharedInstances[waterKey] {
+                    bridge.setTexture(whiteCubemap, samplerMode: .repeatLinear, forParameter: "uEnvironmentMap", on: waterMi)
+                    bridge.setFloat(0, forParameter: "uUseEnvironmentMap", on: waterMi)
+                    bridge.setTexture(whiteTexture2D, samplerMode: .clampLinear, forParameter: RefractionMapSampler.uniformName, on: waterMi)
+                    bridge.setFloat(0, forParameter: "uUseRefraction", on: waterMi)
+                    bridge.setTexture(whiteTexture2D, samplerMode: .clampNearest, forParameter: "uRefractionDepthMap", on: waterMi)
+                    bridge.setFloat(0, forParameter: "uUseRefractionDepth", on: waterMi)
+                }
+            }
+            for record in particleBatches.values {
+                bridge.setTexture(whiteTexture2D, samplerMode: .clampNearest, forParameter: "uSceneDepthMap", on: record.materialInstance)
+                bridge.setFloat(0, forParameter: "uUseSceneDepth", on: record.materialInstance)
             }
 
             if FilamentHandleLifecyclePolicy.teardownSteps().contains(.nullSceneSkybox) {
@@ -915,11 +965,12 @@
 
             pipeline.destroy(reflectionsEngine: reflectionsEngine)
 
-            // Remove and destroy dynamic prim & light entities
+            // Remove and destroy dynamic prim, instanced foliage, & light entities
             for record in primEntities.values {
                 destroyPrimEntityRecord(record)
             }
             primEntities.removeAll()
+            destroyFoliageBatches()
 
             // Destroy HUD overlay entities before cached per-prim geometry buffers
             for record in hudEntities.values {
@@ -955,7 +1006,9 @@
                 bridge.destroy(sub.indexBuffer)
             }
 
-            // Destroy streamed 2D GPU textures
+            // Destroy streamed 2D GPU textures and legacy bump normal map cache
+            legacyBumpCache.destroy()
+            decodedDiffuseForBump.removeAll()
             textureUploadDriver.tearDown { [bridge] tex in
                 bridge.destroy(tex)
             }
@@ -978,7 +1031,7 @@
             bridge.destroy(sunEntity)
 
             // Destroy material instances in WaterMaterialDriverPolicy.destroyOrder (water then underwater)
-            for key in ["water", "underwater"] {
+            for key in ["water", "water_lit", "underwater"] {
                 if let mi = sharedInstances.removeValue(forKey: key) {
                     bridge.destroy(mi)
                 }
@@ -2062,7 +2115,7 @@
                 bridge.add(terrainEntity, to: scene)
             }
 
-            // Region Water (water.filamat + underwater.filamat on water layer bit 1)
+            // Region Water (water.filamat + water_lit.filamat + underwater.filamat on water layer bit 1)
             if let waterMat = loadedMaterials["water"],
                let waterMi = bridge.createMaterialInstance(from: waterMat, name: "region_water"),
                let underwaterMat = loadedMaterials["underwater"],
@@ -2070,22 +2123,46 @@
                 sharedInstances["water"] = waterMi
                 sharedInstances["underwater"] = underwaterMi
 
-                bridge.setFloat(0.06, forParameter: "uNormalScale", on: waterMi)
-                bridge.setFloat(1.0, forParameter: "uSunUp", on: waterMi)
-                bridge.setFloat(0.0, forParameter: "uUseNormalMap", on: waterMi)
-                bridge.setFloat(0.0, forParameter: "uUseEnvironmentMap", on: waterMi)
-                bridge.setFloat(0.0, forParameter: "uUseRefraction", on: waterMi)
-                bridge.setFloat(1.0, forParameter: "uRefractionDepth", on: waterMi)
-                bridge.setFloat(1.0, forParameter: "uDynamicWaves", on: waterMi)
-                bridge.setTexture(whiteTexture2D, samplerMode: .repeatLinear, forParameter: "uNormalMap", on: waterMi)
-                bridge.setTexture(whiteTexture2D, samplerMode: .repeatLinear, forParameter: "uNormalMap2", on: waterMi)
-                bridge.setTexture(whiteCubemap, samplerMode: .repeatLinear, forParameter: "uEnvironmentMap", on: waterMi)
-                bridge.setTexture(
-                    whiteTexture2D,
-                    samplerMode: .clampLinear,
-                    forParameter: RefractionMapSampler.uniformName,
-                    on: waterMi
-                )
+                let waterLitMi: LPFilamentMaterialInstance? = loadedMaterials["water_lit"].flatMap {
+                    bridge.createMaterialInstance(from: $0, name: "region_water_lit")
+                }
+                if let waterLitMi {
+                    sharedInstances["water_lit"] = waterLitMi
+                }
+
+                for surfaceMi in [waterMi, waterLitMi].compactMap({ $0 }) {
+                    bridge.setFloat(0.06, forParameter: "uNormalScale", on: surfaceMi)
+                    bridge.setFloat(1.0, forParameter: "uSunUp", on: surfaceMi)
+                    bridge.setFloat(0.0, forParameter: "uUseNormalMap", on: surfaceMi)
+                    bridge.setFloat(0.0, forParameter: "uUseEnvironmentMap", on: surfaceMi)
+                    bridge.setFloat(0.0, forParameter: "uUseRefraction", on: surfaceMi)
+                    bridge.setFloat(0.0, forParameter: "uUseRefractionDepth", on: surfaceMi)
+                    bridge.setFloat(1.0, forParameter: "uRefractionDepth", on: surfaceMi)
+                    bridge.setFloat(1.0, forParameter: "uDynamicWaves", on: surfaceMi)
+                    bridge.setFloat(WorldCameraMath.nearPlaneMeters, forParameter: "uDepthNear", on: surfaceMi)
+                    bridge.setFloat(WorldCameraMath.farPlaneMeters, forParameter: "uDepthFar", on: surfaceMi)
+                    bridge.setFloat(WaterShorelineDefaults.shoreFadeDepthMeters, forParameter: "uShoreFadeDepth", on: surfaceMi)
+                    bridge.setFloat(WaterShorelineDefaults.shoreFoamDepthMeters, forParameter: "uShoreFoamDepth", on: surfaceMi)
+                    bridge.setFloat(WaterShorelineDefaults.shoreFoamStrength, forParameter: "uShoreFoamStrength", on: surfaceMi)
+                    bridge.setFloat(0.0, forParameter: "uUseRippleMap", on: surfaceMi)
+                    bridge.setFloat(0.0, forParameter: "uMeniscusFactor", on: surfaceMi)
+                    bridge.setTexture(whiteTexture2D, samplerMode: .repeatLinear, forParameter: "uNormalMap", on: surfaceMi)
+                    bridge.setTexture(whiteTexture2D, samplerMode: .repeatLinear, forParameter: "uNormalMap2", on: surfaceMi)
+                    bridge.setTexture(whiteTexture2D, samplerMode: .clampLinear, forParameter: "uRippleMap", on: surfaceMi)
+                    bridge.setTexture(whiteCubemap, samplerMode: .repeatLinear, forParameter: "uEnvironmentMap", on: surfaceMi)
+                    bridge.setTexture(
+                        whiteTexture2D,
+                        samplerMode: .clampLinear,
+                        forParameter: RefractionMapSampler.uniformName,
+                        on: surfaceMi
+                    )
+                    bridge.setTexture(
+                        whiteTexture2D,
+                        samplerMode: .clampNearest,
+                        forParameter: "uRefractionDepthMap",
+                        on: surfaceMi
+                    )
+                }
                 bridge.setFloat3(SIMD3<Float>(0, 0, 1), forParameter: "uLightDir", on: underwaterMi)
                 bridge.setFloat(0.0, forParameter: "uVolumetric", on: underwaterMi)
 
@@ -2465,8 +2542,20 @@
             }
 
             particleSimulator.step(dt: dt, budget: budget)
-            let drawBatches = particleSimulator.buildBatches(cameraPose: pose, budget: budget)
+            let drawBatches = particleSimulator.buildBatches(
+                cameraPose: pose,
+                budget: budget,
+                ambientColor: SIMD3<Float>(0.35, 0.38, 0.44),
+                sunColor: skyConfig.sunColor
+            )
             guard let quadIb = ensureParticleQuadIndexBuffer() else { return }
+
+            let sceneDepthTex = pipeline.refractionPass?.depthTexture as? LPFilamentTexture
+            let softDepthEnabled = ParticleHdrEncoder.shouldEnableSoftDepthFade(
+                lowPowerMode: currentLowPowerMode(),
+                thermalState: currentPbrThermalState(),
+                hasSceneDepthTexture: sceneDepthTex != nil
+            )
 
             var activeKeys = Set<WorldParticleBatchKey>()
             activeKeys.reserveCapacity(drawBatches.count)
@@ -2490,6 +2579,11 @@
                     let entity = bridge.createEntity()
                     bridge.setTexture(whiteTexture2D, samplerMode: .clampLinear, forParameter: "uTexture", on: mi)
                     bridge.setFloat(0.0, forParameter: "uUseTexture", on: mi)
+                    bridge.setTexture(whiteTexture2D, samplerMode: .clampNearest, forParameter: "uSceneDepthMap", on: mi)
+                    bridge.setFloat(0.0, forParameter: "uUseSceneDepth", on: mi)
+                    bridge.setFloat(WorldCameraMath.nearPlaneMeters, forParameter: "uDepthNear", on: mi)
+                    bridge.setFloat(WorldCameraMath.farPlaneMeters, forParameter: "uDepthFar", on: mi)
+                    bridge.setFloat(ParticleHdrEncoder.defaultSoftFadeDistanceMeters, forParameter: "uSoftFadeDistance", on: mi)
                     bridge.buildRenderable(
                         on: entity,
                         vertexBuffer: vb,
@@ -2516,11 +2610,22 @@
                     )
                 }
 
+                if softDepthEnabled, let depthTex = sceneDepthTex {
+                    bridge.setTexture(depthTex, samplerMode: .clampNearest, forParameter: "uSceneDepthMap", on: record.materialInstance)
+                    bridge.setFloat(1.0, forParameter: "uUseSceneDepth", on: record.materialInstance)
+                    bridge.setFloat(WorldCameraMath.nearPlaneMeters, forParameter: "uDepthNear", on: record.materialInstance)
+                    bridge.setFloat(WorldCameraMath.farPlaneMeters, forParameter: "uDepthFar", on: record.materialInstance)
+                    bridge.setFloat(ParticleHdrEncoder.defaultSoftFadeDistanceMeters, forParameter: "uSoftFadeDistance", on: record.materialInstance)
+                } else {
+                    bridge.setTexture(whiteTexture2D, samplerMode: .clampNearest, forParameter: "uSceneDepthMap", on: record.materialInstance)
+                    bridge.setFloat(0.0, forParameter: "uUseSceneDepth", on: record.materialInstance)
+                }
+
                 if let texId = batch.key.textureId {
                     if record.boundTextureId != texId,
                        let tex = resolveGpuTexture(id: texId, priorityTier: TexturePriorityTier.worldNear, distanceSq: 64) {
                         bridge.setTexture(tex, samplerMode: .clampLinear, forParameter: "uTexture", on: record.materialInstance)
-                        bridge.setFloat(1.0, forParameter: "uUseTexture", on: record.materialInstance)
+                        bridge.setFloat(2.0, forParameter: "uUseTexture", on: record.materialInstance)
                         record.boundTextureId = texId
                     }
                 } else if record.boundTextureId != nil {
@@ -2987,8 +3092,16 @@
 
         private func rebuildPrimEntities(from prims: [WorldRenderPrim]) {
             let pose = cameraPose
-            // Exclude water prims and HUD attachments from the 3D world pass.
-            let activePrims = prims.filter { !$0.isWaterPrim && ($0.isAvatar || !isHudAttachmentPoint($0.attachmentPoint)) }
+            // Partition hardware-instanced foliage (SL trees & grass) out of per-prim entities.
+            let foliagePrims = prims.filter {
+                $0.isFoliage && !$0.isWaterPrim && !$0.isAvatar && !isHudAttachmentPoint($0.attachmentPoint)
+            }
+            rebuildFoliageInstanceBatches(from: foliagePrims, cameraPosition: pose.eye)
+
+            // Exclude water prims, foliage prims, and HUD attachments from the per-prim entity pass.
+            let activePrims = prims.filter {
+                !$0.isWaterPrim && !$0.isFoliage && ($0.isAvatar || !isHudAttachmentPoint($0.attachmentPoint))
+            }
             let primsById = Dictionary(uniqueKeysWithValues: activePrims.map { ($0.localId, $0) })
             let incomingIds = Set(activePrims.map(\.localId))
 
@@ -3488,7 +3601,17 @@
                     let useBlend = resolved.isBlend
                     let useMasked = resolved.isMasked
                     let tex = resolveGpuTexture(id: appearance.textureId, priorityTier: priorityTier, distanceSq: distSq)
-                    let normTex = resolveGpuTexture(id: appearance.normalTextureId, priorityTier: priorityTier, distanceSq: distSq)
+                    var normTex = resolveGpuTexture(id: appearance.normalTextureId, priorityTier: priorityTier, distanceSq: distSq)
+                    if normTex == nil,
+                       appearance.pbrMaterialId == nil,
+                       LegacySurfaceMaterial.isSupportedBump(appearance.bump) {
+                        let diffuseSource = appearance.textureId.flatMap { decodedDiffuseForBump[$0] }
+                        normTex = legacyBumpCache.resolveNormalTexture(
+                            bump: appearance.bump,
+                            diffuseTextureId: appearance.textureId,
+                            diffuseSource: diffuseSource
+                        )
+                    }
                     let mrTex = resolveGpuTexture(id: appearance.metallicRoughnessTextureId, priorityTier: priorityTier, distanceSq: distSq)
                     let emTex = resolveGpuTexture(id: appearance.emissiveTextureId, priorityTier: priorityTier, distanceSq: distSq)
                     applyRigidMaterialParameters(
@@ -3552,6 +3675,167 @@
                     ownedIndexBuffers: []
                 )
             }
+        }
+
+        private func rebuildFoliageInstanceBatches(
+            from foliagePrims: [WorldRenderPrim],
+            cameraPosition: SIMD3<Float>
+        ) {
+            destroyFoliageBatches()
+            guard !foliagePrims.isEmpty else { return }
+
+            let terrainGridSide = Int(sqrt(Double(terrainLastHeights.count)))
+            let hasTerrainGrid = terrainGridSide >= 2 && terrainGridSide * terrainGridSide == terrainLastHeights.count
+            let sampleTerrain: ((Float, Float) -> Float)? = hasTerrainGrid ? { [heights = terrainLastHeights] wx, wy in
+                let gx = min(max(wx / 256.0 * Float(terrainGridSide - 1), 0), Float(terrainGridSide - 1))
+                let gy = min(max(wy / 256.0 * Float(terrainGridSide - 1), 0), Float(terrainGridSide - 1))
+                let ix = min(Int(gx), terrainGridSide - 1)
+                let iy = min(Int(gy), terrainGridSide - 1)
+                return heights[iy * terrainGridSide + ix]
+            } : nil
+
+            struct GroupedFoliage {
+                var submesh: WorldBuiltSubmesh
+                var appearance: WorldPrimFaceAppearance
+                var transforms: [simd_float4x4]
+                var isMasked: Bool
+            }
+
+            var grouped: [FilamentFoliageBatchKey: GroupedFoliage] = [:]
+            var cachedUnitMeshes: [String: [WorldBuiltSubmesh]] = [:]
+
+            for prim in foliagePrims {
+                let isGrass = prim.pcode == PCode.grass.rawValue
+                let species = isGrass
+                    ? FoliageMeshGenerator.normalizedGrassSpecies(prim.treeSpecies)
+                    : FoliageMeshGenerator.normalizedTreeSpecies(prim.treeSpecies)
+                let dist = simd_distance(prim.position, cameraPosition)
+                let detailTier: FoliageDetailTier = dist < 48.0 ? .high : (dist < 120.0 ? .medium : .low)
+                let meshCacheTag = "\(prim.pcode)_\(species)_\(detailTier)"
+                let submeshes: [WorldBuiltSubmesh]
+                if let existing = cachedUnitMeshes[meshCacheTag] {
+                    submeshes = existing
+                } else {
+                    let generated = isGrass
+                        ? FoliageMeshGenerator.buildGrassSubmeshes(species: species, detail: detailTier)
+                        : FoliageMeshGenerator.buildTreeSubmeshes(species: species, detail: detailTier)
+                    cachedUnitMeshes[meshCacheTag] = generated
+                    submeshes = generated
+                }
+                let defaultAppearances = FoliageMeshGenerator.defaultFaceAppearances(pcode: prim.pcode, species: species)
+                let mat4: simd_float4x4
+                if isGrass, let sampleTerrain {
+                    let conformedZ = sampleTerrain(prim.position.x, prim.position.y)
+                    mat4 = WorldCameraMath.modelMatrix(
+                        position: SIMD3<Float>(prim.position.x, prim.position.y, conformedZ),
+                        rotation: prim.rotation,
+                        scale: prim.scale
+                    )
+                } else {
+                    mat4 = modelMatrix(for: prim)
+                }
+
+                for sub in submeshes where !sub.vertices.isEmpty && !sub.indices.isEmpty {
+                    let appearance = prim.faceAppearances[sub.faceIndex]
+                        ?? defaultAppearances[sub.faceIndex]
+                        ?? prim.appearance(forFace: sub.faceIndex)
+                    var colorHasher = Hasher()
+                    colorHasher.combine(Int((appearance.color.x * 255).rounded()))
+                    colorHasher.combine(Int((appearance.color.y * 255).rounded()))
+                    colorHasher.combine(Int((appearance.color.z * 255).rounded()))
+                    colorHasher.combine(Int((appearance.color.w * 255).rounded()))
+                    let key = FilamentFoliageBatchKey(
+                        pcode: prim.pcode,
+                        species: species,
+                        detailTier: detailTier,
+                        faceIndex: sub.faceIndex,
+                        textureId: appearance.textureId,
+                        colorHash: colorHasher.finalize()
+                    )
+                    let isMasked = isGrass || sub.faceIndex == FoliageMeshGenerator.canopyFaceIndex
+                    if var existing = grouped[key] {
+                        existing.transforms.append(mat4)
+                        grouped[key] = existing
+                    } else {
+                        grouped[key] = GroupedFoliage(
+                            submesh: sub,
+                            appearance: appearance,
+                            transforms: [mat4],
+                            isMasked: isMasked
+                        )
+                    }
+                }
+            }
+
+            for (key, group) in grouped where !group.transforms.isEmpty {
+                let matName = group.isMasked ? FilamentMaterialName.primLitMask.rawValue : FilamentMaterialName.primLit.rawValue
+                guard let mat = loadedMaterials[matName] ?? loadedMaterials["prim_lit"] ?? loadedMaterials["prim"],
+                      let mi = bridge.createMaterialInstance(from: mat, name: "foliage_\(key.pcode)_\(key.species)_f\(key.faceIndex)"),
+                      let vb = Self.uploadRigidVertices(group.submesh.vertices, bridge: bridge),
+                      let ib = Self.uploadIndices(group.submesh.indices, bridge: bridge) else {
+                    continue
+                }
+                let instanceCount = UInt32(group.transforms.count)
+                let instanceBuffer: LPFilamentInstanceBuffer? = group.transforms.withUnsafeBufferPointer { ptr in
+                    guard let base = ptr.baseAddress else { return nil }
+                    return bridge.createInstanceBuffer(withCapacity: instanceCount, localTransforms: base)
+                }
+                guard let instanceBuffer else {
+                    bridge.destroy(vb)
+                    bridge.destroy(ib)
+                    bridge.destroy(mi)
+                    continue
+                }
+                let tex = resolveGpuTexture(id: group.appearance.textureId, priorityTier: TexturePriorityTier.worldMid, distanceSq: 100)
+                applyRigidMaterialParameters(
+                    on: mi,
+                    appearance: group.appearance,
+                    texture: tex,
+                    isUnlit: loadedMaterials["prim_lit"] == nil,
+                    isBlend: false,
+                    isMasked: group.isMasked
+                )
+                let entity = bridge.createEntity()
+                bridge.buildInstancedRenderable(
+                    on: entity,
+                    vertexBuffer: vb,
+                    indexBuffer: ib,
+                    materialInstance: mi,
+                    instanceBuffer: instanceBuffer,
+                    instanceCount: instanceCount,
+                    boundsMin: SIMD3<Float>(-256, -256, -256),
+                    boundsMax: SIMD3<Float>(512, 512, 512),
+                    layerMaskSelect: UInt8(WaterRenderLayers.defaultLayerMask),
+                    layerMaskValues: UInt8(WaterRenderLayers.defaultLayerMask),
+                    culling: false,
+                    castShadows: true,
+                    receiveShadows: true
+                )
+                bridge.add(entity, to: scene)
+                foliageBatches[key] = FilamentFoliageBatchRecord(
+                    entity: entity,
+                    vertexBuffer: vb,
+                    indexBuffer: ib,
+                    instanceBuffer: instanceBuffer,
+                    materialInstance: mi,
+                    instanceCount: instanceCount,
+                    textureId: group.appearance.textureId,
+                    boundTextureId: tex != nil ? group.appearance.textureId : nil
+                )
+            }
+        }
+
+        private func destroyFoliageBatches() {
+            for record in foliageBatches.values {
+                bridge.remove(record.entity, from: scene)
+                bridge.destroyRenderableComponent(on: record.entity)
+                bridge.destroy(record.entity)
+                bridge.destroy(record.instanceBuffer)
+                bridge.destroy(record.vertexBuffer)
+                bridge.destroy(record.indexBuffer)
+                bridge.destroy(record.materialInstance)
+            }
+            foliageBatches.removeAll()
         }
 
         private func applyRigidMaterialParameters(
@@ -3773,9 +4057,15 @@
             }
             for (key, var record) in particleBatches where key.textureId == textureId {
                 bridge.setTexture(texture, samplerMode: .clampLinear, forParameter: "uTexture", on: record.materialInstance)
-                bridge.setFloat(flag, forParameter: "uUseTexture", on: record.materialInstance)
+                bridge.setFloat(enabled ? 2.0 : 0.0, forParameter: "uUseTexture", on: record.materialInstance)
                 record.boundTextureId = enabled ? textureId : nil
                 particleBatches[key] = record
+            }
+            for (key, var record) in foliageBatches where record.textureId == textureId {
+                bridge.setTexture(texture, samplerMode: .repeatLinear, forParameter: "uTexture", on: record.materialInstance)
+                bridge.setFloat(flag, forParameter: "uUseTexture", on: record.materialInstance)
+                record.boundTextureId = enabled ? textureId : nil
+                foliageBatches[key] = record
             }
             if enabled {
                 pumpTerrainPbrTextures()
@@ -3836,6 +4126,12 @@
                 record.boundTextureId = nil
                 particleBatches[key] = record
             }
+            for (key, var record) in foliageBatches where record.boundTextureId != nil {
+                bridge.setTexture(whiteTexture2D, samplerMode: .repeatLinear, forParameter: "uTexture", on: record.materialInstance)
+                bridge.setFloat(0.0, forParameter: "uUseTexture", on: record.materialInstance)
+                record.boundTextureId = nil
+                foliageBatches[key] = record
+            }
             for tex in textures.values {
                 bridge.destroy(tex)
             }
@@ -3844,62 +4140,73 @@
         private func applyWaterDriver(step: FilamentFrameStepOutput, pose: WorldEngineCameraPose) {
             guard let waterMi = sharedInstances["water"],
                   let underwaterMi = sharedInstances["underwater"] else { return }
+            let waterLitMi = sharedInstances["water_lit"]
+            let surfaceInstances = [waterMi, waterLitMi].compactMap { $0 }
 
-            switch step.waterEnvBindAction {
-            case .noOpUnchanged:
-                break
-            case .bindTexture(let flag):
-                if let envTex = pipeline.reflectionsManager.reflections as? LPFilamentTexture {
-                    bridge.setTexture(envTex, samplerMode: .repeatLinear, forParameter: "uEnvironmentMap", on: waterMi)
-                    bridge.setFloat(flag, forParameter: "uUseEnvironmentMap", on: waterMi)
+            for surfaceMi in surfaceInstances {
+                switch step.waterEnvBindAction {
+                case .noOpUnchanged:
+                    break
+                case .bindTexture(let flag):
+                    if let envTex = pipeline.reflectionsManager.reflections as? LPFilamentTexture {
+                        bridge.setTexture(envTex, samplerMode: .repeatLinear, forParameter: "uEnvironmentMap", on: surfaceMi)
+                        bridge.setFloat(flag, forParameter: "uUseEnvironmentMap", on: surfaceMi)
+                    }
+                case .bindWhitePlaceholder(let flag):
+                    bridge.setTexture(whiteCubemap, samplerMode: .repeatLinear, forParameter: "uEnvironmentMap", on: surfaceMi)
+                    bridge.setFloat(flag, forParameter: "uUseEnvironmentMap", on: surfaceMi)
                 }
-            case .bindWhitePlaceholder(let flag):
-                bridge.setTexture(whiteCubemap, samplerMode: .repeatLinear, forParameter: "uEnvironmentMap", on: waterMi)
-                bridge.setFloat(flag, forParameter: "uUseEnvironmentMap", on: waterMi)
-            }
 
-            switch step.waterRefractionBindAction {
-            case .noOpUnchanged:
-                break
-            case .bindTexture(let flag):
-                if let refrTex = pipeline.refractionPass?.texture as? LPFilamentTexture {
-                    // RefractionMapSampler + WaterMaterialDriverPolicy: LINEAR min/mag, CLAMP_TO_EDGE.
+                switch step.waterRefractionBindAction {
+                case .noOpUnchanged:
+                    break
+                case .bindTexture(let flag):
+                    if let refrTex = pipeline.refractionPass?.texture as? LPFilamentTexture {
+                        bridge.setTexture(
+                            refrTex,
+                            samplerMode: .clampLinear,
+                            forParameter: RefractionMapSampler.uniformName,
+                            on: surfaceMi
+                        )
+                        bridge.setFloat(flag, forParameter: "uUseRefraction", on: surfaceMi)
+                    }
+                    if let depthTex = pipeline.refractionPass?.depthTexture as? LPFilamentTexture {
+                        bridge.setTexture(depthTex, samplerMode: .clampNearest, forParameter: "uRefractionDepthMap", on: surfaceMi)
+                        bridge.setFloat(flag, forParameter: "uUseRefractionDepth", on: surfaceMi)
+                    } else {
+                        bridge.setTexture(whiteTexture2D, samplerMode: .clampNearest, forParameter: "uRefractionDepthMap", on: surfaceMi)
+                        bridge.setFloat(0.0, forParameter: "uUseRefractionDepth", on: surfaceMi)
+                    }
+                case .bindWhitePlaceholder(let flag):
                     bridge.setTexture(
-                        refrTex,
+                        whiteTexture2D,
                         samplerMode: .clampLinear,
                         forParameter: RefractionMapSampler.uniformName,
-                        on: waterMi
+                        on: surfaceMi
                     )
-                    bridge.setFloat(flag, forParameter: "uUseRefraction", on: waterMi)
+                    bridge.setFloat(flag, forParameter: "uUseRefraction", on: surfaceMi)
+                    bridge.setTexture(whiteTexture2D, samplerMode: .clampNearest, forParameter: "uRefractionDepthMap", on: surfaceMi)
+                    bridge.setFloat(0.0, forParameter: "uUseRefractionDepth", on: surfaceMi)
                 }
-            case .bindWhitePlaceholder(let flag):
-                bridge.setTexture(
-                    whiteTexture2D,
-                    samplerMode: .clampLinear,
-                    forParameter: RefractionMapSampler.uniformName,
-                    on: waterMi
-                )
-                bridge.setFloat(flag, forParameter: "uUseRefraction", on: waterMi)
-            }
 
-            bridge.setFloat(step.weatherTimeSeconds, forParameter: "uTime", on: waterMi)
-            bridge.setFloat(pipeline.waterHeightMeters, forParameter: "uWaterHeight", on: waterMi)
-            bridge.setFloat3(pose.eye, forParameter: "uCameraPos", on: waterMi)
-            // Surface fog (session 1525): water.mat's refracted
-            // colour / refraction fog / opacity read uFogColor +
-            // uFogDensity; write the same waterState pair the
-            // underwater instance gets below, every sync, so the
-            // surface never runs on black/zero .mat defaults.
-            bridge.setFloat3(
-                waterState.fogColor,
-                forParameter: WaterMaterialDriverPolicy.waterFogSyncUniforms[0],
-                on: waterMi
-            )
-            bridge.setFloat(
-                waterState.fogDensity,
-                forParameter: WaterMaterialDriverPolicy.waterFogSyncUniforms[1],
-                on: waterMi
-            )
+                bridge.setFloat(step.weatherTimeSeconds, forParameter: "uTime", on: surfaceMi)
+                bridge.setFloat(pipeline.waterHeightMeters, forParameter: "uWaterHeight", on: surfaceMi)
+                bridge.setFloat(WorldCameraMath.nearPlaneMeters, forParameter: "uDepthNear", on: surfaceMi)
+                bridge.setFloat(WorldCameraMath.farPlaneMeters, forParameter: "uDepthFar", on: surfaceMi)
+                bridge.setFloat(WaterShorelineDefaults.shoreFadeDepthMeters, forParameter: "uShoreFadeDepth", on: surfaceMi)
+                bridge.setFloat(WaterShorelineDefaults.shoreFoamDepthMeters, forParameter: "uShoreFoamDepth", on: surfaceMi)
+                bridge.setFloat(WaterShorelineDefaults.shoreFoamStrength, forParameter: "uShoreFoamStrength", on: surfaceMi)
+                bridge.setFloat3(
+                    waterState.fogColor,
+                    forParameter: WaterMaterialDriverPolicy.waterFogSyncUniforms[0],
+                    on: surfaceMi
+                )
+                bridge.setFloat(
+                    waterState.fogDensity,
+                    forParameter: WaterMaterialDriverPolicy.waterFogSyncUniforms[1],
+                    on: surfaceMi
+                )
+            }
 
             // Write all 9 underwater uniforms every sync per WaterMaterialDriverPolicy.
             bridge.setFloat3(waterState.fogColor, forParameter: "uFogColor", on: underwaterMi)
@@ -3912,9 +4219,23 @@
             bridge.setFloat3(skyConfig.sunDirection, forParameter: "uLightDir", on: underwaterMi)
             bridge.setFloat(0.0, forParameter: "uVolumetric", on: underwaterMi)
 
-            if step.waterSwapPlan.setMaterialInstance {
-                let targetInstance = step.waterSwapPlan.appliedAfter ? underwaterMi : waterMi
+            let isUnderwater = step.waterSwapPlan.appliedAfter
+            let wantLitWater = !isUnderwater && (appliedSunShadowActive == true) && waterLitMi != nil
+            let shadowChanged = waterShadowSwitchState.update(
+                underwater: isUnderwater,
+                receiveShadows: wantLitWater
+            )
+            if step.waterSwapPlan.setMaterialInstance || shadowChanged {
+                let targetInstance: LPFilamentMaterialInstance
+                if isUnderwater {
+                    targetInstance = underwaterMi
+                } else if wantLitWater, let litMi = waterLitMi {
+                    targetInstance = litMi
+                } else {
+                    targetInstance = waterMi
+                }
                 bridge.setMaterialInstance(targetInstance, atPrimitiveIndex: 0, on: waterEntity)
+                bridge.setReceiveShadows(wantLitWater, on: waterEntity)
             }
         }
 
@@ -4266,6 +4587,16 @@
                     self.bridge.setRenderTarget(rt, on: view)
                     self.bridge.setViewportX(0, y: 0, width: UInt32(width), height: UInt32(height), on: view)
                     return (rt, rt.colorTexture)
+                },
+                createTargetWithDepth: { [weak self] viewObj, width, height -> (AnyObject, AnyObject, AnyObject?)? in
+                    guard let self, !self.isDestroyed,
+                          let view = viewObj as? LPFilamentView,
+                          let rt = self.bridge.createOffscreenRenderTarget(withWidth: UInt32(width), height: UInt32(height)) else {
+                        return nil
+                    }
+                    self.bridge.setRenderTarget(rt, on: view)
+                    self.bridge.setViewportX(0, y: 0, width: UInt32(width), height: UInt32(height), on: view)
+                    return (rt, rt.colorTexture, rt.depthTexture)
                 },
                 renderView: { [weak self] viewObj in
                     guard let self, !self.isDestroyed, let view = viewObj as? LPFilamentView else { return }
