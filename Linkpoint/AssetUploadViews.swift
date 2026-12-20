@@ -684,7 +684,13 @@ struct AssetUploadView: View {
     }
 
     private func prepareImageInspection(id: UUID, data: Data, fileName: String) async {
+        // Session 1660: c832 labels adopted at the live decode
+        // site, resolved at event time in the in-app locale.
+        let labels = UploadDecodeAndTaskCopyLabels.localized(in: locale)
         let outcome: PreparedImageOutcome = await Task.detached(priority: .userInitiated) {
+            if data.isEmpty {
+                return .failed(labels.selectedFileEmpty)
+            }
             if let platformImage = PlatformImage(data: data) {
                 let preview = Self.downsampled(platformImage, maxDimension: 512)
                 let dims = SnapshotImageRenderer.pixelDimensions(of: platformImage)
@@ -706,7 +712,7 @@ struct AssetUploadView: View {
                 )
                 return .decoded(preview: nil, inspection: imageInspection)
             }
-            return .failed("Could not decode this image.")
+            return .failed(labels.decodeImageError(fileName: fileName))
         }.value
 
         await MainActor.run {

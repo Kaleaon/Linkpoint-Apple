@@ -1832,9 +1832,11 @@ func diagnosticsTelemetrySnapshotExportText(
 /// back to English, so a placeholder-less locale
 /// never drops the file or item name), and
 /// single-pass literal rendering (an inserted name is
-/// never rescanned). Live call sites adopt
-/// `localized(in:)` when they take labels; no fake
-/// caller is wired here. Touch / single-window
+/// never rescanned). Session 1660 wired the decode and
+/// empty-file labels into AssetUploadViews'
+/// prepareImageInspection; the open-file and copy
+/// reasons still await live sites that emit them (no
+/// fake caller). Touch / single-window
 /// parameters: these are sheet/banner status strings,
 /// resolved at event time in the current locale, so a
 /// backgrounded-then-foregrounded app never shows a
