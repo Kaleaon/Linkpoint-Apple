@@ -325,7 +325,7 @@ struct WorldControlsOverlayView: View {
                         .linkpointFont(.body, weight: .semibold)
                         .frame(width: 44, height: 44)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.linkpointFocusable)
                 .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                 .accessibilityLabel(L10n.Shell.Onboarding.controlsCloseA11y.key)
                 .accessibilityIdentifier("world_controls_overlay_close_button")

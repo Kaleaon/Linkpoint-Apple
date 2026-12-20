@@ -1249,6 +1249,51 @@ enum ResidentProfileFetchOutcome: Equatable, Sendable {
     case unavailable(String)
 }
 
+/// Bounded parallel batcher for resident profile detail requests (picks and
+/// classifieds) that caps active simulator calls while preserving summary order.
+enum ResidentProfileDetailBatcher {
+    static let maxDetailConcurrency = 4
+    static let maxDetailItems = 12
+
+    /// Runs `operation` across `items` with at most `maxConcurrency` child tasks
+    /// in flight at once, returning non-nil results in the exact order of `items`.
+    static func mapOrdered<Input, Output: Sendable>(
+        _ items: [Input],
+        maxConcurrency: Int = maxDetailConcurrency,
+        operation: @escaping @Sendable (Input) async -> Output?
+    ) async -> [Output] {
+        guard !items.isEmpty else { return [] }
+        let limit = max(1, min(maxConcurrency, items.count))
+        return await withTaskGroup(of: (Int, Output?).self) { group in
+            var results = [Output?](repeating: nil, count: items.count)
+            var nextIndex = 0
+
+            while nextIndex < limit {
+                let index = nextIndex
+                let item = items[index]
+                nextIndex += 1
+                group.addTask {
+                    (index, await operation(item))
+                }
+            }
+
+            while let (index, output) = await group.next() {
+                results[index] = output
+                if nextIndex < items.count {
+                    let indexToRun = nextIndex
+                    let item = items[indexToRun]
+                    nextIndex += 1
+                    group.addTask {
+                        (indexToRun, await operation(item))
+                    }
+                }
+            }
+
+            return results.compactMap { $0 }
+        }
+    }
+}
+
 /// Protocol-typed gateway for resident profiles and social verbs:
 /// queries the Second Life `AgentProfile` HTTP/LLSD capability when advertised
 /// (with `linkpoint-base` UDP `AvatarPropertiesRequest` fallback on OpenSimulator),
@@ -1260,6 +1305,12 @@ protocol ResidentProfileGateway {
     func fetchProfile(avatarId: UUID, hasSession: Bool) async -> ResidentProfileFetchOutcome
 
     func fetchProfile(
+        id: UUID,
+        hasSession: Bool,
+        completion: @escaping (SocialProfileGatewayOutcome<ResidentProfileDetails>) -> Void
+    )
+
+    func fetchProfileSummary(
         id: UUID,
         hasSession: Bool,
         completion: @escaping (SocialProfileGatewayOutcome<ResidentProfileDetails>) -> Void
@@ -1323,6 +1374,14 @@ extension ResidentProfileGateway {
                 }
             }
         }
+    }
+
+    func fetchProfileSummary(
+        id: UUID,
+        hasSession: Bool,
+        completion: @escaping (SocialProfileGatewayOutcome<ResidentProfileDetails>) -> Void
+    ) {
+        fetchProfile(id: id, hasSession: hasSession, completion: completion)
     }
 
     func updateOwnProfile(

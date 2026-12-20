@@ -1396,7 +1396,7 @@ struct LoginView: View {
                     minHeight: AccessibleControlsDefaults.minControlRowHeight
                 )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.linkpointFocusable)
         .disabled(working)
         .accessibilityLabel(
             passwordVisible
@@ -2041,7 +2041,7 @@ struct LoginView: View {
                     in: Capsule()
                 )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.linkpointFocusableCapsule)
             .disabled(working)
             .accessibilityLabel(L10n.Shell.Language.pickerTitle.key)
             .accessibilityValue(Text(verbatim: loginLanguagePillPlan.accessibilityValue))
