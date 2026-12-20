@@ -340,6 +340,7 @@ final class AccessibleHeadingAuditTests: XCTestCase {
             "EventKitCalendarCoordinator.swift",
             "SnapshotPreviewSheetView.swift",
             "WorldViewportHostView.swift",
+            "DesignPackShells.swift",
         ]
 
         for fileName in requiredFiles {

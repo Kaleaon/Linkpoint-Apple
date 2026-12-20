@@ -1085,4 +1085,96 @@ final class SnapshotCaptureLogicTests: XCTestCase {
             .success(.completed(SnapshotShareServerResponse(statusMessage: "Postcard queued", referenceID: nil)))
         )
     }
+
+    #if !canImport(LinkpointCore)
+
+        // MARK: - Background Snapshot Disk I/O & Share Cleanup
+
+        func testOffMainActorSnapshotShareWriteAndCleanupIsolateConsecutiveShares() async throws {
+            let baseDir = FileManager.default.temporaryDirectory
+                .appendingPathComponent("linkpoint-snapshot-io-test-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: baseDir, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: baseDir) }
+
+            let firstPayload = Data(repeating: 0xAA, count: 64 * 1024)
+            let secondPayload = Data(repeating: 0xBB, count: 64 * 1024)
+
+            let firstURL = try await SnapshotTemporaryFileIO.writeTemporaryShareFile(
+                data: firstPayload,
+                fileNamePrefix: "Harbor_Sunset",
+                fileExtension: "jpg",
+                baseDirectory: baseDir
+            )
+            let secondURL = try await SnapshotTemporaryFileIO.writeTemporaryShareFile(
+                data: secondPayload,
+                fileNamePrefix: "Harbor_Sunset",
+                fileExtension: "jpg",
+                baseDirectory: baseDir
+            )
+
+            let firstDir = firstURL.deletingLastPathComponent()
+            let secondDir = secondURL.deletingLastPathComponent()
+
+            XCTAssertEqual(firstURL.lastPathComponent, "Harbor_Sunset.jpg")
+            XCTAssertEqual(secondURL.lastPathComponent, "Harbor_Sunset.jpg")
+            XCTAssertNotEqual(firstDir.standardizedFileURL, secondDir.standardizedFileURL)
+            XCTAssertEqual(try Data(contentsOf: firstURL), firstPayload)
+            XCTAssertEqual(try Data(contentsOf: secondURL), secondPayload)
+
+            // Removing the first share asynchronously must not delete the second share.
+            await SnapshotTemporaryFileIO.removeTemporaryShareFile(at: firstURL).value
+            XCTAssertFalse(FileManager.default.fileExists(atPath: firstURL.path))
+            XCTAssertFalse(FileManager.default.fileExists(atPath: firstDir.path))
+            XCTAssertTrue(FileManager.default.fileExists(atPath: secondURL.path))
+            XCTAssertEqual(try Data(contentsOf: secondURL), secondPayload)
+
+            await SnapshotTemporaryFileIO.removeTemporaryShareFile(at: secondURL).value
+            XCTAssertFalse(FileManager.default.fileExists(atPath: secondURL.path))
+            XCTAssertFalse(FileManager.default.fileExists(atPath: secondDir.path))
+            XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: baseDir.path).isEmpty)
+        }
+
+        func testOffMainActorSnapshotAtomicWriteAndFailureHandling() async throws {
+            let baseDir = FileManager.default.temporaryDirectory
+                .appendingPathComponent("linkpoint-snapshot-atomic-test-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: baseDir, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: baseDir) }
+
+            let payload = Data(repeating: 0x5A, count: 128 * 1024)
+            let destinationURL = baseDir.appendingPathComponent("snapshot.png")
+            try await SnapshotTemporaryFileIO.writeAtomically(data: payload, to: destinationURL)
+            XCTAssertEqual(try Data(contentsOf: destinationURL), payload)
+
+            // Writing to an unwritable parent path propagates the error cleanly.
+            let blockingFile = baseDir.appendingPathComponent("not-a-directory")
+            try Data("blocker".utf8).write(to: blockingFile)
+
+            do {
+                _ = try await SnapshotTemporaryFileIO.writeTemporaryShareFile(
+                    data: payload,
+                    fileNamePrefix: "Blocked",
+                    fileExtension: "png",
+                    baseDirectory: blockingFile
+                )
+                XCTFail("Expected writeTemporaryShareFile to throw when baseDirectory is a file")
+            } catch {
+                // Expected.
+            }
+
+            do {
+                try await SnapshotTemporaryFileIO.writeAtomically(
+                    data: payload,
+                    to: blockingFile.appendingPathComponent("out.png")
+                )
+                XCTFail("Expected writeAtomically to throw when parent path is a file")
+            } catch {
+                // Expected.
+            }
+
+            // Removing a non-unique standalone file deletes only that file and leaves siblings intact.
+            await SnapshotTemporaryFileIO.removeTemporaryShareFile(at: destinationURL).value
+            XCTAssertFalse(FileManager.default.fileExists(atPath: destinationURL.path))
+            XCTAssertTrue(FileManager.default.fileExists(atPath: blockingFile.path))
+        }
+    #endif
 }
