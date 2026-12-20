@@ -11961,7 +11961,7 @@ final class SessionBridge {
                 primIsFlying = false
             }
 
-            let baseColor: SIMD4<Float>
+            var baseColor: SIMD4<Float>
             if obj.isAvatar {
                 let hasResolvedTextures = defaultTextureId != nil || !faceAppearances.isEmpty
                 if hasResolvedTextures {
@@ -11976,6 +11976,13 @@ final class SessionBridge {
             } else {
                 baseColor = SIMD4<Float>(0.80, 0.78, 0.74, 1.0)
             }
+            if !obj.isAvatar,
+               let defaultFace = obj.textures?.default_ as AnyObject as? NSObject,
+               defaultFace.responds(to: NSSelectorFromString("colorA")),
+               let alpha = (defaultFace.value(forKey: "colorA") as? NSNumber)?.floatValue,
+               alpha < 0.99 {
+                baseColor.w = max(alpha, 0)
+            }
 
             let hoverTextAlpha = resolveHoverTextAlpha(obj)
             let primTextureAnim = resolveTextureAnim(obj)
@@ -11987,6 +11994,7 @@ final class SessionBridge {
                 iz: obj.rotation.z,
                 r: obj.rotation.w
             )
+            let attachmentInventoryItemId = resolveAttachmentInventoryItemId(for: obj)
             let selfAttachmentPoint = resolveSelfAttachmentPoint(
                 for: obj,
                 effectiveAttachmentPoint: effectiveAttachmentPoint,
@@ -12007,7 +12015,7 @@ final class SessionBridge {
                     localPosition: rawLocalPos,
                     localRotation: rawLocalRot,
                     scale: scale,
-                    inventoryItemId: resolveAttachmentInventoryItemId(for: obj),
+                    inventoryItemId: attachmentInventoryItemId,
                     isHud: isHud
                 ))
             }
@@ -12016,6 +12024,7 @@ final class SessionBridge {
                 ? rawLocalPos
                 : nil
 
+            var primHasParticles = false
             if !isHud, let emitter = resolveParticleEmitter(
                 for: obj,
                 localId: localId,
@@ -12023,7 +12032,12 @@ final class SessionBridge {
                 rotation: resolvedRot
             ) {
                 particleEmitters.append(emitter)
+                primHasParticles = true
+            } else if !obj.isAvatar {
+                primHasParticles = resolveHasParticles(for: obj)
             }
+            let primFlexibleParams = obj.isAvatar ? nil : resolveFlexibleParams(for: obj)
+            let primIsLight = obj.isAvatar ? false : resolveIsLight(for: obj)
 
             prims.append(WorldRenderPrim(
                 localId: localId,
@@ -12048,10 +12062,14 @@ final class SessionBridge {
                 isSelfAvatar: isSelfAvatar,
                 isWaterPrim: isWaterPrim,
                 attachmentPoint: effectiveAttachmentPoint,
+                attachItemId: attachmentInventoryItemId,
                 attachmentLocalOffset: rigidLocalOffset,
                 hasSkin: primHasSkin,
                 isFlying: primIsFlying,
                 velocity: primVelocity,
+                flexibleParams: primFlexibleParams,
+                hasParticles: primHasParticles,
+                isLight: primIsLight,
                 clickAction: primClickAction
             ))
         }
@@ -12250,6 +12268,60 @@ final class SessionBridge {
             hops += 1
         }
         return false
+    }
+
+    private func resolveHasParticles(for obj: linkpoint_base.SimObject) -> Bool {
+        let rawObj = obj as NSObject
+        for key in ["particles", "particleSystem"] where rawObj.responds(to: NSSelectorFromString(key)) {
+            if rawObj.value(forKey: key) != nil {
+                return true
+            }
+        }
+        return false
+    }
+
+    private func resolveIsLight(for obj: linkpoint_base.SimObject) -> Bool {
+        let rawObj = obj as NSObject
+        for key in ["isLight", "hasLight"] where rawObj.responds(to: NSSelectorFromString(key)) {
+            if let flag = rawObj.value(forKey: key) as? NSNumber {
+                return flag.boolValue
+            }
+        }
+        if rawObj.responds(to: NSSelectorFromString("lightParams")),
+           rawObj.value(forKey: "lightParams") != nil {
+            return true
+        }
+        return false
+    }
+
+    private func resolveFlexibleParams(for obj: linkpoint_base.SimObject) -> FlexibleParams? {
+        let rawObj = obj as NSObject
+        if rawObj.responds(to: NSSelectorFromString("flexibleParams")),
+           let flexObj = rawObj.value(forKey: "flexibleParams") as? NSObject {
+            let softness = (flexObj.responds(to: NSSelectorFromString("softness"))
+                ? (flexObj.value(forKey: "softness") as? NSNumber)?.intValue : nil) ?? 2
+            let gravity = (flexObj.responds(to: NSSelectorFromString("gravity"))
+                ? (flexObj.value(forKey: "gravity") as? NSNumber)?.floatValue : nil) ?? 0.3
+            let drag = (flexObj.responds(to: NSSelectorFromString("drag"))
+                ? (flexObj.value(forKey: "drag") as? NSNumber)?.floatValue : nil) ?? 2.0
+            let wind = (flexObj.responds(to: NSSelectorFromString("wind"))
+                ? (flexObj.value(forKey: "wind") as? NSNumber)?.floatValue : nil) ?? 0
+            let tension = (flexObj.responds(to: NSSelectorFromString("tension"))
+                ? (flexObj.value(forKey: "tension") as? NSNumber)?.floatValue : nil) ?? 1.0
+            return FlexibleParams(
+                softness: softness,
+                gravity: gravity,
+                drag: drag,
+                wind: wind,
+                tension: tension
+            )
+        }
+        for key in ["hasFlexible", "isFlexible"] where rawObj.responds(to: NSSelectorFromString(key)) {
+            if let flag = rawObj.value(forKey: key) as? NSNumber, flag.boolValue {
+                return FlexibleParams()
+            }
+        }
+        return nil
     }
 
     private func resolveClickAction(_ obj: linkpoint_base.SimObject) -> Int {

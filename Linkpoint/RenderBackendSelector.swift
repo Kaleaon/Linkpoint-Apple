@@ -493,6 +493,21 @@ final class AvatarPoseCoordinator {
     /// leg wires it to the stored ARC pref.
     var maxAvatarComplexity: Int = 350_000
 
+    /// Latest evaluated self `AvatarComplexityReport` published by `stepAvatarPoses`.
+    private(set) var selfComplexityReport: AvatarComplexityReport?
+
+    /// Invoked only when `selfComplexityReport` changes so SwiftUI observers do not re-render every frame.
+    var onSelfComplexityChanged: ((AvatarComplexityReport?) -> Void)?
+
+    /// Publish a newly evaluated self complexity report, suppressing redundant notifications when unchanged.
+    @discardableResult
+    func updateSelfComplexity(_ report: AvatarComplexityReport?) -> Bool {
+        guard selfComplexityReport != report else { return false }
+        selfComplexityReport = report
+        onSelfComplexityChanged?(report)
+        return true
+    }
+
     /// Live self-only poser bone rotation overrides (`G-454-2`).
     /// Assigning a different map dirties every tracked avatar state;
     /// re-assigning an identical map is a no-op so skeletons stay clean.

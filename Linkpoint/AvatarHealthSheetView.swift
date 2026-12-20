@@ -17,11 +17,13 @@ struct AvatarHealthSheetView: View {
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
 
     @State private var statusMessage: String?
     @State private var isRebaking = false
     @State private var isRefreshingAttachments = false
     @State private var lastSyncedAttachmentCount: Int?
+    @State private var showAllComplexityAttachments = false
 
     private let minTouchTarget: CGFloat = 44
 
@@ -70,6 +72,8 @@ struct AvatarHealthSheetView: View {
                         .accessibilityAddTraits(.isHeader)
                 }
             }
+
+            avatarComplexitySection
 
             Section {
                 actionButton(
@@ -218,6 +222,191 @@ struct AvatarHealthSheetView: View {
             showsDismissButton: false
         )
         .accessibilityIdentifier("avatar_health_sheet")
+    }
+
+    private var selfComplexityReport: AvatarComplexityReport? {
+        renderingSettingsStore.resolvedSelfAvatarComplexity
+    }
+
+    private var maxAvatarComplexity: Int {
+        renderingSettingsStore.effectiveMaxAvatarComplexity
+    }
+
+    @ViewBuilder
+    private var avatarComplexitySection: some View {
+        Section {
+            if let report = selfComplexityReport {
+                AvatarComplexityMetricsContent(
+                    report: report,
+                    maxAvatarComplexity: maxAvatarComplexity,
+                    containerSurface: theme.scheme.surfaceContainerLow
+                )
+                .padding(.vertical, 4)
+                .accessibilityIdentifier("avatar_health_complexity_summary")
+
+                if report.attachments.isEmpty {
+                    Text(L10n.Shell.AvatarHealth.complexityEmpty.localized(in: locale))
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("avatar_health_complexity_empty")
+                } else {
+                    let visibleEntries = (showAllComplexityAttachments || report.attachments.count <= 5)
+                        ? report.attachments
+                        : Array(report.attachments.prefix(5))
+                    ForEach(visibleEntries) { entry in
+                        complexityAttachmentRow(entry: entry)
+                    }
+                    if report.attachments.count > 5 {
+                        Button {
+                            showAllComplexityAttachments.toggle()
+                        } label: {
+                            Text(
+                                showAllComplexityAttachments
+                                    ? L10n.Shell.AvatarHealth.complexityShowLess.localized(in: locale)
+                                    : L10n.Shell.AvatarHealth.complexityShowAll.formatted(
+                                        in: locale,
+                                        values: ["count": "\(report.attachments.count)"]
+                                    )
+                            )
+                            .linkpointFont(.subheadline, weight: .medium)
+                            .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("avatar_health_complexity_toggle_all")
+                    }
+                }
+            } else {
+                Text(L10n.Shell.AvatarHealth.complexityUnavailable.localized(in: locale))
+                    .linkpointFont(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("avatar_health_complexity_unavailable")
+            }
+        } header: {
+            Text(L10n.Shell.AvatarHealth.complexityTitle.key)
+                .linkpointFont(.caption)
+                .accessibilityAddTraits(.isHeader)
+        }
+        .accessibilityIdentifier("avatar_health_complexity_section")
+    }
+
+    @ViewBuilder
+    private func complexityAttachmentRow(entry: AttachmentComplexity) -> some View {
+        let resolvedName = resolveComplexityAttachmentName(entry: entry)
+        let pointLabel = entry.attachmentPoint > 0
+            ? (OutfitActionPolicy.attachmentPoints.first { $0.id == entry.attachmentPoint }?.label ?? "")
+            : ""
+        let formattedScore = AvatarComplexityNumberFormatter.format(entry.score, locale: locale)
+        let formattedTris = AvatarComplexityNumberFormatter.format(entry.triangleEstimate, locale: locale)
+        let metricsLine: String = pointLabel.isEmpty
+            ? L10n.Shell.AvatarHealth.complexityEntryMetrics.formatted(
+                in: locale,
+                values: ["score": formattedScore, "tris": formattedTris]
+            )
+            : L10n.Shell.AvatarHealth.complexityEntryPointMetrics.formatted(
+                in: locale,
+                values: ["point": pointLabel, "score": formattedScore, "tris": formattedTris]
+            )
+        let isHeavy = AvatarComplexityCalculator.isHeavyAttachment(
+            score: entry.score,
+            maxAvatarComplexity: maxAvatarComplexity
+        )
+        let canDetach = isConnected
+            && wearablesController.supportsLiveWearablePackets
+            && !wearablesController.isBusy
+            && entry.attachItemId != nil
+
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(resolvedName)
+                    .linkpointFont(.subheadline, weight: .medium)
+                    .foregroundStyle(theme.scheme.onSurface.color)
+                    .lineLimit(1)
+                Text(metricsLine)
+                    .linkpointFont(.caption2)
+                    .monospacedDigit()
+                    .foregroundStyle(
+                        isHeavy
+                            ? theme.scheme.secondary.color
+                            : theme.scheme.onSurfaceVariant.color
+                    )
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Button {
+                Task {
+                    await detachComplexityAttachment(entry: entry, resolvedName: resolvedName)
+                }
+            } label: {
+                Text(L10n.Shell.AvatarHealth.complexityDetach.localized(in: locale))
+                    .linkpointFont(.subheadline)
+                    .frame(minWidth: minTouchTarget, minHeight: minTouchTarget)
+                    .padding(.horizontal, 8)
+            }
+            .buttonStyle(.bordered)
+            .disabled(!canDetach)
+            .accessibilityLabel(
+                L10n.Shell.AvatarHealth.complexityDetachA11y.formatted(
+                    in: locale,
+                    values: ["name": resolvedName]
+                )
+            )
+            .accessibilityIdentifier("avatar_health_complexity_detach_\(entry.localId)")
+        }
+        .frame(minHeight: minTouchTarget)
+        .accessibilityIdentifier("avatar_health_complexity_row_\(entry.localId)")
+    }
+
+    private func resolveComplexityAttachmentName(entry: AttachmentComplexity) -> String {
+        if let sceneName = renderingSettingsStore.sceneStore.selfAttachment(localId: entry.localId)?.name,
+           !WearableResolutionPolicy.isBlank(sceneName) {
+            return sceneName
+        }
+        if let itemId = entry.attachItemId,
+           let item = commerceInventoryStore.inventorySnapshot.findItem(id: itemId) {
+            let resolved = commerceInventoryStore.inventorySnapshot.resolveLinkedItem(item)
+            if !WearableResolutionPolicy.isBlank(resolved.name) {
+                return resolved.name
+            }
+            if !WearableResolutionPolicy.isBlank(item.name) {
+                return item.name
+            }
+        }
+        if let name = entry.displayName, !WearableResolutionPolicy.isBlank(name) {
+            return name
+        }
+        return "Object \(entry.localId)"
+    }
+
+    @MainActor
+    private func detachComplexityAttachment(
+        entry: AttachmentComplexity,
+        resolvedName: String
+    ) async {
+        guard isConnected, let attachItemId = entry.attachItemId else { return }
+        let ok: Bool
+        if let invItem = commerceInventoryStore.inventorySnapshot.findItem(id: attachItemId) {
+            ok = await wearablesController.takeOffOrDetachItem(invItem)
+        } else {
+            ok = await wearablesController.detachAttachment(
+                itemId: attachItemId,
+                displayName: resolvedName
+            )
+        }
+        renderingSettingsStore.refreshSelfAvatarComplexityFromLiveScene()
+        if ok {
+            statusMessage = L10n.Shell.Outfits.itemDetached.formatted(
+                in: locale,
+                values: ["name": resolvedName]
+            )
+        } else {
+            statusMessage = wearablesController.lastNotice
+                ?? L10n.Shell.AvatarHealth.complexityDetachFailed.formatted(
+                    in: locale,
+                    values: ["name": resolvedName]
+                )
+        }
     }
 
     private var rebakeSubtitle: String {

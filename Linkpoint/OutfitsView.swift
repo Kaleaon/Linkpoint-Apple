@@ -44,6 +44,7 @@ private struct OutfitsContentView: View {
     @State private var editingAttachmentTarget: BuildStudioTarget?
     @State private var displayMode: OutfitLookbookDisplayMode = .grid
     @State private var lookbookFilter: OutfitLookbookFilter = .all
+    @State private var sortAttachmentsByArc = false
 
     private let lookbookGridColumns: [GridItem] = [
         GridItem(.flexible(), spacing: 10),
@@ -76,6 +77,49 @@ private struct OutfitsContentView: View {
             wornWearables: wornEntries.count,
             uncountedAttachments: attachments.count
         )
+        let selfComplexity = renderingSettingsStore.resolvedSelfAvatarComplexity
+        let maxAvatarComplexity = renderingSettingsStore.effectiveMaxAvatarComplexity
+        let attachmentComplexityLookup: (InventoryItemInfo, InventoryItemInfo, SelfWornAttachmentRecord?) -> AttachmentComplexity? = { item, resolvedItem, liveAttachment in
+            guard let entries = selfComplexity?.attachments, !entries.isEmpty else { return nil }
+            if let hit = entries.first(where: { $0.attachItemId == resolvedItem.id || $0.attachItemId == item.id }) {
+                return hit
+            }
+            if let liveAttachment {
+                if let hit = entries.first(where: { $0.localId == liveAttachment.localId }) {
+                    return hit
+                }
+                if let fullId = liveAttachment.fullId,
+                   let hit = entries.first(where: { $0.fullId == fullId }) {
+                    return hit
+                }
+            }
+            return nil
+        }
+        let displayedAttachments: [InventoryItemInfo] = {
+            guard sortAttachmentsByArc, selfComplexity != nil else { return attachments }
+            let indexed = attachments.enumerated().map { idx, item -> (idx: Int, item: InventoryItemInfo, score: Int?) in
+                let resolved = snapshot.resolveLinkedItem(item)
+                let live = renderingSettingsStore.sceneStore.resolveSelfAttachment(
+                    forItem: item,
+                    resolvedItem: resolved
+                )
+                let score = attachmentComplexityLookup(item, resolved, live)?.score
+                return (idx, item, score)
+            }
+            return indexed.sorted { lhs, rhs in
+                switch (lhs.score, rhs.score) {
+                case (let lScore?, let rScore?):
+                    if lScore != rScore { return lScore > rScore }
+                    return lhs.idx < rhs.idx
+                case (_?, nil):
+                    return true
+                case (nil, _?):
+                    return false
+                case (nil, nil):
+                    return lhs.idx < rhs.idx
+                }
+            }.map(\.item)
+        }()
 
         List {
             if !controller.supportsLiveWearablePackets {
@@ -175,18 +219,68 @@ private struct OutfitsContentView: View {
             }
 
             Section(L10n.Shell.Outfits.attachmentsCount.formatted(in: locale, values: ["count": "\(attachments.count)"])) {
-                if attachments.isEmpty {
+                AvatarComplexitySummaryCard(
+                    report: selfComplexity,
+                    maxAvatarComplexity: maxAvatarComplexity
+                )
+                .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+
+                HStack(spacing: 8) {
+                    Button {
+                        sortAttachmentsByArc.toggle()
+                    } label: {
+                        Label(
+                            L10n.Shell.Outfits.arcSort.localized(in: locale),
+                            systemImage: "arrow.up.arrow.down"
+                        )
+                        .linkpointFont(.footnote, weight: sortAttachmentsByArc ? .semibold : .regular)
+                        .foregroundStyle(
+                            sortAttachmentsByArc
+                                ? theme.scheme.onPrimaryContainer.color
+                                : theme.scheme.onSurfaceVariant.color
+                        )
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 44)
+                        .background(
+                            Capsule()
+                                .fill(
+                                    sortAttachmentsByArc
+                                        ? theme.scheme.primaryContainer.color
+                                        : theme.scheme.surfaceContainerHigh.color
+                                )
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(selfComplexity == nil || attachments.isEmpty)
+                    .opacity(
+                        (selfComplexity != nil && !attachments.isEmpty)
+                            ? 1.0
+                            : AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha
+                    )
+                    .accessibilityLabel(L10n.Shell.Outfits.arcSortA11y.localized(in: locale))
+                    .accessibilityIdentifier("outfits_sort_by_arc_chip")
+                    Spacer(minLength: 0)
+                }
+
+                if displayedAttachments.isEmpty {
                     Text(L10n.Shell.Outfits.noAdditionalAttachments.key)
                         .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
                         .frame(minHeight: 44)
                 } else {
-                    ForEach(attachments) { item in
+                    ForEach(displayedAttachments) { item in
                         let resolvedItem = snapshot.resolveLinkedItem(item)
                         let liveAttachment = renderingSettingsStore.sceneStore.resolveSelfAttachment(
                             forItem: item,
                             resolvedItem: resolvedItem
                         )
+                        let matchedComplexity = attachmentComplexityLookup(item, resolvedItem, liveAttachment)
+                        let isHeavyArc = matchedComplexity.map {
+                            AvatarComplexityCalculator.isHeavyAttachment(
+                                score: $0.score,
+                                maxAvatarComplexity: maxAvatarComplexity
+                            )
+                        } ?? false
                         let permissions = resolvedAttachmentPermissions(for: liveAttachment)
                         let canEditAttachment = controller.supportsLiveWearablePackets
                             && commerceInventoryStore.isConnected
@@ -196,6 +290,8 @@ private struct OutfitsContentView: View {
                             item: item,
                             resolvedName: resolvedItem.name,
                             attachmentPointName: liveAttachment?.attachmentPointName,
+                            arcScore: matchedComplexity?.score,
+                            isHeavyArc: isHeavyArc,
                             livePacketsAvailable: controller.supportsLiveWearablePackets,
                             canEdit: canEditAttachment,
                             onFindOriginal: {
@@ -227,6 +323,7 @@ private struct OutfitsContentView: View {
                             onDetach: {
                                 Task {
                                     _ = await controller.takeOffOrDetachItem(item)
+                                    renderingSettingsStore.refreshSelfAvatarComplexityFromLiveScene()
                                 }
                             }
                         )
@@ -1117,9 +1214,12 @@ private struct WornWearableRow: View {
 
 private struct WornAttachmentRow: View {
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
     let item: InventoryItemInfo
     let resolvedName: String
     let attachmentPointName: String?
+    let arcScore: Int?
+    let isHeavyArc: Bool
     let livePacketsAvailable: Bool
     let canEdit: Bool
     let onFindOriginal: () -> Void
@@ -1134,14 +1234,38 @@ private struct WornAttachmentRow: View {
                 Text(displayName)
                     .linkpointFont(.body)
                     .lineLimit(1)
-                if let attachmentPointName, !attachmentPointName.isEmpty {
-                    Text(attachmentPointName)
-                        .linkpointFont(.caption2)
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text(L10n.Shell.Outfits.attachment.key)
-                        .linkpointFont(.caption2)
-                        .foregroundStyle(.secondary)
+                HStack(spacing: 6) {
+                    if let attachmentPointName, !attachmentPointName.isEmpty {
+                        Text(attachmentPointName)
+                            .linkpointFont(.caption2)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text(L10n.Shell.Outfits.attachment.key)
+                            .linkpointFont(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    if let arcScore {
+                        Text(
+                            L10n.Shell.Outfits.arcItemBadge.formatted(
+                                in: locale,
+                                values: [
+                                    "score": AvatarComplexityNumberFormatter.format(
+                                        arcScore,
+                                        locale: locale
+                                    ),
+                                ]
+                            )
+                        )
+                        .linkpointFont(.caption2, weight: isHeavyArc ? .semibold : .medium)
+                        .monospacedDigit()
+                        .foregroundStyle(
+                            isHeavyArc
+                                ? theme.scheme.secondary.color
+                                : theme.scheme.onSurfaceVariant.color
+                        )
+                        .lineLimit(1)
+                        .accessibilityIdentifier("outfits_attachment_arc_\(item.id.uuidString)")
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

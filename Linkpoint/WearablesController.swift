@@ -1113,6 +1113,41 @@ final class WearablesController {
     }
 
     @discardableResult
+    func detachAttachment(itemId: UUID, displayName: String) async -> Bool {
+        var pending = PendingOutfitAction()
+        guard let transport, transport.isConnected else {
+            resolvePending(&pending, with: .notConnected)
+            return false
+        }
+        guard transport.canDetach(itemId: itemId) else {
+            resolvePending(
+                &pending,
+                with: .blockedByRlva(reason: "Detaching \(displayName) is restricted by RLVa")
+            )
+            return false
+        }
+        guard transport.supportsLiveWearablePackets else {
+            resolvePending(&pending, with: .failed(reason: Self.liveWearablesUnavailableNotice))
+            return false
+        }
+        isBusy = true
+        defer { finishBusyOperation() }
+        let ok: Bool
+        if transport.delegatesMutationsToSession {
+            ok = await transport.sessionDetachInventoryItem(itemId: itemId)
+        } else {
+            ok = await transport.detachObject(itemId: itemId)
+            _ = await transport.refreshInventorySnapshot()
+        }
+        if ok {
+            resolvePending(&pending, with: .success(itemCount: 1, detail: nil))
+        } else {
+            resolvePending(&pending, with: .failed(reason: "Could not detach \(displayName)."))
+        }
+        return ok
+    }
+
+    @discardableResult
     func takeOffOrDetachItem(_ item: InventoryItemInfo) async -> Bool {
         var pending = PendingOutfitAction()
         guard let transport, transport.isConnected else {
