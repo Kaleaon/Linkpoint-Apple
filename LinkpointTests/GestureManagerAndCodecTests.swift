@@ -130,6 +130,34 @@ final class GestureManagerAndCodecTests: XCTestCase {
         XCTAssertNil(GestureAssetCodec.parse("2\n0\n0\n/a\n\n1\n0\nBadUuid\nnot-a-uuid\n0\n"))
     }
 
+    func testGestureAssetCodecRejectsNegativeAndOversizedStepCount() {
+        XCTAssertNil(GestureAssetCodec.parse("2\n0\n0\n/neg\n\n-1\n"))
+        XCTAssertNil(GestureAssetCodec.parse("2\n0\n0\n/over\n\n\(GestureAssetCodec.maxStepCount + 1)\n"))
+        XCTAssertNil(GestureAssetCodec.parse("2\n0\n0\n/huge\n\n1000000000\n"))
+        XCTAssertNil(GestureAssetCodec.parse("2\n0\n0\n/max\n\n\(Int.max)\n"))
+    }
+
+    func testGestureAssetCodecParsesUpToMaxStepCountAndPreservesEofEarlyTermination() {
+        let maxSteps = (0 ..< GestureAssetCodec.maxStepCount).map { index in
+            GestureStep(kind: .chat(text: "step-\(index)", flags: 0))
+        }
+        let maxAsset = GestureAsset(trigger: "/max", replaceWith: "", steps: maxSteps)
+        let parsedMax = GestureAssetCodec.parse(GestureAssetCodec.serialize(maxAsset))
+        XCTAssertNotNil(parsedMax)
+        XCTAssertEqual(parsedMax?.steps.count, GestureAssetCodec.maxStepCount)
+        XCTAssertEqual(parsedMax?.steps.first?.kind, .chat(text: "step-0", flags: 0))
+        XCTAssertEqual(
+            parsedMax?.steps.last?.kind,
+            .chat(text: "step-\(GestureAssetCodec.maxStepCount - 1)", flags: 0)
+        )
+
+        let eofPayload = "2\n0\n0\n/eof\n\n100\n2\nHi\n0\n4\n"
+        let parsedEof = GestureAssetCodec.parse(eofPayload)
+        XCTAssertNotNil(parsedEof)
+        XCTAssertEqual(parsedEof?.trigger, "/eof")
+        XCTAssertEqual(parsedEof?.steps.map(\.kind), [.chat(text: "Hi", flags: 0)])
+    }
+
     func testShortcutFormatterFormatsFunctionAndAsciiKeys() {
         XCTAssertNil(GestureShortcutFormatter.displayLabel(key: 0, mask: 0))
         XCTAssertEqual(
