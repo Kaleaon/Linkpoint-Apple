@@ -42,6 +42,12 @@ struct ParcelInfoView: View {
     @State private var activeParcelWebSnapshot: ObjectMediaSnapshot?
     @State private var isParcelVideoMuted = false
     @State private var mediaErrorMessage: String?
+    @State private var experiencesState =
+        LandExperiencesPolicy.State()
+    @State private var experiencesKind:
+        LandExperiencesPolicy.ListKind = .allowed
+    @State private var experiencesDraft = ""
+    @State private var experiencesMessage: String?
 
     private var parcel: ParcelSnapshot? {
         teleportStore.currentParcel
@@ -524,39 +530,93 @@ struct ParcelInfoView: View {
         }
     }
 
+    private func experiencesText(_ key: String) -> String {
+        LandExperiencesPolicy.resolve(
+            key: key
+        ) {
+            AppLocalization.string(
+                $0,
+                locale: locale
+            )
+        }
+    }
+
+    private func setExperiencesIds(
+        _ ids: [UUID],
+        for kind: LandExperiencesPolicy.ListKind
+    ) {
+        switch kind {
+        case .key:
+            experiencesState.keyIds = ids
+        case .allowed:
+            experiencesState.allowedIds = ids
+        case .blocked:
+            experiencesState.blockedIds = ids
+        }
+    }
+
+    private func addExperience() {
+        let kind = experiencesKind
+        guard LandExperiencesPolicy.parcelFlag(for: kind) != nil
+        else {
+            experiencesMessage = experiencesText(
+                LandExperiencesPolicy.invalidUuidKey
+            )
+            return
+        }
+        let existing = experiencesState.ids(for: kind)
+        switch LandExperiencesPolicy.validateAdd(
+            input: experiencesDraft,
+            existing: existing
+        ) {
+        case .valid(let uuid):
+            setExperiencesIds(
+                LandExperiencesPolicy.applyingAdd(
+                    uuid,
+                    to: existing
+                ),
+                for: kind
+            )
+            experiencesDraft = ""
+            experiencesMessage = nil
+        case .invalidUuid:
+            experiencesMessage = experiencesText(
+                LandExperiencesPolicy.invalidUuidKey
+            )
+        case .alreadyInList:
+            experiencesMessage = experiencesText(
+                LandExperiencesPolicy.alreadyInListKey
+            )
+        }
+    }
+
     @ViewBuilder
     private func parcelExperiencesSection(
         _ parcel: ParcelSnapshot
     ) -> some View {
         let presentation = LandExperiencesPolicy.presentation(
-            state: LandExperiencesPolicy.State(),
-            canModify: false
+            state: experiencesState,
+            canModify: canManageAccessLists
         )
         Section {
-            if presentation == .unsupported {
-                VStack(alignment: .leading, spacing: 8) {
+            switch presentation {
+            case .unsupported:
+                VStack(
+                    alignment: .leading,
+                    spacing: 8
+                ) {
                     Text(
-                        LandExperiencesPolicy.resolve(
-                            key: LandExperiencesPolicy
+                        experiencesText(
+                            LandExperiencesPolicy
                                 .unsupportedTitleKey
-                        ) {
-                            AppLocalization.string(
-                                $0,
-                                locale: locale
-                            )
-                        }
+                        )
                     )
                     .linkpointFont(.body)
                     Text(
-                        LandExperiencesPolicy.resolve(
-                            key: LandExperiencesPolicy
+                        experiencesText(
+                            LandExperiencesPolicy
                                 .unsupportedBodyKey
-                        ) {
-                            AppLocalization.string(
-                                $0,
-                                locale: locale
-                            )
-                        }
+                        )
                     )
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
@@ -565,14 +625,158 @@ struct ParcelInfoView: View {
                 .accessibilityIdentifier(
                     "parcel_experiences_unsupported"
                 )
+            case .loading:
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text(
+                        experiencesText(
+                            LandExperiencesPolicy.loadingKey
+                        )
+                    )
+                    .linkpointFont(.body)
+                }
+                .padding(.vertical, 8)
+                .accessibilityIdentifier(
+                    "parcel_experiences_loading"
+                )
+            case .lists(let readOnly):
+                Picker(
+                    experiencesText(
+                        LandExperiencesPolicy.tabKey
+                    ),
+                    selection: $experiencesKind
+                ) {
+                    ForEach(
+                        LandExperiencesPolicy.listKinds(
+                            for: .parcel
+                        ),
+                        id: \.self
+                    ) { kind in
+                        Text(
+                            LandExperiencesPolicy.chipTitle(
+                                kind: kind,
+                                count: experiencesState
+                                    .ids(for: kind)
+                                    .count
+                            ) {
+                                AppLocalization.string(
+                                    $0,
+                                    locale: locale
+                                )
+                            }
+                        )
+                        .tag(kind)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier(
+                    "parcel_experiences_kind_picker"
+                )
+                Text(
+                    experiencesText(
+                        LandExperiencesPolicy.helperKey(
+                            scope: .parcel,
+                            kind: experiencesKind
+                        )
+                    )
+                )
+                .linkpointFont(.footnote)
+                .foregroundStyle(.secondary)
+                let ids = experiencesState.ids(
+                    for: experiencesKind
+                )
+                if ids.isEmpty {
+                    Text(
+                        experiencesText(
+                            LandExperiencesPolicy.emptyKey(
+                                for: experiencesKind
+                            )
+                        )
+                    )
+                    .linkpointFont(.body)
+                    .foregroundStyle(.secondary)
+                } else {
+                    ForEach(
+                        ids,
+                        id: \.self
+                    ) { uuid in
+                        HStack(spacing: 8) {
+                            Text(uuid.uuidString)
+                                .linkpointFont(.footnote)
+                                .textSelection(.enabled)
+                            Spacer()
+                            if !readOnly {
+                                Button(
+                                    role: .destructive
+                                ) {
+                                    setExperiencesIds(
+                                        LandExperiencesPolicy
+                                            .applyingRemove(
+                                                uuid,
+                                                from: ids
+                                            ),
+                                        for: experiencesKind
+                                    )
+                                } label: {
+                                    Image(
+                                        systemName: "trash"
+                                    )
+                                }
+                                .accessibilityLabel(
+                                    uuid.uuidString
+                                )
+                            }
+                        }
+                    }
+                }
+                if readOnly {
+                    Text(
+                        experiencesText(
+                            LandExperiencesPolicy
+                                .readOnlyNoticeKey
+                        )
+                    )
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                } else {
+                    HStack(spacing: 8) {
+                        TextField(
+                            "Experience UUID",
+                            text: $experiencesDraft
+                        )
+                        .textFieldStyle(.roundedBorder)
+                        .accessibilityIdentifier(
+                            "parcel_experiences_add_field"
+                        )
+                        Button("Add") {
+                            addExperience()
+                        }
+                        .disabled(
+                            experiencesDraft
+                                .trimmingCharacters(
+                                    in: .whitespacesAndNewlines
+                                )
+                                .isEmpty
+                        )
+                        .accessibilityIdentifier(
+                            "parcel_experiences_add_button"
+                        )
+                    }
+                }
+                if let experiencesMessage {
+                    Text(experiencesMessage)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                        .linkpointPoliteStatus(
+                            experiencesMessage
+                        )
+                }
             }
         } header: {
             Text(
-                LandExperiencesPolicy.resolve(
-                    key: LandExperiencesPolicy.tabKey
-                ) {
-                    AppLocalization.string($0, locale: locale)
-                }
+                experiencesText(
+                    LandExperiencesPolicy.tabKey
+                )
             )
             .accessibilityAddTraits(.isHeader)
         }

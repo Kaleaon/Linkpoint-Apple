@@ -112,10 +112,6 @@ final class LandExperiencesPolicyTests: XCTestCase {
 
     func testLabelKeysAndChipTitle() {
         XCTAssertEqual(
-            LandExperiencesPolicy.chipKey(for: .key),
-            "parcel.experiences.chip_key"
-        )
-        XCTAssertEqual(
             LandExperiencesPolicy.helperKey(
                 scope: .estate,
                 kind: .blocked

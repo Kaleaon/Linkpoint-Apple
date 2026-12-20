@@ -149,7 +149,7 @@ enum LandExperiencesPolicy {
         "parcel.experiences.already_in_list"
     static let invalidUuidKey = "parcel.experiences.invalid_uuid"
 
-    static func chipKey(for kind: ListKind) -> String {
+    private static func chipKey(for kind: ListKind) -> String {
         "parcel.experiences.chip_\(kind.rawValue)"
     }
 
@@ -165,7 +165,7 @@ enum LandExperiencesPolicy {
         return "parcel.experiences.\(scopeName)_helper_\(kind.rawValue)"
     }
 
-    static let englishFallback: [String: String] = [
+    private static let englishFallback: [String: String] = [
         tabKey: "Experiences",
         unsupportedTitleKey: "Experiences not supported here",
         loadingKey: "Loading Experiences…",
