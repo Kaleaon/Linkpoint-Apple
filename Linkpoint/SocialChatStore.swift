@@ -969,10 +969,9 @@ final class SocialChatStore {
             return
         }
         lastIdleRescheduleMs = nowMs
-        let sleepNs = UInt64(max(1, remainingMs)) * 1_000_000
         idleAutoAwayTask = Task { @MainActor [weak self] in
             do {
-                try await Task.sleep(nanoseconds: sleepNs)
+                try await Task.sleep(for: .milliseconds(max(1, remainingMs)))
             } catch {
                 return
             }
@@ -3528,8 +3527,7 @@ final class SocialChatStore {
         }
         let delayMs = max(Int64(0), deadline - Self.typingNowMs())
         typingPeerExpiryTask = Task { [weak self] in
-            try? await Task.sleep(
-                nanoseconds: UInt64(delayMs) * 1_000_000)
+            try? await Task.sleep(for: .milliseconds(delayMs))
             guard !Task.isCancelled, let self else { return }
             self.expireTypingPeers()
         }
