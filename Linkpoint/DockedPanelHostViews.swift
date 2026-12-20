@@ -2184,6 +2184,9 @@ struct DockedAreaSearchPanelHost: View {
         }
         let title = resolvedDisplayName(for: object)
         switch action {
+        case .touch:
+            commerceInventoryStore.touchObject(localId: object.localId)
+            teleportStatusBanner = "Touched \(title)."
         case .buy:
             reloadAreaSearchSpendGuardrails()
             buyTargetObject = object
@@ -2217,6 +2220,32 @@ struct DockedAreaSearchPanelHost: View {
                         values: ["name": title]
                     )
                 }
+            }
+        case .derender:
+            let derendered = renderingSettingsStore.onDerenderObject?(
+                object.localId,
+                title,
+                object.isAvatar,
+                false
+            ) ?? false
+            if derendered {
+                objects = commerceInventoryStore.nearbyObjects()
+                teleportStatusBanner = "Temporarily derendered \(title) for this session."
+            } else {
+                teleportStatusBanner = "Could not derender \(title)."
+            }
+        case .derenderBlacklist:
+            let blacklisted = renderingSettingsStore.onDerenderObject?(
+                object.localId,
+                title,
+                object.isAvatar,
+                true
+            ) ?? false
+            if blacklisted {
+                objects = commerceInventoryStore.nearbyObjects()
+                teleportStatusBanner = "Added \(title) to permanent Asset Blacklist."
+            } else {
+                teleportStatusBanner = "Could not blacklist \(title)."
             }
         case .delete:
             pendingDeleteObject = object
@@ -2342,6 +2371,7 @@ struct DockedAreaSearchPanelHost: View {
         let rowActions = AreaSearchRowActionAvailability(
             isConnected: lifecycleStore.hasLiveSession,
             isAvatar: object.isAvatar,
+            isLocalAvatar: isLocal,
             isForSale: isForSale,
             canBuyCapability: commerceInventoryStore.canPreviewObjectPurchase || caps.buyObject,
             canTakeCapability: caps.takeObject,
@@ -2384,6 +2414,9 @@ struct DockedAreaSearchPanelHost: View {
                     availability: availability
                 )
             },
+            onTouch: object.isAvatar ? nil : {
+                handleAreaSearchRowAction(.touch, for: object, availability: rowActions)
+            },
             onBuy: {
                 handleAreaSearchRowAction(.buy, for: object, availability: rowActions)
             },
@@ -2392,6 +2425,12 @@ struct DockedAreaSearchPanelHost: View {
             },
             onTakeCopy: {
                 handleAreaSearchRowAction(.takeCopy, for: object, availability: rowActions)
+            },
+            onDerender: isLocal ? nil : {
+                handleAreaSearchRowAction(.derender, for: object, availability: rowActions)
+            },
+            onDerenderBlacklist: isLocal ? nil : {
+                handleAreaSearchRowAction(.derenderBlacklist, for: object, availability: rowActions)
             },
             onDelete: {
                 handleAreaSearchRowAction(.delete, for: object, availability: rowActions)
@@ -2483,6 +2522,7 @@ struct DockedPoserPanelHost: View {
     @State private var loopPose: Bool = true
     @State private var showingPublishConfirmSheet: Bool = false
     @State private var statusMessage: String?
+    @State private var pendingDestructiveAction: PendingDestructiveAction?
     var onClose: (() -> Void)?
 
     private var minTouchTarget: CGFloat {
@@ -2540,17 +2580,13 @@ struct DockedPoserPanelHost: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(SelfPoserPreset.allCases) { preset in
-                            let isSelected = cameraDirectorStore.activeSelfPoserPreset == preset
-                            Button {
+                            AccessibleFilterChip(
+                                label: presetLabel(preset).localized(in: locale),
+                                isSelected: cameraDirectorStore.activeSelfPoserPreset == preset,
+                                minHeight: minTouchTarget
+                            ) {
                                 cameraDirectorStore.applySelfPoserPreset(preset)
-                            } label: {
-                                Text(presetLabel(preset).key)
-                                    .linkpointFont(.subheadline)
-                                    .padding(.horizontal, 12)
-                                    .frame(minHeight: minTouchTarget)
                             }
-                            .buttonStyle(.bordered)
-                            .tint(isSelected ? .accentColor : .secondary)
                             .accessibilityIdentifier("poser_preset_\(preset.rawValue)")
                         }
                     }
@@ -2565,17 +2601,13 @@ struct DockedPoserPanelHost: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(SelfPoserJoint.allCases) { joint in
-                            let isSelected = selectedJoint == joint
-                            Button {
+                            AccessibleFilterChip(
+                                label: jointLabel(joint).localized(in: locale),
+                                isSelected: selectedJoint == joint,
+                                minHeight: minTouchTarget
+                            ) {
                                 selectedJoint = joint
-                            } label: {
-                                Text(jointLabel(joint).key)
-                                    .linkpointFont(.subheadline)
-                                    .padding(.horizontal, 12)
-                                    .frame(minHeight: minTouchTarget)
                             }
-                            .buttonStyle(.bordered)
-                            .tint(isSelected ? .accentColor : .secondary)
                             .accessibilityIdentifier("poser_joint_\(joint.rawValue)")
                         }
                     }
@@ -2603,27 +2635,29 @@ struct DockedPoserPanelHost: View {
                     identifier: "poser_slider_roll"
                 )
 
-                HStack(spacing: 12) {
-                    Button(L10n.Shell.Docked.poserResetJoint.key) {
-                        cameraDirectorStore.resetSelfPoserBone(selectedJoint.rawValue)
-                    }
-                    .buttonStyle(.bordered)
-                    .frame(maxWidth: .infinity, minHeight: minTouchTarget)
-                    .disabled(cameraDirectorStore.selfPoserAngles(for: selectedJoint.rawValue).isZero)
-                    .accessibilityIdentifier("poser_reset_joint_button")
-
-                    Button(L10n.Shell.Docked.poserResetAll.key, role: .destructive) {
-                        cameraDirectorStore.resetAllSelfPoserOverrides()
-                        statusMessage = L10n.Shell.Docked.poserResetAllDone.localized(in: locale)
-                    }
-                    .buttonStyle(.bordered)
-                    .frame(maxWidth: .infinity, minHeight: minTouchTarget)
-                    .disabled(!cameraDirectorStore.hasActiveSelfPoserOverrides)
-                    .accessibilityIdentifier("poser_reset_all_button")
+                Button(L10n.Shell.Docked.poserResetJoint.key) {
+                    cameraDirectorStore.resetSelfPoserBone(selectedJoint.rawValue)
                 }
+                .buttonStyle(.bordered)
+                .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                .disabled(cameraDirectorStore.selfPoserAngles(for: selectedJoint.rawValue).isZero)
+                .accessibilityIdentifier("poser_reset_joint_button")
             } header: {
                 Text(L10n.Shell.Docked.poserRotationSection.key)
                     .accessibilityAddTraits(.isHeader)
+            }
+
+            Section {
+                Button(L10n.Shell.Docked.poserResetAll.key, role: .destructive) {
+                    pendingDestructiveAction = PendingDestructiveAction.fromPolicy(.resetAllPoserOverrides) {
+                        cameraDirectorStore.resetAllSelfPoserOverrides()
+                        statusMessage = L10n.Shell.Docked.poserResetAllDone.localized(in: locale)
+                    }
+                }
+                .buttonStyle(.bordered)
+                .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                .disabled(!cameraDirectorStore.hasActiveSelfPoserOverrides)
+                .accessibilityIdentifier("poser_reset_all_button")
             }
 
             Section {
@@ -2758,6 +2792,7 @@ struct DockedPoserPanelHost: View {
                 )
             }
         }
+        .destructiveConfirmation($pendingDestructiveAction)
     }
 
     private func requestPublishLivePoseQuote() {

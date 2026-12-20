@@ -981,6 +981,7 @@ struct WorldViewportHostView: View {
     #endif
 
     @State private var controller = WorldViewportHostController()
+    @AccessibilityFocusState private var focusedCockpitTriggerId: String?
     @State private var showingGesturesSheet = false
     @State private var showingCameraSheet = false
     @State private var showingRlvaAuditSheet = false
@@ -1324,6 +1325,8 @@ struct WorldViewportHostView: View {
                     controller.syncCameraDistanceFromEngine()
                 case .captureSnapshot:
                     handleToolsMenuItem(.photo)
+                case .sitOnGround:
+                    sitOnGround()
                 case .standUp:
                     standUp()
                 case .openSettings,
@@ -2029,16 +2032,25 @@ struct WorldViewportHostView: View {
     }
 
     private func failedViewportFallback(reason: String) -> some View {
-        ZStack {
+        let unavailableTitle = AppLocalization.string("world.viewport.unavailable", locale: locale)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedReason = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+        let failureAnnouncement = trimmedReason.isEmpty
+            ? unavailableTitle
+            : "\(unavailableTitle). \(trimmedReason)"
+
+        return ZStack {
             theme.scheme.background.color
                 .ignoresSafeArea()
             VStack(spacing: 12) {
                 Image(systemName: "cube.transparent")
                     .linkpointFont(.largeTitle)
                     .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
                 Text(LocalizedStringKey("world.viewport.unavailable"))
                     .linkpointFont(.headline)
                     .foregroundStyle(.primary)
+                    .linkpointHeading(.h2)
                 Text(reason)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
@@ -2072,6 +2084,7 @@ struct WorldViewportHostView: View {
             .padding(.horizontal, 24)
         }
         .environment(\.colorScheme, .dark)
+        .linkpointAssertiveAlert(failureAnnouncement)
         .accessibilityIdentifier("world_viewport_failed")
     }
 
@@ -2136,6 +2149,7 @@ struct WorldViewportHostView: View {
                     if !controller.cockpit.zenMode {
                         WorldEssentialsCockpit(
                             state: $controller.cockpit,
+                            focusedTriggerId: $focusedCockpitTriggerId,
                             onOpenVoiceControls: onOpenVoiceControls,
                             onStandUp: standUp
                         )
@@ -2283,6 +2297,11 @@ struct WorldViewportHostView: View {
                                 showRenderStats = state.showRenderStats
                                 performanceMonitorEnabled = state.performanceMonitorEnabled
                                 _ = renderingSettingsStore.setShowRenderStats(state.showRenderStats)
+                            },
+                            onFocusAction: { action in
+                                if case .restore(let elementId) = action {
+                                    focusedCockpitTriggerId = elementId
+                                }
                             }
                         )
                         Spacer(minLength: 0)
@@ -2359,6 +2378,11 @@ struct WorldViewportHostView: View {
                                     controller.eepSession.statusMessage = nil
                                     controller.eepSession.errorMessage =
                                         "Could not delete preset: \(error.localizedDescription)"
+                                }
+                            },
+                            onFocusAction: { action in
+                                if case .restore(let elementId) = action {
+                                    focusedCockpitTriggerId = elementId
                                 }
                             }
                         )
@@ -2605,6 +2629,17 @@ struct WorldViewportHostView: View {
             .accessibilityElement(children: .combine)
             .accessibilityLabel("\(localStrip). \(simCompact). \(plan.statusLine)")
             .accessibilityIdentifier(RenderStatsHudPolicy.overlayIdentifier)
+        }
+    }
+
+    /// Sit on the ground via `CommerceInventoryStore`, surfacing any RLVa
+    /// restriction notice without forcing `isSeated` when blocked.
+    private func sitOnGround() {
+        commerceInventoryStore.sitOnGround()
+        if let notice = commerceInventoryStore.rlvaSitBlockedNotice {
+            controller.buildStatusMessage = notice
+        } else {
+            controller.dismissPick()
         }
     }
 
@@ -2988,6 +3023,25 @@ struct WorldViewportHostView: View {
                     values: ["name": pick.label]
                 )
             }
+        }
+    }
+
+    private func performDerender(pick: WorldPickResult, isAvatar: Bool, permanent: Bool) {
+        let derendered = renderingSettingsStore.onDerenderObject?(
+            pick.localId,
+            pick.label,
+            isAvatar,
+            permanent
+        ) ?? false
+        if derendered {
+            controller.dismissPick()
+            controller.buildStatusMessage = permanent
+                ? "Added \(pick.label) to permanent Asset Blacklist."
+                : "Temporarily derendered \(pick.label) for this session."
+        } else {
+            controller.buildStatusMessage = permanent
+                ? "Could not blacklist \(pick.label)."
+                : "Could not derender \(pick.label)."
         }
     }
 
@@ -3512,32 +3566,14 @@ struct WorldViewportHostView: View {
     }
 
     private var renderFallbackBanner: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(renderingSettingsStore.renderBackendStatus.fallbackReason ?? "Running on Reduced Metal.")
-                .linkpointFont(.footnote)
-                .foregroundStyle(.primary)
-            HStack(spacing: 12) {
-                Button(L10n.Common.dismiss.key) { renderingSettingsStore.dismissRenderFallbackNotice() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .frame(minHeight: 48)
-                    .accessibilityIdentifier("render_fallback_dismiss_button")
-                Button(L10n.Shell.Connected.openGraphicsSettings.key) {
-                    renderingSettingsStore.dismissRenderFallbackNotice()
-                    openGraphicsSettings()
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .frame(minHeight: 48)
-                .accessibilityIdentifier("render_fallback_settings_button")
+        AccessibleRenderFallbackBanner(
+            message: renderingSettingsStore.renderBackendStatus.fallbackReason ?? "Running on Reduced Metal.",
+            onDismiss: { renderingSettingsStore.dismissRenderFallbackNotice() },
+            onOpenSettings: {
+                renderingSettingsStore.dismissRenderFallbackNotice()
+                openGraphicsSettings()
             }
-        }
-        .padding(10)
-        .background(
-            theme.translucentSurfaceStyle(.ultraThinMaterial, reduceTransparency: reduceTransparency),
-            in: RoundedRectangle(cornerRadius: 10)
         )
-        .accessibilityIdentifier("render_fallback_banner")
     }
 
     private var avatarMuteConfirmationSpec: ConfirmDestructiveSpec? {
@@ -3551,11 +3587,34 @@ struct WorldViewportHostView: View {
     ) -> WorldPickAvatarContext {
         let matched = nearbyObjects.first { $0.localId == pick.localId }
         let resolvedUuid = pick.fullId ?? matched?.fullId.flatMap(UUID.init(uuidString:))
+        let isSeated = controller.cockpit.isSeated || renderingSettingsStore.movementLocomotion.isSeated
+        let runSitRestrictions = RlvaRuntimeEnforcementCoordinator.runSitRestrictions(
+            from: commerceInventoryStore.rlvaRestrictions
+        )
+        let canSitOnGround = RlvaRunSitLockPolicy.groundSitChipEnabled(
+            restrictions: runSitRestrictions
+        )
+        let sitOnGroundDisabledReason: String? = if !runSitRestrictions.canSit {
+            RlvaRuntimeEnforcementCoordinator.sitBlockedNotice(for: .sitLocked)
+        } else if !runSitRestrictions.canSitGround {
+            RlvaRuntimeEnforcementCoordinator.sitBlockedNotice(for: .groundSitLocked)
+        } else {
+            nil
+        }
+        let canUnsit = runSitRestrictions.canUnsit
+        let standUpDisabledReason: String? = canUnsit
+            ? nil
+            : RlvaRuntimeEnforcementCoordinator.sitBlockedNotice(for: .unsitLocked)
         return WorldPickAvatarContext(
             signedInAgentId: socialChatStore.signedInAgentId,
             isFriend: resolvedUuid.map { socialChatStore.isFriend($0) } ?? false,
             isMuted: resolvedUuid.map { socialChatStore.isResidentMuted($0, name: pick.label) } ?? false,
-            isConnected: socialChatStore.isSessionConnected
+            isConnected: socialChatStore.isSessionConnected,
+            isSeated: isSeated,
+            canSitOnGround: canSitOnGround,
+            canUnsit: canUnsit,
+            sitOnGroundDisabledReason: sitOnGroundDisabledReason,
+            standUpDisabledReason: standUpDisabledReason
         )
     }
 
@@ -3563,6 +3622,10 @@ struct WorldViewportHostView: View {
         switch action.kind {
         case .profile:
             return L10n.Screen.profile
+        case .sitOnGround:
+            return L10n.Shell.TextMode.sitOnGround
+        case .standUp:
+            return L10n.Shell.TextMode.standUp
         case .sendIm:
             return L10n.Profile.sendIm
         case .addFriend:
@@ -3575,6 +3638,10 @@ struct WorldViewportHostView: View {
             return L10n.Shell.Typed.WorldAction.zoomIn
         case .toggleMute:
             return action.isDestructive ? L10n.Shell.Radar.mute : L10n.Shell.Ui.unmute
+        case .derender:
+            return L10n.Shell.Ui.derender
+        case .derenderBlacklist:
+            return L10n.Shell.Ui.blacklist
         case .inspect:
             return L10n.Shell.Docked.inspect
         }
@@ -3587,6 +3654,10 @@ struct WorldViewportHostView: View {
         switch action.kind {
         case .profile:
             return "\(L10n.Shell.Radar.viewProfile.localized(in: locale)) \(residentName)"
+        case .sitOnGround:
+            return L10n.Shell.TextMode.sitOnGround.localized(in: locale)
+        case .standUp:
+            return L10n.Shell.TextMode.standUp.localized(in: locale)
         case .sendIm:
             return "\(L10n.Profile.sendIm.localized(in: locale)) \(residentName)"
         case .addFriend:
@@ -3603,6 +3674,10 @@ struct WorldViewportHostView: View {
             return action.isDestructive
                 ? L10n.Shell.Ui.mute.formatted(in: locale, ["v1": residentName])
                 : L10n.Shell.Ui.unmute2.formatted(in: locale, ["v1": residentName])
+        case .derender:
+            return L10n.Shell.Ui.temporarilyDerender.formatted(in: locale, ["v1": residentName])
+        case .derenderBlacklist:
+            return L10n.Shell.Ui.permanentlyBlacklist.formatted(in: locale, ["v1": residentName])
         case .inspect:
             return L10n.Shell.Ui.inspect.formatted(in: locale, ["v1": residentName])
         }
@@ -3617,6 +3692,11 @@ struct WorldViewportHostView: View {
         case .profile:
             guard let avatarId = resolved.avatarId else { return }
             socialChatStore.openProfile(id: avatarId, name: pick.label)
+        case .sitOnGround:
+            sitOnGround()
+        case .standUp:
+            standUp()
+            controller.dismissPick()
         case .sendIm:
             guard let avatarId = resolved.avatarId else { return }
             socialChatStore.openIm(partnerId: avatarId, partnerName: pick.label)
@@ -3646,6 +3726,10 @@ struct WorldViewportHostView: View {
             } else {
                 pendingAvatarMuteAction = .muteResident(id: avatarId, name: pick.label)
             }
+        case .derender:
+            performDerender(pick: pick, isAvatar: true, permanent: false)
+        case .derenderBlacklist:
+            performDerender(pick: pick, isAvatar: true, permanent: true)
         case .inspect:
             inspectedObjectFocus = .overview
             inspectedObject = pick.fullId != nil
@@ -3662,6 +3746,9 @@ struct WorldViewportHostView: View {
             ? WorldViewportActionCoordinator.inspectObject(for: pick)
             : resolved.object
         let canSit = WorldViewportActionCoordinator.canSit(on: pick) && !resolved.isAvatar
+        let distanceText = resolved.isAvatar
+            ? String(format: "Avatar · %.1f m away", pick.distanceMeters)
+            : String(format: "%.1f m away", pick.distanceMeters)
 
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
@@ -3670,13 +3757,9 @@ struct WorldViewportHostView: View {
                         .linkpointFont(.headline)
                         .linkpointHeading(.h2)
                         .lineLimit(1)
-                    Text(
-                        resolved.isAvatar
-                            ? String(format: "Avatar · %.1f m away", pick.distanceMeters)
-                            : String(format: "%.1f m away", pick.distanceMeters)
-                    )
-                    .linkpointFont(.caption)
-                    .foregroundStyle(.secondary)
+                    Text(distanceText)
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
                 Button(action: { controller.dismissPick() }, label: {
@@ -3876,6 +3959,32 @@ struct WorldViewportHostView: View {
                         .accessibilityIdentifier("world_pick_build_button")
                     }
 
+                    if resolved.showDerender {
+                        Button {
+                            performDerender(pick: pick, isAvatar: false, permanent: false)
+                        } label: {
+                            Label(L10n.Shell.Ui.derender.key, systemImage: "eye.slash")
+                                .frame(maxWidth: .infinity, minHeight: 48)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityLabel(
+                            L10n.Shell.Ui.temporarilyDerender.formatted(in: locale, ["v1": "\(pick.label)"])
+                        )
+                        .accessibilityIdentifier("world_pick_derender_button")
+
+                        Button(role: .destructive) {
+                            performDerender(pick: pick, isAvatar: false, permanent: true)
+                        } label: {
+                            Label(L10n.Shell.Ui.blacklist.key, systemImage: "eye.slash.fill")
+                                .frame(maxWidth: .infinity, minHeight: 48)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityLabel(
+                            L10n.Shell.Ui.permanentlyBlacklist.formatted(in: locale, ["v1": "\(pick.label)"])
+                        )
+                        .accessibilityIdentifier("world_pick_blacklist_button")
+                    }
+
                     if resolved.showDelete {
                         Button(role: .destructive) {
                             pendingDeletePick = pick
@@ -3896,6 +4005,7 @@ struct WorldViewportHostView: View {
             theme.translucentSurfaceStyle(.regularMaterial, reduceTransparency: reduceTransparency),
             in: RoundedRectangle(cornerRadius: 12)
         )
+        .linkpointPoliteStatus("\(pick.label), \(distanceText)")
         .accessibilityIdentifier("world_pick_card")
     }
 
@@ -4232,6 +4342,18 @@ struct WorldViewportHostView: View {
                                     initialFaceIndex: pick.face
                                 )
                             )
+                        }
+                    )
+                }
+                if resolved.showDerender {
+                    actions.append(
+                        DesktopObjectContextMenuAction(title: L10n.Shell.Ui.derender.localized(in: locale)) {
+                            performDerender(pick: pick, isAvatar: false, permanent: false)
+                        }
+                    )
+                    actions.append(
+                        DesktopObjectContextMenuAction(title: L10n.Shell.Ui.blacklist.localized(in: locale)) {
+                            performDerender(pick: pick, isAvatar: false, permanent: true)
                         }
                     )
                 }
