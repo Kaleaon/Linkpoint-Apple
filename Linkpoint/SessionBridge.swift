@@ -1684,6 +1684,36 @@ final class SessionBridge {
                 hasSession: self.session != nil
             )
         }
+        teleportStore.requestParcelObjectOwnersHandler = { [weak self] parcelLocalId in
+            guard let self else { return .failed("Session unavailable.") }
+            return await self.parcelAdminGateway.requestParcelObjectOwners(
+                parcelLocalId: parcelLocalId,
+                hasSession: self.session != nil
+            )
+        }
+        teleportStore.resolveParcelObjectOwnerNamesHandler = { [weak self] entries in
+            guard let self else { return entries }
+            if let session = self.session {
+                let residentIds: [UUID?] = entries.compactMap { $0.isGroupOwned ? nil : $0.ownerId }
+                if !residentIds.isEmpty {
+                    await self.resolveMissingAgentNames(for: residentIds, in: session)
+                }
+            }
+            let knownAgentNames = self.commerceInventoryStore.knownAgentNames
+            return entries.map { entry in
+                var updated = entry
+                if entry.isGroupOwned {
+                    let groupName = self.socialChatStore.resolveGroupName(for: entry.ownerId)
+                    if !groupName.isEmpty, groupName != "Invited group" {
+                        updated.displayName = groupName
+                    }
+                } else if let resolved = knownAgentNames[entry.ownerId],
+                          !resolved.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    updated.displayName = resolved
+                }
+                return updated
+            }
+        }
         teleportStore.requestEstateCovenantHandler = { [weak self] parcelLocalId in
             guard let self else { return .failed("Session unavailable.") }
             return await self.parcelAdminGateway.requestEstateCovenant(

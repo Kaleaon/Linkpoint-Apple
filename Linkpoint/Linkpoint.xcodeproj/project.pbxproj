@@ -760,6 +760,7 @@
 		A1B2C3D4E5F694A3 /* StagedSoundClearPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F694A4 /* StagedSoundClearPolicyTests.swift */; };
 		A1B2C3D4E5F696A3 /* WearableSaveSwitchGuardPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F696A4 /* WearableSaveSwitchGuardPolicyTests.swift */; };
 		A1B2C3D4E5F697A3 /* ParcelEditDraftPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F697A4 /* ParcelEditDraftPolicyTests.swift */; };
+		A1B2C3D4E5F697F1 /* ParcelObjectOwnersTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F697F2 /* ParcelObjectOwnersTests.swift */; };
 		A1B2C3D4E5F698A3 /* BoundedFlowActionRowPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F698A4 /* BoundedFlowActionRowPolicyTests.swift */; };
 		A1B2C3D4E5F699A3 /* SheetPaneTitlePolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F699A4 /* SheetPaneTitlePolicyTests.swift */; };
 		A1B2C3D4E5F700A3 /* CommerceConfirmationPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F700A4 /* CommerceConfirmationPolicyTests.swift */; };
@@ -1829,6 +1830,7 @@
 		A1B2C3D4E5F694A4 /* StagedSoundClearPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StagedSoundClearPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F696A4 /* WearableSaveSwitchGuardPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WearableSaveSwitchGuardPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F697A4 /* ParcelEditDraftPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelEditDraftPolicyTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F697F2 /* ParcelObjectOwnersTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelObjectOwnersTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F698A4 /* BoundedFlowActionRowPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoundedFlowActionRowPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F699A4 /* SheetPaneTitlePolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SheetPaneTitlePolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F700A4 /* CommerceConfirmationPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommerceConfirmationPolicyTests.swift; sourceTree = "<group>"; };
@@ -3130,6 +3132,7 @@
 				A1B2C3D4E5F694A4 /* StagedSoundClearPolicyTests.swift */,
 				A1B2C3D4E5F696A4 /* WearableSaveSwitchGuardPolicyTests.swift */,
 				A1B2C3D4E5F697A4 /* ParcelEditDraftPolicyTests.swift */,
+				A1B2C3D4E5F697F2 /* ParcelObjectOwnersTests.swift */,
 				A1B2C3D4E5F698A4 /* BoundedFlowActionRowPolicyTests.swift */,
 				A1B2C3D4E5F699A4 /* SheetPaneTitlePolicyTests.swift */,
 				A1B2C3D4E5F700A4 /* CommerceConfirmationPolicyTests.swift */,
@@ -4273,6 +4276,7 @@
 				A1B2C3D4E5F694A3 /* StagedSoundClearPolicyTests.swift in Sources */,
 				A1B2C3D4E5F696A3 /* WearableSaveSwitchGuardPolicyTests.swift in Sources */,
 				A1B2C3D4E5F697A3 /* ParcelEditDraftPolicyTests.swift in Sources */,
+				A1B2C3D4E5F697F1 /* ParcelObjectOwnersTests.swift in Sources */,
 				A1B2C3D4E5F698A3 /* BoundedFlowActionRowPolicyTests.swift in Sources */,
 				A1B2C3D4E5F699A3 /* SheetPaneTitlePolicyTests.swift in Sources */,
 				A1B2C3D4E5F700A3 /* CommerceConfirmationPolicyTests.swift in Sources */,
