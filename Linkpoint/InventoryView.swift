@@ -3793,6 +3793,7 @@ private struct InventoryWearablesNoticeBanner: View {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 4)
+            .linkpointPoliteStatus(notice)
             .accessibilityIdentifier("inventory_wearables_notice_banner")
         }
     }
