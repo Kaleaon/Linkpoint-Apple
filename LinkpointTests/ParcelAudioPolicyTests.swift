@@ -4,6 +4,9 @@
 
 import Foundation
 import XCTest
+#if canImport(FoundationNetworking)
+    import FoundationNetworking
+#endif
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
 #else
@@ -462,5 +465,257 @@ final class ParcelAudioPolicyTests: XCTestCase {
                 .localizedStatusLabel(enabled: true, labels: labels),
             "Paused (Background)"
         )
+    }
+
+    // MARK: - Parcel Stream Redirect Guardrails
+
+    private func makeRedirectResponse(
+        url: String,
+        statusCode: Int,
+        location: String
+    ) -> HTTPURLResponse {
+        HTTPURLResponse(
+            url: URL(string: url)!,
+            statusCode: statusCode,
+            httpVersion: "HTTP/1.1",
+            headerFields: ["Location": location]
+        )!
+    }
+
+    func testParcelStreamValidateRedirectHopBlocksUnsafeTargetsAndAllowsPublicStreams() throws {
+        let publicHttpStart = URL(string: "http://radio1.example.com:8000/stream")!
+        let publicHttpsStart = URL(string: "https://radio1.example.com:8443/stream")!
+
+        // Loopback, RFC 1918, and cleartext Linden Lab grid hosts are blocked.
+        for blockedTarget in [
+            "http://127.0.0.1:8000/stream",
+            "http://192.168.1.10/stream",
+            "http://login.agni.lindenlab.com/stream",
+            "http://secondlife.com/stream",
+        ] {
+            XCTAssertThrowsError(
+                try ParcelStreamUrlValidation.validateRedirectHop(
+                    status: 302,
+                    current: publicHttpStart,
+                    location: blockedTarget,
+                    redirectsSoFar: 0,
+                    policy: .publicOnly
+                ),
+                "Expected redirect to '\(blockedTarget)' to be blocked"
+            ) { error in
+                XCTAssertTrue(error is EndpointBlockedError)
+            }
+        }
+
+        // Cleartext redirects to Linden Lab grid hosts stay blocked even under .allowLocal.
+        for gridTarget in [
+            "http://login.agni.lindenlab.com/stream",
+            "http://secondlife.com/stream",
+        ] {
+            XCTAssertThrowsError(
+                try ParcelStreamUrlValidation.validateRedirectHop(
+                    status: 302,
+                    current: URL(string: "http://127.0.0.1:9000/stream")!,
+                    location: gridTarget,
+                    redirectsSoFar: 0,
+                    policy: .allowLocal
+                ),
+                "Expected cleartext grid redirect '\(gridTarget)' to be blocked under .allowLocal"
+            )
+        }
+
+        // HTTPS-to-HTTP downgrade is blocked even to a public non-grid stream host.
+        XCTAssertThrowsError(
+            try ParcelStreamUrlValidation.validateRedirectHop(
+                status: 302,
+                current: publicHttpsStart,
+                location: "http://radio2.example.com:8000/stream",
+                redirectsSoFar: 0,
+                policy: .publicOnly
+            )
+        ) { error in
+            XCTAssertTrue(error is EndpointBlockedError)
+        }
+
+        // Redirects between public non-grid HTTP stream hosts are allowed across 301/302/303/307/308.
+        for status in [301, 302, 303, 307, 308] {
+            let decision = try ParcelStreamUrlValidation.validateRedirectHop(
+                status: status,
+                current: publicHttpStart,
+                location: "http://radio2.example.com:8000/live",
+                redirectsSoFar: 0,
+                policy: .publicOnly
+            )
+            XCTAssertEqual(decision.nextUrl.absoluteString, "http://radio2.example.com:8000/live")
+            XCTAssertTrue(decision.stripSensitiveHeaders)
+        }
+
+        // Same-host redirect keeps sensitive headers; HTTP->HTTPS upgrade is permitted.
+        let sameHostDecision = try ParcelStreamUrlValidation.validateRedirectHop(
+            status: 302,
+            current: publicHttpStart,
+            location: "https://radio1.example.com:8443/live",
+            redirectsSoFar: 0,
+            policy: .publicOnly
+        )
+        XCTAssertEqual(sameHostDecision.nextUrl.absoluteString, "https://radio1.example.com:8443/live")
+        XCTAssertFalse(sameHostDecision.stripSensitiveHeaders)
+
+        // Local-to-local redirect is allowed under .allowLocal.
+        let localDecision = try ParcelStreamUrlValidation.validateRedirectHop(
+            status: 302,
+            current: URL(string: "http://127.0.0.1:9000/start")!,
+            location: "http://127.0.0.1:9000/live",
+            redirectsSoFar: 0,
+            policy: .allowLocal
+        )
+        XCTAssertEqual(localDecision.nextUrl.absoluteString, "http://127.0.0.1:9000/live")
+
+        // Enforces EndpointSecurityPolicy.maxRedirects (5).
+        let fifthHop = try ParcelStreamUrlValidation.validateRedirectHop(
+            status: 302,
+            current: publicHttpStart,
+            location: "http://radio2.example.com:8000/hop5",
+            redirectsSoFar: EndpointSecurityPolicy.maxRedirects - 1,
+            policy: .publicOnly
+        )
+        XCTAssertEqual(fifthHop.nextUrl.absoluteString, "http://radio2.example.com:8000/hop5")
+
+        XCTAssertThrowsError(
+            try ParcelStreamUrlValidation.validateRedirectHop(
+                status: 302,
+                current: publicHttpStart,
+                location: "http://radio2.example.com:8000/hop6",
+                redirectsSoFar: EndpointSecurityPolicy.maxRedirects,
+                policy: .publicOnly
+            )
+        ) { error in
+            XCTAssertTrue(error is EndpointBlockedError)
+        }
+    }
+
+    func testEndpointPolicyRedirectDelegateEnforcesParcelMediaValidatorHeadersAndMaxHops() {
+        let policy = EndpointSecurityPolicy.publicOnly
+        let parcelValidator: EndpointPolicyRedirectDelegate.TargetUrlValidator = { nextUrl in
+            if case .allowed = ParcelStreamUrlValidation.validate(
+                nextUrl.absoluteString,
+                policy: policy
+            ) {
+                return true
+            }
+            return false
+        }
+        let delegate = EndpointPolicyRedirectDelegate(
+            policy: policy,
+            targetUrlValidator: parcelValidator
+        )
+
+        let httpInitial = URLRequest(url: URL(string: "http://radio1.example.com:8000/stream")!)
+        let httpsInitial = URLRequest(url: URL(string: "https://radio1.example.com:8443/stream")!)
+
+        // Blocks loopback, RFC 1918, and cleartext Linden Lab grid redirects.
+        for (index, blockedTarget) in [
+            "http://127.0.0.1:8000/stream",
+            "http://192.168.1.10/stream",
+            "http://login.agni.lindenlab.com/stream",
+            "http://secondlife.com/stream",
+        ].enumerated() {
+            let response = makeRedirectResponse(
+                url: "http://radio1.example.com:8000/stream",
+                statusCode: 302,
+                location: blockedTarget
+            )
+            let nextRequest = URLRequest(url: URL(string: blockedTarget)!)
+            XCTAssertNil(
+                delegate.resolveRedirect(
+                    taskIdentifier: 100 + index,
+                    response: response,
+                    originalRequest: httpInitial,
+                    newRequest: nextRequest
+                ),
+                "Expected redirect delegate to block '\(blockedTarget)'"
+            )
+        }
+
+        // Blocks HTTPS-to-HTTP downgrade.
+        let downgradeResponse = makeRedirectResponse(
+            url: "https://radio1.example.com:8443/stream",
+            statusCode: 302,
+            location: "http://radio2.example.com:8000/stream"
+        )
+        let downgradeRequest = URLRequest(url: URL(string: "http://radio2.example.com:8000/stream")!)
+        XCTAssertNil(
+            delegate.resolveRedirect(
+                taskIdentifier: 200,
+                response: downgradeResponse,
+                originalRequest: httpsInitial,
+                newRequest: downgradeRequest
+            )
+        )
+
+        // Allows public non-grid HTTP redirect and strips sensitive headers across hosts.
+        var publicNext = URLRequest(url: URL(string: "http://radio2.example.com:8000/live")!)
+        publicNext.setValue("Bearer secret-token", forHTTPHeaderField: "Authorization")
+        publicNext.setValue("session=abc", forHTTPHeaderField: "Cookie")
+        publicNext.setValue("Basic proxy-secret", forHTTPHeaderField: "Proxy-Authorization")
+        publicNext.setValue("audio/mpeg", forHTTPHeaderField: "Accept")
+        let publicResponse = makeRedirectResponse(
+            url: "http://radio1.example.com:8000/stream",
+            statusCode: 302,
+            location: "http://radio2.example.com:8000/live"
+        )
+        let sanitized = delegate.resolveRedirect(
+            taskIdentifier: 300,
+            response: publicResponse,
+            originalRequest: httpInitial,
+            newRequest: publicNext
+        )
+        XCTAssertEqual(sanitized?.url?.absoluteString, "http://radio2.example.com:8000/live")
+        XCTAssertNil(sanitized?.value(forHTTPHeaderField: "Authorization"))
+        XCTAssertNil(sanitized?.value(forHTTPHeaderField: "Cookie"))
+        XCTAssertNil(sanitized?.value(forHTTPHeaderField: "Proxy-Authorization"))
+        XCTAssertEqual(sanitized?.value(forHTTPHeaderField: "Accept"), "audio/mpeg")
+
+        // Stops after EndpointSecurityPolicy.maxRedirects (5) redirects.
+        let hopResponse = makeRedirectResponse(
+            url: "http://radio1.example.com:8000/hop",
+            statusCode: 302,
+            location: "http://radio2.example.com:8000/hop-next"
+        )
+        let hopRequest = URLRequest(url: URL(string: "http://radio2.example.com:8000/hop-next")!)
+        for hop in 0 ..< EndpointSecurityPolicy.maxRedirects {
+            XCTAssertNotNil(
+                delegate.resolveRedirect(
+                    taskIdentifier: 400,
+                    response: hopResponse,
+                    originalRequest: httpInitial,
+                    newRequest: hopRequest
+                ),
+                "Expected hop \(hop + 1) to succeed"
+            )
+        }
+        XCTAssertNil(
+            delegate.resolveRedirect(
+                taskIdentifier: 400,
+                response: hopResponse,
+                originalRequest: httpInitial,
+                newRequest: hopRequest
+            ),
+            "Expected hop 6 to be blocked by maxRedirects"
+        )
+
+        // Session holder retains targetUrlValidator across policy updates and resets.
+        let holder = EndpointPolicySessionHolder(
+            policy: .publicOnly,
+            targetUrlValidator: parcelValidator
+        )
+        let initialDelegate = holder.currentSession.delegate as? EndpointPolicyRedirectDelegate
+        XCTAssertNotNil(initialDelegate?.targetUrlValidator)
+        holder.updatePolicy(.allowLocal)
+        let updatedDelegate = holder.currentSession.delegate as? EndpointPolicyRedirectDelegate
+        XCTAssertNotNil(updatedDelegate?.targetUrlValidator)
+        holder.resetAndInvalidate(policy: .publicOnly)
+        let resetDelegate = holder.currentSession.delegate as? EndpointPolicyRedirectDelegate
+        XCTAssertNotNil(resetDelegate?.targetUrlValidator)
     }
 }

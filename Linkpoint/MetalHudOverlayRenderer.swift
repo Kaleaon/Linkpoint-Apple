@@ -614,20 +614,14 @@
             whiteTexture = whiteTex
 
             let cube = WorldProceduralGeometry.buildUnitCube()
-            guard let cvb = device.makeBuffer(
-                      bytes: cube.vertices,
-                      length: MemoryLayout<WorldLitVertex>.stride * cube.vertices.count,
-                      options: .storageModeShared
-                  ),
-                  let cib = device.makeBuffer(
-                      bytes: cube.indices,
-                      length: MemoryLayout<UInt32>.stride * cube.indices.count,
-                      options: .storageModeShared
-                  ) else {
+            guard let buffers = device.makeIndexedGeometryBuffers(
+                vertices: cube.vertices,
+                indices: cube.indices
+            ) else {
                 return nil
             }
-            fallbackCubeVertexBuffer = cvb
-            fallbackCubeIndexBuffer = cib
+            fallbackCubeVertexBuffer = buffers.vertexBuffer
+            fallbackCubeIndexBuffer = buffers.indexBuffer
             fallbackCubeIndexCount = cube.indices.count
 
             super.init()
@@ -1050,23 +1044,18 @@
             var gpuSubmeshes: [HudSubmeshBuffers] = []
             gpuSubmeshes.reserveCapacity(built.count)
             for sub in built {
-                guard !sub.vertices.isEmpty, !sub.indices.isEmpty,
-                      let vb = device.makeBuffer(
-                          bytes: sub.vertices,
-                          length: MemoryLayout<WorldLitVertex>.stride * sub.vertices.count,
-                          options: .storageModeShared
-                      ),
-                      let ib = device.makeBuffer(
-                          bytes: sub.indices,
-                          length: MemoryLayout<UInt32>.stride * sub.indices.count,
-                          options: .storageModeShared
+                guard !sub.vertices.isEmpty,
+                      !sub.indices.isEmpty,
+                      let buffers = device.makeIndexedGeometryBuffers(
+                          vertices: sub.vertices,
+                          indices: sub.indices
                       ) else {
                     continue
                 }
                 gpuSubmeshes.append(HudSubmeshBuffers(
                     faceIndex: sub.faceIndex,
-                    vertexBuffer: vb,
-                    indexBuffer: ib,
+                    vertexBuffer: buffers.vertexBuffer,
+                    indexBuffer: buffers.indexBuffer,
                     indexCount: sub.indices.count
                 ))
             }
@@ -1162,23 +1151,7 @@
                   rgba.count >= width * height * 4 else {
                 return nil
             }
-            let desc = MTLTextureDescriptor.texture2DDescriptor(
-                pixelFormat: .rgba8Unorm,
-                width: width,
-                height: height,
-                mipmapped: false
-            )
-            desc.usage = [.shaderRead]
-            guard let tex = device.makeTexture(descriptor: desc) else { return nil }
-            rgba.withUnsafeBytes { rawBuf in
-                guard let base = rawBuf.baseAddress else { return }
-                tex.replace(
-                    region: MTLRegionMake2D(0, 0, width, height),
-                    mipmapLevel: 0,
-                    withBytes: base,
-                    bytesPerRow: width * 4
-                )
-            }
+            guard let tex = device.makeRGBA8Texture(width: width, height: height, rgba: rgba) else { return nil }
             if overlayGpuTextures.count >= Self.maxResidentTextures {
                 overlayGpuTextures.removeAll(keepingCapacity: true)
             }
