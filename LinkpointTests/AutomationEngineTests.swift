@@ -759,4 +759,72 @@ final class AutomationEngineTests: XCTestCase {
         engine.onContextChanged(AutomationContextSnapshot(appInForeground: false))
         XCTAssertEqual(engine.pendingDebounceCount, 1)
     }
+
+    // MARK: - 10. Routine step reorder and delete helpers
+
+    func testMoveStepHandlesBoundariesAdjacentSwapsAndUnknownIDs() {
+        let stepA = QuickRoutineStep(id: "step_a", label: "EEP: Midday", toolName: AutomationStepKind.eepEnvironment.toolName)
+        let stepB = QuickRoutineStep(id: "step_b", label: "Camera: Front", toolName: AutomationStepKind.camera.toolName)
+        let stepC = QuickRoutineStep(id: "step_c", label: "Presence: Away", toolName: AutomationStepKind.presence.toolName)
+        let steps = [stepA, stepB, stepC]
+
+        // Moving the first step up is a no-op.
+        XCTAssertEqual(
+            AutomationStepBuilders.moveStep(steps, id: "step_a", delta: -1).map(\.id),
+            ["step_a", "step_b", "step_c"]
+        )
+
+        // Moving the last step down is a no-op.
+        XCTAssertEqual(
+            AutomationStepBuilders.moveStep(steps, id: "step_c", delta: 1).map(\.id),
+            ["step_a", "step_b", "step_c"]
+        )
+
+        // Swapping adjacent steps up and down.
+        XCTAssertEqual(
+            AutomationStepBuilders.moveStep(steps, id: "step_b", delta: -1).map(\.id),
+            ["step_b", "step_a", "step_c"]
+        )
+        XCTAssertEqual(
+            AutomationStepBuilders.moveStep(steps, id: "step_b", delta: 1).map(\.id),
+            ["step_a", "step_c", "step_b"]
+        )
+
+        // Large deltas clamp safely to the ends of the array.
+        XCTAssertEqual(
+            AutomationStepBuilders.moveStep(steps, id: "step_a", delta: 10).map(\.id),
+            ["step_b", "step_c", "step_a"]
+        )
+        XCTAssertEqual(
+            AutomationStepBuilders.moveStep(steps, id: "step_c", delta: -10).map(\.id),
+            ["step_c", "step_a", "step_b"]
+        )
+
+        // Unknown IDs and empty lists are ignored.
+        XCTAssertEqual(
+            AutomationStepBuilders.moveStep(steps, id: "missing", delta: 1).map(\.id),
+            ["step_a", "step_b", "step_c"]
+        )
+        XCTAssertTrue(AutomationStepBuilders.moveStep([], id: "step_a", delta: 1).isEmpty)
+    }
+
+    func testDeleteStepRemovesMatchingIDAndIgnoresUnknownIDs() {
+        let stepA = QuickRoutineStep(id: "step_a", label: "EEP: Midday", toolName: AutomationStepKind.eepEnvironment.toolName)
+        let stepB = QuickRoutineStep(id: "step_b", label: "Camera: Front", toolName: AutomationStepKind.camera.toolName)
+        let steps = [stepA, stepB]
+
+        // Unknown ID leaves steps unchanged.
+        XCTAssertEqual(
+            AutomationStepBuilders.deleteStep(steps, id: "missing").map(\.id),
+            ["step_a", "step_b"]
+        )
+
+        // Deleting by ID removes only the matching step.
+        let afterFirstDelete = AutomationStepBuilders.deleteStep(steps, id: "step_a")
+        XCTAssertEqual(afterFirstDelete.map(\.id), ["step_b"])
+
+        // Deleting the final remaining step empties the list.
+        let afterFinalDelete = AutomationStepBuilders.deleteStep(afterFirstDelete, id: "step_b")
+        XCTAssertTrue(afterFinalDelete.isEmpty)
+    }
 }
