@@ -1692,6 +1692,51 @@ struct AccessibleHoldOrToggleAction: Equatable {
         }
     }
 
+    /// Shared render-fallback notice banner (WCAG 2.2 SC 4.1.3 / ARIA22)
+    /// that exposes its controls inside a `.contain` container and politely
+    /// announces fallback status without moving VoiceOver focus.
+    struct AccessibleRenderFallbackBanner: View {
+        @Environment(\.linkpointTheme) private var theme
+        @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+        let message: String
+        let onDismiss: () -> Void
+        let onOpenSettings: () -> Void
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(message)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.primary)
+                HStack(spacing: 12) {
+                    Button(L10n.Common.dismiss.key) {
+                        onDismiss()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .frame(minHeight: 48)
+                    .accessibilityIdentifier("render_fallback_dismiss_button")
+
+                    Button(L10n.Shell.Connected.openGraphicsSettings.key) {
+                        onOpenSettings()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .frame(minHeight: 48)
+                    .accessibilityIdentifier("render_fallback_settings_button")
+                }
+            }
+            .padding(10)
+            .background(
+                theme.translucentSurfaceStyle(.ultraThinMaterial, reduceTransparency: reduceTransparency),
+                in: RoundedRectangle(cornerRadius: 10)
+            )
+            .accessibilityElement(children: .contain)
+            .linkpointPoliteStatus(message)
+            .accessibilityIdentifier("render_fallback_banner")
+        }
+    }
+
     /// Compact indeterminate loading row bound to `.linkpointLoadingStatus(_:)`,
     /// politely announcing progress to VoiceOver without moving focus.
     struct AccessibleLoadingRow: View {

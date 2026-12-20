@@ -805,6 +805,7 @@ struct WorldViewportHostView: View {
     #endif
 
     @State private var controller = WorldViewportHostController()
+    @AccessibilityFocusState private var focusedCockpitTriggerId: String?
     @State private var showingGesturesSheet = false
     @State private var showingCameraSheet = false
     @State private var showingRlvaAuditSheet = false
@@ -1866,16 +1867,25 @@ struct WorldViewportHostView: View {
     }
 
     private func failedViewportFallback(reason: String) -> some View {
-        ZStack {
+        let unavailableTitle = AppLocalization.string("world.viewport.unavailable", locale: locale)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedReason = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+        let failureAnnouncement = trimmedReason.isEmpty
+            ? unavailableTitle
+            : "\(unavailableTitle). \(trimmedReason)"
+
+        return ZStack {
             theme.scheme.background.color
                 .ignoresSafeArea()
             VStack(spacing: 12) {
                 Image(systemName: "cube.transparent")
                     .linkpointFont(.largeTitle)
                     .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
                 Text(LocalizedStringKey("world.viewport.unavailable"))
                     .linkpointFont(.headline)
                     .foregroundStyle(.primary)
+                    .linkpointHeading(.h2)
                 Text(reason)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
@@ -1909,6 +1919,7 @@ struct WorldViewportHostView: View {
             .padding(.horizontal, 24)
         }
         .environment(\.colorScheme, .dark)
+        .linkpointAssertiveAlert(failureAnnouncement)
         .accessibilityIdentifier("world_viewport_failed")
     }
 
@@ -1973,6 +1984,7 @@ struct WorldViewportHostView: View {
                     if !controller.cockpit.zenMode {
                         WorldEssentialsCockpit(
                             state: $controller.cockpit,
+                            focusedTriggerId: $focusedCockpitTriggerId,
                             onOpenVoiceControls: onOpenVoiceControls,
                             onStandUp: standUp
                         )
@@ -2120,6 +2132,11 @@ struct WorldViewportHostView: View {
                                 showRenderStats = state.showRenderStats
                                 performanceMonitorEnabled = state.performanceMonitorEnabled
                                 _ = renderingSettingsStore.setShowRenderStats(state.showRenderStats)
+                            },
+                            onFocusAction: { action in
+                                if case .restore(let elementId) = action {
+                                    focusedCockpitTriggerId = elementId
+                                }
                             }
                         )
                         Spacer(minLength: 0)
@@ -2196,6 +2213,11 @@ struct WorldViewportHostView: View {
                                     controller.eepSession.statusMessage = nil
                                     controller.eepSession.errorMessage =
                                         "Could not delete preset: \(error.localizedDescription)"
+                                }
+                            },
+                            onFocusAction: { action in
+                                if case .restore(let elementId) = action {
+                                    focusedCockpitTriggerId = elementId
                                 }
                             }
                         )
@@ -3379,32 +3401,14 @@ struct WorldViewportHostView: View {
     }
 
     private var renderFallbackBanner: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(renderingSettingsStore.renderBackendStatus.fallbackReason ?? "Running on Reduced Metal.")
-                .linkpointFont(.footnote)
-                .foregroundStyle(.primary)
-            HStack(spacing: 12) {
-                Button(L10n.Common.dismiss.key) { renderingSettingsStore.dismissRenderFallbackNotice() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .frame(minHeight: 48)
-                    .accessibilityIdentifier("render_fallback_dismiss_button")
-                Button(L10n.Shell.Connected.openGraphicsSettings.key) {
-                    renderingSettingsStore.dismissRenderFallbackNotice()
-                    openGraphicsSettings()
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .frame(minHeight: 48)
-                .accessibilityIdentifier("render_fallback_settings_button")
+        AccessibleRenderFallbackBanner(
+            message: renderingSettingsStore.renderBackendStatus.fallbackReason ?? "Running on Reduced Metal.",
+            onDismiss: { renderingSettingsStore.dismissRenderFallbackNotice() },
+            onOpenSettings: {
+                renderingSettingsStore.dismissRenderFallbackNotice()
+                openGraphicsSettings()
             }
-        }
-        .padding(10)
-        .background(
-            theme.translucentSurfaceStyle(.ultraThinMaterial, reduceTransparency: reduceTransparency),
-            in: RoundedRectangle(cornerRadius: 10)
         )
-        .accessibilityIdentifier("render_fallback_banner")
     }
 
     private var avatarMuteConfirmationSpec: ConfirmDestructiveSpec? {
@@ -3529,6 +3533,9 @@ struct WorldViewportHostView: View {
             ? WorldViewportActionCoordinator.inspectObject(for: pick)
             : resolved.object
         let canSit = WorldViewportActionCoordinator.canSit(on: pick) && !resolved.isAvatar
+        let distanceText = resolved.isAvatar
+            ? String(format: "Avatar · %.1f m away", pick.distanceMeters)
+            : String(format: "%.1f m away", pick.distanceMeters)
 
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
@@ -3537,13 +3544,9 @@ struct WorldViewportHostView: View {
                         .linkpointFont(.headline)
                         .linkpointHeading(.h2)
                         .lineLimit(1)
-                    Text(
-                        resolved.isAvatar
-                            ? String(format: "Avatar · %.1f m away", pick.distanceMeters)
-                            : String(format: "%.1f m away", pick.distanceMeters)
-                    )
-                    .linkpointFont(.caption)
-                    .foregroundStyle(.secondary)
+                    Text(distanceText)
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
                 Button(action: { controller.dismissPick() }, label: {
@@ -3763,6 +3766,7 @@ struct WorldViewportHostView: View {
             theme.translucentSurfaceStyle(.regularMaterial, reduceTransparency: reduceTransparency),
             in: RoundedRectangle(cornerRadius: 12)
         )
+        .linkpointPoliteStatus("\(pick.label), \(distanceText)")
         .accessibilityIdentifier("world_pick_card")
     }
 
