@@ -529,6 +529,10 @@ extension GitHubIssuePayload: Identifiable {
             return built
         }
 
+        private var noticeLabels: BugReportNoticeLabels {
+            BugReportNoticeLabels.localized(in: locale)
+        }
+
         private var isCollectorConfigured: Bool {
             let override = lifecycleStore.diagnosticsEndpointOverride.trimmingCharacters(in: .whitespacesAndNewlines)
             let endpoint = override.isEmpty ? DiagnosticsSettings.defaultEndpoint : override
@@ -566,6 +570,9 @@ extension GitHubIssuePayload: Identifiable {
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("crash_dialog_toggle_trace")
                     if showTrace {
+                        Text(noticeLabels.detailStackTraceText)
+                            .linkpointFont(.subheadline)
+                            .linkpointHeading(.h3)
                         Text(report.detail.isEmpty ? "No stack trace captured." : report.detail)
                             .linkpointFont(.caption, design: .monospaced)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -694,6 +701,15 @@ extension GitHubIssuePayload: Identifiable {
                 title: L10n.Shell.Ui.previousCrashDetected,
                 showsDismissButton: false
             )
+            .onAppear {
+                // c811: polite VoiceOver announcement of the
+                // previous-session crash, title included.
+                LinkpointAccessibilityAnnouncer.announcePolite(
+                    noticeLabels.crashAnnouncementText(
+                        title: report.title
+                    )
+                )
+            }
             .task(id: notes) {
                 let currentNotes = notes
                 let currentReport = report

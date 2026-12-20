@@ -3348,4 +3348,46 @@ final class DiagnosticsAndShellTests: XCTestCase {
             XCTAssertTrue(description.contains(ProcessInfo.processInfo.operatingSystemVersionString))
         #endif
     }
+
+    func testBugReportNoticeLabelsMirrorAndroidNotices() {
+        let labels = BugReportNoticeLabels.english
+        XCTAssertEqual(
+            labels.crashAnnouncementText(title: "SIGSEGV"),
+            "Crash detected from previous session: SIGSEGV"
+        )
+        XCTAssertEqual(
+            labels.crashAnnouncementText(title: "  "),
+            "Crash detected from previous session"
+        )
+        XCTAssertEqual(
+            labels.diagnosticTestTitleText,
+            "Diagnostic test bug report"
+        )
+        XCTAssertEqual(
+            labels.diagnosticTestMessageText,
+            "Triggered manually from Diagnostics to verify "
+                + "automatic bug capture and sanitization."
+        )
+        XCTAssertEqual(labels.detailStackTraceText, "Stack Trace")
+        // Blank / raw-key catalog values degrade to English.
+        var broken = labels
+        broken.detailStackTrace = ""
+        broken.diagnosticTestTitle =
+            "shell.bug_report.diagnostic_test_title"
+        XCTAssertEqual(broken.detailStackTraceText, "Stack Trace")
+        XCTAssertEqual(
+            broken.diagnosticTestTitleText,
+            "Diagnostic test bug report"
+        )
+        // Typed keys match the catalog convention.
+        XCTAssertEqual(
+            L10n.Shell.BugReport.allKeys.map(\.rawValue),
+            [
+                "shell.bug_report.crash_announcement",
+                "shell.bug_report.detail_stack_trace",
+                "shell.bug_report.diagnostic_test_message",
+                "shell.bug_report.diagnostic_test_title"
+            ]
+        )
+    }
 }

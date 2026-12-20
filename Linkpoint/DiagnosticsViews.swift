@@ -33,6 +33,10 @@ struct BugReportsView: View {
     @State private var showingClearAllConfirmation = false
     @State private var githubNotice: String?
 
+    private var noticeLabels: BugReportNoticeLabels {
+        BugReportNoticeLabels.localized(in: locale)
+    }
+
     private var isCollectorConfigured: Bool {
         let override = lifecycleStore.diagnosticsEndpointOverride.trimmingCharacters(in: .whitespacesAndNewlines)
         let endpoint = override.isEmpty ? DiagnosticsSettings.defaultEndpoint : override
@@ -248,6 +252,29 @@ struct BugReportsView: View {
                 }
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .accessibilityIdentifier("manual_bug_submit")
+                // c811: diagnostic-test capture (Android
+                // ddcfded6). Button + caption localize; the
+                // queued report itself keeps the canonical
+                // English title/detail for triage.
+                Text(noticeLabels.diagnosticTestMessageText)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                Button {
+                    lifecycleStore.captureManualBugReport(
+                        title: BugReportNoticeLabels.english
+                            .diagnosticTestTitle,
+                        detail: BugReportNoticeLabels.english
+                            .diagnosticTestMessage
+                    )
+                    lifecycleStore.refreshDiagnosticsState()
+                } label: {
+                    Label(
+                        noticeLabels.diagnosticTestTitleText,
+                        systemImage: "stethoscope"
+                    )
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .accessibilityIdentifier("diagnostic_test_bug_report")
             }
         }
         .linkpointFormSurface()

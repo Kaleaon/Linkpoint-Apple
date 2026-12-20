@@ -1689,3 +1689,118 @@ final class AutoBugReporter {
         return out
     }
 }
+
+// MARK: - Bug-report notice labels (mirror cycle 811)
+
+/// Localized bug-report notices mirroring Android ddcfded6
+/// (shell_bug_report_* x11), adapted to the dotted catalog
+/// convention as shell.bug_report.*. Only the four notices with
+/// a live iOS surface land here: crash announcement
+/// (CrashDetectedDialog), diagnostic-test title/message
+/// (BugReportsView), and the stack-trace detail header.
+/// Cleared-filamat-cache, shader-error detail, 3D-scene-report
+/// title, and mesh-scan clipboard label stay queued until
+/// their iOS surfaces exist; no fake callers.
+public struct BugReportNoticeLabels: Equatable, Sendable {
+    /// Template containing one %1$@ for the crash report title.
+    public var crashAnnouncement: String
+    public var diagnosticTestTitle: String
+    public var diagnosticTestMessage: String
+    public var detailStackTrace: String
+
+    public static let english = BugReportNoticeLabels(
+        crashAnnouncement:
+            "Crash detected from previous session: %1$@",
+        diagnosticTestTitle: "Diagnostic test bug report",
+        diagnosticTestMessage:
+            "Triggered manually from Diagnostics to verify "
+            + "automatic bug capture and sanitization.",
+        detailStackTrace: "Stack Trace"
+    )
+
+    /// Resolve every label in `locale` from the catalog.
+    public static func localized(
+        in locale: Locale
+    ) -> BugReportNoticeLabels {
+        BugReportNoticeLabels(
+            crashAnnouncement: L10n.Shell.BugReport
+                .crashAnnouncement.localized(in: locale),
+            diagnosticTestTitle: L10n.Shell.BugReport
+                .diagnosticTestTitle.localized(in: locale),
+            diagnosticTestMessage: L10n.Shell.BugReport
+                .diagnosticTestMessage.localized(in: locale),
+            detailStackTrace: L10n.Shell.BugReport
+                .detailStackTrace.localized(in: locale)
+        )
+    }
+
+    public func crashAnnouncementText(title: String) -> String {
+        let trimmed = title.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        let template = Self.plain(
+            crashAnnouncement,
+            fallback: Self.english.crashAnnouncement
+        )
+        guard !trimmed.isEmpty else {
+            // No dangling colon when the crash title is blank.
+            return template
+                .replacingOccurrences(of: ": %1$@", with: "")
+                .replacingOccurrences(of: " %1$@", with: "")
+        }
+        return Self.interpolate(template, trimmed)
+    }
+
+    public var diagnosticTestTitleText: String {
+        Self.plain(
+            diagnosticTestTitle,
+            fallback: Self.english.diagnosticTestTitle
+        )
+    }
+
+    public var diagnosticTestMessageText: String {
+        Self.plain(
+            diagnosticTestMessage,
+            fallback: Self.english.diagnosticTestMessage
+        )
+    }
+
+    public var detailStackTraceText: String {
+        Self.plain(
+            detailStackTrace,
+            fallback: Self.english.detailStackTrace
+        )
+    }
+
+    /// Blank or raw-key catalog values degrade to English.
+    private static func plain(
+        _ value: String,
+        fallback: String
+    ) -> String {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        if trimmed.isEmpty
+            || trimmed.hasPrefix("shell.bug_report.")
+            || trimmed.hasPrefix("shell_bug_report_")
+        {
+            return fallback
+        }
+        return value
+    }
+
+    private static func interpolate(
+        _ template: String,
+        _ arg: String
+    ) -> String {
+        for token in ["%1$@", "%@"] {
+            if let range = template.range(of: token) {
+                return template.replacingCharacters(
+                    in: range,
+                    with: arg
+                )
+            }
+        }
+        return template
+    }
+}
