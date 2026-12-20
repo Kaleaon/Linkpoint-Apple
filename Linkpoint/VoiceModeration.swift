@@ -221,12 +221,16 @@ struct VoiceParticipantRow: Identifiable {
     /// shows "muted", never "muted by a moderator" or "muted by you".
     let muted: Bool
 
-    /// The row's muted tag, or nil when unmuted. Never attributes
+    /// Localized participant state for the row badge and VoiceOver:
+    /// muted wins over speaking, otherwise silent (Android
+    /// ParticipantMixerRow precedence, 9d549ec1). Never attributes
     /// the mute to a moderator or to the local user (K3).
-    var mutedTag: String? { muted ? "muted" : nil }
-
-    /// The speaking indicator text, or nil when silent.
-    var speakingText: String? { speaking ? "Speaking" : nil }
+    var participantStateKey: AppLocalization.CoreKey {
+        if muted {
+            return .voiceBadgeMuted
+        }
+        return speaking ? .voiceBadgeSpeaking : .voiceBadgeSilent
+    }
 
     /// The level as a whole percent for the meter readout.
     var levelPercent: Int { Int((level * 100).rounded()) }

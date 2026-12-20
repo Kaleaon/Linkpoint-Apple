@@ -216,19 +216,12 @@ struct VoiceParticipantRowView: View {
                 Text(row.displayName)
                     .linkpointFont(.body)
                 HStack(spacing: 8) {
-                    if let speaking = row.speakingText {
-                        Text(speaking)
-                            .linkpointFont(.caption)
-                            .foregroundStyle(speakingCueColor)
-                    }
+                    Text(AppLocalization.string(row.participantStateKey, locale: locale))
+                        .linkpointFont(.caption)
+                        .foregroundStyle(row.speaking && !row.muted ? speakingCueColor : .secondary)
                     Text(AppLocalization.string("voice.level_percent", locale: locale, placeholders: ["percent": "\(row.levelPercent)"]))
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
-                    if let muted = row.mutedTag {
-                        Text(muted)
-                            .linkpointFont(.caption)
-                            .foregroundStyle(.secondary)
-                    }
                 }
             }
             Spacer()
@@ -248,19 +241,16 @@ struct VoiceParticipantRowView: View {
                             .linkpointFont(.body, weight: .medium)
                     }
                     HStack(spacing: 8) {
-                        if let speaking = row.speakingText {
-                            Text(speaking)
-                                .linkpointFont(.caption)
-                                .foregroundStyle(speakingCueColor)
-                        }
+                        Text(AppLocalization.string(row.participantStateKey, locale: locale))
+                            .linkpointFont(.caption)
+                            .foregroundStyle(
+                                row.muted
+                                    ? theme.extra.warn.color
+                                    : row.speaking ? speakingCueColor : theme.scheme.onSurfaceVariant.color
+                            )
                         Text(AppLocalization.string("voice.level_percent", locale: locale, placeholders: ["percent": "\(row.levelPercent)"]))
                             .linkpointFont(.caption)
                             .foregroundStyle(theme.scheme.onSurfaceVariant.color)
-                        if let muted = row.mutedTag {
-                            Text(muted)
-                                .linkpointFont(.caption)
-                                .foregroundStyle(theme.extra.warn.color)
-                        }
                     }
                 }
                 Spacer()

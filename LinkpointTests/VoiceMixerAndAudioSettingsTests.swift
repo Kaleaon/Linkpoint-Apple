@@ -294,4 +294,24 @@ final class VoiceMixerAndAudioSettingsTests: XCTestCase {
         XCTAssertTrue(pbxproj.contains("VoiceSharedComponents.swift in Sources"))
         XCTAssertTrue(pbxproj.contains("path = VoiceSharedComponents.swift;"))
     }
+
+    func testParticipantStateKeyPrecedenceMirror801() {
+        func row(speaking: Bool, muted: Bool) -> VoiceParticipantRow {
+            VoiceParticipantRow(
+                id: "801",
+                displayName: "Resident",
+                level: 0.5,
+                speaking: speaking,
+                muted: muted
+            )
+        }
+        // Android 9d549ec1: muted wins, then speaking, else silent.
+        XCTAssertEqual(row(speaking: true, muted: true).participantStateKey, .voiceBadgeMuted)
+        XCTAssertEqual(row(speaking: false, muted: true).participantStateKey, .voiceBadgeMuted)
+        XCTAssertEqual(row(speaking: true, muted: false).participantStateKey, .voiceBadgeSpeaking)
+        XCTAssertEqual(row(speaking: false, muted: false).participantStateKey, .voiceBadgeSilent)
+        XCTAssertEqual(AppLocalization.CoreKey.voiceBadgeMuted.rawValue, "voice.badge.muted")
+        XCTAssertEqual(AppLocalization.CoreKey.voiceBadgeSpeaking.rawValue, "voice.badge.speaking")
+        XCTAssertEqual(AppLocalization.CoreKey.voiceBadgeSilent.rawValue, "voice.badge.silent")
+    }
 }
