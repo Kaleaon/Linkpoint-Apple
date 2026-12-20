@@ -176,6 +176,7 @@ struct BuildStudioSheetView: View {
     @State private var activeAssetPicker: BuildStudioAssetPickerRequest?
     @State private var showLocalTexturePicker = false
     @State private var promotedLocalTexture: LocalTextureEntry?
+    @State private var pendingDestructiveAction: PendingDestructiveAction?
 
     // Create tab state
     @State private var selectedCreatePreset: PrimCreationPreset = .box
@@ -487,6 +488,7 @@ struct BuildStudioSheetView: View {
             )
             .environment(commerceInventoryStore)
         }
+        .destructiveConfirmation($pendingDestructiveAction)
     }
 
     // MARK: - Target Face Selector
@@ -1920,8 +1922,15 @@ struct BuildStudioSheetView: View {
                         .disabled(target.selectedLocalIds.count < 2 || editLinked)
                         .accessibilityIdentifier("build_obj_link")
 
-                        Button {
-                            performUnlink()
+                        Button(role: .destructive) {
+                            let count = target.selectedLocalIds.isEmpty ? 1 : target.selectedLocalIds.count
+                            pendingDestructiveAction = PendingDestructiveAction.fromPolicy(
+                                .unlinkSelectedPrims,
+                                name: target.label,
+                                count: count
+                            ) {
+                                performUnlink()
+                            }
                         } label: {
                             Label(L10n.Shell.BuildStudio.unlink.key, systemImage: "link.badge.plus")
                                 .frame(maxWidth: .infinity, minHeight: minTouchTarget)
