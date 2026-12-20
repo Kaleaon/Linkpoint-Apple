@@ -476,12 +476,12 @@ struct WorldMapView: View {
         let block = navigation.mapBlocks["\(gx),\(gy)"]
         let mapPalette = theme.mapCartographicPalette
         ZStack(alignment: .bottomLeading) {
-            #if canImport(UIKit)
+            #if canImport(UIKit) || canImport(AppKit)
                 if let server = navigation.mapServerURL,
-                   let uiImage = navigation.tileLoader.cachedImage(
+                   let tileImage = navigation.tileLoader.cachedImage(
                        x: gx, y: gy, mapServerURL: server, zoomLevel: 1
                    ) {
-                    Image(uiImage: uiImage)
+                    Image(platformImage: tileImage)
                         .resizable()
                         .interpolation(.medium)
                         .frame(width: tileSize, height: tileSize)
@@ -1087,6 +1087,7 @@ struct MapLandmarksSectionView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(L10n.Shell.WorldMap.noLandmarksSaved.key)
                             .linkpointFont(.headline)
+                            .linkpointHeading(.h2)
                         Text(L10n.Shell.WorldMap.noLandmarksHint.key)
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
@@ -1663,6 +1664,7 @@ struct MapTeleportHistorySectionView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(L10n.Shell.WorldMap.noTeleportHistory.key)
                             .linkpointFont(.headline)
+                            .linkpointHeading(.h2)
                         Text(L10n.Shell.WorldMap.noTeleportHistoryHint.key)
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)

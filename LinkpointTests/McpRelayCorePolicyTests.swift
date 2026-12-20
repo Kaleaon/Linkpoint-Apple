@@ -2,7 +2,11 @@
 // XCTest pins for sub-chunk A. No live sockets (Android postMcpRaw
 // cases translated to pure policy calls). Apple proof pending.
 
+import Foundation
 import XCTest
+#if canImport(FoundationNetworking)
+    import FoundationNetworking
+#endif
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
 #else
@@ -72,6 +76,135 @@ final class McpRelayCorePolicyTests: XCTestCase {
             .invalid(reason: "Use https:// for public internet access to protect Bearer tokens in transit.", kind: .publicPlainHttp)
         )
     }
+
+    func testRelayAndPublicEndpointRejectNonCanonicalAndDisallowedHosts() {
+        let blockedReason = "Blocked link-local or cloud metadata host."
+        let blockedRelayUrls = [
+            "wss://[::ffff:169.254.169.254]/relay",
+            "wss://[::ffff:192.168.1.10]/relay",
+            "wss://2852039166/relay",
+            "wss://0xa9fea9fe/relay",
+            "wss://0177.0.0.1/relay",
+            "wss://127.1/relay",
+            "wss://08.0.0.1/relay",
+            "wss://127.0.0.256/relay",
+            "wss://metadata.google.internal./relay",
+            "wss://metadata.goog./relay",
+            "wss://[fe80::1]/relay",
+            "wss://[fd00::1]/relay",
+            "wss://[fc00::1]/relay",
+            "wss://192.168.1.10/relay",
+            "wss://10.0.0.5/relay",
+            "wss://172.16.0.1/relay",
+            "wss://100.64.0.1/relay",
+            "wss://0.0.0.0/relay",
+            "wss://224.0.0.1/relay",
+            "wss://240.0.0.1/relay",
+            "wss://sub.localhost/relay",
+        ]
+        for url in blockedRelayUrls {
+            XCTAssertEqual(
+                McpRelayProtocol.validateRelayUrl(url),
+                .invalid(reason: blockedReason, kind: .blockedMetadataHost),
+                url
+            )
+        }
+
+        // Exact loopback remains allowed for local testing.
+        XCTAssertEqual(
+            McpRelayProtocol.validateRelayUrl("ws://localhost:8765/ws"),
+            .valid(normalizedUrl: "ws://localhost:8765/ws", host: "localhost", port: 8765, isTls: false)
+        )
+        XCTAssertEqual(
+            McpRelayProtocol.validateRelayUrl("ws://[::1]:8765/ws"),
+            .valid(normalizedUrl: "ws://[::1]:8765/ws", host: "::1", port: 8765, isTls: false)
+        )
+        XCTAssertEqual(
+            McpRelayProtocol.validateRelayUrl("wss://8.8.8.8/relay"),
+            .valid(normalizedUrl: "wss://8.8.8.8/relay", host: "8.8.8.8", port: 443, isTls: true)
+        )
+
+        let blockedPublicUrls = [
+            "https://[::ffff:169.254.169.254]/latest",
+            "https://[::ffff:192.168.1.20]/mcp",
+            "https://2852039166/latest",
+            "https://0xa9fea9fe/latest",
+            "https://0xc0a80114/mcp",
+            "https://0177.0.0.1/mcp",
+            "https://127.1/mcp",
+            "https://08.0.0.1/mcp",
+            "https://127.0.0.256/mcp",
+            "https://metadata.google.internal./",
+            "https://[fe80::1]/mcp",
+            "https://[fd00::1]/mcp",
+            "https://[fc00::1]/mcp",
+            "https://100.64.0.1/mcp",
+            "https://0.0.0.0/mcp",
+            "https://224.0.0.1/mcp",
+            "https://240.0.0.1/mcp",
+            "https://sub.localhost/mcp",
+        ]
+        for url in blockedPublicUrls {
+            XCTAssertEqual(
+                McpRelayProtocol.validatePublicEndpointUrl(url),
+                .invalid(reason: blockedReason, kind: .blockedMetadataHost),
+                url
+            )
+        }
+
+        // Explicit RFC 1918 LAN and exact loopback remain allowed for LAN/local mode.
+        XCTAssertEqual(
+            McpRelayProtocol.validatePublicEndpointUrl("http://10.0.0.5:8765/mcp"),
+            .valid(normalizedUrl: "http://10.0.0.5:8765/mcp", host: "10.0.0.5", port: 8765, isTls: false)
+        )
+        XCTAssertEqual(
+            McpRelayProtocol.validatePublicEndpointUrl("http://127.0.0.1:8765/mcp"),
+            .valid(normalizedUrl: "http://127.0.0.1:8765/mcp", host: "127.0.0.1", port: 8765, isTls: false)
+        )
+    }
+
+    #if !canImport(FoundationNetworking)
+        func testRelayTransportRejectsHttpRedirects() {
+            let transport = McpRelayWebSocketTransport()
+            let session = URLSession(configuration: .ephemeral)
+            defer { session.invalidateAndCancel() }
+
+            let originalUrl = URL(string: "wss://relay.example.com/ws")!
+            let redirectTargets = [
+                "http://169.254.169.254/latest/meta-data/",
+                "https://relay.example.com/other-path",
+                "wss://attacker.example/ws",
+            ]
+
+            for target in redirectTargets {
+                let redirectUrl = URL(string: target)!
+                let task = session.dataTask(with: originalUrl)
+                let response = HTTPURLResponse(
+                    url: originalUrl,
+                    statusCode: 302,
+                    httpVersion: "HTTP/1.1",
+                    headerFields: ["Location": target]
+                )!
+                var newRequest = URLRequest(url: redirectUrl)
+                newRequest.setValue("Bearer secret", forHTTPHeaderField: "Authorization")
+
+                var callbackInvoked = false
+                var redirectedRequest: URLRequest? = newRequest
+                transport.urlSession(
+                    session,
+                    task: task,
+                    willPerformHTTPRedirection: response,
+                    newRequest: newRequest
+                ) { nextRequest in
+                    callbackInvoked = true
+                    redirectedRequest = nextRequest
+                }
+
+                XCTAssertTrue(callbackInvoked, target)
+                XCTAssertNil(redirectedRequest, target)
+            }
+        }
+    #endif
 
     func testPrivateLanAndLinkLocal() {
         XCTAssertTrue(McpRelayProtocol.isPrivateLanIpv4("10.0.0.5"))

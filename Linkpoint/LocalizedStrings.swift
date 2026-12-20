@@ -672,6 +672,15 @@ public enum LocalizedStrings {
     }
 
     public enum World {
+        public static let actionSitBlockedRlva = L10nKey(rawValue: "world_action_sit_blocked_rlva")
+        public static let actionSitBlockedRlvaMax = L10nKey(rawValue: "world_action_sit_blocked_rlva_max")
+        public static let actionStandBlockedRlva = L10nKey(rawValue: "world_action_stand_blocked_rlva")
+        public static let screenBannerSittingOn = L10nKey(rawValue: "world_screen_banner_sitting_on")
+        public static let screenBannerTouchBlockedRlva = L10nKey(rawValue: "world_screen_banner_touch_blocked_rlva")
+        public static let screenBannerTouchBlockedRlvaSimple = L10nKey(rawValue: "world_screen_banner_touch_blocked_rlva_simple")
+        public static let screenBannerTouchedFace = L10nKey(rawValue: "world_screen_banner_touched_face")
+        public static let screenBannerUnableToSitOn = L10nKey(rawValue: "world_screen_banner_unable_to_sit_on")
+        public static let screenBannerUnableToTouch = L10nKey(rawValue: "world_screen_banner_unable_to_touch")
         public static let clearTarget = L10nKey(rawValue: "world.clear_target")
         public static let closeHud = L10nKey(rawValue: "world.close_hud")
         public static let closeNavMenu = L10nKey(rawValue: "world.close_nav_menu")
@@ -681,6 +690,9 @@ public enum LocalizedStrings {
         public static let flyDown = L10nKey(rawValue: "world.fly_down")
         public static let flyUp = L10nKey(rawValue: "world.fly_up")
         public static let hideTouchControls = L10nKey(rawValue: "world.hide_touch_controls")
+        public static let hudBringToFront = L10nKey(rawValue: "world.hud_bring_to_front")
+        public static let hudBringToFrontNamed = L10nKey(rawValue: "world.hud_bring_to_front_named")
+        public static let hudFrontBadge = L10nKey(rawValue: "world.hud_front_badge")
         public static let moveBackward = L10nKey(rawValue: "world.move_backward")
         public static let moveForward = L10nKey(rawValue: "world.move_forward")
         public static let moveLeft = L10nKey(rawValue: "world.move_left")
@@ -702,7 +714,7 @@ public enum LocalizedStrings {
         public static let toggleRun = L10nKey(rawValue: "world.toggle_run")
         public static let viewportIosOnly = L10nKey(rawValue: "world.viewport_ios_only")
         public static let viewportUnavailable = L10nKey(rawValue: "world.viewport.unavailable")
-        public static let allKeys: [L10nKey] = [clearTarget, closeHud, closeNavMenu, closePanel, closeTargetPicker, donePickingHuds, flyDown, flyUp, hideTouchControls, moveBackward, moveForward, moveLeft, moveRight, openHudPicker, openNavMenu, openTargetPicker, orbitDown, orbitLeft, orbitRight, orbitUp, payAmount, pieMenuHint, resetView, showTouchControls, takeSnapshot, toggleCameraHud, toggleMode, toggleRun, viewportIosOnly, viewportUnavailable]
+        public static let allKeys: [L10nKey] = [actionSitBlockedRlva, actionSitBlockedRlvaMax, actionStandBlockedRlva, screenBannerSittingOn, screenBannerTouchBlockedRlva, screenBannerTouchBlockedRlvaSimple, screenBannerTouchedFace, screenBannerUnableToSitOn, screenBannerUnableToTouch, clearTarget, closeHud, closeNavMenu, closePanel, closeTargetPicker, donePickingHuds, flyDown, flyUp, hideTouchControls, hudBringToFront, hudBringToFrontNamed, hudFrontBadge, moveBackward, moveForward, moveLeft, moveRight, openHudPicker, openNavMenu, openTargetPicker, orbitDown, orbitLeft, orbitRight, orbitUp, payAmount, pieMenuHint, resetView, showTouchControls, takeSnapshot, toggleCameraHud, toggleMode, toggleRun, viewportIosOnly, viewportUnavailable]
     }
 
     public enum Shell {}
@@ -1139,11 +1151,13 @@ extension LocalizedStrings.Shell {
         public static let applyGeneral = L10nKey(rawValue: "shell.build_studio.apply_general")
         public static let applyShape = L10nKey(rawValue: "shell.build_studio.apply_shape")
         public static let applyTransform = L10nKey(rawValue: "shell.build_studio.apply_transform")
+        public static let buildingBlockType = L10nKey(rawValue: "shell.build_studio.building_block_type")
         public static let bumpiness = L10nKey(rawValue: "shell.build_studio.bumpiness")
         public static let clickAction = L10nKey(rawValue: "shell.build_studio.click_action")
         public static let copyToInventory = L10nKey(rawValue: "shell.build_studio.copy_to_inventory")
         public static let createNewPrim = L10nKey(rawValue: "shell.build_studio.create_new_prim")
         public static let createPrim = L10nKey(rawValue: "shell.build_studio.create_prim")
+        public static let customPrimType = L10nKey(rawValue: "shell.build_studio.custom_prim_type")
         public static let duplicate = L10nKey(rawValue: "shell.build_studio.duplicate")
         public static let editLinked = L10nKey(rawValue: "shell.build_studio.edit_linked")
         public static let editLinkedParts = L10nKey(rawValue: "shell.build_studio.edit_linked_parts")
@@ -1153,6 +1167,7 @@ extension LocalizedStrings.Shell {
         public static let generalProperties = L10nKey(rawValue: "shell.build_studio.general_properties")
         public static let gizmoModeA11y = L10nKey(rawValue: "shell.build_studio.gizmo_mode_a11y")
         public static let goToCreateTab = L10nKey(rawValue: "shell.build_studio.go_to_create_tab")
+        public static let hollowShape = L10nKey(rawValue: "shell.build_studio.hollow_shape")
         public static let linkCount = L10nKey(rawValue: "shell.build_studio.link_count")
         public static let locked = L10nKey(rawValue: "shell.build_studio.locked")
         public static let mapping = L10nKey(rawValue: "shell.build_studio.mapping")
@@ -1194,7 +1209,7 @@ extension LocalizedStrings.Shell {
         public static let transform = L10nKey(rawValue: "shell.build_studio.transform")
         public static let transparency = L10nKey(rawValue: "shell.build_studio.transparency")
         public static let unlink = L10nKey(rawValue: "shell.build_studio.unlink")
-        public static let allKeys: [L10nKey] = [applyFlags, applyGeneral, applyShape, applyTransform, bumpiness, clickAction, copyToInventory, createNewPrim, createPrim, duplicate, editLinked, editLinkedParts, everyoneCopy, everyoneMove, faceColorTint, generalProperties, gizmoModeA11y, goToCreateTab, linkCount, locked, mapping, nextOwnerCopy, nextOwnerModify, nextOwnerTransfer, noContentsLoaded, noObjectSelected, noObjectSelectedHint, objectContents, objectDescription, objectDescriptionPrompt, objectName, objectNamePrompt, objectVerbs, paste, permissionsSection, phantom, physical, primShapeA11y, primShapeParameters, propertiesAndFlags, rezHere, saleAndClickAction, salePrice, saleType, shareWithGroup, shininess, snap, tabA11y, take, takeCopy, tapGround, tapGroundToRez, temporary, toggleEditLinkedA11y, toggleGridSnapA11y, toggleMultiselectA11y, transform, transparency, unlink]
+        public static let allKeys: [L10nKey] = [applyFlags, applyGeneral, applyShape, applyTransform, buildingBlockType, bumpiness, clickAction, copyToInventory, createNewPrim, createPrim, customPrimType, duplicate, editLinked, editLinkedParts, everyoneCopy, everyoneMove, faceColorTint, generalProperties, gizmoModeA11y, goToCreateTab, hollowShape, linkCount, locked, mapping, nextOwnerCopy, nextOwnerModify, nextOwnerTransfer, noContentsLoaded, noObjectSelected, noObjectSelectedHint, objectContents, objectDescription, objectDescriptionPrompt, objectName, objectNamePrompt, objectVerbs, paste, permissionsSection, phantom, physical, primShapeA11y, primShapeParameters, propertiesAndFlags, rezHere, saleAndClickAction, salePrice, saleType, shareWithGroup, shininess, snap, tabA11y, take, takeCopy, tapGround, tapGroundToRez, temporary, toggleEditLinkedA11y, toggleGridSnapA11y, toggleMultiselectA11y, transform, transparency, unlink]
     }
 
     public enum BuyLandValidation {
@@ -1286,6 +1301,7 @@ extension LocalizedStrings.Shell {
         public static let reminderSelectLeadTimeHint = L10nKey(rawValue: "shell.calendar.reminder_select_lead_time_hint")
         public static let reminderSet = L10nKey(rawValue: "shell.calendar.reminder_set")
         public static let reminderSetA11y = L10nKey(rawValue: "shell.calendar.reminder_set_a11y")
+        public static let saveEventChooserTitle = L10nKey(rawValue: "shell.calendar.save_event_chooser_title")
         public static let saveToCalendar = L10nKey(rawValue: "shell.calendar.save_to_calendar")
         public static let saveToCalendarA11y = L10nKey(rawValue: "shell.calendar.save_to_calendar_a11y")
         public static let savedUpcomingEvents = L10nKey(rawValue: "shell.calendar.saved_upcoming_events")
@@ -1299,7 +1315,7 @@ extension LocalizedStrings.Shell {
         public static let undoCancelReminder = L10nKey(rawValue: "shell.calendar.undo_cancel_reminder")
         public static let useCurrentRegionSlurl = L10nKey(rawValue: "shell.calendar.use_current_region_slurl")
         public static let useSltTimeZone = L10nKey(rawValue: "shell.calendar.use_slt_time_zone")
-        public static let allKeys: [L10nKey] = [calendarSaveFallbackHint, calendarSaved, cancelReminder, cancelShort, chooseLeadTime, countdownEnded, countdownInProgress, countdownStartingNow, descriptionA11y, descriptionOptional, deviceLocalTimeZone, duration, enterTitleToExport, eventDetails, eventTitle, exportAndShare, exportFooter, exportSection, filename, hoursCount, hoursMinutes, leadTime15Min, leadTime1Hour, leadTime30Min, localTimeLabel, locationA11y, locationAndNotes, locationPlaceholder, minutesCount, noUpcomingEvents, notificationsDeniedNotice, oneHour, remindMe, remindMeA11y, reminder, reminderCancelledUndoNotice, reminderMinutesBefore, reminderNone, reminderNotificationFailed, reminderSavedNotificationsOff, reminderScheduled, reminderSelectLeadTimeHint, reminderSet, reminderSetA11y, saveToCalendar, saveToCalendarA11y, savedUpcomingEvents, sltTimeLabel, sltTimeZoneName, snooze10Min, starts, teleportFailed, teleportNow, teleportNowA11y, undoCancelReminder, useCurrentRegionSlurl, useSltTimeZone]
+        public static let allKeys: [L10nKey] = [calendarSaveFallbackHint, calendarSaved, cancelReminder, cancelShort, chooseLeadTime, countdownEnded, countdownInProgress, countdownStartingNow, descriptionA11y, descriptionOptional, deviceLocalTimeZone, duration, enterTitleToExport, eventDetails, eventTitle, exportAndShare, exportFooter, exportSection, filename, hoursCount, hoursMinutes, leadTime15Min, leadTime1Hour, leadTime30Min, localTimeLabel, locationA11y, locationAndNotes, locationPlaceholder, minutesCount, noUpcomingEvents, notificationsDeniedNotice, oneHour, remindMe, remindMeA11y, reminder, reminderCancelledUndoNotice, reminderMinutesBefore, reminderNone, reminderNotificationFailed, reminderSavedNotificationsOff, reminderScheduled, reminderSelectLeadTimeHint, reminderSet, reminderSetA11y, saveEventChooserTitle, saveToCalendar, saveToCalendarA11y, savedUpcomingEvents, sltTimeLabel, sltTimeZoneName, snooze10Min, starts, teleportFailed, teleportNow, teleportNowA11y, undoCancelReminder, useCurrentRegionSlurl, useSltTimeZone]
     }
 
     public enum Camera {
@@ -1400,7 +1416,9 @@ extension LocalizedStrings.Shell {
         public static let historyNextA11y = L10nKey(rawValue: "shell.chat.history_next_a11y")
         public static let historyPreviousA11y = L10nKey(rawValue: "shell.chat.history_previous_a11y")
         public static let historyRecalling = L10nKey(rawValue: "shell.chat.history_recalling")
-        public static let allKeys: [L10nKey] = [applyChannel, channelA11y, channelNumberPlaceholder, channelShort, channelValidationEmpty, channelValidationInvalid, channelValidationOutOfRange, chatChannelTitle, chatCommandsGtpGthFlr, chatRangeA11y, chatRangeCycleHint, customChannel, emotePrefixA11y, filterByResidentChannelOr, fullChat, localMessageA11y, localMessageHint, logsA11y, logsButton, mentionNameA11y, mentionedYou, mentionedYouA11y, modeRangeA11y, nearbyChat, nearbyEmptyState, objectBadge, openProfileForNameA11y, outcomeCommandRan, outcomeMacroRan, outcomeNotConnected, placeholderNearby, placeholderOnChannel, quickChannels, reattach, recordLocalChatImsGroup, residentFallback, savedPrivatelyOnThisDevice, saySomething, sectionPicker, segmentGroups, segmentLocal, segmentMessages, sendLocalChatA11y, sendLocalMessageA11y, slashTeleportRegionNotStarted, slashAutopilotStopped, slashFollowing, slashHomeSet, slashLandmarkCreatedNamed, slashLookingAt, slashTeleportCoords, slashTeleportHome, slashTeleportTarget, historyNextA11y, historyPreviousA11y, historyRecalling, announceIncomingSender, announceRowAnnouncement, announceSenderHeader, announceYouSender, announceNewConferenceMessagesLatest, announceNewConferenceMessagesLatestIn, announceNewGroupMessagesLatest, announceNewGroupMessagesLatestIn, announceNewMessagesLatest]
+        public static let recentLines = L10nKey(rawValue: "shell.chat.recent_lines")
+        public static let recentLinesA11y = L10nKey(rawValue: "shell.chat.recent_lines_a11y")
+        public static let allKeys: [L10nKey] = [applyChannel, channelA11y, channelNumberPlaceholder, channelShort, channelValidationEmpty, channelValidationInvalid, channelValidationOutOfRange, chatChannelTitle, chatCommandsGtpGthFlr, chatRangeA11y, chatRangeCycleHint, customChannel, emotePrefixA11y, filterByResidentChannelOr, fullChat, localMessageA11y, localMessageHint, logsA11y, logsButton, mentionNameA11y, mentionedYou, mentionedYouA11y, modeRangeA11y, nearbyChat, nearbyEmptyState, objectBadge, openProfileForNameA11y, outcomeCommandRan, outcomeMacroRan, outcomeNotConnected, placeholderNearby, placeholderOnChannel, quickChannels, reattach, recentLines, recentLinesA11y, recordLocalChatImsGroup, residentFallback, savedPrivatelyOnThisDevice, saySomething, sectionPicker, segmentGroups, segmentLocal, segmentMessages, sendLocalChatA11y, sendLocalMessageA11y, slashTeleportRegionNotStarted, slashAutopilotStopped, slashFollowing, slashHomeSet, slashLandmarkCreatedNamed, slashLookingAt, slashTeleportCoords, slashTeleportHome, slashTeleportTarget, historyNextA11y, historyPreviousA11y, historyRecalling, announceIncomingSender, announceRowAnnouncement, announceSenderHeader, announceYouSender, announceNewConferenceMessagesLatest, announceNewConferenceMessagesLatestIn, announceNewGroupMessagesLatest, announceNewGroupMessagesLatestIn, announceNewMessagesLatest]
     }
 
     public enum Common {
@@ -2383,6 +2401,8 @@ extension LocalizedStrings.Shell {
         public static let chipScript = L10nKey(rawValue: "shell.inventory_ext.chip_script")
         public static let chipSound = L10nKey(rawValue: "shell.inventory_ext.chip_sound")
         public static let chipTexture = L10nKey(rawValue: "shell.inventory_ext.chip_texture")
+        public static let clipboardPasteAsLinkFailed = L10nKey(rawValue: "shell.inventory_ext.clipboard_paste_as_link_failed")
+        public static let clipboardPasteFailed = L10nKey(rawValue: "shell.inventory_ext.clipboard_paste_failed")
         public static let copiedToClipboardNotice = L10nKey(rawValue: "shell.inventory_ext.copied_to_clipboard_notice")
         public static let copiedManyToClipboardNotice = L10nKey(rawValue: "shell.inventory_ext.copied_many_to_clipboard_notice")
         public static let copyAction = L10nKey(rawValue: "shell.inventory_ext.copy_action")
@@ -2470,6 +2490,7 @@ extension LocalizedStrings.Shell {
         public static let takeOffAction = L10nKey(rawValue: "shell.inventory_ext.take_off_action")
         public static let teleportDestinationLabel = L10nKey(rawValue: "shell.inventory_ext.teleport_destination_label")
         public static let teleportToLandmarkTitle = L10nKey(rawValue: "shell.inventory_ext.teleport_to_landmark_title")
+        public static let textureUuidClipLabel = L10nKey(rawValue: "shell.inventory_ext.texture_uuid_clip_label")
         public static let thisResidentFallback = L10nKey(rawValue: "shell.inventory_ext.this_resident_fallback")
         public static let trashAction = L10nKey(rawValue: "shell.inventory_ext.trash_action")
         public static let trashSelectedA11y = L10nKey(rawValue: "shell.inventory_ext.trash_selected_a11y")
@@ -2480,7 +2501,7 @@ extension LocalizedStrings.Shell {
         public static let window30Days = L10nKey(rawValue: "shell.inventory_ext.window_30_days")
         public static let window7Days = L10nKey(rawValue: "shell.inventory_ext.window_7_days")
         public static let windowSinceLogin = L10nKey(rawValue: "shell.inventory_ext.window_since_login")
-        public static let allKeys: [L10nKey] = [activateGesture, addAction, attachAction, attachItemTitle, attachModePicker, bodyPointsSection, cancelDeepSearch, chipAnimation, chipClothing, chipGesture, chipLandmark, chipNotecard, chipObject, chipScript, chipSound, chipTexture, copiedToClipboardNotice, copiedManyToClipboardNotice, copyAction, copyItemA11y, deactivateGesture, deletePermanentlyMessage, deletePermanentlyTitle, deleteSelectedA11y, deleteSelectedManyMessage, deleteSelectedOneMessage, deleteSelectedTitle, deliveryCheckSection, detachAction, doneSelectingA11y, emptyTrashAction, emptyTrashEllipsis, emptyTrashMessage, emptyTrashTitle, filterA11y, friendOnlineSubtitle, friendSubtitle, giveDeniedInTrash, giveDeniedInvalidRecipient, giveDeniedIsLink, giveDeniedNoTransfer, giveDeniedNotConnected, giveDeniedSelf, giveItemAction, giveItemUnavailable, giveNoCopyConfirm, giveNoCopyMessage, giveNoCopyTitle, giveReadyToOffer, giveToRecipientAction, giveToResidentEllipsis, giveToResidentTitle, hudPointsSection, insideFolder, inventoryMode, inventoryRootFallback, itemSection, modeAll, modeHeader, modeReceived, modeRecent, moveAction, moveSelectedA11y, moveToTrashManyMessage, moveToTrashOneMessage, moveToTrashTitle, nearbySubtitle, noRecipientsAvailable, notecardEmpty, pasteAction, pasteAsLinkAction, pasteAsLinkIntoFolderA11y, pasteIntoFolderA11y, pastedIntoFolderNotice, pastedLinkIntoFolderNotice, pastedLinkManyIntoFolderNotice, pastedManyIntoFolderNotice, refreshFolder, replaceAction, restoreFromTrashAction, restoreFromTrashItemA11y, restoredFromTrashNotice, searchUnloadedMany, searchUnloadedOne, searchingUnloadedFolders, searchingUnloadedFoldersValue, searchingUnloadedProgress, selectAction, selectAllAction, selectItemsA11y, selectRecipientSection, selectedCount, shareNoCopyMessage, shareNoCopyTitle, shareSelectedManyTitle, shareSelectedOneTitle, sortAZ, sortAZA11y, sortNewest, sortNewestA11y, takeOffAction, teleportDestinationLabel, teleportToLandmarkTitle, thisResidentFallback, trashAction, trashSelectedA11y, unloadedNotInRecentMany, unloadedNotInRecentOne, wearAction, window24Hours, window30Days, window7Days, windowSinceLogin]
+        public static let allKeys: [L10nKey] = [activateGesture, addAction, attachAction, attachItemTitle, attachModePicker, bodyPointsSection, cancelDeepSearch, chipAnimation, chipClothing, chipGesture, chipLandmark, chipNotecard, chipObject, chipScript, chipSound, chipTexture, clipboardPasteAsLinkFailed, clipboardPasteFailed, copiedToClipboardNotice, copiedManyToClipboardNotice, copyAction, copyItemA11y, deactivateGesture, deletePermanentlyMessage, deletePermanentlyTitle, deleteSelectedA11y, deleteSelectedManyMessage, deleteSelectedOneMessage, deleteSelectedTitle, deliveryCheckSection, detachAction, doneSelectingA11y, emptyTrashAction, emptyTrashEllipsis, emptyTrashMessage, emptyTrashTitle, filterA11y, friendOnlineSubtitle, friendSubtitle, giveDeniedInTrash, giveDeniedInvalidRecipient, giveDeniedIsLink, giveDeniedNoTransfer, giveDeniedNotConnected, giveDeniedSelf, giveItemAction, giveItemUnavailable, giveNoCopyConfirm, giveNoCopyMessage, giveNoCopyTitle, giveReadyToOffer, giveToRecipientAction, giveToResidentEllipsis, giveToResidentTitle, hudPointsSection, insideFolder, inventoryMode, inventoryRootFallback, itemSection, modeAll, modeHeader, modeReceived, modeRecent, moveAction, moveSelectedA11y, moveToTrashManyMessage, moveToTrashOneMessage, moveToTrashTitle, nearbySubtitle, noRecipientsAvailable, notecardEmpty, pasteAction, pasteAsLinkAction, pasteAsLinkIntoFolderA11y, pasteIntoFolderA11y, pastedIntoFolderNotice, pastedLinkIntoFolderNotice, pastedLinkManyIntoFolderNotice, pastedManyIntoFolderNotice, refreshFolder, replaceAction, restoreFromTrashAction, restoreFromTrashItemA11y, restoredFromTrashNotice, searchUnloadedMany, searchUnloadedOne, searchingUnloadedFolders, searchingUnloadedFoldersValue, searchingUnloadedProgress, selectAction, selectAllAction, selectItemsA11y, selectRecipientSection, selectedCount, shareNoCopyMessage, shareNoCopyTitle, shareSelectedManyTitle, shareSelectedOneTitle, sortAZ, sortAZA11y, sortNewest, sortNewestA11y, takeOffAction, teleportDestinationLabel, teleportToLandmarkTitle, textureUuidClipLabel, thisResidentFallback, trashAction, trashSelectedA11y, unloadedNotInRecentMany, unloadedNotInRecentOne, wearAction, window24Hours, window30Days, window7Days, windowSinceLogin]
     }
 
     public enum Language {
@@ -2774,6 +2795,9 @@ extension LocalizedStrings.Shell {
     }
 
     public enum Notifications {
+        public static let bellDoNotDisturbCd = L10nKey(rawValue: "shell.notifications.bell_do_not_disturb_cd")
+        public static let bellSecurityWarningCd = L10nKey(rawValue: "shell.notifications.bell_security_warning_cd")
+        public static let bellUnreadCd = L10nKey(rawValue: "shell.notifications.bell_unread_cd")
         public static let blockedUnsafeLink = L10nKey(rawValue: "shell.notifications.blocked_unsafe_link")
         public static let clearRead = L10nKey(rawValue: "shell.notifications.clear_read")
         public static let deny = L10nKey(rawValue: "shell.notifications.deny")
@@ -2806,7 +2830,7 @@ extension LocalizedStrings.Shell {
         public static let macOsNotificationSettingsSubtitle = L10nKey(rawValue: "shell.notifications.macos_notification_settings_subtitle")
         public static let macOsSystemNotificationsBody = L10nKey(rawValue: "shell.notifications.macos_system_notifications_body")
         public static let scriptPermissionRequest = L10nKey(rawValue: "shell.notifications.script_permission_request")
-        public static let allKeys: [L10nKey] = [blockedUnsafeLink, clearRead, deny, denyPermission, destinationHost, dndSummary, doNotDisturb, externalBrowserNotice, filterPicker, grant, iosBackgroundPowerStatus, iosNotificationSettings, iosNotificationSettingsHint, markRead, notificationCategories, objectField, openLink, ownerField, requestedField, scriptedObject, securityWarningTitle, systemNotifications, systemNotificationsBody, title, unknownOwner, unreadA11y, webLinkInChat, webLinkRequestTitle, macOsNotificationSettings, macOsNotificationSettingsSubtitle, macOsSystemNotificationsBody, scriptPermissionRequest]
+        public static let allKeys: [L10nKey] = [bellDoNotDisturbCd, bellSecurityWarningCd, bellUnreadCd, blockedUnsafeLink, clearRead, deny, denyPermission, destinationHost, dndSummary, doNotDisturb, externalBrowserNotice, filterPicker, grant, iosBackgroundPowerStatus, iosNotificationSettings, iosNotificationSettingsHint, markRead, notificationCategories, objectField, openLink, ownerField, requestedField, scriptedObject, securityWarningTitle, systemNotifications, systemNotificationsBody, title, unknownOwner, unreadA11y, webLinkInChat, webLinkRequestTitle, macOsNotificationSettings, macOsNotificationSettingsSubtitle, macOsSystemNotificationsBody, scriptPermissionRequest]
     }
 
     public enum Omnifilter {
@@ -3507,6 +3531,8 @@ extension LocalizedStrings.Shell {
         public static let convertToYUp = L10nKey(rawValue: "shell.upload.convert_to_y_up")
         public static let convertedFromCollada = L10nKey(rawValue: "shell.upload.converted_from_collada")
         public static let copyUuid = L10nKey(rawValue: "shell.upload.copy_uuid")
+        public static let defaultAssetDescription = L10nKey(rawValue: "shell.upload.default_asset_description")
+        public static let defaultAssetName = L10nKey(rawValue: "shell.upload.default_asset_name")
         public static let description = L10nKey(rawValue: "shell.upload.description")
         public static let destinationFolder = L10nKey(rawValue: "shell.upload.destination_folder")
         public static let dimensions = L10nKey(rawValue: "shell.upload.dimensions")
@@ -3557,7 +3583,19 @@ extension LocalizedStrings.Shell {
         public static let transfer = L10nKey(rawValue: "shell.upload.transfer")
         public static let uploadReceipts = L10nKey(rawValue: "shell.upload.upload_receipts")
         public static let useCurrentFolder = L10nKey(rawValue: "shell.upload.use_current_folder")
-        public static let allKeys: [L10nKey] = [alphaMode, animationSettings, applyUnitScale, baseColor, bitDepth, cancelRemaining, channels, characters, clearQueue, clearUploaded, conversion, convertToYUp, convertedFromCollada, copyUuid, description, destinationFolder, dimensions, dimensionsAreNotPowerOf, easeIn, easeOut, expressionEmote, facialExpression, file, frames, geometry, gltfBinary, handPose, joints, kind, lindenBalance, lines, llmeshPayload, loopAnimation, loopIn, loopInPercent, loopOut, loopOutPercent, materials, metallic, modify, nameIsLimitedTo63, nextOwnerPermissions, pickFiles, pickPhoto, pickPhotos, preFlight, priority, queueTitle, removeItem, removeQueueItem, retryFailed, retryFailedCount, retryRemaining, roughness, sampleRate, saveGlb, sourceAxisUnit, tapConvertDaeGltf2, transfer, uploadReceipts, useCurrentFolder, errorDecodeImageFile, errorOpenImageFile, errorSelectedFileEmpty]
+        public static let meshPhysicsMode = L10nKey(rawValue: "shell.upload.mesh_physics_mode")
+        public static let meshBoundingBoxHullHint = L10nKey(rawValue: "shell.upload.mesh_bounding_box_hull_hint")
+        public static let meshIncludeSkinWeights = L10nKey(rawValue: "shell.upload.mesh_include_skin_weights")
+        public static let meshJointsDetected = L10nKey(rawValue: "shell.upload.mesh_joints_detected")
+        public static let meshNoJointWeights = L10nKey(rawValue: "shell.upload.mesh_no_joint_weights")
+        public static let meshQuotedUploadFee = L10nKey(rawValue: "shell.upload.mesh_quoted_upload_fee")
+        public static let meshDownloadWeight = L10nKey(rawValue: "shell.upload.mesh_download_weight")
+        public static let meshPhysicsWeight = L10nKey(rawValue: "shell.upload.mesh_physics_weight")
+        public static let meshServerWeight = L10nKey(rawValue: "shell.upload.mesh_server_weight")
+        public static let meshLandImpact = L10nKey(rawValue: "shell.upload.mesh_land_impact")
+        public static let meshQuoteWithoutWeights = L10nKey(rawValue: "shell.upload.mesh_quote_without_weights")
+        public static let meshCalculateFeeHint = L10nKey(rawValue: "shell.upload.mesh_calculate_fee_hint")
+        public static let allKeys: [L10nKey] = [alphaMode, animationSettings, applyUnitScale, baseColor, bitDepth, cancelRemaining, channels, characters, clearQueue, clearUploaded, conversion, convertToYUp, convertedFromCollada, copyUuid, defaultAssetDescription, defaultAssetName, description, destinationFolder, dimensions, dimensionsAreNotPowerOf, easeIn, easeOut, expressionEmote, facialExpression, file, frames, geometry, gltfBinary, handPose, joints, kind, lindenBalance, lines, llmeshPayload, loopAnimation, loopIn, loopInPercent, loopOut, loopOutPercent, materials, metallic, modify, nameIsLimitedTo63, nextOwnerPermissions, pickFiles, pickPhoto, pickPhotos, preFlight, priority, queueTitle, removeItem, removeQueueItem, retryFailed, retryFailedCount, retryRemaining, roughness, sampleRate, saveGlb, sourceAxisUnit, tapConvertDaeGltf2, transfer, uploadReceipts, useCurrentFolder, meshPhysicsMode, meshBoundingBoxHullHint, meshIncludeSkinWeights, meshJointsDetected, meshNoJointWeights, meshQuotedUploadFee, meshDownloadWeight, meshPhysicsWeight, meshServerWeight, meshLandImpact, meshQuoteWithoutWeights, meshCalculateFeeHint, errorDecodeImageFile, errorOpenImageFile, errorSelectedFileEmpty]
     }
 
     public enum Voice {
@@ -4745,9 +4783,11 @@ extension LocalizedStrings.Shell {
         public static let updateFailedNotice = L10nKey(rawValue: "shell.thumbnail.update_failed_notice")
         public static let updatedLocalNotice = L10nKey(rawValue: "shell.thumbnail.updated_local_notice")
         public static let updatedNotice = L10nKey(rawValue: "shell.thumbnail.updated_notice")
+        public static let uploadAssetDescription = L10nKey(rawValue: "shell.thumbnail.upload_asset_description")
+        public static let uploadAssetName = L10nKey(rawValue: "shell.thumbnail.upload_asset_name")
         public static let uploadCapabilityUnavailable = L10nKey(rawValue: "shell.thumbnail.upload_capability_unavailable")
         public static let uploadingStatus = L10nKey(rawValue: "shell.thumbnail.uploading_status")
-        public static let allKeys: [L10nKey] = [aisUnavailableNotice, captureFailedNotice, captureViewport, captureViewportHint, captureViewportSubtitle, changeThumbnail, changeThumbnailA11y, changeThumbnailHint, chooseDevicePhoto, chooseDevicePhotoHint, chooseDevicePhotoSubtitle, chooseInventoryTexture, chooseInventoryTextureHint, chooseInventoryTextureSubtitle, clearThumbnail, clearThumbnailHint, clearThumbnailSubtitle, clearedNotice, confirmUploadAction, confirmUploadFreeAction, confirmUploadFreeMessage, confirmUploadMessage, confirmUploadTitle, currentPreviewA11y, encodeFailedNotice, errorFolderInTrash, errorInventoryLinkReadOnly, errorItemInCurrentOutfit, errorItemInTrash, errorLibraryFolderReadOnly, errorLibraryItemReadOnly, localOnlyOutfitStatusLabel, noThumbnailPlaceholderA11y, pickTextureTitle, quotingFeeStatus, savingStatus, syncedStatusLabel, updateFailedNotice, updatedLocalNotice, updatedNotice, uploadCapabilityUnavailable, uploadingStatus]
+        public static let allKeys: [L10nKey] = [aisUnavailableNotice, captureFailedNotice, captureViewport, captureViewportHint, captureViewportSubtitle, changeThumbnail, changeThumbnailA11y, changeThumbnailHint, chooseDevicePhoto, chooseDevicePhotoHint, chooseDevicePhotoSubtitle, chooseInventoryTexture, chooseInventoryTextureHint, chooseInventoryTextureSubtitle, clearThumbnail, clearThumbnailHint, clearThumbnailSubtitle, clearedNotice, confirmUploadAction, confirmUploadFreeAction, confirmUploadFreeMessage, confirmUploadMessage, confirmUploadTitle, currentPreviewA11y, encodeFailedNotice, errorFolderInTrash, errorInventoryLinkReadOnly, errorItemInCurrentOutfit, errorItemInTrash, errorLibraryFolderReadOnly, errorLibraryItemReadOnly, localOnlyOutfitStatusLabel, noThumbnailPlaceholderA11y, pickTextureTitle, quotingFeeStatus, savingStatus, syncedStatusLabel, updateFailedNotice, updatedLocalNotice, updatedNotice, uploadAssetDescription, uploadAssetName, uploadCapabilityUnavailable, uploadingStatus]
     }
 
     public enum MediaFilter {

@@ -93,6 +93,9 @@ final class WorldViewportHostController {
     private(set) var lifecycleState: ViewportLifecycleState = .initializing
 
     @ObservationIgnored private(set) var engine: (any WorldRenderEngine)?
+    #if os(iOS) || os(macOS)
+        let videoRecorder = ViewportVideoRecorder()
+    #endif
     @ObservationIgnored private(set) var focusController: WorldInputFocusController?
     @ObservationIgnored private weak var boundRenderingStore: RenderingSettingsStore?
     @ObservationIgnored private weak var boundTeleportStore: TeleportStore?
@@ -308,7 +311,11 @@ final class WorldViewportHostController {
                 // started; if both fail, it stays armed on purpose.
                 renderingStore.markRenderAttemptStarted()
                 do {
-                    createdEngine = try FilamentWorldRenderEngine(requireMetal3: true)
+                    let filamentEngine = try FilamentWorldRenderEngine(requireMetal3: true)
+                    filamentEngine.onVideoFrameTick = { [weak self] engine, timestampNs in
+                        self?.videoRecorder.captureFrameIfDue(engine: engine, frameTimestampNs: timestampNs)
+                    }
+                    createdEngine = filamentEngine
                     resolvedStatus = selection.status.withActiveEngine(.filamentMetal)
                 } catch let filamentError {
                     // Automatic fallback to Reduced Metal (MetalWorldRenderEngine) with honest banner.
@@ -460,12 +467,21 @@ final class WorldViewportHostController {
         switch phase {
         case .active:
             engine?.resumeFromBackground()
+            #if os(iOS) || os(macOS)
+                videoRecorder.handleScenePhaseChanged(isActive: true)
+            #endif
             startSceneSyncTimer()
         case .inactive, .background:
             stopSceneSyncTimer()
+            #if os(iOS) || os(macOS)
+                videoRecorder.handleScenePhaseChanged(isActive: false)
+            #endif
             engine?.pauseForBackground()
         @unknown default:
             stopSceneSyncTimer()
+            #if os(iOS) || os(macOS)
+                videoRecorder.handleScenePhaseChanged(isActive: false)
+            #endif
             engine?.pauseForBackground()
         }
     }
@@ -499,9 +515,7 @@ final class WorldViewportHostController {
                 teleportStore: teleportStore,
                 lifecycleStore: lifecycleStore
             )
-            bottomEnd.wornHuds = engine.hudLayout.wornHuds
-            bottomEnd.displayedHudId = engine.hudLayout.displayedHudId
-            bottomEnd.showAllHuds = engine.hudLayout.showAllHuds
+            syncBottomEndHudState(from: engine)
             bottomEnd.rlvaHudHidden = RlvaUiGateDecision
                 .decide(store: commerceStore.rlvaRestrictions).hudHidden
             cockpit.cameraModeLabel = engine.cameraState.mode.label
@@ -579,9 +593,7 @@ final class WorldViewportHostController {
             renderingStore.publishLiveSceneSnapshot(disconnectedSnapshot)
             engine.syncLiveScene(disconnectedSnapshot)
         }
-        bottomEnd.wornHuds = engine.hudLayout.wornHuds
-        bottomEnd.displayedHudId = engine.hudLayout.displayedHudId
-        bottomEnd.showAllHuds = engine.hudLayout.showAllHuds
+        syncBottomEndHudState(from: engine)
         if let boundCommerceStore {
             bottomEnd.rlvaHudHidden = RlvaUiGateDecision
                 .decide(store: boundCommerceStore.rlvaRestrictions).hudHidden
@@ -597,6 +609,20 @@ final class WorldViewportHostController {
             renderingStore.refreshLodDebugSnapshot()
         }
         syncGizmoState()
+    }
+
+    func syncBottomEndHudState(from engine: WorldRenderEngine? = nil) {
+        let resolvedEngine = engine ?? self.engine
+        guard let resolvedEngine else { return }
+        bottomEnd.wornHuds = resolvedEngine.hudLayout.wornHuds
+        bottomEnd.displayedHudId = resolvedEngine.hudLayout.displayedHudId
+        bottomEnd.showAllHuds = resolvedEngine.hudLayout.showAllHuds
+        bottomEnd.visibleHudIds = resolvedEngine.hudVisibilityState.visibleIds.map {
+            Int64(bitPattern: $0)
+        }
+        bottomEnd.frontHudId = resolvedEngine.hudVisibilityState.frontHudId.map {
+            Int64(bitPattern: $0)
+        }
     }
 
     private func startSceneSyncTimer() {
@@ -857,6 +883,7 @@ struct WorldViewportHostView: View {
     private var showRenderStats: Bool = RenderStatsHudPolicy.defaultShowRenderStats
     @AppStorage(RenderStatsHudPolicy.performanceMonitorDefaultsKey)
     private var performanceMonitorEnabled: Bool = RenderStatsHudPolicy.defaultPerformanceMonitorEnabled
+    @State private var statsHudExpanded = false
     #if canImport(UIKit)
         @State private var showingSnapshotPreviewSheet = false
         @State private var capturedSnapshotImage: UIImage?
@@ -1583,9 +1610,18 @@ struct WorldViewportHostView: View {
                 commerceInventoryStore.onCaptureViewportThumbnail = {
                     await captureFrozenViewportFrame(hideHud: true)
                 }
+                bindDirectorVideoRecorder()
             }
             .onDisappear {
                 commerceInventoryStore.onCaptureViewportThumbnail = nil
+                unbindDirectorVideoRecorder()
+            }
+        #elseif os(macOS)
+            .onAppear {
+                bindDirectorVideoRecorder()
+            }
+            .onDisappear {
+                unbindDirectorVideoRecorder()
             }
         #endif
             .sheet(item: $buildStudioTarget) { target in
@@ -1664,11 +1700,92 @@ struct WorldViewportHostView: View {
                     },
                     onTextInputFocusChanged: { focused in
                         controller.focusController?.textInputFocused = focused
+                    },
+                    onExtractMicroVideo: { durationMs in
+                        #if os(iOS) || os(macOS)
+                            return await extractMicroVideoForMotionSnapshot(durationMs: durationMs)
+                        #else
+                            return nil
+                        #endif
                     }
                 )
             }
         #endif
     }
+
+    #if os(iOS) || os(macOS)
+        private func bindDirectorVideoRecorder() {
+            controller.videoRecorder.graphicsPresetLevelProvider = { [weak renderingSettingsStore] in
+                renderingSettingsStore?.graphicsRenderPreferences.adaptiveQualityCeilingLevel ?? 2
+            }
+            controller.videoRecorder.onClipFinalized = { [weak cameraDirectorStore] clip, error in
+                cameraDirectorStore?.directorReportRecordingFinished(
+                    url: clip?.fileURL,
+                    statusMessage: clip.map { "\($0.resolution.label) @ \($0.fps) fps" },
+                    error: error
+                )
+            }
+            cameraDirectorStore.onDirectorStartRecording = { [weak controller] resolution, fps in
+                guard let controller else { return false }
+                return controller.videoRecorder.startLiveRecording(resolution: resolution, fps: fps)
+            }
+            cameraDirectorStore.onDirectorStopRecording = { [weak controller] reason in
+                controller?.videoRecorder.stopLiveRecording(reason: reason)
+            }
+            cameraDirectorStore.onDirectorTickRecording = { [weak controller, weak cameraDirectorStore] _, _ in
+                if let frames = controller?.videoRecorder.encodedFrameCount {
+                    cameraDirectorStore?.directorReportRecordingProgress(encodedFrameCount: frames)
+                }
+            }
+            cameraDirectorStore.onDirectorSetReplayArmed = { [weak controller] armed, resolution, windowSeconds in
+                guard let controller else { return false }
+                if armed {
+                    return controller.videoRecorder.armInstantReplay(
+                        resolution: resolution,
+                        windowSeconds: windowSeconds
+                    )
+                } else {
+                    controller.videoRecorder.disarmInstantReplay(reason: .userStopped)
+                    return false
+                }
+            }
+            cameraDirectorStore.onDirectorSaveReplayClip = { [weak controller] in
+                guard let controller else { return (nil, nil, "Video recorder unavailable.") }
+                if let clip = await controller.videoRecorder.extractTrailingReplayMp4(trailingDurationMs: nil) {
+                    return (clip.fileURL, "Replay \(clip.resolution.label) (\(clip.durationMs / 1000)s)", nil)
+                }
+                return (nil, nil, controller.videoRecorder.errorMessage ?? "No replay clip buffered yet.")
+            }
+        }
+
+        private func unbindDirectorVideoRecorder() {
+            cameraDirectorStore.onDirectorStartRecording = nil
+            cameraDirectorStore.onDirectorStopRecording = nil
+            cameraDirectorStore.onDirectorTickRecording = nil
+            cameraDirectorStore.onDirectorSetReplayArmed = nil
+            cameraDirectorStore.onDirectorSaveReplayClip = nil
+            controller.videoRecorder.onClipFinalized = nil
+        }
+
+        private func extractMicroVideoForMotionSnapshot(durationMs: Int64) async -> URL? {
+            let clampedMs = MotionExportLogic.clampMicroVideoDurationMs(durationMs)
+            if controller.videoRecorder.isReplayArmed {
+                let clip = await controller.videoRecorder.extractTrailingReplayMp4(trailingDurationMs: clampedMs)
+                return clip?.fileURL
+            }
+            // If Instant Replay is off, briefly arm replay for a short burst, extract, and disarm.
+            guard controller.videoRecorder.armInstantReplay(
+                resolution: .hd720p,
+                windowSeconds: VideoRecordingPolicy.minReplayWindowSeconds
+            ) else {
+                return nil
+            }
+            defer { controller.videoRecorder.disarmInstantReplay(reason: .userStopped) }
+            try? await Task.sleep(for: .milliseconds(clampedMs))
+            let clip = await controller.videoRecorder.extractTrailingReplayMp4(trailingDurationMs: clampedMs)
+            return clip?.fileURL
+        }
+    #endif
 
     private var isSessionConnected: Bool {
         if case .connected = lifecycleStore.state { return true }
@@ -2580,65 +2697,133 @@ struct WorldViewportHostView: View {
                 snapshot: simSnap,
                 nowMs: nowMs
             )
+            let lagSnapshot = LagMeterPolicy.evaluate(
+                sceneDiagnostics: sceneSnap,
+                simTelemetry: simSnap,
+                nowMs: nowMs,
+                thermalState: ProcessInfo.processInfo.thermalState
+            )
+            let lagRows = [lagSnapshot.client, lagSnapshot.network, lagSnapshot.server]
+            let showRawTelemetry = statsHudExpanded || surface == .performanceMonitorOverlay
+            let lagSummary = LagMeterPolicy.accessibilitySummary(
+                snapshot: lagSnapshot,
+                expanded: showRawTelemetry,
+                localStrip: localStrip,
+                simCompact: simCompact
+            )
+            let lagHint = LagMeterPolicy.toggleAccessibilityHint(expanded: statsHudExpanded)
 
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(statusColor)
-                        .frame(width: 7, height: 7)
-                        .accessibilityHidden(true)
-                    Text(localStrip)
-                        .linkpointMonospacedFont(.caption2, weight: .semibold)
-                        .foregroundStyle(theme.scheme.onSurface.color)
-                        .lineLimit(1)
-                }
+            Button {
+                statsHudExpanded.toggle()
+            } label: {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(lagRows) { row in
+                        let rowColor = lagMeterSeverityColor(row.severity)
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 6) {
+                                Circle()
+                                    .fill(rowColor)
+                                    .frame(width: 8, height: 8)
+                                    .accessibilityHidden(true)
+                                Text(row.label)
+                                    .linkpointFont(.caption2, weight: .semibold)
+                                    .foregroundStyle(theme.scheme.onSurface.color)
+                                    .lineLimit(1)
+                                Spacer(minLength: 8)
+                                Text(row.severity.statusLabel)
+                                    .linkpointFont(.caption2, weight: .semibold)
+                                    .foregroundStyle(rowColor)
+                                    .lineLimit(1)
+                            }
 
-                Text(simCompact)
-                    .linkpointMonospacedFont(.caption2)
-                    .foregroundStyle(valueColor)
-                    .lineLimit(1)
-
-                if surface == .performanceMonitorOverlay {
-                    if let sceneSnap {
-                        Text(
-                            L10n.Shell.Diagnostics.sceneStatsSummary.formatted(
-                                in: locale,
-                                values: [
-                                    "drawn": "\(sceneSnap.drawn)",
-                                    "total": "\(sceneSnap.objectsInRegion)",
-                                    "culled": "\(sceneSnap.culled)",
-                                    "avatars": "\(sceneSnap.avatars)",
-                                    "vram": "\(sceneSnap.vramUsedMb)",
-                                ]
-                            )
-                        )
-                        .linkpointMonospacedFont(.caption2)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                            if statsHudExpanded {
+                                Text(row.cause)
+                                    .linkpointFont(.caption2)
+                                    .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                                    .lineLimit(2)
+                                    .padding(.leading, 14)
+                            }
+                        }
                     }
-                    Text(plan.statusLine)
-                        .linkpointFont(.caption2, weight: isLive ? .semibold : .regular)
-                        .foregroundStyle(statusColor)
-                        .lineLimit(2)
+
+                    if showRawTelemetry {
+                        Divider()
+                            .overlay(theme.scheme.outlineVariant.color.opacity(0.5))
+
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(statusColor)
+                                .frame(width: 7, height: 7)
+                                .accessibilityHidden(true)
+                            Text(localStrip)
+                                .linkpointMonospacedFont(.caption2, weight: .semibold)
+                                .foregroundStyle(theme.scheme.onSurface.color)
+                                .lineLimit(1)
+                        }
+
+                        Text(simCompact)
+                            .linkpointMonospacedFont(.caption2)
+                            .foregroundStyle(valueColor)
+                            .lineLimit(1)
+
+                        if surface == .performanceMonitorOverlay {
+                            if let sceneSnap {
+                                Text(
+                                    L10n.Shell.Diagnostics.sceneStatsSummary.formatted(
+                                        in: locale,
+                                        values: [
+                                            "drawn": "\(sceneSnap.drawn)",
+                                            "total": "\(sceneSnap.objectsInRegion)",
+                                            "culled": "\(sceneSnap.culled)",
+                                            "avatars": "\(sceneSnap.avatars)",
+                                            "vram": "\(sceneSnap.vramUsedMb)",
+                                        ]
+                                    )
+                                )
+                                .linkpointMonospacedFont(.caption2)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                            }
+                            Text(plan.statusLine)
+                                .linkpointFont(.caption2, weight: isLive ? .semibold : .regular)
+                                .foregroundStyle(statusColor)
+                                .lineLimit(2)
+                        }
+                    }
                 }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(
+                    RoundedRectangle(cornerRadius: 10)
+                        .fill(
+                            reduceTransparency
+                                ? theme.scheme.surfaceContainerHigh.color
+                                : theme.scheme.surfaceContainerHigh.color.opacity(0.88)
+                        )
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10)
+                        .stroke(theme.scheme.outlineVariant.color.opacity(0.5), lineWidth: 1)
+                )
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(
-                RoundedRectangle(cornerRadius: 10)
-                    .fill(
-                        reduceTransparency
-                            ? theme.scheme.surfaceContainerHigh.color
-                            : theme.scheme.surfaceContainerHigh.color.opacity(0.88)
-                    )
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 10)
-                    .stroke(theme.scheme.outlineVariant.color.opacity(0.5), lineWidth: 1)
-            )
+            .buttonStyle(.plain)
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("\(localStrip). \(simCompact). \(plan.statusLine)")
+            .accessibilityLabel(lagSummary)
+            .accessibilityHint(lagHint)
             .accessibilityIdentifier(RenderStatsHudPolicy.overlayIdentifier)
+        }
+    }
+
+    private func lagMeterSeverityColor(_ severity: LagMeterSeverity) -> Color {
+        switch severity {
+        case .good:
+            return theme.extra.ok.color
+        case .warning:
+            return theme.extra.warn.color
+        case .critical:
+            return theme.scheme.error.color
+        case .stale:
+            return theme.extra.mutedOnSurface.color
         }
     }
 
@@ -2815,13 +3000,15 @@ struct WorldViewportHostView: View {
             },
             onSelectHud: { localId in
                 controller.engine?.selectHud(localId: localId)
-                controller.bottomEnd.displayedHudId = controller.engine?.hudLayout.displayedHudId
-                controller.bottomEnd.showAllHuds = controller.engine?.hudLayout.showAllHuds ?? false
+                controller.syncBottomEndHudState()
+            },
+            onBringHudToFront: { localId in
+                controller.engine?.bringHudToFront(localId: localId)
+                controller.syncBottomEndHudState()
             },
             onSetShowAllHuds: { show in
                 controller.engine?.setShowAllHuds(show)
-                controller.bottomEnd.displayedHudId = controller.engine?.hudLayout.displayedHudId
-                controller.bottomEnd.showAllHuds = controller.engine?.hudLayout.showAllHuds ?? false
+                controller.syncBottomEndHudState()
             }
         )
     }
@@ -2862,11 +3049,17 @@ struct WorldViewportHostView: View {
             controller.buildStatusMessage = notice
             return
         }
+        if let hudRootLocalId = pick.hudRootLocalId {
+            controller.engine?.bringHudToFront(localId: hudRootLocalId)
+            controller.syncBottomEndHudState()
+        }
+        let touchPosition = pick.hudTouchPosition.map { ($0.x, $0.y, $0.z) }
         commerceInventoryStore.touchObject(
             localId: pick.localId,
             face: pick.face,
             uv: (pick.uv.x, pick.uv.y),
-            st: (pick.st.x, pick.st.y)
+            st: (pick.st.x, pick.st.y),
+            position: touchPosition
         )
     }
 

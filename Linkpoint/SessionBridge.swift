@@ -114,6 +114,7 @@ final class SessionBridge {
     }
 
     private let flowSubscriptions = FlowSubscriptionBag()
+    private let inventorySnapshotBridge = InventorySnapshotBridge()
     /// Mirror cycle 653: retained initial-connect result
     /// (attempt token, supersede-at-dispatch, MFA
     /// single-owner). A late/duplicate login callback for
@@ -803,6 +804,7 @@ final class SessionBridge {
         objectPropertiesGateway: (any ObjectPropertiesGateway)? = nil,
         objectCommerceGateway: (any ObjectCommerceGateway)? = nil,
         taskInventoryGateway: (any TaskInventoryGateway)? = nil,
+        groupChatModerationGateway: (any GroupChatModerationGateway)? = nil,
         localRegionRuntime: LocalRegionRuntime? = nil
     ) {
         self.localRegionRuntime = localRegionRuntime ?? LocalRegionRuntime()
@@ -1006,6 +1008,12 @@ final class SessionBridge {
         anchor.bridge = self
         self.socialChatStore.residentProfileGateway = residentProfileGateway
             ?? LiveResidentProfileGateway(bridge: self, agentProfileFallback: httpProfileGateway)
+        self.socialChatStore.groupChatModerationGateway = groupChatModerationGateway
+            ?? LiveGroupChatModerationGateway(
+                capabilityUrlProvider: { anchor.bridge?.lifecycleStore.sessionCapabilities["ChatSessionRequest"] },
+                endpointPolicyProvider: { anchor.bridge?.lifecycleStore.endpointSecurityPolicy ?? .publicOnly },
+                hasSessionProvider: { anchor.bridge?.session != nil }
+            )
 
         wireStoreCallbacks()
         wireMcpBridgeHostActions()
@@ -1683,6 +1691,36 @@ final class SessionBridge {
                 authority: authority,
                 hasSession: self.session != nil
             )
+        }
+        teleportStore.requestParcelObjectOwnersHandler = { [weak self] parcelLocalId in
+            guard let self else { return .failed("Session unavailable.") }
+            return await self.parcelAdminGateway.requestParcelObjectOwners(
+                parcelLocalId: parcelLocalId,
+                hasSession: self.session != nil
+            )
+        }
+        teleportStore.resolveParcelObjectOwnerNamesHandler = { [weak self] entries in
+            guard let self else { return entries }
+            if let session = self.session {
+                let residentIds: [UUID?] = entries.compactMap { $0.isGroupOwned ? nil : $0.ownerId }
+                if !residentIds.isEmpty {
+                    await self.resolveMissingAgentNames(for: residentIds, in: session)
+                }
+            }
+            let knownAgentNames = self.commerceInventoryStore.knownAgentNames
+            return entries.map { entry in
+                var updated = entry
+                if entry.isGroupOwned {
+                    let groupName = self.socialChatStore.resolveGroupName(for: entry.ownerId)
+                    if !groupName.isEmpty, groupName != "Invited group" {
+                        updated.displayName = groupName
+                    }
+                } else if let resolved = knownAgentNames[entry.ownerId],
+                          !resolved.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    updated.displayName = resolved
+                }
+                return updated
+            }
         }
         teleportStore.requestEstateCovenantHandler = { [weak self] parcelLocalId in
             guard let self else { return .failed("Session unavailable.") }
@@ -3002,17 +3040,23 @@ final class SessionBridge {
         commerceInventoryStore.onTouchObject = { [weak self] localId in
             self?.session?.touchObject(localId: Int64(localId), surface: nil)
         }
-        commerceInventoryStore.onTouchObjectFace = { [weak self] localId, face, uv, st in
+        commerceInventoryStore.onTouchObjectFace = { [weak self] localId, face, uv, st, position in
             guard let session = self?.session else { return }
             let safeUv0 = uv.0.isFinite ? uv.0 : 0.5
             let safeUv1 = uv.1.isFinite ? uv.1 : 0.5
             let safeSt0 = st.0.isFinite ? st.0 : 0.5
             let safeSt1 = st.1.isFinite ? st.1 : 0.5
+            let safePosition: [Float]
+            if let position, position.0.isFinite, position.1.isFinite, position.2.isFinite {
+                safePosition = [position.0, position.1, position.2]
+            } else {
+                safePosition = [0, 0, 0]
+            }
             let surface = linkpoint_base.Messages.GrabSurfaceInfo(
                 uvCoord: Self.kotlinFloatArray(from: [safeUv0, safeUv1, 0]),
                 stCoord: Self.kotlinFloatArray(from: [safeSt0, safeSt1, 0]),
                 faceIndex: Int32(face),
-                position: Self.kotlinFloatArray(from: [0, 0, 0]),
+                position: Self.kotlinFloatArray(from: safePosition),
                 normal: Self.kotlinFloatArray(from: [0, 0, 0]),
                 binormal: Self.kotlinFloatArray(from: [0, 0, 0])
             )
@@ -5442,6 +5486,7 @@ final class SessionBridge {
         hasSeededPaymentCueKeys = false
         seenGroupNoticeCueIds.removeAll()
         hasSeededGroupNoticeCueIds = false
+        inventorySnapshotBridge.reset()
     }
 
     // MARK: - Thin Teleport & MapItem Transport (driven by SessionBridgeNavigationDriver)
@@ -8008,6 +8053,7 @@ final class SessionBridge {
     // MARK: - Reactive Kotlin StateFlow / SharedFlow Collectors (Zero `.value_` Polls)
 
     private func startFlowCollectors(for session: ViewerSession) {
+        inventorySnapshotBridge.reset()
         // Probe runtime linkpoint_base capabilities so older XCFrameworks
         // cleanly fall back to read-only / pending states (Requirement 7).
         let baseCaps = Self.probeBaseCapabilities(for: session)
@@ -9269,9 +9315,9 @@ final class SessionBridge {
             session.inventory,
             as: linkpoint_base.InventoryState.self,
             in: flowSubscriptions
-        ) { [weak commerceInventoryStore, weak socialChatStore, weak session] inv in
-            if let inv {
-                commerceInventoryStore?.applyInventorySnapshot(InventorySnapshot(inv))
+        ) { [weak self, weak commerceInventoryStore, weak socialChatStore, weak session] inv in
+            if let inv, let self {
+                commerceInventoryStore?.applyInventorySnapshot(self.inventorySnapshotBridge.convert(inv))
                 if socialChatStore?.textModePreferences.noAssetFetch == false {
                     session?.refreshActiveGestureTriggers()
                 }
@@ -11361,6 +11407,51 @@ final class SessionBridge {
                 }
             }
         }
+        let participantsFlowKey: String? = [
+            "sessionParticipants",
+            "chatParticipants",
+            "participants",
+            "agentListUpdates",
+        ].first {
+            groupStoreObj.responds(to: NSSelectorFromString($0))
+        }
+        if let participantsFlowKey,
+           let flow = groupStoreObj.value(forKey: participantsFlowKey) as? Kotlinx_coroutines_coreStateFlow {
+            FlowBridge.collectStateFlow(
+                flow,
+                as: NSDictionary.self,
+                in: flowSubscriptions
+            ) { [weak socialChatStore, weak session] rawMap in
+                guard let dict = rawMap as? [AnyHashable: Any] else { return }
+                for (key, value) in dict {
+                    guard let sessionId = UUID(uuidString: "\(key)"),
+                          let items = value as? [Any] else { continue }
+                    let rows: [GroupSessionParticipantRow] = items.compactMap { element in
+                        guard let obj = element as? NSObject,
+                              let agentId = Self.dynamicUuidProperty(obj, keys: ["agentId", "id"]) else {
+                            return nil
+                        }
+                        var name = Self.dynamicStringProperty(obj, keys: ["displayName", "name"]) ?? ""
+                        if name.isEmpty, let coreAgentId = Uuid.companion.parse(text: agentId.uuidString) {
+                            name = session?.nameOf(id: coreAgentId) ?? ""
+                        }
+                        let isModerator = Self.dynamicBoolProperty(obj, keys: ["isModerator", "moderator"])
+                        let isTextMuted = Self.dynamicBoolProperty(obj, keys: ["isTextMuted", "textMuted", "muteText"])
+                        let isVoiceMuted = Self.dynamicBoolProperty(obj, keys: ["isVoiceMuted", "voiceMuted", "muteVoice"])
+                        let isSpeaking = Self.dynamicBoolProperty(obj, keys: ["isSpeaking", "speaking"])
+                        return GroupSessionParticipantRow(
+                            id: agentId,
+                            displayName: name,
+                            isModerator: isModerator,
+                            isTextMuted: isTextMuted,
+                            isVoiceMuted: isVoiceMuted,
+                            isSpeaking: isSpeaking
+                        )
+                    }
+                    socialChatStore?.applySessionParticipants(rows, for: sessionId, isLive: true)
+                }
+            }
+        }
     }
 
     // MARK: - Live Object Properties Helpers
@@ -12131,6 +12222,31 @@ final class SessionBridge {
                 particleEmitters.append(emitter)
             }
 
+            let rawObjForFoliage = obj as NSObject
+            let primPCode: Int = {
+                if rawObjForFoliage.responds(to: NSSelectorFromString("pcode")),
+                   let value = rawObjForFoliage.value(forKey: "pcode") as? NSNumber {
+                    return value.intValue
+                }
+                if rawObjForFoliage.responds(to: NSSelectorFromString("pCode")),
+                   let value = rawObjForFoliage.value(forKey: "pCode") as? NSNumber {
+                    return value.intValue
+                }
+                return obj.isAvatar ? PCode.avatar.rawValue : PCode.prim.rawValue
+            }()
+            let primTreeSpecies: Int = {
+                if rawObjForFoliage.responds(to: NSSelectorFromString("treeSpecies")),
+                   let value = rawObjForFoliage.value(forKey: "treeSpecies") as? NSNumber {
+                    return value.intValue
+                }
+                if rawObjForFoliage.responds(to: NSSelectorFromString("state")),
+                   let value = rawObjForFoliage.value(forKey: "state") as? NSNumber,
+                   primPCode == PCode.tree.rawValue || primPCode == PCode.newTree.rawValue || primPCode == PCode.grass.rawValue {
+                    return value.intValue
+                }
+                return 0
+            }()
+
             prims.append(WorldRenderPrim(
                 localId: localId,
                 name: displayName,
@@ -12162,7 +12278,9 @@ final class SessionBridge {
                 hasSkin: primHasSkin,
                 isFlying: primIsFlying,
                 velocity: primVelocity,
-                clickAction: primClickAction
+                clickAction: primClickAction,
+                pcode: primPCode,
+                treeSpecies: primTreeSpecies
             ))
         }
 
@@ -12497,6 +12615,9 @@ final class SessionBridge {
             var rot: Float = 0
             var fullbright = false
             var glow: Float = 0
+            var bump: Int = 0
+            var shiny: Int = 0
+            var texGen: Int = 0
             if let rawObj = rawFace as AnyObject as? NSObject {
                 let r = (rawObj.responds(to: NSSelectorFromString("colorR"))
                     ? (rawObj.value(forKey: "colorR") as? NSNumber)?.floatValue : nil) ?? 1
@@ -12521,6 +12642,19 @@ final class SessionBridge {
                     ? (rawObj.value(forKey: "fullbright") as? NSNumber)?.boolValue : nil) ?? false
                 glow = (rawObj.responds(to: NSSelectorFromString("glow"))
                     ? (rawObj.value(forKey: "glow") as? NSNumber)?.floatValue : nil) ?? 0
+                if rawObj.responds(to: NSSelectorFromString("bump")) {
+                    bump = (rawObj.value(forKey: "bump") as? NSNumber)?.intValue ?? 0
+                } else if rawObj.responds(to: NSSelectorFromString("bumpiness")) {
+                    bump = (rawObj.value(forKey: "bumpiness") as? NSNumber)?.intValue ?? 0
+                }
+                if rawObj.responds(to: NSSelectorFromString("shiny")) {
+                    shiny = (rawObj.value(forKey: "shiny") as? NSNumber)?.intValue ?? 0
+                } else if rawObj.responds(to: NSSelectorFromString("shininess")) {
+                    shiny = (rawObj.value(forKey: "shininess") as? NSNumber)?.intValue ?? 0
+                }
+                if rawObj.responds(to: NSSelectorFromString("texGen")) {
+                    texGen = (rawObj.value(forKey: "texGen") as? NSNumber)?.intValue ?? 0
+                }
             }
             let pbrMaterialId = objectMaterialIds[idx]
             let pbrMaterial = pbrMaterialId.flatMap { resolveCachedPbrMaterial(id: $0, session: session) }
@@ -12535,6 +12669,9 @@ final class SessionBridge {
                 rotation: rot,
                 fullbright: fullbright,
                 glow: glow,
+                bump: bump,
+                shiny: shiny,
+                texGen: texGen,
                 pbrMaterialId: pbrMaterialId,
                 pbrMaterial: pbrMaterial
             )
