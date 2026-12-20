@@ -444,7 +444,7 @@ public struct EndpointSecurityPolicy: Equatable, Sendable {
 
     /// Linden Lab grid hosts (Android `isTrustedGridHost`):
     /// `lindenlab.com` / `secondlife.com` and their subdomains.
-    static func isTrustedGridHost(_ rawHost: String) -> Bool {
+    private static func isTrustedGridHost(_ rawHost: String) -> Bool {
         let host = normalizedHost(rawHost)
         return host == "lindenlab.com" || host.hasSuffix(".lindenlab.com")
             || host == "secondlife.com" || host.hasSuffix(".secondlife.com")

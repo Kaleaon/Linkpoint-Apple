@@ -9,8 +9,8 @@ import XCTest
 final class ChatLogChannelLabelPolicyTests: XCTestCase {
     private let german: [String: String] = [
         ChatLogChannelLabelPolicy.allKey: "Alle",
-        ChatLogChannelLabelPolicy.allChannelsKey: "Alle Kanäle",
-        ChatLogChannelLabelPolicy.allCountKey: "Alle ({count})",
+        "chatlog.channel_all_channels": "Alle Kanäle",
+        "chatlog.channel_all_count": "Alle ({count})",
         ChatLogChannelLabelPolicy.authorYouKey: "Du",
     ]
 
@@ -71,7 +71,7 @@ final class ChatLogChannelLabelPolicyTests: XCTestCase {
     func testBlankAndRawKeyDegradeToEnglish() {
         XCTAssertEqual(
             ChatLogChannelLabelPolicy.resolve(
-                key: ChatLogChannelLabelPolicy.allChannelsKey
+                key: "chatlog.channel_all_channels"
             ) { _ in "  " },
             "All Channels"
         )

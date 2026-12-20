@@ -15,11 +15,11 @@ import Foundation
 
 enum ChatLogChannelLabelPolicy {
     static let allKey = "chatlog.channel_all"
-    static let allChannelsKey = "chatlog.channel_all_channels"
-    static let allCountKey = "chatlog.channel_all_count"
+    private static let allChannelsKey = "chatlog.channel_all_channels"
+    private static let allCountKey = "chatlog.channel_all_count"
     static let authorYouKey = "chatlog.author_you"
 
-    static let englishFallback: [String: String] = [
+    private static let englishFallback: [String: String] = [
         allKey: "All",
         allChannelsKey: "All Channels",
         allCountKey: "All ({count})",

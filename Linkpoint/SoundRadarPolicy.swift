@@ -98,12 +98,12 @@ struct SoundRadarVoice: Equatable {
 /// Merges active 3D sounds and speaking remote voices into a
 /// bounded, decayed blip list (Android `SoundRadarTracker`).
 struct SoundRadarTracker {
-    static let maxRadarBlips = 8
-    static let oneShotDecayMs: Int64 = 1200
-    static let loopDecayMs: Int64 = 350
-    static let voiceDecayMs: Int64 = 600
-    static let minVoiceLevel: Float = 0.25
-    static let minVisibleIntensity: Float = 0.002
+    private static let maxRadarBlips = 8
+    private static let oneShotDecayMs: Int64 = 1200
+    private static let loopDecayMs: Int64 = 350
+    private static let voiceDecayMs: Int64 = 600
+    private static let minVoiceLevel: Float = 0.25
+    private static let minVisibleIntensity: Float = 0.002
 
     let maxBlips: Int
     let oneShotDecayMs: Int64
