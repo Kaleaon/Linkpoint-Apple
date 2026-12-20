@@ -180,6 +180,7 @@ struct MapTabView: View {
 /// Back/Forward buttons, and tap-to-inspect region card.
 struct WorldMapView: View {
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointReduceTransparency) private var reduceTransparency
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(NavigationCoordinator.self) private var navigation
     @Environment(\.scenePhase) private var scenePhase
@@ -560,7 +561,14 @@ struct WorldMapView: View {
                 .linkpointFont(.caption)
                 .foregroundStyle(overlayAccentColor(for: item.category))
                 .padding(3)
-                .background(mapPalette.overlayScrimRGB.color.opacity(MapCartographicPalette.labelScrimAlpha), in: Circle())
+                .background(
+                    theme.scrimSurfaceColor(
+                        mapPalette.overlayScrimRGB,
+                        opacity: MapCartographicPalette.labelScrimAlpha,
+                        reduceTransparency: reduceTransparency
+                    ),
+                    in: Circle()
+                )
                 .overlay {
                     Circle().stroke(
                         isSelected ? theme.scheme.error.color : mapPalette.overlayInk.color.opacity(0.8),

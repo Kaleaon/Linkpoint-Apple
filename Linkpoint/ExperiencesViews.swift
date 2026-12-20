@@ -112,7 +112,7 @@ struct ExperiencesHubView: View {
                                     : theme.scheme.onSurface.color
                             )
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.linkpointFocusableCapsule)
                     .accessibilityAddTraits(isSelected ? .isSelected : [])
                     .accessibilityIdentifier("experiences_tab_\(tab.rawValue)")
                 }
@@ -246,7 +246,7 @@ struct ExperiencesHubView: View {
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.linkpointFocusableRectangle)
         .accessibilityIdentifier("experience_row_\(id.uuidString.lowercased())")
     }
 

@@ -142,6 +142,7 @@ struct LinkpointApp: App {
                 .environment(shellCommandRouter)
                 .environment(viewerUriRouter)
                 .environment(bridge.parcelAudioPlayer)
+                .environment(bridge.parcelMediaFilterStore)
                 .environment(bridge.networkDataSaverMonitor)
                 .environment(bridge.localRegionRuntime)
                 .environment(bridge.launchModals)
@@ -3587,6 +3588,7 @@ struct DockedSessionHost: View {
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(ShellCommandRouter.self) private var shellCommandRouter
+    @Environment(ParcelAudioPlayerController.self) private var parcelAudioPlayer
     let groupTargetTrigger: Int
 
     init(session: ConnectedSession, layoutPackKey: String, groupTargetTrigger: Int = 0) {
@@ -3632,6 +3634,14 @@ struct DockedSessionHost: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            if parcelAudioPlayer.playbackState.isPlayingOrLoading {
+                HStack {
+                    Spacer(minLength: 0)
+                    ParcelAudioHudControl(style: .chip, activeStreamOnly: true)
+                }
+                .padding(.horizontal, 12)
+                .padding(.top, 8)
+            }
             if !lifecycleStore.viewerNotices.isEmpty {
                 ViewerNoticeBannerView(
                     onRetry: { _ in lifecycleStore.retryViewerNotice() },
@@ -3720,6 +3730,7 @@ struct DockedSessionHost: View {
             case .openAnimationOverrider:
                 window.raisePanel("animation_override")
             case .captureSnapshot,
+                 .sitOnGround,
                  .standUp,
                  .cycleCameraMode,
                  .setCameraMode,
@@ -4074,6 +4085,7 @@ struct SessionShellHost: View {
     @Environment(SessionModalCoordinator.self) private var modalCoordinator
     @Environment(NavigationCoordinator.self) private var navigationCoordinator
     @Environment(ShellCommandRouter.self) private var shellCommandRouter
+    @Environment(ParcelAudioPlayerController.self) private var parcelAudioPlayer
     @Environment(\.locale) private var locale
 
     @State private var selectedTab: DesignPackTab = .chat
@@ -4183,16 +4195,26 @@ struct SessionShellHost: View {
     @State private var isWorldZenMode = false
 
     var body: some View {
-        AppContentDispatcherView(
-            layout: renderingSettingsStore.appearanceTheme.layout,
-            radar: radarInputs,
-            more: moreInputs,
-            shell: shellInputs,
-            initialTab: .chat,
-            selectedTab: $selectedTab,
-            isZenMode: $isWorldZenMode,
-            worldContent: { AnyView(worldTabView) }
-        )
+        VStack(spacing: 0) {
+            if selectedTab != .world, parcelAudioPlayer.playbackState.isPlayingOrLoading {
+                HStack {
+                    Spacer(minLength: 0)
+                    ParcelAudioHudControl(style: .chip, activeStreamOnly: true)
+                }
+                .padding(.horizontal, 12)
+                .padding(.top, 8)
+            }
+            AppContentDispatcherView(
+                layout: renderingSettingsStore.appearanceTheme.layout,
+                radar: radarInputs,
+                more: moreInputs,
+                shell: shellInputs,
+                initialTab: .chat,
+                selectedTab: $selectedTab,
+                isZenMode: $isWorldZenMode,
+                worldContent: { AnyView(worldTabView) }
+            )
+        }
         .background {
             WorldKeyCommandHostView(focusController: renderingSettingsStore.worldInputFocusController)
                 .frame(width: 0, height: 0)
@@ -4260,6 +4282,7 @@ struct SessionShellHost: View {
             case .openAnimationOverrider:
                 modalCoordinator.present(.tool(.clientAo))
             case .captureSnapshot,
+                 .sitOnGround,
                  .standUp,
                  .cycleCameraMode,
                  .setCameraMode,
@@ -4738,6 +4761,12 @@ struct UnavailableFeatureSheetView: View {
                     shellCommandRouter.send(.captureSnapshot)
                 }
                 .keyboardShortcut("s", modifiers: [.command, .shift])
+                .disabled(!hasSession)
+
+                Button(L10n.Shell.TextMode.sitOnGround.key) {
+                    shellCommandRouter.send(.sitOnGround)
+                }
+                .keyboardShortcut("g", modifiers: [.command, .option])
                 .disabled(!hasSession)
 
                 Button(L10n.Shell.AppShell.menuStandUp.key) {

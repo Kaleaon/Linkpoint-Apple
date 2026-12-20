@@ -206,7 +206,7 @@ enum LlsdXmlCodec {
         return delegate.rootValue
     }
 
-    private static func parseLlsdXmlRootMap(_ data: Data) -> [String: Any]? {
+    static func parseLlsdXmlRootMap(_ data: Data) -> [String: Any]? {
         parseLlsdTree(data) as? [String: Any]
     }
 

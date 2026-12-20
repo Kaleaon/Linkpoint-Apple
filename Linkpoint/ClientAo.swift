@@ -592,6 +592,102 @@ struct ClientAoLocomotionState: Equatable {
     }
 }
 
+/// Built-in client-side Pose Stand fitting preset modeled on Firestorm's
+/// `posestand.xml` catalog so residents can hold a steady fitting pose
+/// on any parcel without rezzing an in-world prim.
+struct ClientAoPoseStandPreset: Identifiable, Hashable, Sendable {
+    let assetId: UUID
+    let firestormKey: String
+    let name: String
+
+    var id: String { assetId.uuidString.lowercased() }
+
+    private static func preset(
+        uuid: String,
+        firestormKey: String,
+        name: String
+    ) -> ClientAoPoseStandPreset {
+        ClientAoPoseStandPreset(
+            assetId: UUID(uuidString: uuid)!,
+            firestormKey: firestormKey,
+            name: name
+        )
+    }
+
+    static let tPose = preset(
+        uuid: "3481ccd5-cc6c-65ca-c466-dc9df1bf3944",
+        firestormKey: "PS_T_Pose",
+        name: "T-Pose"
+    )
+    static let armsDownLegsTogether = preset(
+        uuid: "0b4ee516-5dfd-ef4b-4ab6-300bb44cb045",
+        firestormKey: "PS_Arms_Down_Legs_together",
+        name: "Arms Down, Legs Together"
+    )
+    static let armsDownSitting = preset(
+        uuid: "b23c52ef-0b15-11f2-852d-8fbd33417847",
+        firestormKey: "PS_Arms_down_sitting",
+        name: "Arms Down (Sitting)"
+    )
+    static let armsDownwardLegsApart = preset(
+        uuid: "e14fee5f-3735-a236-2e26-94f92f366d81",
+        firestormKey: "PS_Arms_downward_Legs_apart",
+        name: "Arms Downward, Legs Apart"
+    )
+    static let armsDownwardLegsTogether = preset(
+        uuid: "2029d88f-4efc-d72d-18d1-274caf9e9bc0",
+        firestormKey: "PS_Arms_downward_Legs_together",
+        name: "Arms Downward, Legs Together"
+    )
+    static let armsForwardLegsApart = preset(
+        uuid: "cff5559e-c915-0b5e-d587-f789b5cc299a",
+        firestormKey: "PS_Arms_forward_Legs_apart",
+        name: "Arms Forward, Legs Apart"
+    )
+    static let armsForwardLegsTogether = preset(
+        uuid: "23f3163c-183b-dac0-0cdd-7811bcc3b5f1",
+        firestormKey: "PS_Arms_forward_Legs_together",
+        name: "Arms Forward, Legs Together"
+    )
+    static let armsStraightLegsApart = preset(
+        uuid: "b2f312aa-2c1e-27b8-50fe-a0fa4ff3df4e",
+        firestormKey: "PS_Arms_straight_Legs_apart",
+        name: "Arms Straight, Legs Apart"
+    )
+    static let armsStraightSitting = preset(
+        uuid: "c17677b8-9fb2-8d6e-bbbe-219edce64ef4",
+        firestormKey: "PS_Arms_straight_sitting",
+        name: "Arms Straight (Sitting)"
+    )
+    static let armsUpwardLegsApart = preset(
+        uuid: "2cfeed25-04f9-caff-f3d2-776cddea5771",
+        firestormKey: "PS_Arms_upward_Legs_apart",
+        name: "Arms Upward, Legs Apart"
+    )
+    static let armsUpwardLegsTogether = preset(
+        uuid: "6e83f685-2f53-278f-6758-b529327cce09",
+        firestormKey: "PS_Arms_upward_Legs_together",
+        name: "Arms Upward, Legs Together"
+    )
+
+    static let defaultPreset: ClientAoPoseStandPreset = .tPose
+
+    /// All 11 built-in Firestorm `posestand.xml` standing and sitting fitting poses.
+    static let catalog: [ClientAoPoseStandPreset] = [
+        .tPose,
+        .armsDownLegsTogether,
+        .armsDownSitting,
+        .armsDownwardLegsApart,
+        .armsDownwardLegsTogether,
+        .armsForwardLegsApart,
+        .armsForwardLegsTogether,
+        .armsStraightLegsApart,
+        .armsStraightSitting,
+        .armsUpwardLegsApart,
+        .armsUpwardLegsTogether,
+    ]
+}
+
 /// Live UI telemetry for the sheet (`AoRuntimeState`).
 struct ClientAoRuntimeState: Equatable {
     var enabled: Bool = false
@@ -606,6 +702,8 @@ struct ClientAoRuntimeState: Equatable {
     var mouselookSuppressed: Bool = false
     var yieldedToFurnitureSit: Bool = false
     var furnitureSitSourceName: String?
+    var poseStandActive: Bool = false
+    var poseStandPreset: ClientAoPoseStandPreset?
 
     /// Android `smartSitYielded` alias.
     var smartSitYielded: Bool { yieldedToFurnitureSit }
@@ -639,6 +737,8 @@ final class ClientAoController {
     private var lastSlot: ClientAoSlot = .stand
     private var slotIndices: [ClientAoSlot: Int] = [:]
     private var lastSlotSwitchMs: [ClientAoSlot: Int64] = [:]
+    private var poseStandSuspended: Bool = false
+    private var activePoseStandPreset: ClientAoPoseStandPreset?
 
     private let randomIndex: (Int) -> Int
 
@@ -647,6 +747,31 @@ final class ClientAoController {
     }
 
     func currentPlayingAssetId() -> UUID? { playingAssetId }
+
+    var isPoseStandSuspended: Bool { poseStandSuspended }
+
+    var poseStandPreset: ClientAoPoseStandPreset? { activePoseStandPreset }
+
+    /// Temporarily pause AO evaluation while Pose Stand holds a fitting pose.
+    /// Does not modify the persisted `ClientAoProfile.enabled` setting.
+    @discardableResult
+    func suspendForPoseStand(preset: ClientAoPoseStandPreset) -> [(UUID, Bool)] {
+        poseStandSuspended = true
+        activePoseStandPreset = preset
+        return stopCurrent()
+    }
+
+    /// Update the active Pose Stand fitting pose while suspended.
+    func updatePoseStandPreset(_ preset: ClientAoPoseStandPreset) {
+        guard poseStandSuspended else { return }
+        activePoseStandPreset = preset
+    }
+
+    /// Clear Pose Stand suspension so the next `evaluate` resumes an enabled AO.
+    func resumeFromPoseStand() {
+        poseStandSuspended = false
+        activePoseStandPreset = nil
+    }
 
     func selectedIndexForSlot(_ slot: ClientAoSlot) -> Int {
         slotIndices[slot] ?? 0
@@ -681,7 +806,9 @@ final class ClientAoController {
         mouselookSuppressed: Bool = false,
         yieldedToFurniture: Bool = false,
         furnitureSource: String? = nil,
-        playing: Bool = false
+        playing: Bool = false,
+        poseStandActive: Bool = false,
+        poseStandPreset: ClientAoPoseStandPreset? = nil
     ) -> ClientAoRuntimeState {
         ClientAoRuntimeState(
             enabled: enabled,
@@ -695,7 +822,9 @@ final class ClientAoController {
             yieldedToHudAo: yieldedToHud,
             mouselookSuppressed: mouselookSuppressed,
             yieldedToFurnitureSit: yieldedToFurniture,
-            furnitureSitSourceName: furnitureSource
+            furnitureSitSourceName: furnitureSource,
+            poseStandActive: poseStandActive,
+            poseStandPreset: poseStandPreset
         )
     }
 
@@ -731,6 +860,18 @@ final class ClientAoController {
                 set: activeSet, slot: selectSlot,
                 assetId: selectAssetId, nowMs: nowMs
             )
+        }
+
+        if poseStandSuspended {
+            return ([], runtime(
+                enabled: profile.enabled,
+                set: activeSet,
+                slot: slot,
+                hudConflict: hudAoConflictDetected,
+                hudSource: hudAoConflictSourceName,
+                poseStandActive: true,
+                poseStandPreset: activePoseStandPreset
+            ))
         }
 
         if !profile.enabled {
@@ -870,7 +1011,11 @@ final class ClientAoController {
     /// Stop any active override cleanly (disconnect or
     /// logout). The adapter sends the diff while a
     /// session is still attached.
-    func reset() -> [(UUID, Bool)] { stopCurrent() }
+    func reset() -> [(UUID, Bool)] {
+        poseStandSuspended = false
+        activePoseStandPreset = nil
+        return stopCurrent()
+    }
 
     private func stopCurrent() -> [(UUID, Bool)] {
         guard let prev = playingAssetId else { return [] }

@@ -400,8 +400,8 @@ struct LanguageSettingsView: View {
 
     private var chatTranslationSummary: String {
         if #available(iOS 18.0, macOS 15.0, visionOS 2.0, *) {
-            return "Translates incoming nearby chat on-device using Apple Translation."
+            return "Translates incoming nearby chat, 1:1 IMs, conference IMs, and group chats on-device using Apple Translation."
         }
-        return "Shows an on-device Apple Translation action on incoming nearby chat messages."
+        return "Shows an on-device Apple Translation action on incoming nearby chat, 1:1 IM, conference IM, and group chat messages."
     }
 }

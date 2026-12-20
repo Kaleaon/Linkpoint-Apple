@@ -112,6 +112,84 @@ final class ExtEnvironmentAndParcelAdminTests: XCTestCase {
         XCTAssertTrue(xml.contains("<key>wave1_direction</key><array><real>-0.75</real><real>0.0</real></array>"))
     }
 
+    func testExtEnvironmentCodecAndDraftXmlEmitCanonicalFiveTrackDayCyclePassingPolicyClassify() throws {
+        var draft = EepDraftState.fromEnvironment(
+            EepEnvironmentSnapshot(
+                sky: EepSkyParameters(sunAzimuth: 120, sunElevation: 22),
+                water: EepWaterParameters(fogB: 0.62, waterFogDensity: 4.5),
+                dayLengthSeconds: 14_400.0
+            ),
+            assetName: "Alpine Five Track",
+            saveTarget: .dayCycle
+        )
+        draft.useFourPhaseCycle = true
+        draft.timeOfDayFraction = 0.5
+        _ = draft.dayCycle.addKeyframe(
+            to: .sky1,
+            at: 0.5,
+            sky: EepSkyParameters(sunAzimuth: 185, sunElevation: 68),
+            presetName: "Midday",
+            id: "frame_sky1_noon"
+        )
+        _ = draft.dayCycle.addKeyframe(
+            to: .sky2,
+            at: 0.25,
+            sky: EepSkyParameters(sunAzimuth: 95, sunElevation: 15),
+            presetName: "Skybox Dawn",
+            id: "frame_sky2_dawn"
+        )
+
+        // 1. ExtEnvironment PUT payload emits canonical tracks + frames and passes EepSettingsPolicy.classify.
+        let putData = ExtEnvironmentLlsdCodec.encodeApplyPayload(
+            draft: draft,
+            scope: .parcel,
+            parcelLocalId: 23
+        )
+        let putXml = try XCTUnwrap(String(data: putData, encoding: .utf8))
+        XCTAssertTrue(putXml.contains("<key>tracks</key><array>"))
+        XCTAssertTrue(putXml.contains("<key>frames</key><map>"))
+        XCTAssertTrue(putXml.contains("<key>key_keyframe</key>"))
+        XCTAssertTrue(putXml.contains("<key>key_name</key><string>frame_sky2_dawn</string>"))
+
+        let putDescriptor = try XCTUnwrap(ExtEnvironmentLlsdCodec.extractPayloadDescriptor(from: putData))
+        XCTAssertTrue(putDescriptor.hasEnvelopeDayCycle)
+        XCTAssertEqual(putDescriptor.frameCount, 4)
+        XCTAssertEqual(putDescriptor.trackEntryCount, 4)
+        let putDecision = ExtEnvironmentLlsdCodec.classifySettingsPayload(putDescriptor)
+        XCTAssertEqual(
+            putDecision,
+            .valid(kind: .dayCycle, name: "Alpine Five Track", dayLength: 14_400.0, dayOffset: 7_200.0)
+        )
+
+        // 2. Inventory settings asset XML from EepDraftState.toExtEnvironmentLlsdXml also passes classify.
+        let assetXml = draft.toExtEnvironmentLlsdXml(scope: .parcel)
+        let assetData = Data(assetXml.utf8)
+        let assetDescriptor = try XCTUnwrap(ExtEnvironmentLlsdCodec.extractPayloadDescriptor(from: assetData))
+        XCTAssertFalse(assetDescriptor.hasEnvelopeDayCycle)
+        XCTAssertTrue(assetDescriptor.rootKeys.contains("tracks"))
+        XCTAssertTrue(assetDescriptor.rootKeys.contains("frames"))
+        XCTAssertEqual(assetDescriptor.frameCount, 4)
+        XCTAssertEqual(assetDescriptor.trackEntryCount, 4)
+        let assetDecision = EepSettingsPolicy.classify(assetDescriptor)
+        XCTAssertEqual(
+            assetDecision,
+            .valid(kind: .dayCycle, name: "Alpine Five Track", dayLength: 14_400.0, dayOffset: 7_200.0)
+        )
+
+        // 3. Fixed mode keeps flat sky/water serialization without tracks/frames.
+        draft.useFourPhaseCycle = false
+        let fixedData = ExtEnvironmentLlsdCodec.encodeApplyPayload(
+            draft: draft,
+            scope: .region,
+            parcelLocalId: nil
+        )
+        let fixedXml = try XCTUnwrap(String(data: fixedData, encoding: .utf8))
+        XCTAssertTrue(fixedXml.contains("<key>use_four_phase_cycle</key><boolean>false</boolean>"))
+        XCTAssertTrue(fixedXml.contains("<key>sky</key><map>"))
+        XCTAssertTrue(fixedXml.contains("<key>water</key><map>"))
+        XCTAssertFalse(fixedXml.contains("<key>tracks</key>"))
+    }
+
     // MARK: - LiveExtEnvironmentGateway & CapsGonePolicy
 
     func testExtEnvironmentGatewayPublishesOnHttp200AndUpdatesBaseline() async {
@@ -386,7 +464,7 @@ final class ExtEnvironmentAndParcelAdminTests: XCTestCase {
             guard authority.canPerform(request.requiredAction) else { return .notAuthorized }
             receivedProperties = request
             Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 20_000_000)
+                try? await Task.sleep(for: .milliseconds(20))
                 store.applyParcelInfo(
                     ParcelSnapshot(localId: 33, name: request.name, descriptionText: request.descriptionText, ownerId: ownerId)
                 )
