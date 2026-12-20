@@ -126,6 +126,15 @@ struct InventoryFolderInfo: Identifiable, Equatable, Hashable, Sendable {
     var isProtectedDefault: Bool { typeDefault != -1 }
 }
 
+/// Search scope matching Firestorm `LLInventoryFilter::ESearchType`.
+enum InventorySearchScope: String, CaseIterable, Equatable, Hashable, Sendable {
+    case all
+    case name
+    case description
+    case creator
+    case uuid
+}
+
 /// One item as the shell sees it — the base `InventoryItem` fields
 /// the workspace renders or acts on (id / parentId / name /
 /// assetType / description / assetId / invType / flags).
@@ -544,26 +553,82 @@ struct InventorySnapshot: Equatable {
     }
 
     /// Searches across all known folders (excluding [rootId]
-    /// itself) matching [query] case-insensitively.
-    func searchFolders(_ query: String) -> [InventoryFolderInfo] {
+    /// itself) matching [query] according to [scope].
+    func searchFolders(_ query: String, scope: InventorySearchScope = .all) -> [InventoryFolderInfo] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         if q.isEmpty { return [] }
-        return folders.values
-            .filter { $0.id != rootId && $0.name.localizedCaseInsensitiveContains(q) }
-            .sorted(by: inventoryNameOrder)
+        switch scope {
+        case .description, .creator:
+            return []
+        case .name:
+            return folders.values
+                .filter { $0.id != rootId && $0.name.localizedCaseInsensitiveContains(q) }
+                .sorted(by: inventoryNameOrder)
+        case .uuid:
+            return folders.values
+                .filter { $0.id != rootId && $0.id.uuidString.localizedCaseInsensitiveContains(q) }
+                .sorted(by: inventoryNameOrder)
+        case .all:
+            return folders.values
+                .filter {
+                    $0.id != rootId && (
+                        $0.name.localizedCaseInsensitiveContains(q) ||
+                        $0.id.uuidString.localizedCaseInsensitiveContains(q)
+                    )
+                }
+                .sorted(by: inventoryNameOrder)
+        }
+    }
+
+    /// Evaluates whether [item] (or its resolved link target) matches
+    /// [query] under [scope].
+    func matchesSearchQuery(
+        _ item: InventoryItemInfo,
+        query: String,
+        scope: InventorySearchScope = .all
+    ) -> Bool {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if q.isEmpty { return true }
+        let resolved = resolveLinkedItem(item)
+        let matchesName =
+            item.name.localizedCaseInsensitiveContains(q) ||
+            resolved.name.localizedCaseInsensitiveContains(q)
+        let matchesDescription =
+            item.description.localizedCaseInsensitiveContains(q) ||
+            resolved.description.localizedCaseInsensitiveContains(q)
+        let matchesCreator =
+            item.creatorId.uuidString.localizedCaseInsensitiveContains(q) ||
+            resolved.creatorId.uuidString.localizedCaseInsensitiveContains(q)
+        let matchesUuid =
+            item.id.uuidString.localizedCaseInsensitiveContains(q) ||
+            resolved.id.uuidString.localizedCaseInsensitiveContains(q) ||
+            (item.assetId?.uuidString.localizedCaseInsensitiveContains(q) ?? false) ||
+            (resolved.assetId?.uuidString.localizedCaseInsensitiveContains(q) ?? false) ||
+            matchesCreator
+        switch scope {
+        case .all:
+            return matchesName || matchesDescription || matchesUuid
+        case .name:
+            return matchesName
+        case .description:
+            return matchesDescription
+        case .creator:
+            return matchesCreator
+        case .uuid:
+            return matchesUuid
+        }
     }
 
     /// Searches across all loaded items in all loaded folders
-    /// matching [query] by name or description.
-    func searchItems(_ query: String) -> [InventoryItemInfo] {
+    /// matching [query] under [scope] (name, description, creator, or UUID).
+    func searchItems(_ query: String, scope: InventorySearchScope = .all) -> [InventoryItemInfo] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         if q.isEmpty { return [] }
         var seen = Set<UUID>()
         var matches: [InventoryItemInfo] = []
         for folderItems in items.values {
             for item in folderItems {
-                if (item.name.localizedCaseInsensitiveContains(q) ||
-                    item.description.localizedCaseInsensitiveContains(q)) &&
+                if matchesSearchQuery(item, query: q, scope: scope) &&
                     seen.insert(item.id).inserted {
                     matches.append(item)
                 }
@@ -835,7 +900,8 @@ enum InventoryActionLogic {
     static func resolveVisibleEntries(
         state: InventorySnapshot,
         currentFolderId: UUID,
-        query: String
+        query: String,
+        searchScope: InventorySearchScope = .all
     ) -> InventoryVisibleEntries {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {
@@ -847,8 +913,8 @@ enum InventoryActionLogic {
         }
         return InventoryVisibleEntries(
             isGlobalSearch: true,
-            folders: state.searchFolders(trimmed),
-            items: state.searchItems(trimmed)
+            folders: state.searchFolders(trimmed, scope: searchScope),
+            items: state.searchItems(trimmed, scope: searchScope)
         )
     }
 
