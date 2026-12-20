@@ -187,32 +187,6 @@ public enum McpRelayClientPolicy {
         }
     }
 
-    /// onClosing: always answer close(1000, nil); schedule reconnect
-    /// only when not closed, status "Relay closed (<code>)".
-    public static func closingReconnectStatus(closed: Bool,
-                                              code: Int) -> String? {
-        if closed { return nil }
-        return "Relay closed (\(code))"
-    }
-
-    /// onFailure: dropped when closed. Code message is "HTTP <code>"
-    /// when a response exists, else the error type name, else
-    /// "Network error". Status "Reconnecting (<codeMsg>)…".
-    public static func failureReconnectStatus(closed: Bool,
-                                              httpCode: Int?,
-                                              errorTypeName: String?) -> String? {
-        if closed { return nil }
-        let codeMsg: String
-        if let httpCode = httpCode {
-            codeMsg = "HTTP \(httpCode)"
-        } else if let errorTypeName = errorTypeName {
-            codeMsg = errorTypeName
-        } else {
-            codeMsg = "Network error"
-        }
-        return "Reconnecting (\(codeMsg))…"
-    }
-
     /// Reconnect backoff: attempt counter increments, capped at 5;
     /// delay = (1 << (attempt-1)) coerced into 2...30 s, i.e.
     /// attempts 1-5 -> 2, 2, 4, 8, 16 s (30 never reached).
@@ -222,21 +196,11 @@ public enum McpRelayClientPolicy {
         return min(max(raw, 2), 30)
     }
 
-    public static func reconnectState(status: String, attemptAfterIncrement: Int,
-                                      validatedUrl: String) -> McpRelayConnectionState {
-        let delay = reconnectDelaySeconds(
-            attemptAfterIncrement: attemptAfterIncrement
-        )
-        return McpRelayConnectionState(
-            active: true, connected: false, relayUrl: validatedUrl,
-            statusText: "\(status) · retry in \(delay)s"
-        )
-    }
-
     /// Typed reconnect states (cycle 837): same backoff and
     /// English statusText as `reconnectState(status:)`, but the
     /// status is typed so consumers localize it. The string
-    /// helpers above stay for the pinned policy tests.
+    /// helpers live in `McpRelayWebSocketTransport.swift` for
+    /// the pinned policy tests.
     public static func closedRetryState(
         code: Int, attemptAfterIncrement: Int,
         validatedUrl: String

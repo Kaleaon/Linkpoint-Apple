@@ -163,7 +163,7 @@
       }
     ]
   },
-  "max_unwired_policy_symbols": 1877,
+  "max_unwired_policy_symbols": 1862,
   "unwired_policy_symbols": {
     "Linkpoint/AgentWearablesCofSyncPolicy.swift": [
       "AgentWearablesCofSyncPolicy.decodedEntryCount",
@@ -243,10 +243,8 @@
       "AppearanceWire148Policy.transmitVerbs"
     ],
     "Linkpoint/AssetBlacklistPolicy.swift": [
-      "AssetBlacklistPolicy.isValidTarget",
       "AssetBlacklistPolicy.maxParentDepth",
-      "AssetBlacklistPolicy.normalizedRegion",
-      "AssetBlacklistPolicy.sanitizedKey"
+      "AssetBlacklistPolicy.normalizedRegion"
     ],
     "Linkpoint/AsyncStateFeedbackPolicy.swift": [
       "AsyncStateFeedbackPolicy.bannerIdentifiers",
@@ -345,7 +343,6 @@
       "BoundedSessionCachesPolicy.trimMemoryDrops",
       "SessionCacheCaps.animationCacheBytes",
       "SessionCacheCaps.landmarkAssets",
-      "SessionCacheCaps.objectOwners",
       "SessionCacheCaps.requestedGroupNames",
       "SessionCacheCaps.requestedNames",
       "SessionCacheCaps.requestedObjectProps"
@@ -513,7 +510,6 @@
       "DnsRebindingPinPolicy.isInformational",
       "DnsRebindingPinPolicy.maxRedirects",
       "DnsRebindingPinPolicy.redirectPlan",
-      "DnsRebindingPinPolicy.redirectStatuses",
       "DnsRebindingPinPolicy.resolveAndValidate",
       "DnsRebindingPinPolicy.validateRequestField",
       "PinnedConnectAttempts.attemptTimeoutMs",
@@ -554,8 +550,7 @@
       "EepSettingsPolicy.isUsableAssetID",
       "EepSettingsPolicy.maxDayLengthSeconds",
       "EepSettingsPolicy.searchStaysVisibleAboveKeyboard",
-      "EepSettingsPolicy.sheetDetents",
-      "EepSettingsPolicy.visibleRows"
+      "EepSettingsPolicy.sheetDetents"
     ],
     "Linkpoint/EffectsBudgetPolicy.swift": [
       "EffectsBudgetPolicy.absoluteMaxLocalLights",
@@ -582,18 +577,13 @@
       "EndpointSecurityPolicy.atsAllowsLocalNetworking",
       "EndpointSecurityPolicy.isDisallowedIpv4",
       "EndpointSecurityPolicy.isDisallowedIpv6",
-      "EndpointSecurityPolicy.isIpLiteral",
       "EndpointSecurityPolicy.isIpv4MappedIpv6Literal",
       "EndpointSecurityPolicy.isUrlAllowed",
       "EndpointSecurityPolicy.maxRedirects",
-      "EndpointSecurityPolicy.parseIpv4",
-      "EndpointSecurityPolicy.parseIpv6",
-      "EndpointSecurityPolicy.redirectStatuses",
       "EndpointSecurityPolicy.registrableDomain",
       "EndpointSecurityPolicy.sanitizeOptionalHttpsUrl",
       "EndpointSecurityPolicy.selectHttpsSplashUrl",
-      "EndpointSecurityPolicy.shouldBlockSplashNavigation",
-      "EndpointSecurityPolicy.validateRedirectHop"
+      "EndpointSecurityPolicy.shouldBlockSplashNavigation"
     ],
     "Linkpoint/FilamentHandleLifecyclePolicy.swift": [
       "FilamentHandleLifecyclePolicy.backdropRemovalSteps",
@@ -753,14 +743,12 @@
       "HoverHeightSyncPolicy.defaultBoundingSize",
       "HoverHeightSyncPolicy.isSane",
       "HoverHeightSyncPolicy.minBoundingAxis",
-      "HoverHeightSyncPolicy.resolvedHover",
       "HoverHeightSyncPolicy.resolvedHoverLimit",
       "HoverHeightSyncPolicy.serverVisualParamsReceived"
     ],
     "Linkpoint/HttpResponseCapPolicy.swift": [
       "HttpResponseCapPolicy.accepts",
       "HttpResponseCapPolicy.checkChunk",
-      "HttpResponseCapPolicy.chunkBytes",
       "HttpResponseCapPolicy.eventQueueCap",
       "HttpResponseCapPolicy.formatByteLimit",
       "HttpResponseCapPolicy.loginCap",
@@ -852,8 +840,7 @@
       "InventoryBatchFetchPolicy.resolveWearBatchFailure",
       "InventoryBatchFetchPolicy.shouldPropagateCancellation",
       "InventoryBatchFetchPolicy.wearOutfitErrorKey",
-      "InventoryBfsHydrationPlanner.finishWave",
-      "InventoryBfsHydrationPlanner.nextWave"
+      "InventoryBfsHydrationPlanner.finishWave"
     ],
     "Linkpoint/InventoryFindOriginalPolicy.swift": [
       "InventoryFindOriginalPolicy.isLibraryItem",

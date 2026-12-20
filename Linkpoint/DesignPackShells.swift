@@ -903,7 +903,7 @@ struct DesignPackHeaderActions: View {
         .buttonStyle(.plain)
         .accessibilityIdentifier(plan.buttonIdentifier)
         .accessibilityLabel(plan.accessibilityLabel)
-        .accessibilityValue(plan.accessibilityValue)
+        .accessibilityValue(SplitCockpitHeaderPolicy.voiceLabel(voiceInputs))
     }
 
     private func voiceToneColors(
