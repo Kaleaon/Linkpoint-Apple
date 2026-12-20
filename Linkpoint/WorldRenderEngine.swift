@@ -3362,6 +3362,8 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     var measuredVramMb: Int = 0
     /// Measured culled object count from the active culling pipeline.
     var measuredCulledCount: Int = 0
+    /// Optional per-frame drawn object count supplied by the active culling pipeline.
+    var measuredDrawnCount: Int?
     /// Optional per-frame drawn records supplied by the active culling pipeline.
     var measuredDrawnRecords: [DiagnosticDrawnRecord]?
     /// Optional per-frame visible avatar count supplied by the active culling pipeline.
@@ -3828,45 +3830,12 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         )
     }
 
-    /// Record live culling counts and drawn records into `BaseWorldRenderEngine` diagnostics.
+    /// Record live culling counts into `BaseWorldRenderEngine` diagnostics
+    /// without allocating per-object `DiagnosticDrawnRecord` arrays.
     func recordCullingDiagnostics(from result: SceneCullingResult) {
         measuredCulledCount = result.culledCount
         measuredAvatarCount = result.avatarsCount
-        var records: [DiagnosticDrawnRecord] = []
-        records.reserveCapacity(result.candidates.count)
-        for candidate in result.candidates {
-            let localId = candidate.object.localId
-            if let prim = primsByLocalId[localId] {
-                let kind: String
-                let skinning: String
-                if prim.isAvatar {
-                    kind = "avatar"
-                    skinning = "cpu"
-                } else if prim.isAnimesh && PoseRiggedUnifyPolicy.tracksAnimesh(sculpt: prim.sculptKind) {
-                    kind = "animesh"
-                    skinning = "cpu"
-                } else {
-                    kind = prim.sculptAssetId != nil ? "mesh" : "prim"
-                    skinning = "rigid"
-                }
-                records.append(DiagnosticDrawnRecord(
-                    localId: prim.localId,
-                    geometryKind: kind,
-                    meshLod: nil,
-                    skinningMode: skinning,
-                    faceCount: max(prim.faceAppearances.count, 1)
-                ))
-            } else {
-                records.append(DiagnosticDrawnRecord(
-                    localId: localId,
-                    geometryKind: candidate.object.isAvatar ? "avatar" : (candidate.object.isMesh ? "mesh" : "prim"),
-                    meshLod: nil,
-                    skinningMode: candidate.object.isAvatar ? "cpu" : "rigid",
-                    faceCount: 1
-                ))
-            }
-        }
-        measuredDrawnRecords = records
+        measuredDrawnCount = result.candidates.count
     }
 
     var cameraPose: WorldEngineCameraPose {
@@ -3880,34 +3849,14 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     }
 
     var diagnosticsSnapshot: SceneDiagnosticsSnapshot {
-        let records = measuredDrawnRecords ?? scenePrims.map { prim -> DiagnosticDrawnRecord in
-            let kind: String
-            let skinning: String
-            if prim.isAvatar {
-                kind = "avatar"
-                skinning = "cpu"
-            } else if prim.isAnimesh && PoseRiggedUnifyPolicy.tracksAnimesh(sculpt: prim.sculptKind) {
-                kind = "animesh"
-                skinning = "cpu"
-            } else {
-                kind = prim.sculptAssetId != nil ? "mesh" : "prim"
-                skinning = "rigid"
-            }
-            return DiagnosticDrawnRecord(
-                localId: prim.localId,
-                geometryKind: kind,
-                meshLod: nil,
-                skinningMode: skinning,
-                faceCount: max(prim.faceAppearances.count, 1)
-            )
-        }
+        let drawnCount = measuredDrawnCount ?? measuredDrawnRecords?.count ?? scenePrims.count
         let avatarCount = measuredAvatarCount ?? scenePrims.filter(\.isAvatar).count
         let jellyDollCount = avatarPoseCoordinator.trackedAvatarIds.reduce(0) { acc, id in
             acc + (avatarPoseCoordinator.state(for: id).jellyDolled ? 1 : 0)
         }
         return SceneDiagnostics.buildSnapshot(
             backend: backend,
-            drawn: records,
+            drawnCount: drawnCount,
             objectsInRegion: scenePrims.count,
             culled: measuredCulledCount,
             avatars: avatarCount,

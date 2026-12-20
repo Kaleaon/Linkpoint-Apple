@@ -731,6 +731,32 @@ struct SceneDiagnosticsSnapshot: Equatable {
 }
 
 enum SceneDiagnostics {
+    /// Build the snapshot from a measured drawn object count without
+    /// allocating per-object `DiagnosticDrawnRecord` arrays.
+    static func buildSnapshot(
+        backend: RenderBackend,
+        drawnCount: Int,
+        objectsInRegion: Int,
+        culled: Int,
+        avatars: Int,
+        jellyDolls: Int,
+        fps: Int,
+        vramUsedMb: Int,
+        pipelineTelemetry: RenderPipelineTelemetry? = nil
+    ) -> SceneDiagnosticsSnapshot {
+        SceneDiagnosticsSnapshot(
+            engineLabel: backend.shortLabel,
+            drawn: drawnCount,
+            objectsInRegion: objectsInRegion,
+            culled: culled,
+            avatars: avatars,
+            jellyDolls: jellyDolls,
+            fps: fps,
+            vramUsedMb: vramUsedMb,
+            pipelineTelemetry: pipelineTelemetry
+        )
+    }
+
     /// Build the snapshot from the drawn records the renderer
     /// leg supplies. Pure: no session, no pose, no estimates —
     /// the caller passes the numbers it actually measured.
@@ -745,9 +771,9 @@ enum SceneDiagnostics {
         vramUsedMb: Int,
         pipelineTelemetry: RenderPipelineTelemetry? = nil
     ) -> SceneDiagnosticsSnapshot {
-        SceneDiagnosticsSnapshot(
-            engineLabel: backend.shortLabel,
-            drawn: drawn.count,
+        buildSnapshot(
+            backend: backend,
+            drawnCount: drawn.count,
             objectsInRegion: objectsInRegion,
             culled: culled,
             avatars: avatars,
