@@ -206,6 +206,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     private(set) var meshLodFailedCount: Int = 0
 
     private(set) var cacheOverview: CacheOverview?
+    private(set) var cacheOperationStatus: CacheOperationStatus?
     private(set) var cachePreferences: CachePreferences = .default
     private(set) var isCacheReady: Bool = false
     @ObservationIgnored private var cacheManager: AssetCacheManager?
@@ -1414,6 +1415,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     func clearCacheBucket(_ bucket: CacheBucket) {
         guard let manager = cacheManager else { return }
+        cacheOperationStatus = .clearingBucket(bucket.label)
         let expectedGeneration = cacheSessionGeneration
         let hook = onCacheOperationExecuted
         cacheOperationsCoordinator.enqueue(
@@ -1423,7 +1425,12 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
                 return manager.overview()
             },
             onComplete: { [weak self] overview in
-                guard let self, self.cacheSessionGeneration == expectedGeneration else { return }
+                if self?.cacheSessionGeneration != expectedGeneration {
+                    self?.cacheOperationStatus = nil
+                    return
+                }
+                guard let self else { return }
+                self.cacheOperationStatus = .clearedBucket(bucket.label)
                 self.cacheOverviewCoordinator.publishPrecomputed(
                     overview,
                     from: manager,
@@ -1436,6 +1443,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     func clearAllCaches() {
         guard let manager = cacheManager else { return }
+        cacheOperationStatus = .clearingAll
         let expectedGeneration = cacheSessionGeneration
         let hook = onCacheOperationExecuted
         cacheOperationsCoordinator.enqueue(
@@ -1445,7 +1453,12 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
                 return manager.overview()
             },
             onComplete: { [weak self] overview in
-                guard let self, self.cacheSessionGeneration == expectedGeneration else { return }
+                if self?.cacheSessionGeneration != expectedGeneration {
+                    self?.cacheOperationStatus = nil
+                    return
+                }
+                guard let self else { return }
+                self.cacheOperationStatus = .clearedAll
                 self.cacheOverviewCoordinator.publishPrecomputed(
                     overview,
                     from: manager,

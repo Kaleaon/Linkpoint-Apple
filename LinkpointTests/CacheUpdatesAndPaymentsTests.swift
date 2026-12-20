@@ -1893,4 +1893,48 @@ final class CacheUpdatesAndPaymentsTests: XCTestCase {
             }
         }
     }
+    // MARK: - CacheOperationStatusLabels (session 1635)
+
+    func testCacheOperationStatusLabels() {
+        let labels = CacheOperationStatusLabels.english
+        XCTAssertEqual(
+            labels.text(for: .clearingAll),
+            "Clearing all grid caches..."
+        )
+        XCTAssertEqual(
+            labels.text(for: .clearedAll),
+            "Cleared all grid caches."
+        )
+        XCTAssertEqual(
+            labels.text(for: .clearingBucket("Textures")),
+            "Clearing Textures cache..."
+        )
+        XCTAssertEqual(
+            labels.text(for: .clearedBucket("Textures")),
+            "Cleared Textures cache."
+        )
+        // Blank / raw-key catalog values degrade to English.
+        var broken = labels
+        broken.clearAllSuccess = ""
+        broken.clearRunning =
+            "shell.cache.operation_clear_running"
+        XCTAssertEqual(
+            broken.text(for: .clearedAll),
+            "Cleared all grid caches."
+        )
+        XCTAssertEqual(
+            broken.text(for: .clearingBucket("Sounds")),
+            "Clearing Sounds cache..."
+        )
+        XCTAssertTrue(
+            L10n.Shell.Cache.allKeys.contains(
+                L10n.Shell.Cache.operationClearAllRunning
+            )
+        )
+        XCTAssertTrue(
+            L10n.Shell.Cache.allKeys.contains(
+                L10n.Shell.Cache.operationClearSuccess
+            )
+        )
+    }
 }

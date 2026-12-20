@@ -1166,10 +1166,14 @@ extension LocalizedStrings.Shell {
         public static let localSoundsStreamingMediaTextures = L10nKey(rawValue: "shell.cache.local_sounds_streaming_media_textures")
         public static let maxTotal = L10nKey(rawValue: "shell.cache.max_total")
         public static let noteConfiguredCapExceedsCurrent = L10nKey(rawValue: "shell.cache.note_configured_cap_exceeds_current")
+        public static let operationClearAllRunning = L10nKey(rawValue: "shell.cache.operation_clear_all_running")
+        public static let operationClearAllSuccess = L10nKey(rawValue: "shell.cache.operation_clear_all_success")
+        public static let operationClearRunning = L10nKey(rawValue: "shell.cache.operation_clear_running")
+        public static let operationClearSuccess = L10nKey(rawValue: "shell.cache.operation_clear_success")
         public static let perAccountCacheInThe = L10nKey(rawValue: "shell.cache.per_account_cache_in_the")
         public static let used = L10nKey(rawValue: "shell.cache.used")
         public static let v256MbTo100Gb = L10nKey(rawValue: "shell.cache.v_256_mb_to_100_gb")
-        public static let allKeys: [L10nKey] = [cache5010ThePersistentCache, cacheBuckets, cacheBudget, clearAllCaches, enableDiskCache, freeSpace, localSoundsStreamingMediaTextures, maxTotal, noteConfiguredCapExceedsCurrent, perAccountCacheInThe, used, v256MbTo100Gb]
+        public static let allKeys: [L10nKey] = [cache5010ThePersistentCache, cacheBuckets, cacheBudget, clearAllCaches, enableDiskCache, freeSpace, localSoundsStreamingMediaTextures, maxTotal, noteConfiguredCapExceedsCurrent, operationClearAllRunning, operationClearAllSuccess, operationClearRunning, operationClearSuccess, perAccountCacheInThe, used, v256MbTo100Gb]
     }
 
     public enum Calendar {

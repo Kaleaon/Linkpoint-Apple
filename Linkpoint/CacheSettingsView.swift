@@ -82,6 +82,117 @@ let cacheBudgetPresetsMb: [(mb: Int, label: String)] = [
     (102400, "100 GB"),
 ]
 
+/// Cache clear operation status shown in the cache sheet
+/// (session 1635, Android 18e78ee0 cache-operation status
+/// i18n). Only running/success land: iOS clear calls report
+/// no failure signal, and move/purge/grid-remove have no
+/// iOS surface (no external storage, D75.3) — those Android
+/// labels stay queued, no fake callers.
+public enum CacheOperationStatus: Equatable, Sendable {
+    case clearingAll
+    case clearedAll
+    case clearingBucket(String)
+    case clearedBucket(String)
+}
+
+/// Localized cache-operation status labels mirroring
+/// Android settings_cache_operation_* x11, adapted to the
+/// dotted catalog convention as shell.cache.operation_*.
+public struct CacheOperationStatusLabels: Equatable, Sendable {
+    public var clearAllRunning: String
+    public var clearAllSuccess: String
+    /// Template containing one %1$@ for the bucket label.
+    public var clearRunning: String
+    /// Template containing one %1$@ for the bucket label.
+    public var clearSuccess: String
+
+    public static let english = CacheOperationStatusLabels(
+        clearAllRunning: "Clearing all grid caches...",
+        clearAllSuccess: "Cleared all grid caches.",
+        clearRunning: "Clearing %1$@ cache...",
+        clearSuccess: "Cleared %1$@ cache."
+    )
+
+    /// Resolve every label in `locale` from the catalog.
+    public static func localized(
+        in locale: Locale
+    ) -> CacheOperationStatusLabels {
+        CacheOperationStatusLabels(
+            clearAllRunning: L10n.Shell.Cache
+                .operationClearAllRunning.localized(in: locale),
+            clearAllSuccess: L10n.Shell.Cache
+                .operationClearAllSuccess.localized(in: locale),
+            clearRunning: L10n.Shell.Cache
+                .operationClearRunning.localized(in: locale),
+            clearSuccess: L10n.Shell.Cache
+                .operationClearSuccess.localized(in: locale)
+        )
+    }
+
+    public func text(for status: CacheOperationStatus) -> String {
+        switch status {
+        case .clearingAll:
+            return Self.plain(
+                clearAllRunning,
+                fallback: Self.english.clearAllRunning
+            )
+        case .clearedAll:
+            return Self.plain(
+                clearAllSuccess,
+                fallback: Self.english.clearAllSuccess
+            )
+        case .clearingBucket(let bucket):
+            return Self.interpolate(
+                Self.plain(
+                    clearRunning,
+                    fallback: Self.english.clearRunning
+                ),
+                bucket
+            )
+        case .clearedBucket(let bucket):
+            return Self.interpolate(
+                Self.plain(
+                    clearSuccess,
+                    fallback: Self.english.clearSuccess
+                ),
+                bucket
+            )
+        }
+    }
+
+    /// Blank or raw-key catalog values degrade to English.
+    private static func plain(
+        _ value: String,
+        fallback: String
+    ) -> String {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        if trimmed.isEmpty
+            || trimmed.hasPrefix("shell.cache.")
+            || trimmed.hasPrefix("settings_cache_operation_")
+        {
+            return fallback
+        }
+        return value
+    }
+
+    private static func interpolate(
+        _ template: String,
+        _ arg: String
+    ) -> String {
+        for token in ["%1$@", "%@"] {
+            if let range = template.range(of: token) {
+                return template.replacingCharacters(
+                    in: range,
+                    with: arg
+                )
+            }
+        }
+        return template
+    }
+}
+
 #if canImport(SwiftUI) && canImport(linkpoint_base)
     /// Settings → Cache section. Edits the bridge's cache
     /// preferences live: every change is clamped, persisted under
@@ -178,6 +289,20 @@ let cacheBudgetPresetsMb: [(mb: Int, label: String)] = [
                     Text(L10n.Shell.Cache.perAccountCacheInThe.key)
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
+                    if let status = renderingSettingsStore
+                        .cacheOperationStatus
+                    {
+                        Text(
+                            CacheOperationStatusLabels
+                                .localized(in: locale)
+                                .text(for: status)
+                        )
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier(
+                            "settings_cache_operation_status"
+                        )
+                    }
                 } header: {
                     Text(L10n.Shell.Cache.cacheBudget.key)
                 } footer: {
