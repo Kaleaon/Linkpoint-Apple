@@ -180,6 +180,8 @@ typedef NS_ENUM(NSInteger, LPFilamentColorGradingQuality) {
 - (void)setPostProcessingEnabled:(BOOL)enabled onView:(LPFilamentView *)view;
 - (void)setShadowingEnabled:(BOOL)enabled onView:(LPFilamentView *)view;
 - (void)configureLinearColorGradingOnView:(LPFilamentView *)view;
+- (void)clearColorGradingOnView:(LPFilamentView *)view;
+- (void)destroyColorGradingOnView:(LPFilamentView *)view;
 - (void)configureColorGradingWithToneMapper:(LPFilamentToneMapper)toneMapper
                                  exposureEv:(float)exposureEv
                                    contrast:(float)contrast
@@ -253,7 +255,10 @@ typedef NS_ENUM(NSInteger, LPFilamentColorGradingQuality) {
 // MARK: Textures & RenderTargets (per-face cubemap uploads per Filament 1.81)
 
 - (BOOL)isR11G11B10FCubemapSupported;
+- (BOOL)isTextureFormatSupported:(NSString *)internalFormatName;
 - (nullable LPFilamentTexture *)create2DRGBA8TextureWithWidth:(uint32_t)width height:(uint32_t)height pixels:(NSData *)rgbaBytes generateMipmaps:(BOOL)generateMipmaps;
+- (nullable LPFilamentTexture *)create2DRGBA8TextureWithWidth:(uint32_t)width height:(uint32_t)height pixels:(NSData *)rgbaBytes generateMipmaps:(BOOL)generateMipmaps onUploadComplete:(void (^ _Nullable)(void))onUploadComplete;
+- (nullable LPFilamentTexture *)create2DCompressedTextureWithWidth:(uint32_t)width height:(uint32_t)height internalFormatName:(NSString *)internalFormatName mipLevels:(NSArray<NSData *> *)mipLevels onUploadComplete:(void (^ _Nullable)(void))onUploadComplete;
 - (void)update2DRGBA8Texture:(LPFilamentTexture *)texture width:(uint32_t)width height:(uint32_t)height pixels:(NSData *)rgbaBytes generateMipmaps:(BOOL)generateMipmaps;
 - (nullable LPFilamentTexture *)create2DArrayRGBA8TextureWithWidth:(uint32_t)width height:(uint32_t)height layers:(uint32_t)layers generateMipmaps:(BOOL)generateMipmaps;
 - (void)upload2DArrayLayer:(uint32_t)layer width:(uint32_t)width height:(uint32_t)height pixels:(NSData *)rgbaBytes generateMipmaps:(BOOL)generateMipmaps toTexture:(LPFilamentTexture *)texture;

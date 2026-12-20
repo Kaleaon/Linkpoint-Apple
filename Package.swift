@@ -122,6 +122,7 @@ let package = Package(
                 "EepEditorDrawerView.swift",
                 "FilamentMetalBridge.h",
                 "FilamentMetalBridge.mm",
+                "FilamentTextureUploads.swift",
                 "FilamentWorldRenderEngine.swift",
                 "FriendsScreenView.swift",
                 "GamepadMappingView.swift",

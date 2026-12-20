@@ -65,6 +65,15 @@ static void lpFreeHeapBuffer(void *buffer, size_t size, void *user) {
     std::free(buffer);
 }
 
+static void lpFreeHeapBufferWithCompletion(void *buffer, size_t size, void *user) {
+    (void)size;
+    std::free(buffer);
+    if (user) {
+        void (^completion)(void) = (__bridge_transfer void (^)(void))user;
+        completion();
+    }
+}
+
 static void *lpCopyDataToHeap(NSData *data, size_t *outSize) {
     const size_t byteLength = static_cast<size_t>(data.length);
     if (outSize) {
@@ -493,6 +502,9 @@ static TextureSampler lpSamplerForMode(LPFilamentSamplerMode mode) {
         view.ownedColorGrading = nullptr;
         return;
     }
+    if (view.native) {
+        view.native->setColorGrading(nullptr);
+    }
     if (view.ownedColorGrading) {
         _engine->destroy(view.ownedColorGrading);
         view.ownedColorGrading = nullptr;
@@ -578,6 +590,24 @@ static TextureSampler lpSamplerForMode(LPFilamentSamplerMode mode) {
                                        onView:view];
 }
 
+- (void)clearColorGradingOnView:(LPFilamentView *)view {
+    if (!_engine || _destroyed || !view.native) {
+        return;
+    }
+    view.native->setColorGrading(nullptr);
+}
+
+- (void)destroyColorGradingOnView:(LPFilamentView *)view {
+    if (!_engine || _destroyed) {
+        view.ownedColorGrading = nullptr;
+        return;
+    }
+    if (view.ownedColorGrading) {
+        _engine->destroy(view.ownedColorGrading);
+        view.ownedColorGrading = nullptr;
+    }
+}
+
 - (void)configureColorGradingWithToneMapper:(LPFilamentToneMapper)toneMapper
                                  exposureEv:(float)exposureEv
                                    contrast:(float)contrast
@@ -593,10 +623,7 @@ static TextureSampler lpSamplerForMode(LPFilamentSamplerMode mode) {
     if (!_engine || _destroyed || !view.native) {
         return;
     }
-    if (view.ownedColorGrading) {
-        _engine->destroy(view.ownedColorGrading);
-        view.ownedColorGrading = nullptr;
-    }
+    ColorGrading *previousGrading = view.ownedColorGrading;
     LinearToneMapper linearMapper;
     PBRNeutralToneMapper neutralMapper;
     ACESToneMapper acesMapper;
@@ -650,6 +677,9 @@ static TextureSampler lpSamplerForMode(LPFilamentSamplerMode mode) {
         .build(*_engine);
     view.ownedColorGrading = cg;
     view.native->setColorGrading(cg);
+    if (previousGrading) {
+        _engine->destroy(previousGrading);
+    }
 }
 
 - (void)setBloomEnabled:(BOOL)enabled strength:(float)strength levels:(uint8_t)levels highlight:(float)highlight onView:(LPFilamentView *)view {
@@ -1082,7 +1112,30 @@ static TextureSampler lpSamplerForMode(LPFilamentSamplerMode mode) {
     return Texture::isTextureFormatSupported(*_engine, Texture::InternalFormat::R11F_G11F_B10F) ? YES : NO;
 }
 
+- (BOOL)isTextureFormatSupported:(NSString *)internalFormatName {
+    if (!_engine || _destroyed || internalFormatName.length == 0) {
+        return NO;
+    }
+    if ([internalFormatName isEqualToString:@"RGBA8"]) {
+        return Texture::isTextureFormatSupported(*_engine, Texture::InternalFormat::RGBA8) ? YES : NO;
+    }
+    if ([internalFormatName isEqualToString:@"RGBA_ASTC_4x4"]) {
+        return Texture::isTextureFormatSupported(*_engine, Texture::InternalFormat::RGBA_ASTC_4x4) ? YES : NO;
+    }
+    if ([internalFormatName isEqualToString:@"ETC2_EAC_RGBA8"]) {
+        return Texture::isTextureFormatSupported(*_engine, Texture::InternalFormat::ETC2_EAC_RGBA8) ? YES : NO;
+    }
+    if ([internalFormatName isEqualToString:@"ETC2_RGB8"]) {
+        return Texture::isTextureFormatSupported(*_engine, Texture::InternalFormat::ETC2_RGB8) ? YES : NO;
+    }
+    return NO;
+}
+
 - (nullable LPFilamentTexture *)create2DRGBA8TextureWithWidth:(uint32_t)width height:(uint32_t)height pixels:(NSData *)rgbaBytes generateMipmaps:(BOOL)generateMipmaps {
+    return [self create2DRGBA8TextureWithWidth:width height:height pixels:rgbaBytes generateMipmaps:generateMipmaps onUploadComplete:nil];
+}
+
+- (nullable LPFilamentTexture *)create2DRGBA8TextureWithWidth:(uint32_t)width height:(uint32_t)height pixels:(NSData *)rgbaBytes generateMipmaps:(BOOL)generateMipmaps onUploadComplete:(void (^ _Nullable)(void))onUploadComplete {
     if (!_engine || _destroyed || width == 0 || height == 0 || rgbaBytes.length == 0) {
         return nil;
     }
@@ -1112,14 +1165,27 @@ static TextureSampler lpSamplerForMode(LPFilamentSamplerMode mode) {
         _engine->destroy(native);
         return nil;
     }
-    Texture::PixelBufferDescriptor desc(
-        copy,
-        byteSize,
-        Texture::Format::RGBA,
-        Texture::Type::UBYTE,
-        lpFreeHeapBuffer
-    );
-    native->setImage(*_engine, 0, std::move(desc));
+    if (onUploadComplete) {
+        void *retainedBlock = (__bridge_retained void *)[onUploadComplete copy];
+        Texture::PixelBufferDescriptor desc(
+            copy,
+            byteSize,
+            Texture::Format::RGBA,
+            Texture::Type::UBYTE,
+            lpFreeHeapBufferWithCompletion,
+            retainedBlock
+        );
+        native->setImage(*_engine, 0, std::move(desc));
+    } else {
+        Texture::PixelBufferDescriptor desc(
+            copy,
+            byteSize,
+            Texture::Format::RGBA,
+            Texture::Type::UBYTE,
+            lpFreeHeapBuffer
+        );
+        native->setImage(*_engine, 0, std::move(desc));
+    }
     if (generateMipmaps && levels > 1) {
         native->generateMipmaps(*_engine);
     }
@@ -1132,6 +1198,86 @@ static TextureSampler lpSamplerForMode(LPFilamentSamplerMode mode) {
     wrapper.cubemap = NO;
     wrapper.estimatedBytes = static_cast<NSUInteger>(width) * static_cast<NSUInteger>(height) * 4;
     self.estimatedGpuBytes += wrapper.estimatedBytes;
+    return wrapper;
+}
+
+- (nullable LPFilamentTexture *)create2DCompressedTextureWithWidth:(uint32_t)width height:(uint32_t)height internalFormatName:(NSString *)internalFormatName mipLevels:(NSArray<NSData *> *)mipLevels onUploadComplete:(void (^ _Nullable)(void))onUploadComplete {
+    if (!_engine || _destroyed || width == 0 || height == 0 || mipLevels.count == 0 || mipLevels.count > 16) {
+        return nil;
+    }
+    Texture::InternalFormat internalFormat;
+    Texture::CompressedType compressedType;
+    if ([internalFormatName isEqualToString:@"RGBA_ASTC_4x4"]) {
+        internalFormat = Texture::InternalFormat::RGBA_ASTC_4x4;
+        compressedType = Texture::CompressedType::RGBA_ASTC_4x4;
+    } else if ([internalFormatName isEqualToString:@"ETC2_EAC_RGBA8"]) {
+        internalFormat = Texture::InternalFormat::ETC2_EAC_RGBA8;
+        compressedType = Texture::CompressedType::ETC2_EAC_RGBA8;
+    } else if ([internalFormatName isEqualToString:@"ETC2_RGB8"]) {
+        internalFormat = Texture::InternalFormat::ETC2_RGB8;
+        compressedType = Texture::CompressedType::ETC2_RGB8;
+    } else {
+        return nil;
+    }
+    if (!Texture::isTextureFormatSupported(*_engine, internalFormat)) {
+        return nil;
+    }
+
+    const uint8_t levels = static_cast<uint8_t>(mipLevels.count);
+    Texture *native = Texture::Builder()
+        .width(width)
+        .height(height)
+        .levels(levels)
+        .sampler(Texture::Sampler::SAMPLER_2D)
+        .format(internalFormat)
+        .usage(Texture::Usage::DEFAULT)
+        .build(*_engine);
+    if (!native) {
+        return nil;
+    }
+
+    NSUInteger totalBytes = 0;
+    for (uint8_t level = 0; level < levels; ++level) {
+        NSData *levelData = mipLevels[level];
+        size_t byteSize = 0;
+        void *copy = lpCopyDataToHeap(levelData, &byteSize);
+        if (!copy) {
+            _engine->destroy(native);
+            return nil;
+        }
+        totalBytes += static_cast<NSUInteger>(byteSize);
+        const BOOL isLastLevel = (level + 1 == levels);
+        if (isLastLevel && onUploadComplete) {
+            void *retainedBlock = (__bridge_retained void *)[onUploadComplete copy];
+            Texture::PixelBufferDescriptor desc(
+                copy,
+                byteSize,
+                compressedType,
+                static_cast<uint32_t>(byteSize),
+                lpFreeHeapBufferWithCompletion,
+                retainedBlock
+            );
+            native->setImage(*_engine, level, std::move(desc));
+        } else {
+            Texture::PixelBufferDescriptor desc(
+                copy,
+                byteSize,
+                compressedType,
+                static_cast<uint32_t>(byteSize),
+                lpFreeHeapBuffer
+            );
+            native->setImage(*_engine, level, std::move(desc));
+        }
+    }
+
+    LPFilamentTexture *wrapper = [[LPFilamentTexture alloc] init];
+    wrapper.native = native;
+    wrapper.width = width;
+    wrapper.height = height;
+    wrapper.levels = levels;
+    wrapper.cubemap = NO;
+    wrapper.estimatedBytes = totalBytes;
+    self.estimatedGpuBytes += totalBytes;
     return wrapper;
 }
 

@@ -166,9 +166,24 @@ struct ShapeStudioSheet: View {
     @State private var saveSwitchGuard = WearableSaveSwitchGuard()
     @State private var editHistory = EditHistoryStack<[UInt8]>()
     @State private var isRestoringHistory: Bool = false
+    @State private var unifiedState = UnifiedShapeEditorState()
+    @State private var previewHover = PreviewHover()
+    @State private var searchQuery: String = ""
 
     private let sliders: [ShapeSliderSpec] = ShapeSliderCatalog.canonicalSliders
     private let categories: [String] = BodyShapeEditorPolicy.shapeCategories
+
+    private var sexTaggedSliders: [SexTaggedSlider] {
+        sliders.map {
+            SexTaggedSlider(
+                wearable: WearableSliderSpec(
+                    spec: $0,
+                    wearableTypeCode: UnifiedShapeEditorPolicy.shapeTypeCode
+                ),
+                sex: .unisex
+            )
+        }
+    }
 
     init(initialOpenSaveAs: Bool = false) {
         self.initialOpenSaveAs = initialOpenSaveAs
@@ -182,7 +197,86 @@ struct ShapeStudioSheet: View {
     }
 
     private var categorySliders: [ShapeSliderSpec] {
-        BodyShapeEditorPolicy.slidersForCategory(selectedCategory, in: sliders)
+        let baseCategorySliders = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? BodyShapeEditorPolicy.slidersForCategory(selectedCategory).map {
+                SexTaggedSlider(
+                    wearable: WearableSliderSpec(
+                        spec: $0,
+                        wearableTypeCode: UnifiedShapeEditorPolicy.shapeTypeCode
+                    ),
+                    sex: .unisex
+                )
+            }
+            : sexTaggedSliders
+        let isMale = unifiedState.isMale ?? UnifiedShapeEditorPolicy.isMaleAvatar(params: visualParams)
+        let sexFiltered = UnifiedShapeEditorPolicy.filterForSex(baseCategorySliders, isMale: isMale)
+        return UnifiedShapeEditorPolicy.visibleSliders(
+            slotCode: UnifiedShapeEditorPolicy.shapeTypeCode,
+            category: selectedCategory,
+            query: searchQuery,
+            isMale: isMale,
+            in: sexFiltered
+        ).map(\.spec)
+    }
+
+    private var groupedVisibleSliders: [(category: String, sliders: [SexTaggedSlider])] {
+        let isMale = unifiedState.isMale ?? UnifiedShapeEditorPolicy.isMaleAvatar(params: visualParams)
+        return UnifiedShapeEditorPolicy.visibleGroupedSliders(
+            slotCode: UnifiedShapeEditorPolicy.shapeTypeCode,
+            category: selectedCategory,
+            query: searchQuery,
+            isMale: isMale,
+            in: sexTaggedSliders
+        )
+    }
+
+    private var currentHoverHeightMeters: Double {
+        let _ = (
+            UnifiedShapeEditorPolicy.idxMale,
+            UnifiedShapeEditorPolicy.idxHover,
+            UnifiedShapeEditorPolicy.paramIdHover
+        )
+        return UnifiedShapeEditorPolicy.hoverHeightZ(params: visualParams)
+    }
+
+    private func canApplyLiveShapePreview(hasPreviousAppearance: Bool) -> Bool {
+        UnifiedShapeEditorPolicy.canApplyPreview(hasPreviousAppearance: hasPreviousAppearance)
+    }
+
+    private func resolveHiddenClassicSlots(
+        overridePresent: Bool,
+        overrideTexture: String?,
+        materialTexture: String?,
+        slotsForTexture: (String) -> Set<Int>
+    ) -> Set<Int> {
+        let baseColor = UnifiedShapeEditorPolicy.resolveBaseColorTexture(
+            overridePresent: overridePresent,
+            overrideTexture: overrideTexture,
+            materialTexture: materialTexture
+        )
+        return UnifiedShapeEditorPolicy.hiddenClassicSlots(
+            faceTextures: [baseColor],
+            slotsForTexture: slotsForTexture
+        )
+    }
+
+    private func deduplicatedWornEntries(_ entries: [WornWearableEntry]) -> [WornWearableEntry] {
+        UnifiedShapeEditorPolicy.dedupeWornEntries(entries)
+    }
+
+    private func applyAuthoritativeAppearanceRevision(_ revision: Int64, params: [UInt8]) {
+        unifiedState.onAppearanceUpdate(revision: revision, incomingParams: params)
+    }
+
+    private func discardCurrentSlotDraft() {
+        unifiedState.onWearableDiscarded(
+            slotCode: UnifiedShapeEditorPolicy.shapeTypeCode,
+            restoredParams: savedBaseline
+        )
+    }
+
+    private func markShapeSyncStarted() {
+        unifiedState.onSyncStarted()
     }
 
     private var wornShape: WearableResolutionPolicy.Worn? {
@@ -216,11 +310,22 @@ struct ShapeStudioSheet: View {
         )
     }
 
+    private var shapeLoadState: WearableLoadState? {
+        unifiedState.loadState(slotCode: UnifiedShapeEditorPolicy.shapeTypeCode)
+    }
+
+    private var loadFailureRecovery: (showBanner: Bool, retry: Bool, saveAsCopy: Bool) {
+        UnifiedShapeEditorPolicy.loadFailureRecovery(loadState: shapeLoadState)
+    }
+
     private var canSaveInPlace: Bool {
-        controlsEnabled && !saveSwitchGuard.isSaving && BodyShapeEditorPolicy.canSaveInPlace(
-            hasUnsavedChanges: hasUnsavedChanges,
-            canModifyWornShape: canModifyWornShape,
-            saving: syncState.isActive
+        controlsEnabled && UnifiedShapeEditorPolicy.canSaveInPlace(
+            loadState: shapeLoadState,
+            slotDirty: hasUnsavedChanges,
+            canModify: canModifyWornShape,
+            hasRequiredCap: commerceInventoryStore.isConnected,
+            saving: saveSwitchGuard.isSaving,
+            syncActive: syncState.isActive
         )
     }
 
@@ -300,6 +405,15 @@ struct ShapeStudioSheet: View {
             var guardState = saveSwitchGuard
             guardState.setSyncActive(newState.isActive)
             saveSwitchGuard = guardState
+            let mappedSync: ShapeSyncState
+            switch newState {
+            case .idle: mappedSync = .idle
+            case .uploading: mappedSync = .uploading
+            case .baking: mappedSync = .baking
+            case .succeeded: mappedSync = .succeeded
+            case .failed(let message, _, _): mappedSync = .failed(message: message)
+            }
+            unifiedState.onSyncStateChanged(mappedSync)
         }
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .background {
@@ -493,6 +607,42 @@ struct ShapeStudioSheet: View {
                 }
             }
 
+            if loadFailureRecovery.showBanner {
+                Section {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Label {
+                            Text(L10n.Shell.ShapeStudio.saveAsMessage.key)
+                                .linkpointFont(.caption)
+                                .foregroundStyle(Color.secondary)
+                        } icon: {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .foregroundStyle(theme.extra.warn.color)
+                        }
+                        HStack(spacing: 10) {
+                            if loadFailureRecovery.retry {
+                                Button(L10n.Common.retry.key) {
+                                    Task { await loadWornShapeAsset() }
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .frame(minWidth: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt),
+                                       minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
+                                .accessibilityIdentifier("shape_studio_load_retry_button")
+                            }
+                            if loadFailureRecovery.saveAsCopy {
+                                Button(L10n.Shell.ShapeStudio.saveCopy.key) {
+                                    openSaveAsPrompt()
+                                }
+                                .buttonStyle(.bordered)
+                                .frame(minWidth: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt),
+                                       minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
+                                .accessibilityIdentifier("shape_studio_load_save_copy_button")
+                            }
+                        }
+                    }
+                    .accessibilityIdentifier("shape_studio_load_failure_banner")
+                }
+            }
+
             Section {
                 ForEach(categorySliders, id: \.id) { spec in
                     ShapeSliderRow(
@@ -568,6 +718,18 @@ struct ShapeStudioSheet: View {
                 if !isRestoringHistory {
                     editHistory.recordTransition(before: before, after: visualParams)
                 }
+                unifiedState.onWearableEdited(
+                    slotCode: UnifiedShapeEditorPolicy.shapeTypeCode,
+                    draft: unifiedState.activeWearable(
+                        slotCode: UnifiedShapeEditorPolicy.shapeTypeCode
+                    ),
+                    nextParams: visualParams
+                )
+                previewHover = UnifiedShapeEditorPolicy.resolvePreviewHover(
+                    edited: spec,
+                    params: visualParams,
+                    previous: previewHover
+                )
                 commerceInventoryStore.updateLiveShapePreview(visualParams: visualParams)
             }
         )
@@ -579,6 +741,7 @@ struct ShapeStudioSheet: View {
             return
         }
         isLoadingAsset = true
+        unifiedState.onWearableLoading(slotCode: UnifiedShapeEditorPolicy.shapeTypeCode)
         defer { isLoadingAsset = false }
 
         if let parsed = await commerceInventoryStore.fetchWornShapeAsset(assetId: worn.assetId) {
@@ -587,11 +750,28 @@ struct ShapeStudioSheet: View {
             let loadedBytes = ShapeSliderCatalog.visualParams(from: parsed, sliders: sliders)
             visualParams = loadedBytes
             savedBaseline = loadedBytes
+            let loadedWearable = CanonicalWearable(
+                name: wornShapeName ?? "",
+                typeCode: UnifiedShapeEditorPolicy.shapeTypeCode
+            )
+            unifiedState.onWearableLoaded(
+                slotCode: UnifiedShapeEditorPolicy.shapeTypeCode,
+                wearable: loadedWearable,
+                syncedParams: loadedBytes
+            )
+            previewHover = UnifiedShapeEditorPolicy.resolvePreviewHover(
+                edited: nil,
+                params: loadedBytes,
+                previous: previewHover
+            )
             editHistory.clear()
             editHistory.push(loadedBytes)
             commerceInventoryStore.updateLiveShapePreview(visualParams: loadedBytes)
         } else {
             existingFetchFailed = true
+            unifiedState.onWearableLoadFailed(
+                slotCode: UnifiedShapeEditorPolicy.shapeTypeCode
+            )
         }
     }
 
@@ -708,6 +888,12 @@ struct ShapeStudioSheet: View {
         let finished = finishGuardedSave(snapshot)
         if case .success = outcome.result, let finished {
             savedBaseline = finished.visualParams
+            unifiedState.onWearableSaved(
+                slotCode: UnifiedShapeEditorPolicy.shapeTypeCode,
+                saved: unifiedState.activeWearable(
+                    slotCode: UnifiedShapeEditorPolicy.shapeTypeCode
+                )
+            )
             return true
         }
         return false
@@ -748,6 +934,14 @@ struct ShapeStudioSheet: View {
         if case .success = outcome.result, let finished {
             savedBaseline = finished.visualParams
             existingFetchFailed = false
+            unifiedState.onWearableSaved(
+                slotCode: UnifiedShapeEditorPolicy.shapeTypeCode,
+                saved: CanonicalWearable(
+                    name: sanitizedName,
+                    description: sanitizedDesc,
+                    typeCode: UnifiedShapeEditorPolicy.shapeTypeCode
+                )
+            )
         }
     }
 }
