@@ -467,8 +467,9 @@ final class AppLocalizationTests: XCTestCase {
                     let value = try XCTUnwrap(unit["value"] as? String)
                     _ = extractBalancedPlaceholders(from: value, context: "\(key) [\(lang).\(category)]")
                     XCTAssertTrue(
-                        value.contains("%lld"),
-                        "Plural variant \(key) [\(lang).\(category)] must contain %lld"
+                        value.contains("%lld")
+                            || value.contains("%1$lld"),
+                        "Plural variant \(key) [\(lang).\(category)] must contain %lld or %1$lld"
                     )
                 }
             }
@@ -481,7 +482,9 @@ final class AppLocalizationTests: XCTestCase {
         // the catalog compile (Appetize 49635637348:
         // inventory.bulk.share_title and
         // inventory.bulk.move_to_trash_confirm used {count}).
-        // Every plural variant must carry %lld, which
+        // Every plural variant must carry %lld (or
+        // positional %1$lld when string arguments follow,
+        // e.g. chat announcements), which
         // AppLocalization.plural formats; {placeholder}
         // substitution is for stringUnit templates only.
         let root = try loadCatalog()
@@ -508,8 +511,9 @@ final class AppLocalizationTests: XCTestCase {
                     }
                     checked += 1
                     XCTAssertTrue(
-                        value.contains("%lld"),
-                        "Plural variant \(key) [\(lang).\(category)] must contain %lld"
+                        value.contains("%lld")
+                            || value.contains("%1$lld"),
+                        "Plural variant \(key) [\(lang).\(category)] must contain %lld or %1$lld"
                     )
                 }
             }

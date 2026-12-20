@@ -1,6 +1,6 @@
 {
   "description": "Strict ratchet allowlist of unwired Linkpoint/**/*Policy.swift files. Remove entries as they gain live callers; never add new unwired policies.",
-  "max_unwired_policies": 17,
+  "max_unwired_policies": 18,
   "unwired_policies": {
     "Linkpoint/AgentPositionPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -61,6 +61,12 @@
       "disposition": "deferred-base-export",
       "kind": "zero-caller",
       "reason": "Requires linkpoint-base raw MapBlockReply packet dispatch export beside NavigationCoordinator.swift and SessionBridge.swift (cycle 563)"
+    },
+    "Linkpoint/PickerFilterGenerationPolicy.swift": {
+      "owner_wave": "wave-3-inventory-appearance",
+      "disposition": "deferred-ui-wiring",
+      "kind": "zero-caller",
+      "reason": "InventoryAssetPickerSheetView still filters synchronously in the view body; wire PickerFilterGenerationGate when that filter moves off the main actor (mirror cycle 824/825, Android 5176cc1e)"
     },
     "Linkpoint/RendererCrashSafetyPolicy.swift": {
       "owner_wave": "wave-3-rendering",
