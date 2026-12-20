@@ -252,6 +252,27 @@ final class SessionBridge {
         },
         onSessionDisconnected: { [weak self] message in
             guard let self else { return }
+            // c810: this verdict can be delivered after a newer
+            // login superseded it (connecting) or already
+            // reconnected (core connected again). Either way the
+            // cleanup is stale: skip notice + clear, the newer
+            // attempt owns account state and its own outcome.
+            let liveConnected = self.latestCoreConnectionState
+                == linkpoint_base.ConnectionState.connected
+            guard self.sessionCleanupGeneration.phase != .connecting,
+                  !liveConnected
+            else {
+                return
+            }
+            let captured = self.sessionCleanupGeneration.generation
+            self.sessionCleanupGeneration.markDisconnected(
+                generation: captured
+            )
+            guard self.sessionCleanupGeneration
+                .shouldRunDisconnectCleanup(capturedGeneration: captured)
+            else {
+                return
+            }
             let regionName = self.lifecycleStore.activeShellSession?.regionName
             self.lifecycleStore.recordUnexpectedDisconnectNotice(
                 reason: message,
@@ -282,6 +303,11 @@ final class SessionBridge {
     private var pauseDebounceTask: Task<Void, Never>?
     private var rebindProbeTask: Task<Void, Never>?
     private var previousSitPauseConnectionState: SitLatchPauseHandoverPolicy.ConnectionState = .disconnected
+    /// c810: generation guard so a disconnect/grid-switch cleanup
+    /// delivered late (background suspension) cannot wipe account
+    /// state a newer login already reloaded.
+    private var sessionCleanupGeneration = SessionCleanupGenerationPolicy()
+    private var sessionCleanupToken: UInt64 = 0
     #if canImport(Network)
         private let networkPathQueue = DispatchQueue(label: "app.linkpoint.viewer.network-path")
     #endif
@@ -1196,9 +1222,22 @@ final class SessionBridge {
             self?.backgroundController.updateSettings(next)
         }
         lifecycleStore.onSwitchSavedAccount = { [weak self] in
-            self?.lifecycleStore.resetNotificationPresentation()
-            self?.backgroundController.clearForLogoutOrAltSwitch()
-            self?.clearReconnectContextAndBackgroundTask()
+            guard let self else { return }
+            // c810: never clear account-scoped reconnect state
+            // while a session is connected; a stale switch
+            // landing after reconnect must not wipe it. The
+            // intentional connected alt-switch goes through
+            // logout + login, which supersedes by generation.
+            guard self.sessionCleanupGeneration
+                .shouldClearAccountStateOnGridSwitch(
+                    capturedGeneration: self.sessionCleanupToken
+                )
+            else {
+                return
+            }
+            self.lifecycleStore.resetNotificationPresentation()
+            self.backgroundController.clearForLogoutOrAltSwitch()
+            self.clearReconnectContextAndBackgroundTask()
         }
         lifecycleStore.onAltSwitchAutoLoginRequested = { [weak self] gridKey, customUrl, customLabel, name, password, start, allowInsecureHTTP in
             guard let self else { return }
@@ -4198,6 +4237,8 @@ final class SessionBridge {
     ) {
         let phase = lifecycleStore.state.attemptPhase
         guard canAttemptLogin(phase: phase, hasActiveSession: session != nil) else { return }
+        // c810: this attempt supersedes all earlier cleanup.
+        sessionCleanupToken = sessionCleanupGeneration.beginConnect()
         // Cycle 653: supersede at dispatch - any prior
         // failure/MFA outcome is replaced by this attempt
         // before async work starts.
@@ -5110,6 +5151,9 @@ final class SessionBridge {
                         buyCurrencyUrl: Self.buyCurrencyUrl(forGridKey: grid.key),
                         marketplaceUrl: Self.marketplaceUrl(forGridKey: grid.key)
                     )
+                    self.sessionCleanupGeneration.markConnected(
+                        generation: self.sessionCleanupToken
+                    )
                     self.rlvaRuntimeCoordinator.handleConnectionChanged(true)
                     self.rlvaRuntimeCoordinator.handleSceneActiveChanged(self.isAppActive)
                     self.commerceInventoryStore.wireInventoryShareHandler()
@@ -5223,6 +5267,11 @@ final class SessionBridge {
     /// preferences or queued device-scoped diagnostic reports. Shared by explicit
     /// `logout()` and foreground dead-session recovery in `AppLifecycleCoordinator`.
     func clearLiveSessionState(nextState: LoginState = .idle) {
+        // Explicit logout/cancel clears are ungated; record the
+        // phase so later stale-cleanup gates read the truth.
+        sessionCleanupGeneration.markDisconnected(
+            generation: sessionCleanupToken
+        )
         loginAttemptCoordinator.cancelActiveAttempt()
         connectRetention653.clearForLogout()
         reconnectToken655.invalidate()
@@ -7917,6 +7966,9 @@ final class SessionBridge {
                 self.sitPauseHandoverExecutor.handleReconnectedToConnected()
             }
             if connectionState == linkpoint_base.ConnectionState.disconnected {
+                self.sessionCleanupGeneration.markDisconnected(
+                    generation: self.sessionCleanupToken
+                )
                 self.parcelAudioPlayer.stopAndResetForLogout()
                 self.inWorldAudioEngine.stopAllAndReset()
                 self.lastObservedRegionId = nil

@@ -70,6 +70,7 @@
 		A1B2C3D4E5F69006 /* SoundRadarPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F69007 /* SoundRadarPolicy.swift */; };
 		A1B2C3D4E5F69008 /* SlashCommandNoticePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F69009 /* SlashCommandNoticePolicy.swift */; };
 		A1B2C3D4E5F6900A /* ChatLogChannelLabelPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6900B /* ChatLogChannelLabelPolicy.swift */; };
+		A1B2C3D4E5F6900E /* SessionCleanupGenerationPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6900F /* SessionCleanupGenerationPolicy.swift */; };
 		A1B2C3D4E5F6900C /* LandExperiencesPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6900D /* LandExperiencesPolicy.swift */; };
 		A1B2C3D4E5F600B6 /* OmnifilterViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600B7 /* OmnifilterViews.swift */; };
 		A1B2C3D4E5F600B8 /* WaterFog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600B9 /* WaterFog.swift */; };
@@ -456,6 +457,7 @@
 		C470470470479002 /* SoundRadarPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C470470470479003 /* SoundRadarPolicyTests.swift */; };
 		C470470470479004 /* SlashCommandNoticePolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C470470470479005 /* SlashCommandNoticePolicyTests.swift */; };
 		C470470470479006 /* ChatLogChannelLabelPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C470470470479007 /* ChatLogChannelLabelPolicyTests.swift */; };
+		C47047047047900A /* SessionCleanupGenerationPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47047047047900B /* SessionCleanupGenerationPolicyTests.swift */; };
 		C470470470479008 /* LandExperiencesPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C470470470479009 /* LandExperiencesPolicyTests.swift */; };
 		C471471471471462 /* StagedMaterialPreloadPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C471471471471463 /* StagedMaterialPreloadPolicyTests.swift */; };
 		C473473473473462 /* InventoryTabsSharingPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C473473473473463 /* InventoryTabsSharingPolicyTests.swift */; };
@@ -1108,6 +1110,7 @@
 		A1B2C3D4E5F69007 /* SoundRadarPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundRadarPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F69009 /* SlashCommandNoticePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlashCommandNoticePolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6900B /* ChatLogChannelLabelPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatLogChannelLabelPolicy.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6900F /* SessionCleanupGenerationPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionCleanupGenerationPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6900D /* LandExperiencesPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LandExperiencesPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600B7 /* OmnifilterViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OmnifilterViews.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600B9 /* WaterFog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaterFog.swift; sourceTree = "<group>"; };
@@ -1494,6 +1497,7 @@
 		C470470470479003 /* SoundRadarPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundRadarPolicyTests.swift; sourceTree = "<group>"; };
 		C470470470479005 /* SlashCommandNoticePolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlashCommandNoticePolicyTests.swift; sourceTree = "<group>"; };
 		C470470470479007 /* ChatLogChannelLabelPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatLogChannelLabelPolicyTests.swift; sourceTree = "<group>"; };
+		C47047047047900B /* SessionCleanupGenerationPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionCleanupGenerationPolicyTests.swift; sourceTree = "<group>"; };
 		C470470470479009 /* LandExperiencesPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LandExperiencesPolicyTests.swift; sourceTree = "<group>"; };
 		C471471471471463 /* StagedMaterialPreloadPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StagedMaterialPreloadPolicyTests.swift; sourceTree = "<group>"; };
 		C473473473473463 /* InventoryTabsSharingPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryTabsSharingPolicyTests.swift; sourceTree = "<group>"; };
@@ -2153,6 +2157,7 @@
 				A1B2C3D4E5F69007 /* SoundRadarPolicy.swift */,
 				A1B2C3D4E5F69009 /* SlashCommandNoticePolicy.swift */,
 				A1B2C3D4E5F6900B /* ChatLogChannelLabelPolicy.swift */,
+				A1B2C3D4E5F6900F /* SessionCleanupGenerationPolicy.swift */,
 				A1B2C3D4E5F6900D /* LandExperiencesPolicy.swift */,
 				A1B2C3D4E5F600B7 /* OmnifilterViews.swift */,
 				A1B2C3D4E5F600B9 /* WaterFog.swift */,
@@ -2843,6 +2848,7 @@
 				C470470470479003 /* SoundRadarPolicyTests.swift */,
 				C470470470479005 /* SlashCommandNoticePolicyTests.swift */,
 				C470470470479007 /* ChatLogChannelLabelPolicyTests.swift */,
+				C47047047047900B /* SessionCleanupGenerationPolicyTests.swift */,
 				C470470470479009 /* LandExperiencesPolicyTests.swift */,
 				C471471471471463 /* StagedMaterialPreloadPolicyTests.swift */,
 				C473473473473463 /* InventoryTabsSharingPolicyTests.swift */,
@@ -3291,6 +3297,7 @@
 				A1B2C3D4E5F69006 /* SoundRadarPolicy.swift in Sources */,
 				A1B2C3D4E5F69008 /* SlashCommandNoticePolicy.swift in Sources */,
 				A1B2C3D4E5F6900A /* ChatLogChannelLabelPolicy.swift in Sources */,
+				A1B2C3D4E5F6900E /* SessionCleanupGenerationPolicy.swift in Sources */,
 				A1B2C3D4E5F6900C /* LandExperiencesPolicy.swift in Sources */,
 				A1B2C3D4E5F600B6 /* OmnifilterViews.swift in Sources */,
 				A1B2C3D4E5F600B8 /* WaterFog.swift in Sources */,
@@ -3955,6 +3962,7 @@
 				C470470470479002 /* SoundRadarPolicyTests.swift in Sources */,
 				C470470470479004 /* SlashCommandNoticePolicyTests.swift in Sources */,
 				C470470470479006 /* ChatLogChannelLabelPolicyTests.swift in Sources */,
+				C47047047047900A /* SessionCleanupGenerationPolicyTests.swift in Sources */,
 				C470470470479008 /* LandExperiencesPolicyTests.swift in Sources */,
 				C471471471471462 /* StagedMaterialPreloadPolicyTests.swift in Sources */,
 				C473473473473462 /* InventoryTabsSharingPolicyTests.swift in Sources */,
