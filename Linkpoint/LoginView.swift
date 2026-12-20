@@ -2439,6 +2439,7 @@ private struct RetainedChatSheetView: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
+    @Environment(ChatIntelligenceController.self) private var chatIntelligence
 
     // Decomposed (s1591): macOS CI still reported a
     // diagnostic-less type-checker failure at this `body`
@@ -2446,6 +2447,19 @@ private struct RetainedChatSheetView: View {
     // title get typed builders and each row is its own View type.
     private var sheetTitle: String {
         L10n.Session.disconnectViewChat.localized(in: locale)
+    }
+
+    private var retainedDigestMessages: [ChatDigestMessage] {
+        lines.map { line in
+            ChatDigestMessage(
+                id: line.entryId,
+                senderName: line.fromName,
+                text: line.text,
+                timestampMs: line.timestampMs,
+                isOutgoing: line.outgoing,
+                isSystem: false
+            )
+        }
     }
 
     @ToolbarContentBuilder
@@ -2465,11 +2479,35 @@ private struct RetainedChatSheetView: View {
                 verbatimTitle: sheetTitle,
                 showsDismissButton: false
             )
+            .onAppear {
+                _ = chatIntelligence.summarizeRetainedThread(
+                    threadTitle: sheetTitle,
+                    messages: retainedDigestMessages
+                )
+            }
+            .onChange(of: lines.count) { _, _ in
+                _ = chatIntelligence.summarizeRetainedThread(
+                    threadTitle: sheetTitle,
+                    messages: retainedDigestMessages
+                )
+            }
     }
 
     private var chatScroll: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 10) {
+                if let digestState = chatIntelligence.digestStates[ChatIntelligenceController.retainedThreadKey] {
+                    ChatCatchUpDigestCard(
+                        state: digestState,
+                        isRetainedThread: true,
+                        onToggleExpanded: {
+                            chatIntelligence.toggleDigestExpanded(
+                                threadKey: ChatIntelligenceController.retainedThreadKey
+                            )
+                        },
+                        accessibilityPrefix: "retained_chat_digest_card"
+                    )
+                }
                 ForEach(lines) { line in
                     RetainedChatLineView(line: line)
                 }
