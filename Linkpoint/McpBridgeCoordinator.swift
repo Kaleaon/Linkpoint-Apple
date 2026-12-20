@@ -233,11 +233,14 @@ final class McpBridgeCoordinator {
     }
 
     func statusSummary(
-        labels: McpControlCenterLabels
+        labels: McpControlCenterLabels,
+        relayLabels: McpRelayStatusLabels = .english
     ) -> String {
         McpControlCenterPolicy.statusSummary(
             controlCenterRuntimeStatus,
-            relayStatusText: relayState.statusText,
+            relayStatusText: relayLabels.text(
+                for: relayState.status
+            ),
             labels: labels
         )
     }

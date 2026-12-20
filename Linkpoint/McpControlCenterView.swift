@@ -154,7 +154,9 @@ struct McpControlCenterView: View {
     private var relayFieldState: McpControlCenterPolicy.UrlFieldState {
         McpControlCenterPolicy.relayFieldState(
             input: relayUrlDraft,
-            relayStatusText: coordinator.relayState.statusText
+            relayStatusText: McpRelayStatusLabels
+                .localized(in: locale)
+                .text(for: coordinator.relayState.status)
         )
     }
 
@@ -200,7 +202,8 @@ struct McpControlCenterView: View {
             )
 
             Text(coordinator.statusSummary(
-                labels: .localized(in: locale)
+                labels: .localized(in: locale),
+                relayLabels: .localized(in: locale)
             ))
                 .linkpointFont(.subheadline)
                 .foregroundStyle(.secondary)

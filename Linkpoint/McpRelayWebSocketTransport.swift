@@ -253,17 +253,40 @@ public final class McpRelayWebSocketTransport: NSObject, McpRelayTransporting, U
     private func handleFailure(httpCode: Int?, errorTypeName: String?) {
         stopKeepalivePingTimer()
         let isClosed = withLock { self.closed }
-        guard let status = McpRelayClientPolicy.failureReconnectStatus(
-            closed: isClosed,
-            httpCode: httpCode,
-            errorTypeName: errorTypeName
-        ) else {
+        guard let detail = McpRelayClientPolicy
+            .failureReconnectDetail(
+                closed: isClosed,
+                httpCode: httpCode,
+                errorTypeName: errorTypeName
+            ) else {
             return
         }
-        scheduleReconnect(status: status)
+        scheduleReconnect(reconnectingDetail: detail)
     }
 
-    private func scheduleReconnect(status: String) {
+    private func scheduleReconnect(reconnectingDetail: String) {
+        scheduleReconnect { attempt, url in
+            McpRelayClientPolicy.reconnectingRetryState(
+                detail: reconnectingDetail,
+                attemptAfterIncrement: attempt,
+                validatedUrl: url
+            )
+        }
+    }
+
+    private func scheduleReconnect(closedCode: Int) {
+        scheduleReconnect { attempt, url in
+            McpRelayClientPolicy.closedRetryState(
+                code: closedCode,
+                attemptAfterIncrement: attempt,
+                validatedUrl: url
+            )
+        }
+    }
+
+    private func scheduleReconnect(
+        makeState: (Int, String) -> McpRelayConnectionState
+    ) {
         let (isClosed, attempt, url, callback) = withLock {
             () -> (Bool, Int, String, ((McpRelayConnectionState) -> Void)?) in
             if self.closed {
@@ -275,11 +298,7 @@ public final class McpRelayWebSocketTransport: NSObject, McpRelayTransporting, U
         }
         guard !isClosed else { return }
 
-        let state = McpRelayClientPolicy.reconnectState(
-            status: status,
-            attemptAfterIncrement: attempt,
-            validatedUrl: url
-        )
+        let state = makeState(attempt, url)
         callback?(state)
 
         let delay = McpRelayClientPolicy.reconnectDelaySeconds(attemptAfterIncrement: attempt)
@@ -326,11 +345,8 @@ public final class McpRelayWebSocketTransport: NSObject, McpRelayTransporting, U
     ) {
         stopKeepalivePingTimer()
         let isClosed = withLock { self.closed }
-        if let status = McpRelayClientPolicy.closingReconnectStatus(
-            closed: isClosed,
-            code: closeCode.rawValue
-        ) {
-            scheduleReconnect(status: status)
+        if !isClosed {
+            scheduleReconnect(closedCode: closeCode.rawValue)
         }
     }
 

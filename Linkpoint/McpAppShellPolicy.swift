@@ -24,6 +24,44 @@ import Foundation
 
 // MARK: - McpOkHttpRelayClient delta (relay client policy)
 
+/// Typed relay status so consumers can localize it; the relay
+/// client has no locale (mirror cycle 837, Android 97b913b3).
+/// `englishText` preserves the historical English
+/// `McpRelayConnectionState.statusText` seam for tests/logs/
+/// diagnostics. `detail` carries an already-formatted message
+/// (core validation reason, or a pre-localized off-scope label)
+/// shown as-is.
+public enum McpRelayStatus: Equatable {
+    case off
+    case connecting
+    case connected
+    case disconnected
+    case closedRetry(code: Int, delaySec: Int64)
+    case reconnectingRetry(detail: String, delaySec: Int64)
+    case detail(String)
+
+    public var englishText: String {
+        switch self {
+        case .off:
+            return "Off"
+        case .connecting:
+            return "Connecting to internet relay\u{2026}"
+        case .connected:
+            return "Connected via encrypted WSS relay"
+        case .disconnected:
+            return "Disconnected"
+        case .closedRetry(let code, let delaySec):
+            return "Relay closed (\(code)) \u{00B7} "
+                + "retry in \(delaySec)s"
+        case .reconnectingRetry(let detail, let delaySec):
+            return "Reconnecting (\(detail))\u{2026} \u{00B7} "
+                + "retry in \(delaySec)s"
+        case .detail(let text):
+            return text
+        }
+    }
+}
+
 /// Live connection state. Defaults exact: inactive, disconnected,
 /// empty URL, "Off".
 public struct McpRelayConnectionState: Equatable {
@@ -31,13 +69,16 @@ public struct McpRelayConnectionState: Equatable {
     public var connected: Bool
     public var relayUrl: String
     public var statusText: String
+    public var status: McpRelayStatus
 
     public init(active: Bool = false, connected: Bool = false,
-                relayUrl: String = "", statusText: String = "Off") {
+                relayUrl: String = "", statusText: String = "Off",
+                status: McpRelayStatus = .off) {
         self.active = active
         self.connected = connected
         self.relayUrl = relayUrl
         self.statusText = statusText
+        self.status = status
     }
 }
 
@@ -86,7 +127,8 @@ public enum McpRelayClientPolicy {
         case .invalid(let reason):
             let state = McpRelayConnectionState(
                 active: false, connected: false,
-                relayUrl: rawRelayUrl, statusText: reason
+                relayUrl: rawRelayUrl, statusText: reason,
+                status: .detail(reason)
             )
             return .invalid(state: state, throwReason: reason)
         case .valid(let normalizedUrl, _, _, _):
@@ -100,7 +142,8 @@ public enum McpRelayClientPolicy {
         if closed { return nil }
         return McpRelayConnectionState(
             active: true, connected: false, relayUrl: validatedUrl,
-            statusText: "Connecting to internet relay…"
+            statusText: McpRelayStatus.connecting.englishText,
+            status: .connecting
         )
     }
 
@@ -118,7 +161,8 @@ public enum McpRelayClientPolicy {
         }
         let state = McpRelayConnectionState(
             active: true, connected: true, relayUrl: validatedUrl,
-            statusText: "Connected via encrypted WSS relay"
+            statusText: McpRelayStatus.connected.englishText,
+            status: .connected
         )
         return .connected(state: state, helloFrame: helloFrame(),
                           resetReconnectAttempt: true)
@@ -186,6 +230,60 @@ public enum McpRelayClientPolicy {
         )
     }
 
+    /// Typed reconnect states (cycle 837): same backoff and
+    /// English statusText as `reconnectState(status:)`, but the
+    /// status is typed so consumers localize it. The string
+    /// helpers above stay for the pinned policy tests.
+    public static func closedRetryState(
+        code: Int, attemptAfterIncrement: Int,
+        validatedUrl: String
+    ) -> McpRelayConnectionState {
+        let status = McpRelayStatus.closedRetry(
+            code: code,
+            delaySec: Int64(reconnectDelaySeconds(
+                attemptAfterIncrement: attemptAfterIncrement
+            ))
+        )
+        return McpRelayConnectionState(
+            active: true, connected: false,
+            relayUrl: validatedUrl,
+            statusText: status.englishText, status: status
+        )
+    }
+
+    public static func reconnectingRetryState(
+        detail: String, attemptAfterIncrement: Int,
+        validatedUrl: String
+    ) -> McpRelayConnectionState {
+        let status = McpRelayStatus.reconnectingRetry(
+            detail: detail,
+            delaySec: Int64(reconnectDelaySeconds(
+                attemptAfterIncrement: attemptAfterIncrement
+            ))
+        )
+        return McpRelayConnectionState(
+            active: true, connected: false,
+            relayUrl: validatedUrl,
+            statusText: status.englishText, status: status
+        )
+    }
+
+    /// Failure detail for the typed reconnecting status: same
+    /// code-message rule as `failureReconnectStatus`, without
+    /// the English wrapper.
+    public static func failureReconnectDetail(
+        closed: Bool, httpCode: Int?, errorTypeName: String?
+    ) -> String? {
+        if closed { return nil }
+        if let httpCode = httpCode {
+            return "HTTP \(httpCode)"
+        }
+        if let errorTypeName = errorTypeName {
+            return errorTypeName
+        }
+        return "Network error"
+    }
+
     /// close() is idempotent (first caller wins): close socket
     /// (1000, "Stopped"), drop it, shut down scheduler then worker
     /// pool, publish disconnected with the VALIDATED url (empty if
@@ -198,7 +296,8 @@ public enum McpRelayClientPolicy {
     public static func disconnectedState(validatedUrl: String) -> McpRelayConnectionState {
         return McpRelayConnectionState(
             active: false, connected: false, relayUrl: validatedUrl,
-            statusText: "Disconnected"
+            statusText: McpRelayStatus.disconnected.englishText,
+            status: .disconnected
         )
     }
 }
@@ -1035,8 +1134,9 @@ public enum McpBridgeServicePolicy {
     }
 
     public static func relayOffState(scope: McpAccessScope) -> McpRelayConnectionState {
+        let text = "Off (\(scope.label))"
         return McpRelayConnectionState(
-            statusText: "Off (\(scope.label))"
+            statusText: text, status: .detail(text)
         )
     }
 

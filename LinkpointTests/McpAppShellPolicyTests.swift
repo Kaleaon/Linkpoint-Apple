@@ -254,4 +254,84 @@ final class McpAppShellPolicyTests: XCTestCase {
             incomingCount: 0
         ))
     }
+
+    func testMcpRelayStatusTypedAndLocalized() {
+        // Typed constructors keep the historical English
+        // statusText seam byte-identical.
+        let dial = McpRelayClientPolicy.dialState(
+            closed: false, validatedUrl: "wss://relay.example"
+        )
+        XCTAssertEqual(dial?.status, .connecting)
+        XCTAssertEqual(
+            dial?.statusText, "Connecting to internet relay\u{2026}"
+        )
+        let closed = McpRelayClientPolicy.closedRetryState(
+            code: 1006, attemptAfterIncrement: 3,
+            validatedUrl: "wss://relay.example"
+        )
+        XCTAssertEqual(
+            closed.status, .closedRetry(code: 1006, delaySec: 4)
+        )
+        XCTAssertEqual(
+            closed.statusText,
+            "Relay closed (1006) \u{00B7} retry in 4s"
+        )
+        let retry = McpRelayClientPolicy.reconnectingRetryState(
+            detail: "HTTP 503", attemptAfterIncrement: 1,
+            validatedUrl: "wss://relay.example"
+        )
+        XCTAssertEqual(
+            retry.statusText,
+            "Reconnecting (HTTP 503)\u{2026} \u{00B7} retry in 2s"
+        )
+        XCTAssertEqual(
+            McpRelayClientPolicy.failureReconnectDetail(
+                closed: true, httpCode: 503, errorTypeName: nil
+            ),
+            nil
+        )
+        XCTAssertEqual(
+            McpRelayClientPolicy.failureReconnectDetail(
+                closed: false, httpCode: nil, errorTypeName: nil
+            ),
+            "Network error"
+        )
+        // Localized rendering + per-field degradation.
+        let german: [String: String] = [
+            L10n.Shell.Mcp.relayStatusClosedRetry.rawValue:
+                "Relay geschlossen (%1$lld) \u{00B7} "
+                + "erneut in %2$llds",
+            L10n.Shell.Mcp.relayStatusReconnectingRetry.rawValue:
+                "Verbindet erneut (%1$@)\u{2026} \u{00B7} "
+                + "erneut in %2$llds",
+            L10n.Shell.Mcp.relayStatusConnected.rawValue:
+                "Verbunden",
+        ]
+        let labels = McpRelayStatusLabels.resolve {
+            german[$0.rawValue] ?? $0.rawValue
+        }
+        XCTAssertEqual(
+            labels.text(for: .closedRetry(code: 1006, delaySec: 4)),
+            "Relay geschlossen (1006) \u{00B7} erneut in 4s"
+        )
+        XCTAssertEqual(
+            labels.text(
+                for: .reconnectingRetry(
+                    detail: "%2$lld", delaySec: 2
+                )
+            ),
+            "Verbindet erneut (%2$lld)\u{2026} \u{00B7} "
+            + "erneut in 2s"
+        )
+        XCTAssertEqual(labels.text(for: .connected), "Verbunden")
+        XCTAssertEqual(labels.text(for: .off), "Off")
+        XCTAssertEqual(
+            labels.text(for: .detail("Off (LAN)")), "Off (LAN)"
+        )
+        let degraded = McpRelayStatusLabels.resolve { key in
+            key == L10n.Shell.Mcp.relayStatusClosedRetry
+                ? "Closed" : key.rawValue
+        }
+        XCTAssertEqual(degraded, .english)
+    }
 }

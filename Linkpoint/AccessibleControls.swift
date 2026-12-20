@@ -4426,3 +4426,174 @@ public struct McpHudLabels: Equatable {
         killSwitchEngaged ? chipHalted : chipKillDescription
     }
 }
+
+/// MCP relay status copy (mirror cycle 837, Android
+/// 97b913b3). The relay client publishes a typed
+/// `McpRelayStatus`; consumers render it here in the
+/// in-app locale. English defaults preserve the
+/// historical statusText; `detail` is shown as-is.
+/// Degradation follows cycles 822/830: blank, raw-key,
+/// stray-`%`, placeholder-missing-or-duplicated, or
+/// control templates fall back to English per field.
+/// Rendering is single-pass literal substitution, so an
+/// inserted detail is never rescanned.
+public struct McpRelayStatusLabels: Equatable {
+    public var closedRetry =
+        "Relay closed (%1$lld) \u{00B7} retry in %2$llds"
+    public var connected = "Connected via encrypted WSS relay"
+    public var connecting = "Connecting to internet relay\u{2026}"
+    public var disconnected = "Disconnected"
+    public var off = "Off"
+    public var reconnectingRetry =
+        "Reconnecting (%1$@)\u{2026} \u{00B7} retry in %2$llds"
+
+    public init() {}
+
+    public static let english = McpRelayStatusLabels()
+
+    public static func localized(
+        in locale: Locale
+    ) -> McpRelayStatusLabels {
+        resolve { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> McpRelayStatusLabels {
+        var labels = english
+        labels.closedRetry = template(
+            localized(L10n.Shell.Mcp.relayStatusClosedRetry),
+            key: L10n.Shell.Mcp.relayStatusClosedRetry,
+            androidKey: "mcp_bridge_relay_status_closed_retry",
+            placeholders: ["%1$lld", "%2$lld"]
+        ) ?? english.closedRetry
+        labels.connected = plain(
+            localized(L10n.Shell.Mcp.relayStatusConnected),
+            key: L10n.Shell.Mcp.relayStatusConnected,
+            androidKey: "mcp_bridge_relay_status_connected"
+        ) ?? english.connected
+        labels.connecting = plain(
+            localized(L10n.Shell.Mcp.relayStatusConnecting),
+            key: L10n.Shell.Mcp.relayStatusConnecting,
+            androidKey: "mcp_bridge_relay_status_connecting"
+        ) ?? english.connecting
+        labels.disconnected = plain(
+            localized(L10n.Shell.Mcp.relayStatusDisconnected),
+            key: L10n.Shell.Mcp.relayStatusDisconnected,
+            androidKey: "mcp_bridge_relay_status_disconnected"
+        ) ?? english.disconnected
+        labels.off = plain(
+            localized(L10n.Shell.Mcp.relayStatusOff),
+            key: L10n.Shell.Mcp.relayStatusOff,
+            androidKey: "mcp_bridge_relay_status_off"
+        ) ?? english.off
+        labels.reconnectingRetry = template(
+            localized(L10n.Shell.Mcp.relayStatusReconnectingRetry),
+            key: L10n.Shell.Mcp.relayStatusReconnectingRetry,
+            androidKey:
+                "mcp_bridge_relay_status_reconnecting_retry",
+            placeholders: ["%1$@", "%2$lld"]
+        ) ?? english.reconnectingRetry
+        return labels
+    }
+
+    private static func plain(
+        _ value: String, key: L10nKey, androidKey: String
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        guard !trimmed.isEmpty,
+              trimmed != key.rawValue,
+              trimmed != androidKey,
+              !trimmed.contains("%"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        return trimmed
+    }
+
+    private static func template(
+        _ value: String,
+        key: L10nKey,
+        androidKey: String,
+        placeholders: [String]
+    ) -> String? {
+        var normalized = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        for index in 1 ... 2 {
+            normalized = normalized.replacingOccurrences(
+                of: "%\(index)$s", with: "%\(index)$@"
+            )
+            normalized = normalized.replacingOccurrences(
+                of: "%\(index)$d", with: "%\(index)$lld"
+            )
+        }
+        var remainder = normalized
+        for placeholder in placeholders {
+            guard normalized.components(
+                separatedBy: placeholder
+            ).count == 2 else { return nil }
+            remainder = remainder.replacingOccurrences(
+                of: placeholder, with: ""
+            )
+        }
+        guard !normalized.isEmpty,
+              normalized != key.rawValue,
+              normalized != androidKey,
+              !remainder.contains("%"),
+              !normalized.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        return normalized
+    }
+
+    public func text(for status: McpRelayStatus) -> String {
+        switch status {
+        case .off:
+            return off
+        case .connecting:
+            return connecting
+        case .connected:
+            return connected
+        case .disconnected:
+            return disconnected
+        case .closedRetry(let code, let delaySec):
+            return render(
+                closedRetry, ["%1$lld", "%2$lld"],
+                [String(code), String(delaySec)]
+            )
+        case .reconnectingRetry(let detail, let delaySec):
+            return render(
+                reconnectingRetry, ["%1$@", "%2$lld"],
+                [detail, String(delaySec)]
+            )
+        case .detail(let text):
+            return text
+        }
+    }
+
+    /// Single-pass literal substitution over the
+    /// template's placeholders in order.
+    func render(
+        _ template: String,
+        _ placeholders: [String],
+        _ values: [String]
+    ) -> String {
+        var result = ""
+        var rest = Substring(template)
+        for (placeholder, value) in zip(placeholders, values) {
+            guard let range = rest.range(of: placeholder) else {
+                return template
+            }
+            result += rest[..<range.lowerBound]
+            result += value
+            rest = rest[range.upperBound...]
+        }
+        result += rest
+        return result
+    }
+}

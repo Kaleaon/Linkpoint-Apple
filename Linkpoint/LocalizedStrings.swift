@@ -4360,12 +4360,18 @@ extension LocalizedStrings.Shell {
         public static let hudChipKillCount = L10nKey(rawValue: "shell.mcp.hud_chip_kill_count")
         public static let hudChipKillDescription = L10nKey(rawValue: "shell.mcp.hud_chip_kill_description")
         public static let pendingApprovalHeader = L10nKey(rawValue: "shell.mcp.pending_approval_header")
+        public static let relayStatusClosedRetry = L10nKey(rawValue: "shell.mcp.relay_status_closed_retry")
+        public static let relayStatusConnected = L10nKey(rawValue: "shell.mcp.relay_status_connected")
+        public static let relayStatusConnecting = L10nKey(rawValue: "shell.mcp.relay_status_connecting")
+        public static let relayStatusDisconnected = L10nKey(rawValue: "shell.mcp.relay_status_disconnected")
+        public static let relayStatusOff = L10nKey(rawValue: "shell.mcp.relay_status_off")
+        public static let relayStatusReconnectingRetry = L10nKey(rawValue: "shell.mcp.relay_status_reconnecting_retry")
         public static let resumeAgentActions = L10nKey(rawValue: "shell.mcp.resume_agent_actions")
         public static let rotateToken = L10nKey(rawValue: "shell.mcp.rotate_token")
         public static let serverIdProtocol = L10nKey(rawValue: "shell.mcp.server_id_protocol")
         public static let toolApprovalRequired = L10nKey(rawValue: "shell.mcp.tool_approval_required")
         public static let toolLabel = L10nKey(rawValue: "shell.mcp.tool_label")
-        public static let allKeys: [L10nKey] = [allowOnce, allowSession, argumentsLabel, auditLogHeader, bearerTokenAndConfigHeader, bearerTokenRotatedNotice, bridgeStatusFooter, bridgeStatusHeader, clientLabel, clipboardLabelBearerToken, clipboardLabelClientJson, clipboardLabelConnectionBlock, controlCenterAppliedPreset, controlCenterStatusFailed, controlCenterStatusRunning, controlCenterStatusRunningRelay, controlCenterStatusStarting, controlCenterStatusStopped, copiedNotice, copyClientConfigJson, copyConnectionBlock, copyToken, emergencyKillSwitchHeader, engageEmergencyKillSwitch, hubSubtitle, hudAnnounceApprovalExtended, hudAnnounceApprovalRequest, hudAnnounceExpiryWarning, hudAnnounceKillSwitch, hudAnnouncePendingMany, hudAnnouncePendingNone, hudAnnouncePendingOne, hudChipHalted, hudChipKill, hudChipKillCount, hudChipKillDescription, pendingApprovalHeader, resumeAgentActions, rotateToken, serverIdProtocol, toolApprovalRequired, toolLabel]
+        public static let allKeys: [L10nKey] = [allowOnce, allowSession, argumentsLabel, auditLogHeader, bearerTokenAndConfigHeader, bearerTokenRotatedNotice, bridgeStatusFooter, bridgeStatusHeader, clientLabel, clipboardLabelBearerToken, clipboardLabelClientJson, clipboardLabelConnectionBlock, controlCenterAppliedPreset, controlCenterStatusFailed, controlCenterStatusRunning, controlCenterStatusRunningRelay, controlCenterStatusStarting, controlCenterStatusStopped, copiedNotice, copyClientConfigJson, copyConnectionBlock, copyToken, emergencyKillSwitchHeader, engageEmergencyKillSwitch, hubSubtitle, hudAnnounceApprovalExtended, hudAnnounceApprovalRequest, hudAnnounceExpiryWarning, hudAnnounceKillSwitch, hudAnnouncePendingMany, hudAnnouncePendingNone, hudAnnouncePendingOne, hudChipHalted, hudChipKill, hudChipKillCount, hudChipKillDescription, pendingApprovalHeader, relayStatusClosedRetry, relayStatusConnected, relayStatusConnecting, relayStatusDisconnected, relayStatusOff, relayStatusReconnectingRetry, resumeAgentActions, rotateToken, serverIdProtocol, toolApprovalRequired, toolLabel]
     }
 
     public enum People {
