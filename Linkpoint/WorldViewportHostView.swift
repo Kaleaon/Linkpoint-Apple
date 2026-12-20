@@ -2034,6 +2034,14 @@ struct WorldViewportHostView: View {
                         .padding(.horizontal, 10)
                 }
 
+                if !controller.cockpit.zenMode && !voiceStore.soundRadarBlips.isEmpty {
+                    HStack {
+                        Spacer(minLength: 0)
+                        SoundRadarRingView(blips: voiceStore.soundRadarBlips)
+                    }
+                    .padding(.horizontal, 10)
+                }
+
                 if !controller.cockpit.zenMode, let preset = controller.pendingRezPreset {
                     tapToRezBanner(for: preset)
                         .padding(.horizontal, 10)
@@ -4262,3 +4270,60 @@ private struct WorldPickBuyTarget: Identifiable {
         }
     }
 #endif
+
+/// Session 1624: peripheral sound-radar ring (mirror cycle 800
+/// policy, now wired). Blips sit on a listener-relative ring —
+/// top is ahead, right is right — sized by nothing, faded by
+/// intensity, coloured by kind. Non-interactive so world touches
+/// pass through; VoiceOver gets a count + loudest-direction
+/// summary instead of per-blip elements.
+struct SoundRadarRingView: View {
+    let blips: [SoundRadarBlip]
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .strokeBorder(Color.white.opacity(0.35), lineWidth: 1)
+            Circle()
+                .fill(Color.white.opacity(0.8))
+                .frame(width: 4, height: 4)
+            ForEach(blips, id: \.id) { blip in
+                Circle()
+                    .fill(color(for: blip.kind).opacity(
+                        Double(max(blip.intensity, 0.25))
+                    ))
+                    .frame(width: 8, height: 8)
+                    .offset(
+                        x: CGFloat(sin(blip.azimuthRad)) * 30,
+                        y: -CGFloat(cos(blip.azimuthRad)) * 30
+                    )
+            }
+        }
+        .frame(width: 72, height: 72)
+        .background(Color.black.opacity(0.35), in: Circle())
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilitySummary)
+        .accessibilityIdentifier("world_sound_radar_ring")
+    }
+
+    private func color(for kind: SoundRadarBlipKind) -> Color {
+        switch kind {
+        case .voice:
+            return .green
+        case .avatarSound:
+            return .orange
+        case .objectSound:
+            return .cyan
+        }
+    }
+
+    private var accessibilitySummary: String {
+        guard let loudest = blips.max(by: { $0.intensity < $1.intensity }) else {
+            return "Sound radar: no nearby sounds"
+        }
+        let noun = blips.count == 1 ? "sound" : "sounds"
+        return "Sound radar: \(blips.count) nearby \(noun), "
+            + "loudest \(loudest.compassDirection)"
+    }
+}

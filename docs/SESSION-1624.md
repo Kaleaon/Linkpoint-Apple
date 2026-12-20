@@ -1,0 +1,7 @@
+# Session 1624 — SoundRadar pose/HUD wiring
+
+CI verdicts at audit: 41b6d56e (s1623) had only lint checks reported (Swift Lint gate / strict / ShellCheck FAILURE, builds not yet reported); caa0dfba (c805) simulator FAILURE was the ChatLog test import s1623 fixed, macOS FAILURE the 10 stale slash expectations s1623 fixed plus LocalizedStringsTests:135 (still to verdict on 41b6d56e), guardrails unreachable 18 > ceiling 17 with SoundRadarPolicy the sole non-allowlisted file, visionOS infra.
+
+Wiring (guardrails expected 18 -> 17, ceiling untouched): InWorldAudioEngine.soundRadarBlips projects active spatial voices through the same computeSourcePose the renderer uses into SoundRadarTracker (gesture channel = avatar sound, muted participant ids filtered, mainMuted disables); SessionBridge pushes blips into VoiceStore.soundRadarBlips on the 10 Hz spatial pose tick and clears them when the tick stops; WorldViewportHostView renders SoundRadarRingView (72 pt listener-relative ring, kind colours, intensity fade, non-interactive, VoiceOver count + loudest-direction summary) in the HUD top stack outside Zen mode. SoundRadarBlip.compassDirection + XCTest.
+
+Honest gaps: voice-participant blips pending (VoiceParticipantRow has no position; no azimuth guessed); blip labels empty until object names are plumbed; refresh rides the voice-connected pose tick, so blips do not update while voice is disconnected (listener pose does not either). UNVERIFIED-ON-APPLE (Linux sandbox; CI is the proof).

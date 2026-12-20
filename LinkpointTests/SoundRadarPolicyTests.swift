@@ -172,4 +172,26 @@ final class SoundRadarPolicyTests: XCTestCase {
         XCTAssertEqual(blips.first?.intensity, 0.9)
         XCTAssertEqual(blips.last?.kind, .voice)
     }
+
+    func testCompassDirectionOctants() {
+        func blip(_ azimuth: Float) -> SoundRadarBlip {
+            SoundRadarBlip(
+                id: "x",
+                kind: .objectSound,
+                azimuthRad: azimuth,
+                elevationRad: 0,
+                distanceMeters: 5,
+                intensity: 0.5,
+                label: "",
+                sourceId: nil
+            )
+        }
+        XCTAssertEqual(blip(0).compassDirection, "ahead")
+        XCTAssertEqual(blip(.pi / 4).compassDirection, "ahead right")
+        XCTAssertEqual(blip(.pi / 2).compassDirection, "right")
+        XCTAssertEqual(blip(.pi).compassDirection, "behind")
+        XCTAssertEqual(blip(-.pi).compassDirection, "behind")
+        XCTAssertEqual(blip(-.pi / 2).compassDirection, "left")
+        XCTAssertEqual(blip(-.pi / 4).compassDirection, "ahead left")
+    }
 }

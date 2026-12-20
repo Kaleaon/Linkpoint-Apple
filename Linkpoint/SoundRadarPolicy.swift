@@ -39,6 +39,32 @@ struct SoundRadarBlip: Equatable {
     let sourceId: UUID?
 }
 
+extension SoundRadarBlip {
+    /// Eight-way listener-relative direction word for the HUD
+    /// ring's VoiceOver summary (azimuth 0 = front, +pi/2 = right).
+    var compassDirection: String {
+        let octant = Int((azimuthRad / (.pi / 4)).rounded())
+        switch ((octant % 8) + 8) % 8 {
+        case 0:
+            return "ahead"
+        case 1:
+            return "ahead right"
+        case 2:
+            return "right"
+        case 3:
+            return "behind right"
+        case 4:
+            return "behind"
+        case 5:
+            return "behind left"
+        case 6:
+            return "left"
+        default:
+            return "ahead left"
+        }
+    }
+}
+
 /// One active spatial sound, pre-projected by the caller
 /// (Android `ActiveSoundInfo` fields this policy consumes).
 struct SoundRadarSource: Equatable {

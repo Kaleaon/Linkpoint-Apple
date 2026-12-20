@@ -59,6 +59,10 @@ final class VoiceStore {
     private(set) var parcelAudioState: ParcelAudioState = .idle
     private(set) var isVoiceModerator: Bool = false
     private(set) var voiceParticipants: [VoiceParticipantRow] = []
+    /// Peripheral sound-radar blips for the world HUD ring
+    /// (session 1624), pushed by `SessionBridge` on the spatial
+    /// pose tick from `InWorldAudioEngine.soundRadarBlips`.
+    private(set) var soundRadarBlips: [SoundRadarBlip] = []
     private(set) var voiceCaptionState: VoiceCaptionState = VoiceCaptionState()
     private(set) var voiceProcessingSettings: VoiceProcessingSettingsValue = .default
     private(set) var selfModeratorMuted: Bool = false
@@ -364,6 +368,12 @@ final class VoiceStore {
         }
         isPushToTalkActive = active
         microphoneMuted = !active
+    }
+
+    func applySoundRadarBlips(_ blips: [SoundRadarBlip]) {
+        if blips != soundRadarBlips {
+            soundRadarBlips = blips
+        }
     }
 
     func applyVoiceParticipants(_ participants: [VoiceParticipantRow]) {

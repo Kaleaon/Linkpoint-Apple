@@ -6330,6 +6330,7 @@ final class SessionBridge {
     private func stopVoiceSpatialTick() {
         voiceSpatialTickTask?.cancel()
         voiceSpatialTickTask = nil
+        voiceStore.applySoundRadarBlips([])
     }
 
     private func sendSpatialPoseTick(session: ViewerSession) {
@@ -6428,6 +6429,18 @@ final class SessionBridge {
             return
         }
         inWorldAudioEngine.updateListenerPose(position: listenerPos, forward: forward)
+        let mutedIds = Set(
+            voiceStore.voiceParticipants
+                .filter { $0.muted }
+                .compactMap { UUID(uuidString: $0.id) }
+        )
+        voiceStore.applySoundRadarBlips(
+            inWorldAudioEngine.soundRadarBlips(
+                nowMs: Int64(Date().timeIntervalSince1970 * 1000),
+                mutedIds: mutedIds,
+                enabled: !voiceStore.soundAudioSettings.mainMuted
+            )
+        )
     }
 
     private func handleCoreSoundEvent(_ event: linkpoint_base.SoundEvent, session: ViewerSession) {

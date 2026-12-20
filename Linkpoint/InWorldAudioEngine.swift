@@ -401,6 +401,7 @@ import os
 
         let pcmCache = DecodedPcmLruCache()
         private var stagedClearTracker = StagedSoundClearPolicy.Tracker()
+        private var soundRadarTracker = SoundRadarTracker()
 
         /// Published whenever the six-gate `HeadTrackedSpatialAudioPolicy.Status` changes.
         var onSpatialStatusChanged: (@MainActor (HeadTrackedSpatialAudioPolicy.Status) -> Void)?
@@ -458,6 +459,62 @@ import os
 
         var currentListenerPosition: BinauralHrtfMixerPolicy.Vec3 {
             listenerPosition
+        }
+
+        /// Session 1624: project the active spatial voices into
+        /// peripheral sound-radar blips (mirror cycle 800 policy,
+        /// previously unreachable). Pose/gain come from the same
+        /// `computeSourcePose` the renderer uses, so a blip's
+        /// intensity is the audible gain. Voice-participant blips
+        /// stay pending: `VoiceParticipantRow` carries no position
+        /// yet, and a guessed azimuth would be a lie. Gesture
+        /// channel sounds are avatar sounds (own-avatar triggers
+        /// route there); labels stay empty until object names are
+        /// plumbed, the ring's summary uses kind + direction.
+        func soundRadarBlips(
+            nowMs: Int64,
+            mutedIds: Set<UUID>,
+            enabled: Bool
+        ) -> [SoundRadarBlip] {
+            let duckScale = Float(mediaAudioState.volumeScale)
+            var sources: [SoundRadarSource] = []
+            for voice in voicesByChannel.values where voice.channel.isSpatial {
+                let channelScale = voice.channel.effectiveGain(
+                    from: soundSettings
+                ) * duckScale
+                let pos = objectPositionProvider(voice.objectId) ?? voice.position
+                guard let pose = BinauralHrtfMixerPolicy.computeSourcePose(
+                    listenerPosition: listenerPosition,
+                    listenerForward: listenerForward,
+                    listenerUp: listenerUp,
+                    source: pos,
+                    gain: voice.baseGain,
+                    masterVolume: channelScale
+                ) else {
+                    continue
+                }
+                sources.append(SoundRadarSource(
+                    soundId: voice.soundId,
+                    objectId: voice.objectId,
+                    ownerId: nil,
+                    isAvatar: voice.channel == .gesture,
+                    nonSpatial: false,
+                    looping: voice.looping,
+                    loudness: pose.gain,
+                    azimuthRad: pose.azimuthRad,
+                    elevationRad: pose.elevationRad,
+                    distanceMeters: pose.distance,
+                    label: ""
+                ))
+            }
+            return soundRadarTracker.update(
+                nowMs: nowMs,
+                sources: sources,
+                voices: [],
+                selfId: nil,
+                mutedIds: mutedIds,
+                enabled: enabled
+            )
         }
 
         init(
