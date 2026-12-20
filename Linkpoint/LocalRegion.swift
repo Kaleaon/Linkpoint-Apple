@@ -525,7 +525,7 @@ enum LocalRegionStatus: Equatable {
 /// (English labels keep the singular/plural pair inline).
 public struct LocalRegionStartFailureLabels: Equatable, Sendable {
     public var backgroundStart: String
-    /// Template containing one %1$lld for the timeout seconds.
+    /// Template containing one %lld for the timeout seconds.
     public var startTimeout: String
     /// Locale captured by `localized(in:)` for plural
     /// resolution; nil for hand-built/English labels.
@@ -537,7 +537,7 @@ public struct LocalRegionStartFailureLabels: Equatable, Sendable {
             + "the background. Return to the app to resume.",
         startTimeout:
             "Local region simulator did not start within "
-            + "%1$lld seconds."
+            + "%lld seconds."
     )
 
     /// Resolve every label in `locale` from the catalog.

@@ -205672,37 +205672,37 @@
               "few": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "لم يبدأ محاكي المنطقة المحلية خلال %1$lld ثوانٍ."
+                  "value": "لم يبدأ محاكي المنطقة المحلية خلال %lld ثوانٍ."
                 }
               },
               "many": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "لم يبدأ محاكي المنطقة المحلية خلال %1$lld ثانية."
+                  "value": "لم يبدأ محاكي المنطقة المحلية خلال %lld ثانية."
                 }
               },
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "لم يبدأ محاكي المنطقة المحلية خلال %1$lld ثانية."
+                  "value": "لم يبدأ محاكي المنطقة المحلية خلال %lld ثانية."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "لم يبدأ محاكي المنطقة المحلية خلال %1$lld ثانية."
+                  "value": "لم يبدأ محاكي المنطقة المحلية خلال %lld ثانية."
                 }
               },
               "two": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "لم يبدأ محاكي المنطقة المحلية خلال %1$lld ثانيتين."
+                  "value": "لم يبدأ محاكي المنطقة المحلية خلال %lld ثانيتين."
                 }
               },
               "zero": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "لم يبدأ محاكي المنطقة المحلية خلال %1$lld ثانية."
+                  "value": "لم يبدأ محاكي المنطقة المحلية خلال %lld ثانية."
                 }
               }
             }
@@ -205714,13 +205714,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Der Simulator der lokalen Region ist nicht innerhalb von %1$lld Sekunde gestartet."
+                  "value": "Der Simulator der lokalen Region ist nicht innerhalb von %lld Sekunde gestartet."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Der Simulator der lokalen Region ist nicht innerhalb von %1$lld Sekunden gestartet."
+                  "value": "Der Simulator der lokalen Region ist nicht innerhalb von %lld Sekunden gestartet."
                 }
               }
             }
@@ -205732,13 +205732,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Local region simulator did not start within %1$lld second."
+                  "value": "Local region simulator did not start within %lld second."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Local region simulator did not start within %1$lld seconds."
+                  "value": "Local region simulator did not start within %lld seconds."
                 }
               }
             }
@@ -205750,19 +205750,19 @@
               "many": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "El simulador de la región local no se inició en %1$lld segundos."
+                  "value": "El simulador de la región local no se inició en %lld segundos."
                 }
               },
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "El simulador de la región local no se inició en %1$lld segundo."
+                  "value": "El simulador de la región local no se inició en %lld segundo."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "El simulador de la región local no se inició en %1$lld segundos."
+                  "value": "El simulador de la región local no se inició en %lld segundos."
                 }
               }
             }
@@ -205774,19 +205774,19 @@
               "many": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Le simulateur de région locale n’a pas démarré dans les %1$lld secondes."
+                  "value": "Le simulateur de région locale n’a pas démarré dans les %lld secondes."
                 }
               },
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Le simulateur de région locale n’a pas démarré dans les %1$lld seconde."
+                  "value": "Le simulateur de région locale n’a pas démarré dans les %lld seconde."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Le simulateur de région locale n’a pas démarré dans les %1$lld secondes."
+                  "value": "Le simulateur de région locale n’a pas démarré dans les %lld secondes."
                 }
               }
             }
@@ -205798,19 +205798,19 @@
               "many": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Il simulatore della regione locale non si è avviato entro %1$lld secondi."
+                  "value": "Il simulatore della regione locale non si è avviato entro %lld secondi."
                 }
               },
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Il simulatore della regione locale non si è avviato entro %1$lld secondo."
+                  "value": "Il simulatore della regione locale non si è avviato entro %lld secondo."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Il simulatore della regione locale non si è avviato entro %1$lld secondi."
+                  "value": "Il simulatore della regione locale non si è avviato entro %lld secondi."
                 }
               }
             }
@@ -205822,7 +205822,7 @@
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "ローカルリージョンのシミュレーターが %1$lld 秒以内に開始しませんでした。"
+                  "value": "ローカルリージョンのシミュレーターが %lld 秒以内に開始しませんでした。"
                 }
               }
             }
@@ -205834,7 +205834,7 @@
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "로컬 리전 시뮬레이터가 %1$lld초 이내에 시작되지 않았습니다."
+                  "value": "로컬 리전 시뮬레이터가 %lld초 이내에 시작되지 않았습니다."
                 }
               }
             }
@@ -205846,19 +205846,19 @@
               "many": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "O simulador da região local não iniciou em %1$lld segundos."
+                  "value": "O simulador da região local não iniciou em %lld segundos."
                 }
               },
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "O simulador da região local não iniciou em %1$lld segundo."
+                  "value": "O simulador da região local não iniciou em %lld segundo."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "O simulador da região local não iniciou em %1$lld segundos."
+                  "value": "O simulador da região local não iniciou em %lld segundos."
                 }
               }
             }
@@ -205870,25 +205870,25 @@
               "few": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Симулятор локального региона не запустился за %1$lld секунды."
+                  "value": "Симулятор локального региона не запустился за %lld секунды."
                 }
               },
               "many": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Симулятор локального региона не запустился за %1$lld секунд."
+                  "value": "Симулятор локального региона не запустился за %lld секунд."
                 }
               },
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Симулятор локального региона не запустился за %1$lld секунду."
+                  "value": "Симулятор локального региона не запустился за %lld секунду."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Симулятор локального региона не запустился за %1$lld секунды."
+                  "value": "Симулятор локального региона не запустился за %lld секунды."
                 }
               }
             }
@@ -205900,7 +205900,7 @@
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "本地区域模拟器未在 %1$lld 秒内启动。"
+                  "value": "本地区域模拟器未在 %lld 秒内启动。"
                 }
               }
             }
