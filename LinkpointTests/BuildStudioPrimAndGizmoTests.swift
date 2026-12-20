@@ -264,6 +264,82 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
         XCTAssertEqual(selection.primaryLocalId, 200)
     }
 
+    func testResolveLinksetPartsRootFirstOrderingAndChildSorting() {
+        // Root has a larger localId (500) than children (102, 205, 150) to verify root is always link #1
+        // and children are deterministically sorted ascending by localId.
+        let nodes: [Int64: WorldLinksetPrimNode] = [
+            500: WorldLinksetPrimNode(localId: 500, parentId: 0, name: "Chair Root", isAvatar: false),
+            205: WorldLinksetPrimNode(localId: 205, parentId: 500, name: "Backrest", isAvatar: false),
+            102: WorldLinksetPrimNode(localId: 102, parentId: 500, name: " ", isAvatar: false),
+            150: WorldLinksetPrimNode(localId: 150, parentId: 500, name: "Seat Cushion", isAvatar: false),
+            999: WorldLinksetPrimNode(localId: 999, parentId: 0, name: "Unrelated Table", isAvatar: false),
+        ]
+
+        let fromRoot = WorldBuildSelectionState.resolveLinksetParts(for: 500, in: nodes)
+        let fromChild = WorldBuildSelectionState.resolveLinksetParts(for: 150, in: nodes)
+        XCTAssertEqual(fromRoot, fromChild)
+        XCTAssertEqual(fromRoot.map(\.localId), [500, 102, 150, 205])
+        XCTAssertEqual(fromRoot.map(\.linkNumber), [1, 2, 3, 4])
+        XCTAssertEqual(fromRoot.map(\.isRoot), [true, false, false, false])
+        XCTAssertEqual(fromRoot.map(\.name), ["Chair Root", "Prim 102", "Seat Cushion", "Backrest"])
+    }
+
+    func testStepLinkedPartWrapAroundForwardAndBackward() {
+        let parts = [
+            WorldLinksetPart(localId: 500, name: "Root", linkNumber: 1, isRoot: true),
+            WorldLinksetPart(localId: 102, name: "Child A", linkNumber: 2, isRoot: false),
+            WorldLinksetPart(localId: 150, name: "Child B", linkNumber: 3, isRoot: false),
+        ]
+
+        XCTAssertEqual(WorldBuildSelectionState.stepLinkedPart(in: parts, currentLocalId: 500, delta: 1)?.localId, 102)
+        XCTAssertEqual(WorldBuildSelectionState.stepLinkedPart(in: parts, currentLocalId: 102, delta: 1)?.localId, 150)
+        // Forward wrap-around: last child -> root
+        XCTAssertEqual(WorldBuildSelectionState.stepLinkedPart(in: parts, currentLocalId: 150, delta: 1)?.localId, 500)
+
+        // Backward wrap-around: root -> last child
+        XCTAssertEqual(WorldBuildSelectionState.stepLinkedPart(in: parts, currentLocalId: 500, delta: -1)?.localId, 150)
+        XCTAssertEqual(WorldBuildSelectionState.stepLinkedPart(in: parts, currentLocalId: 150, delta: -1)?.localId, 102)
+        XCTAssertEqual(WorldBuildSelectionState.stepLinkedPart(in: parts, currentLocalId: 102, delta: -1)?.localId, 500)
+    }
+
+    func testSinglePrimAndEmptyLinksetSteppingAreNoOps() {
+        let nodes: [Int64: WorldLinksetPrimNode] = [
+            42: WorldLinksetPrimNode(localId: 42, parentId: 0, name: "Solo Cube", isAvatar: false),
+        ]
+
+        let singleParts = WorldBuildSelectionState.resolveLinksetParts(for: 42, in: nodes)
+        XCTAssertEqual(singleParts.count, 1)
+        XCTAssertEqual(singleParts.first?.localId, 42)
+        XCTAssertEqual(singleParts.first?.isRoot, true)
+        XCTAssertNil(WorldBuildSelectionState.stepLinkedPart(in: singleParts, currentLocalId: 42, delta: 1))
+        XCTAssertNil(WorldBuildSelectionState.stepLinkedPart(in: singleParts, currentLocalId: 42, delta: -1))
+        XCTAssertNil(WorldBuildSelectionState.stepLinkedPart(in: [], currentLocalId: 42, delta: 1))
+    }
+
+    func testResolveLinksetPartsRespectsAttachmentAvatarBoundaryAndMissingParents() {
+        let nodes: [Int64: WorldLinksetPrimNode] = [
+            10: WorldLinksetPrimNode(localId: 10, parentId: 0, name: "Resident Avatar", isAvatar: true),
+            20: WorldLinksetPrimNode(localId: 20, parentId: 10, name: "Sword Hilt", isAvatar: false),
+            21: WorldLinksetPrimNode(localId: 21, parentId: 20, name: "Sword Blade", isAvatar: false),
+            30: WorldLinksetPrimNode(localId: 30, parentId: 10, name: "Other Hat", isAvatar: false),
+            40: WorldLinksetPrimNode(localId: 40, parentId: 9999, name: "Orphan Prim", isAvatar: false),
+        ]
+
+        // Worn attachment stops at avatar root: never includes avatar (10) or sibling attachment (30).
+        let swordParts = WorldBuildSelectionState.resolveLinksetParts(for: 21, in: nodes)
+        XCTAssertEqual(swordParts.map(\.localId), [20, 21])
+        XCTAssertEqual(swordParts.map(\.isRoot), [true, false])
+
+        // Selecting the avatar itself yields no linkset parts.
+        XCTAssertEqual(WorldBuildSelectionState.resolveLinksetParts(for: 10, in: nodes), [])
+
+        // Missing parent falls back to treating the current prim as root.
+        let orphanParts = WorldBuildSelectionState.resolveLinksetParts(for: 40, in: nodes)
+        XCTAssertEqual(orphanParts.map(\.localId), [40])
+        XCTAssertEqual(orphanParts.map(\.linkNumber), [1])
+        XCTAssertEqual(orphanParts.map(\.isRoot), [true])
+    }
+
     // MARK: - Store Prim Verb Wiring & Capabilities
 
     @MainActor

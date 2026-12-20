@@ -26,6 +26,7 @@ struct BuildStudioTarget: Identifiable, Equatable {
     let initialShape: BuildStudioPrimShapeDraft
     let selectedLocalIds: [Int64]
     let editLinked: Bool
+    let linksetParts: [WorldLinksetPart]
     let permissions: BuildStudioPermissions
     let initialGeneral: BuildStudioGeneralDraft?
     let coordinateSpace: BuildStudioCoordinateSpace
@@ -49,6 +50,7 @@ struct BuildStudioTarget: Identifiable, Equatable {
         initialShape: BuildStudioPrimShapeDraft = BuildStudioPrimShapeDraft(),
         selectedLocalIds: [Int64] = [],
         editLinked: Bool = false,
+        linksetParts: [WorldLinksetPart] = [],
         permissions: BuildStudioPermissions = BuildStudioPermissions(),
         initialGeneral: BuildStudioGeneralDraft? = nil,
         coordinateSpace: BuildStudioCoordinateSpace? = nil,
@@ -73,6 +75,7 @@ struct BuildStudioTarget: Identifiable, Equatable {
         self.initialShape = initialShape
         self.selectedLocalIds = selectedLocalIds.isEmpty && localId > 0 ? [localId] : selectedLocalIds
         self.editLinked = editLinked
+        self.linksetParts = linksetParts
         self.permissions = permissions
         self.initialGeneral = initialGeneral
         self.coordinateSpace = resolvedSpace
@@ -89,6 +92,7 @@ struct BuildStudioTarget: Identifiable, Equatable {
             && lhs.initialTab == rhs.initialTab
             && lhs.selectedLocalIds == rhs.selectedLocalIds
             && lhs.editLinked == rhs.editLinked
+            && lhs.linksetParts == rhs.linksetParts
             && lhs.coordinateSpace == rhs.coordinateSpace
             && lhs.attachmentPointName == rhs.attachmentPointName
     }
@@ -163,6 +167,7 @@ struct BuildStudioSheetView: View {
     var onCommitPbrBatch: ((_ objectId: UUID?, _ sides: [Int], _ nextState: BuildStudioPbrEditorState) async throws -> Bool)?
     var onRequestTapToRez: ((_ preset: PrimCreationPreset) -> Void)?
     var onObjectTransformCommitted: ((_ localId: Int64, _ transform: BuildStudioObjectTransform) -> Void)?
+    var onSelectLinkedPart: ((_ localId: Int64) -> Void)?
     var onApplyGeneralUpdate: (
         (_ localId: Int64, _ objectId: UUID?, _ update: BuildStudioValidatedGeneralUpdate) async
             -> (dispatched: Bool, refreshedDraft: BuildStudioGeneralDraft?)
@@ -238,6 +243,7 @@ struct BuildStudioSheetView: View {
         onCommitPbrBatch: ((_ objectId: UUID?, _ sides: [Int], _ nextState: BuildStudioPbrEditorState) async throws -> Bool)? = nil,
         onRequestTapToRez: ((_ preset: PrimCreationPreset) -> Void)? = nil,
         onObjectTransformCommitted: ((_ localId: Int64, _ transform: BuildStudioObjectTransform) -> Void)? = nil,
+        onSelectLinkedPart: ((_ localId: Int64) -> Void)? = nil,
         onApplyGeneralUpdate: (
             (_ localId: Int64, _ objectId: UUID?, _ update: BuildStudioValidatedGeneralUpdate) async
                 -> (dispatched: Bool, refreshedDraft: BuildStudioGeneralDraft?)
@@ -248,6 +254,7 @@ struct BuildStudioSheetView: View {
         self.onCommitPbrBatch = onCommitPbrBatch
         self.onRequestTapToRez = onRequestTapToRez
         self.onObjectTransformCommitted = onObjectTransformCommitted
+        self.onSelectLinkedPart = onSelectLinkedPart
         self.onApplyGeneralUpdate = onApplyGeneralUpdate
 
         _selectedTab = State(initialValue: target.initialTab)
@@ -1706,6 +1713,103 @@ struct BuildStudioSheetView: View {
                     isOn: $editLinked,
                     accessibilityIdentifier: "build_obj_edit_linked"
                 )
+                if editLinked && target.linksetParts.count > 1 {
+                    let currentPart = target.linksetParts.first(where: { $0.localId == target.localId })
+                        ?? target.linksetParts[0]
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 8) {
+                            Button {
+                                if let previous = WorldBuildSelectionState.stepLinkedPart(
+                                    in: target.linksetParts,
+                                    currentLocalId: target.localId,
+                                    delta: -1
+                                ) {
+                                    onSelectLinkedPart?(previous.localId)
+                                }
+                            } label: {
+                                Label(L10n.Shell.BuildStudio.previousPart.key, systemImage: "chevron.backward")
+                                    .linkpointFont(.caption, weight: .semibold)
+                                    .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                            }
+                            .buttonStyle(.bordered)
+                            .disabled(onSelectLinkedPart == nil)
+                            .accessibilityIdentifier("build_obj_prev_part")
+
+                            Text(
+                                L10n.Shell.BuildStudio.linkedPartCounter.formatted(
+                                    in: locale,
+                                    values: [
+                                        "index": "\(currentPart.linkNumber)",
+                                        "total": "\(target.linksetParts.count)",
+                                    ]
+                                )
+                            )
+                            .linkpointFont(.caption, weight: .semibold)
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                            .frame(minWidth: 72)
+                            .accessibilityIdentifier("build_obj_part_counter")
+
+                            Button {
+                                if let next = WorldBuildSelectionState.stepLinkedPart(
+                                    in: target.linksetParts,
+                                    currentLocalId: target.localId,
+                                    delta: 1
+                                ) {
+                                    onSelectLinkedPart?(next.localId)
+                                }
+                            } label: {
+                                Label(L10n.Shell.BuildStudio.nextPart.key, systemImage: "chevron.forward")
+                                    .linkpointFont(.caption, weight: .semibold)
+                                    .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                            }
+                            .buttonStyle(.bordered)
+                            .disabled(onSelectLinkedPart == nil)
+                            .accessibilityIdentifier("build_obj_next_part")
+                        }
+
+                        Menu {
+                            ForEach(target.linksetParts) { part in
+                                let rootSuffix = part.isRoot
+                                    ? " (\(L10n.Shell.BuildStudio.linkedPartRoot.localized(in: locale)))"
+                                    : ""
+                                Button {
+                                    onSelectLinkedPart?(part.localId)
+                                } label: {
+                                    if part.localId == target.localId {
+                                        Label(
+                                            "#\(part.linkNumber) \(part.name)\(rootSuffix)",
+                                            systemImage: "checkmark"
+                                        )
+                                    } else {
+                                        Text("#\(part.linkNumber) \(part.name)\(rootSuffix)")
+                                    }
+                                }
+                            }
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "list.bullet.indent")
+                                    .accessibilityHidden(true)
+                                Text(L10n.Shell.BuildStudio.linkedPartPicker.key)
+                                    .linkpointFont(.subheadline, weight: .medium)
+                                Spacer(minLength: 4)
+                                Text("#\(currentPart.linkNumber) \(currentPart.name)")
+                                    .linkpointFont(.subheadline)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                                Image(systemName: "chevron.up.chevron.down")
+                                    .linkpointFont(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityHidden(true)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                            .padding(.horizontal, 12)
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(onSelectLinkedPart == nil)
+                        .accessibilityIdentifier("build_obj_part_picker")
+                    }
+                }
                 AccessibleSwitchRow(
                     title: L10n.Shell.BuildStudio.locked.localized(in: locale),
                     isOn: $objectFlags.locked,
