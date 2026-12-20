@@ -28,7 +28,7 @@ pre-commit run --all-files
 
 ## 2. Pinned Swift Code-Quality Tool Versions & Local Commands
 
-CI (`.github/workflows/swift-lint.yml`) enforces strict Swift formatting and linting on `macos-15` using pinned releases:
+CI (`.github/workflows/swift-lint.yml`) enforces strict Swift formatting and linting on `ubuntu-latest` using pinned releases:
 
 - **SwiftFormat:** `0.64.8` (`.swiftformat`, `--swiftversion 5.9`)
 - **SwiftLint:** `0.65.1` (`.swiftlint.yml`)

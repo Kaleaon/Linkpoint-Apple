@@ -23,7 +23,7 @@ struct LindenSpendGuardrailsSettingsView: View {
     @State private var duplicateWindowInput = ""
     @State private var mode: SpendGuardrailMode = .softWarning
     @State private var savedBannerMessage: String?
-    @State private var showingResetConfirmation = false
+    @State private var pendingDestructiveAction: PendingDestructiveAction?
 
     private var activeGridKey: String? {
         commerceInventoryStore.activeGridKey ?? lifecycleStore.lastGridKey
@@ -95,18 +95,7 @@ struct LindenSpendGuardrailsSettingsView: View {
         .onChange(of: activeGridKey) { _, _ in
             loadConfig()
         }
-        .confirmationDialog(
-            L10n.Shell.Payment.resetToDefaults.key,
-            isPresented: $showingResetConfirmation,
-            titleVisibility: .visible
-        ) {
-            Button(L10n.Shell.Payment.resetToDefaults.key, role: .destructive) {
-                resetToDefaults()
-            }
-            .accessibilityIdentifier("spend_guardrails_reset_confirm_button")
-            Button(L10n.Common.cancel.key, role: .cancel) {}
-                .accessibilityIdentifier("spend_guardrails_reset_cancel_button")
-        }
+        .destructiveConfirmation($pendingDestructiveAction)
     }
 
     private var formContent: some View {
@@ -289,7 +278,9 @@ struct LindenSpendGuardrailsSettingsView: View {
             .accessibilityIdentifier("spend_guardrails_save_button")
 
             Button(role: .destructive) {
-                showingResetConfirmation = true
+                pendingDestructiveAction = PendingDestructiveAction.fromPolicy(.resetSpendGuardrails) {
+                    resetToDefaults()
+                }
             } label: {
                 Text(L10n.Shell.Payment.resetToDefaults.key)
                     .frame(maxWidth: .infinity, minHeight: 44)
