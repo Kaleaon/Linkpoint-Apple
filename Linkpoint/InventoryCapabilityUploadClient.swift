@@ -136,7 +136,7 @@ enum AssetUploadPayloadPreparer {
             }
             let effectiveFileName = fileName ?? sanitizedName
             if AssetUploadLogic.isBvhAnimation(bytes: bytes, fileName: effectiveFileName, inspection: inspection) ||
-                BvhToAnimEncoder.isBvhData(bytes, fileName: effectiveFileName) {
+                BvhAnimationEncoder.isBvhData(bytes, fileName: effectiveFileName) {
                 let encodedAnim: Data
                 do {
                     encodedAnim = try AssetUploadLogic.prepareAnimationPayload(
