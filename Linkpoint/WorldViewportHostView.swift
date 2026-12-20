@@ -1414,38 +1414,9 @@ struct WorldViewportHostView: View {
                     }
                 )
             }
-            .sheet(
-                item: $activeParcelVideo,
-                onDismiss: {
-                    parcelAudioPlayer.setParcelVideoActive(false)
-                },
-                content: { target in
-                    let settings = voiceStore.soundAudioSettings
-                    let mediaState = parcelAudioPlayer.mediaAudioState
-                    let effectiveVolume = ParcelVideoAudioPolicy.effectiveVolume(
-                        settings: settings,
-                        mediaState: mediaState,
-                        isVideoMuted: isParcelVideoMuted
-                    )
-                    let isEffectivelyMuted = ParcelVideoAudioPolicy.isEffectivelyMuted(
-                        settings: settings,
-                        mediaState: mediaState,
-                        isVideoMuted: isParcelVideoMuted
-                    )
-                    ParcelVideoPlayerSheetView(
-                        target: target,
-                        effectiveVolume: effectiveVolume,
-                        isMuted: isEffectivelyMuted,
-                        isMainMuted: settings.mainMuted,
-                        onToggleMute: {
-                            isParcelVideoMuted.toggle()
-                        },
-                        onClose: {
-                            activeParcelVideo = nil
-                            parcelAudioPlayer.setParcelVideoActive(false)
-                        }
-                    )
-                }
+            .parcelVideoPlayerSheet(
+                activeParcelVideo: $activeParcelVideo,
+                isParcelVideoMuted: $isParcelVideoMuted
             )
     }
 
@@ -2829,52 +2800,22 @@ struct WorldViewportHostView: View {
 
     private func openValidatedParcelMediaFromClickAction() {
         let parcel = teleportStore.currentParcel
-        let rawUrl = parcel?.mediaUrl ?? ""
-        let validation = ParcelMediaUrlValidation.validate(
-            rawUrl,
-            policy: lifecycleStore.endpointSecurityPolicy
+        let decision = ParcelMediaLaunchPolicy.resolve(
+            rawUrl: parcel?.mediaUrl,
+            parcelDisplayName: parcel?.displayName,
+            endpointPolicy: lifecycleStore.endpointSecurityPolicy,
+            preferences: sharedMediaStore.preferences
         )
-        switch validation {
-        case .allowed(let url, let host):
-            switch ParcelMediaContentKind.classify(url: url) {
-            case .directVideo:
-                let isBlockedHost = sharedMediaStore.preferences.blockedDomains.contains { pattern in
-                    SharedMediaDomainMatcher.matches(url: url, pattern: pattern)
-                }
-                if isBlockedHost {
-                    controller.buildStatusMessage = "Blocked media domain '\(host)' in Sound & Media settings."
-                    return
-                }
-                controller.buildStatusMessage = nil
-                parcelAudioPlayer.setParcelVideoActive(true)
-                activeParcelVideo = ParcelVideoTarget(
-                    title: parcel?.displayName ?? "Parcel Video",
-                    url: url,
-                    verifiedHost: host
-                )
-            case .webPage:
-                let webDecision = SharedMediaUrlValidator.validate(
-                    url.absoluteString,
-                    face: nil,
-                    endpointPolicy: lifecycleStore.endpointSecurityPolicy,
-                    preferences: sharedMediaStore.preferences
-                )
-                switch webDecision {
-                case .allowed(let validatedUrl, _):
-                    controller.buildStatusMessage = nil
-                    let snapshot = ParcelMediaSnapshotBuilder.snapshot(
-                        title: parcel?.displayName ?? "Parcel Media",
-                        url: validatedUrl
-                    )
-                    controller.openSharedMedia(snapshot, faceIndex: 0)
-                case .blocked(let reason):
-                    controller.buildStatusMessage = reason
-                }
-            }
+        switch decision {
+        case .directVideo(let target):
+            controller.buildStatusMessage = nil
+            parcelAudioPlayer.setParcelVideoActive(true)
+            activeParcelVideo = target
+        case .webPage(let snapshot):
+            controller.buildStatusMessage = nil
+            controller.openSharedMedia(snapshot, faceIndex: 0)
         case .blocked(let reason):
             controller.buildStatusMessage = reason
-        case .empty:
-            controller.buildStatusMessage = "No parcel media URL is set for this parcel."
         }
     }
 
