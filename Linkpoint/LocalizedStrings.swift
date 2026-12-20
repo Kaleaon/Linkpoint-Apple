@@ -2808,6 +2808,7 @@ extension LocalizedStrings.Shell {
         public static let externalBrowserNotice = L10nKey(rawValue: "shell.notifications.external_browser_notice")
         public static let filterPicker = L10nKey(rawValue: "shell.notifications.filter_picker")
         public static let grant = L10nKey(rawValue: "shell.notifications.grant")
+        public static let groupNoticeFallback = L10nKey(rawValue: "social_info_group_notice_fallback")
         public static let iosBackgroundPowerStatus = L10nKey(rawValue: "shell.notifications.ios_background_power_status")
         public static let iosNotificationSettings = L10nKey(rawValue: "shell.notifications.ios_notification_settings")
         public static let iosNotificationSettingsHint = L10nKey(rawValue: "shell.notifications.ios_notification_settings_hint")
@@ -2830,7 +2831,8 @@ extension LocalizedStrings.Shell {
         public static let macOsNotificationSettingsSubtitle = L10nKey(rawValue: "shell.notifications.macos_notification_settings_subtitle")
         public static let macOsSystemNotificationsBody = L10nKey(rawValue: "shell.notifications.macos_system_notifications_body")
         public static let scriptPermissionRequest = L10nKey(rawValue: "shell.notifications.script_permission_request")
-        public static let allKeys: [L10nKey] = [bellDoNotDisturbCd, bellSecurityWarningCd, bellUnreadCd, blockedUnsafeLink, clearRead, deny, denyPermission, destinationHost, dndSummary, doNotDisturb, externalBrowserNotice, filterPicker, grant, iosBackgroundPowerStatus, iosNotificationSettings, iosNotificationSettingsHint, markRead, notificationCategories, objectField, openLink, ownerField, requestedField, scriptedObject, securityWarningTitle, systemNotifications, systemNotificationsBody, title, unknownOwner, unreadA11y, webLinkInChat, webLinkRequestTitle, macOsNotificationSettings, macOsNotificationSettingsSubtitle, macOsSystemNotificationsBody, scriptPermissionRequest]
+        public static let scriptCautionAnnouncement = L10nKey(rawValue: "social_script_caution_announcement")
+        public static let allKeys: [L10nKey] = [groupNoticeFallback, scriptCautionAnnouncement, bellDoNotDisturbCd, bellSecurityWarningCd, bellUnreadCd, blockedUnsafeLink, clearRead, deny, denyPermission, destinationHost, dndSummary, doNotDisturb, externalBrowserNotice, filterPicker, grant, iosBackgroundPowerStatus, iosNotificationSettings, iosNotificationSettingsHint, markRead, notificationCategories, objectField, openLink, ownerField, requestedField, scriptedObject, securityWarningTitle, systemNotifications, systemNotificationsBody, title, unknownOwner, unreadA11y, webLinkInChat, webLinkRequestTitle, macOsNotificationSettings, macOsNotificationSettingsSubtitle, macOsSystemNotificationsBody, scriptPermissionRequest]
     }
 
     public enum Omnifilter {
