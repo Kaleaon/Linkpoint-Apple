@@ -1302,6 +1302,41 @@ protocol ResidentProfileGateway {
         name: String,
         hasSession: Bool
     ) -> SocialProfileGatewayOutcome<Void>
+
+    func savePick(
+        agentId: UUID,
+        draft: ResidentProfilePickDraft,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?>
+
+    func deletePick(
+        agentId: UUID,
+        pickId: UUID,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?>
+
+    func saveClassified(
+        agentId: UUID,
+        draft: ResidentProfileClassifiedDraft,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?>
+
+    func deleteClassified(
+        agentId: UUID,
+        classifiedId: UUID,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?>
+
+    func fetchNotes(
+        avatarId: UUID,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<String>
+
+    func updateNotes(
+        avatarId: UUID,
+        notes: String,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<String>
 }
 
 extension ResidentProfileGateway {
@@ -1337,6 +1372,77 @@ extension ResidentProfileGateway {
             return
         }
         completion(.unsupported("Profile editing is not available on this gateway."))
+    }
+
+    func savePick(
+        agentId: UUID,
+        draft: ResidentProfilePickDraft,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?> {
+        _ = (agentId, draft)
+        guard hasSession else {
+            return .failed("Not connected to Second Life.")
+        }
+        return .unsupported("Saving picks is not available on this gateway.")
+    }
+
+    func deletePick(
+        agentId: UUID,
+        pickId: UUID,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?> {
+        _ = (agentId, pickId)
+        guard hasSession else {
+            return .failed("Not connected to Second Life.")
+        }
+        return .unsupported("Deleting picks is not available on this gateway.")
+    }
+
+    func saveClassified(
+        agentId: UUID,
+        draft: ResidentProfileClassifiedDraft,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?> {
+        _ = (agentId, draft)
+        guard hasSession else {
+            return .failed("Not connected to Second Life.")
+        }
+        return .unsupported("Saving classifieds is not available on this gateway.")
+    }
+
+    func deleteClassified(
+        agentId: UUID,
+        classifiedId: UUID,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?> {
+        _ = (agentId, classifiedId)
+        guard hasSession else {
+            return .failed("Not connected to Second Life.")
+        }
+        return .unsupported("Deleting classifieds is not available on this gateway.")
+    }
+
+    func fetchNotes(
+        avatarId: UUID,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<String> {
+        _ = avatarId
+        guard hasSession else {
+            return .failed("Not connected to Second Life.")
+        }
+        return .unsupported("Loading resident notes is not available on this gateway.")
+    }
+
+    func updateNotes(
+        avatarId: UUID,
+        notes: String,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<String> {
+        _ = (avatarId, notes)
+        guard hasSession else {
+            return .failed("Not connected to Second Life.")
+        }
+        return .unsupported("Saving resident notes is not available on this gateway.")
     }
 
     func sendFriendRequest(

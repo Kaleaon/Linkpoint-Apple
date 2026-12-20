@@ -3264,7 +3264,8 @@ final class SocialChatStore {
             distanceMeters: matchingNearby?.distanceMetres,
             isMuted: mutedResidentIds.contains(id) || muteStore.isMuted(agentId: id),
             isSelf: isSelf,
-            loadState: loadState
+            loadState: loadState,
+            notes: details?.notes
         )
     }
 
@@ -3388,6 +3389,160 @@ final class SocialChatStore {
                 }
                 completion(outcome)
             }
+        }
+    }
+
+    func savePick(_ draft: ResidentProfilePickDraft) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?> {
+        guard let selfId = signedInAgentId else {
+            return .failed("Signed-in resident UUID is not available.")
+        }
+        if let validationError = ResidentProfileWriteValidator.validatePick(draft) {
+            return .failed(validationError)
+        }
+        guard let normalized = ResidentProfileWriteValidator.normalizedPick(draft) else {
+            return .failed("Pick details are invalid.")
+        }
+        let outcome = await residentProfileGateway.savePick(
+            agentId: selfId,
+            draft: normalized,
+            hasSession: hasActiveSession
+        )
+        if case .live(let refreshed) = outcome {
+            applyRefreshedSelfProfile(selfId: selfId, refreshed: refreshed)
+        }
+        return outcome
+    }
+
+    func deletePick(pickId: UUID) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?> {
+        guard let selfId = signedInAgentId else {
+            return .failed("Signed-in resident UUID is not available.")
+        }
+        let outcome = await residentProfileGateway.deletePick(
+            agentId: selfId,
+            pickId: pickId,
+            hasSession: hasActiveSession
+        )
+        if case .live(let refreshed) = outcome {
+            applyRefreshedSelfProfile(selfId: selfId, refreshed: refreshed)
+        }
+        return outcome
+    }
+
+    func saveClassified(_ draft: ResidentProfileClassifiedDraft) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?> {
+        guard let selfId = signedInAgentId else {
+            return .failed("Signed-in resident UUID is not available.")
+        }
+        if let validationError = ResidentProfileWriteValidator.validateClassified(draft) {
+            return .failed(validationError)
+        }
+        guard let normalized = ResidentProfileWriteValidator.normalizedClassified(draft) else {
+            return .failed("Classified details are invalid.")
+        }
+        let outcome = await residentProfileGateway.saveClassified(
+            agentId: selfId,
+            draft: normalized,
+            hasSession: hasActiveSession
+        )
+        if case .live(let refreshed) = outcome {
+            applyRefreshedSelfProfile(selfId: selfId, refreshed: refreshed)
+        }
+        return outcome
+    }
+
+    func deleteClassified(classifiedId: UUID) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?> {
+        guard let selfId = signedInAgentId else {
+            return .failed("Signed-in resident UUID is not available.")
+        }
+        let outcome = await residentProfileGateway.deleteClassified(
+            agentId: selfId,
+            classifiedId: classifiedId,
+            hasSession: hasActiveSession
+        )
+        if case .live(let refreshed) = outcome {
+            applyRefreshedSelfProfile(selfId: selfId, refreshed: refreshed)
+        }
+        return outcome
+    }
+
+    func loadNotes(for avatarId: UUID) async -> SocialProfileGatewayOutcome<String> {
+        guard avatarId != ResidentProfile.nilUUID else {
+            return .failed("Resident UUID is not available.")
+        }
+        let outcome = await residentProfileGateway.fetchNotes(
+            avatarId: avatarId,
+            hasSession: hasActiveSession
+        )
+        if case .live(let notes) = outcome {
+            applyUpdatedNotes(notes, for: avatarId)
+        }
+        return outcome
+    }
+
+    func saveNotes(_ notes: String, for avatarId: UUID) async -> SocialProfileGatewayOutcome<String> {
+        guard avatarId != ResidentProfile.nilUUID else {
+            return .failed("Resident UUID is not available.")
+        }
+        if let validationError = ResidentProfileWriteValidator.validateNotes(notes) {
+            return .failed(validationError)
+        }
+        guard let normalized = ResidentProfileWriteValidator.normalizedNotes(notes) else {
+            return .failed("Notes are invalid.")
+        }
+        let outcome = await residentProfileGateway.updateNotes(
+            avatarId: avatarId,
+            notes: normalized,
+            hasSession: hasActiveSession
+        )
+        if case .live(let savedNotes) = outcome {
+            applyUpdatedNotes(savedNotes, for: avatarId)
+        }
+        return outcome
+    }
+
+    private func applyRefreshedSelfProfile(selfId: UUID, refreshed: ResidentProfileDetails?) {
+        if let refreshed {
+            cachedProfileDetails[selfId] = refreshed
+            profileLoadStates[selfId] = .loaded
+            onProfileDetailsCached?(selfId, refreshed)
+            if profileTarget?.id == selfId {
+                profileTarget = buildProfileTarget(
+                    id: selfId,
+                    fallbackName: profileTarget?.displayName ?? signedInDisplayName ?? "Resident",
+                    details: refreshed,
+                    loadState: .loaded
+                )
+            }
+        } else {
+            refreshProfile(id: selfId)
+        }
+    }
+
+    private func applyUpdatedNotes(_ notes: String, for avatarId: UUID) {
+        let existing = cachedProfileDetails[avatarId]
+        let updated = ResidentProfileDetails(
+            bio: existing?.bio,
+            firstLifeBio: existing?.firstLifeBio,
+            bornOn: existing?.bornOn,
+            partnerId: existing?.partnerId,
+            profileUrl: existing?.profileUrl,
+            imageId: existing?.imageId,
+            firstLifeImageId: existing?.firstLifeImageId,
+            picks: existing?.picks ?? [],
+            classifieds: existing?.classifieds ?? [],
+            groups: existing?.groups ?? [],
+            allowPublish: existing?.allowPublish ?? true,
+            isOnline: existing?.isOnline,
+            notes: notes
+        )
+        cachedProfileDetails[avatarId] = updated
+        if profileTarget?.id == avatarId {
+            let state = profileLoadStates[avatarId] ?? profileTarget?.loadState ?? .loaded
+            profileTarget = buildProfileTarget(
+                id: avatarId,
+                fallbackName: profileTarget?.displayName ?? "Resident",
+                details: updated,
+                loadState: state
+            )
         }
     }
 

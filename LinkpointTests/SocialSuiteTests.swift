@@ -1051,6 +1051,188 @@ final class SocialSuiteTests: XCTestCase {
         XCTAssertNil(store.activeGroupId)
     }
 
+    // MARK: - Profile Pick, Classified & Notes Validators and Store Flows
+
+    func testResidentGlobalPositionFromRegionHandleAndLocalPosition() {
+        let handle = Int64(bitPattern: MapSearchTeleportPolicy.regionHandle(gridX: 1000, gridY: 1002))
+        let pos = ResidentGlobalPosition.from(
+            regionHandle: handle,
+            localPosition: (x: 128.5, y: 64.25, z: 30.0)
+        )
+        XCTAssertEqual(pos.x, 1000.0 * 256.0 + 128.5, accuracy: 0.001)
+        XCTAssertEqual(pos.y, 1002.0 * 256.0 + 64.25, accuracy: 0.001)
+        XCTAssertEqual(pos.z, 30.0, accuracy: 0.001)
+        XCTAssertTrue(pos.hasPosition)
+
+        let zeroPos = ResidentGlobalPosition.from(regionHandle: 0, localPosition: nil)
+        XCTAssertFalse(zeroPos.hasPosition)
+    }
+
+    func testResidentProfileWriteValidatorPickRules() {
+        let emptyDraft = ResidentProfilePickDraft(name: "   ", description: "Hello")
+        XCTAssertNotNil(ResidentProfileWriteValidator.validatePick(emptyDraft))
+        XCTAssertNil(ResidentProfileWriteValidator.normalizedPick(emptyDraft))
+
+        let tooLongName = ResidentProfilePickDraft(
+            name: String(repeating: "a", count: ResidentProfileWriteValidator.maxPickNameLength + 1)
+        )
+        XCTAssertNotNil(ResidentProfileWriteValidator.validatePick(tooLongName))
+
+        let controlCharName = ResidentProfilePickDraft(name: "Club\nLine2")
+        XCTAssertNotNil(ResidentProfileWriteValidator.validatePick(controlCharName))
+
+        let tooLongDesc = ResidentProfilePickDraft(
+            name: "Valid Pick",
+            description: String(repeating: "d", count: ResidentProfileWriteValidator.maxPickDescriptionLength + 1)
+        )
+        XCTAssertNotNil(ResidentProfileWriteValidator.validatePick(tooLongDesc))
+
+        let validDraft = ResidentProfilePickDraft(
+            name: "  Sunset Beach  ",
+            description: "  Line 1\nLine 2  "
+        )
+        XCTAssertNil(ResidentProfileWriteValidator.validatePick(validDraft))
+        let normalized = ResidentProfileWriteValidator.normalizedPick(validDraft)
+        XCTAssertEqual(normalized?.name, "Sunset Beach")
+        XCTAssertEqual(normalized?.description, "Line 1\nLine 2")
+    }
+
+    func testResidentProfileWriteValidatorClassifiedRulesAndFeeConfirmation() {
+        let emptyTitle = ResidentProfileClassifiedDraft(name: "")
+        XCTAssertNotNil(ResidentProfileWriteValidator.validateClassified(emptyTitle))
+
+        let badCategory = ResidentProfileClassifiedDraft(name: "Shop", category: 99)
+        XCTAssertNotNil(ResidentProfileWriteValidator.validateClassified(badCategory))
+
+        let negativePrice = ResidentProfileClassifiedDraft(name: "Shop", priceForListing: -10)
+        XCTAssertNotNil(ResidentProfileWriteValidator.validateClassified(negativePrice))
+
+        let newListing = ResidentProfileClassifiedDraft(
+            name: "  Main Store  ",
+            description: "  Quality goods  ",
+            category: ResidentClassifiedCategory.shopping.rawValue,
+            maturity: .moderate,
+            autoRenew: true,
+            priceForListing: 150,
+            isNew: true,
+            originalPrice: 0
+        )
+        XCTAssertNil(ResidentProfileWriteValidator.validateClassified(newListing))
+        XCTAssertEqual(newListing.classifiedFlags, 0x01 | ResidentProfileClassifiedDraft.autoRenewFlagBit)
+        XCTAssertTrue(newListing.requiresFeeConfirmation)
+        XCTAssertEqual(newListing.feeConfirmationAmount, 150)
+
+        let existing = ResidentProfileClassified(
+            id: UUID(),
+            name: "Main Store",
+            description: "Quality goods",
+            simName: "Ahern",
+            parcelName: "Market",
+            category: ResidentClassifiedCategory.shopping.rawValue,
+            classifiedFlags: 0x02 | ResidentProfileClassifiedDraft.autoRenewFlagBit,
+            priceForListing: 100
+        )
+        var editDraft = ResidentProfileClassifiedDraft(from: existing)
+        XCTAssertEqual(editDraft.maturity, .adult)
+        XCTAssertTrue(editDraft.autoRenew)
+        XCTAssertFalse(editDraft.requiresFeeConfirmation)
+        XCTAssertEqual(editDraft.feeConfirmationAmount, 0)
+
+        editDraft.priceForListing = 250
+        XCTAssertTrue(editDraft.requiresFeeConfirmation)
+        XCTAssertEqual(editDraft.feeConfirmationAmount, 150)
+    }
+
+    func testResidentProfileWriteValidatorNotesRules() {
+        XCTAssertNil(ResidentProfileWriteValidator.validateNotes(""))
+        XCTAssertEqual(ResidentProfileWriteValidator.normalizedNotes("  Met at Ahern\nBuilder  "), "Met at Ahern\nBuilder")
+
+        let tooLong = String(repeating: "n", count: ResidentProfileWriteValidator.maxNotesLength + 1)
+        XCTAssertNotNil(ResidentProfileWriteValidator.validateNotes(tooLong))
+
+        let nulByte = "Bad\0Note"
+        XCTAssertNotNil(ResidentProfileWriteValidator.validateNotes(nulByte))
+    }
+
+    @MainActor
+    func testSocialChatStoreSavesAndDeletesPicksClassifiedsAndNotes() async {
+        let store = SocialChatStore()
+        let gateway = MockResidentProfileGateway()
+        let selfId = UUID()
+        let otherId = UUID()
+        store.residentProfileGateway = gateway
+        store.hasActiveSession = true
+        store.signedInAgentId = selfId
+        store.signedInDisplayName = "Test Resident"
+        store.openProfile(id: selfId, name: "Test Resident")
+
+        let pickDraft = ResidentProfilePickDraft(
+            name: "Favorite Cafe",
+            description: "Great coffee",
+            simName: "Ahern",
+            posGlobal: ResidentGlobalPosition(x: 256_128, y: 256_128, z: 25),
+            isNew: true
+        )
+        let savePickOutcome = await store.savePick(pickDraft)
+        if case .live(let refreshed) = savePickOutcome {
+            XCTAssertEqual(refreshed?.picks.count, 1)
+            XCTAssertEqual(refreshed?.picks.first?.name, "Favorite Cafe")
+        } else {
+            XCTFail("Expected .live pick save outcome, got \(savePickOutcome)")
+        }
+        XCTAssertEqual(gateway.savedPicks.count, 1)
+        XCTAssertEqual(store.profileTarget?.picks.first?.name, "Favorite Cafe")
+
+        let deletePickOutcome = await store.deletePick(pickId: pickDraft.pickId)
+        if case .live(let refreshed) = deletePickOutcome {
+            XCTAssertEqual(refreshed?.picks.count, 0)
+        } else {
+            XCTFail("Expected .live pick delete outcome, got \(deletePickOutcome)")
+        }
+        XCTAssertEqual(gateway.deletedPickIds, [pickDraft.pickId])
+        XCTAssertEqual(store.profileTarget?.picks.count, 0)
+
+        let classifiedDraft = ResidentProfileClassifiedDraft(
+            name: "Weekend Sale",
+            description: "50% off furniture",
+            category: ResidentClassifiedCategory.shopping.rawValue,
+            maturity: .general,
+            autoRenew: true,
+            priceForListing: 75,
+            simName: "Ahern",
+            isNew: true
+        )
+        let saveClassifiedOutcome = await store.saveClassified(classifiedDraft)
+        if case .live(let refreshed) = saveClassifiedOutcome {
+            XCTAssertEqual(refreshed?.classifieds.count, 1)
+            XCTAssertEqual(refreshed?.classifieds.first?.priceForListing, 75)
+        } else {
+            XCTFail("Expected .live classified save outcome, got \(saveClassifiedOutcome)")
+        }
+        XCTAssertEqual(gateway.savedClassifieds.count, 1)
+        XCTAssertEqual(store.profileTarget?.classifieds.first?.name, "Weekend Sale")
+
+        let deleteClassifiedOutcome = await store.deleteClassified(classifiedId: classifiedDraft.classifiedId)
+        if case .live(let refreshed) = deleteClassifiedOutcome {
+            XCTAssertEqual(refreshed?.classifieds.count, 0)
+        } else {
+            XCTFail("Expected .live classified delete outcome, got \(deleteClassifiedOutcome)")
+        }
+        XCTAssertEqual(gateway.deletedClassifiedIds, [classifiedDraft.classifiedId])
+        XCTAssertEqual(store.profileTarget?.classifieds.count, 0)
+
+        gateway.notesByAvatarId[otherId] = "Met at sandbox"
+        store.openProfile(id: otherId, name: "Other Resident")
+        let loadNotesOutcome = await store.loadNotes(for: otherId)
+        XCTAssertEqual(loadNotesOutcome, .live("Met at sandbox"))
+        XCTAssertEqual(store.profileTarget?.notes, "Met at sandbox")
+
+        let saveNotesOutcome = await store.saveNotes("  Co-builder on Ahern  ", for: otherId)
+        XCTAssertEqual(saveNotesOutcome, .live("Co-builder on Ahern"))
+        XCTAssertEqual(gateway.notesByAvatarId[otherId], "Co-builder on Ahern")
+        XCTAssertEqual(store.profileTarget?.notes, "Co-builder on Ahern")
+    }
+
     private func assertLiveOutcome(
         _ outcome: SocialProfileGatewayOutcome<Void>,
         file: StaticString = #filePath,
@@ -1069,6 +1251,11 @@ private final class MockResidentProfileGateway: ResidentProfileGateway {
     var nextFetchOutcome: SocialProfileGatewayOutcome<ResidentProfileDetails>?
     var fetchedIds: [UUID] = []
     var updatedDrafts: [ResidentProfileEditDraft] = []
+    var savedPicks: [ResidentProfilePickDraft] = []
+    var deletedPickIds: [UUID] = []
+    var savedClassifieds: [ResidentProfileClassifiedDraft] = []
+    var deletedClassifiedIds: [UUID] = []
+    var notesByAvatarId: [UUID: String] = [:]
     var friendRequests: [UUID] = []
     var removedFriends: [UUID] = []
     var teleportOffers: [UUID] = []
@@ -1107,6 +1294,150 @@ private final class MockResidentProfileGateway: ResidentProfileGateway {
             firstLifeImageId: draft.firstLifeImageId,
             allowPublish: draft.allowPublish
         )))
+    }
+
+    func savePick(
+        agentId _: UUID,
+        draft: ResidentProfilePickDraft,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?> {
+        guard hasSession else { return .failed("Not connected") }
+        savedPicks.append(draft)
+        let pick = ResidentProfilePick(
+            id: draft.pickId,
+            name: draft.name,
+            description: draft.description,
+            simName: draft.simName,
+            snapshotId: draft.snapshotId,
+            parcelId: draft.parcelId,
+            posGlobal: draft.posGlobal
+        )
+        let updatedPicks = nextProfile.picks.filter { $0.id != pick.id } + [pick]
+        nextProfile = ResidentProfileDetails(
+            bio: nextProfile.bio,
+            firstLifeBio: nextProfile.firstLifeBio,
+            bornOn: nextProfile.bornOn,
+            partnerId: nextProfile.partnerId,
+            profileUrl: nextProfile.profileUrl,
+            imageId: nextProfile.imageId,
+            firstLifeImageId: nextProfile.firstLifeImageId,
+            picks: updatedPicks,
+            classifieds: nextProfile.classifieds,
+            groups: nextProfile.groups,
+            allowPublish: nextProfile.allowPublish,
+            isOnline: nextProfile.isOnline,
+            notes: nextProfile.notes
+        )
+        return .live(nextProfile)
+    }
+
+    func deletePick(
+        agentId _: UUID,
+        pickId: UUID,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?> {
+        guard hasSession else { return .failed("Not connected") }
+        deletedPickIds.append(pickId)
+        let updatedPicks = nextProfile.picks.filter { $0.id != pickId }
+        nextProfile = ResidentProfileDetails(
+            bio: nextProfile.bio,
+            firstLifeBio: nextProfile.firstLifeBio,
+            bornOn: nextProfile.bornOn,
+            partnerId: nextProfile.partnerId,
+            profileUrl: nextProfile.profileUrl,
+            imageId: nextProfile.imageId,
+            firstLifeImageId: nextProfile.firstLifeImageId,
+            picks: updatedPicks,
+            classifieds: nextProfile.classifieds,
+            groups: nextProfile.groups,
+            allowPublish: nextProfile.allowPublish,
+            isOnline: nextProfile.isOnline,
+            notes: nextProfile.notes
+        )
+        return .live(nextProfile)
+    }
+
+    func saveClassified(
+        agentId _: UUID,
+        draft: ResidentProfileClassifiedDraft,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?> {
+        guard hasSession else { return .failed("Not connected") }
+        savedClassifieds.append(draft)
+        let classified = ResidentProfileClassified(
+            id: draft.classifiedId,
+            name: draft.name,
+            description: draft.description,
+            simName: draft.simName,
+            parcelName: draft.parcelName,
+            parcelId: draft.parcelId,
+            snapshotId: draft.snapshotId,
+            posGlobal: draft.posGlobal,
+            category: draft.category,
+            classifiedFlags: draft.classifiedFlags,
+            priceForListing: draft.priceForListing
+        )
+        let updatedClassifieds = nextProfile.classifieds.filter { $0.id != classified.id } + [classified]
+        nextProfile = ResidentProfileDetails(
+            bio: nextProfile.bio,
+            firstLifeBio: nextProfile.firstLifeBio,
+            bornOn: nextProfile.bornOn,
+            partnerId: nextProfile.partnerId,
+            profileUrl: nextProfile.profileUrl,
+            imageId: nextProfile.imageId,
+            firstLifeImageId: nextProfile.firstLifeImageId,
+            picks: nextProfile.picks,
+            classifieds: updatedClassifieds,
+            groups: nextProfile.groups,
+            allowPublish: nextProfile.allowPublish,
+            isOnline: nextProfile.isOnline,
+            notes: nextProfile.notes
+        )
+        return .live(nextProfile)
+    }
+
+    func deleteClassified(
+        agentId _: UUID,
+        classifiedId: UUID,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?> {
+        guard hasSession else { return .failed("Not connected") }
+        deletedClassifiedIds.append(classifiedId)
+        let updatedClassifieds = nextProfile.classifieds.filter { $0.id != classifiedId }
+        nextProfile = ResidentProfileDetails(
+            bio: nextProfile.bio,
+            firstLifeBio: nextProfile.firstLifeBio,
+            bornOn: nextProfile.bornOn,
+            partnerId: nextProfile.partnerId,
+            profileUrl: nextProfile.profileUrl,
+            imageId: nextProfile.imageId,
+            firstLifeImageId: nextProfile.firstLifeImageId,
+            picks: nextProfile.picks,
+            classifieds: updatedClassifieds,
+            groups: nextProfile.groups,
+            allowPublish: nextProfile.allowPublish,
+            isOnline: nextProfile.isOnline,
+            notes: nextProfile.notes
+        )
+        return .live(nextProfile)
+    }
+
+    func fetchNotes(
+        avatarId: UUID,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<String> {
+        guard hasSession else { return .failed("Not connected") }
+        return .live(notesByAvatarId[avatarId] ?? "")
+    }
+
+    func updateNotes(
+        avatarId: UUID,
+        notes: String,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<String> {
+        guard hasSession else { return .failed("Not connected") }
+        notesByAvatarId[avatarId] = notes
+        return .live(notes)
     }
 
     func sendFriendRequest(
