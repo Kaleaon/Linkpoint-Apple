@@ -493,6 +493,11 @@ final class AvatarPoseCoordinator {
     /// leg wires it to the stored ARC pref.
     var maxAvatarComplexity: Int = 350_000
 
+    /// Per-avatar render overrides (`alwaysRender` / `doNotRender`) keyed by
+    /// avatar UUID, synced from `RenderingSettingsStore` for both Metal and
+    /// Filament renderers.
+    var avatarRenderOverrides: [UUID: AvatarRenderSetting] = [:]
+
     /// Live self-only poser bone rotation overrides (`G-454-2`).
     /// Assigning a different map dirties every tracked avatar state;
     /// re-assigning an identical map is a no-op so skeletons stay clean.

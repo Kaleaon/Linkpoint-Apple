@@ -1603,7 +1603,7 @@ struct MoreHubView: View {
                         .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                         .frame(minWidth: 44, minHeight: 44)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.linkpointFocusableCircle)
                 .accessibilityLabel(L10n.Inventory.clearSearch.key)
                 .accessibilityIdentifier("more_hub_search_clear")
             }
@@ -1671,7 +1671,7 @@ struct MoreHubView: View {
             .padding(.horizontal, MoreHubStyle.profileRowHPadding)
             .padding(.vertical, MoreHubStyle.profileRowVPadding)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.linkpointFocusable(cornerRadius: radius))
         .background(
             MoreHubStyle.profileSurface(chrome).color(theme.scheme),
             in: RoundedRectangle(cornerRadius: radius)
@@ -1719,7 +1719,7 @@ struct MoreHubView: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: radius))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.linkpointFocusable(cornerRadius: radius))
         .accessibilityIdentifier("more_item_mcp_agent")
     }
 
@@ -1800,7 +1800,7 @@ struct MoreHubView: View {
             .padding(.vertical, MoreHubStyle.tilePaddingV)
             .frame(minHeight: MoreHubStyle.tileMinHeight)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.linkpointFocusable(cornerRadius: radius))
         .frame(maxWidth: .infinity)
         .background(
             MoreHubStyle.tileSurface(chrome).color(theme.scheme),
@@ -1882,7 +1882,7 @@ struct MoreHubView: View {
             .padding(.vertical, MoreHubStyle.rowPaddingV)
             .frame(minHeight: MoreHubStyle.rowMinHeight)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.linkpointFocusableRectangle)
         .accessibilityIdentifier(screen.testTag)
     }
 
@@ -1951,7 +1951,7 @@ struct MoreHubView: View {
             .padding(.vertical, MoreHubStyle.rowPaddingV)
             .frame(minHeight: MoreHubStyle.rowMinHeight)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.linkpointFocusableRectangle)
         .accessibilityIdentifier("more_search_setting_\(item.destinationId)")
     }
 

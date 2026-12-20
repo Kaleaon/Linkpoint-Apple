@@ -510,6 +510,20 @@ if [ -f "$SCRIPT_REVOCATION_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
   fi
 fi
 
+# Apply staged profile pick/classified write verbs patch (PickInfoUpdate Low 185,
+# PickDelete Low 186, ClassifiedInfoUpdate Low 45, ClassifiedDelete Low 46, and
+# ViewerSession.updatePick/deletePick/updateClassified/deleteClassified alongside
+# existing AvatarNotesRequest/AvatarNotesUpdate) if upstream linkpoint-base has
+# not landed them yet (idempotent).
+PROFILE_WRITE_VERBS_PATCH="$REPO_ROOT/docs/linkpoint-base-profile-write-verbs.patch"
+if [ -f "$PROFILE_WRITE_VERBS_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+  if ! grep -q "fun updatePick(" "$VIEWER_SESSION_KT"; then
+    echo "Applying staged profile write verbs patch to $BASE"
+    git -C "$BASE" apply --check "$PROFILE_WRITE_VERBS_PATCH"
+    git -C "$BASE" apply "$PROFILE_WRITE_VERBS_PATCH"
+  fi
+fi
+
 # Apply staged Region & Estate tools patch (Msg.RequestRegionInfo Low 141,
 # Msg.RegionInfo Low 142, Msg.EstateOwnerMessage Low 260, Msg.LandStatRequest
 # Low 421, Msg.LandStatReply Low 422, ViewerSession.requestRegionInfo,

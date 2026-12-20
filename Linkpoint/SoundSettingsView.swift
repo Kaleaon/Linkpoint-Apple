@@ -15,6 +15,7 @@ struct SoundSettingsView: View {
     @Environment(VoiceStore.self) private var voiceStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(SharedMediaStore.self) private var sharedMediaStore
+    @Environment(ParcelMediaFilterStore.self) private var parcelMediaFilterStore
     @Environment(NetworkDataSaverMonitor.self) private var dataSaverMonitor
     @Environment(ParcelAudioPlayerController.self) private var parcelAudioPlayer
     @Environment(\.dismiss) private var dismiss
@@ -26,6 +27,10 @@ struct SoundSettingsView: View {
     @State private var newAllowedDomainInput = ""
     @State private var newBlockedDomainInput = ""
     @State private var sharedMediaStatusMessage: String?
+    @State private var newMediaFilterAllowedDomainInput = ""
+    @State private var newMediaFilterBlockedDomainInput = ""
+    @State private var mediaFilterStatusMessage: String?
+    @State private var pendingDestructiveAction: PendingDestructiveAction?
     @State private var keywordPreviewSample =
         "Hey, are you coming to the event tonight?"
 
@@ -35,6 +40,7 @@ struct SoundSettingsView: View {
                 verbatimTitle: MoreScreen.sound.label,
                 embeddedInNavigationStack: embeddedInNavigationStack
             )
+            .destructiveConfirmation($pendingDestructiveAction)
     }
 
     private var settingsList: some View {
@@ -356,6 +362,9 @@ struct SoundSettingsView: View {
                 )
             }
 
+            // Dedicated Parcel Media Filter preferences & domain lists
+            parcelMediaFilterSection
+
             // Shared Media (Media on a Prim) preferences & domain filtering
             sharedMediaSection
 
@@ -563,6 +572,133 @@ struct SoundSettingsView: View {
         return result
     }
 
+    private var parcelMediaFilterSection: some View {
+        Section(L10n.Shell.MediaFilter.sectionTitle.key) {
+            AccessibleSwitchRow(
+                title: L10n.Shell.MediaFilter.toggleTitle.localized(in: locale),
+                isOn: Binding(
+                    get: { parcelMediaFilterStore.preferences.isEnabled },
+                    set: { parcelMediaFilterStore.setEnabled($0) }
+                ),
+                summary: L10n.Shell.MediaFilter.toggleSummary.localized(in: locale)
+            )
+            .accessibilityIdentifier("sound_settings_media_filter_toggle")
+
+            VStack(alignment: .leading, spacing: 8) {
+                AccessibleLabeledTextField(
+                    L10n.Shell.MediaFilter.allowedDomainLabel.key,
+                    text: $newMediaFilterAllowedDomainInput,
+                    prompt: L10n.Shell.MediaFilter.allowedDomainPrompt.key,
+                    accessibilityIdentifier: "sound_settings_media_filter_allow_input"
+                )
+                Button(L10n.Shell.MediaFilter.addAllowed.key) {
+                    if parcelMediaFilterStore.addAllowedDomain(newMediaFilterAllowedDomainInput) {
+                        newMediaFilterAllowedDomainInput = ""
+                        mediaFilterStatusMessage = L10n.Shell.MediaFilter.statusAddedAllowed
+                            .localized(in: locale)
+                    } else {
+                        mediaFilterStatusMessage = L10n.Shell.MediaFilter.statusInvalidPattern
+                            .localized(in: locale)
+                    }
+                }
+                .buttonStyle(.bordered)
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("sound_settings_media_filter_add_allowed")
+
+                ForEach(parcelMediaFilterStore.preferences.allowedDomains, id: \.self) { pattern in
+                    HStack {
+                        Text(pattern)
+                            .linkpointFont(.footnote)
+                        Spacer()
+                        Button(L10n.Shell.Common.remove.key, role: .destructive) {
+                            parcelMediaFilterStore.removeAllowedDomain(pattern)
+                        }
+                        .buttonStyle(.bordered)
+                        .frame(minHeight: 44)
+                        .accessibilityLabel(
+                            L10n.Shell.MediaFilter.removeAllowedA11y.formatted(
+                                in: locale,
+                                values: ["pattern": pattern]
+                            )
+                        )
+                    }
+                }
+            }
+            .padding(.vertical, 4)
+
+            VStack(alignment: .leading, spacing: 8) {
+                AccessibleLabeledTextField(
+                    L10n.Shell.MediaFilter.blockedDomainLabel.key,
+                    text: $newMediaFilterBlockedDomainInput,
+                    prompt: L10n.Shell.MediaFilter.blockedDomainPrompt.key,
+                    accessibilityIdentifier: "sound_settings_media_filter_block_input"
+                )
+                Button(L10n.Shell.MediaFilter.addBlocked.key) {
+                    if parcelMediaFilterStore.addBlockedDomain(newMediaFilterBlockedDomainInput) {
+                        newMediaFilterBlockedDomainInput = ""
+                        mediaFilterStatusMessage = L10n.Shell.MediaFilter.statusAddedBlocked
+                            .localized(in: locale)
+                    } else {
+                        mediaFilterStatusMessage = L10n.Shell.MediaFilter.statusInvalidPattern
+                            .localized(in: locale)
+                    }
+                }
+                .buttonStyle(.bordered)
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("sound_settings_media_filter_add_blocked")
+
+                ForEach(parcelMediaFilterStore.preferences.blockedDomains, id: \.self) { pattern in
+                    HStack {
+                        Text(pattern)
+                            .linkpointFont(.footnote)
+                        Spacer()
+                        Button(L10n.Shell.Common.remove.key, role: .destructive) {
+                            parcelMediaFilterStore.removeBlockedDomain(pattern)
+                        }
+                        .buttonStyle(.bordered)
+                        .frame(minHeight: 44)
+                        .accessibilityLabel(
+                            L10n.Shell.MediaFilter.removeBlockedA11y.formatted(
+                                in: locale,
+                                values: ["pattern": pattern]
+                            )
+                        )
+                    }
+                }
+            }
+            .padding(.vertical, 4)
+
+            HStack {
+                Text(
+                    L10n.Shell.MediaFilter.sessionDecisionsSummary.formatted(
+                        in: locale,
+                        values: ["count": "\(parcelMediaFilterStore.sessionDecisionCount)"]
+                    )
+                )
+                .linkpointFont(.footnote)
+                .foregroundStyle(.secondary)
+                Spacer()
+                Button(L10n.Shell.MediaFilter.clearSession.key, role: .destructive) {
+                    parcelMediaFilterStore.clearSessionDecisions()
+                    mediaFilterStatusMessage = L10n.Shell.MediaFilter.statusClearedSession
+                        .localized(in: locale)
+                }
+                .buttonStyle(.bordered)
+                .frame(minHeight: 44)
+                .disabled(parcelMediaFilterStore.sessionDecisionCount == 0)
+                .accessibilityLabel(L10n.Shell.MediaFilter.clearSessionA11y.key)
+                .accessibilityIdentifier("sound_settings_media_filter_clear_session")
+            }
+
+            if let mediaFilterStatusMessage {
+                Text(mediaFilterStatusMessage)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                    .linkpointPoliteStatus(mediaFilterStatusMessage)
+            }
+        }
+    }
+
     private var sharedMediaSection: some View {
         Section(L10n.Settings.sharedMedia.key) {
             AccessibleSwitchRow(
@@ -654,9 +790,15 @@ struct SoundSettingsView: View {
 
             Button(L10n.Shell.SharedMedia.clearGridWebData.key, role: .destructive) {
                 let gridKey = lifecycleStore.lastGridKey ?? GridWebDataStorePolicy.defaultKey
-                let actions = sharedMediaStore.clearGrid(gridKey)
-                GridWebStoreWebKitExecutor.execute(actions)
-                sharedMediaStatusMessage = "Cleared isolated web data for \(GridWebDataStorePolicy.sanitize(gridKey))."
+                let sanitizedGridKey = GridWebDataStorePolicy.sanitize(gridKey)
+                pendingDestructiveAction = PendingDestructiveAction.fromPolicy(
+                    .clearGridWebData,
+                    name: sanitizedGridKey
+                ) {
+                    let actions = sharedMediaStore.clearGrid(gridKey)
+                    GridWebStoreWebKitExecutor.execute(actions)
+                    sharedMediaStatusMessage = "Cleared isolated web data for \(sanitizedGridKey)."
+                }
             }
             .frame(minHeight: 44)
             .accessibilityIdentifier("sound_settings_shared_media_clear_grid_data")
@@ -711,7 +853,7 @@ struct SoundSettingsView: View {
         switch parcelAudioPlayer.playbackState {
         case .playing:
             return .green
-        case .ducked:
+        case .ducked, .awaitingConsent:
             return .orange
         case .blocked, .failed:
             return .red
