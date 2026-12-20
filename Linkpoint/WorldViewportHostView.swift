@@ -4295,14 +4295,18 @@ private struct WorldPickBuyTarget: Identifiable {
 /// pass through; VoiceOver gets a count + loudest-direction
 /// summary instead of per-blip elements.
 struct SoundRadarRingView: View {
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
+
     let blips: [SoundRadarBlip]
 
     var body: some View {
         ZStack {
             Circle()
-                .strokeBorder(Color.white.opacity(0.35), lineWidth: 1)
+                .strokeBorder(theme.scheme.inverseOnSurface.color.opacity(0.35), lineWidth: 1)
             Circle()
-                .fill(Color.white.opacity(0.8))
+                .fill(theme.scheme.inverseOnSurface.color.opacity(0.8))
                 .frame(width: 4, height: 4)
             ForEach(blips, id: \.id) { blip in
                 Circle()
@@ -4317,7 +4321,7 @@ struct SoundRadarRingView: View {
             }
         }
         .frame(width: 72, height: 72)
-        .background(Color.black.opacity(0.35), in: Circle())
+        .background(theme.scheme.scrim.color.opacity(0.35), in: Circle())
         .allowsHitTesting(false)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilitySummary)
@@ -4327,11 +4331,21 @@ struct SoundRadarRingView: View {
     private func color(for kind: SoundRadarBlipKind) -> Color {
         switch kind {
         case .voice:
-            return .green
+            return theme.statusChromeColor(
+                .positive,
+                colourblindPreset: colourblindPreset,
+                highContrast: highContrast,
+                on: theme.scheme.scrim
+            )
         case .avatarSound:
-            return .orange
+            return theme.statusChromeColor(
+                .warning,
+                colourblindPreset: colourblindPreset,
+                highContrast: highContrast,
+                on: theme.scheme.scrim
+            )
         case .objectSound:
-            return .cyan
+            return theme.extra.info.color
         }
     }
 

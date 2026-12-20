@@ -40,6 +40,9 @@ struct AssetUploadView: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
 
     let initialFolderId: UUID?
 
@@ -412,7 +415,13 @@ struct AssetUploadView: View {
     private var capabilityPill: some View {
         HStack(spacing: 6) {
             Image(systemName: commerceInventoryStore.hasUploadCapability ? "checkmark.circle.fill" : "xmark.circle.fill")
-                .foregroundStyle(commerceInventoryStore.hasUploadCapability ? .green : .orange)
+                .foregroundStyle(
+                    theme.statusChromeColor(
+                        commerceInventoryStore.hasUploadCapability ? .positive : .warning,
+                        colourblindPreset: colourblindPreset,
+                        highContrast: highContrast
+                    )
+                )
                 .accessibilityHidden(true)
             Text(commerceInventoryStore.hasUploadCapability
                 ? "Grid upload capability available"
@@ -1057,6 +1066,8 @@ struct AssetUploadView: View {
 
 private struct AssetUploadQueueCard: View {
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
     @Environment(\.locale) private var locale
     let queue: AssetUploadQueueState
     let uploading: Bool
@@ -1143,7 +1154,7 @@ private struct AssetUploadQueueCard: View {
                     if let error = item.status.failureMessage ?? item.effectiveValidationError {
                         Text(error)
                             .linkpointFont(.caption)
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(theme.statusColor(.warning, colourblindPreset: colourblindPreset, highContrast: highContrast))
                     }
                 }
                 .padding(.horizontal, 10)
@@ -1384,6 +1395,8 @@ enum AssetGlbExporter {
 
 struct ColladaToGltfPipelineCard: View {
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
     let mesh: AssetInspection.Mesh?
     let stage: MeshConversionStage
     @Binding var convertToYUp: Bool
@@ -1414,7 +1427,7 @@ struct ColladaToGltfPipelineCard: View {
                 if !diagnostics.isHealthy {
                     Text(AppLocalization.string("upload.mesh.preflight_warning", locale: locale, placeholders: ["anomalies": diagnostics.anomalies.map { $0.label }.joined(separator: " · ")]))
                         .linkpointFont(.callout)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(theme.statusColor(.warning, colourblindPreset: colourblindPreset, highContrast: highContrast))
                 } else {
                     Text(AppLocalization.string("upload.mesh.preflight_summary", locale: locale, placeholders: ["summary": diagnostics.summaryMessage]))
                         .linkpointFont(.callout)
@@ -1488,6 +1501,9 @@ struct ColladaToGltfPipelineCard: View {
 
 struct NonMeshAssetInspectionCard: View {
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
     let inspection: AssetInspection
     let imagePreview: PlatformImage?
 
@@ -1509,7 +1525,7 @@ struct NonMeshAssetInspectionCard: View {
                 if !img.isPowerOfTwo {
                     Text(L10n.Shell.Upload.dimensionsAreNotPowerOf.key)
                         .linkpointFont(.callout)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(theme.statusColor(.warning, colourblindPreset: colourblindPreset, highContrast: highContrast))
                 }
             case let .animation(anim):
                 LabeledContent(L10n.Shell.Common.format.key, value: anim.formatLabel)
@@ -1550,7 +1566,9 @@ struct NonMeshAssetInspectionCard: View {
     }
 
     private func warningText(_ warning: String) -> some View {
-        Text(warning).linkpointFont(.callout).foregroundStyle(.orange)
+        Text(warning)
+            .linkpointFont(.callout)
+            .foregroundStyle(theme.statusColor(.warning, colourblindPreset: colourblindPreset, highContrast: highContrast))
     }
 }
 

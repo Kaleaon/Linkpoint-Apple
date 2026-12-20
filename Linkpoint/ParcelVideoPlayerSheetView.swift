@@ -21,6 +21,9 @@ import SwiftUI
 
 struct ParcelVideoPlayerSheetView: View {
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
 
     let target: ParcelVideoTarget
     let effectiveVolume: Float
@@ -39,7 +42,7 @@ struct ParcelVideoPlayerSheetView: View {
                 HStack(spacing: 4) {
                     Image(systemName: "lock.fill")
                         .linkpointFont(.caption, weight: .semibold)
-                        .foregroundStyle(.green)
+                        .foregroundStyle(theme.statusChromeColor(.positive, colourblindPreset: colourblindPreset, highContrast: highContrast))
                         .accessibilityHidden(true)
                     Text(target.verifiedHost)
                         .linkpointFont(.caption, weight: .semibold)

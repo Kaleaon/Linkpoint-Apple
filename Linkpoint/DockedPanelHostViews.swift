@@ -384,6 +384,9 @@ struct ObjectInteractionSheetView: View {
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
 
     @State private var metadata: WorldObjectMetadata?
     @State private var taskItems: [ShoppingTaskItem]?
@@ -1314,7 +1317,7 @@ struct ObjectInteractionSheetView: View {
                     } else if let containedNotecardError {
                         Text(containedNotecardError)
                             .linkpointFont(.subheadline)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast))
                             .linkpointPoliteStatus(containedNotecardError)
                     } else {
                         Text(containedNotecardBody ?? "")

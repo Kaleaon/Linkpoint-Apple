@@ -654,6 +654,8 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
     }
 
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
     @Environment(\.linkpointTextScale) private var textScale
     @State private var measuredWidth: CGFloat = 0
     @FocusState private var isHeaderFocused: Bool
@@ -753,7 +755,11 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
                     } label: {
                         Text(LocalizedStringKey(action.titleKey))
                             .linkpointFont(.caption)
-                            .foregroundStyle(action.isDestructive ? .red : tint)
+                            .foregroundStyle(
+                                action.isDestructive
+                                    ? theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast)
+                                    : tint
+                            )
                             .padding(.horizontal, 8)
                             .frame(minWidth: ReflowOverflowPolicy.minTouchTarget,
                                    minHeight: ReflowOverflowPolicy.minTouchTarget)

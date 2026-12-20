@@ -93,6 +93,9 @@ struct VoicePushToTalkControl: View {
 /// microphone mute toggle, 48 pt Reconnect Voice button, and hold-to-talk.
 struct VoiceCallControlsView: View {
     @Environment(VoiceStore.self) private var voiceStore
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
     @State private var announcedReconnectEpisode = false
     var showStatusLine: Bool = true
 
@@ -112,7 +115,7 @@ struct VoiceCallControlsView: View {
                             voiceStore.requestAcceptIncomingVoiceCall(callId: incoming.callId)
                         }
                         .buttonStyle(.borderedProminent)
-                        .tint(.green)
+                        .tint(theme.statusColor(.positive, colourblindPreset: colourblindPreset, highContrast: highContrast))
                         .frame(minHeight: 44)
                         .accessibilityIdentifier("voice_incoming_accept_button")
 

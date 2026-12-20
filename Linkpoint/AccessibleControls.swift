@@ -520,16 +520,20 @@ enum AccessibleControlsDefaults {
         error: LinkpointRGB,
         ok: LinkpointRGB,
         warn: LinkpointRGB,
-        outlineVariant: LinkpointRGB
+        outlineVariant: LinkpointRGB,
+        highContrast: Bool = false,
+        colourblindPreset: AccessibilityColourblindPreset = .off
     ) -> StatusBadgeColors {
         let accent: LinkpointRGB
         switch tone {
         case .neutral: accent = onSurfaceVariant
         case .primary: accent = primary
-        case .positive: accent = ok
-        case .warning: accent = warn
-        case .error: accent = error
+        case .positive: accent = AccessibilityCueColors.statusRGB(for: .positive, preset: colourblindPreset) ?? ok
+        case .warning: accent = AccessibilityCueColors.statusRGB(for: .warning, preset: colourblindPreset) ?? warn
+        case .error: accent = AccessibilityCueColors.statusRGB(for: .error, preset: colourblindPreset) ?? error
         }
+        let textMinRatio = highContrast ? ColorContrast.wcagAAAText : ColorContrast.wcagAAText
+        let chromeMinRatio = highContrast ? ColorContrast.wcagHighContrastChrome : ColorContrast.wcagAAChrome
         let blendFraction = tone == .neutral ? 0.35 : 0.16
         let tintSource = tone == .neutral ? surfaceVariant : accent
         let effectiveBg = ColorContrast.blend(surface, tintSource, fraction: blendFraction)
@@ -540,15 +544,15 @@ enum AccessibleControlsDefaults {
             containerColor: effectiveBg,
             borderColor: ColorContrast.ensureMinContrastAgainstBoth(
                 rawBorder, bg1: surface, bg2: effectiveBg,
-                minRatio: ColorContrast.wcagAAChrome
+                minRatio: chromeMinRatio
             ),
             iconTint: ColorContrast.ensureMinContrast(
                 fg: accent, bg: effectiveBg,
-                minRatio: ColorContrast.wcagAAChrome
+                minRatio: chromeMinRatio
             ),
             textTint: ColorContrast.ensureMinContrast(
                 fg: rawText, bg: effectiveBg,
-                minRatio: ColorContrast.wcagAAText
+                minRatio: textMinRatio
             )
         )
     }
@@ -1628,6 +1632,10 @@ struct AccessibleHoldOrToggleAction: Equatable {
     /// replace bare inline status `Text` elements in forms, lists, and sheets
     /// without visual layout regressions or VoiceOver focus jumps.
     struct AccessibleStatusBanner: View {
+        @Environment(\.linkpointTheme) private var theme
+        @Environment(\.linkpointHighContrast) private var highContrast
+        @Environment(\.linkpointColourblindPreset) private var colourblindPreset
+
         let message: String
         let role: AccessibleStatusBannerRole
         let font: LinkpointTextStyle
@@ -1653,12 +1661,20 @@ struct AccessibleHoldOrToggleAction: Equatable {
             self.announceInitial = announceInitial
         }
 
-        private var foregroundColor: Color {
+        private var statusRole: LinkpointStatusRole {
             switch role {
-            case .status: return .secondary
-            case .warning: return .orange
-            case .error: return .red
+            case .status: return .neutral
+            case .warning: return .warning
+            case .error: return .error
             }
+        }
+
+        private var foregroundColor: Color {
+            theme.statusColor(
+                statusRole,
+                colourblindPreset: colourblindPreset,
+                highContrast: highContrast
+            )
         }
 
         private var spokenText: String {
@@ -2976,12 +2992,26 @@ struct AccessibleHoldOrToggleAction: Equatable {
     /// "Error:" text prefix with an assertive live-region alert
     /// (WCAG 3.3.1, 1.4.1, 4.1.3).
     struct AccessibleErrorBanner: View {
-        let message: String
-        var tint: Color = .red
+        @Environment(\.linkpointTheme) private var theme
+        @Environment(\.linkpointHighContrast) private var highContrast
+        @Environment(\.linkpointColourblindPreset) private var colourblindPreset
 
-        init(message: String, tint: Color = .red) {
+        let message: String
+        let role: LinkpointStatusRole
+        var tint: Color?
+
+        init(message: String, role: LinkpointStatusRole = .error, tint: Color? = nil) {
             self.message = message
+            self.role = role
             self.tint = tint
+        }
+
+        private var resolvedTint: Color {
+            tint ?? theme.statusColor(
+                role,
+                colourblindPreset: colourblindPreset,
+                highContrast: highContrast
+            )
         }
 
         private var bannerText: String {
@@ -2991,11 +3021,11 @@ struct AccessibleHoldOrToggleAction: Equatable {
         var body: some View {
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(tint)
+                    .foregroundStyle(resolvedTint)
                     .accessibilityHidden(true)
                 Text(bannerText)
                     .linkpointFont(.footnote)
-                    .foregroundStyle(tint)
+                    .foregroundStyle(resolvedTint)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .accessibilityElement(children: .combine)
@@ -3013,6 +3043,8 @@ struct AccessibleHoldOrToggleAction: Equatable {
     /// from `theme.extra`, not the scheme.
     struct AccessibleStatusBadge: View {
         @Environment(\.linkpointTheme) private var theme
+        @Environment(\.linkpointHighContrast) private var highContrast
+        @Environment(\.linkpointColourblindPreset) private var colourblindPreset
 
         let label: String
         var tone: StatusBadgeTone = .neutral
@@ -3032,7 +3064,9 @@ struct AccessibleHoldOrToggleAction: Equatable {
                 error: theme.scheme.error,
                 ok: theme.extra.ok,
                 warn: theme.extra.warn,
-                outlineVariant: theme.scheme.outlineVariant
+                outlineVariant: theme.scheme.outlineVariant,
+                highContrast: theme.highContrast || highContrast,
+                colourblindPreset: colourblindPreset
             )
         }
 

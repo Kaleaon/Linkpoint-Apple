@@ -20,6 +20,8 @@ struct SoundSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
     @State private var showingVoiceMixer = false
     @State private var previousSpatialStatus: HeadTrackedSpatialAudioPolicy.Status?
     @State private var spatialAnnouncementText: String?
@@ -529,12 +531,12 @@ struct SoundSettingsView: View {
     }
 
     private var keywordHighlightColor: Color {
-        switch voiceStore.keywordAlertConfig.highlightStyle {
-        case .amber: return .orange
-        case .primary: return .accentColor
-        case .tertiary: return .purple
-        case .error: return .red
-        }
+        KeywordChatHighlightRendering.color(
+            for: voiceStore.keywordAlertConfig.highlightStyle,
+            theme: theme,
+            colourblindPreset: colourblindPreset,
+            highContrast: highContrast
+        )
     }
 
     private var keywordPreviewSegments: [KeywordPreviewSegment] {
@@ -706,17 +708,17 @@ struct SoundSettingsView: View {
 
     private var parcelStreamStatusColor: Color {
         if isParcelAudioPausedForDataSaver {
-            return .orange
+            return theme.statusColor(.warning, colourblindPreset: colourblindPreset, highContrast: highContrast)
         }
         switch parcelAudioPlayer.playbackState {
         case .playing:
-            return .green
+            return theme.statusColor(.positive, colourblindPreset: colourblindPreset, highContrast: highContrast)
         case .ducked:
-            return .orange
+            return theme.statusColor(.warning, colourblindPreset: colourblindPreset, highContrast: highContrast)
         case .blocked, .failed:
-            return .red
+            return theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast)
         case .idle, .stopped, .loading, .pausedByFocus:
-            return .secondary
+            return theme.statusColor(.neutral, colourblindPreset: colourblindPreset, highContrast: highContrast)
         }
     }
 

@@ -33,13 +33,20 @@ import SwiftUI
 /// link text).
 enum KeywordChatHighlightRendering {
     static func color(
-        for style: KeywordHighlightStyle
+        for style: KeywordHighlightStyle,
+        theme: LinkpointTheme = .default,
+        colourblindPreset: AccessibilityColourblindPreset = .off,
+        highContrast: Bool = false
     ) -> Color {
         switch style {
-        case .amber: return .orange
-        case .primary: return .accentColor
-        case .tertiary: return .purple
-        case .error: return .red
+        case .amber:
+            return theme.statusColor(.warning, colourblindPreset: colourblindPreset, highContrast: highContrast)
+        case .primary:
+            return theme.scheme.primary.color
+        case .tertiary:
+            return theme.scheme.tertiary.color
+        case .error:
+            return theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast)
         }
     }
 

@@ -1121,6 +1121,9 @@ struct MapLandmarksSectionView: View {
 /// data proves nothing and must not clutter every row
 /// with a guessed verdict.
 struct TeleportRegionHealthBadge: View {
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
     let health: TeleportRegionHealth
 
     private var labelKey: L10nKey {
@@ -1134,10 +1137,14 @@ struct TeleportRegionHealthBadge: View {
 
     private var tint: Color {
         switch health {
-        case .online: return .green
-        case .full: return .orange
-        case .offline: return .red
-        case .unknown: return .secondary
+        case .online:
+            return theme.statusColor(.positive, colourblindPreset: colourblindPreset, highContrast: highContrast)
+        case .full:
+            return theme.statusColor(.warning, colourblindPreset: colourblindPreset, highContrast: highContrast)
+        case .offline:
+            return theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast)
+        case .unknown:
+            return theme.statusColor(.neutral, colourblindPreset: colourblindPreset, highContrast: highContrast)
         }
     }
 

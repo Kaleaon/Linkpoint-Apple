@@ -181,6 +181,8 @@ struct ConnectionBackgroundSettingsView: View {
     @Environment(NetworkDataSaverMonitor.self) private var dataSaverMonitor
     @Environment(\.dismiss) private var dismiss
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
     #if os(iOS)
         @Environment(\.openURL) private var openURL
     #endif
@@ -402,7 +404,7 @@ struct ConnectionBackgroundSettingsView: View {
             if let warningMessage = dataSaverMonitor.budgetWarningMessage {
                 HStack(alignment: .top, spacing: 10) {
                     Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(theme.statusChromeColor(.warning, colourblindPreset: colourblindPreset, highContrast: highContrast))
                         .accessibilityHidden(true)
                     Text(warningMessage)
                         .linkpointFont(.footnote)

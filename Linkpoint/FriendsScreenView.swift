@@ -19,6 +19,9 @@ enum PeopleSegment: String, CaseIterable, Identifiable {
 struct FriendsScreenView: View {
     @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
+    @Environment(\.linkpointDifferentiateWithoutColor) private var differentiateWithoutColor
     var embeddedInNavigationStack: Bool = true
     var showsNotificationBell: Bool = true
     @Environment(SocialChatStore.self) private var socialChatStore
@@ -302,10 +305,29 @@ struct FriendsScreenView: View {
                 socialChatStore.openProfile(id: friend.id, name: gridName)
             } label: {
                 HStack(spacing: 10) {
-                    Circle()
-                        .fill(friend.online ? theme.extra.ok.color : Color.secondary.opacity(0.4))
-                        .frame(width: 10, height: 10)
-                        .accessibilityHidden(true)
+                    if differentiateWithoutColor {
+                        Image(systemName: friend.online ? "checkmark.circle.fill" : "circle")
+                            .linkpointFont(.caption)
+                            .foregroundStyle(
+                                theme.statusChromeColor(
+                                    friend.online ? .positive : .neutral,
+                                    colourblindPreset: colourblindPreset,
+                                    highContrast: highContrast
+                                )
+                            )
+                            .accessibilityHidden(true)
+                    } else {
+                        Circle()
+                            .fill(
+                                theme.statusChromeColor(
+                                    friend.online ? .positive : .neutral,
+                                    colourblindPreset: colourblindPreset,
+                                    highContrast: highContrast
+                                )
+                            )
+                            .frame(width: 10, height: 10)
+                            .accessibilityHidden(true)
+                    }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(displayName)
                             .fontWeight(.semibold)
@@ -316,7 +338,13 @@ struct FriendsScreenView: View {
                         HStack(spacing: 6) {
                             Text(friend.online ? "Online" : "Offline")
                                 .linkpointFont(.caption)
-                                .foregroundStyle(friend.online ? theme.extra.ok.color : Color.secondary)
+                                .foregroundStyle(
+                                    theme.statusColor(
+                                        friend.online ? .positive : .neutral,
+                                        colourblindPreset: colourblindPreset,
+                                        highContrast: highContrast
+                                    )
+                                )
                             if let subtitleGridName {
                                 Text(verbatim: "· \(subtitleGridName)")
                                     .linkpointFont(.caption)

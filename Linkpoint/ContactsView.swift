@@ -9,6 +9,9 @@ struct ContactsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
+    @Environment(\.linkpointDifferentiateWithoutColor) private var differentiateWithoutColor
     @Environment(\.openURL) private var openURL
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
@@ -328,11 +331,31 @@ struct ContactsView: View {
         return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: CGFloat(SafeListRowPolicy.defaultItemSpacing)) {
                 if entry.isFriend {
-                    Circle()
-                        .fill(entry.isOnline ? theme.extra.ok.color : Color.secondary.opacity(0.45))
-                        .frame(width: 10, height: 10)
-                        .padding(.top, 6)
-                        .accessibilityHidden(true)
+                    if differentiateWithoutColor {
+                        Image(systemName: entry.isOnline ? "checkmark.circle.fill" : "circle")
+                            .linkpointFont(.caption)
+                            .foregroundStyle(
+                                theme.statusChromeColor(
+                                    entry.isOnline ? .positive : .neutral,
+                                    colourblindPreset: colourblindPreset,
+                                    highContrast: highContrast
+                                )
+                            )
+                            .padding(.top, 4)
+                            .accessibilityHidden(true)
+                    } else {
+                        Circle()
+                            .fill(
+                                theme.statusChromeColor(
+                                    entry.isOnline ? .positive : .neutral,
+                                    colourblindPreset: colourblindPreset,
+                                    highContrast: highContrast
+                                )
+                            )
+                            .frame(width: 10, height: 10)
+                            .padding(.top, 6)
+                            .accessibilityHidden(true)
+                    }
                 }
 
                 VStack(alignment: .leading, spacing: 4) {
@@ -350,7 +373,13 @@ struct ContactsView: View {
                                     : L10n.Shell.Contacts.offlineStatus.key
                             )
                             .linkpointFont(.caption)
-                            .foregroundStyle(entry.isOnline ? .green : .secondary)
+                            .foregroundStyle(
+                                theme.statusColor(
+                                    entry.isOnline ? .positive : .neutral,
+                                    colourblindPreset: colourblindPreset,
+                                    highContrast: highContrast
+                                )
+                            )
                         }
                     }
 

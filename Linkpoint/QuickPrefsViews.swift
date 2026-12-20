@@ -341,6 +341,9 @@ enum QuickPrefsMath {
         @Environment(\.dismiss) private var dismiss
         @Environment(\.locale) private var locale
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
+        @Environment(\.linkpointTheme) private var theme
+        @Environment(\.linkpointHighContrast) private var highContrast
+        @Environment(\.linkpointColourblindPreset) private var colourblindPreset
 
         // Movement chips read the 338-staged store directly (the store
         // is the source of truth; the bridge does not mirror it).
@@ -506,7 +509,7 @@ enum QuickPrefsMath {
                             .buttonStyle(.bordered)
                             .controlSize(.small)
                             .linkpointTouchTarget(minWidth: 48, minHeight: 48)
-                            .tint(isRunningThis ? .red : nil)
+                            .tint(isRunningThis ? theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast) : nil)
                             .disabled(
                                 automationCoordinator.isKillSwitchEngaged
                                     || (automationCoordinator.routineStatus.isRunning && !isRunningThis)

@@ -53,6 +53,9 @@ struct DirectorView: View {
     var embeddedInNavigationStack: Bool = false
     @Environment(CameraDirectorStore.self) private var cameraDirectorStore
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
 
     /// The selected keyframe's id, or nil when none is selected.
     @State private var selectedKeyframeId: String?
@@ -201,7 +204,7 @@ struct DirectorView: View {
                                     if kf.stop {
                                         Text(L10n.Shell.Director.hold.key)
                                             .linkpointFont(.caption2)
-                                            .foregroundStyle(.orange)
+                                            .foregroundStyle(theme.statusColor(.warning, colourblindPreset: colourblindPreset, highContrast: highContrast))
                                     }
                                 }
                                 .padding(8)

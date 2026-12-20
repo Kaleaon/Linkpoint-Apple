@@ -3788,6 +3788,9 @@ private struct InventoryWearablesNoticeBanner: View {
 private struct InventoryGiveSheetView: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
     let item: InventoryItemInfo
     let friends: [FriendRow]
     let nearbyResidents: [NearbyResidentRow]
@@ -3902,7 +3905,7 @@ private struct InventoryGiveSheetView: View {
                 Section {
                     Text(sendError)
                         .linkpointFont(.footnote)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast))
                         .accessibilityIdentifier("inventory_give_error_text")
                 }
             }

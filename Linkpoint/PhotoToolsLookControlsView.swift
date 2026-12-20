@@ -61,6 +61,9 @@ struct StudioLightControlIdentifiers {
 struct DepthOfFieldControlsContent: View {
     @Environment(\.locale) private var locale
     @Environment(CameraDirectorStore.self) private var cameraDirectorStore
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
 
     let identifiers: DepthOfFieldControlIdentifiers
     var minTouchTarget: CGFloat?
@@ -129,7 +132,7 @@ struct DepthOfFieldControlsContent: View {
     private var thermalNoticeRow: some View {
         let content = HStack(spacing: 8) {
             Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(.orange)
+                .foregroundStyle(theme.statusChromeColor(.warning, colourblindPreset: colourblindPreset, highContrast: highContrast))
                 .accessibilityHidden(true)
             Text(L10n.Shell.Docked.photoToolsDofThermalNotice.key)
                 .linkpointFont(thermalNoticeFont)

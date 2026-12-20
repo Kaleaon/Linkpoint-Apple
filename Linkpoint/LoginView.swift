@@ -44,6 +44,8 @@ struct LoginView: View {
     /// never in a floater, never in the WKWebView sheet).
     @Environment(\.openURL) private var openURL
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
     @Environment(\.locale) private var locale
 
     @State private var grid: linkpoint_base.Grid
@@ -1038,7 +1040,7 @@ struct LoginView: View {
                     if !addingCustomGrid, let customGridError {
                         Text(customGridError)
                             .linkpointFont(13)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast))
                             .linkpointPoliteStatus(customGridError)
                             .accessibilityIdentifier("login_custom_grid_error")
                     } else if !addingCustomGrid, let customGridStatusMessage {
@@ -1108,7 +1110,7 @@ struct LoginView: View {
                     if let customGridError {
                         Text(customGridError)
                             .linkpointFont(13)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast))
                             .linkpointPoliteStatus(customGridError)
                             .accessibilityIdentifier("login_custom_grid_error")
                     } else if let customGridStatusMessage {
@@ -1410,7 +1412,7 @@ struct LoginView: View {
         if let mfaMessage {
             Text(mfaMessage)
                 .linkpointFont(15)
-                .foregroundStyle(.orange)
+                .foregroundStyle(theme.statusColor(.warning, colourblindPreset: colourblindPreset, highContrast: highContrast))
                 // Mirror cycle 90 (PR #12): the NeedsMfa
                 // message is a polite live region on the
                 // trunk (linkpointPoliteStatus) — the iOS
@@ -1646,7 +1648,7 @@ struct LoginView: View {
                         VStack(alignment: .leading, spacing: 8) {
                             Text(warningText)
                                 .linkpointFont(13)
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(theme.statusColor(.warning, colourblindPreset: colourblindPreset, highContrast: highContrast))
                                 .linkpointPoliteStatus(warningText)
                                 .accessibilityIdentifier("login_custom_start_unrecognized_host_warning")
                             Button(L10n.Login.addCustomGrid.key) {
@@ -1666,7 +1668,7 @@ struct LoginView: View {
                         VStack(alignment: .leading, spacing: 8) {
                             Text(warningText)
                                 .linkpointFont(13)
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(theme.statusColor(.warning, colourblindPreset: colourblindPreset, highContrast: highContrast))
                                 .linkpointPoliteStatus(warningText)
                                 .accessibilityIdentifier("login_custom_start_mismatched_grid_warning")
                             Button(L10n.Shell.Login.switchToMatchedGrid.key) {
@@ -1689,7 +1691,7 @@ struct LoginView: View {
                 } else if unresolvedSlurlNotice == nil {
                     Text(L10n.Shell.Login.enterAValidRegionName.key)
                         .linkpointFont(13)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast))
                         // Mirror cycle 90 (PR #12): a
                         // validation error is a polite live
                         // region on the trunk — posted here
@@ -1939,7 +1941,7 @@ struct LoginView: View {
         if let failureMessage {
             Text(failureMessage)
                 .linkpointFont(15)
-                .foregroundStyle(.red)
+                .foregroundStyle(theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast))
                 .accessibilityIdentifier("login-error")
                 // Mirror cycle 90 (PR #12): LoginUi.Failed
                 // is an assertive live region on the trunk
@@ -2082,13 +2084,18 @@ struct LoginView: View {
                 HStack(spacing: 4) {
                     Image(systemName: "ellipsis.circle")
                     if lifecycleStore.diagnosticsCrashCount > 0 {
+                        let crashTokens = theme.statusTokens(
+                            for: .error,
+                            colourblindPreset: colourblindPreset,
+                            highContrast: highContrast
+                        )
                         Text(verbatim: "\(lifecycleStore.diagnosticsCrashCount)")
                             .linkpointFont(.caption2)
                             .fontWeight(.bold)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 2)
-                            .background(.red, in: Capsule())
-                            .foregroundStyle(.white)
+                            .background(crashTokens.foreground.color, in: Capsule())
+                            .foregroundStyle(crashTokens.onSolid.color)
                     }
                 }
                 .frame(
