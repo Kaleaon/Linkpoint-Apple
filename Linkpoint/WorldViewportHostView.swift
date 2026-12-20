@@ -93,6 +93,9 @@ final class WorldViewportHostController {
     private(set) var lifecycleState: ViewportLifecycleState = .initializing
 
     @ObservationIgnored private(set) var engine: (any WorldRenderEngine)?
+    #if os(iOS) || os(macOS)
+        let videoRecorder = ViewportVideoRecorder()
+    #endif
     @ObservationIgnored private(set) var focusController: WorldInputFocusController?
     @ObservationIgnored private weak var boundRenderingStore: RenderingSettingsStore?
     @ObservationIgnored private weak var boundTeleportStore: TeleportStore?
@@ -308,7 +311,11 @@ final class WorldViewportHostController {
                 // started; if both fail, it stays armed on purpose.
                 renderingStore.markRenderAttemptStarted()
                 do {
-                    createdEngine = try FilamentWorldRenderEngine(requireMetal3: true)
+                    let filamentEngine = try FilamentWorldRenderEngine(requireMetal3: true)
+                    filamentEngine.onVideoFrameTick = { [weak self] engine, timestampNs in
+                        self?.videoRecorder.captureFrameIfDue(engine: engine, frameTimestampNs: timestampNs)
+                    }
+                    createdEngine = filamentEngine
                     resolvedStatus = selection.status.withActiveEngine(.filamentMetal)
                 } catch let filamentError {
                     // Automatic fallback to Reduced Metal (MetalWorldRenderEngine) with honest banner.
@@ -460,12 +467,21 @@ final class WorldViewportHostController {
         switch phase {
         case .active:
             engine?.resumeFromBackground()
+            #if os(iOS) || os(macOS)
+                videoRecorder.handleScenePhaseChanged(isActive: true)
+            #endif
             startSceneSyncTimer()
         case .inactive, .background:
             stopSceneSyncTimer()
+            #if os(iOS) || os(macOS)
+                videoRecorder.handleScenePhaseChanged(isActive: false)
+            #endif
             engine?.pauseForBackground()
         @unknown default:
             stopSceneSyncTimer()
+            #if os(iOS) || os(macOS)
+                videoRecorder.handleScenePhaseChanged(isActive: false)
+            #endif
             engine?.pauseForBackground()
         }
     }
@@ -1583,9 +1599,18 @@ struct WorldViewportHostView: View {
                 commerceInventoryStore.onCaptureViewportThumbnail = {
                     await captureFrozenViewportFrame(hideHud: true)
                 }
+                bindDirectorVideoRecorder()
             }
             .onDisappear {
                 commerceInventoryStore.onCaptureViewportThumbnail = nil
+                unbindDirectorVideoRecorder()
+            }
+        #elseif os(macOS)
+            .onAppear {
+                bindDirectorVideoRecorder()
+            }
+            .onDisappear {
+                unbindDirectorVideoRecorder()
             }
         #endif
             .sheet(item: $buildStudioTarget) { target in
@@ -1664,11 +1689,92 @@ struct WorldViewportHostView: View {
                     },
                     onTextInputFocusChanged: { focused in
                         controller.focusController?.textInputFocused = focused
+                    },
+                    onExtractMicroVideo: { durationMs in
+                        #if os(iOS) || os(macOS)
+                            return await extractMicroVideoForMotionSnapshot(durationMs: durationMs)
+                        #else
+                            return nil
+                        #endif
                     }
                 )
             }
         #endif
     }
+
+    #if os(iOS) || os(macOS)
+        private func bindDirectorVideoRecorder() {
+            controller.videoRecorder.graphicsPresetLevelProvider = { [weak renderingSettingsStore] in
+                renderingSettingsStore?.graphicsRenderPreferences.adaptiveQualityCeilingLevel ?? 2
+            }
+            controller.videoRecorder.onClipFinalized = { [weak cameraDirectorStore] clip, error in
+                cameraDirectorStore?.directorReportRecordingFinished(
+                    url: clip?.fileURL,
+                    statusMessage: clip.map { "\($0.resolution.label) @ \($0.fps) fps" },
+                    error: error
+                )
+            }
+            cameraDirectorStore.onDirectorStartRecording = { [weak controller] resolution, fps in
+                guard let controller else { return false }
+                return controller.videoRecorder.startLiveRecording(resolution: resolution, fps: fps)
+            }
+            cameraDirectorStore.onDirectorStopRecording = { [weak controller] reason in
+                controller?.videoRecorder.stopLiveRecording(reason: reason)
+            }
+            cameraDirectorStore.onDirectorTickRecording = { [weak controller, weak cameraDirectorStore] _, _ in
+                if let frames = controller?.videoRecorder.encodedFrameCount {
+                    cameraDirectorStore?.directorReportRecordingProgress(encodedFrameCount: frames)
+                }
+            }
+            cameraDirectorStore.onDirectorSetReplayArmed = { [weak controller] armed, resolution, windowSeconds in
+                guard let controller else { return false }
+                if armed {
+                    return controller.videoRecorder.armInstantReplay(
+                        resolution: resolution,
+                        windowSeconds: windowSeconds
+                    )
+                } else {
+                    controller.videoRecorder.disarmInstantReplay(reason: .userStopped)
+                    return false
+                }
+            }
+            cameraDirectorStore.onDirectorSaveReplayClip = { [weak controller] in
+                guard let controller else { return (nil, nil, "Video recorder unavailable.") }
+                if let clip = await controller.videoRecorder.extractTrailingReplayMp4(trailingDurationMs: nil) {
+                    return (clip.fileURL, "Replay \(clip.resolution.label) (\(clip.durationMs / 1000)s)", nil)
+                }
+                return (nil, nil, controller.videoRecorder.errorMessage ?? "No replay clip buffered yet.")
+            }
+        }
+
+        private func unbindDirectorVideoRecorder() {
+            cameraDirectorStore.onDirectorStartRecording = nil
+            cameraDirectorStore.onDirectorStopRecording = nil
+            cameraDirectorStore.onDirectorTickRecording = nil
+            cameraDirectorStore.onDirectorSetReplayArmed = nil
+            cameraDirectorStore.onDirectorSaveReplayClip = nil
+            controller.videoRecorder.onClipFinalized = nil
+        }
+
+        private func extractMicroVideoForMotionSnapshot(durationMs: Int64) async -> URL? {
+            let clampedMs = MotionExportLogic.clampMicroVideoDurationMs(durationMs)
+            if controller.videoRecorder.isReplayArmed {
+                let clip = await controller.videoRecorder.extractTrailingReplayMp4(trailingDurationMs: clampedMs)
+                return clip?.fileURL
+            }
+            // If Instant Replay is off, briefly arm replay for a short burst, extract, and disarm.
+            guard controller.videoRecorder.armInstantReplay(
+                resolution: .hd720p,
+                windowSeconds: VideoRecordingPolicy.minReplayWindowSeconds
+            ) else {
+                return nil
+            }
+            defer { controller.videoRecorder.disarmInstantReplay(reason: .userStopped) }
+            try? await Task.sleep(for: .milliseconds(clampedMs))
+            let clip = await controller.videoRecorder.extractTrailingReplayMp4(trailingDurationMs: clampedMs)
+            return clip?.fileURL
+        }
+    #endif
 
     private var isSessionConnected: Bool {
         if case .connected = lifecycleStore.state { return true }
