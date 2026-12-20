@@ -215,6 +215,18 @@ struct InventoryMultiSelectState: Equatable {
         return next
     }
 
+    /// Prune ids that no longer exist in `snapshot` in O(K) for K selected IDs,
+    /// avoiding a full-inventory `Set<UUID>` allocation.
+    /// Mode is preserved even when nothing survives.
+    func retainingValid(in snapshot: InventorySnapshot) -> InventoryMultiSelectState {
+        guard !selectedIds.isEmpty else { return self }
+        var next = self
+        next.selectedIds = selectedIds.filter { id in
+            snapshot.folders[id] != nil || snapshot.findItem(id: id) != nil
+        }
+        return next
+    }
+
     /// After a bulk run: full success exits; partial
     /// failure keeps exactly the failed ids selected
     /// (still in the mode) so the user can retry.
