@@ -82,7 +82,7 @@ final class DockedPanelWiringAuditTests: XCTestCase {
         let requiredIds = registryIds.union(["chat.im"])
         let missingIds = requiredIds.subtracting(wiredIds).sorted()
 
-        XCTAssertEqual(LpLayoutModel.registry.count, 33, "Expected 33 panels in LpLayoutModel.registry")
+        XCTAssertEqual(LpLayoutModel.registry.count, 34, "Expected 34 panels in LpLayoutModel.registry")
         XCTAssertTrue(
             missingIds.isEmpty,
             "DockedSessionHost.panelBuilders(session:) is missing builders for registered panels: \(missingIds)"

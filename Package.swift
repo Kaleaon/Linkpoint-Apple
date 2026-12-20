@@ -171,6 +171,7 @@ let package = Package(
                 "ParcelVideoPlayerSheetView.swift",
                 "PhotoToolsLookControlsView.swift",
                 "PlacesDrawerView.swift",
+                "RegionEstateView.swift",
                 "ResidentProfileSheet.swift",
                 "ResidentSocialActionsSection.swift",
                 "RlvaAuditSheetView.swift",

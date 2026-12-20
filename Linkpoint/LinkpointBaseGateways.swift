@@ -986,3 +986,229 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
         )
     }
 }
+
+/// Live `RegionEstateGateway` backed by `linkpoint_base.ViewerSession`.
+/// Probes exported Objective-C selectors at runtime so builds against older
+/// `linkpoint_base` XCFrameworks compile cleanly and report `.unsupported(...)`
+/// honestly instead of crashing.
+final class LinkpointBaseRegionEstateGateway: RegionEstateGateway {
+    static let requestRegionInfoSelector =
+        "requestRegionInfoTimeoutMs:completionHandler:"
+    static let sendEstateOwnerMessageSelector =
+        "sendEstateOwnerMessageMethod:invoice:params:"
+    static let requestLandStatSelector =
+        "requestLandStatReportType:filter:timeoutMs:completionHandler:"
+
+    private let sessionProvider: () -> ViewerSession?
+
+    private typealias SendEstateOwnerMessageIMP = @convention(c) (
+        AnyObject,
+        Selector,
+        NSString,
+        AnyObject,
+        NSArray
+    ) -> ObjCBool
+
+    private typealias RequestRegionInfoIMP = @convention(c) (
+        AnyObject,
+        Selector,
+        Int64,
+        @escaping (AnyObject?, NSError?) -> Void
+    ) -> Void
+
+    private typealias RequestLandStatIMP = @convention(c) (
+        AnyObject,
+        Selector,
+        Int32,
+        NSString,
+        Int64,
+        @escaping (NSArray?, NSError?) -> Void
+    ) -> Void
+
+    init(sessionProvider: @escaping () -> ViewerSession?) {
+        self.sessionProvider = sessionProvider
+    }
+
+    var capabilityStatus: CapabilityAvailability {
+        guard let session = sessionProvider() as NSObject? else { return .unavailable }
+        if session.responds(to: NSSelectorFromString(Self.requestRegionInfoSelector))
+            || session.responds(to: NSSelectorFromString(Self.sendEstateOwnerMessageSelector))
+            || session.responds(to: NSSelectorFromString(Self.requestLandStatSelector)) {
+            return .available
+        }
+        return .pendingBase
+    }
+
+    func requestRegionInfo(
+        hasSession: Bool
+    ) async -> RegionEstateInfoGatewayOutcome {
+        guard hasSession, let session = sessionProvider() else {
+            return .failed("Not connected to grid")
+        }
+        let obj = session as NSObject
+        let sel = NSSelectorFromString(Self.requestRegionInfoSelector)
+        guard obj.responds(to: sel), let imp = obj.method(for: sel) else {
+            return .unsupported(
+                "Region info requests are not yet exported by this linkpoint-base build."
+            )
+        }
+        let fn = unsafeBitCast(imp, to: RequestRegionInfoIMP.self)
+        let rawResult: (AnyObject?, NSError?) = await withCheckedContinuation { continuation in
+            fn(obj, sel, 8_000) { info, error in
+                continuation.resume(returning: (info, error))
+            }
+        }
+        if let error = rawResult.1 {
+            return .failed(error.localizedDescription)
+        }
+        guard let infoObj = rawResult.0 as? NSObject else {
+            return .failed("Region info request timed out.")
+        }
+        return .loaded(Self.mapRegionEstateInfo(infoObj))
+    }
+
+    func sendEstateOwnerMessage(
+        method: String,
+        params: [String],
+        authority: RegionEstateAuthorityContext,
+        requiredAction: RegionEstateAction,
+        hasSession: Bool
+    ) -> RegionEstateGatewayOutcome {
+        guard authority.canPerform(requiredAction) else {
+            return .notAuthorized
+        }
+        guard hasSession, let session = sessionProvider() else {
+            return .failed("Not connected to grid")
+        }
+        let obj = session as NSObject
+        let sel = NSSelectorFromString(Self.sendEstateOwnerMessageSelector)
+        guard obj.responds(to: sel), let imp = obj.method(for: sel) else {
+            return .unsupported(
+                "Estate owner commands are not yet exported by this linkpoint-base build."
+            )
+        }
+        let invoiceCore = Uuid.companion.parse(text: UUID().uuidString) ?? Uuid.companion.ZERO
+        let fn = unsafeBitCast(imp, to: SendEstateOwnerMessageIMP.self)
+        let sent = fn(obj, sel, method as NSString, invoiceCore, params as NSArray).boolValue
+        return sent ? .sent : .failed("Failed to send estate command to simulator.")
+    }
+
+    func requestTopObjects(
+        kind: TopObjectsKind,
+        filter: String,
+        authority: RegionEstateAuthorityContext,
+        hasSession: Bool
+    ) async -> TopObjectsGatewayOutcome {
+        guard authority.canPerform(.queryTopObjects) else {
+            return .notAuthorized
+        }
+        guard hasSession, let session = sessionProvider() else {
+            return .failed("Not connected to grid")
+        }
+        let obj = session as NSObject
+        let sel = NSSelectorFromString(Self.requestLandStatSelector)
+        guard obj.responds(to: sel), let imp = obj.method(for: sel) else {
+            return .unsupported(
+                "Top Objects queries are not yet exported by this linkpoint-base build."
+            )
+        }
+        let fn = unsafeBitCast(imp, to: RequestLandStatIMP.self)
+        let rawResult: (NSArray?, NSError?) = await withCheckedContinuation { continuation in
+            fn(obj, sel, Int32(kind.rawValue), filter as NSString, 8_000) { entries, error in
+                continuation.resume(returning: (entries, error))
+            }
+        }
+        if let error = rawResult.1 {
+            return .failed(error.localizedDescription)
+        }
+        let mapped = (rawResult.0 ?? []).compactMap { item -> TopObjectEntry? in
+            guard let itemObj = item as? NSObject else { return nil }
+            return Self.mapTopObjectEntry(itemObj)
+        }
+        return .loaded(mapped)
+    }
+
+    func returnTopObjects(
+        taskIds: [UUID],
+        ownerId: UUID?,
+        authority: RegionEstateAuthorityContext,
+        hasSession: Bool
+    ) -> RegionEstateGatewayOutcome {
+        let requiredAction: RegionEstateAction = ownerId != nil ? .returnTopObjectsByOwner : .returnTopObject
+        guard authority.canPerform(requiredAction) else {
+            return .notAuthorized
+        }
+        guard hasSession, let session = sessionProvider() else {
+            return .failed("Not connected to grid")
+        }
+        let obj = session as NSObject
+        let sel = NSSelectorFromString(Self.sendEstateOwnerMessageSelector)
+        guard obj.responds(to: sel), let imp = obj.method(for: sel) else {
+            return .unsupported(
+                "Top Objects return commands are not yet exported by this linkpoint-base build."
+            )
+        }
+        let method: String
+        let params: [String]
+        if let ownerId {
+            method = "simulatormessage"
+            params = ["returnobjectsowner", ownerId.uuidString.lowercased()]
+        } else {
+            method = "simulatormessage"
+            params = ["returnobjects"] + taskIds.map { $0.uuidString.lowercased() }
+        }
+        let invoiceCore = Uuid.companion.parse(text: UUID().uuidString) ?? Uuid.companion.ZERO
+        let fn = unsafeBitCast(imp, to: SendEstateOwnerMessageIMP.self)
+        let sent = fn(obj, sel, method as NSString, invoiceCore, params as NSArray).boolValue
+        return sent ? .sent : .failed("Failed to send object return command to simulator.")
+    }
+
+    private static func mapRegionEstateInfo(_ obj: NSObject) -> RegionEstateInfoSnapshot {
+        let regionName = (obj.value(forKey: "simName") as? String) ?? ""
+        let estateName = (obj.value(forKey: "estateName") as? String) ?? ""
+        let estateId = (obj.value(forKey: "estateId") as? NSNumber)?.uint32Value ?? 0
+        let simAccess = (obj.value(forKey: "simAccess") as? NSNumber)?.intValue ?? 0
+        let maxAgents = (obj.value(forKey: "maxAgents") as? NSNumber)?.intValue ?? 0
+        let billableFactor = (obj.value(forKey: "billableFactor") as? NSNumber)?.floatValue ?? 1.0
+        let objectBonusFactor = (obj.value(forKey: "objectBonusFactor") as? NSNumber)?.floatValue ?? 1.0
+        let waterHeight = (obj.value(forKey: "waterHeight") as? NSNumber)?.floatValue ?? 20.0
+        let rawFlags = (obj.value(forKey: "regionFlags") as? NSNumber)?.uint64Value ?? 0
+        return RegionEstateInfoSnapshot(
+            regionName: regionName,
+            estateName: estateName,
+            estateId: estateId,
+            simAccess: simAccess,
+            maxAgents: maxAgents,
+            billableFactor: billableFactor,
+            objectBonusFactor: objectBonusFactor,
+            waterHeight: waterHeight,
+            debugFlags: RegionDebugFlags(rawRegionFlags: rawFlags)
+        )
+    }
+
+    private static func mapTopObjectEntry(_ obj: NSObject) -> TopObjectEntry? {
+        let rawTaskId = (obj.value(forKey: "taskId") as? CustomStringConvertible)?.description ?? ""
+        guard let taskId = UUID(uuidString: rawTaskId) else { return nil }
+        let localId = (obj.value(forKey: "taskLocalId") as? NSNumber)?.uint32Value ?? 0
+        let name = (obj.value(forKey: "taskName") as? String) ?? ""
+        let ownerName = (obj.value(forKey: "ownerName") as? String) ?? ""
+        let score = (obj.value(forKey: "score") as? NSNumber)?.doubleValue ?? 0
+        let locX = (obj.value(forKey: "locationX") as? NSNumber)?.floatValue ?? 0
+        let locY = (obj.value(forKey: "locationY") as? NSNumber)?.floatValue ?? 0
+        let locZ = (obj.value(forKey: "locationZ") as? NSNumber)?.floatValue ?? 0
+        let memoryKb = (obj.value(forKey: "monoScore") as? NSNumber)?.doubleValue
+        let publicUrls = (obj.value(forKey: "publicUrls") as? NSNumber)?.intValue
+        return TopObjectEntry(
+            taskId: taskId,
+            localId: localId,
+            name: name,
+            ownerName: ownerName,
+            score: score,
+            locationX: locX,
+            locationY: locY,
+            locationZ: locZ,
+            scriptMemoryKb: memoryKb,
+            publicUrlCount: publicUrls
+        )
+    }
+}

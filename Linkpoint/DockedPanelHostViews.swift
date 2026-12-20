@@ -2467,6 +2467,19 @@ struct DockedParcelPanelHost: View {
     }
 }
 
+// MARK: - Region & Estate (`region_estate`)
+
+/// Docked host for `region_estate`: embeds `RegionEstateView` directly so docked,
+/// split cockpit, and More-hub Region & Estate screens share live authority gating,
+/// debug flags, estate access lists, Top Objects, and covenant controls.
+struct DockedRegionEstatePanelHost: View {
+    let session: ConnectedSession
+
+    var body: some View {
+        RegionEstateView()
+    }
+}
+
 // MARK: - Poser (`poser`)
 
 /// Docked host for `poser`: interactive client-side local self-avatar poser

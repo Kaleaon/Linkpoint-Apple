@@ -19,7 +19,7 @@ final class SplitCockpitHeaderPolicyTests: XCTestCase {
         XCTAssertEqual(P.Pane.allCases.map(\.rawValue),
                        ["chat", "people", "inventory", "map",
                         "search", "outfits", "voice", "objects",
-                        "parcel", "sound"])
+                        "parcel", "regionEstate", "sound"])
         XCTAssertEqual(P.Pane.search.label, "Search")
         XCTAssertEqual(P.Pane.objects.tabIdentifier,
                        "split_pane_tab_objects")
