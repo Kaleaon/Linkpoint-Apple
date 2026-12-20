@@ -1053,6 +1053,28 @@ final class CommerceInventoryStore {
         return noticeId
     }
 
+    /// Records an outgoing L$ spend originating outside `submitConfirmedPayment` / `buyObject`
+    /// (such as land purchases and paid group joins) into `persistedSpendLedger` so daily
+    /// spend caps and `todaySpendOutflowLinden()` reflect total daily outflows immediately.
+    func recordExternalOutgoingSpend(
+        amount: Int,
+        targetId: UUID?,
+        targetName: String,
+        isResident: Bool = false,
+        timestampMs: Int64? = nil
+    ) {
+        guard amount > 0 else { return }
+        let resolvedTimestampMs = timestampMs ?? spendLedgerClockMs()
+        recordOutgoingSpend(
+            id: allocateLocalPaymentNoticeId(),
+            amount: amount,
+            targetId: targetId,
+            targetName: targetName,
+            isResident: isResident,
+            timestampMs: resolvedTimestampMs
+        )
+    }
+
     private func recordOutgoingSpend(
         id: Int64,
         amount: Int,

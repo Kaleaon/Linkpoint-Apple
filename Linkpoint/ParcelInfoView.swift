@@ -2194,6 +2194,7 @@ private struct BuyLandSheetView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
 
     @State private var buyForGroup: Bool
     @State private var selectedGroupId: UUID?
@@ -2208,6 +2209,10 @@ private struct BuyLandSheetView: View {
     @State private var submitting = false
     @State private var browserTripOutstanding = false
     @State private var lindeXQuoteState: LindeXQuoteState = .idle
+    @State private var spendGuardrailConfig = LindenSpendGuardrailConfig()
+    @State private var spendGuardrailAcknowledged = false
+    @State private var showingSpendGuardrails = false
+    @State private var spendGate = LindenSpendGateCoordinator()
 
     init(
         parcel: ParcelSnapshot,
@@ -2258,10 +2263,40 @@ private struct BuyLandSheetView: View {
         return ParcelAdminGatingPolicy.canBuyForGroup(groupId: selectedGroupId, groups: adminGroups)
     }
 
+    private var isBusy: Bool {
+        submitting || spendGate.isAuthorizing
+    }
+
+    private var spendGateRequest: LindenSpendGateRequest {
+        LindenSpendGateRequest(
+            amountLinden: salePrice,
+            currentBalance: lindenBalance,
+            targetId: buyForGroup ? selectedGroupId : nil,
+            targetName: parcel.displayName,
+            ledger: commerceInventoryStore.spendGuardrailLedger,
+            config: spendGuardrailConfig,
+            acknowledged: spendGuardrailAcknowledged,
+            requireKnownBalance: true,
+            biometricReason: LindenSpendGateCoordinator.biometricPromptReason(
+                amountLinden: salePrice,
+                actionLabel: "land purchase"
+            )
+        )
+    }
+
+    private var spendGateEvaluation: LindenSpendGateEvaluation {
+        spendGate.evaluate(spendGateRequest)
+    }
+
+    private var spendGuardrailGate: SpendGuardrailSheetGate {
+        spendGateEvaluation.guardrailGate
+    }
+
     private var canSubmitPurchase: Bool {
-        !submitting
+        !isBusy
             && validationReason == .valid
             && teleportStore.parcelCapabilities.buyParcel
+            && spendGateEvaluation.canSubmit
     }
 
     /// c808: first blocking validation reason, derived from
@@ -2421,6 +2456,28 @@ private struct BuyLandSheetView: View {
                 Text(LandCommerceCopy.estateCovenantTitle)
                     .accessibilityAddTraits(.isHeader)
             }
+
+            if salePrice > 0,
+               spendGuardrailGate.evaluation.hasAnyAlert || spendGateEvaluation.requiresBiometricPrompt {
+                Section {
+                    SpendGuardrailSectionView(
+                        amountLinden: salePrice,
+                        gate: spendGuardrailGate,
+                        acknowledged: $spendGuardrailAcknowledged,
+                        accessibilityPrefix: "buy_land",
+                        biometricNoticeMessage: spendGateEvaluation.requiresBiometricPrompt
+                            ? LindenSpendGateCoordinator.biometricPromptReason(
+                                amountLinden: salePrice,
+                                actionLabel: "land purchase"
+                            )
+                            : nil,
+                        onOpenSpendGuardrails: {
+                            showingSpendGuardrails = true
+                        },
+                        acknowledgeDisabled: isBusy
+                    )
+                }
+            }
         }
         .linkpointFormSurface()
         .linkpointFont(.body)
@@ -2433,17 +2490,26 @@ private struct BuyLandSheetView: View {
                     cancelCovenantTasks()
                     dismiss()
                 }
-                .disabled(submitting)
+                .disabled(isBusy)
                 .frame(minHeight: 44)
             }
         }
         .onAppear {
+            reloadSpendGuardrailConfig()
             commerceInventoryStore.refreshLindenBalance()
             startCovenantRequest(isRetry: false)
         }
         .onDisappear {
+            spendGate.invalidate()
             cancelCovenantTasks()
         }
+        .sheet(
+            isPresented: $showingSpendGuardrails,
+            onDismiss: { reloadSpendGuardrailConfig() },
+            content: {
+                LindenSpendGuardrailsSettingsView()
+            }
+        )
         .onChange(of: buyForGroup) { _, _ in
             applyClearingEdit(.ownershipMode)
         }
@@ -2454,10 +2520,12 @@ private struct BuyLandSheetView: View {
             applyClearingEdit(.covenantAcceptance)
         }
         .onChange(of: parcel.localId) { _, _ in
+            spendGuardrailAcknowledged = false
             applyClearingEdit(.targetChanged)
             startCovenantRequest(isRetry: false)
         }
         .onChange(of: parcel.salePrice) { _, _ in
+            spendGuardrailAcknowledged = false
             applyClearingEdit(.targetChanged)
         }
         .onChange(of: scenePhase) { _, newPhase in
@@ -2484,17 +2552,19 @@ private struct BuyLandSheetView: View {
             showsDismissButton: false
         )
         .linkpointCommerceConfirmation(
-            canDismiss: !submitting,
-            submitting: submitting,
+            canDismiss: !isBusy,
+            submitting: isBusy,
             onDismissBlocked: {
                 // G-701-1: BuyLand is one of the four
                 // irreversible L$ flows (mirror cycle 700);
-                // it was the only hosted one without the
-                // commerce-confirmation contract, so swipe
-                // could abandon the sheet and Escape had no
-                // blocked feedback. The submitting confirm
-                // title is the existing line; no new string.
-                submissionErrorBanner = "Submitting Purchase\u{2026}"
+                // lock dismissal while biometric confirmation
+                // or submission is active.
+                submissionErrorBanner = spendGate.isAuthorizing
+                    ? LindenSpendGateCoordinator.biometricPromptReason(
+                        amountLinden: salePrice,
+                        actionLabel: "land purchase"
+                    )
+                    : "Submitting Purchase\u{2026}"
             }
         )
         .accessibilityIdentifier("buy_land_sheet")
@@ -2627,7 +2697,7 @@ private struct BuyLandSheetView: View {
             Button {
                 submitPurchase()
             } label: {
-                let buttonLabel = submitting
+                let buttonLabel = isBusy
                     ? "Submitting Purchase\u{2026}"
                     : (buyForGroup ? "Buy for Group (L$ \(salePrice))" : "Buy Land (L$ \(salePrice))")
                 Text(buttonLabel)
@@ -2712,9 +2782,33 @@ private struct BuyLandSheetView: View {
         }
     }
 
+    private func reloadSpendGuardrailConfig() {
+        spendGuardrailConfig = LindenSpendGuardrailStore.load(
+            gridKey: commerceInventoryStore.activeGridKey ?? lifecycleStore.lastGridKey,
+            name: lifecycleStore.signedInDisplayName
+        )
+        spendGuardrailAcknowledged = false
+    }
+
     private func submitPurchase() {
         guard canSubmitPurchase else { return }
+        let request = spendGateRequest
         applyClearingEdit(.submissionSent)
+
+        Task { @MainActor in
+            let outcome = await spendGate.authorize(request)
+            switch outcome {
+            case .authorized:
+                transmitParcelPurchase()
+            case .blocked(let message), .cancelled(let message), .failed(let message):
+                submissionErrorBanner = message
+            case .stale, .busy:
+                return
+            }
+        }
+    }
+
+    private func transmitParcelPurchase() {
         submitting = true
 
         let submissionResult: BuyLandCovenantPurchaseErrorPolicy.SubmissionResult
@@ -2749,6 +2843,12 @@ private struct BuyLandSheetView: View {
                 onStatus(rendered)
             }
         } else {
+            commerceInventoryStore.recordExternalOutgoingSpend(
+                amount: salePrice,
+                targetId: buyForGroup ? selectedGroupId : nil,
+                targetName: parcel.displayName,
+                isResident: false
+            )
             submissionErrorBanner = nil
             if decision.forwardsToStatus {
                 onStatus(localizedPolicyMessage(
