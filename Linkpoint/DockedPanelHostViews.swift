@@ -2184,6 +2184,9 @@ struct DockedAreaSearchPanelHost: View {
         }
         let title = resolvedDisplayName(for: object)
         switch action {
+        case .touch:
+            commerceInventoryStore.touchObject(localId: object.localId)
+            teleportStatusBanner = "Touched \(title)."
         case .buy:
             reloadAreaSearchSpendGuardrails()
             buyTargetObject = object
@@ -2217,6 +2220,32 @@ struct DockedAreaSearchPanelHost: View {
                         values: ["name": title]
                     )
                 }
+            }
+        case .derender:
+            let derendered = renderingSettingsStore.onDerenderObject?(
+                object.localId,
+                title,
+                object.isAvatar,
+                false
+            ) ?? false
+            if derendered {
+                objects = commerceInventoryStore.nearbyObjects()
+                teleportStatusBanner = "Temporarily derendered \(title) for this session."
+            } else {
+                teleportStatusBanner = "Could not derender \(title)."
+            }
+        case .derenderBlacklist:
+            let blacklisted = renderingSettingsStore.onDerenderObject?(
+                object.localId,
+                title,
+                object.isAvatar,
+                true
+            ) ?? false
+            if blacklisted {
+                objects = commerceInventoryStore.nearbyObjects()
+                teleportStatusBanner = "Added \(title) to permanent Asset Blacklist."
+            } else {
+                teleportStatusBanner = "Could not blacklist \(title)."
             }
         case .delete:
             pendingDeleteObject = object
@@ -2342,6 +2371,7 @@ struct DockedAreaSearchPanelHost: View {
         let rowActions = AreaSearchRowActionAvailability(
             isConnected: lifecycleStore.hasLiveSession,
             isAvatar: object.isAvatar,
+            isLocalAvatar: isLocal,
             isForSale: isForSale,
             canBuyCapability: commerceInventoryStore.canPreviewObjectPurchase || caps.buyObject,
             canTakeCapability: caps.takeObject,
@@ -2384,6 +2414,9 @@ struct DockedAreaSearchPanelHost: View {
                     availability: availability
                 )
             },
+            onTouch: object.isAvatar ? nil : {
+                handleAreaSearchRowAction(.touch, for: object, availability: rowActions)
+            },
             onBuy: {
                 handleAreaSearchRowAction(.buy, for: object, availability: rowActions)
             },
@@ -2392,6 +2425,12 @@ struct DockedAreaSearchPanelHost: View {
             },
             onTakeCopy: {
                 handleAreaSearchRowAction(.takeCopy, for: object, availability: rowActions)
+            },
+            onDerender: isLocal ? nil : {
+                handleAreaSearchRowAction(.derender, for: object, availability: rowActions)
+            },
+            onDerenderBlacklist: isLocal ? nil : {
+                handleAreaSearchRowAction(.derenderBlacklist, for: object, availability: rowActions)
             },
             onDelete: {
                 handleAreaSearchRowAction(.delete, for: object, availability: rowActions)

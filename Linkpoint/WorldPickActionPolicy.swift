@@ -62,6 +62,8 @@ enum WorldPickAvatarActionKind: String, CaseIterable, Equatable, Sendable {
     case pay
     case zoomIn
     case toggleMute
+    case derender
+    case derenderBlacklist
     case inspect
 }
 
@@ -105,6 +107,7 @@ struct WorldPickResolvedActions: Equatable {
     let showOpen: Bool
     let showTake: Bool
     let showTakeCopy: Bool
+    let showDerender: Bool
     let showDelete: Bool
     let needsObjectPropertiesFetch: Bool
     let avatarId: UUID?
@@ -212,6 +215,7 @@ enum WorldPickActionResolver {
 
         let showOpen = !isAvatar
             && (capabilities.taskInventory || capabilities.taskInventoryCopy || canMutateContents)
+        let showDerender = !isAvatar && hasActiveSession && !pick.isHudPrim && resolvedUuid != nil
         let showDelete = !isAvatar && hasActiveSession && capabilities.deleteObject
         let hasCachedMetadata = metadata != nil || saleMetadata != nil
         let needsObjectPropertiesFetch = !isAvatar && !pick.isHudPrim && !hasCachedMetadata
@@ -244,6 +248,7 @@ enum WorldPickActionResolver {
             showOpen: showOpen,
             showTake: takeEligibility.canTake,
             showTakeCopy: takeEligibility.canTakeCopy,
+            showDerender: showDerender,
             showDelete: showDelete,
             needsObjectPropertiesFetch: needsObjectPropertiesFetch,
             avatarId: isAvatar ? resolvedUuid : nil,
@@ -400,6 +405,44 @@ enum WorldPickActionResolver {
             accessibilityIdentifier: "world_pick_mute_button"
         )
 
+        let derenderDisabledReason: String? = if !hasUuid {
+            "Derendering is unavailable until this resident's UUID resolves."
+        } else if !isConnected {
+            "Connect to Second Life to derender residents."
+        } else {
+            nil
+        }
+        let derenderAction = WorldPickAvatarAction(
+            kind: .derender,
+            section: .moderationAndInfo,
+            label: "Derender",
+            l10nKey: "shell.ui.derender",
+            systemImage: "eye.slash",
+            isEnabled: hasUuid && isConnected,
+            isDestructive: false,
+            disabledReason: derenderDisabledReason,
+            accessibilityIdentifier: "world_pick_derender_button"
+        )
+
+        let blacklistDisabledReason: String? = if !hasUuid {
+            "Blacklisting is unavailable until this resident's UUID resolves."
+        } else if !isConnected {
+            "Connect to Second Life to blacklist residents."
+        } else {
+            nil
+        }
+        let derenderBlacklistAction = WorldPickAvatarAction(
+            kind: .derenderBlacklist,
+            section: .moderationAndInfo,
+            label: "Blacklist",
+            l10nKey: "shell.ui.blacklist",
+            systemImage: "eye.slash.fill",
+            isEnabled: hasUuid && isConnected,
+            isDestructive: true,
+            disabledReason: blacklistDisabledReason,
+            accessibilityIdentifier: "world_pick_blacklist_button"
+        )
+
         return [
             profileAction,
             sendImAction,
@@ -408,6 +451,8 @@ enum WorldPickActionResolver {
             payAction,
             zoomInAction,
             toggleMuteAction,
+            derenderAction,
+            derenderBlacklistAction,
             inspectAction,
         ]
     }

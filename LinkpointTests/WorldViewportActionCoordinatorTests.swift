@@ -822,7 +822,7 @@ final class WorldViewportActionCoordinatorTests: XCTestCase {
         XCTAssertEqual(resolved.paymentTarget, .resident(id: residentId, name: "Maya Resident"))
         XCTAssertEqual(
             resolved.avatarActions.map(\.kind),
-            [.profile, .sendIm, .addFriend, .offerTeleport, .pay, .zoomIn, .toggleMute, .inspect]
+            [.profile, .sendIm, .addFriend, .offerTeleport, .pay, .zoomIn, .toggleMute, .derender, .derenderBlacklist, .inspect]
         )
         XCTAssertTrue(resolved.avatarActions.allSatisfy(\.isEnabled))
 
@@ -920,7 +920,7 @@ final class WorldViewportActionCoordinatorTests: XCTestCase {
             case .zoomIn, .inspect:
                 XCTAssertTrue(action.isEnabled, "\(action.kind) should remain enabled without UUID")
                 XCTAssertNil(action.disabledReason)
-            case .profile, .sendIm, .addFriend, .offerTeleport, .pay, .toggleMute:
+            case .profile, .sendIm, .addFriend, .offerTeleport, .pay, .toggleMute, .derender, .derenderBlacklist:
                 XCTAssertFalse(action.isEnabled, "\(action.kind) should be disabled without UUID")
                 XCTAssertNotNil(action.disabledReason)
             }
@@ -957,7 +957,7 @@ final class WorldViewportActionCoordinatorTests: XCTestCase {
             switch action.kind {
             case .profile, .zoomIn, .inspect:
                 XCTAssertTrue(action.isEnabled, "\(action.kind) should remain enabled when disconnected")
-            case .sendIm, .addFriend, .offerTeleport, .pay, .toggleMute:
+            case .sendIm, .addFriend, .offerTeleport, .pay, .toggleMute, .derender, .derenderBlacklist:
                 XCTAssertFalse(action.isEnabled, "\(action.kind) should be disabled when disconnected")
                 XCTAssertNotNil(action.disabledReason)
             }
