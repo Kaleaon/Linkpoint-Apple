@@ -211,6 +211,54 @@ final class LiveRegionsPanelFocusPolicyTests: XCTestCase {
         "Waypoint navigation ended")
     }
 
+    func testAutoPilotLocalizedLabelsAndDegradation() {
+        // Mirror cycle 830: custom templates render literally;
+        // a `%` in the name is never a specifier.
+        var labels = AutoPilotAnnouncementLabels.english
+        labels.walkingTo = "Gehe zu %1$@"
+        labels.arrived = "Angekommen: %1$@"
+        labels.stopped = "Auto-Pilot gestoppt"
+        let walking = AutoPilotState.walkingTo(
+            label: "Plaza %1$@", targetX: 1, targetY: 2,
+            targetZ: 0, distanceMetres: 3
+        )
+        let snap = AutoPilotAnnouncementHelper.snapshot(
+            for: walking, labels: labels
+        )
+        XCTAssertEqual(snap.activeAnnouncement, "Gehe zu Plaza %1$@")
+        XCTAssertEqual(snap.stoppedAnnouncement, "Angekommen: Plaza %1$@")
+        let tracker = AutoPilotAnnouncementTracker(labels: labels)
+        _ = tracker.onTransition(AutoPilotAnnouncementHelper.snapshot(
+            for: .following(
+                targetId: senderId, targetName: "Alice",
+                distanceMetres: 5
+            ),
+            labels: labels
+        ))
+        XCTAssertEqual(tracker.onTransition(
+            AutoPilotAnnouncementHelper.snapshot(
+                for: .idle, labels: labels
+            )
+        ), "Auto-Pilot gestoppt")
+        // Degradation: raw keys / placeholder-less named /
+        // stray % fall back to English, keeping the name.
+        let degraded = AutoPilotAnnouncementLabels.resolve { key in
+            key.rawValue
+        }
+        XCTAssertEqual(degraded, .english)
+        let stray = AutoPilotAnnouncementLabels.resolve { _ in
+            "Walking %d"
+        }
+        XCTAssertEqual(stray, .english)
+        // Android %1$s spelling is accepted and normalized.
+        let legacy = AutoPilotAnnouncementLabels.resolve { key in
+            key == L10n.Shell.Minimap.autopilotAnnounceWalkingTo
+                ? "Walking to %1$s" : key.rawValue
+        }
+        XCTAssertEqual(legacy.walkingTo, "Walking to %1$@")
+        XCTAssertEqual(legacy.stopped, "Auto-Pilot stopped")
+    }
+
     func testMcpExpiryTrackerSingleWarning() {
         let tracker = McpApprovalExpiryTracker()
         XCTAssertNil(tracker.onTick(remainingSec: 30, toolTitle: "Send Chat"))

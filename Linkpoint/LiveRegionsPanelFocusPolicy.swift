@@ -243,28 +243,149 @@ struct AutoPilotTransitionSnapshot: Equatable {
     let stoppedAnnouncement: String
 }
 
+/// Mirror cycle 830 (iOS): localized Auto-Pilot VoiceOver
+/// announcement templates, mirroring Android
+/// 8940b465..89689b88 `AutoPilotAnnouncementLabels` +
+/// `world_minimap_autopilot_*` (7 keys x11 locales).
+/// English defaults preserve the pre-existing announcements
+/// exactly; `localized(in:)` resolves the catalog at
+/// announcement-build time (single-window touch shell,
+/// VoiceOver polite live region — no macOS parameters), so
+/// a locale change re-resolves instead of freezing a String.
+/// Degradation follows the cycle-822 planet-label rule: a
+/// blank, raw-key, stray-`%`, placeholder-less named, or
+/// control-character template falls back to English (keeping
+/// the name) rather than reaching VoiceOver raw, and
+/// substitution is literal so a `%` in a name is never a
+/// specifier. No live minimap strip call site exists yet on
+/// iOS — wiring lands with that surface, no fake caller.
+struct AutoPilotAnnouncementLabels: Equatable {
+    var active = "Autopilot Active"
+    var stopped = "Auto-Pilot stopped"
+    var following = "Following %1$@"
+    var walkingTo = "Walking to %1$@"
+    var arrived = "Arrived at %1$@"
+    var walkingToWaypoint = "Walking to waypoint %1$@"
+    var waypointEnded = "Waypoint navigation ended"
+
+    static let english = AutoPilotAnnouncementLabels()
+
+    static func localized(in locale: Locale) -> AutoPilotAnnouncementLabels {
+        resolve { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> AutoPilotAnnouncementLabels {
+        AutoPilotAnnouncementLabels(
+            active: plain(
+                localized(L10n.Shell.Minimap.autopilotActive),
+                fallback: english.active
+            ),
+            stopped: plain(
+                localized(L10n.Shell.Minimap.autopilotAnnounceStopped),
+                fallback: english.stopped
+            ),
+            following: template(
+                localized(L10n.Shell.Minimap.autopilotAnnounceFollowing),
+                fallback: english.following
+            ),
+            walkingTo: template(
+                localized(L10n.Shell.Minimap.autopilotAnnounceWalkingTo),
+                fallback: english.walkingTo
+            ),
+            arrived: template(
+                localized(L10n.Shell.Minimap.autopilotAnnounceArrived),
+                fallback: english.arrived
+            ),
+            walkingToWaypoint: template(
+                localized(
+                    L10n.Shell.Minimap.autopilotAnnounceWalkingToWaypoint
+                ),
+                fallback: english.walkingToWaypoint
+            ),
+            waypointEnded: plain(
+                localized(
+                    L10n.Shell.Minimap.autopilotAnnounceWaypointEnded
+                ),
+                fallback: english.waypointEnded
+            )
+        )
+    }
+
+    private static func plain(_ value: String, fallback: String) -> String {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        guard !trimmed.isEmpty,
+              !trimmed.contains("%"),
+              !trimmed.hasPrefix("shell.minimap."),
+              !trimmed.hasPrefix("world_minimap_"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return fallback }
+        return trimmed
+    }
+
+    private static func template(
+        _ value: String, fallback: String
+    ) -> String {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        let placeholder = trimmed.contains("%1$@") ? "%1$@" : "%1$s"
+        let parts = trimmed.components(separatedBy: placeholder)
+        guard parts.count == 2,
+              !parts[0].contains("%"),
+              !parts[1].contains("%"),
+              !trimmed.hasPrefix("shell.minimap."),
+              !trimmed.hasPrefix("world_minimap_"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return fallback }
+        return parts[0] + "%1$@" + parts[1]
+    }
+
+    /// Literal placeholder substitution (never String(format:)
+    /// with the name near the format position).
+    func render(_ template: String, name: String) -> String {
+        template.replacingOccurrences(of: "%1$@", with: name)
+    }
+}
+
 enum AutoPilotAnnouncementHelper {
-    static func snapshot(for state: AutoPilotState) -> AutoPilotTransitionSnapshot {
+    static func snapshot(
+        for state: AutoPilotState,
+        labels: AutoPilotAnnouncementLabels = .english
+    ) -> AutoPilotTransitionSnapshot {
         switch state {
         case .idle:
             return AutoPilotTransitionSnapshot(
                 key: "autopilot:idle", active: false,
                 activeAnnouncement: nil,
-                stoppedAnnouncement: "Auto-Pilot stopped"
+                stoppedAnnouncement: labels.stopped
             )
         case .following(let targetId, let targetName, _):
             return AutoPilotTransitionSnapshot(
                 key: "autopilot:following:\(targetId.uuidString.lowercased())",
                 active: true,
-                activeAnnouncement: "Following \(targetName)",
-                stoppedAnnouncement: "Auto-Pilot stopped"
+                activeAnnouncement: labels.render(
+                    labels.following, name: targetName
+                ),
+                stoppedAnnouncement: labels.stopped
             )
         case .walkingTo(let label, let targetX, let targetY, _, _):
             return AutoPilotTransitionSnapshot(
                 key: "autopilot:walking:\(label):\(Int(targetX.rounded())):\(Int(targetY.rounded()))",
                 active: true,
-                activeAnnouncement: "Walking to \(label)",
-                stoppedAnnouncement: "Arrived at \(label)"
+                activeAnnouncement: labels.render(
+                    labels.walkingTo, name: label
+                ),
+                stoppedAnnouncement: labels.render(
+                    labels.arrived, name: label
+                )
             )
         }
     }
@@ -275,10 +396,11 @@ enum AutoPilotAnnouncementHelper {
         waypointLabel: String?,
         waypointX: Float?,
         waypointY: Float?,
-        autoPilotState: AutoPilotState
+        autoPilotState: AutoPilotState,
+        labels: AutoPilotAnnouncementLabels = .english
     ) -> AutoPilotTransitionSnapshot {
         guard let waypointX, let waypointY else {
-            return snapshot(for: autoPilotState)
+            return snapshot(for: autoPilotState, labels: labels)
         }
         let destLabel: String
         if let waypointLabel,
@@ -290,8 +412,10 @@ enum AutoPilotAnnouncementHelper {
         return AutoPilotTransitionSnapshot(
             key: "waypoint:\(destLabel):\(Int(waypointX.rounded())):\(Int(waypointY.rounded()))",
             active: true,
-            activeAnnouncement: "Walking to waypoint \(destLabel)",
-            stoppedAnnouncement: "Waypoint navigation ended"
+            activeAnnouncement: labels.render(
+                labels.walkingToWaypoint, name: destLabel
+            ),
+            stoppedAnnouncement: labels.waypointEnded
         )
     }
 }
@@ -302,7 +426,11 @@ enum AutoPilotAnnouncementHelper {
 final class AutoPilotAnnouncementTracker {
     private var lastKey: String?
     private var wasActive = false
-    private var lastStoppedMessage = "Auto-Pilot stopped"
+    private var lastStoppedMessage: String
+
+    init(labels: AutoPilotAnnouncementLabels = .english) {
+        lastStoppedMessage = labels.stopped
+    }
 
     func onTransition(_ snapshot: AutoPilotTransitionSnapshot) -> String? {
         if snapshot.key == lastKey { return nil }

@@ -2608,6 +2608,13 @@ extension LocalizedStrings.Shell {
         public static let leaderA11y = L10nKey(rawValue: "shell.minimap.leader_a11y")
         public static let aboveA11y = L10nKey(rawValue: "shell.minimap.above_a11y")
         public static let bearingElevationBadge = L10nKey(rawValue: "shell.minimap.bearing_elevation_badge")
+        public static let autopilotActive = L10nKey(rawValue: "shell.minimap.autopilot_active")
+        public static let autopilotAnnounceStopped = L10nKey(rawValue: "shell.minimap.autopilot_announce_stopped")
+        public static let autopilotAnnounceFollowing = L10nKey(rawValue: "shell.minimap.autopilot_announce_following")
+        public static let autopilotAnnounceWalkingTo = L10nKey(rawValue: "shell.minimap.autopilot_announce_walking_to")
+        public static let autopilotAnnounceArrived = L10nKey(rawValue: "shell.minimap.autopilot_announce_arrived")
+        public static let autopilotAnnounceWalkingToWaypoint = L10nKey(rawValue: "shell.minimap.autopilot_announce_walking_to_waypoint")
+        public static let autopilotAnnounceWaypointEnded = L10nKey(rawValue: "shell.minimap.autopilot_announce_waypoint_ended")
         public static let belowA11y = L10nKey(rawValue: "shell.minimap.below_a11y")
         public static let offMapClampedA11y = L10nKey(rawValue: "shell.minimap.off_map_clamped_a11y")
         public static let canvasTitleA11y = L10nKey(rawValue: "shell.minimap.canvas_title_a11y")
@@ -2665,7 +2672,7 @@ extension LocalizedStrings.Shell {
         public static let teleportToWaypointArrivesWith = L10nKey(rawValue: "shell.minimap.teleport_to_waypoint_arrives_with")
         public static let theMinimapIsLiveOnly = L10nKey(rawValue: "shell.minimap.the_minimap_is_live_only")
         public static let you = L10nKey(rawValue: "shell.minimap.you")
-        public static let allKeys: [L10nKey] = [zoomClose, zoomMedium, zoomFar, kindYou, kindFriend, kindResident, kindParty, kindPing, kindWaypoint, ringWhisper, ringChat, ringShout, statusLive, statusLiveVector, statusLiveNoTiles, orientationNorthUp, orientationRotated, orientationHeadingUp, markerRow, waypointRowRegionDistance, waypointRowRegion, waypointRowCoords, waypointRowSender, waypointRowDistance, residentName, unknownName, unknownRegion, rotateWaitingHeading, rotateA11y, rotateUnavailableA11y, rangeRingsA11y, leaderTag, markerDistanceA11y, leaderA11y, aboveA11y, belowA11y, offMapClampedA11y, canvasTitleA11y, canvasRegionA11y, canvasSpanA11y, orientationRotatedA11y, orientationNorthUpA11y, rangeRingsShownA11y, rangeRingsHiddenA11y, cameraLookingA11y, nearestMarkerA11y, clearWaypoint, goToRegionOrSlurl, markers, mutedAvatarDotsArriveWith, noOtherAvatarsInThis, noWaypointPromoteAPing, notConnected, rangeRings, region12812830Or, rotate, rotateArrivesWithThe3d, selected, teleportToASlurlDestination, teleportToWaypoint, teleportToWaypointArrivesWith, theMinimapIsLiveOnly, you, distanceMeters, waypointFlagLabel, bearingElevationBadge]
+        public static let allKeys: [L10nKey] = [zoomClose, zoomMedium, zoomFar, kindYou, kindFriend, kindResident, kindParty, kindPing, kindWaypoint, ringWhisper, ringChat, ringShout, statusLive, statusLiveVector, statusLiveNoTiles, orientationNorthUp, orientationRotated, orientationHeadingUp, markerRow, waypointRowRegionDistance, waypointRowRegion, waypointRowCoords, waypointRowSender, waypointRowDistance, residentName, unknownName, unknownRegion, rotateWaitingHeading, rotateA11y, rotateUnavailableA11y, rangeRingsA11y, leaderTag, markerDistanceA11y, leaderA11y, aboveA11y, belowA11y, offMapClampedA11y, canvasTitleA11y, canvasRegionA11y, canvasSpanA11y, orientationRotatedA11y, orientationNorthUpA11y, rangeRingsShownA11y, rangeRingsHiddenA11y, cameraLookingA11y, nearestMarkerA11y, clearWaypoint, goToRegionOrSlurl, markers, mutedAvatarDotsArriveWith, noOtherAvatarsInThis, noWaypointPromoteAPing, notConnected, rangeRings, region12812830Or, rotate, rotateArrivesWithThe3d, selected, teleportToASlurlDestination, teleportToWaypoint, teleportToWaypointArrivesWith, theMinimapIsLiveOnly, you, distanceMeters, waypointFlagLabel, bearingElevationBadge, autopilotActive, autopilotAnnounceStopped, autopilotAnnounceFollowing, autopilotAnnounceWalkingTo, autopilotAnnounceArrived, autopilotAnnounceWalkingToWaypoint, autopilotAnnounceWaypointEnded]
     }
 
     public enum More {
