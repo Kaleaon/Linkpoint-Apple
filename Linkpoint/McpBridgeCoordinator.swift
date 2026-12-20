@@ -1456,10 +1456,9 @@ final class McpBridgeCoordinator {
 
     private func startIdleWatchdog() {
         idleWatchdogTask?.cancel()
-        let intervalNs = UInt64(McpBridgeLifecycle.idleWatchdogCheckIntervalMs) * 1_000_000
         idleWatchdogTask = Task { @MainActor [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: intervalNs)
+                try? await Task.sleep(for: .milliseconds(McpBridgeLifecycle.idleWatchdogCheckIntervalMs))
                 guard !Task.isCancelled, let self else { break }
                 if self.evaluateIdleWatchdogOnce() {
                     break

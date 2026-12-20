@@ -346,6 +346,10 @@ struct InventorySnapshot: Equatable {
         (childrenByParent[folder] ?? []).sorted(by: inventoryNameOrder)
     }
 
+    fileprivate func unsortedChildren(of folder: UUID) -> [InventoryFolderInfo] {
+        childrenByParent[folder] ?? []
+    }
+
     /// Returns the Trash system folder (`FT_TRASH = 14`), if
     /// present in the folder skeleton.
     func trashFolderId() -> UUID? {
@@ -1771,6 +1775,21 @@ enum InventoryDeepSearchLogic {
     /// deep search so large inventories do not stall the session.
     static let maxConcurrentFetches = 3
 
+    /// Returns the number of known folders in `snapshot` that have not yet
+    /// been fetched, excluding any in `excluded`, in O(F) time without BFS
+    /// traversal, queue allocation, or string sorting.
+    static func unloadedFolderCount(
+        in snapshot: InventorySnapshot,
+        excluding excluded: Set<UUID> = []
+    ) -> Int {
+        var count = 0
+        for folderId in snapshot.folders.keys where !snapshot.loaded.contains(folderId)
+            && !excluded.contains(folderId) {
+            count += 1
+        }
+        return count
+    }
+
     /// Returns known folder UUIDs that have not yet been fetched,
     /// excluding any in [excluded]. Ordered breadth-first from `rootId`
     /// (with deterministic name order per level) so shallow folders load
@@ -1779,32 +1798,95 @@ enum InventoryDeepSearchLogic {
         in snapshot: InventorySnapshot,
         excluding excluded: Set<UUID> = []
     ) -> [UUID] {
+        let folderCount = snapshot.folders.count
+        if folderCount == 0 { return [] }
+
         var visited = Set<UUID>()
+        visited.reserveCapacity(folderCount)
         var result: [UUID] = []
 
         if let rootId = snapshot.rootId, snapshot.folders[rootId] != nil {
             var queue: [UUID] = [rootId]
+            queue.reserveCapacity(folderCount)
+            var head = 0
             visited.insert(rootId)
-            while !queue.isEmpty {
-                let current = queue.removeFirst()
+            while head < queue.count {
+                let current = queue[head]
+                head += 1
                 if !snapshot.loaded.contains(current) && !excluded.contains(current) {
                     result.append(current)
                 }
-                for child in snapshot.children(of: current) where visited.insert(child.id).inserted {
-                    queue.append(child.id)
+                let children = snapshot.unsortedChildren(of: current)
+                if children.count == 1 {
+                    let childId = children[0].id
+                    if visited.insert(childId).inserted {
+                        queue.append(childId)
+                    }
+                } else if children.count > 1 {
+                    for childId in sortedFolderIds(children) where visited.insert(childId).inserted {
+                        queue.append(childId)
+                    }
                 }
             }
         }
 
-        let orphans = snapshot.folders.values
-            .filter { !visited.contains($0.id) }
-            .sorted(by: inventoryNameOrder)
-        for folder in orphans {
-            if !snapshot.loaded.contains(folder.id) && !excluded.contains(folder.id) {
-                result.append(folder.id)
+        if visited.count < folderCount {
+            var unloadedOrphans: [InventoryFolderInfo] = []
+            for folder in snapshot.folders.values where !visited.contains(folder.id)
+                && !snapshot.loaded.contains(folder.id)
+                && !excluded.contains(folder.id) {
+                unloadedOrphans.append(folder)
+            }
+            if !unloadedOrphans.isEmpty {
+                result.append(contentsOf: sortedFolderIds(unloadedOrphans))
             }
         }
         return result
+    }
+
+    /// Drains up to `limit` pending folder IDs from `wave` starting at
+    /// `cursor`, skipping IDs that were removed, already loaded, or
+    /// already `attempted`.
+    static func nextWaveBatch(
+        from wave: [UUID],
+        cursor: inout Int,
+        in snapshot: InventorySnapshot,
+        attempted: inout Set<UUID>,
+        limit: Int = maxConcurrentFetches
+    ) -> [UUID] {
+        guard limit > 0 else { return [] }
+        var batch: [UUID] = []
+        batch.reserveCapacity(limit)
+        while cursor < wave.count && batch.count < limit {
+            let candidate = wave[cursor]
+            cursor += 1
+            if snapshot.folders[candidate] == nil
+                || snapshot.loaded.contains(candidate)
+                || attempted.contains(candidate) {
+                continue
+            }
+            attempted.insert(candidate)
+            batch.append(candidate)
+        }
+        return batch
+    }
+
+    private static func sortedFolderIds(_ folders: [InventoryFolderInfo]) -> [UUID] {
+        if folders.count <= 1 {
+            return folders.map { $0.id }
+        }
+        var keyed: [(id: UUID, lowercaseName: String)] = []
+        keyed.reserveCapacity(folders.count)
+        for folder in folders {
+            keyed.append((id: folder.id, lowercaseName: folder.name.lowercased()))
+        }
+        keyed.sort { lhs, rhs in
+            if lhs.lowercaseName != rhs.lowercaseName {
+                return lhs.lowercaseName < rhs.lowercaseName
+            }
+            return lhs.id.uuidString < rhs.id.uuidString
+        }
+        return keyed.map { $0.id }
     }
 }
 
