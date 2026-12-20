@@ -1683,3 +1683,77 @@ private extension String {
         return trimmed.isEmpty ? nil : trimmed
     }
 }
+
+// Mirror cycle 819 (iOS), landing the c818 stage — Android
+// 0ec2935b Privacy Shield redacted spoken readout, localized
+// x11. iOS parameters: single-window touch shell; the redacted
+// notice is what VoiceOver / spoken readout speaks instead of
+// sender or body while Privacy Shield is active, resolved in
+// the in-app locale at speak time. No macOS menu/window
+// parameters. There is no iOS Privacy Shield or spoken-readout
+// seam yet, so this is a pure labels policy with no fake call
+// site; wiring lands with that seam. UNVERIFIED-ON-APPLE.
+
+/// Channel whose incoming content the shield redacts.
+public enum PrivacyShieldRedactedSpokenChannel: CaseIterable, Sendable {
+    case localChat
+    case groupChat
+    case radarAlert
+    case scriptDialog
+
+    public var key: L10nKey {
+        switch self {
+        case .localChat:
+            return L10n.Shell.PrivacyShield.redactedSpokenLocalChat
+        case .groupChat:
+            return L10n.Shell.PrivacyShield.redactedSpokenGroupChat
+        case .radarAlert:
+            return L10n.Shell.PrivacyShield.redactedSpokenRadarAlert
+        case .scriptDialog:
+            return L10n.Shell.PrivacyShield
+                .redactedSpokenScriptDialog
+        }
+    }
+
+    /// English notice, byte-identical to Android's default.
+    public var english: String {
+        switch self {
+        case .localChat: return "New local message"
+        case .groupChat: return "New group message"
+        case .radarAlert: return "Radar presence alert"
+        case .scriptDialog: return "New script dialog"
+        }
+    }
+}
+
+/// Localized redacted spoken notices (Android
+/// `privacy_shield_redacted_spoken_*`).
+public enum PrivacyShieldRedactedSpokenLabels {
+    public static let keys: [L10nKey] =
+        PrivacyShieldRedactedSpokenChannel.allCases.map(\.key)
+
+    /// Notice for `channel` in `locale`. A blank or raw-key
+    /// catalog result degrades to the English notice — the
+    /// shield must never speak a key, a sender, or a body.
+    public static func label(
+        channel: PrivacyShieldRedactedSpokenChannel,
+        in locale: Locale
+    ) -> String {
+        label(channel: channel) { $0.localized(in: locale) }
+    }
+
+    static func label(
+        channel: PrivacyShieldRedactedSpokenChannel,
+        localized: (L10nKey) -> String
+    ) -> String {
+        let value = localized(channel.key)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if value.isEmpty
+            || value == channel.key.rawValue
+            || value.hasPrefix("privacy_shield_redacted_spoken_")
+        {
+            return channel.english
+        }
+        return value
+    }
+}

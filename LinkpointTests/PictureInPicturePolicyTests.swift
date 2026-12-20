@@ -254,3 +254,51 @@ final class PictureInPictureAnnouncementLabelsTests: XCTestCase {
         )
     }
 }
+
+// Mirror cycle 819 — Privacy Shield redacted spoken vectors
+// (Android 0ec2935b, c818 stage landed).
+final class PrivacyShieldRedactedSpokenLabelsTests: XCTestCase {
+    func testEnglishDefaultsMatchAndroid() {
+        XCTAssertEqual(
+            PrivacyShieldRedactedSpokenChannel.localChat.english,
+            "New local message"
+        )
+        XCTAssertEqual(
+            PrivacyShieldRedactedSpokenChannel.groupChat.english,
+            "New group message"
+        )
+        XCTAssertEqual(
+            PrivacyShieldRedactedSpokenChannel.radarAlert.english,
+            "Radar presence alert"
+        )
+        XCTAssertEqual(
+            PrivacyShieldRedactedSpokenChannel.scriptDialog.english,
+            "New script dialog"
+        )
+    }
+
+    func testKeyInventory() {
+        XCTAssertEqual(
+            L10n.Shell.PrivacyShield.allKeys.count, 4
+        )
+        XCTAssertEqual(
+            Set(PrivacyShieldRedactedSpokenLabels.keys.map(\.rawValue))
+                .count,
+            4
+        )
+        XCTAssertEqual(
+            PrivacyShieldRedactedSpokenChannel.localChat.key.rawValue,
+            "shell.privacy_shield.redacted_spoken_local_chat"
+        )
+    }
+
+    func testLocalizedEnglishResolves() {
+        XCTAssertEqual(
+            PrivacyShieldRedactedSpokenLabels.label(
+                channel: .localChat,
+                in: Locale(identifier: "en")
+            ),
+            "New local message"
+        )
+    }
+}
