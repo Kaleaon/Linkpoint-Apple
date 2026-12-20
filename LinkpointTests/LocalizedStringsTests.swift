@@ -687,3 +687,93 @@ final class ChatSenderHeaderLabelsTests: XCTestCase {
         )
     }
 }
+
+// Mirror cycle 833 (iOS, landed s1662): announcement
+// plural labels.
+final class ChatAnnouncementPluralLabelsTests: XCTestCase {
+    func testEnglishSingularAndPluralAllFive() {
+        let labels = ChatAnnouncementPluralLabels.english
+        XCTAssertEqual(
+            labels.newMessagesLatest(
+                count: 1, sender: "Ada", body: "hi"
+            ),
+            "1 new message. Latest from Ada: hi"
+        )
+        XCTAssertEqual(
+            labels.newMessagesLatest(
+                count: 3, sender: "Ada", body: "hi"
+            ),
+            "3 new messages. Latest from Ada: hi"
+        )
+        XCTAssertEqual(
+            labels.newGroupMessagesLatest(
+                count: 1, sender: "Ada", body: "hi"
+            ),
+            "1 new group message. Latest from Ada: hi"
+        )
+        XCTAssertEqual(
+            labels.newGroupMessagesLatestIn(
+                count: 2, group: "Builders",
+                sender: "Ada", body: "hi"
+            ),
+            "2 new group messages. Latest in Builders "
+                + "from Ada: hi"
+        )
+        XCTAssertEqual(
+            labels.newConferenceMessagesLatest(
+                count: 1, sender: "Ada", body: "hi"
+            ),
+            "1 new conference message. Latest from Ada: hi"
+        )
+        XCTAssertEqual(
+            labels.newConferenceMessagesLatestIn(
+                count: 4, conference: "Ops",
+                sender: "Ada", body: "hi"
+            ),
+            "4 new conference messages. Latest in Ops "
+                + "from Ada: hi"
+        )
+    }
+
+    func testNegativeCountClampsToZeroPlural() {
+        XCTAssertEqual(
+            ChatAnnouncementPluralLabels.english
+                .newMessagesLatest(
+                    count: -2, sender: "Ada", body: "hi"
+                ),
+            "0 new messages. Latest from Ada: hi"
+        )
+    }
+
+    func testLocalizedResolvesCatalogPlural() {
+        // Raw-catalog resolution in the test runner
+        // (AppLocalization.plural); de one/other differ.
+        let labels = ChatAnnouncementPluralLabels
+            .localized(in: Locale(identifier: "de"))
+        let one = labels.newMessagesLatest(
+            count: 1, sender: "Ada", body: "hi"
+        )
+        let many = labels.newMessagesLatest(
+            count: 3, sender: "Ada", body: "hi"
+        )
+        XCTAssertTrue(one.contains("Ada"))
+        XCTAssertTrue(one.contains("hi"))
+        XCTAssertTrue(many.contains("3"))
+        XCTAssertNotEqual(one, many)
+        XCTAssertFalse(one.contains("%"))
+        XCTAssertFalse(many.contains("%"))
+    }
+
+    func testPlaceholderShapedBodyDegradesToEnglish() {
+        // A body carrying a positional specifier must stay
+        // literal, never be rescanned as a format token.
+        let labels = ChatAnnouncementPluralLabels
+            .localized(in: Locale(identifier: "de"))
+        XCTAssertEqual(
+            labels.newMessagesLatest(
+                count: 2, sender: "Ada", body: "%2$@"
+            ),
+            "2 new messages. Latest from Ada: %2$@"
+        )
+    }
+}

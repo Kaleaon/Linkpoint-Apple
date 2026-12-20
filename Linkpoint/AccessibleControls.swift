@@ -699,7 +699,8 @@ enum AccessibleControlsDefaults {
     /// Formats one or more newly arrived chat/IM entries
     /// coalesced within a single throttle window.
     static func formatCoalescedChatAnnouncement(
-        entries: [AccessibleChatEntry]
+        entries: [AccessibleChatEntry],
+        labels: ChatAnnouncementPluralLabels = .english
     ) -> String {
         guard let latest = entries.last else { return "" }
         let latestBody = formatChatBodyText(entry: latest)
@@ -714,7 +715,9 @@ enum AccessibleControlsDefaults {
                 return "Incoming from \(sender): \(latestBody)"
             }
         }
-        return "\(entries.count) new messages. Latest from \(sender): \(latestBody)"
+        return labels.newMessagesLatest(
+            count: entries.count, sender: sender, body: latestBody
+        )
     }
 
     /// Normalizes a VoiceOver announcement string by trimming surrounding
@@ -3828,5 +3831,162 @@ struct ChatSenderHeaderLabels: Equatable {
             }
         }
         return result
+    }
+}
+
+// Mirror cycle 833 (iOS, landed s1662): localized coalesced-chat
+// announcement plurals, mirroring Android 9802eb64
+// (5 `social_chat_announce_new_*_latest*` plurals x11
+// locales). iOS gap at 28ca9a9e: the burst branches in
+// AccessibleControls.formatCoalescedChatAnnouncement,
+// LiveRegionsPanelFocusPolicy.formatCoalescedGroupChat-
+// Announcement and LiveRegionChatCoalescer.flush hardcode
+// English "%d new messages..." with no catalog keys, so
+// VoiceOver bursts never localize and count==1 would read
+// "1 new messages" on any path that reaches the burst form.
+//
+// iOS parameters: touch single-window shell, VoiceOver
+// announcement built at flush time; `localized(in:)` pins
+// only the locale identifier and resolves the CLDR plural
+// category at announcement time (AppLocalization.plural),
+// so a locale change re-resolves instead of freezing a
+// String. No macOS parameters copied. English defaults
+// preserve the previous hardcoded burst copy exactly for
+// count != 1 and add Android's singular for count == 1.
+//
+// Degradation: a blank/raw-key resolved string, one still
+// carrying a positional specifier, or one missing the
+// sender/body verbatim degrades to the English form
+// (names/body preserved). Android's String.format path
+// (a placeholder-less locale silently drops the sender)
+// is not copied. Count clamps at 0; the coalescers only
+// call these with count >= 2 today, count == 1 is the
+// Android plural contract for direct callers.
+//
+// Landed s1662: AppLocalization.plural stringArguments,
+// 5 L10n.Shell.Chat keys + allKeys, catalog 4825 -> 4830,
+// burst sites wired with a labels parameter defaulting
+// .english (no live caller resolves a locale yet);
+// conference formatter awaits an iOS conference coalescer
+// (none at c2262aeb).
+struct ChatAnnouncementPluralLabels: Equatable {
+    var localeIdentifier: String?
+
+    static let english = ChatAnnouncementPluralLabels()
+
+    static func localized(
+        in locale: Locale
+    ) -> ChatAnnouncementPluralLabels {
+        ChatAnnouncementPluralLabels(
+            localeIdentifier: locale.identifier
+        )
+    }
+
+    func newMessagesLatest(
+        count: Int, sender: String, body: String
+    ) -> String {
+        resolve(
+            key: L10n.Shell.Chat.announceNewMessagesLatest,
+            count: count,
+            arguments: [sender, body],
+            englishOne: "1 new message. Latest from "
+                + "\(sender): \(body)",
+            englishOther: "\(max(count, 0)) new messages. "
+                + "Latest from \(sender): \(body)"
+        )
+    }
+
+    func newGroupMessagesLatest(
+        count: Int, sender: String, body: String
+    ) -> String {
+        resolve(
+            key: L10n.Shell.Chat.announceNewGroupMessagesLatest,
+            count: count,
+            arguments: [sender, body],
+            englishOne: "1 new group message. Latest from "
+                + "\(sender): \(body)",
+            englishOther: "\(max(count, 0)) new group "
+                + "messages. Latest from \(sender): \(body)"
+        )
+    }
+
+    func newGroupMessagesLatestIn(
+        count: Int, group: String, sender: String, body: String
+    ) -> String {
+        resolve(
+            key: L10n.Shell.Chat
+                .announceNewGroupMessagesLatestIn,
+            count: count,
+            arguments: [group, sender, body],
+            englishOne: "1 new group message. Latest in "
+                + "\(group) from \(sender): \(body)",
+            englishOther: "\(max(count, 0)) new group "
+                + "messages. Latest in \(group) from "
+                + "\(sender): \(body)"
+        )
+    }
+
+    func newConferenceMessagesLatest(
+        count: Int, sender: String, body: String
+    ) -> String {
+        resolve(
+            key: L10n.Shell.Chat
+                .announceNewConferenceMessagesLatest,
+            count: count,
+            arguments: [sender, body],
+            englishOne: "1 new conference message. Latest "
+                + "from \(sender): \(body)",
+            englishOther: "\(max(count, 0)) new conference "
+                + "messages. Latest from \(sender): \(body)"
+        )
+    }
+
+    func newConferenceMessagesLatestIn(
+        count: Int,
+        conference: String,
+        sender: String,
+        body: String
+    ) -> String {
+        resolve(
+            key: L10n.Shell.Chat
+                .announceNewConferenceMessagesLatestIn,
+            count: count,
+            arguments: [conference, sender, body],
+            englishOne: "1 new conference message. Latest "
+                + "in \(conference) from \(sender): \(body)",
+            englishOther: "\(max(count, 0)) new conference "
+                + "messages. Latest in \(conference) from "
+                + "\(sender): \(body)"
+        )
+    }
+
+    private func resolve(
+        key: L10nKey,
+        count: Int,
+        arguments: [String],
+        englishOne: String,
+        englishOther: String
+    ) -> String {
+        let clamped = max(count, 0)
+        let english = clamped == 1 ? englishOne : englishOther
+        guard let localeIdentifier else { return english }
+        let resolved = AppLocalization.plural(
+            key.rawValue,
+            count: clamped,
+            locale: Locale(identifier: localeIdentifier),
+            stringArguments: arguments
+        )
+        let trimmed = resolved.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        guard !trimmed.isEmpty,
+              trimmed != key.rawValue,
+              !resolved.contains("%1$"),
+              !resolved.contains("%2$"),
+              !resolved.contains("%3$"),
+              !resolved.contains("%4$"),
+              arguments.allSatisfy({ resolved.contains($0) })
+        else { return english }
+        return resolved
     }
 }

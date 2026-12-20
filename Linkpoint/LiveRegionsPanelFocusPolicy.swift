@@ -53,7 +53,8 @@ enum LiveRegionsPanelFocusPolicy {
     /// without group label, empty -> "".
     static func formatCoalescedGroupChatAnnouncement(
         entries: [GroupChatEntry],
-        groupNames: [UUID: String] = [:]
+        groupNames: [UUID: String] = [:],
+        labels: ChatAnnouncementPluralLabels = .english
     ) -> String {
         guard let latest = entries.last else { return "" }
         let sender = latest.fromName.trimmingCharacters(in: .whitespaces).isEmpty
@@ -68,9 +69,14 @@ enum LiveRegionsPanelFocusPolicy {
             return "Incoming group message from \(sender): \(latest.text)"
         }
         if let groupLabel {
-            return "\(entries.count) new group messages. Latest in \(groupLabel) from \(sender): \(latest.text)"
+            return labels.newGroupMessagesLatestIn(
+                count: entries.count, group: groupLabel,
+                sender: sender, body: latest.text
+            )
         }
-        return "\(entries.count) new group messages. Latest from \(sender): \(latest.text)"
+        return labels.newGroupMessagesLatest(
+            count: entries.count, sender: sender, body: latest.text
+        )
     }
 
     /// TransitionPoliteAnnouncer gate: only a non-blank
@@ -91,6 +97,7 @@ enum LiveRegionsPanelFocusPolicy {
 /// channel's pending so suppressed arrivals never replay.
 final class LiveRegionChatCoalescer {
     let throttleMs: Int64
+    let labels: ChatAnnouncementPluralLabels
 
     private enum PendingItem {
         case chat(AccessibleChatEntry)
@@ -106,8 +113,12 @@ final class LiveRegionChatCoalescer {
 
     var hasPending: Bool { !pending.isEmpty }
 
-    init(throttleMs: Int64 = AccessibleControlsDefaults.chatAnnounceThrottleMs) {
+    init(
+        throttleMs: Int64 = AccessibleControlsDefaults.chatAnnounceThrottleMs,
+        labels: ChatAnnouncementPluralLabels = .english
+    ) {
         self.throttleMs = throttleMs
+        self.labels = labels
     }
 
     /// Clears queued announcements without resetting marks.
@@ -202,7 +213,7 @@ final class LiveRegionChatCoalescer {
         }
         if chatEntries.count == snapshot.count {
             return AccessibleControlsDefaults.formatCoalescedChatAnnouncement(
-                entries: chatEntries
+                entries: chatEntries, labels: labels
             )
         }
         let groupItems: [(GroupChatEntry, String?)] = snapshot.compactMap {
@@ -217,7 +228,8 @@ final class LiveRegionChatCoalescer {
                 }
             }
             return LiveRegionsPanelFocusPolicy.formatCoalescedGroupChatAnnouncement(
-                entries: groupItems.map(\.0), groupNames: names
+                entries: groupItems.map(\.0), groupNames: names,
+                labels: labels
             )
         }
         switch snapshot[snapshot.count - 1] {
@@ -225,11 +237,15 @@ final class LiveRegionChatCoalescer {
             let sender = entry.fromName.trimmingCharacters(in: .whitespaces).isEmpty
                 ? "Unknown" : entry.fromName
             let body = AccessibleControlsDefaults.formatChatBodyText(entry: entry)
-            return "\(snapshot.count) new messages. Latest from \(sender): \(body)"
+            return labels.newMessagesLatest(
+                count: snapshot.count, sender: sender, body: body
+            )
         case .group(let entry, _):
             let sender = entry.fromName.trimmingCharacters(in: .whitespaces).isEmpty
                 ? "Unknown" : entry.fromName
-            return "\(snapshot.count) new messages. Latest from \(sender): \(entry.text)"
+            return labels.newMessagesLatest(
+                count: snapshot.count, sender: sender, body: entry.text
+            )
         }
     }
 }

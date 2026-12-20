@@ -764,7 +764,8 @@ enum AppLocalization {
         locale: Locale,
         bundle: Bundle = .main,
         placeholders: [String: String] = [:],
-        additionalArguments: [Int64] = []
+        additionalArguments: [Int64] = [],
+        stringArguments: [String] = []
     ) -> String {
         let template: String
         if let raw = rawCatalogPluralString(
@@ -793,11 +794,18 @@ enum AppLocalization {
         }
         // `additionalArguments` feeds positional specifiers
         // past the plural count (e.g. cache bucket
-        // hits/misses: `%lld` hits, `%2$lld` misses).
+        // hits/misses: `%lld` hits, `%2$lld` misses);
+        // `stringArguments` feeds the `%@` specifiers after
+        // those (e.g. chat announcement sender/body:
+        // `%1$lld` count, `%2$@` sender, `%3$@` body).
+        // Positional order: count, numeric extras, strings.
+        var formatArguments: [CVarArg] = [Int64(count)]
+        formatArguments += additionalArguments.map { $0 as CVarArg }
+        formatArguments += stringArguments.map { $0 as CVarArg }
         let formatted = String(
             format: template,
             locale: locale,
-            arguments: [Int64(count)] + additionalArguments
+            arguments: formatArguments
         )
         if placeholders.isEmpty {
             return formatted
