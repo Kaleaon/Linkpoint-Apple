@@ -146,6 +146,7 @@ static TextureSampler lpSamplerForMode(LPFilamentSamplerMode mode) {
 @property (nonatomic, assign, readwrite) uint8_t levels;
 @property (nonatomic, assign, readwrite) BOOL cubemap;
 @property (nonatomic, assign) NSUInteger estimatedBytes;
+@property (nonatomic, strong, nullable) id<MTLTexture> externalMetalTexture;
 @end
 @implementation LPFilamentTexture
 @end
@@ -1313,6 +1314,7 @@ static TextureSampler lpSamplerForMode(LPFilamentSamplerMode mode) {
     }
     _engine->destroy(texture.native);
     texture.native = nullptr;
+    texture.externalMetalTexture = nil;
 }
 
 - (nullable LPFilamentRenderTarget *)createOffscreenRenderTargetWithWidth:(uint32_t)width height:(uint32_t)height {
@@ -1361,6 +1363,77 @@ static TextureSampler lpSamplerForMode(LPFilamentSamplerMode mode) {
     colorTex.levels = 1;
     colorTex.cubemap = NO;
     colorTex.estimatedBytes = static_cast<NSUInteger>(width) * static_cast<NSUInteger>(height) * 4;
+
+    LPFilamentTexture *depthTex = [[LPFilamentTexture alloc] init];
+    depthTex.native = depthNative;
+    depthTex.width = width;
+    depthTex.height = height;
+    depthTex.levels = 1;
+    depthTex.cubemap = NO;
+    depthTex.estimatedBytes = static_cast<NSUInteger>(width) * static_cast<NSUInteger>(height) * 4;
+
+    self.estimatedGpuBytes += colorTex.estimatedBytes + depthTex.estimatedBytes;
+
+    LPFilamentRenderTarget *wrapper = [[LPFilamentRenderTarget alloc] init];
+    wrapper.native = rtNative;
+    wrapper.colorTexture = colorTex;
+    wrapper.depthTexture = depthTex;
+    wrapper.width = width;
+    wrapper.height = height;
+    return wrapper;
+}
+
+- (nullable LPFilamentRenderTarget *)createRenderTargetWithExternalMetalTexture:(id<MTLTexture>)metalTexture
+                                                                          width:(uint32_t)width
+                                                                         height:(uint32_t)height {
+    if (!_engine || _destroyed || !metalTexture || width == 0 || height == 0) {
+        return nil;
+    }
+
+    Texture *colorNative = Texture::Builder()
+        .width(width)
+        .height(height)
+        .levels(1)
+        .sampler(Texture::Sampler::SAMPLER_2D)
+        .format(Texture::InternalFormat::RGBA8)
+        .usage(Texture::Usage::COLOR_ATTACHMENT | Texture::Usage::SAMPLEABLE)
+        .import(reinterpret_cast<intptr_t>((__bridge void *)metalTexture))
+        .build(*_engine);
+    if (!colorNative) {
+        return nil;
+    }
+
+    Texture *depthNative = Texture::Builder()
+        .width(width)
+        .height(height)
+        .levels(1)
+        .sampler(Texture::Sampler::SAMPLER_2D)
+        .format(Texture::InternalFormat::DEPTH24)
+        .usage(Texture::Usage::DEPTH_ATTACHMENT)
+        .build(*_engine);
+    if (!depthNative) {
+        _engine->destroy(colorNative);
+        return nil;
+    }
+
+    RenderTarget *rtNative = RenderTarget::Builder()
+        .texture(RenderTarget::AttachmentPoint::COLOR, colorNative)
+        .texture(RenderTarget::AttachmentPoint::DEPTH, depthNative)
+        .build(*_engine);
+    if (!rtNative) {
+        _engine->destroy(colorNative);
+        _engine->destroy(depthNative);
+        return nil;
+    }
+
+    LPFilamentTexture *colorTex = [[LPFilamentTexture alloc] init];
+    colorTex.native = colorNative;
+    colorTex.width = width;
+    colorTex.height = height;
+    colorTex.levels = 1;
+    colorTex.cubemap = NO;
+    colorTex.estimatedBytes = static_cast<NSUInteger>(width) * static_cast<NSUInteger>(height) * 4;
+    colorTex.externalMetalTexture = metalTexture;
 
     LPFilamentTexture *depthTex = [[LPFilamentTexture alloc] init];
     depthTex.native = depthNative;

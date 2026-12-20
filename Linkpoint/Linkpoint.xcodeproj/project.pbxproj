@@ -1016,6 +1016,11 @@
 		A1B2C3D4E5F69A0100000005 /* IosSpeechVoiceCaptionRecognizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F69A0100000006 /* IosSpeechVoiceCaptionRecognizer.swift */; };
 		A1B2C3D4E5F69A0100000007 /* VoiceLiveCaptionOverlayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F69A0100000008 /* VoiceLiveCaptionOverlayView.swift */; };
 		A1B2C3D4E5F69A0100000009 /* VoiceLiveCaptionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F69A010000000A /* VoiceLiveCaptionTests.swift */; };
+		A1B2C3D4E5F69B0100000001 /* VideoRecordingPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F69B0100000002 /* VideoRecordingPolicy.swift */; };
+		A1B2C3D4E5F69B0100000003 /* GopReplayRingBuffer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F69B0100000004 /* GopReplayRingBuffer.swift */; };
+		A1B2C3D4E5F69B0100000005 /* MotionExportLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F69B0100000006 /* MotionExportLogic.swift */; };
+		A1B2C3D4E5F69B0100000007 /* ViewportVideoRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F69B0100000008 /* ViewportVideoRecorder.swift */; };
+		A1B2C3D4E5F69B0100000009 /* VideoRecordingAndMotionExportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F69B010000000A /* VideoRecordingAndMotionExportTests.swift */; };
 		F4A8C2D10000000000000101 /* WearableLayerOrderCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4A8C2D10000000000000102 /* WearableLayerOrderCodec.swift */; };
 		F4A8C2D10000000000000103 /* InventoryLinkManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4A8C2D10000000000000104 /* InventoryLinkManager.swift */; };
 		F4A8C2D10000000000000105 /* InventoryLinkManagerSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4A8C2D10000000000000106 /* InventoryLinkManagerSheetView.swift */; };
@@ -2063,6 +2068,11 @@
 		A1B2C3D4E5F69A0100000006 /* IosSpeechVoiceCaptionRecognizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosSpeechVoiceCaptionRecognizer.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F69A0100000008 /* VoiceLiveCaptionOverlayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceLiveCaptionOverlayView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F69A010000000A /* VoiceLiveCaptionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceLiveCaptionTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F69B0100000002 /* VideoRecordingPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoRecordingPolicy.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F69B0100000004 /* GopReplayRingBuffer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GopReplayRingBuffer.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F69B0100000006 /* MotionExportLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionExportLogic.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F69B0100000008 /* ViewportVideoRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewportVideoRecorder.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F69B010000000A /* VideoRecordingAndMotionExportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoRecordingAndMotionExportTests.swift; sourceTree = "<group>"; };
 		F4A8C2D10000000000000102 /* WearableLayerOrderCodec.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WearableLayerOrderCodec.swift; sourceTree = "<group>"; };
 		F4A8C2D10000000000000104 /* InventoryLinkManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryLinkManager.swift; sourceTree = "<group>"; };
 		F4A8C2D10000000000000106 /* InventoryLinkManagerSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryLinkManagerSheetView.swift; sourceTree = "<group>"; };
@@ -2720,6 +2730,10 @@
 				A1B2C3D4E5F69A0100000004 /* VoiceLiveCaptionController.swift */,
 				A1B2C3D4E5F69A0100000006 /* IosSpeechVoiceCaptionRecognizer.swift */,
 				A1B2C3D4E5F69A0100000008 /* VoiceLiveCaptionOverlayView.swift */,
+				A1B2C3D4E5F69B0100000002 /* VideoRecordingPolicy.swift */,
+				A1B2C3D4E5F69B0100000004 /* GopReplayRingBuffer.swift */,
+				A1B2C3D4E5F69B0100000006 /* MotionExportLogic.swift */,
+				A1B2C3D4E5F69B0100000008 /* ViewportVideoRecorder.swift */,
 				F4A8C2D10000000000000102 /* WearableLayerOrderCodec.swift */,
 				F4A8C2D10000000000000104 /* InventoryLinkManager.swift */,
 				F4A8C2D10000000000000106 /* InventoryLinkManagerSheetView.swift */,
@@ -3129,6 +3143,7 @@
 				A1B2C3D4E5F92002 /* InventoryThumbnailSyncTests.swift */,
 				D8767E2BB3C8DB03CA923851 /* ChatAutoReplaceTests.swift */,
 				A1B2C3D4E5F69A010000000A /* VoiceLiveCaptionTests.swift */,
+				A1B2C3D4E5F69B010000000A /* VideoRecordingAndMotionExportTests.swift */,
 				F4A8C2D10000000000000202 /* InventoryLinkManagerTests.swift */,
 			);
 			name = LinkpointTests;
@@ -3846,6 +3861,10 @@
 				A1B2C3D4E5F69A0100000003 /* VoiceLiveCaptionController.swift in Sources */,
 				A1B2C3D4E5F69A0100000005 /* IosSpeechVoiceCaptionRecognizer.swift in Sources */,
 				A1B2C3D4E5F69A0100000007 /* VoiceLiveCaptionOverlayView.swift in Sources */,
+				A1B2C3D4E5F69B0100000001 /* VideoRecordingPolicy.swift in Sources */,
+				A1B2C3D4E5F69B0100000003 /* GopReplayRingBuffer.swift in Sources */,
+				A1B2C3D4E5F69B0100000005 /* MotionExportLogic.swift in Sources */,
+				A1B2C3D4E5F69B0100000007 /* ViewportVideoRecorder.swift in Sources */,
 				F4A8C2D10000000000000101 /* WearableLayerOrderCodec.swift in Sources */,
 				F4A8C2D10000000000000103 /* InventoryLinkManager.swift in Sources */,
 				F4A8C2D10000000000000105 /* InventoryLinkManagerSheetView.swift in Sources */,
@@ -4246,6 +4265,7 @@
 				A1B2C3D4E5F91002 /* InventoryThumbnailSyncTests.swift in Sources */,
 				3BE1FC618D9EFBEF44D185BE /* ChatAutoReplaceTests.swift in Sources */,
 				A1B2C3D4E5F69A0100000009 /* VoiceLiveCaptionTests.swift in Sources */,
+				A1B2C3D4E5F69B0100000009 /* VideoRecordingAndMotionExportTests.swift in Sources */,
 				F4A8C2D10000000000000201 /* InventoryLinkManagerTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
