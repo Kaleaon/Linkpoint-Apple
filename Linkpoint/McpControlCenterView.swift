@@ -48,7 +48,7 @@ struct McpKillSwitchChipView: View {
                 in: Capsule()
             )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.linkpointFocusableCapsule)
         .accessibilityLabel(
             labels.chipDescription(
                 killSwitchEngaged: killSwitchEngaged
@@ -273,7 +273,7 @@ struct McpControlCenterView: View {
                         .frame(minHeight: CGFloat(McpControlCenterPolicy.scopeChipMinHeight))
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.linkpointFocusable)
                     .accessibilityIdentifier(McpControlCenterPolicy.scopeTag(scope))
                 }
             }
@@ -454,7 +454,7 @@ struct McpControlCenterView: View {
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.linkpointFocusable)
                 .accessibilityIdentifier(McpControlCenterPolicy.profileTag(profile))
             }
         } header: {
