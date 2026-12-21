@@ -578,6 +578,18 @@ if [ -f "$BYTEARRAY_BRIDGE_PATCH" ]; then
   fi
 fi
 
+# Apply staged ParcelOverlay patch (Msg.ParcelOverlay Low 196,
+# ParcelOverlayGrid, ViewerSession.parcelOverlay chunk reassembly)
+# if upstream linkpoint-base has not landed it yet (idempotent).
+PARCEL_OVERLAY_PATCH="$REPO_ROOT/docs/linkpoint-base-parcel-overlay.patch"
+if [ -f "$PARCEL_OVERLAY_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+  if ! grep -q "val parcelOverlay:" "$VIEWER_SESSION_KT"; then
+    echo "Applying staged ParcelOverlay patch to $BASE"
+    git -C "$BASE" apply --check "$PARCEL_OVERLAY_PATCH"
+    git -C "$BASE" apply "$PARCEL_OVERLAY_PATCH"
+  fi
+fi
+
 # Apply staged Animation Explorer patch (per-object revokePermissions,
 # bounded self-avatar animation history, requestAnimationSourceMetadata,
 # and decoded .anim basePriority lookup) if upstream has not landed it yet.

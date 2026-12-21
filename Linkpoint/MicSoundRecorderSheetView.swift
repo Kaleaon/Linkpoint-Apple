@@ -264,6 +264,11 @@ struct MicSoundRecorderSheetView: View {
                         recordedWavData = wavData
                         restoreVoiceIfNeeded()
                     }
+                },
+                onReadError: { code in
+                    DispatchQueue.main.async {
+                        errorMessage = labels.readFailedText(code: code)
+                    }
                 }
             )
             isRecording = true
@@ -350,7 +355,8 @@ private final class MicWavRecorderController: NSObject, ObservableObject, AVAudi
 
     func startRecording(
         onProgress: @escaping (_ level: Float, _ elapsedSec: Float) -> Void,
-        onAutoStop: @escaping (_ wavData: Data) -> Void
+        onAutoStop: @escaping (_ wavData: Data) -> Void,
+        onReadError: ((_ code: Int) -> Void)? = nil
     ) throws {
         stopPreview()
         captureBuffer.reset()
@@ -399,8 +405,11 @@ private final class MicWavRecorderController: NSObject, ObservableObject, AVAudi
                 outStatus.pointee = .haveData
                 return buffer
             }
-            guard convError == nil,
-                  let channelData = converted.int16ChannelData else {
+            if let convError {
+                onReadError?(convError.code)
+                return
+            }
+            guard let channelData = converted.int16ChannelData else {
                 return
             }
             let frameCount = Int(converted.frameLength)

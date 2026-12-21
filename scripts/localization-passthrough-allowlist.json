@@ -40,6 +40,8 @@
     "shell.minimap.waypoint_row_sender",
     "shell.omnifilter.cmdline",
     "shell.omnifilter.omnifilter",
+    "shell.outfits.arc_item_badge",
+    "shell.outfits.arc_score",
     "shell.outfits.bom",
     "shell.shared_media.open_in_safari_short",
     "shell.ui.label",
@@ -59,7 +61,9 @@
     "typed.enum_label.director_format_239_1",
     "typed.enum_label.director_format_2_1",
     "typed.enum_label.director_format_4_3",
-    "typed.enum_label.director_format_9_16"
+    "typed.enum_label.director_format_9_16",
+    "upload_mic_countdown",
+    "upload_mic_elapsed"
   ],
   "perLocale": {
     "es": [

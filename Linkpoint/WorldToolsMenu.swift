@@ -56,6 +56,7 @@ import SwiftUI
 /// `testTag` verbatim (carried as `accessibilityIdentifier`).
 enum WorldToolsMenuItem: Hashable, CaseIterable {
     case photo
+    case visualLens
     case eepEditor
     case gestures
     case search
@@ -89,6 +90,7 @@ enum WorldToolsMenuItem: Hashable, CaseIterable {
     var testTag: String {
         switch self {
         case .photo: return "world_phototools_chip"
+        case .visualLens: return "world_visual_lens_chip"
         case .eepEditor: return "world_eep_editor_chip"
         case .gestures: return "world_gestures_chip"
         case .search: return "world_area_search_chip"
@@ -116,6 +118,7 @@ enum WorldToolsMenuItem: Hashable, CaseIterable {
     var label: String {
         switch self {
         case .photo: return "Photo"
+        case .visualLens: return "Visual Lens"
         case .eepEditor: return "Environment"
         case .gestures: return "Gestures"
         case .search: return "Search"
@@ -149,6 +152,7 @@ enum WorldToolsMenuItem: Hashable, CaseIterable {
     var systemImage: String {
         switch self {
         case .photo: return "camera.fill"
+        case .visualLens: return "viewfinder"
         case .eepEditor: return "sun.max.fill"
         case .gestures: return "hand.wave.fill"
         case .search: return WorldHudSymbols.search
@@ -185,6 +189,7 @@ struct WorldToolsMenu: View {
     /// Items backed by live native iOS actions/sheets in `WorldViewportHostView`.
     static let hostSupportedItems: Set<WorldToolsMenuItem> = [
         .photo,
+        .visualLens,
         .eepEditor,
         .gestures,
         .search,
@@ -248,6 +253,7 @@ struct WorldToolsMenu: View {
     /// `developerMode && !diagnosticPickMode`.
     var visibleItems: [WorldToolsMenuItem] {
         var items: [WorldToolsMenuItem] = [.photo]
+        if cockpit.visualLensAvailable { items.append(.visualLens) }
         if cockpit.canOpenEepEditor { items.append(.eepEditor) }
         items.append(contentsOf: [.gestures, .search, .camera, .quickTouch, .pictureInPicture, .highlightTransparent, .beacons])
         if cockpit.buildStudioAvailable { items.append(.buildStudio) }

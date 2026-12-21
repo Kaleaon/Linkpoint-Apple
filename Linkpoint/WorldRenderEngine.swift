@@ -683,11 +683,13 @@ struct WorldRenderPrim: Equatable, Identifiable {
     var isSelfAvatar: Bool
     var isWaterPrim: Bool
     var attachmentPoint: Int
+    var attachItemId: UUID?
     var attachmentLocalOffset: SIMD3<Float>?
     var hasSkin: Bool
     var isFlying: Bool
     var velocity: SIMD3<Float>
     var flexibleParams: FlexibleParams?
+    var isLight: Bool
     var lightParams: LightParams?
     var lightImageParams: LightImageParams?
     var reflectionProbeParams: ReflectionProbeParams?
@@ -736,11 +738,13 @@ struct WorldRenderPrim: Equatable, Identifiable {
         isSelfAvatar: Bool = false,
         isWaterPrim: Bool = false,
         attachmentPoint: Int = 0,
+        attachItemId: UUID? = nil,
         attachmentLocalOffset: SIMD3<Float>? = nil,
         hasSkin: Bool = false,
         isFlying: Bool = false,
         velocity: SIMD3<Float> = SIMD3<Float>(0, 0, 0),
         flexibleParams: FlexibleParams? = nil,
+        isLight: Bool = false,
         lightParams: LightParams? = nil,
         lightImageParams: LightImageParams? = nil,
         reflectionProbeParams: ReflectionProbeParams? = nil,
@@ -783,11 +787,13 @@ struct WorldRenderPrim: Equatable, Identifiable {
         self.isSelfAvatar = isSelfAvatar
         self.isWaterPrim = isWaterPrim
         self.attachmentPoint = attachmentPoint
+        self.attachItemId = attachItemId
         self.attachmentLocalOffset = attachmentLocalOffset
         self.hasSkin = hasSkin
         self.isFlying = isFlying
         self.velocity = velocity
         self.flexibleParams = flexibleParams
+        self.isLight = isLight || lightParams != nil
         self.lightParams = lightParams
         self.lightImageParams = lightImageParams
         self.reflectionProbeParams = reflectionProbeParams
@@ -3782,6 +3788,8 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     var locomotionProvider: (() -> MovementLocomotionState)?
     /// Optional callback fired with measured FPS (~1 Hz) for adaptive quality.
     var onFpsSample: ((Int) -> Void)?
+    /// Callback fired only when the evaluated self `AvatarComplexityReport` changes.
+    var onSelfAvatarComplexityChanged: ((AvatarComplexityReport?, UInt64) -> Void)?
     /// Optional callback fired whenever camera coupling updates the avatar heading.
     var onCoupledAvatarYawChanged: ((Float) -> Void)?
     /// Optional callback fired whenever HUD layout or scene targets change (to invalidate a11y nodes).
@@ -4473,22 +4481,19 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     }
 
     /// Step per-avatar and animesh poses in `avatarPoseCoordinator`, evaluating
-    /// ARC JellyDoll thresholds against `avatarPoseCoordinator.maxAvatarComplexity`.
+    /// weighted Second Life ARC scores via `AvatarComplexityCalculator` against
+    /// `avatarPoseCoordinator.maxAvatarComplexity` and publishing self complexity
+    /// reports only when changed.
     func stepAvatarPoses(dt: Float, cameraPosition: SIMD3<Float>) {
         var activePoseOwners: Set<Int64> = []
-        var attachmentTrianglesByOwner: [Int64: Int] = [:]
-
-        for prim in scenePrims where !prim.isAvatar && prim.attachmentPoint > 0 && !isHudAttachmentPoint(prim.attachmentPoint) {
-            let ownerId = prim.parentId > 0 ? prim.parentId : prim.localId
-            var faceTris = 200
+        let bodyAttachmentsByOwner = AvatarComplexityCalculator.bodyAttachmentsByOwner(in: scenePrims)
+        let triangleLookup: (WorldRenderPrim) -> Int = { [meshSupply] prim in
             if let assetId = prim.sculptAssetId, let mesh = meshSupply?.peek(assetId: assetId) {
-                faceTris = mesh.faces.reduce(0) { acc, face in
-                    let count = face.indices.isEmpty ? face.vertexCount : face.indices.count
-                    return acc + max(count / 3, 1)
-                }
+                return AvatarComplexityCalculator.meshTriangleCount(mesh)
             }
-            attachmentTrianglesByOwner[ownerId, default: 0] += faceTris
+            return AvatarComplexityCalculator.defaultTriangleEstimate(for: prim)
         }
+        var evaluatedSelfReport: AvatarComplexityReport?
 
         for prim in scenePrims {
             let isTrackedAnimesh = prim.isAnimesh && PoseRiggedUnifyPolicy.tracksAnimesh(sculpt: prim.sculptKind)
@@ -4496,15 +4501,36 @@ class BaseWorldRenderEngine: WorldRenderEngine {
             activePoseOwners.insert(prim.localId)
             let isSelf = prim.isSelfAvatar || (selfAvatarLocalId != nil && prim.localId == selfAvatarLocalId)
             let avatarIsFlying = isSelf ? (isFlying || prim.isFlying) : prim.isFlying
-            let estimatedArc = (attachmentTrianglesByOwner[prim.localId] ?? 0) * 10
-            let isJellyDolled = AvatarRenderExceptionPolicy.resolveJellyDolled(
-                isAvatar: prim.isAvatar,
-                isSelf: isSelf,
-                avatarId: prim.fullId,
-                estimatedArc: estimatedArc,
-                maxAvatarComplexity: avatarPoseCoordinator.maxAvatarComplexity,
-                overrides: avatarPoseCoordinator.avatarRenderOverrides
-            )
+            let isJellyDolled: Bool
+            if prim.isAvatar {
+                let report = AvatarComplexityCalculator.evaluate(
+                    avatar: prim,
+                    bodyAttachments: bodyAttachmentsByOwner[prim.localId] ?? [],
+                    triangleLookup: triangleLookup,
+                    maxComplexity: avatarPoseCoordinator.maxAvatarComplexity,
+                    isSelf: isSelf
+                )
+                if isSelf {
+                    evaluatedSelfReport = report
+                }
+                let effectiveMaxArc = avatarPoseCoordinator.maxAvatarComplexity <= 0
+                    ? Int.max
+                    : avatarPoseCoordinator.maxAvatarComplexity
+                let resolvedByPolicy = AvatarRenderExceptionPolicy.resolveJellyDolled(
+                    isAvatar: prim.isAvatar,
+                    isSelf: isSelf,
+                    avatarId: prim.fullId,
+                    estimatedArc: report.score,
+                    maxAvatarComplexity: effectiveMaxArc,
+                    overrides: avatarPoseCoordinator.avatarRenderOverrides
+                )
+                let hasAlwaysRenderOverride = prim.fullId.flatMap {
+                    avatarPoseCoordinator.avatarRenderOverrides[$0]
+                } == .alwaysRender
+                isJellyDolled = resolvedByPolicy || (!hasAlwaysRenderOverride && report.isCrasherSpike)
+            } else {
+                isJellyDolled = false
+            }
             let dVec = prim.position - cameraPosition
             let withinDist = isSelf || PoseRiggedUnifyPolicy.withinReskinDistance(
                 dx: dVec.x,
@@ -4527,6 +4553,9 @@ class BaseWorldRenderEngine: WorldRenderEngine {
                     jellyDolled: isJellyDolled
                 )
             }
+        }
+        if avatarPoseCoordinator.updateSelfComplexity(evaluatedSelfReport) {
+            onSelfAvatarComplexityChanged?(evaluatedSelfReport, lastSyncedSceneVersion)
         }
         avatarPoseCoordinator.pruneAvatars(keeping: activePoseOwners)
     }

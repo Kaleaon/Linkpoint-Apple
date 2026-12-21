@@ -12,6 +12,8 @@
 		A1B2C3D4E5F6D001 /* FlowBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6D002 /* FlowBridge.swift */; };
 		A1B2C3D4E5F6D003 /* CapabilityGateways.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6D004 /* CapabilityGateways.swift */; };
 		E7E1B2C300000001 /* ExtEnvironmentGateway.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7E1B2C300000002 /* ExtEnvironmentGateway.swift */; };
+		E7E1B2C300000013 /* ExperiencesViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7E1B2C300000014 /* ExperiencesViews.swift */; };
+		E7E1B2C300000011 /* ExperienceCapabilityGateway.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7E1B2C300000012 /* ExperienceCapabilityGateway.swift */; };
 		A1B2C3D4E5F6D005 /* SessionLifecycleStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6D006 /* SessionLifecycleStore.swift */; };
 		A1B2C3D4E5F6D007 /* TeleportStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6D008 /* TeleportStore.swift */; };
 		A1B2C3D4E5F6D009 /* VoiceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6D00A /* VoiceStore.swift */; };
@@ -203,6 +205,8 @@
 		F10B00000000000000000003 /* InventoryFindOriginalLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10B00000000000000000004 /* InventoryFindOriginalLogic.swift */; };
 		F10B00000000000000000005 /* OutfitLookbookSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10B00000000000000000006 /* OutfitLookbookSheetView.swift */; };
 		A4A700000000000000000001 /* AvatarHealthSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4A700000000000000000002 /* AvatarHealthSheetView.swift */; };
+		A4C100000000000000000001 /* AvatarComplexityCalculator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4C100000000000000000002 /* AvatarComplexityCalculator.swift */; };
+		A4C100000000000000000003 /* AvatarComplexitySummaryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4C100000000000000000004 /* AvatarComplexitySummaryView.swift */; };
 		B30700000000000000000001 /* WorldPickActionPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30700000000000000000002 /* WorldPickActionPolicy.swift */; };
 		B30700000000000000000003 /* WorldChatBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30700000000000000000004 /* WorldChatBar.swift */; };
 		B30700000000000000000005 /* RlvaAuditSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30700000000000000000006 /* RlvaAuditSheetView.swift */; };
@@ -485,6 +489,7 @@
 		C470470470479006 /* ChatLogChannelLabelPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C470470470479007 /* ChatLogChannelLabelPolicyTests.swift */; };
 		C47047047047900A /* SessionCleanupGenerationPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47047047047900B /* SessionCleanupGenerationPolicyTests.swift */; };
 		C470470470479008 /* LandExperiencesPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C470470470479009 /* LandExperiencesPolicyTests.swift */; };
+		E7E1B2C300000015 /* ExperienceCapabilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7E1B2C300000016 /* ExperienceCapabilityTests.swift */; };
 		C471471471471462 /* StagedMaterialPreloadPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C471471471471463 /* StagedMaterialPreloadPolicyTests.swift */; };
 		C473473473473462 /* InventoryTabsSharingPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C473473473473463 /* InventoryTabsSharingPolicyTests.swift */; };
 		C474474474474462 /* HudSlotCoordinatorPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C474474474474463 /* HudSlotCoordinatorPolicyTests.swift */; };
@@ -496,6 +501,7 @@
 		B30600000000000000000013 /* BuildStudioLiveCommitTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30600000000000000000014 /* BuildStudioLiveCommitTests.swift */; };
 		F10B00000000000000000007 /* OutfitLookbookStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10B00000000000000000008 /* OutfitLookbookStoreTests.swift */; };
 		A4A700000000000000000003 /* AvatarHealthTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4A700000000000000000004 /* AvatarHealthTests.swift */; };
+		A4C100000000000000000005 /* AvatarComplexityCalculatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4C100000000000000000006 /* AvatarComplexityCalculatorTests.swift */; };
 		F10C00000000000000000005 /* LandmarkFavoritesStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10C00000000000000000006 /* LandmarkFavoritesStoreTests.swift */; };
 		F20D00000000000000000005 /* TeleportHistoryAndDoubleTapTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20D00000000000000000006 /* TeleportHistoryAndDoubleTapTests.swift */; };
 		F10B00000000000000000009 /* InventoryFindOriginalLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10B0000000000000000000A /* InventoryFindOriginalLogicTests.swift */; };
@@ -1109,6 +1115,12 @@
 		0110EF04330F66BEAE15F335 /* ChatIntelligenceController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66CAF96A1F11E8305CFC111A /* ChatIntelligenceController.swift */; };
 		5049186064544A6B3050D3C2 /* ChatIntelligenceViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = E19E6E131334ED055A724AEE /* ChatIntelligenceViews.swift */; };
 		B1EAC06EBEAFCBE92C89C2B4 /* ChatIntelligenceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C10E0F305C0D7702A58D6C7 /* ChatIntelligenceTests.swift */; };
+		5E5510990000000000000001 /* VisualLensModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5510990000000000000002 /* VisualLensModels.swift */; };
+		5E5510990000000000000003 /* VisualLensImageResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5510990000000000000004 /* VisualLensImageResolver.swift */; };
+		5E5510990000000000000005 /* VisualLensScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5510990000000000000006 /* VisualLensScanner.swift */; };
+		5E5510990000000000000007 /* VisualLensCropOverlayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5510990000000000000008 /* VisualLensCropOverlayView.swift */; };
+		5E5510990000000000000009 /* VisualLensSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E551099000000000000000A /* VisualLensSheetView.swift */; };
+		5E551099000000000000000B /* VisualLensTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E551099000000000000000C /* VisualLensTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -1143,6 +1155,8 @@
 		A1B2C3D4E5F6D002 /* FlowBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowBridge.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6D004 /* CapabilityGateways.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CapabilityGateways.swift; sourceTree = "<group>"; };
 		E7E1B2C300000002 /* ExtEnvironmentGateway.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExtEnvironmentGateway.swift; sourceTree = "<group>"; };
+		E7E1B2C300000014 /* ExperiencesViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExperiencesViews.swift; sourceTree = "<group>"; };
+		E7E1B2C300000012 /* ExperienceCapabilityGateway.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExperienceCapabilityGateway.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6D006 /* SessionLifecycleStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionLifecycleStore.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6D008 /* TeleportStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeleportStore.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6D00A /* VoiceStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceStore.swift; sourceTree = "<group>"; };
@@ -1334,6 +1348,8 @@
 		F10B00000000000000000004 /* InventoryFindOriginalLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryFindOriginalLogic.swift; sourceTree = "<group>"; };
 		F10B00000000000000000006 /* OutfitLookbookSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutfitLookbookSheetView.swift; sourceTree = "<group>"; };
 		A4A700000000000000000002 /* AvatarHealthSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AvatarHealthSheetView.swift; sourceTree = "<group>"; };
+		A4C100000000000000000002 /* AvatarComplexityCalculator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AvatarComplexityCalculator.swift; sourceTree = "<group>"; };
+		A4C100000000000000000004 /* AvatarComplexitySummaryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AvatarComplexitySummaryView.swift; sourceTree = "<group>"; };
 		B30700000000000000000002 /* WorldPickActionPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldPickActionPolicy.swift; sourceTree = "<group>"; };
 		B30700000000000000000004 /* WorldChatBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldChatBar.swift; sourceTree = "<group>"; };
 		B30700000000000000000006 /* RlvaAuditSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RlvaAuditSheetView.swift; sourceTree = "<group>"; };
@@ -1616,6 +1632,7 @@
 		C470470470479007 /* ChatLogChannelLabelPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatLogChannelLabelPolicyTests.swift; sourceTree = "<group>"; };
 		C47047047047900B /* SessionCleanupGenerationPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionCleanupGenerationPolicyTests.swift; sourceTree = "<group>"; };
 		C470470470479009 /* LandExperiencesPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LandExperiencesPolicyTests.swift; sourceTree = "<group>"; };
+		E7E1B2C300000016 /* ExperienceCapabilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExperienceCapabilityTests.swift; sourceTree = "<group>"; };
 		C471471471471463 /* StagedMaterialPreloadPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StagedMaterialPreloadPolicyTests.swift; sourceTree = "<group>"; };
 		C473473473473463 /* InventoryTabsSharingPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryTabsSharingPolicyTests.swift; sourceTree = "<group>"; };
 		C474474474474463 /* HudSlotCoordinatorPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HudSlotCoordinatorPolicyTests.swift; sourceTree = "<group>"; };
@@ -1627,6 +1644,7 @@
 		B30600000000000000000014 /* BuildStudioLiveCommitTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuildStudioLiveCommitTests.swift; sourceTree = "<group>"; };
 		F10B00000000000000000008 /* OutfitLookbookStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutfitLookbookStoreTests.swift; sourceTree = "<group>"; };
 		A4A700000000000000000004 /* AvatarHealthTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AvatarHealthTests.swift; sourceTree = "<group>"; };
+		A4C100000000000000000006 /* AvatarComplexityCalculatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AvatarComplexityCalculatorTests.swift; sourceTree = "<group>"; };
 		F10C00000000000000000006 /* LandmarkFavoritesStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LandmarkFavoritesStoreTests.swift; sourceTree = "<group>"; };
 		F20D00000000000000000006 /* TeleportHistoryAndDoubleTapTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeleportHistoryAndDoubleTapTests.swift; sourceTree = "<group>"; };
 		F10B0000000000000000000A /* InventoryFindOriginalLogicTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryFindOriginalLogicTests.swift; sourceTree = "<group>"; };
@@ -2245,6 +2263,12 @@
 		66CAF96A1F11E8305CFC111A /* ChatIntelligenceController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatIntelligenceController.swift; sourceTree = "<group>"; };
 		E19E6E131334ED055A724AEE /* ChatIntelligenceViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatIntelligenceViews.swift; sourceTree = "<group>"; };
 		1C10E0F305C0D7702A58D6C7 /* ChatIntelligenceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatIntelligenceTests.swift; sourceTree = "<group>"; };
+		5E5510990000000000000002 /* VisualLensModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisualLensModels.swift; sourceTree = "<group>"; };
+		5E5510990000000000000004 /* VisualLensImageResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisualLensImageResolver.swift; sourceTree = "<group>"; };
+		5E5510990000000000000006 /* VisualLensScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisualLensScanner.swift; sourceTree = "<group>"; };
+		5E5510990000000000000008 /* VisualLensCropOverlayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisualLensCropOverlayView.swift; sourceTree = "<group>"; };
+		5E551099000000000000000A /* VisualLensSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisualLensSheetView.swift; sourceTree = "<group>"; };
+		5E551099000000000000000C /* VisualLensTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisualLensTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -2281,6 +2305,8 @@
 				A1B2C3D4E5F6D002 /* FlowBridge.swift */,
 				A1B2C3D4E5F6D004 /* CapabilityGateways.swift */,
 				E7E1B2C300000002 /* ExtEnvironmentGateway.swift */,
+				E7E1B2C300000014 /* ExperiencesViews.swift */,
+				E7E1B2C300000012 /* ExperienceCapabilityGateway.swift */,
 				A1B2C3D4E5F6D006 /* SessionLifecycleStore.swift */,
 				A1B2C3D4E5F6D008 /* TeleportStore.swift */,
 				A1B2C3D4E5F6D00A /* VoiceStore.swift */,
@@ -2470,6 +2496,8 @@
 				F10B00000000000000000004 /* InventoryFindOriginalLogic.swift */,
 				F10B00000000000000000006 /* OutfitLookbookSheetView.swift */,
 				A4A700000000000000000002 /* AvatarHealthSheetView.swift */,
+				A4C100000000000000000002 /* AvatarComplexityCalculator.swift */,
+				A4C100000000000000000004 /* AvatarComplexitySummaryView.swift */,
 				B30700000000000000000002 /* WorldPickActionPolicy.swift */,
 				B30700000000000000000004 /* WorldChatBar.swift */,
 				B30700000000000000000006 /* RlvaAuditSheetView.swift */,
@@ -2958,6 +2986,11 @@
 				B9B6DE1A9379DD8B65664612 /* AppleChatIntelligenceEngine.swift */,
 				66CAF96A1F11E8305CFC111A /* ChatIntelligenceController.swift */,
 				E19E6E131334ED055A724AEE /* ChatIntelligenceViews.swift */,
+				5E5510990000000000000002 /* VisualLensModels.swift */,
+				5E5510990000000000000004 /* VisualLensImageResolver.swift */,
+				5E5510990000000000000006 /* VisualLensScanner.swift */,
+				5E5510990000000000000008 /* VisualLensCropOverlayView.swift */,
+				5E551099000000000000000A /* VisualLensSheetView.swift */,
 			);
 			name = Linkpoint;
 			sourceTree = "<group>";
@@ -3095,6 +3128,7 @@
 				C470470470479007 /* ChatLogChannelLabelPolicyTests.swift */,
 				C47047047047900B /* SessionCleanupGenerationPolicyTests.swift */,
 				C470470470479009 /* LandExperiencesPolicyTests.swift */,
+				E7E1B2C300000016 /* ExperienceCapabilityTests.swift */,
 				C471471471471463 /* StagedMaterialPreloadPolicyTests.swift */,
 				C473473473473463 /* InventoryTabsSharingPolicyTests.swift */,
 				C474474474474463 /* HudSlotCoordinatorPolicyTests.swift */,
@@ -3106,6 +3140,7 @@
 				B30600000000000000000014 /* BuildStudioLiveCommitTests.swift */,
 				F10B00000000000000000008 /* OutfitLookbookStoreTests.swift */,
 				A4A700000000000000000004 /* AvatarHealthTests.swift */,
+				A4C100000000000000000006 /* AvatarComplexityCalculatorTests.swift */,
 				F10C00000000000000000006 /* LandmarkFavoritesStoreTests.swift */,
 				F20D00000000000000000006 /* TeleportHistoryAndDoubleTapTests.swift */,
 				F10B0000000000000000000A /* InventoryFindOriginalLogicTests.swift */,
@@ -3397,6 +3432,7 @@
 				AE1846000000000000000202 /* AnimationExplorerPolicyTests.swift */,
 				9A63DABC36FE73AFA21043DB /* LandmarkOrganizationPolicyTests.swift */,
 				1C10E0F305C0D7702A58D6C7 /* ChatIntelligenceTests.swift */,
+				5E551099000000000000000C /* VisualLensTests.swift */,
 			);
 			name = LinkpointTests;
 			path = ../LinkpointTests;
@@ -3512,6 +3548,8 @@
 				A1B2C3D4E5F6D001 /* FlowBridge.swift in Sources */,
 				A1B2C3D4E5F6D003 /* CapabilityGateways.swift in Sources */,
 				E7E1B2C300000001 /* ExtEnvironmentGateway.swift in Sources */,
+				E7E1B2C300000013 /* ExperiencesViews.swift in Sources */,
+				E7E1B2C300000011 /* ExperienceCapabilityGateway.swift in Sources */,
 				A1B2C3D4E5F6D005 /* SessionLifecycleStore.swift in Sources */,
 				A1B2C3D4E5F6D007 /* TeleportStore.swift in Sources */,
 				A1B2C3D4E5F6D009 /* VoiceStore.swift in Sources */,
@@ -3701,6 +3739,8 @@
 				F10B00000000000000000003 /* InventoryFindOriginalLogic.swift in Sources */,
 				F10B00000000000000000005 /* OutfitLookbookSheetView.swift in Sources */,
 				A4A700000000000000000001 /* AvatarHealthSheetView.swift in Sources */,
+				A4C100000000000000000001 /* AvatarComplexityCalculator.swift in Sources */,
+				A4C100000000000000000003 /* AvatarComplexitySummaryView.swift in Sources */,
 				B30700000000000000000001 /* WorldPickActionPolicy.swift in Sources */,
 				B30700000000000000000003 /* WorldChatBar.swift in Sources */,
 				B30700000000000000000005 /* RlvaAuditSheetView.swift in Sources */,
@@ -4173,6 +4213,11 @@
 				4BA3DDB4D77D607372F19963 /* AppleChatIntelligenceEngine.swift in Sources */,
 				0110EF04330F66BEAE15F335 /* ChatIntelligenceController.swift in Sources */,
 				5049186064544A6B3050D3C2 /* ChatIntelligenceViews.swift in Sources */,
+				5E5510990000000000000001 /* VisualLensModels.swift in Sources */,
+				5E5510990000000000000003 /* VisualLensImageResolver.swift in Sources */,
+				5E5510990000000000000005 /* VisualLensScanner.swift in Sources */,
+				5E5510990000000000000007 /* VisualLensCropOverlayView.swift in Sources */,
+				5E5510990000000000000009 /* VisualLensSheetView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -4300,6 +4345,7 @@
 				C470470470479006 /* ChatLogChannelLabelPolicyTests.swift in Sources */,
 				C47047047047900A /* SessionCleanupGenerationPolicyTests.swift in Sources */,
 				C470470470479008 /* LandExperiencesPolicyTests.swift in Sources */,
+				E7E1B2C300000015 /* ExperienceCapabilityTests.swift in Sources */,
 				C471471471471462 /* StagedMaterialPreloadPolicyTests.swift in Sources */,
 				C473473473473462 /* InventoryTabsSharingPolicyTests.swift in Sources */,
 				C474474474474462 /* HudSlotCoordinatorPolicyTests.swift in Sources */,
@@ -4311,6 +4357,7 @@
 				B30600000000000000000013 /* BuildStudioLiveCommitTests.swift in Sources */,
 				F10B00000000000000000007 /* OutfitLookbookStoreTests.swift in Sources */,
 				A4A700000000000000000003 /* AvatarHealthTests.swift in Sources */,
+				A4C100000000000000000005 /* AvatarComplexityCalculatorTests.swift in Sources */,
 				F10C00000000000000000005 /* LandmarkFavoritesStoreTests.swift in Sources */,
 				F20D00000000000000000005 /* TeleportHistoryAndDoubleTapTests.swift in Sources */,
 				F10B00000000000000000009 /* InventoryFindOriginalLogicTests.swift in Sources */,
@@ -4603,6 +4650,7 @@
 				AE1846000000000000000201 /* AnimationExplorerPolicyTests.swift in Sources */,
 				FDEB255BA1486847C1D5BA6C /* LandmarkOrganizationPolicyTests.swift in Sources */,
 				B1EAC06EBEAFCBE92C89C2B4 /* ChatIntelligenceTests.swift in Sources */,
+				5E551099000000000000000B /* VisualLensTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

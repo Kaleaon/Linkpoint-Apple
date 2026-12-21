@@ -46,6 +46,7 @@ final class SessionBridge {
     let cameraDirectorStore: CameraDirectorStore
     let commerceInventoryStore: CommerceInventoryStore
     let renderingSettingsStore: RenderingSettingsStore
+    let experienceStore = ExperienceCacheStore()
     let eventReminderStore = EventReminderStore()
     let eventReminderNotificationCoordinator = EventReminderNotificationCoordinator()
     let mcpBridgeCoordinator = McpBridgeCoordinator()
@@ -1333,6 +1334,24 @@ final class SessionBridge {
             self.commerceInventoryStore.applyCapabilities(caps)
             self.renderingSettingsStore.applyCapabilities(caps)
             self.socialChatStore.applyCapabilities(caps)
+            self.experienceStore.configureGateway(
+                LiveExperienceCapabilityGateway(
+                    capabilitiesProvider: { [weak self] in
+                        self?.lifecycleStore.sessionCapabilities ?? [:]
+                    },
+                    endpointPolicyProvider: { [weak self] in
+                        self?.lifecycleStore.endpointSecurityPolicy ?? .publicOnly
+                    },
+                    onCapabilityGone: { [weak self] key, goneUrl in
+                        self?.lifecycleStore.forgetGoneCapability(key, matching: goneUrl)
+                    }
+                )
+            )
+            self.experienceStore.applyCapabilities(
+                caps,
+                policy: policy,
+                hasSession: self.lifecycleStore.activeShellSession != nil || self.session != nil
+            )
         }
         lifecycleStore.onBackgroundSessionSettingsChanged = { [weak self] next in
             self?.backgroundController.updateSettings(next)
@@ -6057,6 +6076,7 @@ final class SessionBridge {
         cameraDirectorStore.resetForLogout()
         commerceInventoryStore.resetForLogout()
         renderingSettingsStore.resetForLogout()
+        experienceStore.resetForSessionChange()
         lifecycleStore.resetForLogout()
         chatIntelligenceController.resetSessionState()
     }
@@ -9145,6 +9165,7 @@ final class SessionBridge {
                     )
                     self.clearSceneStore()
                     self.clearTemporaryBlacklist()
+                    teleportStore?.applyParcelOverlay(nil)
                     self.commerceInventoryStore.clearLocalTexturesForSessionReset()
                     let action = self.voiceCoordinator.onRegionEntered()
                     if action == .leaveSpatialKeepIntent {
@@ -9203,6 +9224,28 @@ final class SessionBridge {
             }
             self.lastObservedParcelLocalId = localId
             self.refreshParcelVoiceForAutoRejoin(session: session)
+        }
+
+        FlowBridge.collectStateFlow(
+            session.parcelOverlay,
+            as: linkpoint_base.ParcelOverlayGrid.self,
+            in: flowSubscriptions
+        ) { [weak self, weak teleportStore] grid in
+            guard let self, self.session === session else { return }
+            guard let grid else {
+                teleportStore?.applyParcelOverlay(nil)
+                return
+            }
+            let rawBytes = Array(Self.data(from: grid.cells))
+            let mapped = MinimapParcelOverlay(
+                regionHandle: grid.regionHandle,
+                gridWidth: Int(grid.gridWidth),
+                gridHeight: Int(grid.gridHeight),
+                cellSizeMetres: Double(grid.cellSizeMeters),
+                cells: rawBytes,
+                revision: grid.revision
+            )
+            teleportStore?.applyParcelOverlay(mapped)
         }
 
         FlowBridge.collectStateFlow(
@@ -13136,7 +13179,7 @@ final class SessionBridge {
                 primIsFlying = false
             }
 
-            let baseColor: SIMD4<Float>
+            var baseColor: SIMD4<Float>
             if obj.isAvatar {
                 let hasResolvedTextures = defaultTextureId != nil || !faceAppearances.isEmpty
                 if hasResolvedTextures {
@@ -13151,6 +13194,13 @@ final class SessionBridge {
             } else {
                 baseColor = SIMD4<Float>(0.80, 0.78, 0.74, 1.0)
             }
+            if !obj.isAvatar,
+               let defaultFace = obj.textures?.default_ as AnyObject as? NSObject,
+               defaultFace.responds(to: NSSelectorFromString("colorA")),
+               let alpha = (defaultFace.value(forKey: "colorA") as? NSNumber)?.floatValue,
+               alpha < 0.99 {
+                baseColor.w = max(alpha, 0)
+            }
 
             let hoverTextRgba = resolveHoverTextColor(obj)
             let hoverTextColor = SIMD3<Float>(hoverTextRgba.x, hoverTextRgba.y, hoverTextRgba.z)
@@ -13164,6 +13214,7 @@ final class SessionBridge {
                 iz: obj.rotation.z,
                 r: obj.rotation.w
             )
+            let attachmentInventoryItemId = resolveAttachmentInventoryItemId(for: obj)
             let selfAttachmentPoint = resolveSelfAttachmentPoint(
                 for: obj,
                 effectiveAttachmentPoint: effectiveAttachmentPoint,
@@ -13184,7 +13235,7 @@ final class SessionBridge {
                     localPosition: rawLocalPos,
                     localRotation: rawLocalRot,
                     scale: scale,
-                    inventoryItemId: resolveAttachmentInventoryItemId(for: obj),
+                    inventoryItemId: attachmentInventoryItemId,
                     isHud: isHud
                 ))
             }
@@ -13202,14 +13253,17 @@ final class SessionBridge {
             ) {
                 particleEmitters.append(emitter)
                 primHasParticles = true
+            } else if !obj.isAvatar {
+                primHasParticles = resolveHasParticles(for: obj)
             }
 
             let primFlexibleParams: FlexibleParams? = obj.flexibleData.flatMap { raw in
                 FlexibleParams.parse(bytes: Array(Self.data(from: raw)))
-            }
+            } ?? (obj.isAvatar ? nil : resolveFlexibleParams(for: obj))
             let primLightParams: LightParams? = obj.lightData.flatMap { raw in
                 LightParams.parse(data: Self.data(from: raw))
             }
+            let primIsLight = !obj.isAvatar && (primLightParams != nil || resolveIsLight(for: obj))
             let primLightImageParams: LightImageParams? = obj.lightImageData.flatMap { raw in
                 LightImageParams.parse(data: Self.data(from: raw))
             }
@@ -13289,11 +13343,13 @@ final class SessionBridge {
                 isSelfAvatar: isSelfAvatar,
                 isWaterPrim: isWaterPrim,
                 attachmentPoint: effectiveAttachmentPoint,
+                attachItemId: attachmentInventoryItemId,
                 attachmentLocalOffset: rigidLocalOffset,
                 hasSkin: primHasSkin,
                 isFlying: primIsFlying,
                 velocity: primVelocity,
                 flexibleParams: primFlexibleParams,
+                isLight: primIsLight,
                 lightParams: primLightParams,
                 lightImageParams: primLightImageParams,
                 reflectionProbeParams: primReflectionProbeParams,
@@ -13506,6 +13562,60 @@ final class SessionBridge {
             hops += 1
         }
         return false
+    }
+
+    private func resolveHasParticles(for obj: linkpoint_base.SimObject) -> Bool {
+        let rawObj = obj as NSObject
+        for key in ["particles", "particleSystem"] where rawObj.responds(to: NSSelectorFromString(key)) {
+            if rawObj.value(forKey: key) != nil {
+                return true
+            }
+        }
+        return false
+    }
+
+    private func resolveIsLight(for obj: linkpoint_base.SimObject) -> Bool {
+        let rawObj = obj as NSObject
+        for key in ["isLight", "hasLight"] where rawObj.responds(to: NSSelectorFromString(key)) {
+            if let flag = rawObj.value(forKey: key) as? NSNumber {
+                return flag.boolValue
+            }
+        }
+        if rawObj.responds(to: NSSelectorFromString("lightParams")),
+           rawObj.value(forKey: "lightParams") != nil {
+            return true
+        }
+        return false
+    }
+
+    private func resolveFlexibleParams(for obj: linkpoint_base.SimObject) -> FlexibleParams? {
+        let rawObj = obj as NSObject
+        if rawObj.responds(to: NSSelectorFromString("flexibleParams")),
+           let flexObj = rawObj.value(forKey: "flexibleParams") as? NSObject {
+            let softness = (flexObj.responds(to: NSSelectorFromString("softness"))
+                ? (flexObj.value(forKey: "softness") as? NSNumber)?.intValue : nil) ?? 2
+            let gravity = (flexObj.responds(to: NSSelectorFromString("gravity"))
+                ? (flexObj.value(forKey: "gravity") as? NSNumber)?.floatValue : nil) ?? 0.3
+            let drag = (flexObj.responds(to: NSSelectorFromString("drag"))
+                ? (flexObj.value(forKey: "drag") as? NSNumber)?.floatValue : nil) ?? 2.0
+            let wind = (flexObj.responds(to: NSSelectorFromString("wind"))
+                ? (flexObj.value(forKey: "wind") as? NSNumber)?.floatValue : nil) ?? 0
+            let tension = (flexObj.responds(to: NSSelectorFromString("tension"))
+                ? (flexObj.value(forKey: "tension") as? NSNumber)?.floatValue : nil) ?? 1.0
+            return FlexibleParams(
+                softness: softness,
+                gravity: gravity,
+                drag: drag,
+                wind: wind,
+                tension: tension
+            )
+        }
+        for key in ["hasFlexible", "isFlexible"] where rawObj.responds(to: NSSelectorFromString(key)) {
+            if let flag = rawObj.value(forKey: key) as? NSNumber, flag.boolValue {
+                return FlexibleParams()
+            }
+        }
+        return nil
     }
 
     private func resolveClickAction(_ obj: linkpoint_base.SimObject) -> Int {

@@ -661,75 +661,118 @@ struct MicRecorderLabels: Equatable {
     static func resolve(
         localized: (L10nKey) -> String
     ) -> MicRecorderLabels {
-        typealias K = L10n.Shell.Upload
-        return MicRecorderLabels(
+        MicRecorderLabels(
             countdown: templated(
-                localized(K.micCountdown), key: K.micCountdown,
-                placeholder: "%1$.1f") ?? english.countdown,
+                localized(L10n.Shell.Upload.micCountdown),
+                key: L10n.Shell.Upload.micCountdown,
+                placeholder: "%1$.1f"
+            ) ?? english.countdown,
             dialogTitle: plain(
-                localized(K.micDialogTitle), key: K.micDialogTitle)
+                localized(L10n.Shell.Upload.micDialogTitle),
+                key: L10n.Shell.Upload.micDialogTitle
+            )
                 ?? english.dialogTitle,
             discardBody: plain(
-                localized(K.micDiscardBody), key: K.micDiscardBody)
+                localized(L10n.Shell.Upload.micDiscardBody),
+                key: L10n.Shell.Upload.micDiscardBody
+            )
                 ?? english.discardBody,
             discardConfirm: plain(
-                localized(K.micDiscardConfirm),
-                key: K.micDiscardConfirm) ?? english.discardConfirm,
+                localized(L10n.Shell.Upload.micDiscardConfirm),
+                key: L10n.Shell.Upload.micDiscardConfirm
+            )
+                ?? english.discardConfirm,
             discardKeep: plain(
-                localized(K.micDiscardKeep), key: K.micDiscardKeep)
+                localized(L10n.Shell.Upload.micDiscardKeep),
+                key: L10n.Shell.Upload.micDiscardKeep
+            )
                 ?? english.discardKeep,
             discardTitle: plain(
-                localized(K.micDiscardTitle), key: K.micDiscardTitle)
+                localized(L10n.Shell.Upload.micDiscardTitle),
+                key: L10n.Shell.Upload.micDiscardTitle
+            )
                 ?? english.discardTitle,
             elapsed: templated(
-                localized(K.micElapsed), key: K.micElapsed,
-                placeholder: "%1$.1f") ?? english.elapsed,
+                localized(L10n.Shell.Upload.micElapsed),
+                key: L10n.Shell.Upload.micElapsed,
+                placeholder: "%1$.1f"
+            ) ?? english.elapsed,
             emptyCapture: plain(
-                localized(K.micEmptyCapture), key: K.micEmptyCapture)
+                localized(L10n.Shell.Upload.micEmptyCapture),
+                key: L10n.Shell.Upload.micEmptyCapture
+            )
                 ?? english.emptyCapture,
             encodeFailed: plain(
-                localized(K.micEncodeFailed), key: K.micEncodeFailed)
+                localized(L10n.Shell.Upload.micEncodeFailed),
+                key: L10n.Shell.Upload.micEncodeFailed
+            )
                 ?? english.encodeFailed,
             encoding: plain(
-                localized(K.micEncoding), key: K.micEncoding)
+                localized(L10n.Shell.Upload.micEncoding),
+                key: L10n.Shell.Upload.micEncoding
+            )
                 ?? english.encoding,
             hint: plain(
-                localized(K.micHint), key: K.micHint) ?? english.hint,
+                localized(L10n.Shell.Upload.micHint),
+                key: L10n.Shell.Upload.micHint
+            ) ?? english.hint,
             levelLabel: plain(
-                localized(K.micLevelLabel), key: K.micLevelLabel)
+                localized(L10n.Shell.Upload.micLevelLabel),
+                key: L10n.Shell.Upload.micLevelLabel
+            )
                 ?? english.levelLabel,
             permissionDenied: plain(
-                localized(K.micPermissionDenied),
-                key: K.micPermissionDenied)
+                localized(L10n.Shell.Upload.micPermissionDenied),
+                key: L10n.Shell.Upload.micPermissionDenied
+            )
                 ?? english.permissionDenied,
             play: plain(
-                localized(K.micPlay), key: K.micPlay) ?? english.play,
+                localized(L10n.Shell.Upload.micPlay),
+                key: L10n.Shell.Upload.micPlay
+            ) ?? english.play,
             playbackFailed: plain(
-                localized(K.micPlaybackFailed),
-                key: K.micPlaybackFailed) ?? english.playbackFailed,
+                localized(L10n.Shell.Upload.micPlaybackFailed),
+                key: L10n.Shell.Upload.micPlaybackFailed
+            )
+                ?? english.playbackFailed,
             playbackProgress: plain(
-                localized(K.micPlaybackProgress),
-                key: K.micPlaybackProgress)
+                localized(L10n.Shell.Upload.micPlaybackProgress),
+                key: L10n.Shell.Upload.micPlaybackProgress
+            )
                 ?? english.playbackProgress,
             readFailed: templated(
-                localized(K.micReadFailed), key: K.micReadFailed,
-                placeholder: "%1$lld") ?? english.readFailed,
+                localized(L10n.Shell.Upload.micReadFailed),
+                key: L10n.Shell.Upload.micReadFailed,
+                placeholder: "%1$lld"
+            ) ?? english.readFailed,
             retake: plain(
-                localized(K.micRetake), key: K.micRetake)
+                localized(L10n.Shell.Upload.micRetake),
+                key: L10n.Shell.Upload.micRetake
+            )
                 ?? english.retake,
             start: plain(
-                localized(K.micStart), key: K.micStart)
+                localized(L10n.Shell.Upload.micStart),
+                key: L10n.Shell.Upload.micStart
+            )
                 ?? english.start,
             stop: plain(
-                localized(K.micStop), key: K.micStop) ?? english.stop,
+                localized(L10n.Shell.Upload.micStop),
+                key: L10n.Shell.Upload.micStop
+            ) ?? english.stop,
             stopPlay: plain(
-                localized(K.micStopPlay), key: K.micStopPlay)
+                localized(L10n.Shell.Upload.micStopPlay),
+                key: L10n.Shell.Upload.micStopPlay
+            )
                 ?? english.stopPlay,
             unavailable: plain(
-                localized(K.micUnavailable), key: K.micUnavailable)
+                localized(L10n.Shell.Upload.micUnavailable),
+                key: L10n.Shell.Upload.micUnavailable
+            )
                 ?? english.unavailable,
             useClip: plain(
-                localized(K.micUseClip), key: K.micUseClip)
+                localized(L10n.Shell.Upload.micUseClip),
+                key: L10n.Shell.Upload.micUseClip
+            )
                 ?? english.useClip
         )
     }

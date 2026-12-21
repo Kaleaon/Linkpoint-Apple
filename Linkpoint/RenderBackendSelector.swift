@@ -495,6 +495,21 @@ final class AvatarPoseCoordinator {
     /// leg wires it to the stored ARC pref.
     var maxAvatarComplexity: Int = 350_000
 
+    /// Latest evaluated self `AvatarComplexityReport` published by `stepAvatarPoses`.
+    private(set) var selfComplexityReport: AvatarComplexityReport?
+
+    /// Invoked only when `selfComplexityReport` changes so SwiftUI observers do not re-render every frame.
+    var onSelfComplexityChanged: ((AvatarComplexityReport?) -> Void)?
+
+    /// Publish a newly evaluated self complexity report, suppressing redundant notifications when unchanged.
+    @discardableResult
+    func updateSelfComplexity(_ report: AvatarComplexityReport?) -> Bool {
+        guard selfComplexityReport != report else { return false }
+        selfComplexityReport = report
+        onSelfComplexityChanged?(report)
+        return true
+    }
+
     /// Per-avatar render overrides (`alwaysRender` / `doNotRender`) keyed by
     /// avatar UUID, synced from `RenderingSettingsStore` for both Metal and
     /// Filament renderers.

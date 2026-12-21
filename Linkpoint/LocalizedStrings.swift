@@ -3057,6 +3057,12 @@ extension LocalizedStrings.Shell {
         public static let noWaypointPromoteAPing = L10nKey(rawValue: "shell.minimap.no_waypoint_promote_a_ping")
         public static let notConnected = L10nKey(rawValue: "shell.minimap.not_connected")
         public static let rangeRings = L10nKey(rawValue: "shell.minimap.range_rings")
+        public static let propertyLines = L10nKey(rawValue: "shell.minimap.property_lines")
+        public static let propertyLinesA11y = L10nKey(rawValue: "shell.minimap.property_lines_a11y")
+        public static let propertyLinesShownA11y = L10nKey(rawValue: "shell.minimap.property_lines_shown_a11y")
+        public static let parcelsForSale = L10nKey(rawValue: "shell.minimap.parcels_for_sale")
+        public static let parcelsForSaleA11y = L10nKey(rawValue: "shell.minimap.parcels_for_sale_a11y")
+        public static let parcelsForSaleShownA11y = L10nKey(rawValue: "shell.minimap.parcels_for_sale_shown_a11y")
         public static let region12812830Or = L10nKey(rawValue: "shell.minimap.region_128_128_30_or")
         public static let rotate = L10nKey(rawValue: "shell.minimap.rotate")
         public static let rotateArrivesWithThe3d = L10nKey(rawValue: "shell.minimap.rotate_arrives_with_the_3d")
@@ -3066,7 +3072,7 @@ extension LocalizedStrings.Shell {
         public static let teleportToWaypointArrivesWith = L10nKey(rawValue: "shell.minimap.teleport_to_waypoint_arrives_with")
         public static let theMinimapIsLiveOnly = L10nKey(rawValue: "shell.minimap.the_minimap_is_live_only")
         public static let you = L10nKey(rawValue: "shell.minimap.you")
-        public static let allKeys: [L10nKey] = [zoomClose, zoomMedium, zoomFar, kindYou, kindFriend, kindResident, kindParty, kindPing, kindWaypoint, ringWhisper, ringChat, ringShout, statusLive, statusLiveVector, statusLiveNoTiles, orientationNorthUp, orientationRotated, orientationHeadingUp, markerRow, waypointRowRegionDistance, waypointRowRegion, waypointRowCoords, waypointRowSender, waypointRowDistance, residentName, unknownName, unknownRegion, rotateWaitingHeading, rotateA11y, rotateUnavailableA11y, rangeRingsA11y, leaderTag, markerDistanceA11y, leaderA11y, aboveA11y, belowA11y, offMapClampedA11y, canvasTitleA11y, canvasRegionA11y, canvasSpanA11y, orientationRotatedA11y, orientationNorthUpA11y, rangeRingsShownA11y, rangeRingsHiddenA11y, cameraLookingA11y, nearestMarkerA11y, clearWaypoint, goToRegionOrSlurl, markers, mutedAvatarDotsArriveWith, noOtherAvatarsInThis, noWaypointPromoteAPing, notConnected, rangeRings, region12812830Or, rotate, rotateArrivesWithThe3d, selected, teleportToASlurlDestination, teleportToWaypoint, teleportToWaypointArrivesWith, theMinimapIsLiveOnly, you, distanceMeters, waypointFlagLabel, bearingElevationBadge, autopilotActive, autopilotAnnounceStopped, autopilotAnnounceFollowing, autopilotAnnounceWalkingTo, autopilotAnnounceArrived, autopilotAnnounceWalkingToWaypoint, autopilotAnnounceWaypointEnded]
+        public static let allKeys: [L10nKey] = [zoomClose, zoomMedium, zoomFar, kindYou, kindFriend, kindResident, kindParty, kindPing, kindWaypoint, ringWhisper, ringChat, ringShout, statusLive, statusLiveVector, statusLiveNoTiles, orientationNorthUp, orientationRotated, orientationHeadingUp, markerRow, waypointRowRegionDistance, waypointRowRegion, waypointRowCoords, waypointRowSender, waypointRowDistance, residentName, unknownName, unknownRegion, rotateWaitingHeading, rotateA11y, rotateUnavailableA11y, rangeRingsA11y, leaderTag, markerDistanceA11y, leaderA11y, aboveA11y, belowA11y, offMapClampedA11y, canvasTitleA11y, canvasRegionA11y, canvasSpanA11y, orientationRotatedA11y, orientationNorthUpA11y, rangeRingsShownA11y, rangeRingsHiddenA11y, cameraLookingA11y, nearestMarkerA11y, clearWaypoint, goToRegionOrSlurl, markers, mutedAvatarDotsArriveWith, noOtherAvatarsInThis, noWaypointPromoteAPing, notConnected, rangeRings, propertyLines, propertyLinesA11y, propertyLinesShownA11y, parcelsForSale, parcelsForSaleA11y, parcelsForSaleShownA11y, region12812830Or, rotate, rotateArrivesWithThe3d, selected, teleportToASlurlDestination, teleportToWaypoint, teleportToWaypointArrivesWith, theMinimapIsLiveOnly, you, distanceMeters, waypointFlagLabel, bearingElevationBadge, autopilotActive, autopilotAnnounceStopped, autopilotAnnounceFollowing, autopilotAnnounceWalkingTo, autopilotAnnounceArrived, autopilotAnnounceWalkingToWaypoint, autopilotAnnounceWaypointEnded]
     }
 
     public enum More {
@@ -3257,6 +3263,17 @@ extension LocalizedStrings.Shell {
         public static let addToOutfit = L10nKey(rawValue: "shell.outfits.add_to_outfit")
         public static let addToOutfitA11y = L10nKey(rawValue: "shell.outfits.add_to_outfit_a11y")
         public static let allCount = L10nKey(rawValue: "shell.outfits.all_count")
+        public static let arcAboveLimit = L10nKey(rawValue: "shell.outfits.arc_above_limit")
+        public static let arcCeilingTris = L10nKey(rawValue: "shell.outfits.arc_ceiling_tris")
+        public static let arcItemBadge = L10nKey(rawValue: "shell.outfits.arc_item_badge")
+        public static let arcOverCeilingTris = L10nKey(rawValue: "shell.outfits.arc_over_ceiling_tris")
+        public static let arcScore = L10nKey(rawValue: "shell.outfits.arc_score")
+        public static let arcSort = L10nKey(rawValue: "shell.outfits.arc_sort")
+        public static let arcSortA11y = L10nKey(rawValue: "shell.outfits.arc_sort_a11y")
+        public static let arcTrisOnly = L10nKey(rawValue: "shell.outfits.arc_tris_only")
+        public static let arcUnavailable = L10nKey(rawValue: "shell.outfits.arc_unavailable")
+        public static let arcUnlimited = L10nKey(rawValue: "shell.outfits.arc_unlimited")
+        public static let arcWithinLimit = L10nKey(rawValue: "shell.outfits.arc_within_limit")
         public static let attachment = L10nKey(rawValue: "shell.outfits.attachment")
         public static let attachmentsCount = L10nKey(rawValue: "shell.outfits.attachments_count")
         public static let bodyShape = L10nKey(rawValue: "shell.outfits.body_shape")
@@ -3286,6 +3303,7 @@ extension LocalizedStrings.Shell {
         public static let inOutfit = L10nKey(rawValue: "shell.outfits.in_outfit")
         public static let itemCountMany = L10nKey(rawValue: "shell.outfits.item_count_many")
         public static let itemCountOne = L10nKey(rawValue: "shell.outfits.item_count_one")
+        public static let itemDetached = L10nKey(rawValue: "shell.outfits.item_detached")
         public static let lookbookThumbnailSection = L10nKey(rawValue: "shell.outfits.lookbook_thumbnail_section")
         public static let manageFolder = L10nKey(rawValue: "shell.outfits.manage_folder")
         public static let moveToTrash = L10nKey(rawValue: "shell.outfits.move_to_trash")
@@ -3360,7 +3378,7 @@ extension LocalizedStrings.Shell {
         public static let noBodyAttachments = L10nKey(rawValue: "shell.outfits.no_body_attachments")
         public static let noWornHuds = L10nKey(rawValue: "shell.outfits.no_worn_huds")
         public static let wornHudsCount = L10nKey(rawValue: "shell.outfits.worn_huds_count")
-        public static let allKeys: [L10nKey] = [addDescription, addItemToOutfit, addItemToOutfitA11y, addToOutfit, addToOutfitA11y, allCount, attachment, attachmentsCount, bodyAttachmentsCount, bodyShape, bodyShapeSaveUnavailable, bom, captureViewportThumbnail, capturedThumbnailPreviewA11y, capturingViewportSnapshot, clearSearchA11y, closeLookbookA11y, currentlyActiveOutfitA11y, currentlyWornCount, deleteFailed, deleteMessage, deleteOutfit, deletePermanently, deletedOutfit, detach, detachAllAttachments, detachAllAttachmentsConfirmMessage, detachAllHuds, detachAllHudsConfirmMessage, dismissNoticeA11y, edit, editBodyShape, editShapeA11y, editWearableA11y, filterByName, findOriginalA11y, folderEmpty, inOutfit, itemCountMany, itemCountOne, lookbookThumbnailSection, manageFolder, move, moveAttachmentTitle, moveToTrash, moveToTrashFailed, movedToTrash, myOutfitsCount, newOutfitNameA11y, newOutfitPlaceholder, noAdditionalAttachments, noBodyAttachments, noItemsInOutfit, noSavedOutfits, noWornHuds, noWornWearables, openActionsA11y, outfitItemsCount, outfitName, overwriteOutfitAction, overwriteOutfitMessage, pinnedCount, refreshOutfits, refreshThumbnail, removeFromSlot, removeItemFromOutfitA11y, rename, renameFailed, renameOutfit, renamePrompt, renamedOutfit, replaceDescription, required, requiredBodyPartNote, saveAs, saveAsLookbookA11y, saveAsNewOutfit, saveCurrentLookHere, saveCurrentOutfit, saveOutfitMessage, saveToActiveOutfit, syncInProgress, takeOff, takeOffOutfit, takeOffOutfitDescription, takeOffSlotA11y, thumbnailForA11y, thumbnailPlaceholderA11y, title, unsavedBadge, unsavedBadgeA11y, updatingOutfit, wear, wearA11y, wearHintA11y, wearReplace, wornHudsCount, noMatchingWearables, noPinnedOutfits, noWearableItemsLoaded, openWorldViewportForThumbnail, pinToLookbookTop, pinToTop, replaceOutfitItemsDetail, switchToListView, switchToLookbookGridView, unpin, unpinFromLookbookTop, updateActiveOutfitDetail]
+        public static let allKeys: [L10nKey] = [addDescription, addItemToOutfit, addItemToOutfitA11y, addToOutfit, addToOutfitA11y, allCount, arcAboveLimit, arcCeilingTris, arcItemBadge, arcOverCeilingTris, arcScore, arcSort, arcSortA11y, arcTrisOnly, arcUnavailable, arcUnlimited, arcWithinLimit, attachment, attachmentsCount, bodyAttachmentsCount, bodyShape, bodyShapeSaveUnavailable, bom, captureViewportThumbnail, capturedThumbnailPreviewA11y, capturingViewportSnapshot, clearSearchA11y, closeLookbookA11y, currentlyActiveOutfitA11y, currentlyWornCount, deleteFailed, deleteMessage, deleteOutfit, deletePermanently, deletedOutfit, detach, detachAllAttachments, detachAllAttachmentsConfirmMessage, detachAllHuds, detachAllHudsConfirmMessage, dismissNoticeA11y, edit, editBodyShape, editShapeA11y, editWearableA11y, filterByName, findOriginalA11y, folderEmpty, inOutfit, itemCountMany, itemCountOne, itemDetached, lookbookThumbnailSection, manageFolder, move, moveAttachmentTitle, moveToTrash, moveToTrashFailed, movedToTrash, myOutfitsCount, newOutfitNameA11y, newOutfitPlaceholder, noAdditionalAttachments, noBodyAttachments, noItemsInOutfit, noSavedOutfits, noWornHuds, noWornWearables, openActionsA11y, outfitItemsCount, outfitName, overwriteOutfitAction, overwriteOutfitMessage, pinnedCount, refreshOutfits, refreshThumbnail, removeFromSlot, removeItemFromOutfitA11y, rename, renameFailed, renameOutfit, renamePrompt, renamedOutfit, replaceDescription, required, requiredBodyPartNote, saveAs, saveAsLookbookA11y, saveAsNewOutfit, saveCurrentLookHere, saveCurrentOutfit, saveOutfitMessage, saveToActiveOutfit, syncInProgress, takeOff, takeOffOutfit, takeOffOutfitDescription, takeOffSlotA11y, thumbnailForA11y, thumbnailPlaceholderA11y, title, unsavedBadge, unsavedBadgeA11y, updatingOutfit, wear, wearA11y, wearHintA11y, wearReplace, wornHudsCount, noMatchingWearables, noPinnedOutfits, noWearableItemsLoaded, openWorldViewportForThumbnail, pinToLookbookTop, pinToTop, replaceOutfitItemsDetail, switchToListView, switchToLookbookGridView, unpin, unpinFromLookbookTop, updateActiveOutfitDetail]
     }
 
     public enum Payment {
@@ -4890,6 +4908,16 @@ extension LocalizedStrings.Shell {
     public enum AvatarHealth {
         public static let animationsAndScriptsHeader = L10nKey(rawValue: "shell.avatar_health.animations_and_scripts_header")
         public static let appearanceAndAttachmentsHeader = L10nKey(rawValue: "shell.avatar_health.appearance_and_attachments_header")
+        public static let complexityDetach = L10nKey(rawValue: "shell.avatar_health.complexity_detach")
+        public static let complexityDetachA11y = L10nKey(rawValue: "shell.avatar_health.complexity_detach_a11y")
+        public static let complexityDetachFailed = L10nKey(rawValue: "shell.avatar_health.complexity_detach_failed")
+        public static let complexityEmpty = L10nKey(rawValue: "shell.avatar_health.complexity_empty")
+        public static let complexityEntryMetrics = L10nKey(rawValue: "shell.avatar_health.complexity_entry_metrics")
+        public static let complexityEntryPointMetrics = L10nKey(rawValue: "shell.avatar_health.complexity_entry_point_metrics")
+        public static let complexityShowAll = L10nKey(rawValue: "shell.avatar_health.complexity_show_all")
+        public static let complexityShowLess = L10nKey(rawValue: "shell.avatar_health.complexity_show_less")
+        public static let complexityTitle = L10nKey(rawValue: "shell.avatar_health.complexity_title")
+        public static let complexityUnavailable = L10nKey(rawValue: "shell.avatar_health.complexity_unavailable")
         public static let fittingPoses = L10nKey(rawValue: "shell.avatar_health.fitting_poses")
         public static let forceAppearanceRebake = L10nKey(rawValue: "shell.avatar_health.force_appearance_rebake")
         public static let offlineBanner = L10nKey(rawValue: "shell.avatar_health.offline_banner")
@@ -4901,7 +4929,7 @@ extension LocalizedStrings.Shell {
         public static let skeletonAndUndeformHeader = L10nKey(rawValue: "shell.avatar_health.skeleton_and_undeform_header")
         public static let skeletonResetSummary = L10nKey(rawValue: "shell.avatar_health.skeleton_reset_summary")
         public static let title = L10nKey(rawValue: "shell.avatar_health.title")
-        public static let allKeys: [L10nKey] = [animationsAndScriptsHeader, appearanceAndAttachmentsHeader, fittingPoses, forceAppearanceRebake, offlineBanner, poseStand, preferencesHeader, refreshAttachments, refreshAttachmentsSubtitle, resetSkeletonAfterStandUp, skeletonAndUndeformHeader, skeletonResetSummary, title]
+        public static let allKeys: [L10nKey] = [animationsAndScriptsHeader, appearanceAndAttachmentsHeader, complexityDetach, complexityDetachA11y, complexityDetachFailed, complexityEmpty, complexityEntryMetrics, complexityEntryPointMetrics, complexityShowAll, complexityShowLess, complexityTitle, complexityUnavailable, fittingPoses, forceAppearanceRebake, offlineBanner, poseStand, preferencesHeader, refreshAttachments, refreshAttachmentsSubtitle, resetSkeletonAfterStandUp, skeletonAndUndeformHeader, skeletonResetSummary, title]
     }
 
     public enum Mcp {
@@ -5296,6 +5324,22 @@ extension LocalizedStrings.Shell {
         public static let allKeys: [L10nKey] = [aisUnavailableNotice, captureFailedNotice, captureViewport, captureViewportHint, captureViewportSubtitle, changeThumbnail, changeThumbnailA11y, changeThumbnailHint, chooseDevicePhoto, chooseDevicePhotoHint, chooseDevicePhotoSubtitle, chooseInventoryTexture, chooseInventoryTextureHint, chooseInventoryTextureSubtitle, clearThumbnail, clearThumbnailHint, clearThumbnailSubtitle, clearedNotice, confirmUploadAction, confirmUploadFreeAction, confirmUploadFreeMessage, confirmUploadMessage, confirmUploadTitle, currentPreviewA11y, encodeFailedNotice, errorFolderInTrash, errorInventoryLinkReadOnly, errorItemInCurrentOutfit, errorItemInTrash, errorLibraryFolderReadOnly, errorLibraryItemReadOnly, localOnlyOutfitStatusLabel, noThumbnailPlaceholderA11y, pickTextureTitle, quotingFeeStatus, savingStatus, syncedStatusLabel, updateFailedNotice, updatedLocalNotice, updatedNotice, uploadAssetDescription, uploadAssetName, uploadCapabilityUnavailable, uploadingStatus]
     }
 
+    public enum Experiences {
+        public static let actionAllow = L10nKey(rawValue: "shell.experiences.action_allow")
+        public static let actionBlock = L10nKey(rawValue: "shell.experiences.action_block")
+        public static let actionForget = L10nKey(rawValue: "shell.experiences.action_forget")
+        public static let agentActionsUnavailable = L10nKey(rawValue: "shell.experiences.agent_actions_unavailable")
+        public static let estateReadOnlyTitle = L10nKey(rawValue: "shell.experiences.estate_read_only_title")
+        public static let fieldExperienceId = L10nKey(rawValue: "shell.experiences.field_experience_id")
+        public static let fieldGroup = L10nKey(rawValue: "shell.experiences.field_group")
+        public static let fieldLocation = L10nKey(rawValue: "shell.experiences.field_location")
+        public static let fieldMaturity = L10nKey(rawValue: "shell.experiences.field_maturity")
+        public static let fieldOwner = L10nKey(rawValue: "shell.experiences.field_owner")
+        public static let inspectProfile = L10nKey(rawValue: "shell.experiences.inspect_profile")
+        public static let promptOwner = L10nKey(rawValue: "shell.experiences.prompt_owner")
+        public static let allKeys: [L10nKey] = [actionAllow, actionBlock, actionForget, agentActionsUnavailable, estateReadOnlyTitle, fieldExperienceId, fieldGroup, fieldLocation, fieldMaturity, fieldOwner, inspectProfile, promptOwner]
+    }
+
     public enum LocalCapture {
         public static let cameraCaptureBtn = L10nKey(rawValue: "shell.capture.camera_capture_btn")
         public static let cameraPermissionDenied = L10nKey(rawValue: "shell.capture.camera_permission_denied")
@@ -5619,7 +5663,114 @@ extension LocalizedStrings.Shell {
         public static let allKeys: [L10nKey] = [accountLabel, addOutfitMode, bannerReviewAction, bannerTitle, composeImAction, composeNotecardAction, composeOutfitAction, deleteAction, editAction, emptyChat, emptyLookbook, emptyOutbox, encryptionUnavailable, errorEmptyContent, errorNotecardTooLarge, errorQueueFull, hubButton, hubButtonWithCount, hubTitle, imBodyLabel, imNoPeers, imPeerLabel, imReplyTitle, notecardBodyLabel, notecardDescriptionLabel, notecardTitleLabel, outfitFolderIdLabel, outfitModeAdd, outfitModeReplace, outfitPinnedBadge, outfitTitleLabel, queueAction, replaceOutfitMode, reviewApprovalNotice, reviewSendAction, reviewSendingStatus, reviewSummary, reviewTitle, saveAction, staleBadge, statusFailed, statusPending, statusSyncing, tabChat, tabLookbook, tabOutbox]
     }
 
-    public static var allKeys: [L10nKey] { [Accessibility.allKeys, AnimationExplorer.allKeys, AutoReplace.allKeys, Backup.allKeys, Beacons.allKeys, Places.allKeys, LinkManager.allKeys, RegionRestart.allKeys, RegionEstate.allKeys, Mcp.allKeys, People.allKeys, AvatarHealth.allKeys, AbuseReport.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, BugReport.allKeys, BuildStudio.allKeys, BuyLandValidation.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, ChatAi.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, Groups.allKeys, Help.allKeys, Inventory.allKeys, InventoryExt.allKeys, Language.allKeys, LocalCapture.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Logo.allKeys, MarketplaceListings.allKeys, MediaFilter.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, Notifications.allKeys, OfflineOutbox.allKeys, Omnifilter.allKeys, Onboarding.allKeys, Outfits.allKeys, Payment.allKeys, Pip.allKeys, PrivacyShield.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDialog.allKeys, SidePane.allKeys, ShapeStudio.allKeys, SharedMedia.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Thumbnail.allKeys, Typed.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
+    public enum VisualLens {
+        public static let title = L10nKey(rawValue: "shell.visual_lens.title")
+        public static let scanSign = L10nKey(rawValue: "shell.visual_lens.scan_sign")
+        public static let scanSignA11y = L10nKey(rawValue: "shell.visual_lens.scan_sign_a11y")
+        public static let launchFromPhotoTools = L10nKey(rawValue: "shell.visual_lens.launch_from_photo_tools")
+        public static let sourcePrimTexture = L10nKey(rawValue: "shell.visual_lens.source_prim_texture")
+        public static let sourceViewportCrop = L10nKey(rawValue: "shell.visual_lens.source_viewport_crop")
+        public static let switchToPrimTexture = L10nKey(rawValue: "shell.visual_lens.switch_to_prim_texture")
+        public static let switchToViewportCrop = L10nKey(rawValue: "shell.visual_lens.switch_to_viewport_crop")
+        public static let rescanCrop = L10nKey(rawValue: "shell.visual_lens.rescan_crop")
+        public static let scanning = L10nKey(rawValue: "shell.visual_lens.scanning")
+        public static let emptyMessage = L10nKey(rawValue: "shell.visual_lens.empty_message")
+        public static let tryViewportCrop = L10nKey(rawValue: "shell.visual_lens.try_viewport_crop")
+        public static let errorCaptureFailed = L10nKey(rawValue: "shell.visual_lens.error_capture_failed")
+        public static let errorCropFailed = L10nKey(rawValue: "shell.visual_lens.error_crop_failed")
+        public static let errorEnginesFailed = L10nKey(rawValue: "shell.visual_lens.error_engines_failed")
+        public static let partialOcrFailed = L10nKey(rawValue: "shell.visual_lens.partial_ocr_failed")
+        public static let partialQrFailed = L10nKey(rawValue: "shell.visual_lens.partial_qr_failed")
+        public static let retryScan = L10nKey(rawValue: "shell.visual_lens.retry_scan")
+        public static let recaptureViewport = L10nKey(rawValue: "shell.visual_lens.recapture_viewport")
+        public static let sectionActions = L10nKey(rawValue: "shell.visual_lens.section_actions")
+        public static let sectionText = L10nKey(rawValue: "shell.visual_lens.section_text")
+        public static let copyText = L10nKey(rawValue: "shell.visual_lens.copy_text")
+        public static let copyLink = L10nKey(rawValue: "shell.visual_lens.copy_link")
+        public static let shareText = L10nKey(rawValue: "shell.visual_lens.share_text")
+        public static let copiedNotice = L10nKey(rawValue: "shell.visual_lens.copied_notice")
+        public static let translateText = L10nKey(rawValue: "shell.visual_lens.translate_text")
+        public static let translating = L10nKey(rawValue: "shell.visual_lens.translating")
+        public static let showOriginal = L10nKey(rawValue: "shell.visual_lens.show_original")
+        public static let showTranslation = L10nKey(rawValue: "shell.visual_lens.show_translation")
+        public static let translationUnavailable = L10nKey(rawValue: "shell.visual_lens.translation_unavailable")
+        public static let cropTitle = L10nKey(rawValue: "shell.visual_lens.crop_title")
+        public static let cropHint = L10nKey(rawValue: "shell.visual_lens.crop_hint")
+        public static let cropSurfaceA11y = L10nKey(rawValue: "shell.visual_lens.crop_surface_a11y")
+        public static let cropMoveLeft = L10nKey(rawValue: "shell.visual_lens.crop_move_left")
+        public static let cropMoveRight = L10nKey(rawValue: "shell.visual_lens.crop_move_right")
+        public static let cropMoveUp = L10nKey(rawValue: "shell.visual_lens.crop_move_up")
+        public static let cropMoveDown = L10nKey(rawValue: "shell.visual_lens.crop_move_down")
+        public static let cropExpand = L10nKey(rawValue: "shell.visual_lens.crop_expand")
+        public static let cropShrink = L10nKey(rawValue: "shell.visual_lens.crop_shrink")
+        public static let cropReset = L10nKey(rawValue: "shell.visual_lens.crop_reset")
+        public static let cropScan = L10nKey(rawValue: "shell.visual_lens.crop_scan")
+        public static let cropCancel = L10nKey(rawValue: "shell.visual_lens.crop_cancel")
+        public static let fallbackNonStandardUv = L10nKey(rawValue: "shell.visual_lens.fallback_non_standard_uv")
+        public static let fallbackAnimatedTexture = L10nKey(rawValue: "shell.visual_lens.fallback_animated_texture")
+        public static let fallbackSharedMedia = L10nKey(rawValue: "shell.visual_lens.fallback_shared_media")
+        public static let fallbackTextureUnavailable = L10nKey(rawValue: "shell.visual_lens.fallback_texture_unavailable")
+        public static let actionOpenSlurl = L10nKey(rawValue: "shell.visual_lens.action_open_slurl")
+        public static let actionOpenViewerUri = L10nKey(rawValue: "shell.visual_lens.action_open_viewer_uri")
+        public static let actionOpenWebUrl = L10nKey(rawValue: "shell.visual_lens.action_open_web_url")
+        public static let actionCopyQr = L10nKey(rawValue: "shell.visual_lens.action_copy_qr")
+        public static let actionCopyPairing = L10nKey(rawValue: "shell.visual_lens.action_copy_pairing")
+        public static let allKeys: [L10nKey] = [
+            title,
+            scanSign,
+            scanSignA11y,
+            launchFromPhotoTools,
+            sourcePrimTexture,
+            sourceViewportCrop,
+            switchToPrimTexture,
+            switchToViewportCrop,
+            rescanCrop,
+            scanning,
+            emptyMessage,
+            tryViewportCrop,
+            errorCaptureFailed,
+            errorCropFailed,
+            errorEnginesFailed,
+            partialOcrFailed,
+            partialQrFailed,
+            retryScan,
+            recaptureViewport,
+            sectionActions,
+            sectionText,
+            copyText,
+            copyLink,
+            shareText,
+            copiedNotice,
+            translateText,
+            translating,
+            showOriginal,
+            showTranslation,
+            translationUnavailable,
+            cropTitle,
+            cropHint,
+            cropSurfaceA11y,
+            cropMoveLeft,
+            cropMoveRight,
+            cropMoveUp,
+            cropMoveDown,
+            cropExpand,
+            cropShrink,
+            cropReset,
+            cropScan,
+            cropCancel,
+            fallbackNonStandardUv,
+            fallbackAnimatedTexture,
+            fallbackSharedMedia,
+            fallbackTextureUnavailable,
+            actionOpenSlurl,
+            actionOpenViewerUri,
+            actionOpenWebUrl,
+            actionCopyQr,
+            actionCopyPairing,
+        ]
+    }
+
+    public static var allKeys: [L10nKey] { [Accessibility.allKeys, AnimationExplorer.allKeys, AutoReplace.allKeys, Backup.allKeys, Beacons.allKeys, Places.allKeys, LinkManager.allKeys, RegionRestart.allKeys, RegionEstate.allKeys, Mcp.allKeys, People.allKeys, AvatarHealth.allKeys, AbuseReport.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, BugReport.allKeys, BuildStudio.allKeys, BuyLandValidation.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, ChatAi.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Experiences.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, Groups.allKeys, Help.allKeys, Inventory.allKeys, InventoryExt.allKeys, Language.allKeys, LocalCapture.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Logo.allKeys, MarketplaceListings.allKeys, MediaFilter.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, Notifications.allKeys, OfflineOutbox.allKeys, Omnifilter.allKeys, Onboarding.allKeys, Outfits.allKeys, Payment.allKeys, Pip.allKeys, PrivacyShield.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDialog.allKeys, SidePane.allKeys, ShapeStudio.allKeys, SharedMedia.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Thumbnail.allKeys, Typed.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, VisualLens.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
 }
 
 public extension String {

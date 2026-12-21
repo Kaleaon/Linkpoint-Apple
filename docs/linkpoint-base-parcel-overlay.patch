@@ -1,0 +1,205 @@
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+index 171e206..4f9135f 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+@@ -193,6 +193,12 @@ class ViewerSession(
+     val groups: StateFlow<List<GroupInfo>> = _groups
+     private val _parcel = MutableStateFlow<ParcelInfo?>(null)
+     val parcel: StateFlow<ParcelInfo?> = _parcel
++    private val _parcelOverlay = MutableStateFlow<ParcelOverlayGrid?>(null)
++    /** Reassembled 4-meter parcel overlay grid for the active region, or null before any chunk arrives. */
++    val parcelOverlay: StateFlow<ParcelOverlayGrid?> = _parcelOverlay
++    private var parcelOverlayRegionHandle: Long = 0L
++    private var parcelOverlayBuffer: ByteArray? = null
++    private var parcelOverlayRevision: Long = 0L
+     private val _offers = MutableStateFlow<List<PendingOffer>>(emptyList())
+     val offers: StateFlow<List<PendingOffer>> = _offers
+     private val profileWaits = SynchronizedMap<Uuid, CompletableDeferred<Incoming.AvatarProperties>>()
+@@ -883,7 +889,7 @@ class ViewerSession(
+         _chat.value = emptyList(); _filterLog.value = emptyList(); drawDistanceOverrideMeters = null; bandwidthKbps = defaultBandwidthKbps(); _region.value = null; _balance.value = null; scene.clear(); particleScene.clear(); grassScene.clear(); heightmap.clear(); appearances.clear(); attachments.clear(); animesh.clear(); macros.clear(); animationPlayer.clear(); poser.clear(); legacyPoseAnimation = null; animationAssets.clear(); materialFetcher.clear(); meshFetcher.clear(); gestureFetcher.clear(); _activeGestureIds.value = emptySet(); _activeGestureTriggers.value = emptyList(); ownAnimations.clear(); materialWriter.clear(); _materialUpdatesPending.value = 0; _materialFlushNeeded.value = false; unknownStreamingMethodsSeen = 0; ownAppearance.onDisconnected(); gameControl.clear(); _gameControlEnabled.value = false; _gameControlActions.value = GameControlActions(); _cameraState.value = app.linkpoint.core.scene.CameraPresetSettings.DEFAULT_STATE; directorMachine.reset(); _directorTrack.value = null; _directorState.value = app.linkpoint.core.scene.DirectorPlaybackState.IDLE; directorTicker?.cancel(); directorTicker = null
+         cancelComplexityWorker()
+         _avatarComplexity.value = emptyMap(); _controlAvatarComplexity.value = emptyMap(); _reportedComplexity.value = emptyMap(); _renderInfoRegion.value = null; avatarRenderTimes.clear()
+-        _groups.value = emptyList(); groupStore.clear(); muteStore.clear(); nameStore.clear(); directoryStore.clear(); conversationStore.clear(); chatHistoryStore.clear(); chatHistoryRefreshJobs.values.forEach { it.cancel() }; chatHistoryRefreshJobs.clear(); transactionHistory.clear(); profileStore.clear(); propertiesStore.clear(); derenderStore.clear(); _activeConversation.value = null; requestedNames.clear(); requestedProperties.clear(); xfer.clear(); _parcel.value = null; _offers.value = emptyList()
++        _groups.value = emptyList(); groupStore.clear(); muteStore.clear(); nameStore.clear(); directoryStore.clear(); conversationStore.clear(); chatHistoryStore.clear(); chatHistoryRefreshJobs.values.forEach { it.cancel() }; chatHistoryRefreshJobs.clear(); transactionHistory.clear(); profileStore.clear(); propertiesStore.clear(); derenderStore.clear(); _activeConversation.value = null; requestedNames.clear(); requestedProperties.clear(); xfer.clear(); _parcel.value = null; clearParcelOverlay(); _offers.value = emptyList()
+         capsSettled = CompletableDeferred(); offlineMessagesRequested = false; chatHistoryRequested = false; orphanRecoveryDone = false
+         objectPayPrices.clear(); payPriceWaits.valuesSnapshot().forEach { it.cancel() }; payPriceWaits.clear()
+         groupsWaits.valuesSnapshot().forEach { it.cancel() }; groupsWaits.clear()
+@@ -1188,7 +1194,7 @@ class ViewerSession(
+         cancelComplexityWorker()
+         scene.clear(); particleScene.clear(); grassScene.clear(); heightmap.clear(); _nearby.value = emptyList()
+         _ownAvatarSitStatus.value = OwnAvatarSitStatus(); lastSignaledOwnAnimations = emptySet()
+-        _parcel.value = null; _parcelMedia.value = null; _mediaPlayback.value = MediaPlayback() // the old parcel's stream must not follow us
++        _parcel.value = null; clearParcelOverlay(); _parcelMedia.value = null; _mediaPlayback.value = MediaPlayback() // the old parcel's stream must not follow us
+         parcelAccessListWaits.valuesSnapshot().forEach { it.cancel() }; parcelAccessListWaits.clear()
+         estateCovenantWaits.valuesSnapshot().forEach { it.cancel() }; estateCovenantWaits.clear()
+         regionInfoWaits.valuesSnapshot().forEach { it.cancel() }; regionInfoWaits.clear()
+@@ -1813,7 +1819,10 @@ class ViewerSession(
+                 // U-66 (D66.1): a region crossing ends Director playback.
+                 // The initial login (old handle 0) also lands here, when
+                 // nothing plays — the call is a no-op then.
+-                if (m.regionHandle != 0L && m.regionHandle != oldHandle) endDirectorPlayback()
++                if (m.regionHandle != 0L && m.regionHandle != oldHandle) {
++                    endDirectorPlayback()
++                    onParcelOverlayRegionHandle(m.regionHandle)
++                }
+                 movementDone?.complete(Unit)
+                 sendAgentUpdate()
+                 completeTeleportSession(_region.value?.name)
+@@ -2011,6 +2020,7 @@ class ViewerSession(
+                 _parcelMedia.value = if (m.url.isBlank() && id == null) null else ParcelMedia(m.url, id, m.autoScale, mediaType(m.type), m.description, m.width, m.height, m.loop)
+             }
+             is Incoming.ParcelMediaCommand -> applyMediaCommand(m)
++            is Incoming.ParcelOverlay -> applyParcelOverlayChunk(m.sequenceId, m.data)
+             is Incoming.ParcelAccessListReply -> onParcelAccessListReply(m)
+             is Incoming.EstateCovenantReply -> onEstateCovenantReply(m)
+             is Incoming.RegionInfoReply -> onRegionInfoReply(m)
+@@ -9028,6 +9038,56 @@ class ViewerSession(
+         }
+     }
+ 
++    private fun clearParcelOverlay() {
++        parcelOverlayRegionHandle = 0L
++        parcelOverlayBuffer = null
++        _parcelOverlay.value = null
++    }
++
++    private fun onParcelOverlayRegionHandle(handle: Long) {
++        if (handle == 0L) return
++        if (parcelOverlayRegionHandle != 0L && parcelOverlayRegionHandle != handle) {
++            clearParcelOverlay()
++        } else if (parcelOverlayRegionHandle == 0L && parcelOverlayBuffer != null) {
++            parcelOverlayRegionHandle = handle
++            _parcelOverlay.value = _parcelOverlay.value?.copy(regionHandle = handle)
++        }
++    }
++
++    private fun applyParcelOverlayChunk(sequenceId: Int, data: ByteArray) {
++        if (sequenceId < 0 || data.isEmpty()) return
++        val activeHandle = _region.value?.handle ?: 0L
++        if (parcelOverlayRegionHandle != 0L && activeHandle != 0L && parcelOverlayRegionHandle != activeHandle) {
++            clearParcelOverlay()
++        }
++        val chunkSize = data.size
++        val offset = sequenceId.toLong() * chunkSize.toLong()
++        if (offset < 0L || offset + chunkSize > 65536L) return
++        val requiredEnd = (offset + chunkSize).toInt()
++        val targetLength = if (chunkSize == 1024 && sequenceId < 4) 4096 else maxOf(4096, requiredEnd)
++        var buf = parcelOverlayBuffer
++        if (buf == null || buf.size < targetLength) {
++            val resized = ByteArray(targetLength)
++            if (buf != null) buf.copyInto(resized)
++            buf = resized
++            parcelOverlayBuffer = buf
++        }
++        data.copyInto(buf, destinationOffset = offset.toInt())
++        val side = kotlin.math.sqrt(buf.size.toDouble()).toInt()
++        val gridW = if (side * side == buf.size && side > 0) side else 64
++        val gridH = if (side * side == buf.size && side > 0) side else (buf.size / 64).coerceAtLeast(1)
++        parcelOverlayRegionHandle = activeHandle
++        parcelOverlayRevision += 1L
++        _parcelOverlay.value = ParcelOverlayGrid(
++            regionHandle = activeHandle,
++            gridWidth = gridW,
++            gridHeight = gridH,
++            cellSizeMeters = 4.0f,
++            cells = buf.copyOf(),
++            revision = parcelOverlayRevision,
++        )
++    }
++
+     private fun requireConnected() = check(_state.value == ConnectionState.CONNECTED) { "Not connected to Second Life" }
+     private fun nextId() = ids.getAndIncrement()
+     private fun system(text: String) = addChat(ChatEntry(nextId(), ChatKind.SYSTEM, null, "System", text, 1, null, false, clock()))
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
+index 3eb894d..f053200 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
+@@ -447,6 +447,13 @@ sealed class Incoming {
+         val type: String, val description: String, val width: Int, val height: Int, val loop: Boolean,
+     ) : Incoming()
+     data class ParcelMediaCommand(val flags: Long, val command: Long, val time: Float) : Incoming()
++    /** Simulator 4m-cell parcel overlay chunk (ParcelOverlay, Low 196, zerocoded). */
++    data class ParcelOverlay(val sequenceId: Int, val data: ByteArray) : Incoming() {
++        override fun equals(other: Any?): Boolean =
++            this === other || (other is ParcelOverlay && sequenceId == other.sequenceId && data.contentEquals(other.data))
++
++        override fun hashCode(): Int = 31 * sequenceId + data.contentHashCode()
++    }
+     /** Reply to ParcelAccessListRequest (ParcelAccessListReply, Low 216). */
+     data class ParcelAccessListReply(
+         val localId: Int,
+@@ -471,6 +478,49 @@ sealed class Incoming {
+ 
+ data class MapBlockInfo(val x: Int, val y: Int, val name: String, val access: Int, val regionFlags: Long, val waterHeight: Int, val agents: Int, val mapImageId: Uuid)
+ 
++/**
++ * Reassembled 4-meter cell parcel overlay grid for the active region
++ * (`ParcelOverlay`, Low 196; see Firestorm `llviewerparceloverlay.cpp`).
++ *
++ * Cells are stored in row-major order (`row * gridWidth + col`, where `col`
++ * increases East and `row` increases North). Each byte is an unsigned 8-bit
++ * Second Life bitmask:
++ * - bits 0..3 (`0x0F`): ownership type (0=public, 1=owned, 2=group, 3=self, 4=for sale, 5=auction)
++ * - bit 4 (`0x10`): hidden avatars / sound local
++ * - bit 5 (`0x20`): collision / ban-line restricted
++ * - bit 6 (`0x40`): west parcel boundary line
++ * - bit 7 (`0x80`): south parcel boundary line
++ */
++data class ParcelOverlayGrid(
++    val regionHandle: Long,
++    val gridWidth: Int,
++    val gridHeight: Int,
++    val cellSizeMeters: Float,
++    val cells: ByteArray,
++    val revision: Long,
++) {
++    override fun equals(other: Any?): Boolean =
++        this === other || (
++            other is ParcelOverlayGrid &&
++                regionHandle == other.regionHandle &&
++                gridWidth == other.gridWidth &&
++                gridHeight == other.gridHeight &&
++                cellSizeMeters == other.cellSizeMeters &&
++                revision == other.revision &&
++                cells.contentEquals(other.cells)
++            )
++
++    override fun hashCode(): Int {
++        var h = regionHandle.hashCode()
++        h = 31 * h + gridWidth
++        h = 31 * h + gridHeight
++        h = 31 * h + cellSizeMeters.hashCode()
++        h = 31 * h + revision.hashCode()
++        h = 31 * h + cells.contentHashCode()
++        return h
++    }
++}
++
+ /** One Data block entry of MapItemReply (Low 411): global X/Y in meters, item UUID, type-specific Extra/Extra2, and Name. */
+ data class MapItemInfo(
+     val x: Long,
+@@ -2730,6 +2780,11 @@ object Messages {
+                 else Incoming.ParcelMediaUpdate(url, id, auto, "", "", 0, 0, false)
+             }
+             Msg.ParcelMediaCommandMessage -> Incoming.ParcelMediaCommand(r.u32(), r.u32(), r.f32())
++            Msg.ParcelOverlay -> {
++                val sequenceId = r.s32()
++                val data = r.bin2()
++                Incoming.ParcelOverlay(sequenceId, data)
++            }
+             Msg.ParcelAccessListReply -> {
+                 r.uuid() // AgentID
+                 val sequenceId = r.s32()
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
+index bdd3529..e7711f1 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
+@@ -161,6 +161,8 @@ object Msg {
+     /** Revoke granted script permissions (RevokePermissions, Low 193, 0xFFFF00C1). */
+     val RevokePermissions = low(193)
+     val LoadURL = low(194)
++    /** Simulator 4m-cell parcel overlay chunk (ParcelOverlay, Low 196, 0xFFFF00C4). */
++    val ParcelOverlay = low(196)
+     val ParcelPropertiesUpdate = low(198)
+     val ParcelReturnObjects = low(199)
+     val EstateCovenantRequest = low(203)

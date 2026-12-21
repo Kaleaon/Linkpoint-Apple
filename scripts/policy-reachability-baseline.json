@@ -109,7 +109,7 @@
       }
     ]
   },
-  "max_unwired_policy_symbols": 1892,
+  "max_unwired_policy_symbols": 1880,
   "unwired_policy_symbols": {
     "Linkpoint/AgentWearablesCofSyncPolicy.swift": [
       "AgentWearablesCofSyncPolicy.decodedEntryCount",
@@ -445,22 +445,15 @@
     "Linkpoint/DisconnectOrderingPolicy.swift": [
       "DisconnectOrderingPolicy.attemptPollMs",
       "DisconnectOrderingPolicy.attemptTick",
-      "DisconnectOrderingPolicy.attemptTimeoutMs",
       "DisconnectOrderingPolicy.canAutoReconnectCredentials",
       "DisconnectOrderingPolicy.defaultKickReason",
       "DisconnectOrderingPolicy.timeoutCleanup"
     ],
     "Linkpoint/DnsRebindingPinPolicy.swift": [
-      "DnsRebindingPinPolicy.bodyKind",
       "DnsRebindingPinPolicy.formatHostHeader",
-      "DnsRebindingPinPolicy.isInformational",
       "DnsRebindingPinPolicy.maxRedirects",
-      "DnsRebindingPinPolicy.redirectPlan",
       "DnsRebindingPinPolicy.resolveAndValidate",
-      "DnsRebindingPinPolicy.validateRequestField",
-      "PinnedConnectAttempts.attemptTimeoutMs",
-      "PinnedConnectAttempts.recordConnectFailure",
-      "PinnedConnectAttempts.recordConnected"
+      "DnsRebindingPinPolicy.validateRequestField"
     ],
     "Linkpoint/DockedViewportPolicy.swift": [
       "DockedViewportPolicy.actionSheetMaxHeight",
@@ -686,13 +679,11 @@
       "HoverHeightSyncPolicy.defaultBoundingSize",
       "HoverHeightSyncPolicy.isSane",
       "HoverHeightSyncPolicy.minBoundingAxis",
-      "HoverHeightSyncPolicy.resolvedHover",
       "HoverHeightSyncPolicy.resolvedHoverLimit",
       "HoverHeightSyncPolicy.serverVisualParamsReceived"
     ],
     "Linkpoint/HttpResponseCapPolicy.swift": [
       "HttpResponseCapPolicy.accepts",
-      "HttpResponseCapPolicy.checkChunk",
       "HttpResponseCapPolicy.eventQueueCap",
       "HttpResponseCapPolicy.formatByteLimit",
       "HttpResponseCapPolicy.loginCap",
@@ -1431,9 +1422,6 @@
       "PbrMaterialUnifyPolicy.riggedFaceRequiresCpuSkinning",
       "PbrMaterialUnifyPolicy.sharedIncludeNames"
     ],
-    "Linkpoint/PeopleResidentFallbackPolicy.swift": [
-      "PeoplePresenceAndFollowLabels.followLabel"
-    ],
     "Linkpoint/PictureInPicturePolicy.swift": [
       "PictureInPicturePolicy.aspectRatioDenominator",
       "PictureInPicturePolicy.aspectRatioNumerator",
@@ -1487,7 +1475,6 @@
       "PlanetRenderProfile.temporalDithering",
       "PlanetTrimPolicy.drainPlan",
       "PlanetTrimRegistry.gpuCacheInvalidationTarget",
-      "PlanetTrimRegistry.register",
       "PlanetTrimRegistry.unregister"
     ],
     "Linkpoint/PoseRiggedUnifyPolicy.swift": [
@@ -2253,7 +2240,6 @@
       "WearableUdpPersistencePolicy.matchUpdate",
       "WearableUdpPersistencePolicy.minimumTouchTargetPt",
       "WearableUdpPersistencePolicy.pendingCapacity",
-      "WearableUdpPersistencePolicy.register",
       "WearableUdpPersistencePolicy.targetFolder",
       "WearableUdpPersistencePolicy.updateTimeoutMs",
       "WearableUdpPersistencePolicy.wearableInvType"
