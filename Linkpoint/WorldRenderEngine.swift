@@ -1451,6 +1451,15 @@ protocol WorldRenderEngine: AnyObject {
     )
     /// Resolve a world-space terrain/parcel rez point from a viewport tap.
     func pickTerrainPoint(at point: SIMD2<Float>, viewportSize: SIMD2<Float>) -> SIMD3<Float>
+    /// Evict only the specified texture UUIDs from resident GPU textures and the
+    /// shared texture pool without flushing unrelated scene textures.
+    func evictTextures(_ ids: Set<UUID>)
+    /// Evict all synthetic local textures from resident GPU textures and the
+    /// shared texture pool (called on region change, logout, or disconnect).
+    func evictLocalTextures()
+    /// Optimistically update a single prim face's displayed texture UUID locally
+    /// (for zero-cost local texture preview or revert) without sending packets.
+    func applyLocalFaceTextureOverride(localId: Int64, faceIndex: Int, textureId: UUID)
     /// Render a clean 3D frame offscreen at the requested pixel dimensions without
     /// altering live viewport swapchain state. Returns `nil` when unsupported or unavailable.
     func captureOffscreenSnapshot(
@@ -1459,6 +1468,18 @@ protocol WorldRenderEngine: AnyObject {
 }
 
 extension WorldRenderEngine {
+    func evictTextures(_ ids: Set<UUID>) {
+        _ = resourcePool.evictTextures(ids)
+    }
+
+    func evictLocalTextures() {
+        _ = resourcePool.evictLocalTextures()
+    }
+
+    func applyLocalFaceTextureOverride(localId: Int64, faceIndex: Int, textureId: UUID) {
+        _ = (localId, faceIndex, textureId)
+    }
+
     func pickGizmoAlignHandle(at point: SIMD2<Float>, viewportSize: SIMD2<Float>) -> WorldGizmoAlignHandle? {
         _ = point
         _ = viewportSize
@@ -3752,6 +3773,10 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     var measuredAvatarCount: Int?
     /// Optional render-pipeline & post-processing telemetry supplied by the active engine.
     var pipelineTelemetry: RenderPipelineTelemetry?
+    /// Shared zero-allocation rolling frame pacing telemetry collector.
+    let framePacingTelemetry = FramePacingTelemetry()
+    /// Latest 1 Hz rolling frame performance telemetry snapshot published by the active engine.
+    var frameTelemetry: FramePerformanceTelemetry?
 
     /// Optional locomotion snapshot provider polled once per frame by active engines.
     var locomotionProvider: (() -> MovementLocomotionState)?
@@ -4574,7 +4599,8 @@ class BaseWorldRenderEngine: WorldRenderEngine {
             jellyDolls: jellyDollCount,
             fps: measuredFps,
             vramUsedMb: measuredVramMb,
-            pipelineTelemetry: pipelineTelemetry
+            pipelineTelemetry: pipelineTelemetry,
+            frameTelemetry: frameTelemetry
         )
     }
 
@@ -5500,6 +5526,7 @@ struct WorldFrameDiagnostics: Equatable {
     var totalFramesRendered: UInt64
     var activeMaterialInstances: Int
     var pipelineTelemetry: RenderPipelineTelemetry?
+    var frameTelemetry: FramePerformanceTelemetry?
 
     static func empty(backend: RenderBackend) -> WorldFrameDiagnostics {
         WorldFrameDiagnostics(
@@ -5513,7 +5540,8 @@ struct WorldFrameDiagnostics: Equatable {
             vramUsedMb: 0,
             totalFramesRendered: 0,
             activeMaterialInstances: 0,
-            pipelineTelemetry: nil
+            pipelineTelemetry: nil,
+            frameTelemetry: nil
         )
     }
 
@@ -5527,7 +5555,8 @@ struct WorldFrameDiagnostics: Equatable {
             jellyDolls: jellyDolls,
             fps: fps,
             vramUsedMb: vramUsedMb,
-            pipelineTelemetry: pipelineTelemetry
+            pipelineTelemetry: pipelineTelemetry,
+            frameTelemetry: frameTelemetry
         )
     }
 }
@@ -6934,6 +6963,31 @@ extension BaseWorldRenderEngine {
             gizmoState.anchorPosition = position
             gizmoState.anchorRotation = rotation
             gizmoState.anchorScale = scale
+        }
+        rebuildSceneCaches()
+        onScenePrimsUpdated?(scenePrims)
+    }
+
+    func evictTextures(_ ids: Set<UUID>) {
+        _ = resourcePool.evictTextures(ids)
+    }
+
+    func evictLocalTextures() {
+        _ = resourcePool.evictLocalTextures()
+    }
+
+    func applyLocalFaceTextureOverride(localId: Int64, faceIndex: Int, textureId: UUID) {
+        guard let idx = scenePrims.firstIndex(where: { $0.localId == localId }) else { return }
+        if faceIndex < 0 {
+            scenePrims[idx].defaultTextureId = textureId
+            for key in scenePrims[idx].faceAppearances.keys {
+                scenePrims[idx].faceAppearances[key]?.textureId = textureId
+            }
+        } else {
+            var face = scenePrims[idx].faceAppearances[faceIndex]
+                ?? WorldPrimFaceAppearance(faceIndex: faceIndex, textureId: scenePrims[idx].defaultTextureId)
+            face.textureId = textureId
+            scenePrims[idx].faceAppearances[faceIndex] = face
         }
         rebuildSceneCaches()
         onScenePrimsUpdated?(scenePrims)

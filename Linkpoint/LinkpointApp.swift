@@ -502,18 +502,20 @@ struct LinkpointApp: App {
             }
             .defaultSize(width: 520, height: 640)
 
-            Window("Inventory", id: LinkpointDesktopWindow.inventory.id) {
+            WindowGroup("Inventory", id: LinkpointDesktopWindow.inventory.id, for: UUID.self) { $paneId in
                 sharedSceneContent {
                     DesktopSessionWindowGate(
                         title: "Inventory",
                         systemImage: "shippingbox.fill"
                     ) { _ in
-                        InventoryView()
+                        InventoryView(paneId: paneId ?? UUID())
                             .linkpointScreenSurface()
                     }
                 }
+            } defaultValue: {
+                UUID()
             }
-            .defaultSize(width: 560, height: 680)
+            .defaultSize(width: 680, height: 700)
 
             Window("World Map", id: LinkpointDesktopWindow.worldMap.id) {
                 sharedSceneContent {
@@ -1774,10 +1776,10 @@ struct LinkpointApp: App {
             @MainActor
             private func requestAsyncTexture(id: UUID) {
                 guard textureResources[id] == nil,
-                      !inFlightTextureIds.contains(id),
-                      let source = commerceInventoryStore.textureFetchSource else {
+                      !inFlightTextureIds.contains(id) else {
                     return
                 }
+                let source: TextureFetchSource = commerceInventoryStore.effectiveTextureFetchSource
                 if let cached = source.peek(id: id) ?? source.peekMip(id: id) {
                     scheduleTextureUpload(id: id, data: cached)
                     return
@@ -4739,7 +4741,11 @@ struct UnavailableFeatureSheetView: View {
             content
                 .onAppear {
                     shellCommandRouter.openWindowHandler = { window in
-                        openWindow(id: window.id)
+                        if window == .inventory {
+                            openWindow(id: window.id, value: UUID())
+                        } else {
+                            openWindow(id: window.id)
+                        }
                     }
                 }
                 .onDisappear {
@@ -4770,10 +4776,16 @@ struct UnavailableFeatureSheetView: View {
                 .disabled(!hasSession)
 
                 Button(L10n.Screen.inventory.key) {
-                    openWindow(id: LinkpointDesktopWindow.inventory.id)
+                    openWindow(id: LinkpointDesktopWindow.inventory.id, value: UUID())
                     shellCommandRouter.send(.openInventory)
                 }
                 .keyboardShortcut("i", modifiers: [.command, .shift])
+                .disabled(!hasSession)
+
+                Button(L10n.Shell.InventoryExt.newInventoryWindow.key) {
+                    openWindow(id: LinkpointDesktopWindow.inventory.id, value: UUID())
+                }
+                .keyboardShortcut("i", modifiers: [.command, .option])
                 .disabled(!hasSession)
 
                 Button(L10n.Shell.WorldMap.modeWorldMap.key) {

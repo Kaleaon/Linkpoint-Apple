@@ -59,17 +59,93 @@ enum InventoryAssetFilter: CaseIterable, Equatable {
     }
 }
 
-enum InventoryPermissionFilter: CaseIterable, Equatable, Hashable {
+enum InventoryPermissionFilter: CaseIterable, Equatable, Hashable, Sendable {
     case transferable, copyable, modifiable
+}
+
+enum InventoryCreatorFilter: String, CaseIterable, Equatable, Hashable, Sendable {
+    case all
+    case createdByMe
+    case createdByOthers
+}
+
+enum InventoryLinkFilter: String, CaseIterable, Equatable, Hashable, Sendable {
+    case include
+    case hide
+    case onlyLinks
 }
 
 struct InventoryFilterState: Equatable {
     var tab: InventoryTab = .all
     var assetFilter: InventoryAssetFilter = .all
     var permissionFilters: Set<InventoryPermissionFilter> = []
+    var creatorFilter: InventoryCreatorFilter = .all
+    var linkFilter: InventoryLinkFilter = .include
+    var searchScope: InventorySearchScope = .all
     var includeTrash: Bool = false
+
     var hasActiveItemFilter: Bool {
-        assetFilter != .all || !permissionFilters.isEmpty
+        assetFilter != .all
+            || !permissionFilters.isEmpty
+            || creatorFilter != .all
+            || linkFilter != .include
+    }
+
+    var activeFilterCount: Int {
+        permissionFilters.count
+            + (creatorFilter != .all ? 1 : 0)
+            + (linkFilter != .include ? 1 : 0)
+            + (searchScope != .all ? 1 : 0)
+    }
+
+    func resettingItemFilters() -> InventoryFilterState {
+        var next = self
+        next.assetFilter = .all
+        next.permissionFilters = []
+        next.creatorFilter = .all
+        next.linkFilter = .include
+        next.searchScope = .all
+        return next
+    }
+}
+
+enum InventoryDualPanePolicy {
+    private static let minimumDualPaneWidthPt: Double = 640
+
+    static func supportsDualPane(
+        availableWidth: Double,
+        isCompactHorizontalSizeClass: Bool
+    ) -> Bool {
+        guard !isCompactHorizontalSizeClass else { return false }
+        return availableWidth >= minimumDualPaneWidthPt
+    }
+
+    static func canMoveToOtherPane(
+        state: InventorySnapshot,
+        target: InventoryTarget,
+        destinationFolderId: UUID?
+    ) -> Bool {
+        guard let destinationFolderId,
+              state.folders[destinationFolderId] != nil else {
+            return false
+        }
+        let caps = InventoryActionLogic.capabilitiesFor(state: state, target: target)
+        guard caps.canMove else { return false }
+        let movingFolderId: UUID?
+        let currentParentId: UUID?
+        switch target {
+        case .folder(let folder):
+            movingFolderId = folder.id
+            currentParentId = folder.parentId
+        case .item(let item):
+            movingFolderId = nil
+            currentParentId = item.parentId
+        }
+        if currentParentId == destinationFolderId {
+            return false
+        }
+        return state.eligibleMoveTargets(movingFolderId: movingFolderId)
+            .contains { $0.id == destinationFolderId }
     }
 }
 
@@ -96,12 +172,20 @@ enum InventoryTabsPolicy {
     static func matchesFilters(state: InventorySnapshot,
                                item: InventoryItemInfo,
                                query: String,
-                               filter: InventoryFilterState) -> Bool {
+                               filter: InventoryFilterState,
+                               selfId: UUID? = nil) -> Bool {
+        switch filter.linkFilter {
+        case .include:
+            break
+        case .hide:
+            if item.isLink { return false }
+        case .onlyLinks:
+            if !item.isLink { return false }
+        }
         let resolved = state.resolveLinkedItem(item)
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty,
-           !item.name.localizedCaseInsensitiveContains(trimmed),
-           !resolved.name.localizedCaseInsensitiveContains(trimmed) {
+           !state.matchesSearchQuery(item, query: trimmed, scope: filter.searchScope) {
             return false
         }
         guard filter.assetFilter.matches(
@@ -114,6 +198,20 @@ enum InventoryTabsPolicy {
             case .modifiable where !resolved.canOwnerModify: return false
             default: break
             }
+        }
+        switch filter.creatorFilter {
+        case .all:
+            break
+        case .createdByMe:
+            guard let selfId else { return false }
+            let effectiveCreator = resolved.creatorId != InventoryStreaming.nullUuid
+                ? resolved.creatorId : item.creatorId
+            if effectiveCreator != selfId { return false }
+        case .createdByOthers:
+            guard let selfId else { return false }
+            let effectiveCreator = resolved.creatorId != InventoryStreaming.nullUuid
+                ? resolved.creatorId : item.creatorId
+            if effectiveCreator == selfId { return false }
         }
         return true
     }
@@ -147,23 +245,43 @@ enum InventoryTabsPolicy {
                                       currentFolderId: UUID,
                                       query: String,
                                       filter: InventoryFilterState,
-                                      wornItemIds: [UUID] = []) -> InventoryVisibleEntries {
+                                      wornItemIds: [UUID] = [],
+                                      selfId: UUID? = nil) -> InventoryVisibleEntries {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         switch filter.tab {
         case .all:
             if !filter.hasActiveItemFilter {
                 return InventoryActionLogic.resolveVisibleEntries(
-                    state: state, currentFolderId: currentFolderId, query: query
+                    state: state,
+                    currentFolderId: currentFolderId,
+                    query: query,
+                    searchScope: filter.searchScope
                 )
             }
             let items = allLoadedItems(state: state, excludeTrash: !filter.includeTrash)
-                .filter { matchesFilters(state: state, item: $0, query: trimmed, filter: filter) }
+                .filter {
+                    matchesFilters(
+                        state: state,
+                        item: $0,
+                        query: trimmed,
+                        filter: filter,
+                        selfId: selfId
+                    )
+                }
             return InventoryVisibleEntries(
                 isGlobalSearch: true, folders: [], items: byRecent(items)
             )
         case .recent:
             let items = allLoadedItems(state: state, excludeTrash: !filter.includeTrash)
-                .filter { !$0.isLink && matchesFilters(state: state, item: $0, query: trimmed, filter: filter) }
+                .filter {
+                    (filter.linkFilter != .include || !$0.isLink) && matchesFilters(
+                        state: state,
+                        item: $0,
+                        query: trimmed,
+                        filter: filter,
+                        selfId: selfId
+                    )
+                }
             return InventoryVisibleEntries(
                 isGlobalSearch: true, folders: [], items: byRecent(items)
             )
@@ -173,7 +291,13 @@ enum InventoryTabsPolicy {
             func add(_ item: InventoryItemInfo) {
                 let resolved = state.resolveLinkedItem(item)
                 if seen.insert(resolved.id).inserted,
-                   matchesFilters(state: state, item: resolved, query: trimmed, filter: filter) {
+                   matchesFilters(
+                       state: state,
+                       item: resolved,
+                       query: trimmed,
+                       filter: filter,
+                       selfId: selfId
+                   ) {
                     worn.append(resolved)
                 }
             }
@@ -196,10 +320,23 @@ enum InventoryTabsPolicy {
             }
             let folders = filter.hasActiveItemFilter ? [] :
                 state.children(of: inbox).filter {
-                    trimmed.isEmpty || $0.name.localizedCaseInsensitiveContains(trimmed)
+                    trimmed.isEmpty
+                        || $0.name.localizedCaseInsensitiveContains(trimmed)
+                        || (
+                            (filter.searchScope == .all || filter.searchScope == .uuid)
+                                && $0.id.uuidString.localizedCaseInsensitiveContains(trimmed)
+                        )
                 }
             let items = (state.items[inbox] ?? [])
-                .filter { matchesFilters(state: state, item: $0, query: trimmed, filter: filter) }
+                .filter {
+                    matchesFilters(
+                        state: state,
+                        item: $0,
+                        query: trimmed,
+                        filter: filter,
+                        selfId: selfId
+                    )
+                }
             return InventoryVisibleEntries(
                 isGlobalSearch: false, folders: folders, items: byRecent(items)
             )

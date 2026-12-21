@@ -63,11 +63,19 @@
 // Appetize verdict owed.
 
 import Foundation
+#if canImport(Darwin)
+    import Darwin
+#elseif canImport(Glibc)
+    import Glibc
+#endif
+#if canImport(Network)
+    import Network
+#endif
 
 /// One validated connect target: raw address bytes,
 /// 4 (IPv4) or 16 (IPv6). The transport connects to
 /// these bytes and nothing else — never to a hostname.
-public struct PinnedAddress: Equatable, Hashable {
+public struct PinnedAddress: Equatable, Hashable, Sendable {
     public let bytes: [UInt8]
     public init?(bytes: [UInt8]) {
         guard bytes.count == 4 || bytes.count == 16 else { return nil }
@@ -75,9 +83,113 @@ public struct PinnedAddress: Equatable, Hashable {
     }
 
     public var isIpv6: Bool { bytes.count == 16 }
+
+    /// Canonical IP literal formatted directly from the validated address bytes.
+    public var ipLiteral: String {
+        if bytes.count == 4 {
+            return "\(bytes[0]).\(bytes[1]).\(bytes[2]).\(bytes[3])"
+        }
+        var addr = in6_addr()
+        withUnsafeMutableBytes(of: &addr) { raw in
+            raw.copyBytes(from: bytes.prefix(16))
+        }
+        var buffer = [CChar](repeating: 0, count: Int(INET6_ADDRSTRLEN))
+        let formatted = withUnsafePointer(to: &addr) { ptr in
+            inet_ntop(AF_INET6, ptr, &buffer, socklen_t(INET6_ADDRSTRLEN))
+        }
+        if formatted != nil {
+            return String(cString: buffer)
+        }
+        var groups: [String] = []
+        groups.reserveCapacity(8)
+        for idx in stride(from: 0, to: 16, by: 2) {
+            let value = (UInt16(bytes[idx]) << 8) | UInt16(bytes[idx + 1])
+            groups.append(String(value, radix: 16))
+        }
+        return groups.joined(separator: ":")
+    }
+
+    #if canImport(Network)
+        /// IP-literal `NWEndpoint.Host` built directly from raw address bytes
+        /// so `NWConnection` never performs a second DNS lookup.
+        public var nwEndpointHost: NWEndpoint.Host {
+            if bytes.count == 4, let ipv4 = IPv4Address(Data(bytes)) {
+                return .ipv4(ipv4)
+            }
+            if bytes.count == 16, let ipv6 = IPv6Address(Data(bytes)) {
+                return .ipv6(ipv6)
+            }
+            return NWEndpoint.Host(ipLiteral)
+        }
+    #endif
 }
 
-public enum DnsPinError: Error, Equatable {
+/// POSIX `getaddrinfo`-backed DNS resolver conforming to `DnsRebindingPinPolicy`'s
+/// `(String) throws -> [PinnedAddress]` resolver contract. Resolves both IPv4 and
+/// IPv6 addresses in a single call and returns deduplicated `PinnedAddress` values
+/// preserving resolver order.
+public enum PinnedDnsResolver {
+    public static func resolve(_ rawHost: String) throws -> [PinnedAddress] {
+        var host = rawHost.trimmingCharacters(in: .whitespacesAndNewlines)
+        if host.hasPrefix("[") && host.hasSuffix("]") {
+            host = String(host.dropFirst().dropLast())
+        }
+        guard !host.isEmpty else {
+            throw DnsPinError.unknownHost(rawHost)
+        }
+
+        var hints = addrinfo()
+        hints.ai_family = AF_UNSPEC
+        #if canImport(Glibc)
+            hints.ai_socktype = Int32(SOCK_STREAM.rawValue)
+        #else
+            hints.ai_socktype = SOCK_STREAM
+        #endif
+
+        var resultList: UnsafeMutablePointer<addrinfo>?
+        let status = getaddrinfo(host, nil, &hints, &resultList)
+        guard status == 0, let head = resultList else {
+            throw DnsPinError.unknownHost(host)
+        }
+        defer { freeaddrinfo(head) }
+
+        var addresses: [PinnedAddress] = []
+        var seen = Set<PinnedAddress>()
+        var cursor: UnsafeMutablePointer<addrinfo>? = head
+        while let current = cursor {
+            let info = current.pointee
+            if let sa = info.ai_addr {
+                if info.ai_family == AF_INET,
+                   Int(info.ai_addrlen) >= MemoryLayout<sockaddr_in>.size {
+                    var addr = sa.withMemoryRebound(to: sockaddr_in.self, capacity: 1) {
+                        $0.pointee.sin_addr
+                    }
+                    let bytes = withUnsafeBytes(of: &addr) { Array($0.prefix(4)) }
+                    if let pinned = PinnedAddress(bytes: bytes), seen.insert(pinned).inserted {
+                        addresses.append(pinned)
+                    }
+                } else if info.ai_family == AF_INET6,
+                          Int(info.ai_addrlen) >= MemoryLayout<sockaddr_in6>.size {
+                    var addr = sa.withMemoryRebound(to: sockaddr_in6.self, capacity: 1) {
+                        $0.pointee.sin6_addr
+                    }
+                    let bytes = withUnsafeBytes(of: &addr) { Array($0.prefix(16)) }
+                    if let pinned = PinnedAddress(bytes: bytes), seen.insert(pinned).inserted {
+                        addresses.append(pinned)
+                    }
+                }
+            }
+            cursor = info.ai_next
+        }
+
+        guard !addresses.isEmpty else {
+            throw DnsPinError.unknownHost(host)
+        }
+        return addresses
+    }
+}
+
+public enum DnsPinError: Error, Equatable, Sendable {
     /// Resolver returned no addresses (Android
     /// `UnknownHostException` on an empty result).
     case unknownHost(String)
@@ -88,7 +200,7 @@ public enum DnsPinError: Error, Equatable {
 /// Everything a pinned transport needs for ONE hop.
 /// Produced only after resolution + validation; the
 /// address list is the complete, ordered connect set.
-public struct PinnedHopPlan: Equatable {
+public struct PinnedHopPlan: Equatable, Sendable {
     public let url: URL
     public let method: String
     public let peerHost: String
@@ -129,7 +241,7 @@ public struct PinnedHopPlan: Equatable {
 /// a connect failure, never re-resolve, and never fall
 /// through after a connection succeeded (TLS/response
 /// failures propagate, as on Android).
-public struct PinnedConnectAttempts: Equatable {
+public struct PinnedConnectAttempts: Equatable, Sendable {
     public let addresses: [PinnedAddress]
     public private(set) var index: Int = 0
     public private(set) var connected: Bool = false
@@ -184,7 +296,7 @@ public struct DnsRebindingPinPolicy {
 
     public init(
         endpointPolicy: EndpointSecurityPolicy = .publicOnly,
-        resolver: @escaping (String) throws -> [PinnedAddress]
+        resolver: @escaping (String) throws -> [PinnedAddress] = PinnedDnsResolver.resolve
     ) {
         self.endpointPolicy = endpointPolicy
         self.resolver = resolver
