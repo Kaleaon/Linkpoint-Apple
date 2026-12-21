@@ -1326,3 +1326,24 @@ final class ClientAoTests: XCTestCase {
         XCTAssertEqual(events, ["stop:\(ClientAoPoseStandPreset.armsUpwardLegsApart.id)"])
     }
 }
+
+final class AoSubtitleLabelsTests: XCTestCase {
+    func testEnglishByteIdentical() {
+        XCTAssertEqual(
+            AoSubtitleLabels.noOverride(
+                slotLabel: "Stand",
+                template: "Active \u{00B7} %1$@ "
+                    + "(no override assigned)"),
+            "Active \u{00B7} Stand (no override assigned)")
+    }
+
+    func testDegradation() {
+        for bad in ["", "  ", "world_ao_subtitle_no_override",
+                    "Active"] {
+            XCTAssertEqual(
+                AoSubtitleLabels.noOverride(
+                    slotLabel: "Walk", template: bad),
+                "Active \u{00B7} Walk (no override assigned)")
+        }
+    }
+}

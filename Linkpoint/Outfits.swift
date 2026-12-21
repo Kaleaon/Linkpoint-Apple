@@ -172,3 +172,74 @@ enum OutfitsPresentationLogic {
         wornWearables.count + attachments.count
     }
 }
+
+/// Android 8477cc33: currently-worn wearable subtitle
+/// (`outfits_worn_required_body_part` / `outfits_worn_layer`).
+/// Mirrors Android's when: required body part wins, else
+/// a multi-layer slot shows its 1-based layer, else the
+/// bare slot label. The iOS worn row carries no layer
+/// index yet (slot + Required chip + note), so this is
+/// the seam that row binds when layers land; per-field
+/// English degradation, English byte-identical.
+enum WornWearableSubtitleLabels {
+    static func subtitle(
+        slotLabel: String,
+        isRequiredBodyPart: Bool,
+        layerCount: Int,
+        layerIndex: Int,
+        requiredTemplate: String,
+        layerTemplate: String
+    ) -> String {
+        if isRequiredBodyPart {
+            return fill(
+                requiredTemplate,
+                key: "outfits_worn_required_body_part",
+                slotLabel: slotLabel,
+                fallback: "\(slotLabel) \u{00B7} "
+                    + "Required body part")
+        }
+        if layerCount > 1 && layerIndex >= 0 {
+            let filled = fill(
+                layerTemplate,
+                key: "outfits_worn_layer",
+                slotLabel: slotLabel,
+                fallback: "\(slotLabel) \u{00B7} "
+                    + "Layer \(layerIndex + 1)")
+            return filled.replacingOccurrences(
+                of: "%2$lld", with: "\(layerIndex + 1)")
+        }
+        return slotLabel
+    }
+
+    static func subtitle(
+        slotLabel: String,
+        isRequiredBodyPart: Bool,
+        layerCount: Int,
+        layerIndex: Int,
+        locale: Locale
+    ) -> String {
+        subtitle(
+            slotLabel: slotLabel,
+            isRequiredBodyPart: isRequiredBodyPart,
+            layerCount: layerCount,
+            layerIndex: layerIndex,
+            requiredTemplate: L10n.Shell.Outfits
+                .wornRequiredBodyPart.localized(in: locale),
+            layerTemplate: L10n.Shell.Outfits
+                .wornLayer.localized(in: locale))
+    }
+
+    private static func fill(
+        _ template: String, key: String,
+        slotLabel: String, fallback: String
+    ) -> String {
+        let trimmed = template.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != key,
+              trimmed.contains("%1$@") else {
+            return fallback
+        }
+        return trimmed.replacingOccurrences(
+            of: "%1$@", with: slotLabel)
+    }
+}

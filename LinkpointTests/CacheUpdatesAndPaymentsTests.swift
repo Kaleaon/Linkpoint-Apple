@@ -2087,3 +2087,22 @@ final class CacheUpdatesAndPaymentsTests: XCTestCase {
         )
     }
 }
+
+final class CacheSwitchRootTargetLabelsTests: XCTestCase {
+    func testEnglishAndDegradation() {
+        XCTAssertEqual(
+            CacheSwitchRootTargetLabels.target(
+                external: true, template: "external target"),
+            "external target")
+        XCTAssertEqual(
+            CacheSwitchRootTargetLabels.target(
+                external: true,
+                template:
+                    "settings_cache_switch_root_target_external"),
+            "app-private external storage")
+        XCTAssertEqual(
+            CacheSwitchRootTargetLabels.target(
+                external: false, template: " "),
+            "internal app cache")
+    }
+}

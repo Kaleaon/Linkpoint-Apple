@@ -582,7 +582,9 @@ struct ClientAoSettingsView: View {
         if runtime.detectedSlot == .sit && !activeSet.overrideSits {
             return "Paused on furniture sit"
         }
-        return "Active · \(runtime.detectedSlot.shortLabel) (no override assigned)"
+        return AoSubtitleLabels.noOverride(
+            slotLabel: runtime.detectedSlot.shortLabel,
+            locale: locale)
     }
 
     private var canBrowseInventory: Bool {
@@ -710,5 +712,36 @@ struct ClientAoSettingsView: View {
                 }
             }
         }
+    }
+}
+
+/// Android 8477cc33: AO live-subtitle no-override label
+/// (`world_ao_subtitle_no_override`, 5 keys x11 with the
+/// worn/cache labels). English degradation when the
+/// catalog template is blank, the raw key, or missing
+/// its slot placeholder.
+enum AoSubtitleLabels {
+    static func noOverride(
+        slotLabel: String, template: String
+    ) -> String {
+        let trimmed = template.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              trimmed != "world_ao_subtitle_no_override",
+              trimmed.contains("%1$@") else {
+            return "Active \u{00B7} \(slotLabel) "
+                + "(no override assigned)"
+        }
+        return trimmed.replacingOccurrences(
+            of: "%1$@", with: slotLabel)
+    }
+
+    static func noOverride(
+        slotLabel: String, locale: Locale
+    ) -> String {
+        noOverride(
+            slotLabel: slotLabel,
+            template: L10n.World.aoSubtitleNoOverride
+                .localized(in: locale))
     }
 }

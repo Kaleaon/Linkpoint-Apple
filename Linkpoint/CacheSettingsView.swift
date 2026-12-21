@@ -819,3 +819,38 @@ public struct CacheBucketAndSizeLabels: Equatable, Sendable {
         }
     }
 #endif
+
+/// Android 8477cc33: cache switch-root confirmation
+/// target (`settings_cache_switch_root_target_*`).
+/// iOS has no external storage (D75.3) and no
+/// switch-root confirmation yet, so this is the seam
+/// that dialog binds if a root choice ever lands;
+/// English degradation, English byte-identical.
+enum CacheSwitchRootTargetLabels {
+    static func target(
+        external: Bool, template: String
+    ) -> String {
+        let key = external
+            ? "settings_cache_switch_root_target_external"
+            : "settings_cache_switch_root_target_internal"
+        let trimmed = template.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != key else {
+            return external
+                ? "app-private external storage"
+                : "internal app cache"
+        }
+        return trimmed
+    }
+
+    static func target(
+        external: Bool, locale: Locale
+    ) -> String {
+        target(
+            external: external,
+            template: (external
+                ? L10n.Shell.Cache.switchRootTargetExternal
+                : L10n.Shell.Cache.switchRootTargetInternal)
+                .localized(in: locale))
+    }
+}
