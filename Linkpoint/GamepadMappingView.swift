@@ -246,12 +246,16 @@ struct GamepadMappingDiagramView: View {
             HStack(spacing: 10) {
                 stickCard(
                     title: "Left Stick",
-                    roleLabel: WorldInputConfig.leftStickSummary(config.leftStickMode),
+                    roleLabel: GamepadShortActionLabels.leftStickSummary(
+                        config.leftStickMode, locale: locale),
                     clickButton: .l3
                 )
                 stickCard(
                     title: "Right Stick",
-                    roleLabel: config.rightStickSummary(),
+                    roleLabel: GamepadShortActionLabels.rightStickSummary(
+                        invertLookX: config.invertLookX,
+                        invertLookY: config.invertLookY,
+                        locale: locale),
                     clickButton: .r3
                 )
             }
@@ -388,7 +392,8 @@ struct GamepadMappingDiagramView: View {
             VStack(spacing: 2) {
                 Text(spec?.shortGlyph ?? button.displayLabel)
                     .linkpointFont(.headline)
-                Text(WorldInputConfig.shortActionLabel(bound))
+                Text(GamepadShortActionLabels.shortLabel(
+                        bound, locale: locale))
                     .linkpointFont(.caption2)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
@@ -406,7 +411,7 @@ struct GamepadMappingDiagramView: View {
             }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(localizedButtonName(button)), \(WorldInputConfig.shortActionLabel(bound))")
+        .accessibilityLabel("\(localizedButtonName(button)), \(GamepadShortActionLabels.shortLabel(bound, locale: locale))")
         .accessibilityHint(L10n.Shell.Ui.rebind.formatted(in: locale, ["v1": "\(localizedButtonName(button))", "v2": "\(GamepadButtonLabelKeys.localizedHint(for: button, locale: locale, fallback: spec?.secondLifeHint ?? ""))"]))
         .accessibilityValue(hotspotStateValue(button: button, pressed: pressed))
     }
@@ -828,5 +833,175 @@ enum GamepadHotspotStateLabels {
         deflection(x: x, y: y) {
             $0.localized(in: locale)
         }
+    }
+}
+
+
+// Session 1702 (iOS): controller short-action + stick
+// role labels (Android 01e768d2). Diagram badges and
+// stick role labels were hardcoded English from
+// WorldInputConfig.shortActionLabel / leftStickSummary
+// / rightStickSummary. Localized forms degrade per
+// field to that English; iOS-only actions with no
+// Android key (highlight-transparent, beacons) keep
+// English, disclosed. Unbound reuses the existing
+// shell.gamepad.unbound key.
+enum GamepadShortActionLabels {
+    static func key(
+        for action: WorldAction
+    ) -> L10nKey? {
+        switch action {
+        case .moveForward:
+            return L10n.Shell.Gamepad.actionShortMoveForward
+        case .moveBackward:
+            return L10n.Shell.Gamepad.actionShortMoveBackward
+        case .turnLeft:
+            return L10n.Shell.Gamepad.actionShortTurnLeft
+        case .turnRight:
+            return L10n.Shell.Gamepad.actionShortTurnRight
+        case .strafeLeft:
+            return L10n.Shell.Gamepad.actionShortStrafeLeft
+        case .strafeRight:
+            return L10n.Shell.Gamepad.actionShortStrafeRight
+        case .jumpFlyUp:
+            return L10n.Shell.Gamepad.actionShortJumpFlyUp
+        case .crouchFlyDown:
+            return L10n.Shell.Gamepad.actionShortCrouchFlyDown
+        case .toggleFly:
+            return L10n.Shell.Gamepad.actionShortToggleFly
+        case .toggleRun:
+            return L10n.Shell.Gamepad.actionShortToggleRun
+        case .toggleMouselook:
+            return L10n.Shell.Gamepad
+                .actionShortToggleMouselook
+        case .resetCamera:
+            return L10n.Shell.Gamepad.actionShortResetCamera
+        case .zoomIn:
+            return L10n.Shell.Gamepad.actionShortZoomIn
+        case .zoomOut:
+            return L10n.Shell.Gamepad.actionShortZoomOut
+        case .orbitUp:
+            return L10n.Shell.Gamepad.actionShortOrbitUp
+        case .orbitDown:
+            return L10n.Shell.Gamepad.actionShortOrbitDown
+        case .orbitLeft:
+            return L10n.Shell.Gamepad.actionShortOrbitLeft
+        case .orbitRight:
+            return L10n.Shell.Gamepad.actionShortOrbitRight
+        case .interactReticle:
+            return L10n.Shell.Gamepad
+                .actionShortInteractReticle
+        case .sitOrStand:
+            return L10n.Shell.Gamepad.actionShortSitOrStand
+        case .toggleVoiceMute:
+            return L10n.Shell.Gamepad
+                .actionShortToggleVoiceMute
+        case .focusChat:
+            return L10n.Shell.Gamepad.actionShortFocusChat
+        case .toggleHud:
+            return L10n.Shell.Gamepad.actionShortToggleZenHud
+        case .openQuickMenu:
+            return L10n.Shell.Gamepad.actionShortOpenQuickMenu
+        case .toggleHighlightTransparent, .toggleBeacons:
+            return nil
+        }
+    }
+
+    static func plain(
+        _ key: L10nKey, fallback: String,
+        resolve: (L10nKey) -> String
+    ) -> String {
+        let value = GamepadButtonLabelKeys.resolve(
+            resolve(key), key: key.rawValue,
+            fallback: fallback)
+        return value.contains("%") ? fallback : value
+    }
+
+    static func shortLabel(
+        _ action: WorldAction?,
+        resolve: (L10nKey) -> String
+    ) -> String {
+        let english = WorldInputConfig
+            .shortActionLabel(action)
+        guard let action else {
+            return plain(
+                L10n.Shell.Gamepad.unbound,
+                fallback: english, resolve: resolve)
+        }
+        guard let key = key(for: action) else {
+            return english
+        }
+        return plain(key, fallback: english,
+                     resolve: resolve)
+    }
+
+    static func shortLabel(
+        _ action: WorldAction?, locale: Locale
+    ) -> String {
+        shortLabel(action) { $0.localized(in: locale) }
+    }
+
+    static func leftStickSummary(
+        _ mode: GamepadLeftStickMode,
+        resolve: (L10nKey) -> String
+    ) -> String {
+        switch mode {
+        case .slStrafe:
+            return plain(
+                L10n.Shell.Gamepad.leftStickMoveStrafe,
+                fallback: "Move & Strafe",
+                resolve: resolve)
+        case .slTurn:
+            return plain(
+                L10n.Shell.Gamepad.leftStickMoveTurn,
+                fallback: "Move & Turn", resolve: resolve)
+        }
+    }
+
+    static func leftStickSummary(
+        _ mode: GamepadLeftStickMode, locale: Locale
+    ) -> String {
+        leftStickSummary(mode) {
+            $0.localized(in: locale)
+        }
+    }
+
+    /// Camera Rotate, with the inverted-axis letters
+    /// filled into the template exactly like Android
+    /// rightStickInvertedAxes (X before Y, space-joined).
+    static func rightStickSummary(
+        invertLookX: Bool, invertLookY: Bool,
+        resolve: (L10nKey) -> String
+    ) -> String {
+        var axes: [String] = []
+        if invertLookX { axes.append("X") }
+        if invertLookY { axes.append("Y") }
+        guard !axes.isEmpty else {
+            return plain(
+                L10n.Shell.Gamepad.rightStickCameraRotate,
+                fallback: "Camera Rotate",
+                resolve: resolve)
+        }
+        let joined = axes.joined(separator: " ")
+        let fallback = "Camera Rotate (Inv \(joined))"
+        let key = L10n.Shell.Gamepad
+            .rightStickCameraRotateInverted
+        let raw = GamepadButtonLabelKeys.resolve(
+            resolve(key), key: key.rawValue,
+            fallback: fallback)
+        let parts = raw.components(separatedBy: "%1$@")
+        guard parts.count == 2 else { return fallback }
+        return raw.replacingOccurrences(
+            of: "%1$@", with: joined)
+    }
+
+    static func rightStickSummary(
+        invertLookX: Bool, invertLookY: Bool,
+        locale: Locale
+    ) -> String {
+        rightStickSummary(
+            invertLookX: invertLookX,
+            invertLookY: invertLookY
+        ) { $0.localized(in: locale) }
     }
 }

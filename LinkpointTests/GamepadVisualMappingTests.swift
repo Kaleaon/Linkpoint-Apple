@@ -308,3 +308,88 @@ final class GamepadHotspotStateLabelsTests: XCTestCase {
             "right 50%, down 50%")
     }
 }
+
+
+final class GamepadShortActionLabelsTests: XCTestCase {
+    private func resolve(
+        _ table: [String: String]
+    ) -> (L10nKey) -> String {
+        { table[$0.rawValue] ?? $0.rawValue }
+    }
+
+    func testShortLabelLocalizedAndDegraded() {
+        let table = [
+            "settings_controller_action_short_move_forward":
+                "Avancer",
+            "shell.gamepad.unbound": "Non lie",
+        ]
+        XCTAssertEqual(
+            GamepadShortActionLabels.shortLabel(
+                .moveForward, resolve: resolve(table)),
+            "Avancer")
+        XCTAssertEqual(
+            GamepadShortActionLabels.shortLabel(
+                .moveBackward, resolve: resolve(table)),
+            "Move Back")
+        XCTAssertEqual(
+            GamepadShortActionLabels.shortLabel(
+                nil, resolve: resolve(table)),
+            "Non lie")
+        XCTAssertEqual(
+            GamepadShortActionLabels.shortLabel(
+                nil, resolve: resolve([:])),
+            "Unbound")
+    }
+
+    func testIosOnlyActionsKeepEnglish() {
+        XCTAssertNil(GamepadShortActionLabels.key(
+            for: .toggleHighlightTransparent))
+        XCTAssertNil(GamepadShortActionLabels.key(
+            for: .toggleBeacons))
+        XCTAssertEqual(
+            GamepadShortActionLabels.shortLabel(
+                .toggleBeacons, resolve: resolve([:])),
+            "Beacons")
+        for action in WorldAction.allCases
+        where action != .toggleHighlightTransparent
+            && action != .toggleBeacons {
+            XCTAssertNotNil(
+                GamepadShortActionLabels.key(for: action),
+                "\(action)")
+        }
+    }
+
+    func testStickSummaries() {
+        let table = [
+            "settings_controller_left_stick_move_strafe":
+                "Deplacer et strafe",
+            "settings_controller_right_stick_camera_rotate":
+                "Rotation camera",
+            "settings_controller_right_stick_camera_rotate_inverted":
+                "Rotation camera (Inv %1$@)",
+        ]
+        XCTAssertEqual(
+            GamepadShortActionLabels.leftStickSummary(
+                .slStrafe, resolve: resolve(table)),
+            "Deplacer et strafe")
+        XCTAssertEqual(
+            GamepadShortActionLabels.leftStickSummary(
+                .slTurn, resolve: resolve(table)),
+            "Move & Turn")
+        XCTAssertEqual(
+            GamepadShortActionLabels.rightStickSummary(
+                invertLookX: false, invertLookY: false,
+                resolve: resolve(table)),
+            "Rotation camera")
+        XCTAssertEqual(
+            GamepadShortActionLabels.rightStickSummary(
+                invertLookX: true, invertLookY: true,
+                resolve: resolve(table)),
+            "Rotation camera (Inv X Y)")
+        XCTAssertEqual(
+            GamepadShortActionLabels.rightStickSummary(
+                invertLookX: false, invertLookY: true,
+                resolve: resolve([:])),
+            "Camera Rotate (Inv Y)")
+    }
+}
