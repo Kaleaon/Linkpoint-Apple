@@ -193,6 +193,19 @@ final class CommerceInventoryStore {
     @ObservationIgnored private var itemThumbnailOverlay: [UUID: UUID?] = [:]
     @ObservationIgnored private var hydratedThumbnailFolderIds: Set<UUID> = []
     var currentInventoryFolderId: UUID?
+    private(set) var focusedInventoryPaneId: UUID?
+
+    func setFocusedInventoryPane(_ paneId: UUID, folderId: UUID?) {
+        focusedInventoryPaneId = paneId
+        currentInventoryFolderId = folderId
+    }
+
+    func updateInventoryFolderIfFocused(paneId: UUID, folderId: UUID?) {
+        if focusedInventoryPaneId == nil || focusedInventoryPaneId == paneId {
+            focusedInventoryPaneId = paneId
+            currentInventoryFolderId = folderId
+        }
+    }
     private(set) var activeGestureIds: Set<UUID> = []
     private(set) var gestureMetadataByItemId: [UUID: GestureListMetadata] = [:]
     private(set) var inventoryFavouriteIds: Set<UUID> = []
@@ -6580,6 +6593,7 @@ final class CommerceInventoryStore {
         window: InventoryRecentTimeWindow,
         selectedAssetTypes: Set<Int> = [],
         query: String = "",
+        filter: InventoryFilterState = InventoryFilterState(),
         sortOrder: InventoryItemSortOrder = .newestFirst,
         nowEpochSec: Int64 = Int64(Date().timeIntervalSince1970)
     ) -> [InventoryItemInfo] {
@@ -6590,20 +6604,27 @@ final class CommerceInventoryStore {
             loginEpochSec: sessionLoginEpochSec,
             selectedAssetTypes: selectedAssetTypes,
             query: query,
-            sortOrder: sortOrder
+            sortOrder: sortOrder,
+            filter: filter,
+            selfId: selfId
         )
     }
 
     func filterAndSortInventoryItems(
         _ items: [InventoryItemInfo],
         selectedAssetTypes: Set<Int>,
+        filter: InventoryFilterState = InventoryFilterState(),
+        query: String = "",
         sortOrder: InventoryItemSortOrder
     ) -> [InventoryItemInfo] {
         InventoryRecentGivePolicy.filterAndSort(
             state: inventorySnapshot,
             items: items,
             selectedAssetTypes: selectedAssetTypes,
-            sortOrder: sortOrder
+            sortOrder: sortOrder,
+            filter: filter,
+            query: query,
+            selfId: selfId
         )
     }
 
@@ -7097,6 +7118,7 @@ final class CommerceInventoryStore {
         itemThumbnailOverlay = [:]
         hydratedThumbnailFolderIds = []
         currentInventoryFolderId = nil
+        focusedInventoryPaneId = nil
         activeGestureIds = []
         gestureMetadataByItemId = [:]
         rlvaRestrictions.clearAll()
