@@ -63,6 +63,7 @@ final class ShellCommandRouter {
         case openWorldMap
         case openBuildStudio
         case toggleHud
+        case toggleWornHuds
         case openDiagnostics
         case openParcelInfo
         case openNearbyObjects
@@ -118,6 +119,7 @@ final class ShellCommandRouter {
             return .buildStudio
         case .openSettings,
              .toggleHud,
+             .toggleWornHuds,
              .openDiagnostics,
              .openParcelInfo,
              .openNearbyObjects,

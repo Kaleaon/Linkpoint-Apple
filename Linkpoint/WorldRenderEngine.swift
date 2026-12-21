@@ -24,6 +24,131 @@ struct WorldEngineCameraPose: Equatable {
     var fovDegrees: Float
 }
 
+// MARK: - 3D In-World Name Tags & Hover Text Overlay Types
+
+/// Visibility mode for floating 3D avatar name tags.
+enum WorldNameTagVisibilityMode: String, CaseIterable, Codable, Equatable, Sendable {
+    case off
+    case on
+    case nearbyOnly
+
+    var key: String { rawValue }
+}
+
+/// Accent color preset used to distinguish friends' 3D avatar name tags.
+enum WorldNameTagFriendColor: String, CaseIterable, Codable, Equatable, Sendable {
+    case cyan
+    case green
+    case amber
+    case violet
+    case pink
+
+    var key: String { rawValue }
+
+    /// Linear/sRGB 0...1 RGB triple for SwiftUI `Canvas` rendering.
+    var rgb: SIMD3<Float> {
+        switch self {
+        case .cyan:
+            return SIMD3<Float>(0.32, 0.88, 1.0)
+        case .green:
+            return SIMD3<Float>(0.42, 0.96, 0.56)
+        case .amber:
+            return SIMD3<Float>(1.0, 0.82, 0.34)
+        case .violet:
+            return SIMD3<Float>(0.78, 0.62, 1.0)
+        case .pink:
+            return SIMD3<Float>(1.0, 0.56, 0.80)
+        }
+    }
+}
+
+/// Persistent user configuration for projected 3D avatar name tags and in-world `llSetText` hover text.
+struct WorldOverlayLabelSettings: Codable, Equatable, Sendable {
+    static let minLabelDistanceMeters: Float = 8.0
+    static let maxLabelDistanceMetersCeiling: Float = 128.0
+    static let defaultMaxLabelDistanceMeters: Float = 64.0
+    static let nearbyAvatarMaxDistanceMeters: Float = 20.0
+    static let defaultMaxVisibleLabels: Int = 48
+    static let maxVisibleLabelsCeiling: Int = 64
+
+    var nameTagMode: WorldNameTagVisibilityMode
+    var showUsername: Bool
+    var showDistance: Bool
+    var friendHighlightColor: WorldNameTagFriendColor
+    var showFloatingObjectText: Bool
+    var maxLabelDistanceMeters: Float
+    var maxVisibleLabels: Int
+
+    static let `default` = WorldOverlayLabelSettings(
+        nameTagMode: .on,
+        showUsername: false,
+        showDistance: true,
+        friendHighlightColor: .cyan,
+        showFloatingObjectText: true,
+        maxLabelDistanceMeters: defaultMaxLabelDistanceMeters,
+        maxVisibleLabels: defaultMaxVisibleLabels
+    )
+
+    init(
+        nameTagMode: WorldNameTagVisibilityMode = .on,
+        showUsername: Bool = false,
+        showDistance: Bool = true,
+        friendHighlightColor: WorldNameTagFriendColor = .cyan,
+        showFloatingObjectText: Bool = true,
+        maxLabelDistanceMeters: Float = defaultMaxLabelDistanceMeters,
+        maxVisibleLabels: Int = defaultMaxVisibleLabels
+    ) {
+        self.nameTagMode = nameTagMode
+        self.showUsername = showUsername
+        self.showDistance = showDistance
+        self.friendHighlightColor = friendHighlightColor
+        self.showFloatingObjectText = showFloatingObjectText
+        self.maxLabelDistanceMeters = maxLabelDistanceMeters
+        self.maxVisibleLabels = maxVisibleLabels
+    }
+
+    var hasAnyLabelsEnabled: Bool {
+        nameTagMode != .off || showFloatingObjectText
+    }
+
+    func clamped() -> WorldOverlayLabelSettings {
+        var copy = self
+        let safeDistance = maxLabelDistanceMeters.isFinite
+            ? maxLabelDistanceMeters
+            : Self.defaultMaxLabelDistanceMeters
+        copy.maxLabelDistanceMeters = min(
+            max(safeDistance, Self.minLabelDistanceMeters),
+            Self.maxLabelDistanceMetersCeiling
+        )
+        copy.maxVisibleLabels = min(max(maxVisibleLabels, 1), Self.maxVisibleLabelsCeiling)
+        return copy
+    }
+}
+
+/// One projected 3D in-world label (avatar name tag or non-HUD object `llSetText` hover text)
+/// ready for back-to-front rendering in a SwiftUI `Canvas` overlay.
+struct WorldProjectedLabel: Equatable, Identifiable, Sendable {
+    enum Kind: Equatable, Sendable {
+        case avatarNameTag
+        case objectHoverText
+    }
+
+    var localId: Int64
+    var kind: Kind
+    var primaryText: String
+    var secondaryText: String?
+    var distanceMeters: Float
+    var distanceText: String?
+    var screenX: Float
+    var screenY: Float
+    var depthMeters: Float
+    var color: SIMD3<Float>
+    var alpha: Float
+    var isFriend: Bool
+
+    var id: Int64 { localId }
+}
+
 /// Per-face appearance parameters for a renderable prim face, including optional glTF 2.0 PBR
 /// material maps, scalar factors, alpha mode/cutoff, glow, and per-channel `KHR_texture_transform`.
 struct WorldPrimFaceAppearance: Equatable {
@@ -51,6 +176,9 @@ struct WorldPrimFaceAppearance: Equatable {
     var normalTransform: WorldPbrTextureTransform
     var metallicRoughnessTransform: WorldPbrTextureTransform
     var emissiveTransform: WorldPbrTextureTransform
+    var bump: Int
+    var shiny: Int
+    var texGen: Int
 
     init(
         faceIndex: Int = 0,
@@ -76,7 +204,10 @@ struct WorldPrimFaceAppearance: Equatable {
         baseColorTransform: WorldPbrTextureTransform = .identity,
         normalTransform: WorldPbrTextureTransform = .identity,
         metallicRoughnessTransform: WorldPbrTextureTransform = .identity,
-        emissiveTransform: WorldPbrTextureTransform = .identity
+        emissiveTransform: WorldPbrTextureTransform = .identity,
+        bump: Int = 0,
+        shiny: Int = 0,
+        texGen: Int = 0
     ) {
         self.faceIndex = faceIndex
         self.textureId = textureId
@@ -102,6 +233,9 @@ struct WorldPrimFaceAppearance: Equatable {
         self.normalTransform = normalTransform
         self.metallicRoughnessTransform = metallicRoughnessTransform
         self.emissiveTransform = emissiveTransform
+        self.bump = bump
+        self.shiny = shiny
+        self.texGen = texGen
     }
 }
 
@@ -386,6 +520,65 @@ struct WorldAnimeshRecord: Equatable, Identifiable {
     }
 }
 
+/// Composite token capturing all inputs to `SessionBridge.buildLiveSceneSnapshot` so
+/// idle 4 Hz sync ticks can return `.unchanged` before calling `session.scene.snapshot()`.
+struct WorldLiveSceneSyncToken: Equatable {
+    let sessionIdentifier: UInt
+    let sceneVersion: Int64
+    let animeshCount: Int
+    let animeshDigest: Int
+    let waterFogSettings: WaterFogSettings
+    let waterPrimDrawCount: Int
+    let terrainHeights: [Float]
+    let lifecycleState: LoginState
+}
+
+/// Result of polling `SessionBridge` for a live 3D scene snapshot.
+enum WorldLiveSceneSnapshotFetchResult: Equatable {
+    case updated(WorldLiveSceneSnapshot)
+    case unchanged
+    case unavailable
+}
+
+/// Distinguishes scene-sync-driven accessibility invalidations (throttled to <= 1 Hz)
+/// from direct user HUD gestures (which must invalidate VoiceOver immediately).
+enum VirtualNodeInvalidationReason: Equatable {
+    case sceneSync
+    case hudGesture
+}
+
+/// Enforces a minimum interval (default 1.0 s / 1 Hz) for scene-driven virtual-node
+/// invalidations while allowing direct HUD gesture invalidations through immediately.
+struct VirtualNodeInvalidationThrottle {
+    static let defaultSceneMinIntervalSeconds: TimeInterval = 1.0
+
+    let sceneMinIntervalSeconds: TimeInterval
+    private(set) var lastInvalidationTimestamp: TimeInterval?
+
+    init(sceneMinIntervalSeconds: TimeInterval = defaultSceneMinIntervalSeconds) {
+        self.sceneMinIntervalSeconds = sceneMinIntervalSeconds
+    }
+
+    /// Returns `true` if the invalidation should be dispatched now, recording `now`.
+    mutating func shouldInvalidate(reason: VirtualNodeInvalidationReason, now: TimeInterval) -> Bool {
+        switch reason {
+        case .hudGesture:
+            lastInvalidationTimestamp = now
+            return true
+        case .sceneSync:
+            if let last = lastInvalidationTimestamp, now - last < sceneMinIntervalSeconds {
+                return false
+            }
+            lastInvalidationTimestamp = now
+            return true
+        }
+    }
+
+    mutating func reset() {
+        lastInvalidationTimestamp = nil
+    }
+}
+
 /// Complete live scene snapshot synchronized from `SessionBridge` into `WorldRenderEngine`.
 struct WorldLiveSceneSnapshot: Equatable {
     var sceneVersion: Int64
@@ -400,6 +593,7 @@ struct WorldLiveSceneSnapshot: Equatable {
     var waterPrims: [WorldWaterPrimSurface]
     var animeshRecords: [WorldAnimeshRecord]
     var particleEmitters: [WorldParticleEmitterSpec]
+    var activeSoundObjectIds: Set<UUID>
     var selfAvatarPosition: SIMD3<Float>?
     var selfAvatarLocalId: Int64?
 
@@ -416,6 +610,7 @@ struct WorldLiveSceneSnapshot: Equatable {
         waterPrims: [WorldWaterPrimSurface] = [],
         animeshRecords: [WorldAnimeshRecord] = [],
         particleEmitters: [WorldParticleEmitterSpec] = [],
+        activeSoundObjectIds: Set<UUID> = [],
         selfAvatarPosition: SIMD3<Float>? = nil,
         selfAvatarLocalId: Int64? = nil
     ) {
@@ -431,8 +626,31 @@ struct WorldLiveSceneSnapshot: Equatable {
         self.waterPrims = waterPrims
         self.animeshRecords = animeshRecords
         self.particleEmitters = particleEmitters
+        self.activeSoundObjectIds = activeSoundObjectIds
         self.selfAvatarPosition = selfAvatarPosition
         self.selfAvatarLocalId = selfAvatarLocalId
+    }
+}
+
+/// Second Life `PCode` byte constants matching `BuildStudioTextureLogic` and `ObjectUpdate`.
+enum PCode {
+    static let prim: Int = 9
+    static let avatar: Int = 47
+    static let grass: Int = 95
+    static let newTree: Int = 111
+    static let particleSystem: Int = 143
+    static let tree: Int = 255
+
+    static func isTree(_ pcode: Int) -> Bool {
+        pcode == tree || pcode == newTree
+    }
+
+    static func isGrass(_ pcode: Int) -> Bool {
+        pcode == grass
+    }
+
+    static func isFoliage(_ pcode: Int) -> Bool {
+        isTree(pcode) || isGrass(pcode)
     }
 }
 
@@ -443,12 +661,16 @@ struct WorldRenderPrim: Equatable, Identifiable {
     var parentId: Int64
     var name: String
     var hoverText: String?
+    var hoverTextColor: SIMD3<Float>
     var hoverTextAlpha: Float
     var position: SIMD3<Float>
     var rotation: simd_quatf
     var scale: SIMD3<Float>
     var color: SIMD4<Float>
     var isAvatar: Bool
+    var avatarDisplayName: String?
+    var avatarUsername: String?
+    var isFriend: Bool
     var isScripted: Bool
     var primParams: PrimParams
     var sculptAssetId: UUID?
@@ -466,20 +688,40 @@ struct WorldRenderPrim: Equatable, Identifiable {
     var isFlying: Bool
     var velocity: SIMD3<Float>
     var flexibleParams: FlexibleParams?
+    var lightParams: LightParams?
+    var lightImageParams: LightImageParams?
+    var reflectionProbeParams: ReflectionProbeParams?
+    var physicalMaterial: Int
+    var physicsProperties: BuildStudioPhysicsProperties?
     var clickAction: Int
+    var isPhysical: Bool
+    var isTouchScripted: Bool
+    var hasSound: Bool
+    var hasMedia: Bool
+    var hasParticles: Bool
+    var isMirror: Bool
+    var pcode: Int
+    var treeSpecies: Int?
 
     var id: Int64 { localId }
+    var isTree: Bool { PCode.isTree(pcode) }
+    var isGrass: Bool { PCode.isGrass(pcode) }
+    var isFoliage: Bool { PCode.isFoliage(pcode) }
 
     init(
         localId: Int64,
         name: String,
         hoverText: String? = nil,
+        hoverTextColor: SIMD3<Float> = SIMD3<Float>(1, 1, 1),
         hoverTextAlpha: Float = 1.0,
         position: SIMD3<Float>,
         rotation: simd_quatf = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1),
         scale: SIMD3<Float> = SIMD3<Float>(1, 1, 1),
         color: SIMD4<Float> = SIMD4<Float>(0.78, 0.76, 0.72, 1.0),
         isAvatar: Bool = false,
+        avatarDisplayName: String? = nil,
+        avatarUsername: String? = nil,
+        isFriend: Bool = false,
         isScripted: Bool = false,
         fullId: UUID? = nil,
         parentId: Int64 = 0,
@@ -499,19 +741,36 @@ struct WorldRenderPrim: Equatable, Identifiable {
         isFlying: Bool = false,
         velocity: SIMD3<Float> = SIMD3<Float>(0, 0, 0),
         flexibleParams: FlexibleParams? = nil,
-        clickAction: Int = 0
+        lightParams: LightParams? = nil,
+        lightImageParams: LightImageParams? = nil,
+        reflectionProbeParams: ReflectionProbeParams? = nil,
+        physicalMaterial: Int = BuildStudioPhysicalMaterial.wood.rawValue,
+        physicsProperties: BuildStudioPhysicsProperties? = nil,
+        clickAction: Int = 0,
+        isPhysical: Bool = false,
+        isTouchScripted: Bool = false,
+        hasSound: Bool = false,
+        hasMedia: Bool = false,
+        hasParticles: Bool = false,
+        isMirror: Bool = false,
+        pcode: Int = PCode.prim,
+        treeSpecies: Int? = nil
     ) {
         self.localId = localId
         self.fullId = fullId
         self.parentId = parentId
         self.name = name
         self.hoverText = hoverText
+        self.hoverTextColor = hoverTextColor
         self.hoverTextAlpha = hoverTextAlpha
         self.position = position
         self.rotation = rotation
         self.scale = scale
         self.color = color
         self.isAvatar = isAvatar
+        self.avatarDisplayName = avatarDisplayName
+        self.avatarUsername = avatarUsername
+        self.isFriend = isFriend
         self.isScripted = isScripted
         self.primParams = primParams
         self.sculptAssetId = sculptAssetId
@@ -529,7 +788,20 @@ struct WorldRenderPrim: Equatable, Identifiable {
         self.isFlying = isFlying
         self.velocity = velocity
         self.flexibleParams = flexibleParams
+        self.lightParams = lightParams
+        self.lightImageParams = lightImageParams
+        self.reflectionProbeParams = reflectionProbeParams
+        self.physicalMaterial = physicalMaterial
+        self.physicsProperties = physicsProperties
         self.clickAction = clickAction
+        self.isPhysical = isPhysical
+        self.isTouchScripted = isTouchScripted
+        self.hasSound = hasSound
+        self.hasMedia = hasMedia
+        self.hasParticles = hasParticles
+        self.isMirror = isMirror
+        self.pcode = isAvatar && pcode == PCode.prim ? PCode.avatar : pcode
+        self.treeSpecies = treeSpecies
     }
 
     /// Resolve texture appearance for a specific face index.
@@ -596,6 +868,8 @@ struct WorldPickResult: Equatable {
     var worldPosition: SIMD3<Float>
     var distanceMeters: Float
     var clickAction: Int
+    var hudRootLocalId: Int64?
+    var hudTouchPosition: SIMD3<Float>?
 
     var resolvedClickAction: WorldClickAction {
         WorldClickAction.fromWireValue(clickAction)
@@ -615,7 +889,9 @@ struct WorldPickResult: Equatable {
         st: SIMD2<Float>,
         worldPosition: SIMD3<Float>,
         distanceMeters: Float,
-        clickAction: Int = 0
+        clickAction: Int = 0,
+        hudRootLocalId: Int64? = nil,
+        hudTouchPosition: SIMD3<Float>? = nil
     ) {
         self.localId = localId
         self.fullId = fullId
@@ -631,12 +907,15 @@ struct WorldPickResult: Equatable {
         self.worldPosition = worldPosition
         self.distanceMeters = distanceMeters
         self.clickAction = clickAction
+        self.hudRootLocalId = hudRootLocalId
+        self.hudTouchPosition = hudTouchPosition
     }
 }
 
 /// Pure-Swift worn HUD layout state matching `WorldHudLayoutLimits`
 /// (scale clamped [0.4, 1.9], offset clamped ±1.5, reset on HUD selection change).
 struct WorldHudLayoutState: Equatable {
+    static let userHudHiddenDefaultsKey = "linkpoint.world.hideWornHuds"
     static let scaleMin: Float = 0.4
     static let scaleMax: Float = 1.9
     static let offsetMax: Float = 1.5
@@ -650,6 +929,10 @@ struct WorldHudLayoutState: Equatable {
     /// displayed/show-all/scale state, so lifting the restriction
     /// restores exactly what was shown.
     var suppressedByRlva: Bool = false
+    /// Resident-driven live HUD hide toggle (`Hide HUDs` / `Option+Shift+H`):
+    /// hides worn HUDs non-destructively without mutating `displayedHudId`,
+    /// `showAllHuds`, or layout scale/pan, independent of snapshot and RLVa suppression.
+    var suppressedByUser: Bool = false
     var scale: Float = 1.0
     var offsetX: Float = 0.0
     var offsetY: Float = 0.0
@@ -660,10 +943,10 @@ struct WorldHudLayoutState: Equatable {
     }
 
     /// Root local IDs of all currently visible worn HUDs, honoring single-HUD focus,
-    /// Firestorm-style Show All HUDs mode, snapshot capture
-    /// suppression, and RLVa `@showhud=n` suppression.
+    /// Firestorm-style Show All HUDs mode, snapshot capture suppression,
+    /// RLVa `@showhud=n` suppression, and user live hide toggle.
     var visibleHudRootIds: Set<Int64> {
-        guard !suppressedForSnapshot, !suppressedByRlva else { return [] }
+        guard !suppressedForSnapshot, !suppressedByRlva, !suppressedByUser else { return [] }
         if let displayedHudId, wornHuds.contains(where: { $0.localId == displayedHudId }) {
             return [displayedHudId]
         }
@@ -1004,6 +1287,8 @@ protocol WorldRenderEngine: AnyObject {
     var stereoPreviewEnabled: Bool { get set }
     var hudOverlayRevision: UInt64 { get }
     var hasVisibleHuds: Bool { get }
+    var nameTagSettings: WorldBillboardLabelSettings { get set }
+    var hasVisibleInWorldLabels: Bool { get }
     var resourcePool: SharedRenderResourcePool { get }
     var skyConfig: WorldSkyConfig { get set }
     var scenePrims: [WorldRenderPrim] { get }
@@ -1076,6 +1361,8 @@ protocol WorldRenderEngine: AnyObject {
     func resetHudLayout()
     /// Select a worn HUD by local id, or nil to hide.
     func selectHud(localId: Int64?)
+    /// Promote an already-visible worn HUD to the front visual and pick layer.
+    func bringHudToFront(localId: Int64)
     /// Explicitly show or hide a worn HUD by root local id.
     func setHudVisible(localId: Int64, visible: Bool)
     /// Compute per-HUD render & pick plans for all currently visible multi-prim HUD linksets.
@@ -1085,6 +1372,11 @@ protocol WorldRenderEngine: AnyObject {
     ) -> [WorldHudRenderLinksetPlan]
     /// Compute projected hovertext labels for all currently visible HUD prims inside safe-area bounds.
     func projectedHudHoverLabels(viewportSize: SIMD2<Float>) -> [UnifiedHudPresentationPolicy.HoverLabel]
+    /// Compute projected 3D in-world avatar name tags and non-HUD object hover text labels.
+    func projectedWorldLabels(
+        viewportSize: SIMD2<Float>,
+        settings: WorldOverlayLabelSettings
+    ) -> [WorldProjectedLabel]
     /// Temporarily suppress all visible HUDs for snapshot capture.
     func suppressHudsTemporarilyForSnapshot() -> UnifiedHudPresentationPolicy.SuppressionToken
     /// Restore HUD visibility after snapshot capture using a generation-bound token.
@@ -1102,6 +1394,10 @@ protocol WorldRenderEngine: AnyObject {
     /// `@showhud=n` holds, without mutating durable HUD
     /// visibility/layout state.
     func setHudSuppressedByRlva(_ suppressed: Bool)
+    /// Suppress worn-HUD rendering and picking while the resident's
+    /// live Hide HUDs toggle is active, without mutating durable HUD
+    /// visibility/layout state.
+    func setHudSuppressedByUser(_ suppressed: Bool)
 
     /// Advance avatar position/heading from the movement locomotion snapshot.
     func updateMovementStep(locomotion: MovementLocomotionState, dt: Float)
@@ -1112,12 +1408,25 @@ protocol WorldRenderEngine: AnyObject {
     /// Apply live graphics quality settings (SSAO, SSR, anti-aliasing, shadows, glow, draw distance)
     /// to the active renderer without recreating the engine.
     func applyGraphicsSettings(_ snapshot: GraphicsQualitySnapshot)
+    /// Update live Highlight Transparent and six-category Beacons overlay state without rebuilding the scene.
+    func updateInspectionOverlays(
+        highlightTransparent: Bool,
+        beacons: BeaconOverlaySettings
+    )
     /// Update local self-avatar bone rotation overrides (never applied to remote avatars or Animesh).
     func updateSelfPoserOverrides(_ overrides: [String: PoserQuat])
+    /// Update per-avatar JellyDoll render overrides (`Always Render` / `Do Not Render`).
+    func updateAvatarRenderOverrides(_ overrides: [UUID: AvatarRenderSetting])
     /// Update draft 249-byte `visualParams` for live self-avatar shape preview (`nil` restores worn shape).
     func updateSelfShapePreview(visualParams: [UInt8]?)
     /// Update live Depth of Field / cinematic look state (gated by `ThermalHeadroomPolicy.depthOfFieldAllowed`).
     func updateCinematicLook(_ look: ResolvedCinematicLook)
+    /// Whether the 3D world simulation clock is currently paused for Freeze Frame photography.
+    var isFreezeFrameActive: Bool { get }
+    /// Pause or resume 3D world simulation clocks while keeping camera, lighting, and post-FX live.
+    func setFreezeFrame(_ frozen: Bool)
+    /// Throttled callback invoked when the active DoF focus distance changes (meters).
+    var onLiveDofFocusDistanceChanged: ((Double) -> Void)? { get set }
     /// Update client-only Phototools studio light state (merged into local punctual lights without region edits).
     func updateStudioLight(_ state: StudioLightState)
     /// Ray-pick at a viewport point (top-left origin, points).
@@ -1126,6 +1435,8 @@ protocol WorldRenderEngine: AnyObject {
     var gizmoState: WorldGizmoState { get set }
     /// Ray-pick an interactive 3D gizmo handle at a viewport point.
     func pickGizmoAxis(at point: SIMD2<Float>, viewportSize: SIMD2<Float>) -> WorldGizmoAxis?
+    /// Ray-pick an interactive 3D align handle when `gizmoState.mode == .align`.
+    func pickGizmoAlignHandle(at point: SIMD2<Float>, viewportSize: SIMD2<Float>) -> WorldGizmoAlignHandle?
     /// Apply an optimistic local transform to a scene prim while dragging a 3D gizmo.
     func applyOptimisticPrimTransform(
         localId: Int64,
@@ -1148,6 +1459,16 @@ protocol WorldRenderEngine: AnyObject {
 }
 
 extension WorldRenderEngine {
+    func pickGizmoAlignHandle(at point: SIMD2<Float>, viewportSize: SIMD2<Float>) -> WorldGizmoAlignHandle? {
+        _ = point
+        _ = viewportSize
+        return nil
+    }
+
+    func updateAvatarRenderOverrides(_ overrides: [UUID: AvatarRenderSetting]) {
+        _ = overrides
+    }
+
     func captureOffscreenSnapshot(
         request: SnapshotOffscreenCaptureRequest
     ) async -> SnapshotOffscreenFrame? {
@@ -2094,7 +2415,8 @@ enum WorldAvatarRigBuilder {
         isFlying: Bool = false,
         includeSkirt: Bool = true,
         shapeVisualParams: [UInt8]? = nil,
-        boneOverrides: [String: PoserQuat] = [:]
+        boneOverrides: [String: PoserQuat] = [:],
+        bonePositionOverrides: [String: PoserPositionOffset] = [:]
     ) -> [WorldBuiltSubmesh] {
         let shapePreview = shapeVisualParams.map { SelfAvatarShapePreview.from(visualParams: $0) }
         let requestedHeight = shapePreview?.heightMeters ?? heightMeters
@@ -2267,10 +2589,11 @@ enum WorldAvatarRigBuilder {
             var channelVerts = verticesBySlot[slot] ?? []
             var channelIndices = indicesBySlot[slot] ?? []
             let parentMatrix = part.parentName.flatMap { worldTransformsByBone[$0] } ?? pelvisRootMatrix
+            let posDelta = bonePositionOverrides[part.name] ?? .zero
             let localTranslation = MeshSkinner.translation(
-                part.offsetFromParent.x,
-                part.offsetFromParent.y,
-                part.offsetFromParent.z
+                part.offsetFromParent.x + posDelta.x,
+                part.offsetFromParent.y + posDelta.y,
+                part.offsetFromParent.z + posDelta.z
             )
             let jointLocal: [Float]
             if let overrideQuat = boneOverrides[part.name], overrideQuat != .identity {
@@ -2345,7 +2668,8 @@ enum WorldAvatarRigBuilder {
         isFlying: Bool = false,
         accentColor: SIMD4<Float> = SIMD4<Float>(0.24, 0.54, 0.84, 1.0),
         shapeVisualParams: [UInt8]? = nil,
-        boneOverrides: [String: PoserQuat] = [:]
+        boneOverrides: [String: PoserQuat] = [:],
+        bonePositionOverrides: [String: PoserPositionOffset] = [:]
     ) -> (vertices: [WorldLitVertex], indices: [UInt32]) {
         let submeshes = buildArticulatedAvatarSubmeshes(
             heightMeters: heightMeters,
@@ -2353,7 +2677,8 @@ enum WorldAvatarRigBuilder {
             isFlying: isFlying,
             includeSkirt: false,
             shapeVisualParams: shapeVisualParams,
-            boneOverrides: boneOverrides
+            boneOverrides: boneOverrides,
+            bonePositionOverrides: bonePositionOverrides
         )
         var allVertices: [WorldLitVertex] = []
         var allIndices: [UInt32] = []
@@ -2676,6 +3001,25 @@ enum WorldSceneRayPicker {
 
             if let best = bestHit {
                 let hitPos = rayOrigin + rayDir * best.hit.t
+                let projectedTouch = UnifiedHudPresentationPolicy.touchPosition(
+                    touchX: Double(point.x),
+                    touchY: Double(point.y),
+                    viewportWidth: Double(viewportSize.x),
+                    viewportHeight: Double(viewportSize.y),
+                    anchorY: plan.linkset.anchorY,
+                    anchorZ: plan.linkset.anchorZ,
+                    userScale: plan.userScale,
+                    offsetH: plan.offsetH,
+                    offsetV: plan.offsetV,
+                    paddingH: plan.paddingH,
+                    paddingTop: plan.paddingTop,
+                    paddingBottom: plan.paddingBottom
+                )
+                let hudTouchPos = SIMD3<Float>(
+                    Float(projectedTouch.x),
+                    Float(projectedTouch.y),
+                    Float(projectedTouch.z)
+                )
                 return WorldPickResult(
                     localId: best.prim.localId,
                     fullId: best.prim.fullId,
@@ -2690,7 +3034,9 @@ enum WorldSceneRayPicker {
                     st: best.hit.uv,
                     worldPosition: hitPos,
                     distanceMeters: best.hit.t,
-                    clickAction: best.prim.clickAction
+                    clickAction: best.prim.clickAction,
+                    hudRootLocalId: plan.linkset.rootLocalId,
+                    hudTouchPosition: hudTouchPos
                 )
             }
         }
@@ -3310,7 +3656,25 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     var stereoPreviewEnabled: Bool = false
     private(set) var hudOverlayRevision: UInt64 = 0
     var hasVisibleHuds: Bool {
-        !visibleHudLinksets().isEmpty
+        !hudLayout.suppressedForSnapshot
+            && !hudLayout.suppressedByRlva
+            && !hudLayout.suppressedByUser
+            && !visibleHudLinksets().isEmpty
+    }
+
+    var nameTagSettings: WorldBillboardLabelSettings = .defaultSettings {
+        didSet {
+            if nameTagSettings != oldValue {
+                noteHudOverlayChanged()
+            }
+        }
+    }
+
+    var hasVisibleInWorldLabels: Bool {
+        WorldBillboardLabelProjector.hasEligibleLabels(
+            prims: scenePrims,
+            settings: nameTagSettings
+        )
     }
 
     /// Shared decoded CPU texture & geometry pool reused by Filament, Reduced Metal, and the HUD overlay.
@@ -3330,10 +3694,28 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     private(set) var selfShapePreviewVisualParams: [UInt8]?
     private(set) var selfAvatarRigRevision: UInt64 = 0
     private(set) var lastSyncedSceneVersion: Int64 = -1
+    private var hasSyncedLiveScene: Bool = false
+    /// Total number of full scene cache rebuilds (`rebuildSceneCaches()`).
+    private(set) var sceneCacheRebuildCount: Int = 0
+    /// Total number of incremental scene cache diff syncs applied without clearing the octree.
+    private(set) var incrementalSceneSyncCount: Int = 0
+    /// Number of prims added or modified during the most recent incremental scene sync.
+    private(set) var lastIncrementalUpsertCount: Int = 0
+    /// Number of vanished prims removed during the most recent incremental scene sync.
+    private(set) var lastIncrementalRemoveCount: Int = 0
+    /// Whether the most recent `syncLiveScene` call modified `scenePrims`.
+    private(set) var lastSyncChangedPrims: Bool = false
+    /// Whether the most recent `syncLiveScene` call modified HUD layout or HUD prims.
+    private(set) var lastSyncChangedHuds: Bool = false
     private(set) var appliedGraphicsSettings: GraphicsQualitySnapshot = GraphicsPreset.recommended.toSnapshot()
+    private(set) var highlightTransparentEnabled: Bool = false
+    private(set) var beaconSettings: BeaconOverlaySettings = .default
+    private(set) var activeSoundObjectIds: Set<UUID> = []
     private(set) var cinematicLook: ResolvedCinematicLook = CinematicLookState().resolve()
     private(set) var effectiveDepthOfFieldEnabled: Bool = false
     private(set) var isDepthOfFieldThermalCapped: Bool = false
+    private(set) var isFreezeFrameActive: Bool = false
+    var onLiveDofFocusDistanceChanged: ((Double) -> Void)?
     private(set) var studioLightState = StudioLightState()
     var thermalTierOverride: ThermalHeadroomTier?
     var batterySaverOverride: Bool?
@@ -3362,6 +3744,8 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     var measuredVramMb: Int = 0
     /// Measured culled object count from the active culling pipeline.
     var measuredCulledCount: Int = 0
+    /// Optional per-frame drawn object count supplied by the active culling pipeline.
+    var measuredDrawnCount: Int?
     /// Optional per-frame drawn records supplied by the active culling pipeline.
     var measuredDrawnRecords: [DiagnosticDrawnRecord]?
     /// Optional per-frame visible avatar count supplied by the active culling pipeline.
@@ -3377,6 +3761,9 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     var onCoupledAvatarYawChanged: ((Float) -> Void)?
     /// Optional callback fired whenever HUD layout or scene targets change (to invalidate a11y nodes).
     var onVirtualNodesInvalidated: (() -> Void)?
+    /// Reason-tagged variant of `onVirtualNodesInvalidated` distinguishing throttled scene-sync
+    /// invalidations from immediate user HUD gesture invalidations.
+    var onVirtualNodesInvalidatedWithReason: ((VirtualNodeInvalidationReason) -> Void)?
     /// Optional callback fired whenever HUD overlay visibility, linksets, or transforms change.
     var onHudOverlayChanged: (() -> Void)?
     /// Optional callback fired whenever `scenePrims` updates (consumed by visionOS RealityKit sync).
@@ -3396,8 +3783,51 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         rebuildSceneCaches()
     }
 
+    private func notifyVirtualNodesInvalidated(reason: VirtualNodeInvalidationReason) {
+        onVirtualNodesInvalidatedWithReason?(reason)
+        onVirtualNodesInvalidated?()
+    }
+
+    private func makeSceneCullObject(for prim: WorldRenderPrim) -> SceneCullObject {
+        let cullSculptKind: SceneSculptKind
+        switch prim.sculptKind {
+        case .mesh:
+            cullSculptKind = .mesh
+        case .other:
+            cullSculptKind = prim.sculptAssetId != nil ? .sculpt : .prim
+        case .none:
+            cullSculptKind = prim.sculptAssetId != nil ? .mesh : .prim
+        }
+        return SceneCullObject(
+            localId: prim.localId,
+            fullId: prim.fullId ?? UUID(),
+            isAvatar: prim.isAvatar,
+            parentId: prim.parentId > 0 ? prim.parentId : nil,
+            attachmentPoint: prim.attachmentPoint > 0 ? prim.attachmentPoint : nil,
+            isHud: !prim.isAvatar && isHudAttachmentPoint(prim.attachmentPoint),
+            position: prim.position,
+            rotation: prim.rotation,
+            scale: prim.scale,
+            sculptKind: cullSculptKind
+        )
+    }
+
+    private func isHudCandidatePrim(_ prim: WorldRenderPrim) -> Bool {
+        if !prim.isAvatar && isHudAttachmentPoint(prim.attachmentPoint) {
+            return true
+        }
+        if hudPrimLocalIds.contains(prim.localId) {
+            return true
+        }
+        if prim.parentId > 0 && hudPrimLocalIds.contains(prim.parentId) {
+            return true
+        }
+        return false
+    }
+
     /// Rebuild cached prim model matrices, lookup maps, and the `SceneStore` index.
     func rebuildSceneCaches() {
+        sceneCacheRebuildCount += 1
         cachedPrimModelMatrices.removeAll(keepingCapacity: true)
         primsByLocalId.removeAll(keepingCapacity: true)
         waterHiddenLocalIds.removeAll(keepingCapacity: true)
@@ -3413,29 +3843,88 @@ class BaseWorldRenderEngine: WorldRenderEngine {
             if prim.isWaterPrim {
                 waterHiddenLocalIds.insert(prim.localId)
             }
-            let cullSculptKind: SceneSculptKind
-            switch prim.sculptKind {
-            case .mesh:
-                cullSculptKind = .mesh
-            case .other:
-                cullSculptKind = prim.sculptAssetId != nil ? .sculpt : .prim
-            case .none:
-                cullSculptKind = prim.sculptAssetId != nil ? .mesh : .prim
-            }
-            sceneCullIndex.upsert(SceneCullObject(
-                localId: prim.localId,
-                fullId: prim.fullId ?? UUID(),
-                isAvatar: prim.isAvatar,
-                parentId: prim.parentId > 0 ? prim.parentId : nil,
-                attachmentPoint: prim.attachmentPoint > 0 ? prim.attachmentPoint : nil,
-                isHud: !prim.isAvatar && isHudAttachmentPoint(prim.attachmentPoint),
-                position: prim.position,
-                rotation: prim.rotation,
-                scale: prim.scale,
-                sculptKind: cullSculptKind
-            ))
+            sceneCullIndex.upsert(makeSceneCullObject(for: prim))
         }
         rebuildHudLinksets()
+    }
+
+    /// Incrementally diff `newPrims` against `primsByLocalId`, updating only added, modified,
+    /// or removed prims without calling `sceneCullIndex.clear()`.
+    private func applyIncrementalSceneDiff(
+        newPrims: [WorldRenderPrim]
+    ) -> (primsChanged: Bool, hudPrimsChanged: Bool) {
+        var seenIds = Set<Int64>()
+        seenIds.reserveCapacity(newPrims.count)
+
+        var upsertedCount = 0
+        var removedCount = 0
+        var hudPrimsChanged = false
+
+        for prim in newPrims {
+            seenIds.insert(prim.localId)
+            if let existing = primsByLocalId[prim.localId] {
+                if existing == prim {
+                    continue
+                }
+                primsByLocalId[prim.localId] = prim
+                if existing.position != prim.position
+                    || existing.rotation != prim.rotation
+                    || existing.scale != prim.scale {
+                    cachedPrimModelMatrices[prim.localId] = WorldCameraMath.modelMatrix(
+                        position: prim.position,
+                        rotation: prim.rotation,
+                        scale: prim.scale
+                    )
+                }
+                if existing.isWaterPrim != prim.isWaterPrim {
+                    if prim.isWaterPrim {
+                        waterHiddenLocalIds.insert(prim.localId)
+                    } else {
+                        waterHiddenLocalIds.remove(prim.localId)
+                    }
+                }
+                sceneCullIndex.upsert(makeSceneCullObject(for: prim))
+                if isHudCandidatePrim(existing) || isHudCandidatePrim(prim) {
+                    hudPrimsChanged = true
+                }
+                upsertedCount += 1
+            } else {
+                primsByLocalId[prim.localId] = prim
+                cachedPrimModelMatrices[prim.localId] = WorldCameraMath.modelMatrix(
+                    position: prim.position,
+                    rotation: prim.rotation,
+                    scale: prim.scale
+                )
+                if prim.isWaterPrim {
+                    waterHiddenLocalIds.insert(prim.localId)
+                }
+                sceneCullIndex.upsert(makeSceneCullObject(for: prim))
+                if isHudCandidatePrim(prim) {
+                    hudPrimsChanged = true
+                }
+                upsertedCount += 1
+            }
+        }
+
+        if seenIds.count < primsByLocalId.count {
+            let vanishedIds = primsByLocalId.keys.filter { !seenIds.contains($0) }
+            for id in vanishedIds {
+                let removed = primsByLocalId.removeValue(forKey: id)
+                cachedPrimModelMatrices.removeValue(forKey: id)
+                waterHiddenLocalIds.remove(id)
+                sceneCullIndex.remove(localId: id)
+                if hudPrimLocalIds.contains(id) || removed.map(isHudCandidatePrim) == true {
+                    hudPrimsChanged = true
+                }
+                removedCount += 1
+            }
+        }
+
+        incrementalSceneSyncCount += 1
+        lastIncrementalUpsertCount = upsertedCount
+        lastIncrementalRemoveCount = removedCount
+        let primsChanged = upsertedCount > 0 || removedCount > 0
+        return (primsChanged, hudPrimsChanged)
     }
 
     private func noteHudOverlayChanged() {
@@ -3596,7 +4085,7 @@ class BaseWorldRenderEngine: WorldRenderEngine {
             hudLayout.selectHud(localId: nil)
         }
         noteHudOverlayChanged()
-        onVirtualNodesInvalidated?()
+        notifyVirtualNodesInvalidated(reason: .hudGesture)
     }
 
     func visibleHudRenderPlans(
@@ -3604,7 +4093,8 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         elapsedSeconds: Double = 0
     ) -> [WorldHudRenderLinksetPlan] {
         guard !hudLayout.suppressedForSnapshot,
-              !hudLayout.suppressedByRlva else { return [] }
+              !hudLayout.suppressedByRlva,
+              !hudLayout.suppressedByUser else { return [] }
         let vpW = Double(max(viewportSize.x, 1))
         let vpH = Double(max(viewportSize.y, 1))
         let aspect = max(vpW / vpH, 0.1)
@@ -3711,11 +4201,226 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         )
     }
 
+    func projectedWorldLabels(
+        viewportSize: SIMD2<Float>,
+        settings: WorldOverlayLabelSettings
+    ) -> [WorldProjectedLabel] {
+        let clampedSettings = settings.clamped()
+        guard clampedSettings.hasAnyLabelsEnabled,
+              viewportSize.x.isFinite, viewportSize.y.isFinite,
+              viewportSize.x > 0, viewportSize.y > 0,
+              !scenePrims.isEmpty else {
+            return []
+        }
+
+        let pose = cameraPose
+        let fwdRaw = pose.center - pose.eye
+        let fwdLen = simd_length(fwdRaw)
+        guard fwdLen > 1e-6 else { return [] }
+        let fwd = fwdRaw / fwdLen
+
+        var rightRaw = simd_cross(fwd, pose.up)
+        if simd_length(rightRaw) <= 1e-6 {
+            rightRaw = simd_cross(fwd, SIMD3<Float>(0, 1, 0))
+        }
+        let rightLen = simd_length(rightRaw)
+        guard rightLen > 1e-6 else { return [] }
+        let right = rightRaw / rightLen
+        let camUp = simd_normalize(simd_cross(right, fwd))
+
+        let halfFovDeg = min(max(pose.fovDegrees * 0.5, 5.0), 85.0)
+        let tanHalfFov = tan(halfFovDeg * (.pi / 180.0))
+        let safeAspect = max(viewportSize.x / viewportSize.y, 0.2)
+        let nearPlane = WorldCameraMath.nearPlaneMeters
+
+        let showAvatars = clampedSettings.nameTagMode != .off
+        let avatarMaxDistance: Float = clampedSettings.nameTagMode == .nearbyOnly
+            ? min(clampedSettings.maxLabelDistanceMeters, WorldOverlayLabelSettings.nearbyAvatarMaxDistanceMeters)
+            : clampedSettings.maxLabelDistanceMeters
+        let objectMaxDistance: Float = clampedSettings.maxLabelDistanceMeters
+        let friendRgb = clampedSettings.friendHighlightColor.rgb
+
+        var candidates: [WorldProjectedLabel] = []
+        candidates.reserveCapacity(min(scenePrims.count, clampedSettings.maxVisibleLabels * 2))
+
+        for prim in scenePrims {
+            if prim.isAvatar {
+                guard showAvatars, !prim.isSelfAvatar else { continue }
+
+                let avatarHeight = min(max(prim.scale.z, 0.6), 4.0)
+                let anchorWorld = SIMD3<Float>(
+                    prim.position.x,
+                    prim.position.y,
+                    prim.position.z + avatarHeight * 0.5 + 0.35
+                )
+
+                let rel = anchorWorld - pose.eye
+                let zCam = simd_dot(rel, fwd)
+                guard zCam > nearPlane else { continue }
+
+                let dist = simd_length(rel)
+                guard dist <= avatarMaxDistance else { continue }
+
+                let ndcX = simd_dot(rel, right) / (zCam * safeAspect * tanHalfFov)
+                let ndcY = simd_dot(rel, camUp) / (zCam * tanHalfFov)
+                guard ndcX.isFinite, ndcY.isFinite, abs(ndcX) <= 1.15, abs(ndcY) <= 1.15 else {
+                    continue
+                }
+
+                let screenX = (ndcX + 1.0) * 0.5 * viewportSize.x
+                let screenY = (1.0 - ndcY) * 0.5 * viewportSize.y
+                let fadeAlpha = Self.labelDistanceFadeAlpha(distance: dist, maxDistance: avatarMaxDistance)
+                guard fadeAlpha > 0.001 else { continue }
+
+                let rawDisplay = prim.avatarDisplayName?.trimmingCharacters(in: .whitespacesAndNewlines)
+                let fallbackName = prim.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                let primaryText: String
+                if let rawDisplay, !rawDisplay.isEmpty {
+                    primaryText = rawDisplay
+                } else if !fallbackName.isEmpty {
+                    primaryText = fallbackName
+                } else {
+                    primaryText = "Avatar \(prim.localId)"
+                }
+
+                let secondaryText: String?
+                if clampedSettings.showUsername,
+                   let rawUsername = prim.avatarUsername?.trimmingCharacters(in: .whitespacesAndNewlines),
+                   !rawUsername.isEmpty,
+                   rawUsername.lowercased() != primaryText.lowercased() {
+                    secondaryText = rawUsername
+                } else {
+                    secondaryText = nil
+                }
+
+                let distanceText: String? = clampedSettings.showDistance
+                    ? Self.formatLabelDistanceMeters(dist)
+                    : nil
+
+                let labelColor = prim.isFriend ? friendRgb : SIMD3<Float>(1.0, 1.0, 1.0)
+
+                candidates.append(WorldProjectedLabel(
+                    localId: prim.localId,
+                    kind: .avatarNameTag,
+                    primaryText: primaryText,
+                    secondaryText: secondaryText,
+                    distanceMeters: dist,
+                    distanceText: distanceText,
+                    screenX: screenX,
+                    screenY: screenY,
+                    depthMeters: zCam,
+                    color: labelColor,
+                    alpha: fadeAlpha,
+                    isFriend: prim.isFriend
+                ))
+            } else {
+                guard clampedSettings.showFloatingObjectText else { continue }
+                guard !isHudAttachmentPoint(prim.attachmentPoint) else { continue }
+                guard !prim.isWaterPrim, !WaterPrim.isWaterMarker(prim.hoverText) else { continue }
+                guard prim.hoverTextAlpha > 0.001 else { continue }
+                guard let rawText = prim.hoverText,
+                      !rawText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    continue
+                }
+
+                let halfExtents = Self.rotatedHalfExtents(scale: prim.scale, rotation: prim.rotation)
+                let verticalHalf = max(Float(halfExtents.z), 0.08)
+                let anchorWorld = SIMD3<Float>(
+                    prim.position.x,
+                    prim.position.y,
+                    prim.position.z + verticalHalf + 0.25
+                )
+
+                let rel = anchorWorld - pose.eye
+                let zCam = simd_dot(rel, fwd)
+                guard zCam > nearPlane else { continue }
+
+                let dist = simd_length(rel)
+                guard dist <= objectMaxDistance else { continue }
+
+                let ndcX = simd_dot(rel, right) / (zCam * safeAspect * tanHalfFov)
+                let ndcY = simd_dot(rel, camUp) / (zCam * tanHalfFov)
+                guard ndcX.isFinite, ndcY.isFinite, abs(ndcX) <= 1.15, abs(ndcY) <= 1.15 else {
+                    continue
+                }
+
+                let screenX = (ndcX + 1.0) * 0.5 * viewportSize.x
+                let screenY = (1.0 - ndcY) * 0.5 * viewportSize.y
+                let fadeAlpha = Self.labelDistanceFadeAlpha(distance: dist, maxDistance: objectMaxDistance)
+                let combinedAlpha = min(max(prim.hoverTextAlpha, 0.0), 1.0) * fadeAlpha
+                guard combinedAlpha > 0.001 else { continue }
+
+                let clampedColor = SIMD3<Float>(
+                    min(max(prim.hoverTextColor.x, 0.0), 1.0),
+                    min(max(prim.hoverTextColor.y, 0.0), 1.0),
+                    min(max(prim.hoverTextColor.z, 0.0), 1.0)
+                )
+
+                candidates.append(WorldProjectedLabel(
+                    localId: prim.localId,
+                    kind: .objectHoverText,
+                    primaryText: rawText,
+                    secondaryText: nil,
+                    distanceMeters: dist,
+                    distanceText: nil,
+                    screenX: screenX,
+                    screenY: screenY,
+                    depthMeters: zCam,
+                    color: clampedColor,
+                    alpha: combinedAlpha,
+                    isFriend: false
+                ))
+            }
+        }
+
+        guard !candidates.isEmpty else { return [] }
+
+        // Cap to nearest N labels so crowded regions do not stall SwiftUI Canvas redraws.
+        if candidates.count > clampedSettings.maxVisibleLabels {
+            candidates.sort { lhs, rhs in
+                if lhs.distanceMeters != rhs.distanceMeters {
+                    return lhs.distanceMeters < rhs.distanceMeters
+                }
+                return lhs.localId < rhs.localId
+            }
+            candidates.removeSubrange(clampedSettings.maxVisibleLabels...)
+        }
+
+        // Sort back-to-front so closer tags draw above distant tags.
+        candidates.sort { lhs, rhs in
+            if lhs.depthMeters != rhs.depthMeters {
+                return lhs.depthMeters > rhs.depthMeters
+            }
+            return lhs.localId < rhs.localId
+        }
+        return candidates
+    }
+
+    private static func labelDistanceFadeAlpha(distance: Float, maxDistance: Float) -> Float {
+        guard maxDistance > 0 else { return 0 }
+        let fadeStart = maxDistance * 0.75
+        if distance <= fadeStart {
+            return 1.0
+        }
+        if distance >= maxDistance {
+            return 0.0
+        }
+        let span = max(maxDistance - fadeStart, 0.001)
+        return min(max(1.0 - (distance - fadeStart) / span, 0.0), 1.0)
+    }
+
+    private static func formatLabelDistanceMeters(_ distance: Float) -> String {
+        if distance < 10.0 {
+            return String(format: "%.1f m", distance)
+        }
+        return "\(Int(distance.rounded())) m"
+    }
+
     func suppressHudsTemporarilyForSnapshot() -> UnifiedHudPresentationPolicy.SuppressionToken {
         let token = hudVisibilityState.suppressAllTemporarily()
         hudSuppressionToken = token
         noteHudOverlayChanged()
-        onVirtualNodesInvalidated?()
+        notifyVirtualNodesInvalidated(reason: .hudGesture)
         return token
     }
 
@@ -3731,7 +4436,7 @@ class BaseWorldRenderEngine: WorldRenderEngine {
                 hudLayout.selectHud(localId: Int64(bitPattern: activeEdit))
             }
             noteHudOverlayChanged()
-            onVirtualNodesInvalidated?()
+            notifyVirtualNodesInvalidated(reason: .hudGesture)
         }
         return outcome
     }
@@ -3767,9 +4472,14 @@ class BaseWorldRenderEngine: WorldRenderEngine {
             let isSelf = prim.isSelfAvatar || (selfAvatarLocalId != nil && prim.localId == selfAvatarLocalId)
             let avatarIsFlying = isSelf ? (isFlying || prim.isFlying) : prim.isFlying
             let estimatedArc = (attachmentTrianglesByOwner[prim.localId] ?? 0) * 10
-            let isJellyDolled = prim.isAvatar
-                && !isSelf
-                && estimatedArc > avatarPoseCoordinator.maxAvatarComplexity
+            let isJellyDolled = AvatarRenderExceptionPolicy.resolveJellyDolled(
+                isAvatar: prim.isAvatar,
+                isSelf: isSelf,
+                avatarId: prim.fullId,
+                estimatedArc: estimatedArc,
+                maxAvatarComplexity: avatarPoseCoordinator.maxAvatarComplexity,
+                overrides: avatarPoseCoordinator.avatarRenderOverrides
+            )
             let dVec = prim.position - cameraPosition
             let withinDist = isSelf || PoseRiggedUnifyPolicy.withinReskinDistance(
                 dx: dVec.x,
@@ -3779,7 +4489,10 @@ class BaseWorldRenderEngine: WorldRenderEngine {
                 maxSkinDistance: PoseRiggedUnifyPolicy.avatarSkinDistance,
                 maxGpuSkinDistance: PoseRiggedUnifyPolicy.avatarSkinDistance
             )
-            if withinDist || !avatarPoseCoordinator.hasState(for: prim.localId) {
+            let hasExistingState = avatarPoseCoordinator.hasState(for: prim.localId)
+            let jellyDollChanged = hasExistingState
+                && avatarPoseCoordinator.state(for: prim.localId).jellyDolled != isJellyDolled
+            if withinDist || !hasExistingState || jellyDollChanged {
                 avatarPoseCoordinator.updateAvatarPose(
                     localId: prim.localId,
                     position: prim.position,
@@ -3828,45 +4541,12 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         )
     }
 
-    /// Record live culling counts and drawn records into `BaseWorldRenderEngine` diagnostics.
+    /// Record live culling counts into `BaseWorldRenderEngine` diagnostics
+    /// without allocating per-object `DiagnosticDrawnRecord` arrays.
     func recordCullingDiagnostics(from result: SceneCullingResult) {
         measuredCulledCount = result.culledCount
         measuredAvatarCount = result.avatarsCount
-        var records: [DiagnosticDrawnRecord] = []
-        records.reserveCapacity(result.candidates.count)
-        for candidate in result.candidates {
-            let localId = candidate.object.localId
-            if let prim = primsByLocalId[localId] {
-                let kind: String
-                let skinning: String
-                if prim.isAvatar {
-                    kind = "avatar"
-                    skinning = "cpu"
-                } else if prim.isAnimesh && PoseRiggedUnifyPolicy.tracksAnimesh(sculpt: prim.sculptKind) {
-                    kind = "animesh"
-                    skinning = "cpu"
-                } else {
-                    kind = prim.sculptAssetId != nil ? "mesh" : "prim"
-                    skinning = "rigid"
-                }
-                records.append(DiagnosticDrawnRecord(
-                    localId: prim.localId,
-                    geometryKind: kind,
-                    meshLod: nil,
-                    skinningMode: skinning,
-                    faceCount: max(prim.faceAppearances.count, 1)
-                ))
-            } else {
-                records.append(DiagnosticDrawnRecord(
-                    localId: localId,
-                    geometryKind: candidate.object.isAvatar ? "avatar" : (candidate.object.isMesh ? "mesh" : "prim"),
-                    meshLod: nil,
-                    skinningMode: candidate.object.isAvatar ? "cpu" : "rigid",
-                    faceCount: 1
-                ))
-            }
-        }
-        measuredDrawnRecords = records
+        measuredDrawnCount = result.candidates.count
     }
 
     var cameraPose: WorldEngineCameraPose {
@@ -3880,34 +4560,14 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     }
 
     var diagnosticsSnapshot: SceneDiagnosticsSnapshot {
-        let records = measuredDrawnRecords ?? scenePrims.map { prim -> DiagnosticDrawnRecord in
-            let kind: String
-            let skinning: String
-            if prim.isAvatar {
-                kind = "avatar"
-                skinning = "cpu"
-            } else if prim.isAnimesh && PoseRiggedUnifyPolicy.tracksAnimesh(sculpt: prim.sculptKind) {
-                kind = "animesh"
-                skinning = "cpu"
-            } else {
-                kind = prim.sculptAssetId != nil ? "mesh" : "prim"
-                skinning = "rigid"
-            }
-            return DiagnosticDrawnRecord(
-                localId: prim.localId,
-                geometryKind: kind,
-                meshLod: nil,
-                skinningMode: skinning,
-                faceCount: max(prim.faceAppearances.count, 1)
-            )
-        }
+        let drawnCount = measuredDrawnCount ?? measuredDrawnRecords?.count ?? scenePrims.count
         let avatarCount = measuredAvatarCount ?? scenePrims.filter(\.isAvatar).count
         let jellyDollCount = avatarPoseCoordinator.trackedAvatarIds.reduce(0) { acc, id in
             acc + (avatarPoseCoordinator.state(for: id).jellyDolled ? 1 : 0)
         }
         return SceneDiagnostics.buildSnapshot(
             backend: backend,
-            drawn: records,
+            drawnCount: drawnCount,
             objectsInRegion: scenePrims.count,
             culled: measuredCulledCount,
             avatars: avatarCount,
@@ -3923,22 +4583,44 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     }
 
     var hasCustomSelfAvatarRig: Bool {
-        selfShapePreviewVisualParams != nil || !selfPoserOverrides.overrides(isSelf: true).isEmpty
+        selfShapePreviewVisualParams != nil
+            || !selfPoserOverrides.overrides(isSelf: true).isEmpty
+            || !selfPoserOverrides.positionOverrides(isSelf: true).isEmpty
     }
 
-    func updateSelfPoserOverrides(_ overrides: [String: PoserQuat]) {
-        guard PoseRiggedUnifyPolicy.shouldForwardPoserState(old: selfPoserOverrides.map, new: overrides) else {
+    func updateSelfPoserOverrides(
+        _ overrides: [String: PoserQuat],
+        positions: [String: PoserPositionOffset] = [:]
+    ) {
+        let rotationsChanged = PoseRiggedUnifyPolicy.shouldForwardPoserState(
+            old: selfPoserOverrides.map,
+            new: overrides
+        )
+        let positionsChanged = PoseRiggedUnifyPolicy.shouldForwardPoserState(
+            old: selfPoserOverrides.positionMap,
+            new: positions
+        )
+        guard rotationsChanged || positionsChanged else {
             return
         }
         let trackedIds = selfAvatarLocalId.map { [$0] } ?? []
-        _ = selfPoserOverrides.set(overrides, trackedAvatarIds: trackedIds)
+        _ = selfPoserOverrides.set(rotations: overrides, positions: positions, trackedAvatarIds: trackedIds)
+        avatarPoseCoordinator.selfPoserOverrides = overrides
+        avatarPoseCoordinator.selfPoserPositionOverrides = positions
         selfAvatarRigRevision &+= 1
         onSelfAvatarRigDidChange()
     }
 
+    func updateAvatarRenderOverrides(_ overrides: [UUID: AvatarRenderSetting]) {
+        guard avatarPoseCoordinator.avatarRenderOverrides != overrides else { return }
+        avatarPoseCoordinator.avatarRenderOverrides = overrides
+    }
+
     func forceSelfSkeletonReskin() {
         let trackedIds = selfAvatarLocalId.map { [$0] } ?? []
-        _ = selfPoserOverrides.set([:], trackedAvatarIds: trackedIds)
+        _ = selfPoserOverrides.set(rotations: [:], positions: [:], trackedAvatarIds: trackedIds)
+        avatarPoseCoordinator.selfPoserOverrides = [:]
+        avatarPoseCoordinator.selfPoserPositionOverrides = [:]
         avatarPoseCoordinator.resetSkeleton(for: selfAvatarLocalId)
         selfAvatarRigRevision &+= 1
         onSelfAvatarRigDidChange()
@@ -3953,22 +4635,24 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     }
 
     /// Builds the self avatar articulated rig with active draft shape preview and
-    /// local self-poser overrides (`overrides(isSelf: true)` only).
+    /// local self-poser rotation and position overrides (`isSelf: true` only).
     func buildSelfAvatarRig(isFlying: Bool) -> (vertices: [WorldLitVertex], indices: [UInt32]) {
         WorldAvatarRigBuilder.buildArticulatedAvatarRig(
             isFlying: isFlying,
             shapeVisualParams: selfShapePreviewVisualParams,
-            boneOverrides: selfPoserOverrides.overrides(isSelf: true)
+            boneOverrides: selfPoserOverrides.overrides(isSelf: true),
+            bonePositionOverrides: selfPoserOverrides.positionOverrides(isSelf: true)
         )
     }
 
     /// Builds per-channel self avatar submeshes with active draft shape preview and
-    /// local self-poser overrides (`overrides(isSelf: true)` only).
+    /// local self-poser rotation and position overrides (`isSelf: true` only).
     func buildSelfAvatarSubmeshes(isFlying: Bool) -> [WorldBuiltSubmesh] {
         WorldAvatarRigBuilder.buildArticulatedAvatarSubmeshes(
             isFlying: isFlying,
             shapeVisualParams: selfShapePreviewVisualParams,
-            boneOverrides: selfPoserOverrides.overrides(isSelf: true)
+            boneOverrides: selfPoserOverrides.overrides(isSelf: true),
+            bonePositionOverrides: selfPoserOverrides.positionOverrides(isSelf: true)
         )
     }
 
@@ -3979,6 +4663,12 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         cinematicLook = look
         recomputeEffectiveDepthOfField()
         onCinematicLookDidChange()
+    }
+
+    func setFreezeFrame(_ frozen: Bool) {
+        guard isFreezeFrameActive != frozen else { return }
+        isFreezeFrameActive = frozen
+        onFreezeFrameDidChange()
     }
 
     func updateStudioLight(_ state: StudioLightState) {
@@ -4022,6 +4712,9 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     /// Overridable hook notified whenever cinematic look or thermal DoF gating changes.
     func onCinematicLookDidChange() {}
 
+    /// Overridable hook notified whenever Freeze Frame state changes.
+    func onFreezeFrameDidChange() {}
+
     /// Overridable hook notified whenever local studio light state changes.
     func onStudioLightDidChange() {}
 
@@ -4051,7 +4744,7 @@ class BaseWorldRenderEngine: WorldRenderEngine {
             // Drag pans the displayed HUD (spec S9 / trap T11: invalidate virtual nodes).
             hudLayout.pan(deltaX: deltaX * 0.005, deltaY: deltaY * 0.005)
             noteHudOverlayChanged()
-            onVirtualNodesInvalidated?()
+            notifyVirtualNodesInvalidated(reason: .hudGesture)
             return
         }
         let hadSitOverride = cameraState.sitOverride != nil
@@ -4097,7 +4790,7 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         if hudLayout.displayedHudId != nil {
             hudLayout.multiplyScale(by: scaleFactor)
             noteHudOverlayChanged()
-            onVirtualNodesInvalidated?()
+            notifyVirtualNodesInvalidated(reason: .hudGesture)
         } else {
             let hadSitOverride = cameraState.sitOverride != nil
             let targetDistance = cameraState.distance / scaleFactor
@@ -4260,13 +4953,13 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     func adjustHudScale(delta: Float) {
         hudLayout.adjustScale(delta: delta)
         noteHudOverlayChanged()
-        onVirtualNodesInvalidated?()
+        notifyVirtualNodesInvalidated(reason: .hudGesture)
     }
 
     func resetHudLayout() {
         hudLayout.resetLayout()
         noteHudOverlayChanged()
-        onVirtualNodesInvalidated?()
+        notifyVirtualNodesInvalidated(reason: .hudGesture)
     }
 
     func selectHud(localId: Int64?) {
@@ -4274,31 +4967,47 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         if let localId {
             let uid = UInt64(bitPattern: localId)
             hudVisibilityState.setVisible(uid, true)
+            _ = hudVisibilityState.bringToFront(uid)
             hudVisibilityState.setActiveEdit(uid)
         } else {
             hudVisibilityState.setActiveEdit(nil)
         }
         noteHudOverlayChanged()
-        onVirtualNodesInvalidated?()
+        notifyVirtualNodesInvalidated(reason: .hudGesture)
+    }
+
+    func bringHudToFront(localId: Int64) {
+        let uid = UInt64(bitPattern: localId)
+        guard hudVisibilityState.bringToFront(uid) else { return }
+        hudSuppressionToken = nil
+        noteHudOverlayChanged()
+        notifyVirtualNodesInvalidated(reason: .hudGesture)
     }
 
     func setShowAllHuds(_ show: Bool) {
         hudLayout.setShowAllHuds(show)
         noteHudOverlayChanged()
-        onVirtualNodesInvalidated?()
+        notifyVirtualNodesInvalidated(reason: .hudGesture)
     }
 
     func setHudSuppressedForSnapshot(_ suppressed: Bool) {
         hudLayout.suppressedForSnapshot = suppressed
         noteHudOverlayChanged()
-        onVirtualNodesInvalidated?()
+        notifyVirtualNodesInvalidated(reason: .hudGesture)
     }
 
     func setHudSuppressedByRlva(_ suppressed: Bool) {
         guard hudLayout.suppressedByRlva != suppressed else { return }
         hudLayout.suppressedByRlva = suppressed
         noteHudOverlayChanged()
-        onVirtualNodesInvalidated?()
+        notifyVirtualNodesInvalidated(reason: .hudGesture)
+    }
+
+    func setHudSuppressedByUser(_ suppressed: Bool) {
+        guard hudLayout.suppressedByUser != suppressed else { return }
+        hudLayout.suppressedByUser = suppressed
+        noteHudOverlayChanged()
+        notifyVirtualNodesInvalidated(reason: .hudGesture)
     }
 
     func updateMovementStep(locomotion: MovementLocomotionState, dt: Float) {
@@ -4359,61 +5068,131 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     }
 
     func syncScene(prims: [WorldRenderPrim], wornHuds: [WorldHudRef]) {
+        var primsChanged = false
         if hasLiveSceneSnapshot || !prims.isEmpty {
-            scenePrims = prims
-            rebuildSceneCaches()
+            if scenePrims != prims {
+                scenePrims = prims
+                rebuildSceneCaches()
+                primsChanged = true
+            }
         }
-        hudLayout.wornHuds = wornHuds
+        var hudChanged = false
+        if hudLayout.wornHuds != wornHuds {
+            hudLayout.wornHuds = wornHuds
+            hudChanged = true
+        }
         if let displayed = hudLayout.displayedHudId,
            !wornHuds.contains(where: { $0.localId == displayed }) {
             hudLayout.selectHud(localId: nil)
+            hudChanged = true
         }
-        onVirtualNodesInvalidated?()
-        onScenePrimsUpdated?(scenePrims)
+        if primsChanged || hudChanged {
+            notifyVirtualNodesInvalidated(reason: .sceneSync)
+        }
+        if primsChanged {
+            onScenePrimsUpdated?(scenePrims)
+        }
     }
 
     func syncLiveScene(_ snapshot: WorldLiveSceneSnapshot) {
-        var primsUpdated = false
-        if snapshot.isConnected {
-            hasLiveSceneSnapshot = true
-            scenePrims = snapshot.prims
-            primsUpdated = true
-        } else {
-            hasLiveSceneSnapshot = false
-            if !snapshot.prims.isEmpty {
-                scenePrims = snapshot.prims
-                primsUpdated = true
-            }
+        let connectionChanged = !hasSyncedLiveScene || snapshot.isConnected != hasLiveSceneSnapshot
+        let regionReset = hasSyncedLiveScene && snapshot.sceneVersion < lastSyncedSceneVersion
+        let versionUnchanged = !connectionChanged && !regionReset && snapshot.sceneVersion == lastSyncedSceneVersion
+
+        var primsChanged = false
+        var hudPrimsChanged = false
+        var hudLayoutChanged = false
+
+        if hudLayout.wornHuds != snapshot.wornHuds {
+            hudLayout.wornHuds = snapshot.wornHuds
+            hudLayoutChanged = true
         }
-        lastSyncedSceneVersion = snapshot.sceneVersion
-        hudLayout.wornHuds = snapshot.wornHuds
-        hudPrims = snapshot.hudPrims
-        hudTextureIds = snapshot.hudTextureIds
+        if hudPrims != snapshot.hudPrims {
+            hudPrims = snapshot.hudPrims
+            hudLayoutChanged = true
+        }
+        if hudTextureIds != snapshot.hudTextureIds {
+            hudTextureIds = snapshot.hudTextureIds
+            hudLayoutChanged = true
+        }
         if let displayed = hudLayout.displayedHudId,
            !snapshot.wornHuds.contains(where: { $0.localId == displayed }) {
             hudLayout.selectHud(localId: nil)
+            hudLayoutChanged = true
         }
+
         if !snapshot.terrainHeights.isEmpty {
             terrainHeights = snapshot.terrainHeights
         }
         waterState = snapshot.waterState
         waterPrims = snapshot.waterPrims
         animeshRecords = snapshot.animeshRecords
+        activeSoundObjectIds = snapshot.activeSoundObjectIds
         selfAvatarLocalId = snapshot.selfAvatarLocalId
         if let selfPos = snapshot.selfAvatarPosition {
             avatarPosition = selfPos
         }
-        if primsUpdated {
+
+        if versionUnchanged {
+            lastIncrementalUpsertCount = 0
+            lastIncrementalRemoveCount = 0
+            if hudLayoutChanged {
+                rebuildHudLinksets()
+            }
+        } else if connectionChanged || regionReset {
+            hasSyncedLiveScene = true
+            hasLiveSceneSnapshot = snapshot.isConnected
+            lastSyncedSceneVersion = snapshot.sceneVersion
+            lastIncrementalUpsertCount = 0
+            lastIncrementalRemoveCount = 0
+            scenePrims = snapshot.prims
             rebuildSceneCaches()
+            primsChanged = true
+            hudPrimsChanged = true
+        } else {
+            hasSyncedLiveScene = true
+            hasLiveSceneSnapshot = snapshot.isConnected
+            lastSyncedSceneVersion = snapshot.sceneVersion
+            if snapshot.isConnected || !snapshot.prims.isEmpty {
+                scenePrims = snapshot.prims
+                let diff = applyIncrementalSceneDiff(newPrims: snapshot.prims)
+                primsChanged = diff.primsChanged
+                hudPrimsChanged = diff.hudPrimsChanged
+                if hudPrimsChanged || hudLayoutChanged {
+                    rebuildHudLinksets()
+                }
+            } else {
+                lastIncrementalUpsertCount = 0
+                lastIncrementalRemoveCount = 0
+                if hudLayoutChanged {
+                    rebuildHudLinksets()
+                }
+            }
         }
-        onVirtualNodesInvalidated?()
-        onScenePrimsUpdated?(scenePrims)
+
+        lastSyncChangedPrims = primsChanged
+        lastSyncChangedHuds = hudLayoutChanged || hudPrimsChanged
+
+        if primsChanged || hudLayoutChanged || hudPrimsChanged {
+            notifyVirtualNodesInvalidated(reason: .sceneSync)
+        }
+        if primsChanged {
+            onScenePrimsUpdated?(scenePrims)
+        }
     }
 
     func applyGraphicsSettings(_ snapshot: GraphicsQualitySnapshot) {
         appliedGraphicsSettings = snapshot.clamped()
         avatarPoseCoordinator.maxAvatarComplexity = appliedGraphicsSettings.maxAvatarComplexity
         recomputeEffectiveDepthOfField()
+    }
+
+    func updateInspectionOverlays(
+        highlightTransparent: Bool,
+        beacons: BeaconOverlaySettings
+    ) {
+        highlightTransparentEnabled = highlightTransparent
+        beaconSettings = beacons
     }
 
     func pickObject(at point: SIMD2<Float>, viewportSize: SIMD2<Float>) -> WorldPickResult? {
@@ -4962,6 +5741,7 @@ enum WorldGizmoMode: String, CaseIterable, Identifiable, Equatable, Sendable {
     case move
     case rotate
     case scale
+    case align
 
     var id: String { rawValue }
 
@@ -4971,6 +5751,7 @@ enum WorldGizmoMode: String, CaseIterable, Identifiable, Equatable, Sendable {
         case .move: return "Move"
         case .rotate: return "Rotate"
         case .scale: return "Stretch"
+        case .align: return "Align"
         }
     }
 
@@ -4980,7 +5761,118 @@ enum WorldGizmoMode: String, CaseIterable, Identifiable, Equatable, Sendable {
         case .move: return "arrow.up.and.down.and.arrow.left.and.right"
         case .rotate: return "rotate.3d"
         case .scale: return "arrow.up.left.and.arrow.down.right"
+        case .align: return "align.horizontal.left"
         }
+    }
+}
+
+/// Coordinate ruler frame used to orient gizmo handles and project drag transforms.
+enum WorldGizmoRulerMode: String, CaseIterable, Identifiable, Equatable, Codable, Sendable {
+    case world
+    case local
+    case reference
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .world: return "World"
+        case .local: return "Local"
+        case .reference: return "Reference"
+        }
+    }
+}
+
+/// Alignment operation supported by the 3D Align gizmo and Build Studio Object tab.
+enum WorldGizmoAlignOperation: String, CaseIterable, Identifiable, Equatable, Sendable {
+    case min
+    case center
+    case max
+    case pack
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .min: return "Min"
+        case .center: return "Center"
+        case .max: return "Max"
+        case .pack: return "Pack"
+        }
+    }
+}
+
+/// Interactive handle on the 3D Align bounding-box gizmo.
+struct WorldGizmoAlignHandle: Equatable, Hashable, Sendable {
+    let axis: WorldGizmoAxis
+    let operation: WorldGizmoAlignOperation
+}
+
+/// World-space axis-aligned bounding box for one prim, linkset, or multi-object selection.
+struct WorldGizmoBounds: Equatable, Sendable {
+    var min: SIMD3<Float>
+    var max: SIMD3<Float>
+
+    var center: SIMD3<Float> {
+        (min + max) * 0.5
+    }
+
+    var extents: SIMD3<Float> {
+        max - min
+    }
+
+    var isValid: Bool {
+        min.x.isFinite && min.y.isFinite && min.z.isFinite
+            && max.x.isFinite && max.y.isFinite && max.z.isFinite
+            && min.x <= max.x && min.y <= max.y && min.z <= max.z
+    }
+
+    func union(_ other: WorldGizmoBounds) -> WorldGizmoBounds {
+        WorldGizmoBounds(
+            min: simd_min(min, other.min),
+            max: simd_max(max, other.max)
+        )
+    }
+}
+
+/// Snapshot of one selectable prim or linkset root used by multi-object alignment math.
+struct WorldGizmoAlignItem: Equatable, Sendable {
+    let localId: Int64
+    let position: SIMD3<Float>
+    let rotation: simd_quatf
+    let scale: SIMD3<Float>
+    let bounds: WorldGizmoBounds
+
+    init(
+        localId: Int64,
+        position: SIMD3<Float>,
+        rotation: simd_quatf = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1),
+        scale: SIMD3<Float> = SIMD3<Float>(0.5, 0.5, 0.5),
+        bounds: WorldGizmoBounds? = nil
+    ) {
+        self.localId = localId
+        self.position = position
+        self.rotation = rotation
+        self.scale = scale
+        self.bounds = bounds ?? Self.worldBounds(position: position, rotation: rotation, scale: scale)
+    }
+
+    /// Computes the world-space axis-aligned bounding box for an oriented box prim.
+    static func worldBounds(
+        position: SIMD3<Float>,
+        rotation: simd_quatf,
+        scale: SIMD3<Float>
+    ) -> WorldGizmoBounds {
+        let half = SIMD3<Float>(abs(scale.x), abs(scale.y), abs(scale.z)) * 0.5
+        let q = simd_normalize(rotation)
+        let ax = q.act(SIMD3<Float>(1, 0, 0))
+        let ay = q.act(SIMD3<Float>(0, 1, 0))
+        let az = q.act(SIMD3<Float>(0, 0, 1))
+        let wx = abs(ax.x) * half.x + abs(ay.x) * half.y + abs(az.x) * half.z
+        let wy = abs(ax.y) * half.x + abs(ay.y) * half.y + abs(az.y) * half.z
+        let wz = abs(ax.z) * half.x + abs(ay.z) * half.y + abs(az.z) * half.z
+        let worldHalf = SIMD3<Float>(wx, wy, wz)
+        return WorldGizmoBounds(min: position - worldHalf, max: position + worldHalf)
     }
 }
 
@@ -5013,12 +5905,99 @@ enum WorldGizmoAxis: String, CaseIterable, Identifiable, Equatable, Sendable {
     static let highlightColor = SIMD4<Float>(1.0, 0.88, 0.20, 1.0)
 }
 
-/// Grid, angle, and scale snapping settings for 3D gizmo drags.
-struct WorldGizmoSnapConfig: Equatable, Sendable {
+/// Grid, angle, scale, and ruler frame settings for 3D gizmo drags.
+struct WorldGizmoSnapConfig: Equatable, Codable, Sendable {
+    static let minGridStepMeters: Float = 0.01
+    static let maxGridStepMeters: Float = 5.0
+    static let minAngleStepDegrees: Float = 0.01
+    static let maxAngleStepDegrees: Float = 359.99
+    static let minScaleStepMeters: Float = 0.01
+    static let maxScaleStepMeters: Float = 5.0
+    static let subUnitDivisor: Float = 2.0
+    static let userDefaultsKey = "linkpoint.build.gizmoSnapConfig.v1"
+
     var enabled: Bool = false
     var gridStepMeters: Float = 0.25
     var angleStepDegrees: Float = 15.0
     var scaleStepMeters: Float = 0.10
+    var rulerMode: WorldGizmoRulerMode = .world
+    var referenceLocalId: Int64?
+    var subUnitSnapping: Bool = false
+    var absoluteWorldGrid: Bool = false
+
+    init(
+        enabled: Bool = false,
+        gridStepMeters: Float = 0.25,
+        angleStepDegrees: Float = 15.0,
+        scaleStepMeters: Float = 0.10,
+        rulerMode: WorldGizmoRulerMode = .world,
+        referenceLocalId: Int64? = nil,
+        subUnitSnapping: Bool = false,
+        absoluteWorldGrid: Bool = false
+    ) {
+        self.enabled = enabled
+        self.gridStepMeters = Self.clamp(gridStepMeters, min: Self.minGridStepMeters, max: Self.maxGridStepMeters, fallback: 0.25)
+        self.angleStepDegrees = Self.clamp(angleStepDegrees, min: Self.minAngleStepDegrees, max: Self.maxAngleStepDegrees, fallback: 15.0)
+        self.scaleStepMeters = Self.clamp(scaleStepMeters, min: Self.minScaleStepMeters, max: Self.maxScaleStepMeters, fallback: 0.10)
+        self.rulerMode = rulerMode
+        self.referenceLocalId = (referenceLocalId ?? 0) > 0 ? referenceLocalId : nil
+        self.subUnitSnapping = subUnitSnapping
+        self.absoluteWorldGrid = absoluteWorldGrid
+    }
+
+    func clamped() -> WorldGizmoSnapConfig {
+        WorldGizmoSnapConfig(
+            enabled: enabled,
+            gridStepMeters: gridStepMeters,
+            angleStepDegrees: angleStepDegrees,
+            scaleStepMeters: scaleStepMeters,
+            rulerMode: rulerMode,
+            referenceLocalId: referenceLocalId,
+            subUnitSnapping: subUnitSnapping,
+            absoluteWorldGrid: absoluteWorldGrid
+        )
+    }
+
+    /// Effective linear grid snap step in meters, halved when `subUnitSnapping` is enabled.
+    var effectiveGridStepMeters: Float {
+        let base = Self.clamp(gridStepMeters, min: Self.minGridStepMeters, max: Self.maxGridStepMeters, fallback: 0.25)
+        return subUnitSnapping ? base / Self.subUnitDivisor : base
+    }
+
+    /// Effective rotation snap step in degrees.
+    var effectiveAngleStepDegrees: Float {
+        Self.clamp(angleStepDegrees, min: Self.minAngleStepDegrees, max: Self.maxAngleStepDegrees, fallback: 15.0)
+    }
+
+    /// Effective scale snap step in meters, halved when `subUnitSnapping` is enabled.
+    var effectiveScaleStepMeters: Float {
+        let base = Self.clamp(scaleStepMeters, min: Self.minScaleStepMeters, max: Self.maxScaleStepMeters, fallback: 0.10)
+        return subUnitSnapping ? base / Self.subUnitDivisor : base
+    }
+
+    /// Loads persisted snap and ruler preferences from `UserDefaults`, clearing transient session `referenceLocalId`.
+    static func loadPersisted(from defaults: UserDefaults = .standard) -> WorldGizmoSnapConfig {
+        guard let data = defaults.data(forKey: userDefaultsKey),
+              var decoded = try? JSONDecoder().decode(WorldGizmoSnapConfig.self, from: data) else {
+            return WorldGizmoSnapConfig()
+        }
+        decoded.referenceLocalId = nil
+        return decoded.clamped()
+    }
+
+    /// Persists snap and ruler preferences to `UserDefaults` (excluding transient session `referenceLocalId`).
+    func savePersisted(to defaults: UserDefaults = .standard) {
+        var storable = clamped()
+        storable.referenceLocalId = nil
+        if let data = try? JSONEncoder().encode(storable) {
+            defaults.set(data, forKey: Self.userDefaultsKey)
+        }
+    }
+
+    private static func clamp(_ value: Float, min lo: Float, max hi: Float, fallback: Float) -> Float {
+        guard value.isFinite else { return fallback }
+        return Swift.min(Swift.max(value, lo), hi)
+    }
 }
 
 /// Pure-Swift state describing the active 3D gizmo rendered in the world viewport.
@@ -5030,11 +6009,27 @@ struct WorldGizmoState: Equatable, Sendable {
     var anchorPosition: SIMD3<Float> = .zero
     var anchorRotation: simd_quatf = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
     var anchorScale: SIMD3<Float> = SIMD3<Float>(0.5, 0.5, 0.5)
+    var referenceRotation: simd_quatf?
+    var selectionBounds: WorldGizmoBounds?
     var activeAxis: WorldGizmoAxis?
+    var activeAlignHandle: WorldGizmoAlignHandle?
     var snap = WorldGizmoSnapConfig()
 
+    /// Resolved world-space rotation quaternion for the active ruler frame.
+    var effectiveRulerRotation: simd_quatf {
+        WorldGizmoMath.rulerRotation(
+            for: snap.rulerMode,
+            objectRotation: anchorRotation,
+            referenceRotation: referenceRotation
+        )
+    }
+
     var isVisible: Bool {
-        mode != .none && (targetLocalId ?? 0) > 0
+        guard mode != .none, (targetLocalId ?? 0) > 0 else { return false }
+        if mode == .align {
+            return selectedLocalIds.count >= 2 && (selectionBounds?.isValid ?? false)
+        }
+        return true
     }
 }
 
@@ -5048,6 +6043,7 @@ enum WorldGizmoGeometryBuilder {
     ) -> (vertices: [WorldLitVertex], indices: [UInt32]) {
         guard state.isVisible else { return ([], []) }
         let handleLength = WorldGizmoMath.gizmoScale(for: state.anchorPosition, cameraEye: cameraEye)
+        let frameRot = state.effectiveRulerRotation
         var vertices: [WorldLitVertex] = []
         var indices: [UInt32] = []
 
@@ -5056,10 +6052,11 @@ enum WorldGizmoGeometryBuilder {
             return ([], [])
         case .move:
             for axis in WorldGizmoAxis.allCases {
+                let axisDir = WorldGizmoMath.axisDirection(for: axis, frameRotation: frameRot)
                 let color = state.activeAxis == axis ? WorldGizmoAxis.highlightColor : axis.baseColor
                 appendArrow(
                     origin: state.anchorPosition,
-                    axis: axis.unitVector,
+                    axis: axisDir,
                     length: handleLength,
                     shaftRadius: handleLength * 0.045,
                     coneRadius: handleLength * 0.13,
@@ -5071,10 +6068,11 @@ enum WorldGizmoGeometryBuilder {
             }
         case .rotate:
             for axis in WorldGizmoAxis.allCases {
+                let axisDir = WorldGizmoMath.axisDirection(for: axis, frameRotation: frameRot)
                 let color = state.activeAxis == axis ? WorldGizmoAxis.highlightColor : axis.baseColor
                 appendRing(
                     center: state.anchorPosition,
-                    normalAxis: axis.unitVector,
+                    normalAxis: axisDir,
                     majorRadius: handleLength * 0.85,
                     tubeRadius: handleLength * 0.04,
                     segments: 36,
@@ -5085,10 +6083,11 @@ enum WorldGizmoGeometryBuilder {
             }
         case .scale:
             for axis in WorldGizmoAxis.allCases {
+                let axisDir = WorldGizmoMath.axisDirection(for: axis, frameRotation: frameRot)
                 let color = state.activeAxis == axis ? WorldGizmoAxis.highlightColor : axis.baseColor
                 appendScaleHandle(
                     origin: state.anchorPosition,
-                    axis: axis.unitVector,
+                    axis: axisDir,
                     length: handleLength,
                     shaftRadius: handleLength * 0.04,
                     cubeHalfExtent: handleLength * 0.11,
@@ -5096,6 +6095,61 @@ enum WorldGizmoGeometryBuilder {
                     vertices: &vertices,
                     indices: &indices
                 )
+            }
+        case .align:
+            guard state.selectedLocalIds.count >= 2,
+                  let bounds = state.selectionBounds,
+                  bounds.isValid else {
+                return ([], [])
+            }
+            let alignHandleLength = WorldGizmoMath.gizmoScale(for: bounds.center, cameraEye: cameraEye)
+            appendBoundsWireframe(
+                bounds: bounds,
+                rodRadius: alignHandleLength * 0.018,
+                color: SIMD4<Float>(0.92, 0.94, 0.98, 0.85),
+                vertices: &vertices,
+                indices: &indices
+            )
+            let handles = WorldGizmoMath.alignHandlePositions(for: bounds, handleLength: alignHandleLength)
+            for item in handles {
+                let color = state.activeAlignHandle == item.handle
+                    ? WorldGizmoAxis.highlightColor
+                    : item.handle.axis.baseColor
+                switch item.handle.operation {
+                case .min:
+                    appendArrow(
+                        origin: item.anchor,
+                        axis: -item.handle.axis.unitVector,
+                        length: alignHandleLength * 0.42,
+                        shaftRadius: alignHandleLength * 0.035,
+                        coneRadius: alignHandleLength * 0.12,
+                        coneLength: alignHandleLength * 0.22,
+                        color: color,
+                        vertices: &vertices,
+                        indices: &indices
+                    )
+                case .max:
+                    appendArrow(
+                        origin: item.anchor,
+                        axis: item.handle.axis.unitVector,
+                        length: alignHandleLength * 0.42,
+                        shaftRadius: alignHandleLength * 0.035,
+                        coneRadius: alignHandleLength * 0.12,
+                        coneLength: alignHandleLength * 0.22,
+                        color: color,
+                        vertices: &vertices,
+                        indices: &indices
+                    )
+                case .center, .pack:
+                    appendCube(
+                        center: item.position,
+                        axis: item.handle.axis.unitVector,
+                        halfExtent: alignHandleLength * 0.10,
+                        color: color,
+                        vertices: &vertices,
+                        indices: &indices
+                    )
+                }
             }
         }
         return (vertices, indices)
@@ -5255,6 +6309,95 @@ enum WorldGizmoGeometryBuilder {
             ])
         }
     }
+
+    private static func appendCube(
+        center: SIMD3<Float>,
+        axis: SIMD3<Float>,
+        halfExtent: Float,
+        color: SIMD4<Float>,
+        vertices: inout [WorldLitVertex],
+        indices: inout [UInt32]
+    ) {
+        let (u, v) = orthonormalBasis(for: axis)
+        let h = halfExtent
+        let corners: [SIMD3<Float>] = [
+            center + (-u - v - axis) * h,
+            center + (u - v - axis) * h,
+            center + (u + v - axis) * h,
+            center + (-u + v - axis) * h,
+            center + (-u - v + axis) * h,
+            center + (u - v + axis) * h,
+            center + (u + v + axis) * h,
+            center + (-u + v + axis) * h,
+        ]
+        let cubeBase = UInt32(vertices.count)
+        for corner in corners {
+            let n = simd_normalize(corner - center)
+            vertices.append(WorldLitVertex(position: corner, normal: n, color: color))
+        }
+        let cubeTris: [UInt32] = [
+            0, 1, 2, 0, 2, 3,
+            4, 6, 5, 4, 7, 6,
+            0, 4, 5, 0, 5, 1,
+            2, 6, 7, 2, 7, 3,
+            0, 3, 7, 0, 7, 4,
+            1, 5, 6, 1, 6, 2,
+        ]
+        for idx in cubeTris {
+            indices.append(cubeBase + idx)
+        }
+    }
+
+    private static func appendBoundsWireframe(
+        bounds: WorldGizmoBounds,
+        rodRadius: Float,
+        color: SIMD4<Float>,
+        vertices: inout [WorldLitVertex],
+        indices: inout [UInt32]
+    ) {
+        let lo = bounds.min
+        let hi = bounds.max
+        let corners: [SIMD3<Float>] = [
+            SIMD3<Float>(lo.x, lo.y, lo.z),
+            SIMD3<Float>(hi.x, lo.y, lo.z),
+            SIMD3<Float>(hi.x, hi.y, lo.z),
+            SIMD3<Float>(lo.x, hi.y, lo.z),
+            SIMD3<Float>(lo.x, lo.y, hi.z),
+            SIMD3<Float>(hi.x, lo.y, hi.z),
+            SIMD3<Float>(hi.x, hi.y, hi.z),
+            SIMD3<Float>(lo.x, hi.y, hi.z),
+        ]
+        let edges: [(Int, Int)] = [
+            (0, 1), (1, 2), (2, 3), (3, 0),
+            (4, 5), (5, 6), (6, 7), (7, 4),
+            (0, 4), (1, 5), (2, 6), (3, 7),
+        ]
+        for (i0, i1) in edges {
+            let p0 = corners[i0]
+            let p1 = corners[i1]
+            let delta = p1 - p0
+            let len = simd_length(delta)
+            guard len > 1e-4 else { continue }
+            let dir = delta / len
+            let (u, v) = orthonormalBasis(for: dir)
+            let sides = 4
+            let baseStart = UInt32(vertices.count)
+            for i in 0 ..< sides {
+                let theta = Float(i) * (2.0 * .pi / Float(sides))
+                let radial = u * cos(theta) + v * sin(theta)
+                vertices.append(WorldLitVertex(position: p0 + radial * rodRadius, normal: radial, color: color))
+                vertices.append(WorldLitVertex(position: p1 + radial * rodRadius, normal: radial, color: color))
+            }
+            for i in 0 ..< sides {
+                let next = (i + 1) % sides
+                let a = baseStart + UInt32(i * 2)
+                let b = a + 1
+                let c = baseStart + UInt32(next * 2)
+                let d = c + 1
+                indices.append(contentsOf: [a, b, c, c, b, d])
+            }
+        }
+    }
 }
 
 /// Pure-Swift 3D gizmo ray-casting, axis drag projection, and grid/angle/scale snapping math.
@@ -5269,6 +6412,189 @@ enum WorldGizmoMath {
     static func snapValue(_ value: Float, step: Float) -> Float {
         guard value.isFinite, step > 0, step.isFinite else { return value }
         return round(value / step) * step
+    }
+
+    /// Resolves the world-space rotation quaternion of the active ruler frame.
+    static func rulerRotation(
+        for mode: WorldGizmoRulerMode,
+        objectRotation: simd_quatf,
+        referenceRotation: simd_quatf?
+    ) -> simd_quatf {
+        switch mode {
+        case .world:
+            return simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
+        case .local:
+            return simd_normalize(objectRotation)
+        case .reference:
+            if let referenceRotation {
+                return simd_normalize(referenceRotation)
+            }
+            return simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
+        }
+    }
+
+    /// Rotates a canonical axis unit vector into the active ruler coordinate frame.
+    static func axisDirection(
+        for axis: WorldGizmoAxis,
+        frameRotation: simd_quatf
+    ) -> SIMD3<Float> {
+        let rotated = simd_normalize(frameRotation).act(axis.unitVector)
+        let len = simd_length(rotated)
+        return len > 1e-5 ? rotated / len : axis.unitVector
+    }
+
+    /// Returns world-space anchor and pick positions for the 3D Align gizmo handles (Min, Center, Max per axis).
+    static func alignHandlePositions(
+        for bounds: WorldGizmoBounds,
+        handleLength: Float
+    ) -> [(handle: WorldGizmoAlignHandle, anchor: SIMD3<Float>, position: SIMD3<Float>)] {
+        guard bounds.isValid else { return [] }
+        let center = bounds.center
+        let extents = bounds.extents
+        var results: [(handle: WorldGizmoAlignHandle, anchor: SIMD3<Float>, position: SIMD3<Float>)] = []
+        for axis in WorldGizmoAxis.allCases {
+            let u = axis.unitVector
+            let halfExtent = max(abs(simd_dot(extents, u)) * 0.5, handleLength * 0.35)
+            let minFace = center - u * halfExtent
+            let maxFace = center + u * halfExtent
+            let minTip = minFace - u * (handleLength * 0.30)
+            let maxTip = maxFace + u * (handleLength * 0.30)
+            let centerPos = center + u * max(halfExtent * 0.45, handleLength * 0.28)
+            results.append((WorldGizmoAlignHandle(axis: axis, operation: .min), minFace, minTip))
+            results.append((WorldGizmoAlignHandle(axis: axis, operation: .center), center, centerPos))
+            results.append((WorldGizmoAlignHandle(axis: axis, operation: .max), maxFace, maxTip))
+        }
+        return results
+    }
+
+    /// Ray-casts a viewport point against the 3D Align bounding-box handles.
+    static func pickAlignHandle(
+        at point: SIMD2<Float>,
+        viewportSize: SIMD2<Float>,
+        pose: WorldEngineCameraPose,
+        gizmoState: WorldGizmoState
+    ) -> WorldGizmoAlignHandle? {
+        guard gizmoState.mode == .align,
+              gizmoState.isVisible,
+              let bounds = gizmoState.selectionBounds,
+              bounds.isValid,
+              let ray = screenRay(at: point, viewportSize: viewportSize, pose: pose) else {
+            return nil
+        }
+        let handleLength = gizmoScale(for: bounds.center, cameraEye: pose.eye)
+        let hitTolerance = handleLength * 0.22
+        let handles = alignHandlePositions(for: bounds, handleLength: handleLength)
+        var bestHandle: WorldGizmoAlignHandle?
+        var bestDistance = Float.greatestFiniteMagnitude
+        for item in handles {
+            let dist = rayToPointDistance(
+                rayOrigin: ray.origin,
+                rayDir: ray.direction,
+                point: item.position
+            )
+            if dist <= hitTolerance && dist < bestDistance {
+                bestDistance = dist
+                bestHandle = item.handle
+            }
+        }
+        return bestHandle
+    }
+
+    /// Computes the union axis-aligned bounding box across all alignment items.
+    static func computeSelectionBounds(items: [WorldGizmoAlignItem]) -> WorldGizmoBounds? {
+        guard var union = items.first?.bounds, union.isValid else { return nil }
+        for item in items.dropFirst() where item.bounds.isValid {
+            union = union.union(item.bounds)
+        }
+        return union
+    }
+
+    /// Computes aligned, clamped target positions for two or more objects along `axis`.
+    static func computeAlignedPositions(
+        items: [WorldGizmoAlignItem],
+        axis: WorldGizmoAxis,
+        operation: WorldGizmoAlignOperation,
+        coordinateSpace: BuildStudioCoordinateSpace = .region
+    ) -> [Int64: SIMD3<Float>] {
+        guard items.count >= 2,
+              let selectionBounds = computeSelectionBounds(items: items) else {
+            return [:]
+        }
+        var updated: [Int64: SIMD3<Float>] = [:]
+        switch operation {
+        case .min:
+            let targetMin = axisComponent(of: selectionBounds.min, axis: axis)
+            for item in items {
+                let delta = targetMin - axisComponent(of: item.bounds.min, axis: axis)
+                let nextPos = BuildStudioObjectTransform.clampPosition(
+                    item.position + axis.unitVector * delta,
+                    coordinateSpace: coordinateSpace
+                )
+                updated[item.localId] = nextPos
+            }
+        case .max:
+            let targetMax = axisComponent(of: selectionBounds.max, axis: axis)
+            for item in items {
+                let delta = targetMax - axisComponent(of: item.bounds.max, axis: axis)
+                let nextPos = BuildStudioObjectTransform.clampPosition(
+                    item.position + axis.unitVector * delta,
+                    coordinateSpace: coordinateSpace
+                )
+                updated[item.localId] = nextPos
+            }
+        case .center:
+            let targetCenter = axisComponent(of: selectionBounds.center, axis: axis)
+            for item in items {
+                let delta = targetCenter - axisComponent(of: item.bounds.center, axis: axis)
+                let nextPos = BuildStudioObjectTransform.clampPosition(
+                    item.position + axis.unitVector * delta,
+                    coordinateSpace: coordinateSpace
+                )
+                updated[item.localId] = nextPos
+            }
+        case .pack:
+            let sorted = items.sorted { lhs, rhs in
+                let lMin = axisComponent(of: lhs.bounds.min, axis: axis)
+                let rMin = axisComponent(of: rhs.bounds.min, axis: axis)
+                if lMin != rMin { return lMin < rMin }
+                return lhs.localId < rhs.localId
+            }
+            var cursor = axisComponent(of: selectionBounds.min, axis: axis)
+            for item in sorted {
+                let itemMin = axisComponent(of: item.bounds.min, axis: axis)
+                let itemExtent = max(axisComponent(of: item.bounds.max, axis: axis) - itemMin, 0)
+                let delta = cursor - itemMin
+                let nextPos = BuildStudioObjectTransform.clampPosition(
+                    item.position + axis.unitVector * delta,
+                    coordinateSpace: coordinateSpace
+                )
+                updated[item.localId] = nextPos
+                cursor += itemExtent
+            }
+        }
+        return updated
+    }
+
+    private static func axisComponent(of vector: SIMD3<Float>, axis: WorldGizmoAxis) -> Float {
+        switch axis {
+        case .x: return vector.x
+        case .y: return vector.y
+        case .z: return vector.z
+        }
+    }
+
+    private static func replacingAxisComponent(
+        of vector: SIMD3<Float>,
+        axis: WorldGizmoAxis,
+        with value: Float
+    ) -> SIMD3<Float> {
+        var result = vector
+        switch axis {
+        case .x: result.x = value
+        case .y: result.y = value
+        case .z: result.z = value
+        }
+        return result
     }
 
     /// Computes a normalized world-space ray `(origin, direction)` from a viewport point (top-left origin).
@@ -5307,17 +6633,19 @@ enum WorldGizmoMath {
         }
 
         let handleLength = gizmoScale(for: gizmoState.anchorPosition, cameraEye: pose.eye)
+        let frameRot = gizmoState.effectiveRulerRotation
         let hitTolerance = handleLength * 0.20
         var bestAxis: WorldGizmoAxis?
         var bestDistance = Float.greatestFiniteMagnitude
 
         switch gizmoState.mode {
-        case .none:
+        case .none, .align:
             return nil
         case .move, .scale:
             for axis in WorldGizmoAxis.allCases {
-                let segStart = gizmoState.anchorPosition + axis.unitVector * (handleLength * 0.12)
-                let segEnd = gizmoState.anchorPosition + axis.unitVector * (handleLength * 1.08)
+                let axisDir = axisDirection(for: axis, frameRotation: frameRot)
+                let segStart = gizmoState.anchorPosition + axisDir * (handleLength * 0.12)
+                let segEnd = gizmoState.anchorPosition + axisDir * (handleLength * 1.08)
                 let dist = rayToSegmentDistance(
                     rayOrigin: ray.origin,
                     rayDir: ray.direction,
@@ -5332,11 +6660,12 @@ enum WorldGizmoMath {
         case .rotate:
             let ringRadius = handleLength * 0.85
             for axis in WorldGizmoAxis.allCases {
+                let axisDir = axisDirection(for: axis, frameRotation: frameRot)
                 guard let hit = intersectRayPlane(
                     rayOrigin: ray.origin,
                     rayDir: ray.direction,
                     planePoint: gizmoState.anchorPosition,
-                    planeNormal: axis.unitVector
+                    planeNormal: axisDir
                 ) else { continue }
                 let radialDist = abs(simd_length(hit - gizmoState.anchorPosition) - ringRadius)
                 if radialDist <= hitTolerance && radialDist < bestDistance {
@@ -5357,28 +6686,45 @@ enum WorldGizmoMath {
         viewportSize: SIMD2<Float>,
         pose: WorldEngineCameraPose,
         initialTransform: BuildStudioObjectTransform,
-        snap: WorldGizmoSnapConfig
+        snap: WorldGizmoSnapConfig,
+        referenceRotation: simd_quatf? = nil
     ) -> BuildStudioObjectTransform {
         guard let startRay = screenRay(at: startPoint, viewportSize: viewportSize, pose: pose),
               let currentRay = screenRay(at: currentPoint, viewportSize: viewportSize, pose: pose) else {
             return initialTransform
         }
 
-        let axisDir = axis.unitVector
+        let frameRot = rulerRotation(
+            for: snap.rulerMode,
+            objectRotation: initialTransform.quaternion,
+            referenceRotation: referenceRotation
+        )
+        let axisDir = axisDirection(for: axis, frameRotation: frameRot)
         let anchor = initialTransform.position
 
         switch mode {
-        case .none:
+        case .none, .align:
             return initialTransform
         case .move:
             let t0 = closestParamOnAxis(rayOrigin: startRay.origin, rayDir: startRay.direction, axisOrigin: anchor, axisDir: axisDir)
             let t1 = closestParamOnAxis(rayOrigin: currentRay.origin, rayDir: currentRay.direction, axisOrigin: anchor, axisDir: axisDir)
             var delta = t1 - t0
+            let rawPos: SIMD3<Float>
             if snap.enabled {
-                delta = snapValue(delta, step: snap.gridStepMeters)
+                let step = snap.effectiveGridStepMeters
+                if snap.absoluteWorldGrid && snap.rulerMode == .world {
+                    let candidate = anchor + axisDir * delta
+                    let snappedAxisValue = snapValue(axisComponent(of: candidate, axis: axis), step: step)
+                    rawPos = replacingAxisComponent(of: candidate, axis: axis, with: snappedAxisValue)
+                } else {
+                    delta = snapValue(delta, step: step)
+                    rawPos = anchor + axisDir * delta
+                }
+            } else {
+                rawPos = anchor + axisDir * delta
             }
             let nextPos = BuildStudioObjectTransform.clampPosition(
-                anchor + axisDir * delta,
+                rawPos,
                 coordinateSpace: initialTransform.coordinateSpace
             )
             return BuildStudioObjectTransform(
@@ -5392,7 +6738,7 @@ enum WorldGizmoMath {
             let t1 = closestParamOnAxis(rayOrigin: currentRay.origin, rayDir: currentRay.direction, axisOrigin: anchor, axisDir: axisDir)
             var delta = (t1 - t0) * 2.0
             if snap.enabled {
-                delta = snapValue(delta, step: snap.scaleStepMeters)
+                delta = snapValue(delta, step: snap.effectiveScaleStepMeters)
             }
             var nextScale = initialTransform.scale
             switch axis {
@@ -5426,16 +6772,12 @@ enum WorldGizmoMath {
             } else {
                 deltaDeg = (currentPoint.x - startPoint.x) * 0.5
             }
-            let effectiveDeg = snap.enabled ? snapValue(deltaDeg, step: snap.angleStepDegrees) : deltaDeg
-            var nextRot = initialTransform.rotationDegrees
-            switch axis {
-            case .x: nextRot.x += effectiveDeg
-            case .y: nextRot.y += effectiveDeg
-            case .z: nextRot.z += effectiveDeg
-            }
+            let effectiveDeg = snap.enabled ? snapValue(deltaDeg, step: snap.effectiveAngleStepDegrees) : deltaDeg
+            let deltaQ = simd_quatf(angle: effectiveDeg * Float.pi / 180.0, axis: axisDir)
+            let nextQ = simd_normalize(deltaQ * initialTransform.quaternion)
             return BuildStudioObjectTransform(
                 position: initialTransform.position,
-                rotationDegrees: BuildStudioObjectTransform.normalizeEulerDegrees(nextRot),
+                rotationDegrees: BuildStudioObjectTransform.eulerDegrees(from: nextQ),
                 scale: initialTransform.scale,
                 coordinateSpace: initialTransform.coordinateSpace
             )
@@ -5520,11 +6862,30 @@ enum WorldGizmoMath {
         let closestOnRay = rayOrigin + rayDir * tRay
         return simd_length(closestOnSeg - closestOnRay)
     }
+
+    private static func rayToPointDistance(
+        rayOrigin: SIMD3<Float>,
+        rayDir: SIMD3<Float>,
+        point: SIMD3<Float>
+    ) -> Float {
+        let t = max(simd_dot(point - rayOrigin, rayDir), 0)
+        let closestOnRay = rayOrigin + rayDir * t
+        return simd_length(point - closestOnRay)
+    }
 }
 
 extension BaseWorldRenderEngine {
     func pickGizmoAxis(at point: SIMD2<Float>, viewportSize: SIMD2<Float>) -> WorldGizmoAxis? {
         WorldGizmoMath.pickAxis(
+            at: point,
+            viewportSize: viewportSize,
+            pose: cameraPose,
+            gizmoState: gizmoState
+        )
+    }
+
+    func pickGizmoAlignHandle(at point: SIMD2<Float>, viewportSize: SIMD2<Float>) -> WorldGizmoAlignHandle? {
+        WorldGizmoMath.pickAlignHandle(
             at: point,
             viewportSize: viewportSize,
             pose: cameraPose,

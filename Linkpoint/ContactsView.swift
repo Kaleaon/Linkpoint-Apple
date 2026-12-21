@@ -189,6 +189,7 @@ struct ContactsView: View {
             Text(L10n.Shell.Contacts.noSavedContacts.key)
                 .linkpointFont(.title3)
                 .fontWeight(.semibold)
+                .linkpointHeading(.h2)
             Text(L10n.Shell.Contacts.emptySubtitle.key)
                 .linkpointFont(.body)
                 .foregroundStyle(.secondary)

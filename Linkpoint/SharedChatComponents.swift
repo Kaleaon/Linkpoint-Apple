@@ -729,13 +729,13 @@ struct ChatMessageComposerView: View {
                     }
                 }
             #endif
-            if history.canRecallPrevious || history.canRecallNext {
+            if ChatComposerAssistPolicy.showsHistoryStrip(
+                isRecalling: history.isRecalling
+            ) {
                 HStack(spacing: 8) {
-                    if history.isRecalling {
-                        Text(verbatim: L10n.Shell.Chat.historyRecalling.localized(in: locale))
-                            .linkpointFont(.caption)
-                            .foregroundStyle(.secondary)
-                    }
+                    Text(verbatim: L10n.Shell.Chat.historyRecalling.localized(in: locale))
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
                     Spacer()
                     Button {
                         recallPrevious()
@@ -764,6 +764,24 @@ struct ChatMessageComposerView: View {
             }
             HStack(spacing: 8) {
                 composerTextField
+                if ChatComposerAssistPolicy.showsInlineRecallTrigger(
+                    hasHistory: history.hasHistory,
+                    isRecalling: history.isRecalling,
+                    draftIsEmpty: text.isEmpty
+                ) {
+                    Button {
+                        recallPrevious()
+                    } label: {
+                        Image(systemName: "chevron.up")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .accessibilityIdentifier("chat_composer_history_recall")
+                    .accessibilityLabel(
+                        L10n.Shell.Chat.historyPreviousA11y.localized(in: locale)
+                    )
+                }
                 sendButton
             }
         }

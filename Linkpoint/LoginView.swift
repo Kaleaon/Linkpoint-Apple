@@ -44,6 +44,7 @@ struct LoginView: View {
     /// never in a floater, never in the WKWebView sheet).
     @Environment(\.openURL) private var openURL
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointReduceTransparency) private var reduceTransparency
     @Environment(\.locale) private var locale
 
     @State private var grid: linkpoint_base.Grid
@@ -130,6 +131,9 @@ struct LoginView: View {
     /// opened from the disconnect banner's View-chat
     /// strip; read-only, like Android's sheet.
     @State private var retainedChatSheetOpen = false
+    /// Pre-login Offline Companion Hub sheet (chat logs, lookbook, encrypted outbox).
+    @State private var offlineHubSheetOpen = false
+    @State private var offlineOutboxPendingCount = 0
     @State private var savedProfilesExpanded = false
     @State private var tosStatusAnnouncement: String?
     @State private var pendingDestructiveAction: PendingDestructiveAction?
@@ -255,7 +259,53 @@ struct LoginView: View {
 
     private var isAnySecondarySheetOpen: Bool {
         joinSheetOpen || languageSheetOpen || appearanceSheetOpen || bugReportsSheetOpen || helpSheetOpen || backupRestoreSheetOpen
-            || retainedChatSheetOpen
+            || retainedChatSheetOpen || offlineHubSheetOpen
+    }
+
+    private var currentOfflineOutboxScope: String {
+        OfflineOutboxStore.canonicalAccountScope(gridKey: grid.key, accountName: name)
+    }
+
+    private var offlineHubAccountOptions: [OfflineHubAccountOption] {
+        var options: [OfflineHubAccountOption] = []
+        var seenScopes = Set<String>()
+        let currentScope = currentOfflineOutboxScope
+        if !currentScope.isEmpty {
+            let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            options.append(
+                OfflineHubAccountOption(
+                    gridKey: grid.key,
+                    accountName: trimmedName,
+                    displayLabel: "\(trimmedName) (\(grid.label))",
+                    canonicalScope: currentScope
+                )
+            )
+            seenScopes.insert(currentScope)
+        }
+        for profile in profiles {
+            let scope = OfflineOutboxStore.canonicalAccountScope(
+                gridKey: profile.gridKey,
+                accountName: profile.name
+            )
+            guard !scope.isEmpty, seenScopes.insert(scope).inserted else { continue }
+            let gridLabel = SessionBridge.displayLabel(forProfile: profile)
+            options.append(
+                OfflineHubAccountOption(
+                    gridKey: profile.gridKey,
+                    accountName: profile.name,
+                    displayLabel: "\(profile.name) (\(gridLabel))",
+                    canonicalScope: scope
+                )
+            )
+        }
+        return options
+    }
+
+    private func refreshOfflineOutboxPendingCount() {
+        let scope = currentOfflineOutboxScope
+        offlineOutboxPendingCount = scope.isEmpty
+            ? 0
+            : OfflineOutboxStore.shared.pendingCount(accountScope: scope)
     }
 
     /// The core JoinFlow gate for this grid (system grids only).
@@ -588,9 +638,11 @@ struct LoginView: View {
     private func deleteCustomGrid(key deletedKey: String) {
         guard CustomGridRecord.isCustomGridKey(deletedKey) else { return }
         customGrids = CustomGridStore.remove(key: deletedKey)
+        _ = OfflineOutboxStore.shared.clearGrid(gridKey: deletedKey)
         if grid.key == deletedKey {
             selectGrid(SessionBridge.builtInGrids[0])
         }
+        refreshOfflineOutboxPendingCount()
     }
 
     private func confirmInsecureHTTPLogin() {
@@ -856,15 +908,32 @@ struct LoginView: View {
             )
             .linkpointScreenSurface()
         }
+        .sheet(
+            isPresented: $offlineHubSheetOpen,
+            onDismiss: { refreshOfflineOutboxPendingCount() }
+        ) {
+            OfflineCompanionHubView(
+                accountOptions: offlineHubAccountOptions,
+                initialScope: currentOfflineOutboxScope
+            )
+            .linkpointScreenSurface()
+        }
         .destructiveConfirmation($pendingDestructiveAction)
         .onAppear {
             lifecycleStore.refreshDiagnosticsState()
             launchModals.setExternalOverlayOpen(isAnySecondarySheetOpen)
             seedFromHostDraftIfNeeded()
             reloadLoginDestinations()
+            refreshOfflineOutboxPendingCount()
             if let pendingDest = lifecycleStore.pendingLoginDestination {
                 applyPendingLoginDestination(pendingDest)
             }
+        }
+        .onChange(of: name) { _, _ in
+            refreshOfflineOutboxPendingCount()
+        }
+        .onChange(of: grid.key) { _, _ in
+            refreshOfflineOutboxPendingCount()
         }
         .onChange(of: isAnySecondarySheetOpen) { _, open in
             launchModals.setExternalOverlayOpen(open)
@@ -1005,36 +1074,42 @@ struct LoginView: View {
                     Text(verbatim: grid.loginUrl)
                         .linkpointFont(12)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .accessibleLineLimit(1)
                         .truncationMode(.middle)
-                    HStack(spacing: 12) {
-                        Button {
-                            openEditCustomGridForm()
-                        } label: {
-                            Text(L10n.Login.editCustomGrid.key)
+                    AccessibleAdaptiveStack(
+                        horizontalAlignment: .center,
+                        verticalAlignment: .leading,
+                        spacing: 12,
+                        verticalSpacing: 8
+                    ) {
+                        AccessibleFittingStack(spacing: 12, verticalSpacing: 8) {
+                            Button {
+                                openEditCustomGridForm()
+                            } label: {
+                                Text(L10n.Login.editCustomGrid.key)
+                                    .linkpointFont(13)
+                            }
+                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                            .disabled(working || refreshingCustomGrid)
+                            .accessibilityLabel(Text(L10n.Login.editCustomGrid.key))
+                            .accessibilityIdentifier("login_edit_custom_grid")
+
+                            Button {
+                                refreshSelectedCustomGrid()
+                            } label: {
+                                Text(
+                                    refreshingCustomGrid
+                                        ? L10n.Login.refreshingGridInfo.key
+                                        : L10n.Login.refreshCustomGrid.key
+                                )
                                 .linkpointFont(13)
+                            }
+                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                            .disabled(working || refreshingCustomGrid)
+                            .accessibilityLabel(Text(L10n.Login.refreshCustomGrid.key))
+                            .accessibilityIdentifier("login_refresh_custom_grid")
                         }
-                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                        .disabled(working || refreshingCustomGrid)
-                        .accessibilityLabel(Text(L10n.Login.editCustomGrid.key))
-                        .accessibilityIdentifier("login_edit_custom_grid")
-
-                        Button {
-                            refreshSelectedCustomGrid()
-                        } label: {
-                            Text(
-                                refreshingCustomGrid
-                                    ? L10n.Login.refreshingGridInfo.key
-                                    : L10n.Login.refreshCustomGrid.key
-                            )
-                            .linkpointFont(13)
-                        }
-                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                        .disabled(working || refreshingCustomGrid)
-                        .accessibilityLabel(Text(L10n.Login.refreshCustomGrid.key))
-                        .accessibilityIdentifier("login_refresh_custom_grid")
-
-                        Spacer()
+                        .frame(maxWidth: .infinity, alignment: .leading)
 
                         Button(role: .destructive) {
                             requestDeleteSelectedCustomGrid()
@@ -1256,7 +1331,11 @@ struct LoginView: View {
                         .linkpointFont(12)
                         .foregroundStyle(.secondary)
                         .linkpointHeading(.h2)
-                    HStack(spacing: 8) {
+                    AccessibleAdaptiveStack(
+                        horizontalAlignment: .center,
+                        verticalAlignment: .leading,
+                        spacing: 8
+                    ) {
                         Menu {
                             Button(L10n.Shell.Login.customProfile.key) { applyProfile(nil) }
                             ForEach(profiles, id: \.label) { profile in
@@ -1265,38 +1344,40 @@ struct LoginView: View {
                         } label: {
                             HStack {
                                 Text(selectedProfile.map(profileChipLabel) ?? L10n.Shell.Login.customProfile.localized(in: locale))
-                                    .lineLimit(1)
+                                    .accessibleLineLimit(1)
                                     .truncationMode(.tail)
                                 Spacer()
                                 Image(systemName: "chevron.up.chevron.down")
                                     .foregroundStyle(.secondary)
                             }
                             .padding(.horizontal, 12)
-                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                            .frame(maxWidth: .infinity, minHeight: AccessibleControlsDefaults.minControlRowHeight, alignment: .leading)
                             .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
                         }
                         .layoutPriority(1)
                         .disabled(working)
                         .accessibilityLabel(Text(LocalizedStringKey("login.select_saved_profile")))
                         .accessibilityIdentifier("login_profile_picker")
-                        Button { saveProfileFromForm() } label: {
-                            Text(LocalizedStringKey("login.save_profile"))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.75)
+                        AccessibleFittingStack(spacing: 8) {
+                            Button { saveProfileFromForm() } label: {
+                                Text(LocalizedStringKey("login.save_profile"))
+                                    .accessibleLineLimit(1)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.large)
+                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                            .disabled(working || name.trimmingCharacters(in: .whitespaces).isEmpty)
+                            .accessibilityIdentifier("login_save_profile")
+                            Button(role: .destructive) { requestRemoveSelectedProfile() } label: {
+                                Text(L10n.Login.removeProfile.key)
+                                    .accessibleLineLimit(1)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.large)
+                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                            .disabled(working || selectedProfile == nil)
+                            .accessibilityIdentifier("login_remove_profile")
                         }
-                        .buttonStyle(.bordered)
-                        .controlSize(.large)
-                        .disabled(working || name.trimmingCharacters(in: .whitespaces).isEmpty)
-                        .accessibilityIdentifier("login_save_profile")
-                        Button(role: .destructive) { requestRemoveSelectedProfile() } label: {
-                            Text(L10n.Login.removeProfile.key)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.75)
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.large)
-                        .disabled(working || selectedProfile == nil)
-                        .accessibilityIdentifier("login_remove_profile")
                     }
                 }
                 .padding(.top, 6)
@@ -1339,8 +1420,7 @@ struct LoginView: View {
                 Spacer()
                 Button { saveProfileFromForm() } label: {
                     Text(L10n.Common.save.key)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
+                        .accessibleLineLimit(1)
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
@@ -1408,7 +1488,7 @@ struct LoginView: View {
                     minHeight: AccessibleControlsDefaults.minControlRowHeight
                 )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.linkpointFocusable)
         .disabled(working)
         .accessibilityLabel(
             passwordVisible
@@ -2012,6 +2092,24 @@ struct LoginView: View {
         }
 
         Button {
+            offlineHubSheetOpen = true
+        } label: {
+            let hubTitle: String = if offlineOutboxPendingCount > 0 {
+                L10n.Shell.OfflineOutbox.hubButtonWithCount.localized(in: locale).substitutingPlaceholders(
+                    ["count": "\(offlineOutboxPendingCount)"]
+                )
+            } else {
+                L10n.Shell.OfflineOutbox.hubButton.localized(in: locale)
+            }
+            Label(hubTitle, systemImage: "tray.full")
+                .frame(maxWidth: .infinity, minHeight: 44)
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.large)
+        .disabled(working)
+        .accessibilityIdentifier("login_offline_companion_hub")
+
+        Button {
             backupRestoreSheetOpen = true
         } label: {
             Label(L10n.Shell.Login.restoreBackup.key, systemImage: "arrow.counterclockwise.circle")
@@ -2059,9 +2157,12 @@ struct LoginView: View {
                     minWidth: CGFloat(loginLanguagePillPlan.minTouchTargetPt),
                     minHeight: CGFloat(loginLanguagePillPlan.minTouchTargetPt)
                 )
-                .background(.ultraThinMaterial, in: Capsule())
+                .background(
+                    theme.translucentSurfaceStyle(.ultraThinMaterial, reduceTransparency: reduceTransparency),
+                    in: Capsule()
+                )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.linkpointFocusableCapsule)
             .disabled(working)
             .accessibilityLabel(L10n.Shell.Language.pickerTitle.key)
             .accessibilityValue(Text(verbatim: loginLanguagePillPlan.accessibilityValue))
@@ -2445,6 +2546,7 @@ struct LoginView: View {
         LoginProfileStore.save(profiles)
         MfaHardeningPolicy.deleteMfaHash(gridKey: profile.gridKey, name: profile.name)
         LoginDestinationStore.clear(gridKey: profile.gridKey, name: profile.name)
+        _ = OfflineOutboxStore.shared.clearAccount(gridKey: profile.gridKey, accountName: profile.name)
         _ = lifecycleStore.clearSavedPassword(gridKey: profile.gridKey, avatarName: profile.name)
         if selectedProfile?.normalizedIdentity() == profile.normalizedIdentity() {
             selectedProfile = nil
@@ -2455,6 +2557,7 @@ struct LoginView: View {
         )
         refreshSavedPasswordState()
         reloadLoginDestinations()
+        refreshOfflineOutboxPendingCount()
     }
 
     private func attemptLogin(allowInsecureHTTP: Bool? = nil) {
@@ -2498,6 +2601,7 @@ private struct RetainedChatSheetView: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
+    @Environment(ChatIntelligenceController.self) private var chatIntelligence
 
     // Decomposed (s1591): macOS CI still reported a
     // diagnostic-less type-checker failure at this `body`
@@ -2505,6 +2609,19 @@ private struct RetainedChatSheetView: View {
     // title get typed builders and each row is its own View type.
     private var sheetTitle: String {
         L10n.Session.disconnectViewChat.localized(in: locale)
+    }
+
+    private var retainedDigestMessages: [ChatDigestMessage] {
+        lines.map { line in
+            ChatDigestMessage(
+                id: line.entryId,
+                senderName: line.fromName,
+                text: line.text,
+                timestampMs: line.timestampMs,
+                isOutgoing: line.outgoing,
+                isSystem: false
+            )
+        }
     }
 
     @ToolbarContentBuilder
@@ -2524,11 +2641,35 @@ private struct RetainedChatSheetView: View {
                 verbatimTitle: sheetTitle,
                 showsDismissButton: false
             )
+            .onAppear {
+                _ = chatIntelligence.summarizeRetainedThread(
+                    threadTitle: sheetTitle,
+                    messages: retainedDigestMessages
+                )
+            }
+            .onChange(of: lines.count) { _, _ in
+                _ = chatIntelligence.summarizeRetainedThread(
+                    threadTitle: sheetTitle,
+                    messages: retainedDigestMessages
+                )
+            }
     }
 
     private var chatScroll: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 10) {
+                if let digestState = chatIntelligence.digestStates[ChatIntelligenceController.retainedThreadKey] {
+                    ChatCatchUpDigestCard(
+                        state: digestState,
+                        isRetainedThread: true,
+                        onToggleExpanded: {
+                            chatIntelligence.toggleDigestExpanded(
+                                threadKey: ChatIntelligenceController.retainedThreadKey
+                            )
+                        },
+                        accessibilityPrefix: "retained_chat_digest_card"
+                    )
+                }
                 ForEach(lines) { line in
                     RetainedChatLineView(line: line)
                 }

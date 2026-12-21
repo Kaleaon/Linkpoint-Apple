@@ -54,15 +54,15 @@ public enum MaterialBundlePolicy {
     public static let bundleDirectory = "Linkpoint/Materials"
     public static let includeDirectivePrefix = "//!include"
 
-    /// The 21 canonical materials, Android HEAD order
+    /// The 23 canonical materials, alphabetical order
     /// (materials/*.mat == Linkpoint/Materials/*.filamat).
     public static let catalog: [String] = [
         "aurora_sky", "beacon", "clouds", "flat", "god_rays",
         "particle", "particle_add", "prim", "prim_blend",
-        "prim_lit", "prim_lit_blend", "prim_lit_mask", "prim_lit_skinned",
-        "prim_lit_skinned_mask", "prim_unlit_skinned", "sky",
-        "stars", "terrain", "underwater", "water",
-        "weather_precip",
+        "prim_blend_highlight", "prim_lit", "prim_lit_blend", "prim_lit_mask",
+        "prim_lit_skinned", "prim_lit_skinned_mask", "prim_unlit_skinned",
+        "sky", "stars", "terrain", "underwater", "water",
+        "water_lit", "weather_precip",
     ]
 
     /// Shared GLSL includes expanded before matc runs.
@@ -70,7 +70,7 @@ public enum MaterialBundlePolicy {
 
     /// Materials whose source uses a //!include directive
     /// (all include atmosphere.glsl at Android HEAD).
-    public static let includeUsers: [String] = ["clouds", "sky", "water"]
+    public static let includeUsers: [String] = ["clouds", "sky", "water", "water_lit"]
 
     public static func sourcePath(_ name: String) -> String {
         "\(sourceDirectory)/\(name).mat"

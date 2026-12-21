@@ -48,7 +48,7 @@ struct McpKillSwitchChipView: View {
                 in: Capsule()
             )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.linkpointFocusableCapsule)
         .accessibilityLabel(
             labels.chipDescription(
                 killSwitchEngaged: killSwitchEngaged
@@ -74,6 +74,7 @@ struct McpApprovalSheetView: View {
             Label(L10n.Shell.Mcp.toolApprovalRequired.key, systemImage: "exclamationmark.shield.fill")
                 .linkpointFont(.headline)
                 .foregroundStyle(theme.scheme.primary.color)
+                .linkpointHeading(.h1)
 
             VStack(alignment: .leading, spacing: 6) {
                 Text(
@@ -273,7 +274,7 @@ struct McpControlCenterView: View {
                         .frame(minHeight: CGFloat(McpControlCenterPolicy.scopeChipMinHeight))
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.linkpointFocusable)
                     .accessibilityIdentifier(McpControlCenterPolicy.scopeTag(scope))
                 }
             }
@@ -454,7 +455,7 @@ struct McpControlCenterView: View {
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.linkpointFocusable)
                 .accessibilityIdentifier(McpControlCenterPolicy.profileTag(profile))
             }
         } header: {
