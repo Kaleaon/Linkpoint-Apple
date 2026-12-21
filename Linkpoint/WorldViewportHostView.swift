@@ -800,6 +800,130 @@ final class WorldViewportHostController {
         return BuildStudioObjectTransform()
     }
 
+    func linkedParts(for localId: Int64) -> [WorldLinksetPart] {
+        guard localId > 0,
+              let baseEngine = engine as? BaseWorldRenderEngine
+        else {
+            return []
+        }
+        var nodesByLocalId: [Int64: WorldLinksetPrimNode] = [:]
+        nodesByLocalId.reserveCapacity(baseEngine.primsByLocalId.count)
+        for (primId, prim) in baseEngine.primsByLocalId {
+            nodesByLocalId[primId] = WorldLinksetPrimNode(
+                localId: prim.localId,
+                parentId: prim.parentId,
+                name: prim.name,
+                isAvatar: prim.isAvatar
+            )
+        }
+        return WorldBuildSelectionState.resolveLinksetParts(
+            for: localId,
+            in: nodesByLocalId
+        )
+    }
+
+    var activeLinkedParts: [WorldLinksetPart] {
+        guard let localId = buildSelection.primaryLocalId ?? selectedPick?.localId,
+              localId > 0,
+              !(selectedPick?.isAvatar ?? false),
+              !(selectedPick?.isHudPrim ?? false)
+        else {
+            return []
+        }
+        return linkedParts(for: localId)
+    }
+
+    @discardableResult
+    func selectLinkedPart(localId: Int64) -> WorldPickResult? {
+        guard localId > 0,
+              let baseEngine = engine as? BaseWorldRenderEngine,
+              let prim = baseEngine.primsByLocalId[localId],
+              !prim.isAvatar
+        else {
+            return nil
+        }
+
+        let trimmedName = prim.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let label = trimmedName.isEmpty ? "Prim \(prim.localId)" : trimmedName
+        let distance = simd_distance(baseEngine.cameraPose.eye, prim.position)
+        let pick = WorldPickResult(
+            localId: prim.localId,
+            fullId: prim.fullId,
+            label: label,
+            isHudPrim: false,
+            isAvatar: false,
+            isScripted: prim.isScripted,
+            isAnimesh: prim.isAnimesh,
+            hoverText: prim.hoverText,
+            face: -1,
+            uv: .zero,
+            st: .zero,
+            worldPosition: prim.position,
+            distanceMeters: distance,
+            clickAction: prim.clickAction
+        )
+
+        buildSelection.editLinked = true
+        buildSelection.selectSingle(prim.localId)
+        selectedPick = pick
+
+        if let commerceStore = boundCommerceStore {
+            let hasCachedLocal = commerceStore.objectPropertiesByLocalId[pick.localId] != nil
+            let hasCachedSale = pick.fullId.flatMap { commerceStore.objectPropertiesById[$0] } != nil
+            if !hasCachedLocal && !hasCachedSale {
+                if commerceStore.objectPropertiesCapabilityStatus == .available {
+                    _ = commerceStore.requestObjectProperties(localId: pick.localId)
+                }
+                if let fullId = pick.fullId {
+                    Task { @MainActor in
+                        _ = await commerceStore.requestObjectProperties(objectId: fullId)
+                    }
+                }
+            }
+            if let fullId = pick.fullId {
+                Task { @MainActor in
+                    _ = await commerceStore.fetchObjectMedia(
+                        objectId: fullId,
+                        localId: pick.localId,
+                        objectName: pick.label
+                    )
+                }
+            }
+        }
+
+        if let renderingStore = boundRenderingStore {
+            renderingStore.noteViewportTelemetry(
+                cameraEye: baseEngine.cameraPose.eye,
+                diagnostics: baseEngine.diagnosticsSnapshot,
+                selectedLocalId: pick.localId
+            )
+            if renderingStore.showLodDebug {
+                renderingStore.refreshLodDebugSnapshot()
+            }
+        }
+
+        syncGizmoState()
+        return pick
+    }
+
+    @discardableResult
+    func stepLinkedPart(delta: Int) -> WorldPickResult? {
+        guard let currentLocalId = buildSelection.primaryLocalId ?? selectedPick?.localId,
+              currentLocalId > 0
+        else {
+            return nil
+        }
+        let parts = linkedParts(for: currentLocalId)
+        guard let nextPart = WorldBuildSelectionState.stepLinkedPart(
+            in: parts,
+            currentLocalId: currentLocalId,
+            delta: delta
+        ) else {
+            return nil
+        }
+        return selectLinkedPart(localId: nextPart.localId)
+    }
+
     func alignItemsForSelection() -> [WorldGizmoAlignItem] {
         let selectedIds = buildSelection.selectedLocalIds
         guard selectedIds.count >= 2 else { return [] }
@@ -1088,6 +1212,7 @@ struct WorldViewportHostView: View {
     @State private var controller = WorldViewportHostController()
     @AccessibilityFocusState private var focusedCockpitTriggerId: String?
     @State private var showingGesturesSheet = false
+    @State private var showingMiniMapSheet = false
     @State private var showingCameraSheet = false
     @State private var showingRlvaAuditSheet = false
     @State private var showingDiagnosticsSheet = false
@@ -1139,6 +1264,18 @@ struct WorldViewportHostView: View {
     private var performanceMonitorEnabled: Bool = RenderStatsHudPolicy.defaultPerformanceMonitorEnabled
     @AppStorage(WorldHudLayoutState.userHudHiddenDefaultsKey)
     private var hideWornHudsLive: Bool = false
+    @AppStorage(HudClusterVisibilityPolicy.topEssentialsBarKey)
+    private var hudShowTopEssentialsBar: Bool = true
+    @AppStorage(HudClusterVisibilityPolicy.movementPadKey)
+    private var hudShowMovementPad: Bool = true
+    @AppStorage(HudClusterVisibilityPolicy.actionClusterKey)
+    private var hudShowActionCluster: Bool = true
+    @AppStorage(HudClusterVisibilityPolicy.bottomChatBarKey)
+    private var hudShowBottomChatBar: Bool = true
+    @AppStorage(HudClusterVisibilityPolicy.miniMapKey)
+    private var hudShowMiniMap: Bool = false
+    @AppStorage(HudClusterVisibilityPolicy.lagMeterKey)
+    private var hudShowLagMeter: Bool = false
     @State private var statsHudExpanded = false
     #if canImport(UIKit)
         @State private var showingSnapshotPreviewSheet = false
@@ -1172,8 +1309,27 @@ struct WorldViewportHostView: View {
     var showChatBar: Bool = true
     var bottomClearance: CGFloat?
 
+    /// Live HUD cluster gate (Android 2679861b, policy
+    /// c853): QuickPrefs visibility flags + zen + pick.
+    private var hudGatePlan: HudCockpitGatePlan {
+        HudCockpitGatePolicy.plan(
+            settings: HudClusterVisibilitySettings(
+                showTopEssentialsBar: hudShowTopEssentialsBar,
+                showMovementPad: hudShowMovementPad,
+                showActionCluster: hudShowActionCluster,
+                showBottomChatBar: hudShowBottomChatBar,
+                showMiniMap: hudShowMiniMap,
+                performanceMonitorEnabled:
+                    performanceMonitorEnabled,
+                showRenderStats: showRenderStats,
+                showLagMeter: hudShowLagMeter),
+            zenActive: controller.cockpit.zenMode,
+            pickActive: controller.selectedPick != nil)
+    }
+
     private var isChatBarVisible: Bool {
-        showChatBar && !controller.cockpit.zenMode && !suppressInterfaceUIForSnapshot
+        showChatBar && hudGatePlan.showBottomChatBar
+            && !suppressInterfaceUIForSnapshot
     }
 
     private var shouldShowWorldControlsOverlay: Bool {
@@ -1682,7 +1838,10 @@ struct WorldViewportHostView: View {
     private var hostSheetsStage1: some View {
         hostLifecycle
             .sheet(isPresented: $showingGesturesSheet) {
-                GesturesView()
+                WorldGesturesQuickPlayView()
+            }
+            .sheet(isPresented: $showingMiniMapSheet) {
+                MinimapView()
             }
             .sheet(isPresented: $showingCameraSheet) {
                 CameraView()
@@ -1852,6 +2011,14 @@ struct WorldViewportHostView: View {
                         case .removeFriend(let id, let name):
                             let result = socialChatStore.terminateFriendship(friendId: id, name: name)
                             controller.buildStatusMessage = result.statusMessage
+                        case .grantModifyObjects(let id, _):
+                            let updated = RadarFriendRights.toggling(
+                                RadarFriendRights.modify,
+                                enabled: true,
+                                in: socialChatStore.friendRightsGiven(for: id)
+                            )
+                            let result = socialChatStore.grantUserRights(friendId: id, rightsMask: updated)
+                            controller.buildStatusMessage = result.statusMessage
                         }
                     }
                     .accessibilityIdentifier(spec.confirmAccessibilityId)
@@ -1969,6 +2136,17 @@ struct WorldViewportHostView: View {
                         }
                         controller.engine?.applyOptimisticPrimTransform(localId: localId, transform: transform)
                         controller.syncGizmoState()
+                    },
+                    onSelectLinkedPart: { localId in
+                        if let pick = controller.selectLinkedPart(localId: localId) {
+                            buildStudioTarget = makeBuildStudioTarget(
+                                localId: pick.localId,
+                                objectId: pick.fullId,
+                                label: pick.label,
+                                initialFaceIndex: -1,
+                                initialTab: .object
+                            )
+                        }
                     },
                     initialGizmoSnap: controller.gizmoSnap,
                     onUpdateGizmoSnap: { updated in
@@ -2481,7 +2659,7 @@ struct WorldViewportHostView: View {
             // Top bar: Essentials cockpit (hidden in Zen) + Zen toggle (always reachable TopEnd)
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .top, spacing: 8) {
-                    if !controller.cockpit.zenMode {
+                    if hudGatePlan.showTopEssentialsBar {
                         WorldEssentialsCockpit(
                             state: $controller.cockpit,
                             focusedTriggerId: $focusedCockpitTriggerId,
@@ -2493,6 +2671,30 @@ struct WorldViewportHostView: View {
                         )
                     } else {
                         Spacer(minLength: 0)
+                    }
+
+                    if hudGatePlan.restoreChipVisible,
+                       !suppressInterfaceUIForSnapshot {
+                        Button {
+                            hudShowTopEssentialsBar = true
+                            hudShowMovementPad = true
+                            hudShowActionCluster = true
+                            hudShowBottomChatBar = true
+                        } label: {
+                            Label(
+                                HudClusterVisibilityLabels
+                                    .localized(in: locale).showAll,
+                                systemImage: "eye")
+                                .linkpointFont(
+                                    .caption, weight: .semibold)
+                                .padding(.horizontal, 10)
+                                .frame(
+                                    minHeight: HudCockpitGatePolicy
+                                        .restoreChipMinHeight)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier(
+                            "world_hud_restore_chip")
                     }
 
                     // SplitCockpitHeaderPolicy.reopenPlan is the split-cockpit
@@ -2548,6 +2750,51 @@ struct WorldViewportHostView: View {
                 .padding(.top, 8)
                 .padding(.horizontal, 8)
 
+                let miniMapMount =
+                    HudMiniMapMountPolicy.plan(
+                        gateShowMiniMap:
+                            hudGatePlan.showMiniMap,
+                        slotOverlayAllowed:
+                            controller.showMinimapOverlay,
+                        suppressForSnapshotCapture:
+                            suppressInterfaceUIForSnapshot)
+                if miniMapMount.mounted {
+                    HStack {
+                        Spacer(minLength: 0)
+                        MinimapView(
+                            isStandaloneSheet: false,
+                            cornerOverlay: true)
+                            .frame(
+                                width:
+                                    miniMapMount.canvasSide,
+                                height:
+                                    miniMapMount.canvasSide)
+                            .overlay(
+                                alignment: .topTrailing
+                            ) {
+                                Button {
+                                    showingMiniMapSheet = true
+                                } label: {
+                                    Image(
+                                        systemName:
+                                            "arrow.up.left.and.arrow.down.right")
+                                        .frame(
+                                            minWidth: 44,
+                                            minHeight: 44)
+                                }
+                                .buttonStyle(.bordered)
+                                .accessibilityLabel(
+                                    L10n.Shell.Connected
+                                        .minimap.key)
+                                .accessibilityIdentifier(
+                                    "world_minimap_expand_button")
+                            }
+                            .accessibilityIdentifier(
+                                "world_minimap_corner_canvas")
+                    }
+                    .padding(.horizontal, 8)
+                }
+
                 if !controller.cockpit.zenMode && controller.selectedPick == nil {
                     LandmarkFavoritesBarView(
                         onOpenPlaces: {
@@ -2566,7 +2813,7 @@ struct WorldViewportHostView: View {
                     perfMonitorEnabled: performanceMonitorEnabled,
                     showRenderStats: showRenderStats
                 )
-                if !controller.cockpit.zenMode && statsHudSurface != .hidden {
+                if hudGatePlan.showPerformanceOverlays && statsHudSurface != .hidden {
                     worldRenderStatsHudOverlay(surface: statsHudSurface)
                         .padding(.horizontal, 10)
                 }
@@ -2808,25 +3055,30 @@ struct WorldViewportHostView: View {
             // anchored to their safe-area edges so neither slides
             // under a landscape notch. Degenerate geometry keeps
             // the previous uncapped row.
-            if !controller.cockpit.zenMode {
+            if hudGatePlan.showMovementPad
+                || hudGatePlan.showActionCluster {
                 GeometryReader { proxy in
                     let caps = bottomSlotCaps(proxy: proxy)
                     VStack {
                         Spacer(minLength: 0)
                         HStack(alignment: .bottom, spacing: 8) {
-                            WorldMovementPad(
-                                bottomClearance: effectiveBottomClearance,
-                                hardwareInputActive: renderingSettingsStore.worldInputController.axes.hardwareActive,
-                                joystickHorizontalMode: MovementPreferences.horizontalMode()
-                            )
-                            .frame(maxWidth: caps.pad, alignment: .leading)
+                            if hudGatePlan.showMovementPad {
+                                WorldMovementPad(
+                                    bottomClearance: effectiveBottomClearance,
+                                    hardwareInputActive: renderingSettingsStore.worldInputController.axes.hardwareActive,
+                                    joystickHorizontalMode: MovementPreferences.horizontalMode()
+                                )
+                                .frame(maxWidth: caps.pad, alignment: .leading)
+                            }
                             Spacer(minLength: caps.gap)
-                            WorldBottomEndCluster(
-                                state: $controller.bottomEnd,
-                                actions: bottomEndActions
-                            )
-                            .frame(maxWidth: caps.action, alignment: .trailing)
-                            .padding(.bottom, max(effectiveBottomClearance - 12, 0))
+                            if hudGatePlan.showActionCluster {
+                                WorldBottomEndCluster(
+                                    state: $controller.bottomEnd,
+                                    actions: bottomEndActions
+                                )
+                                .frame(maxWidth: caps.action, alignment: .trailing)
+                                .padding(.bottom, max(effectiveBottomClearance - 12, 0))
+                            }
                         }
                         .frame(maxWidth: .infinity)
                     }
@@ -4687,6 +4939,7 @@ struct WorldViewportHostView: View {
         let selectedIds = controller.buildSelection.selectedLocalIds.isEmpty
             ? [localId]
             : controller.buildSelection.selectedLocalIds
+        let linksetParts = controller.linkedParts(for: localId)
         let initialFeatures = controller.currentFeatures(for: localId)
         if let selfAttachment = renderingSettingsStore.sceneStore.selfAttachment(localId: localId) {
             return BuildStudioTarget(
@@ -4699,6 +4952,7 @@ struct WorldViewportHostView: View {
                 initialFeatures: initialFeatures,
                 selectedLocalIds: selectedIds,
                 editLinked: controller.buildSelection.editLinked,
+                linksetParts: linksetParts,
                 permissions: currentBuildPermissions,
                 coordinateSpace: .attachmentLocal,
                 attachmentPointName: selfAttachment.attachmentPointName
@@ -4715,6 +4969,7 @@ struct WorldViewportHostView: View {
             initialFeatures: initialFeatures,
             selectedLocalIds: selectedIds,
             editLinked: controller.buildSelection.editLinked,
+            linksetParts: linksetParts,
             permissions: currentBuildPermissions
         )
     }
@@ -4874,6 +5129,51 @@ struct WorldViewportHostView: View {
                 .accessibilityLabel(L10n.Shell.BuildStudio.toggleEditLinkedA11y.key)
                 .accessibilityIdentifier("world_gizmo_edit_linked_toggle")
 
+                if controller.buildSelection.editLinked {
+                    let linkedParts = controller.activeLinkedParts
+                    if linkedParts.count > 1 {
+                        let currentId = controller.buildSelection.primaryLocalId ?? controller.selectedPick?.localId ?? 0
+                        let currentPart = linkedParts.first(where: { $0.localId == currentId }) ?? linkedParts[0]
+
+                        Button {
+                            controller.stepLinkedPart(delta: -1)
+                        } label: {
+                            Image(systemName: "chevron.backward")
+                                .linkpointFont(.caption, weight: .semibold)
+                                .frame(minWidth: 32, minHeight: 44)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityLabel(L10n.Shell.BuildStudio.previousPart.key)
+                        .accessibilityIdentifier("world_gizmo_prev_part_button")
+
+                        Text("\(currentPart.linkNumber)/\(linkedParts.count)")
+                            .linkpointFont(.caption, weight: .semibold)
+                            .monospacedDigit()
+                            .padding(.horizontal, 6)
+                            .accessibilityLabel(
+                                L10n.Shell.BuildStudio.linkedPartCounter.formatted(
+                                    in: locale,
+                                    values: [
+                                        "index": "\(currentPart.linkNumber)",
+                                        "total": "\(linkedParts.count)",
+                                    ]
+                                )
+                            )
+                            .accessibilityIdentifier("world_gizmo_part_index_badge")
+
+                        Button {
+                            controller.stepLinkedPart(delta: 1)
+                        } label: {
+                            Image(systemName: "chevron.forward")
+                                .linkpointFont(.caption, weight: .semibold)
+                                .frame(minWidth: 32, minHeight: 44)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityLabel(L10n.Shell.BuildStudio.nextPart.key)
+                        .accessibilityIdentifier("world_gizmo_next_part_button")
+                    }
+                }
+
                 Button {
                     controller.buildSelection.multiSelectMode.toggle()
                 } label: {
@@ -4886,6 +5186,13 @@ struct WorldViewportHostView: View {
                 .buttonStyle(.bordered)
                 .tint(controller.buildSelection.multiSelectMode ? Color.accentColor : .secondary)
                 .accessibilityLabel(L10n.Shell.BuildStudio.toggleMultiselectA11y.key)
+                .accessibilityValue(
+                    BuildStudioSaleAndStatusLabels
+                        .localized(in: locale)
+                        .multiSelectStatus(
+                            enabled: controller.buildSelection
+                                .multiSelectMode)
+                )
                 .accessibilityIdentifier("world_gizmo_multiselect_toggle")
             }
             .padding(.horizontal, 10)

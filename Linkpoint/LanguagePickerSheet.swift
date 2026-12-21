@@ -134,13 +134,21 @@ struct LanguagePickerSheet: View {
                 } label: {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(verbatim: row.primaryLabel)
-                                .linkpointFont(.body)
-                                .foregroundStyle(.primary)
+                            LinkpointSpokenText.text(
+                                row.primaryLabel,
+                                speechLanguageTag: row.tag.isEmpty
+                                    ? LocalePackCatalogPolicy.speechLanguageTag(for: locale)
+                                    : row.speechLanguageTag
+                            )
+                            .linkpointFont(.body)
+                            .foregroundStyle(.primary)
                             if let secondary = row.secondaryLabel {
-                                Text(verbatim: secondary)
-                                    .linkpointFont(.footnote)
-                                    .foregroundStyle(.secondary)
+                                LinkpointSpokenText.text(
+                                    secondary,
+                                    speechLanguageTag: row.speechLanguageTag
+                                )
+                                .linkpointFont(.footnote)
+                                .foregroundStyle(.secondary)
                             }
                         }
                         Spacer(minLength: 8)

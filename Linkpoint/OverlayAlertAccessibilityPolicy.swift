@@ -262,13 +262,15 @@ enum OverlayAlertAccessibilityPolicy {
 #if canImport(SwiftUI)
     private struct AlertToastLiveRegionModifier: ViewModifier {
         let record: NotificationRecord
+        @Environment(\.locale) private var locale
         @State private var gate = AlertToastAnnouncementGate()
 
         private func announceIfNeeded(for record: NotificationRecord) {
             if let announcement = gate.announcement(for: record) {
                 LinkpointAccessibilityAnnouncer.announce(
                     announcement.text,
-                    priority: announcement.priority
+                    priority: announcement.priority,
+                    speechLanguageTag: LocalePackCatalogPolicy.speechLanguageTag(for: locale)
                 )
             }
         }

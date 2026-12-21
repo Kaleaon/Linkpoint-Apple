@@ -6,6 +6,9 @@
 // UIKit or `linkpoint_base`.
 
 import Foundation
+#if canImport(FoundationNetworking)
+    import FoundationNetworking
+#endif
 
 // MARK: - Local chat models & composer trigger parsing
 
@@ -662,6 +665,8 @@ public struct ResidentProfileDetails: Equatable, Sendable {
     public let firstLifeImageId: UUID?
     public let picks: [ResidentProfilePick]
     public let classifieds: [ResidentProfileClassified]
+    public let picksLoadState: AsyncLoadState<[ResidentProfilePick]>
+    public let classifiedsLoadState: AsyncLoadState<[ResidentProfileClassified]>
     public let groups: [ResidentProfileGroup]
     public let allowPublish: Bool
     public let isOnline: Bool?
@@ -677,6 +682,8 @@ public struct ResidentProfileDetails: Equatable, Sendable {
         firstLifeImageId: UUID? = nil,
         picks: [ResidentProfilePick] = [],
         classifieds: [ResidentProfileClassified] = [],
+        picksLoadState: AsyncLoadState<[ResidentProfilePick]>? = nil,
+        classifiedsLoadState: AsyncLoadState<[ResidentProfileClassified]>? = nil,
         groups: [ResidentProfileGroup] = [],
         allowPublish: Bool = true,
         isOnline: Bool? = nil,
@@ -691,6 +698,8 @@ public struct ResidentProfileDetails: Equatable, Sendable {
         self.firstLifeImageId = firstLifeImageId
         self.picks = picks
         self.classifieds = classifieds
+        self.picksLoadState = picksLoadState ?? (picks.isEmpty ? .empty(message: nil) : .loaded(picks))
+        self.classifiedsLoadState = classifiedsLoadState ?? (classifieds.isEmpty ? .empty(message: nil) : .loaded(classifieds))
         self.groups = groups
         self.allowPublish = allowPublish
         self.isOnline = isOnline
@@ -776,6 +785,104 @@ public enum AgentProfileUpdateCodec {
         <key>profile_url</key><string>\(escapedUrl)</string>\
         </map></llsd>
         """
+    }
+
+    public enum UpdateTransportError: Error, Equatable, Sendable {
+        case invalidProfileUrl(String)
+        case encodingFailed
+        case httpStatus(Int)
+    }
+
+    /// Resolves and validates the `AgentProfile` capability PUT target URL
+    /// against `policy`, requiring `https://` whenever `!policy.allowsLocal`.
+    public static func resolveCapabilityEndpointUrl(
+        capBase: String,
+        agentId: UUID,
+        policy: EndpointSecurityPolicy
+    ) throws -> URL {
+        let trimmedInput = capBase.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedBase = trimmedInput.hasSuffix("/") ? String(trimmedInput.dropLast()) : trimmedInput
+        let rawUrl = "\(trimmedBase)/\(agentId.uuidString.lowercased())"
+        let validated = try policy.validateUrl(rawUrl)
+        if !policy.allowsLocal && validated.scheme?.lowercased() != "https" {
+            throw EndpointBlockedError(
+                "HTTPS is required for remote AgentProfile capability endpoints."
+            )
+        }
+        return validated
+    }
+
+    /// Builds the LLSD XML `PUT` `URLRequest` for an `AgentProfile` update.
+    public static func buildUpdateRequest(
+        url: URL,
+        draft: ResidentProfileEditDraft
+    ) throws -> URLRequest {
+        if let urlError = validateProfileUrl(draft.profileUrl) {
+            throw UpdateTransportError.invalidProfileUrl(urlError)
+        }
+        let bodyString = encodeLlsdXml(draft)
+        guard let bodyData = bodyString.data(using: .utf8) else {
+            throw UpdateTransportError.encodingFailed
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "PUT"
+        request.setValue("application/llsd+xml", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/llsd+xml", forHTTPHeaderField: "Accept")
+        request.httpBody = bodyData
+        return request
+    }
+
+    /// Executes an `AgentProfile` `PUT` update through `sessionHolder.boundedData`
+    /// with the 1 MiB `HttpResponseCapPolicy.maxCapabilityResponseBytes` limit.
+    public static func performUpdate(
+        capBase: String,
+        agentId: UUID,
+        draft: ResidentProfileEditDraft,
+        policy: EndpointSecurityPolicy,
+        sessionHolder: EndpointPolicySessionHolder
+    ) async throws {
+        let url = try resolveCapabilityEndpointUrl(
+            capBase: capBase,
+            agentId: agentId,
+            policy: policy
+        )
+        let request = try buildUpdateRequest(url: url, draft: draft)
+        let (_, response) = try await sessionHolder.boundedData(
+            for: request,
+            maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+        )
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200 ... 299).contains(status) else {
+            throw UpdateTransportError.httpStatus(status)
+        }
+    }
+
+    /// Maps transport, endpoint-policy, and response-cap errors to a clear
+    /// user-facing message for `SocialProfileGatewayOutcome.failed(...)`.
+    public static func formatErrorMessage(_ error: Error) -> String {
+        if let transportError = error as? UpdateTransportError {
+            switch transportError {
+            case .invalidProfileUrl(let message):
+                return message
+            case .encodingFailed:
+                return "Could not encode profile update."
+            case .httpStatus(let status):
+                return "Could not save profile (HTTP \(status))."
+            }
+        }
+        if let blocked = error as? EndpointBlockedError {
+            return "Could not save profile: \(blocked.message)"
+        }
+        if let capError = error as? HttpResponseCapError {
+            if let tooLarge = capError.tooLarge {
+                return "Could not save profile: \(tooLarge.message)"
+            }
+            return "Could not save profile: HTTP response exceeded the allowed size limit."
+        }
+        if let tooLarge = error as? HttpResponseTooLarge {
+            return "Could not save profile: \(tooLarge.message)"
+        }
+        return "Could not save profile: \(error.localizedDescription)"
     }
 }
 

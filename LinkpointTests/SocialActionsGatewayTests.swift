@@ -162,6 +162,19 @@ final class SocialActionsGatewayTests: XCTestCase {
         let appliedRights = store.applyChangeUserRightsPacket(Data(writer.bytes))
         XCTAssertTrue(appliedRights)
         XCTAssertEqual(store.friendRightsGiven(for: friendId), RadarFriendRights.all)
+        XCTAssertEqual(store.friendRightsHas(for: friendId), RadarFriendRights.online)
+
+        // Incoming ChangeUserRights from friend updates rightsHas without clobbering rightsGiven
+        var friendWriter = RadarWireWriter()
+        friendWriter.uuid(friendId)
+        friendWriter.u8(1)
+        friendWriter.uuid(me)
+        friendWriter.s32(Int32(RadarFriendRights.online | RadarFriendRights.map | RadarFriendRights.modify | 0x40))
+        let appliedReceivedRights = store.applyChangeUserRightsPacket(Data(friendWriter.bytes))
+        XCTAssertTrue(appliedReceivedRights)
+        XCTAssertEqual(store.friendRightsHas(for: friendId), RadarFriendRights.all)
+        XCTAssertEqual(store.friendRightsGiven(for: friendId), RadarFriendRights.all)
+        XCTAssertEqual(store.friendRightsHas(for: UUID()), 0)
 
         // Build Low 300 TerminateFriendship packet
         let termMsg = RadarWire.terminateFriendship(agentId: me, sessionId: sessionId, exFriendId: friendId)
@@ -341,6 +354,21 @@ final class SocialActionsGatewayTests: XCTestCase {
         XCTAssertEqual(muteSpec.title, "Mute Griefer?")
         XCTAssertEqual(muteSpec.confirmAccessibilityId, "social_mute_resident_confirm")
         XCTAssertTrue(muteSpec.message.contains("Griefer"))
+
+        let modifySpec = SocialDestructiveConfirmationPolicy.spec(for: .grantModifyObjects(id: id, name: "Alice"))
+        XCTAssertEqual(modifySpec.title, "Allow Object Modification?")
+        XCTAssertEqual(modifySpec.confirmLabel, "Grant Permission")
+        XCTAssertEqual(modifySpec.confirmAccessibilityId, "social_grant_modify_objects_confirm")
+        XCTAssertEqual(
+            modifySpec.message,
+            "Allows Alice to edit, delete, or take your objects in-world. This permission takes effect on the grid immediately."
+        )
+
+        let blankModifySpec = SocialDestructiveConfirmationPolicy.spec(for: .grantModifyObjects(id: id, name: "   "))
+        XCTAssertEqual(
+            blankModifySpec.message,
+            "Allows this resident to edit, delete, or take your objects in-world. This permission takes effect on the grid immediately."
+        )
     }
 
     func testOutgoingRequestTeleportRoutingAndCapabilityGating() {

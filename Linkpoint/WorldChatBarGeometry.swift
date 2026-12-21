@@ -283,3 +283,353 @@ enum WorldChatBarGeometry {
         }
     }
 }
+
+/// World-chat channel label + input description templates
+/// (Android 45070505 world_chat_channel_label /
+/// world_chat_input_description_cd, catalog x11 s1683).
+/// Per-field degradation as in MicRecorderLabels: a template
+/// missing/duplicating its placeholders, carrying a stray %,
+/// blank, raw-key, or control characters falls back to
+/// English. Range short labels stay English on iOS (no
+/// catalogued range labels yet; Android shortLabelRes).
+struct WorldChatChannelLabels {
+    var channelTemplate = "Ch %1$lld"
+    var inputDescriptionTemplate =
+        "Local chat message on channel %1$lld (%2$@)"
+
+    static let english = WorldChatChannelLabels()
+
+    static func localized(in locale: Locale)
+        -> WorldChatChannelLabels
+    {
+        resolve { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> WorldChatChannelLabels {
+        WorldChatChannelLabels(
+            channelTemplate: template(
+                localized(L10n.World.chatChannelLabel),
+                key: L10n.World.chatChannelLabel,
+                required: ["%1$lld"]
+            ) ?? english.channelTemplate,
+            inputDescriptionTemplate: template(
+                localized(L10n.World.chatInputDescriptionCd),
+                key: L10n.World.chatInputDescriptionCd,
+                required: ["%1$lld", "%2$@"]
+            ) ?? english.inputDescriptionTemplate
+        )
+    }
+
+    private static func template(
+        _ value: String, key: L10nKey, required: [String]
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != key.rawValue,
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        var rest = trimmed
+        for placeholder in required {
+            guard rest.components(
+                separatedBy: placeholder).count == 2
+            else { return nil }
+            rest = rest.replacingOccurrences(
+                of: placeholder, with: "")
+        }
+        guard !rest.contains("%") else { return nil }
+        return trimmed
+    }
+}
+
+/// Active-channel resolution for the world chat bar
+/// (Android resolveActiveChatChannel /
+/// resolveWorldChatChannelLabel /
+/// resolveWorldChatInputDescription, 45070505). Android's
+/// label branches all render the channel template (the
+/// resolved channel, else 0), so they collapse here.
+enum WorldChatChannelLabelPolicy {
+    static func activeChannel(raw: String) -> Int {
+        let trimmed = raw.drop(while: { $0.isWhitespace })
+        guard trimmed.hasPrefix("/") else { return 0 }
+        let token = trimmed.dropFirst()
+            .prefix(while: { $0 != " " })
+        return Int(token) ?? 0
+    }
+
+    static func effectiveRange(
+        raw: String, range: WorldChatRange
+    ) -> WorldChatRange {
+        guard activeChannel(raw: raw) == 0 else { return range }
+        let trimmed = raw.drop(while: { $0.isWhitespace })
+        guard trimmed.hasPrefix("/") else { return range }
+        let cmd = trimmed.dropFirst()
+            .prefix(while: { $0 != " " }).lowercased()
+        switch cmd {
+        case "shout": return .shout
+        case "whisper": return .whisper
+        case "say": return .say
+        default: return range
+        }
+    }
+
+    static func channelLabel(
+        raw: String, labels: WorldChatChannelLabels
+    ) -> String {
+        labels.channelTemplate.replacingOccurrences(
+            of: "%1$lld",
+            with: String(activeChannel(raw: raw)))
+    }
+
+    static func inputDescription(
+        raw: String, range: WorldChatRange,
+        labels: WorldChatChannelLabels
+    ) -> String {
+        labels.inputDescriptionTemplate
+            .replacingOccurrences(
+                of: "%1$lld",
+                with: String(activeChannel(raw: raw)))
+            .replacingOccurrences(
+                of: "%2$@",
+                with: effectiveRange(raw: raw, range: range)
+                    .shortLabel)
+    }
+}
+
+/// Slash-command usage/invalid error templates (Android
+/// 67ace9f6 world_chat_error_usage_* / invalid_*, catalog
+/// x11 s1685). iOS has no validateSlashCommandError call
+/// site yet (CmdLinePreferences usage strings differ in
+/// wording), so this is the labels/policy seam only,
+/// mirroring Android's token dispatch. Per-field
+/// degradation as in WorldChatChannelLabels: a template
+/// missing/duplicating its placeholder, carrying a stray
+/// %, blank, raw-key, or control characters falls back
+/// to English. Calc inner detail stays pass-through.
+struct SlashCommandUsageLabels {
+    var invalidExpression = "Invalid expression: %1$@"
+    var invalidSlashCommand = "Invalid slash command: %1$@"
+    var usageCalc = "Usage: %1$@calc <expression>"
+    var usageCao = "Usage: %1$@cao <on|off|toggle>"
+    var usageClrchat = "Usage: %1$@clrchat"
+    var usageDd = "Usage: %1$@dd <meters>"
+    var usageFlr = "Usage: %1$@flr"
+    var usageFollow = "Usage: /follow <resident name>"
+    var usageGth = "Usage: %1$@gth <altitude>"
+    var usageGtp = "Usage: %1$@gtp <x> <y> [z]"
+    var usageLookat = "Usage: /lookat <resident name>"
+    var usageMapto = "Usage: %1$@mapto <region> [x y z]"
+    var usageMessageAfterChannel = "Enter a message after /%1$@"
+    var usageMessageCommand = "Usage: /%1$@ <message>"
+    var usageTp = "Usage: /tp x y [z] or /tp Region/x/y/z"
+    var usageTp2 = "Usage: %1$@tp2 <resident name>"
+    var usageTp2cam = "Usage: %1$@tp2cam"
+    var usageTph = "Usage: %1$@tph"
+
+    static let english = SlashCommandUsageLabels()
+
+    static func localized(in locale: Locale)
+        -> SlashCommandUsageLabels
+    {
+        resolve { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> SlashCommandUsageLabels {
+        typealias K = L10n.World
+        return SlashCommandUsageLabels(
+            invalidExpression: template(
+                localized(K.chatErrorInvalidExpression),
+                key: K.chatErrorInvalidExpression, required: ["%1$@"]
+            ) ?? english.invalidExpression,
+            invalidSlashCommand: template(
+                localized(K.chatErrorInvalidSlashCommand),
+                key: K.chatErrorInvalidSlashCommand, required: ["%1$@"]
+            ) ?? english.invalidSlashCommand,
+            usageCalc: template(
+                localized(K.chatErrorUsageCalc),
+                key: K.chatErrorUsageCalc, required: ["%1$@"]
+            ) ?? english.usageCalc,
+            usageCao: template(
+                localized(K.chatErrorUsageCao),
+                key: K.chatErrorUsageCao, required: ["%1$@"]
+            ) ?? english.usageCao,
+            usageClrchat: template(
+                localized(K.chatErrorUsageClrchat),
+                key: K.chatErrorUsageClrchat, required: ["%1$@"]
+            ) ?? english.usageClrchat,
+            usageDd: template(
+                localized(K.chatErrorUsageDd),
+                key: K.chatErrorUsageDd, required: ["%1$@"]
+            ) ?? english.usageDd,
+            usageFlr: template(
+                localized(K.chatErrorUsageFlr),
+                key: K.chatErrorUsageFlr, required: ["%1$@"]
+            ) ?? english.usageFlr,
+            usageFollow: template(
+                localized(K.chatErrorUsageFollow),
+                key: K.chatErrorUsageFollow, required: []
+            ) ?? english.usageFollow,
+            usageGth: template(
+                localized(K.chatErrorUsageGth),
+                key: K.chatErrorUsageGth, required: ["%1$@"]
+            ) ?? english.usageGth,
+            usageGtp: template(
+                localized(K.chatErrorUsageGtp),
+                key: K.chatErrorUsageGtp, required: ["%1$@"]
+            ) ?? english.usageGtp,
+            usageLookat: template(
+                localized(K.chatErrorUsageLookat),
+                key: K.chatErrorUsageLookat, required: []
+            ) ?? english.usageLookat,
+            usageMapto: template(
+                localized(K.chatErrorUsageMapto),
+                key: K.chatErrorUsageMapto, required: ["%1$@"]
+            ) ?? english.usageMapto,
+            usageMessageAfterChannel: template(
+                localized(K.chatErrorUsageMessageAfterChannel),
+                key: K.chatErrorUsageMessageAfterChannel, required: ["%1$@"]
+            ) ?? english.usageMessageAfterChannel,
+            usageMessageCommand: template(
+                localized(K.chatErrorUsageMessageCommand),
+                key: K.chatErrorUsageMessageCommand, required: ["%1$@"]
+            ) ?? english.usageMessageCommand,
+            usageTp: template(
+                localized(K.chatErrorUsageTp),
+                key: K.chatErrorUsageTp, required: []
+            ) ?? english.usageTp,
+            usageTp2: template(
+                localized(K.chatErrorUsageTp2),
+                key: K.chatErrorUsageTp2, required: ["%1$@"]
+            ) ?? english.usageTp2,
+            usageTp2cam: template(
+                localized(K.chatErrorUsageTp2cam),
+                key: K.chatErrorUsageTp2cam, required: ["%1$@"]
+            ) ?? english.usageTp2cam,
+            usageTph: template(
+                localized(K.chatErrorUsageTph),
+                key: K.chatErrorUsageTph, required: ["%1$@"]
+            ) ?? english.usageTph
+        )
+    }
+
+    /// Android validateSlashCommandError token dispatch,
+    /// minus its parse-validity gate (no iOS parser seam
+    /// yet): known tokens render their usage template
+    /// with the slash prefix (empty for bare Firestorm
+    /// commands), channel numbers ask for a message,
+    /// anything else is the invalid-command error.
+    func errorMessage(
+        token: String, prefix: String, trimmed: String,
+        calcDetail: String? = nil
+    ) -> String {
+        func fill(_ template: String, _ value: String) -> String {
+            template.replacingOccurrences(of: "%1$@", with: value)
+        }
+        switch token.lowercased() {
+        case "gth": return fill(usageGth, prefix)
+        case "gtp": return fill(usageGtp, prefix)
+        case "flr": return fill(usageFlr, prefix)
+        case "tp2cam": return fill(usageTp2cam, prefix)
+        case "tp2": return fill(usageTp2, prefix)
+        case "tph": return fill(usageTph, prefix)
+        case "mapto": return fill(usageMapto, prefix)
+        case "dd": return fill(usageDd, prefix)
+        case "cao": return fill(usageCao, prefix)
+        case "clrchat": return fill(usageClrchat, prefix)
+        case "calc":
+            if let calcDetail, !calcDetail.isEmpty {
+                return fill(invalidExpression, calcDetail)
+            }
+            return fill(usageCalc, prefix)
+        case "tp", "teleport": return usageTp
+        case "follow": return usageFollow
+        case "lookat": return usageLookat
+        case "shout", "whisper", "say":
+            return fill(usageMessageCommand, token.lowercased())
+        default:
+            if Int(token) != nil {
+                return fill(usageMessageAfterChannel, token)
+            }
+            return fill(invalidSlashCommand, trimmed)
+        }
+    }
+
+    private static func template(
+        _ value: String, key: L10nKey, required: [String]
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != key.rawValue,
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        var rest = trimmed
+        for placeholder in required {
+            guard rest.components(
+                separatedBy: placeholder).count == 2
+            else { return nil }
+            rest = rest.replacingOccurrences(
+                of: placeholder, with: "")
+        }
+        guard !rest.contains("%") else { return nil }
+        return trimmed
+    }
+}
+
+// Session 1692 (mirror c858 stage landed): bare slash-trigger
+// usage errors. SlashCommandUsageLabels (s1685) has no
+// production call site; LocalChatTriggerParser silently
+// returns .empty for a bare /shout, /whisper, /say, or
+// /<channel> with no body, so the line vanishes with no
+// feedback. This policy is the single decision for that
+// seam: exactly those four bare triggers render their
+// localized usage message; everything else returns nil
+// and keeps its current route. Bare /me stays silent
+// (no usage label exists for it -- none invented), a
+// trigger with a body is ordinary triggered chat, and
+// an unknown /word still passes through to CmdLine
+// matching untouched. iOS parameters: single-window
+// composer, the message surfaces through the existing
+// navigationNotice outcome (never sent on the wire),
+// VoiceOver announces it as-is; no sheet, no 44 pt
+// target, no new strings.
+enum SlashBareTriggerUsagePolicy {
+    static func message(
+        forTrimmedLine line: String,
+        labels: SlashCommandUsageLabels
+    ) -> String? {
+        guard line.hasPrefix("/") else { return nil }
+        let afterSlash = line.dropFirst()
+        let token: String
+        let remainder: String
+        if let spaceIdx = afterSlash.firstIndex(
+            where: { $0.isWhitespace })
+        {
+            token = String(afterSlash[..<spaceIdx])
+            remainder = String(
+                afterSlash[afterSlash.index(after: spaceIdx)...]
+            ).trimmingCharacters(in: .whitespacesAndNewlines)
+        } else {
+            token = String(afterSlash)
+            remainder = ""
+        }
+        guard remainder.isEmpty, !token.isEmpty else {
+            return nil
+        }
+        switch token.lowercased() {
+        case "shout", "whisper", "say":
+            return labels.errorMessage(
+                token: token, prefix: "/", trimmed: line)
+        default:
+            guard Int(token) != nil else { return nil }
+            return labels.errorMessage(
+                token: token, prefix: "/", trimmed: line)
+        }
+    }
+}

@@ -488,3 +488,49 @@ private final class MockBatchTeleportSocialActionsGateway: SocialActionsGateway 
         _ = hasSession
     }
 }
+
+final class TeleportDefaultMessageLabelsTests: XCTestCase {
+    func testResolveUsesLocalizedValues() {
+        let labels = TeleportDefaultMessageLabels.resolve {
+            "L:" + $0.rawValue
+        }
+        XCTAssertEqual(
+            labels.offer,
+            "L:social_teleport_default_offer_message")
+        XCTAssertEqual(
+            labels.request,
+            "L:social_teleport_default_request_message")
+    }
+
+    func testResolveDegradesPerFieldToEnglish() {
+        let labels = TeleportDefaultMessageLabels.resolve {
+            switch $0.rawValue {
+            case "social_teleport_default_offer_message":
+                return "  "
+            default:
+                return $0.rawValue
+            }
+        }
+        XCTAssertEqual(
+            labels.offer,
+            TeleportDefaultMessageLabels.english.offer)
+        XCTAssertEqual(
+            labels.request,
+            TeleportDefaultMessageLabels.english.request)
+    }
+
+    func testResolvedFallsBackOnlyWhenBlank() {
+        let labels = TeleportDefaultMessageLabels.english
+        XCTAssertEqual(labels.resolvedOffer(message: nil), "Join me")
+        XCTAssertEqual(labels.resolvedOffer(message: "  "), "Join me")
+        XCTAssertEqual(
+            labels.resolvedOffer(message: "Come see this"),
+            "Come see this")
+        XCTAssertEqual(
+            labels.resolvedRequest(message: nil),
+            "Could you send me a teleport?")
+        XCTAssertEqual(
+            labels.resolvedRequest(message: "TP please"),
+            "TP please")
+    }
+}

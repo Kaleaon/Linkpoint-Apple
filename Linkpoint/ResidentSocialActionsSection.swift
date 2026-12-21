@@ -39,6 +39,10 @@ struct ResidentSocialActionsSection: View {
         socialChatStore.friendRightsGiven(for: residentId)
     }
 
+    private var currentRightsHasMask: Int {
+        socialChatStore.friendRightsHas(for: residentId)
+    }
+
     private var resolvedName: String {
         let trimmed = residentName.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? residentId.uuidString : trimmed
@@ -99,7 +103,6 @@ struct ResidentSocialActionsSection: View {
                         .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                     }
                     .buttonStyle(.bordered)
-                    .disabled(!isConnected)
                     .accessibilityLabel(L10n.Shell.Ui.manageFriendPermissionsFor.formatted(in: locale, ["v1": "\(resolvedName)"]))
                     .accessibilityIdentifier("social_action_friend_permissions")
 
@@ -226,6 +229,13 @@ struct ResidentSocialActionsSection: View {
                             dispatch(socialChatStore.terminateFriendship(friendId: id, name: name))
                         case .muteResident(let id, let name):
                             dispatch(socialChatStore.muteResident(agentId: id, name: name))
+                        case .grantModifyObjects(let id, _):
+                            let updated = RadarFriendRights.toggling(
+                                RadarFriendRights.modify,
+                                enabled: true,
+                                in: socialChatStore.friendRightsGiven(for: id)
+                            )
+                            dispatch(socialChatStore.grantUserRights(friendId: id, rightsMask: updated))
                         }
                     }
                     .accessibilityIdentifier(spec.confirmAccessibilityId)
@@ -276,17 +286,91 @@ struct ResidentSocialActionsSection: View {
                 accessibilityLabelOverride: "Allow \(resolvedName) to modify your objects",
                 accessibilityIdentifier: "social_perm_modify_\(residentId.uuidString)"
             )
+
+            Divider()
+                .padding(.vertical, 2)
+
+            receivedPermissionsSection(
+                rightsHasMask: currentRightsHasMask,
+                residentId: residentId,
+                residentName: resolvedName
+            )
         }
         .padding(10)
         .linkpointCardSurface(cornerRadius: 10)
         .accessibilityIdentifier("social_friend_permissions_panel")
     }
 
+    private func receivedPermissionsSection(
+        rightsHasMask: Int,
+        residentId: UUID,
+        residentName: String
+    ) -> some View {
+        let canSeeOnMap = RadarFriendRights.has(RadarFriendRights.map, in: rightsHasMask)
+        let canModifyObjects = RadarFriendRights.has(RadarFriendRights.modify, in: rightsHasMask)
+        let mapTitle = L10n.Shell.Ui.seeOnMap.localized(in: locale)
+        let modifyTitle = L10n.Shell.Ui.modifyMyObjects.localized(in: locale)
+
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(verbatim: "\(residentName) grants you")
+                .linkpointFont(.caption)
+                .fontWeight(.semibold)
+                .foregroundStyle(.secondary)
+
+            receivedPermissionRow(
+                icon: canSeeOnMap ? "mappin.and.ellipse" : "mappin.slash",
+                title: mapTitle,
+                isGranted: canSeeOnMap,
+                a11yLabel: "\(residentName) grants you: \(mapTitle)",
+                identifier: "social_perm_has_map_\(residentId.uuidString)"
+            )
+
+            receivedPermissionRow(
+                icon: canModifyObjects ? "hammer.fill" : "hammer",
+                title: modifyTitle,
+                isGranted: canModifyObjects,
+                a11yLabel: "\(residentName) grants you: \(modifyTitle)",
+                identifier: "social_perm_has_modify_\(residentId.uuidString)"
+            )
+        }
+    }
+
+    private func receivedPermissionRow(
+        icon: String,
+        title: String,
+        isGranted: Bool,
+        a11yLabel: String,
+        identifier: String
+    ) -> some View {
+        let statusText = isGranted ? "Granted" : "Not granted"
+        return HStack(spacing: 8) {
+            Image(systemName: icon)
+                .foregroundStyle(isGranted ? Color.accentColor : Color.secondary)
+                .accessibilityHidden(true)
+            Text(verbatim: title)
+                .linkpointFont(.subheadline)
+                .foregroundStyle(.primary)
+            Spacer(minLength: 8)
+            Text(verbatim: statusText)
+                .linkpointFont(.caption)
+                .fontWeight(.semibold)
+                .foregroundStyle(isGranted ? Color.accentColor : Color.secondary)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(a11yLabel)
+        .accessibilityValue(statusText)
+        .accessibilityIdentifier(identifier)
+    }
+
     private func rightBinding(for bit: Int) -> Binding<Bool> {
         Binding(
-            get: { (currentRightsMask & bit) != 0 },
+            get: { RadarFriendRights.has(bit, in: currentRightsMask) },
             set: { enabled in
-                let updated = enabled ? (currentRightsMask | bit) : (currentRightsMask & ~bit)
+                if RadarFriendRights.requiresConfirmation(toggling: bit, enabled: enabled) {
+                    pendingDestructive = .grantModifyObjects(id: residentId, name: resolvedName)
+                    return
+                }
+                let updated = RadarFriendRights.toggling(bit, enabled: enabled, in: currentRightsMask)
                 dispatch(socialChatStore.grantUserRights(friendId: residentId, rightsMask: updated))
             }
         )
@@ -309,6 +393,7 @@ struct ResidentSocialQuickMenu: View {
     let residentName: String
 
     @State private var pendingDestructive: SocialDestructiveAction?
+    @State private var showingPermissionsSheet = false
     @State private var showingGroupInvitePicker = false
     @State private var showingContactSetPicker = false
     @State private var showingAliasEditor = false
@@ -357,6 +442,18 @@ struct ResidentSocialQuickMenu: View {
             }
 
             if isFriend {
+                Button {
+                    showingPermissionsSheet = true
+                } label: {
+                    let permissionsTitle = L10n.Shell.Ui.manageFriendPermissionsFor.formatted(in: locale, ["v1": resolvedName])
+                    Label {
+                        Text(verbatim: permissionsTitle)
+                    } icon: {
+                        Image(systemName: "person.badge.key.fill")
+                    }
+                }
+                .accessibilityIdentifier("resident_social_menu_permissions_\(residentId.uuidString)")
+
                 Button(role: .destructive) {
                     pendingDestructive = .removeFriend(id: residentId, name: resolvedName)
                 } label: {
@@ -421,6 +518,14 @@ struct ResidentSocialQuickMenu: View {
         .accessibilityLabel(L10n.Shell.Ui.socialActionsFor.formatted(in: locale, ["v1": "\(resolvedName)"]))
         .accessibilityIdentifier("resident_social_menu_\(residentId.uuidString)")
         .linkpointPoliteStatus(lastAnnouncement)
+        .sheet(isPresented: $showingPermissionsSheet) {
+            ResidentFriendPermissionsSheet(
+                residentId: residentId,
+                residentName: resolvedName
+            ) { result in
+                lastAnnouncement = result.statusMessage
+            }
+        }
         .sheet(isPresented: $showingGroupInvitePicker) {
             ResidentGroupInvitePickerSheet(
                 residentId: residentId,
@@ -459,6 +564,13 @@ struct ResidentSocialQuickMenu: View {
                         lastAnnouncement = socialChatStore.terminateFriendship(friendId: id, name: name).statusMessage
                     case .muteResident(let id, let name):
                         lastAnnouncement = socialChatStore.muteResident(agentId: id, name: name).statusMessage
+                    case .grantModifyObjects(let id, _):
+                        let updated = RadarFriendRights.toggling(
+                            RadarFriendRights.modify,
+                            enabled: true,
+                            in: socialChatStore.friendRightsGiven(for: id)
+                        )
+                        lastAnnouncement = socialChatStore.grantUserRights(friendId: id, rightsMask: updated).statusMessage
                     }
                 }
                 .accessibilityIdentifier(spec.confirmAccessibilityId)
@@ -473,5 +585,211 @@ struct ResidentSocialQuickMenu: View {
                 Text(spec.message)
             }
         }
+    }
+}
+
+/// Modal sheet presented from `ResidentSocialQuickMenu` to view and edit
+/// granted friend permissions and inspect received permissions.
+private struct ResidentFriendPermissionsSheet: View {
+    @Environment(\.locale) private var locale
+    @Environment(SocialChatStore.self) private var socialChatStore
+
+    let residentId: UUID
+    let residentName: String
+    var onActionCompleted: ((SocialActionResult) -> Void)?
+
+    @State private var statusMessage: String?
+    @State private var pendingDestructive: SocialDestructiveAction?
+
+    private var isConnected: Bool {
+        socialChatStore.isSessionConnected
+    }
+
+    private var currentRightsMask: Int {
+        socialChatStore.friendRightsGiven(for: residentId)
+    }
+
+    private var currentRightsHasMask: Int {
+        socialChatStore.friendRightsHas(for: residentId)
+    }
+
+    private var confirmationSpec: ConfirmDestructiveSpec? {
+        guard let pendingDestructive else { return nil }
+        return SocialDestructiveConfirmationPolicy.spec(for: pendingDestructive)
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                if !isConnected {
+                    Text(LocalizedStringKey("social.actions.offline_notice"))
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                if let statusMessage {
+                    Text(verbatim: statusMessage)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .linkpointPoliteStatus(statusMessage)
+                }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    AccessibleSwitchRow(
+                        title: L10n.Shell.Ui.seeOnlineStatus.localized(in: locale),
+                        isOn: rightBinding(for: RadarFriendRights.online),
+                        summary: "Allow \(residentName) to see when you are online.",
+                        enabled: isConnected,
+                        accessibilityLabelOverride: "Allow \(residentName) to see online status",
+                        accessibilityIdentifier: "quick_perm_online_\(residentId.uuidString)"
+                    )
+
+                    AccessibleSwitchRow(
+                        title: L10n.Shell.Ui.seeOnMap.localized(in: locale),
+                        isOn: rightBinding(for: RadarFriendRights.map),
+                        summary: "Allow \(residentName) to locate you on the world map.",
+                        enabled: isConnected,
+                        accessibilityLabelOverride: "Allow \(residentName) to see you on the map",
+                        accessibilityIdentifier: "quick_perm_map_\(residentId.uuidString)"
+                    )
+
+                    AccessibleSwitchRow(
+                        title: L10n.Shell.Ui.modifyMyObjects.localized(in: locale),
+                        isOn: rightBinding(for: RadarFriendRights.modify),
+                        summary: "Allow \(residentName) to edit, delete, or take your objects.",
+                        enabled: isConnected,
+                        accessibilityLabelOverride: "Allow \(residentName) to modify your objects",
+                        accessibilityIdentifier: "quick_perm_modify_\(residentId.uuidString)"
+                    )
+
+                    Divider()
+                        .padding(.vertical, 2)
+
+                    receivedSection
+                }
+                .padding(10)
+                .linkpointCardSurface(cornerRadius: 10)
+            }
+            .padding(16)
+        }
+        .linkpointFormSurface()
+        .linkpointSheetChrome(
+            title: L10n.Shell.Ui.manageFriendPermissionsFor.formatted(in: locale, ["v1": residentName]),
+            embeddedInNavigationStack: true,
+            showsDismissButton: true
+        )
+        .accessibilityIdentifier("resident_friend_permissions_sheet")
+        .confirmationDialog(
+            confirmationSpec?.title ?? "",
+            isPresented: Binding(
+                get: { pendingDestructive != nil },
+                set: { isPresented in
+                    if !isPresented { pendingDestructive = nil }
+                }
+            ),
+            titleVisibility: .visible
+        ) {
+            if let action = pendingDestructive, let spec = confirmationSpec {
+                Button(spec.confirmLabel, role: .destructive) {
+                    pendingDestructive = nil
+                    if case .grantModifyObjects(let id, _) = action {
+                        let updated = RadarFriendRights.toggling(
+                            RadarFriendRights.modify,
+                            enabled: true,
+                            in: socialChatStore.friendRightsGiven(for: id)
+                        )
+                        dispatch(socialChatStore.grantUserRights(friendId: id, rightsMask: updated))
+                    }
+                }
+                .accessibilityIdentifier(spec.confirmAccessibilityId)
+
+                Button(L10n.Common.cancel.key, role: .cancel) {
+                    pendingDestructive = nil
+                }
+                .accessibilityIdentifier(spec.dismissAccessibilityId)
+            }
+        } message: {
+            if let spec = confirmationSpec {
+                Text(verbatim: spec.message)
+            }
+        }
+    }
+
+    private var receivedSection: some View {
+        let canSeeOnMap = RadarFriendRights.has(RadarFriendRights.map, in: currentRightsHasMask)
+        let canModifyObjects = RadarFriendRights.has(RadarFriendRights.modify, in: currentRightsHasMask)
+        let mapTitle = L10n.Shell.Ui.seeOnMap.localized(in: locale)
+        let modifyTitle = L10n.Shell.Ui.modifyMyObjects.localized(in: locale)
+
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(verbatim: "\(residentName) grants you")
+                .linkpointFont(.caption)
+                .fontWeight(.semibold)
+                .foregroundStyle(.secondary)
+
+            receivedRow(
+                icon: canSeeOnMap ? "mappin.and.ellipse" : "mappin.slash",
+                title: mapTitle,
+                isGranted: canSeeOnMap,
+                a11yLabel: "\(residentName) grants you: \(mapTitle)",
+                identifier: "quick_perm_has_map_\(residentId.uuidString)"
+            )
+
+            receivedRow(
+                icon: canModifyObjects ? "hammer.fill" : "hammer",
+                title: modifyTitle,
+                isGranted: canModifyObjects,
+                a11yLabel: "\(residentName) grants you: \(modifyTitle)",
+                identifier: "quick_perm_has_modify_\(residentId.uuidString)"
+            )
+        }
+    }
+
+    private func receivedRow(
+        icon: String,
+        title: String,
+        isGranted: Bool,
+        a11yLabel: String,
+        identifier: String
+    ) -> some View {
+        let statusText = isGranted ? "Granted" : "Not granted"
+        return HStack(spacing: 8) {
+            Image(systemName: icon)
+                .foregroundStyle(isGranted ? Color.accentColor : Color.secondary)
+                .accessibilityHidden(true)
+            Text(verbatim: title)
+                .linkpointFont(.subheadline)
+                .foregroundStyle(.primary)
+            Spacer(minLength: 8)
+            Text(verbatim: statusText)
+                .linkpointFont(.caption)
+                .fontWeight(.semibold)
+                .foregroundStyle(isGranted ? Color.accentColor : Color.secondary)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(a11yLabel)
+        .accessibilityValue(statusText)
+        .accessibilityIdentifier(identifier)
+    }
+
+    private func rightBinding(for bit: Int) -> Binding<Bool> {
+        Binding(
+            get: { RadarFriendRights.has(bit, in: currentRightsMask) },
+            set: { enabled in
+                if RadarFriendRights.requiresConfirmation(toggling: bit, enabled: enabled) {
+                    pendingDestructive = .grantModifyObjects(id: residentId, name: residentName)
+                    return
+                }
+                let updated = RadarFriendRights.toggling(bit, enabled: enabled, in: currentRightsMask)
+                dispatch(socialChatStore.grantUserRights(friendId: residentId, rightsMask: updated))
+            }
+        )
+    }
+
+    private func dispatch(_ result: SocialActionResult) {
+        statusMessage = result.statusMessage
+        onActionCompleted?(result)
     }
 }

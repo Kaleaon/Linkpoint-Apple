@@ -13,6 +13,81 @@ import XCTest
     @testable import Linkpoint
 #endif
 
+private struct AgentProfileMockStub: Sendable {
+    let statusCode: Int
+    let headers: [String: String]
+    let body: Data
+}
+
+private final class AgentProfileMockURLProtocol: URLProtocol {
+    private static let lock = NSLock()
+    private static var stubs: [URL: AgentProfileMockStub] = [:]
+    private static var seenRequests: [URLRequest] = []
+
+    static func register(url: URL, stub: AgentProfileMockStub) {
+        lock.lock()
+        stubs[url] = stub
+        lock.unlock()
+    }
+
+    static func reset() {
+        lock.lock()
+        stubs.removeAll()
+        seenRequests.removeAll()
+        lock.unlock()
+    }
+
+    static func recordedRequests() -> [URLRequest] {
+        lock.lock()
+        defer { lock.unlock() }
+        return seenRequests
+    }
+
+    private static func stub(for url: URL) -> AgentProfileMockStub? {
+        lock.lock()
+        defer { lock.unlock() }
+        return stubs[url]
+    }
+
+    override static func canInit(with request: URLRequest) -> Bool {
+        guard let url = request.url else { return false }
+        return stub(for: url) != nil
+    }
+
+    override static func canonicalRequest(for request: URLRequest) -> URLRequest {
+        request
+    }
+
+    override func startLoading() {
+        guard let url = request.url, let stub = Self.stub(for: url) else {
+            client?.urlProtocol(self, didFailWithError: URLError(.unsupportedURL))
+            return
+        }
+        Self.lock.lock()
+        Self.seenRequests.append(request)
+        Self.lock.unlock()
+        guard let response = HTTPURLResponse(
+            url: url,
+            statusCode: stub.statusCode,
+            httpVersion: "HTTP/1.1",
+            headerFields: stub.headers
+        ) else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
+            return
+        }
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self else { return }
+            self.client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            if !stub.body.isEmpty {
+                self.client?.urlProtocol(self, didLoad: stub.body)
+            }
+            self.client?.urlProtocolDidFinishLoading(self)
+        }
+    }
+
+    override func stopLoading() {}
+}
+
 private struct PolicyGatewayMockStub {
     let statusCode: Int
     let headers: [String: String]
@@ -726,6 +801,277 @@ final class EndpointSecurityPolicyTests: XCTestCase {
         XCTAssertNoThrow(try P.publicOnly.validateUrl("https://8.8.8.8/"))
         XCTAssertNoThrow(try P.publicOnly.validateUrl("https://login.agni.lindenlab.com/"))
         XCTAssertNoThrow(try P.allowLocal.validateUrl("http://127.1:9000/"))
+    }
+
+    func testCrossOriginPutPatchDeleteRedirectsBlocked() throws {
+        let current = try XCTUnwrap(URL(string: "https://sim.example.com/cap/agent-profile/agent-1"))
+
+        for method in ["PUT", "PATCH", "DELETE"] {
+            XCTAssertThrowsError(try P.publicOnly.validateRedirectHop(
+                method: method,
+                current: current,
+                location: "https://evil.example.com/steal"
+            ), "Expected cross-origin \(method) redirect to be blocked")
+            XCTAssertThrowsError(try P.publicOnly.validateRedirectHop(
+                method: method,
+                current: current,
+                location: "http://127.0.0.1:8080/internal"
+            ), "Expected loopback \(method) redirect to be blocked")
+        }
+
+        // Same-origin HTTPS PUT redirect remains permitted.
+        XCTAssertNoThrow(try P.publicOnly.validateRedirectHop(
+            method: "PUT",
+            current: current,
+            location: "https://sim.example.com/cap/agent-profile-v2/agent-1"
+        ))
+
+        // EndpointPolicyRedirectDelegate blocks HTTP 307 and 308 PUT redirects to loopback or cross-origin hosts.
+        let delegate = EndpointPolicyRedirectDelegate(policy: .publicOnly)
+        var initialPut = URLRequest(url: current)
+        initialPut.httpMethod = "PUT"
+        initialPut.httpBody = Data("<llsd><map/></llsd>".utf8)
+
+        let blockedTargets = [
+            "http://127.0.0.1:8080/internal-probe",
+            "https://127.0.0.1:8443/internal-probe",
+            "https://other.example.com/steal-profile",
+        ]
+        var taskId = 200
+        for statusCode in [307, 308] {
+            for target in blockedTargets {
+                taskId += 1
+                var proposed = URLRequest(url: try XCTUnwrap(URL(string: target)))
+                proposed.httpMethod = "PUT"
+                let response = makeHttpResponse(
+                    url: current.absoluteString,
+                    statusCode: statusCode,
+                    location: target
+                )
+                XCTAssertNil(
+                    delegate.resolveRedirect(
+                        taskIdentifier: taskId,
+                        response: response,
+                        originalRequest: initialPut,
+                        newRequest: proposed
+                    ),
+                    "Expected HTTP \(statusCode) PUT redirect to \(target) to be blocked"
+                )
+            }
+
+            // Same-origin HTTPS 307/308 PUT redirect is allowed and preserves PUT.
+            taskId += 1
+            let sameOriginTarget = "https://sim.example.com/cap/agent-profile-v2/agent-1"
+            var sameOriginProposed = URLRequest(url: try XCTUnwrap(URL(string: sameOriginTarget)))
+            sameOriginProposed.httpMethod = "PUT"
+            let sameOriginResp = makeHttpResponse(
+                url: current.absoluteString,
+                statusCode: statusCode,
+                location: sameOriginTarget
+            )
+            let resolved = delegate.resolveRedirect(
+                taskIdentifier: taskId,
+                response: sameOriginResp,
+                originalRequest: initialPut,
+                newRequest: sameOriginProposed
+            )
+            XCTAssertEqual(resolved?.url?.absoluteString, sameOriginTarget)
+            XCTAssertEqual(resolved?.httpMethod, "PUT")
+        }
+    }
+
+    func testAgentProfileEndpointUrlValidationAndErrorFormatting() throws {
+        let agentId = try XCTUnwrap(UUID(uuidString: "11111111-2222-3333-4444-555555555555"))
+
+        // Under .publicOnly, valid HTTPS capability URL succeeds.
+        let validHttps = try AgentProfileUpdateCodec.resolveCapabilityEndpointUrl(
+            capBase: "https://sim.example.com/cap/agent-profile/",
+            agentId: agentId,
+            policy: .publicOnly
+        )
+        XCTAssertEqual(
+            validHttps.absoluteString,
+            "https://sim.example.com/cap/agent-profile/11111111-2222-3333-4444-555555555555"
+        )
+
+        // Under .publicOnly, cleartext http:// and private/loopback hosts are rejected.
+        let rejectedUnderPublic = [
+            "http://sim.example.com/cap/agent-profile",
+            "http://127.0.0.1:9000/cap/agent-profile",
+            "https://192.168.1.10/cap/agent-profile",
+            "https://user:pass@sim.example.com/cap/agent-profile",
+        ]
+        for capBase in rejectedUnderPublic {
+            XCTAssertThrowsError(
+                try AgentProfileUpdateCodec.resolveCapabilityEndpointUrl(
+                    capBase: capBase,
+                    agentId: agentId,
+                    policy: .publicOnly
+                ),
+                "Expected \(capBase) to be rejected under .publicOnly"
+            ) { error in
+                XCTAssertTrue(error is EndpointBlockedError)
+                let message = AgentProfileUpdateCodec.formatErrorMessage(error)
+                XCTAssertTrue(message.hasPrefix("Could not save profile:"))
+            }
+        }
+
+        // Under .allowLocal, local OpenSimulator http:// capability URLs are permitted.
+        let localHttp = try AgentProfileUpdateCodec.resolveCapabilityEndpointUrl(
+            capBase: "http://127.0.0.1:9000/cap/agent-profile/",
+            agentId: agentId,
+            policy: .allowLocal
+        )
+        XCTAssertEqual(
+            localHttp.absoluteString,
+            "http://127.0.0.1:9000/cap/agent-profile/11111111-2222-3333-4444-555555555555"
+        )
+
+        // HttpResponseCapError formats a clear user-facing error message.
+        let streamingCapMsg = AgentProfileUpdateCodec.formatErrorMessage(
+            HttpResponseCapError.bodyExceeds(limit: HttpResponseCapPolicy.maxCapabilityResponseBytes)
+        )
+        XCTAssertTrue(streamingCapMsg.contains("1048576"))
+        XCTAssertTrue(streamingCapMsg.hasPrefix("Could not save profile:"))
+
+        let declaredCapMsg = AgentProfileUpdateCodec.formatErrorMessage(
+            HttpResponseCapError.declaredLengthExceeds(
+                declared: 2_097_152,
+                limit: HttpResponseCapPolicy.maxCapabilityResponseBytes
+            )
+        )
+        XCTAssertTrue(declaredCapMsg.contains("2097152"))
+        XCTAssertTrue(declaredCapMsg.contains("1048576"))
+    }
+
+    func testAgentProfilePerformUpdateEnforcesPolicyRedirectsAndResponseCap() async throws {
+        defer { AgentProfileMockURLProtocol.reset() }
+
+        let agentId = try XCTUnwrap(UUID(uuidString: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"))
+        let draft = ResidentProfileEditDraft(about: "Updated bio")
+        let holder = EndpointPolicySessionHolder(
+            policy: .publicOnly,
+            timeoutIntervalForRequest: 30,
+            protocolClasses: [AgentProfileMockURLProtocol.self]
+        )
+        defer { holder.resetAndInvalidate() }
+
+        // 1. Non-HTTPS URL under .publicOnly is rejected before any network request.
+        let insecureBase = "http://sim.example.com/cap/agent-profile"
+        let insecureUrl = try XCTUnwrap(URL(string: "\(insecureBase)/\(agentId.uuidString.lowercased())"))
+        AgentProfileMockURLProtocol.register(
+            url: insecureUrl,
+            stub: AgentProfileMockStub(statusCode: 200, headers: [:], body: Data())
+        )
+        do {
+            try await AgentProfileUpdateCodec.performUpdate(
+                capBase: insecureBase,
+                agentId: agentId,
+                draft: draft,
+                policy: .publicOnly,
+                sessionHolder: holder
+            )
+            XCTFail("Expected non-HTTPS AgentProfile URL to be rejected under .publicOnly")
+        } catch let blocked as EndpointBlockedError {
+            XCTAssertTrue(blocked.message.contains("HTTPS"))
+        }
+        XCTAssertTrue(AgentProfileMockURLProtocol.recordedRequests().isEmpty)
+
+        // 2. Valid HTTPS PUT succeeds and carries LLSD XML headers.
+        let validBase = "https://sim.example.com/cap/agent-profile"
+        let validUrl = try XCTUnwrap(URL(string: "\(validBase)/\(agentId.uuidString.lowercased())"))
+        AgentProfileMockURLProtocol.register(
+            url: validUrl,
+            stub: AgentProfileMockStub(statusCode: 200, headers: ["Content-Length": "0"], body: Data())
+        )
+        try await AgentProfileUpdateCodec.performUpdate(
+            capBase: validBase,
+            agentId: agentId,
+            draft: draft,
+            policy: .publicOnly,
+            sessionHolder: holder
+        )
+        let lastValidReq = try XCTUnwrap(AgentProfileMockURLProtocol.recordedRequests().last)
+        XCTAssertEqual(lastValidReq.httpMethod, "PUT")
+        XCTAssertEqual(lastValidReq.value(forHTTPHeaderField: "Content-Type"), "application/llsd+xml")
+
+        // 3. Response exceeding 1 MiB (HttpResponseCapPolicy.maxCapabilityResponseBytes) is rejected.
+        let oversizedBase = "https://sim.example.com/cap/agent-profile-oversized"
+        let oversizedUrl = try XCTUnwrap(URL(string: "\(oversizedBase)/\(agentId.uuidString.lowercased())"))
+        let overCapBytes = HttpResponseCapPolicy.maxCapabilityResponseBytes + 1
+        AgentProfileMockURLProtocol.register(
+            url: oversizedUrl,
+            stub: AgentProfileMockStub(
+                statusCode: 200,
+                headers: ["Content-Length": "\(overCapBytes)"],
+                body: Data(count: 1)
+            )
+        )
+        do {
+            try await AgentProfileUpdateCodec.performUpdate(
+                capBase: oversizedBase,
+                agentId: agentId,
+                draft: draft,
+                policy: .publicOnly,
+                sessionHolder: holder
+            )
+            XCTFail("Expected response over 1 MiB to be rejected")
+        } catch let capError as HttpResponseCapError {
+            XCTAssertEqual(
+                capError,
+                .declaredLengthExceeds(
+                    declared: Int64(overCapBytes),
+                    limit: HttpResponseCapPolicy.maxCapabilityResponseBytes
+                )
+            )
+            XCTAssertTrue(AgentProfileUpdateCodec.formatErrorMessage(capError).contains("1048576"))
+        }
+
+        // 4. Unfollowed 307/308 redirect responses fail cleanly without succeeding.
+        for statusCode in [307, 308] {
+            let redirectBase = "https://sim.example.com/cap/agent-profile-redirect-\(statusCode)"
+            let redirectUrl = try XCTUnwrap(URL(string: "\(redirectBase)/\(agentId.uuidString.lowercased())"))
+            AgentProfileMockURLProtocol.register(
+                url: redirectUrl,
+                stub: AgentProfileMockStub(
+                    statusCode: statusCode,
+                    headers: ["Location": "http://127.0.0.1:8080/internal-probe"],
+                    body: Data()
+                )
+            )
+            do {
+                try await AgentProfileUpdateCodec.performUpdate(
+                    capBase: redirectBase,
+                    agentId: agentId,
+                    draft: draft,
+                    policy: .publicOnly,
+                    sessionHolder: holder
+                )
+                XCTFail("Expected HTTP \(statusCode) redirect response to fail")
+            } catch let transportError as AgentProfileUpdateCodec.UpdateTransportError {
+                XCTAssertEqual(transportError, .httpStatus(statusCode))
+            }
+        }
+
+        // 5. Under .allowLocal, local OpenSimulator http:// capability PUT succeeds, and reset restores .publicOnly.
+        holder.updatePolicy(.allowLocal)
+        let localBase = "http://127.0.0.1:9000/cap/agent-profile"
+        let localUrl = try XCTUnwrap(URL(string: "\(localBase)/\(agentId.uuidString.lowercased())"))
+        AgentProfileMockURLProtocol.register(
+            url: localUrl,
+            stub: AgentProfileMockStub(statusCode: 200, headers: ["Content-Length": "0"], body: Data())
+        )
+        try await AgentProfileUpdateCodec.performUpdate(
+            capBase: localBase,
+            agentId: agentId,
+            draft: draft,
+            policy: .allowLocal,
+            sessionHolder: holder
+        )
+
+        holder.resetAndInvalidate()
+        XCTAssertEqual(holder.currentPolicy, .publicOnly)
+        XCTAssertEqual((holder.currentSession.delegate as? EndpointPolicyRedirectDelegate)?.policy, .publicOnly)
     }
 
     func testScriptSourceFetchBlocksLocalAndPrivateRedirects() async throws {

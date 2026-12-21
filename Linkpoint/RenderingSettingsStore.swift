@@ -629,6 +629,16 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         var appLayoutDirection: LayoutDirection {
             Self.resolvedLayoutDirection(forCanonicalTag: resolvedLanguageDisplay)
         }
+
+        /// Canonical BCP-47 speech language tag for VoiceOver announcements
+        /// (WCAG 2.2 SC 3.1.1), synchronized with `LinkpointAccessibilityAnnouncer`.
+        var appSpeechLanguageTag: String {
+            Self.resolvedSpeechLanguageTag(forCanonicalTag: resolvedLanguageDisplay)
+        }
+
+        private func syncAccessibilitySpeechLanguage() {
+            LinkpointAccessibilityAnnouncer.activeSpeechLanguageTag = appSpeechLanguageTag
+        }
     #endif
 
     /// Pure-Swift helper resolving an Apple bundle `Locale` from a canonical
@@ -643,6 +653,13 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         let bundleId = LocalePackCatalogPolicy.entry(forCanonicalTag: canonical)?.bundleLocalization
             ?? canonical
         return Locale(identifier: bundleId)
+    }
+
+    /// Pure-Swift helper resolving the canonical BCP-47 VoiceOver speech
+    /// language tag (`zh-Hans` -> `zh-CN`, `pt` -> `pt-BR`) via
+    /// `LocalePackCatalogPolicy`.
+    nonisolated static func resolvedSpeechLanguageTag(forCanonicalTag tag: String) -> String {
+        LocalePackCatalogPolicy.speechLanguageTag(for: tag) ?? "en"
     }
 
     /// Pure-Swift helper resolving SwiftUI `LayoutDirection` for a canonical
@@ -729,6 +746,9 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
                 UserDefaults.standard.integer(forKey: SessionLifecycleStore.Prefs.shadowDetail)
             )
         }
+        #if !SWIFT_PACKAGE
+            syncAccessibilitySpeechLanguage()
+        #endif
     }
 
     /// Loads remembered-account pre-login appearance, language, and accessibility
@@ -756,6 +776,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             let langText = LanguagePreferenceStore.load(gridKey: account.gridKey, name: account.name)
             let parsed = LanguagePreferenceValue.parse(langText)
             languagePreference = migrateAndPersistLanguagePreference(parsed, account: account)
+            syncAccessibilitySpeechLanguage()
         #endif
         // Legacy accessibility remap table is migrated into world-input
         // settings by loadWorldInputSettings(); nothing to load here.
@@ -2856,6 +2877,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
                 let parsed = LanguagePreferenceValue.parse(text)
                 languagePreference = migrateAndPersistLanguagePreference(parsed, account: account)
             }
+            syncAccessibilitySpeechLanguage()
             onAppLocaleChanged?(appLocale)
             onApplyCoreLanguagePreference?(languagePreference)
             pushAgentLanguage()
@@ -2908,10 +2930,12 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             } else {
                 pendingPreLoginLanguage = staged
                 languagePreference = staged
+                syncAccessibilitySpeechLanguage()
                 onAppLocaleChanged?(appLocale)
                 return .saved
             }
             languagePreference = staged
+            syncAccessibilitySpeechLanguage()
             onAppLocaleChanged?(appLocale)
             onApplyCoreLanguagePreference?(staged)
             pushAgentLanguage()
@@ -3187,6 +3211,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             #if !SWIFT_PACKAGE
                 languagePreference = .default
                 languagePush = .noSession
+                syncAccessibilitySpeechLanguage()
             #endif
         }
     }

@@ -180,6 +180,23 @@ enum BodyShapeEditorPolicy {
         hasUnsavedChanges && canModifyWornShape && !saving
     }
 
+    static func canSaveInPlace(
+        hasUnsavedChanges: Bool,
+        canModifyWornShape: Bool,
+        saving: Bool,
+        requiresLoadedAsset: Bool,
+        assetLoadStateKind: AsyncStateKind
+    ) -> Bool {
+        if requiresLoadedAsset && assetLoadStateKind != .loaded {
+            return false
+        }
+        return canSaveInPlace(
+            hasUnsavedChanges: hasUnsavedChanges,
+            canModifyWornShape: canModifyWornShape,
+            saving: saving
+        )
+    }
+
     static func shouldHighlightSaveAs(
         canModifyWornShape: Bool, hasUnsavedChanges: Bool
     ) -> Bool {

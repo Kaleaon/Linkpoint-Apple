@@ -96,10 +96,18 @@ final class LocalChatAndMessagesTests: XCTestCase {
             classify("/SHOUT over here!", speechRange: .whisper, channel: 0),
             .chat(text: "over here!", chatType: 2, channel: 0)
         )
-        XCTAssertEqual(classify("/whisper"), .empty)
-        XCTAssertEqual(classify("/say"), .empty)
-        XCTAssertEqual(classify("/say   "), .empty)
-        XCTAssertEqual(classify("/shout   "), .empty)
+        XCTAssertEqual(
+            classify("/whisper"),
+            .usageError(message: "Usage: /whisper <message>"))
+        XCTAssertEqual(
+            classify("/say"),
+            .usageError(message: "Usage: /say <message>"))
+        XCTAssertEqual(
+            classify("/say   "),
+            .usageError(message: "Usage: /say <message>"))
+        XCTAssertEqual(
+            classify("/shout   "),
+            .usageError(message: "Usage: /shout <message>"))
 
         // /<channel> sets explicit channel and strips the channel token.
         XCTAssertEqual(
@@ -110,9 +118,14 @@ final class LocalChatAndMessagesTests: XCTestCase {
             classify("/-99 dance", speechRange: .whisper, channel: 0),
             .chat(text: "dance", chatType: 0, channel: -99)
         )
-        // Bare /<channel> must not fall back to channel 0.
-        XCTAssertEqual(classify("/1"), .empty)
-        XCTAssertEqual(classify("/1   "), .empty)
+        // Bare /<channel> must not fall back to channel 0;
+        // it surfaces the usage message instead (s1692).
+        XCTAssertEqual(
+            classify("/1"),
+            .usageError(message: "Enter a message after /1"))
+        XCTAssertEqual(
+            classify("/1   "),
+            .usageError(message: "Enter a message after /1"))
     }
 
     func testCmdLineRunsOnlyOnChannelZeroAfterTriggers() {
@@ -656,5 +669,210 @@ final class LocalChatAndMessagesTests: XCTestCase {
         XCTAssertTrue(store.localChatInputHistory.isEmpty)
         XCTAssertEqual(store.localChatInputHistory.recentLines, [])
         XCTAssertNil(store.localChatInputHistory.stepUp(currentDraft: "after logout"))
+    }
+}
+
+final class WorldChatChannelLabelPolicyTests: XCTestCase {
+    func testActiveChannel() {
+        XCTAssertEqual(
+            WorldChatChannelLabelPolicy.activeChannel(
+                raw: "/1 dance"), 1)
+        XCTAssertEqual(
+            WorldChatChannelLabelPolicy.activeChannel(
+                raw: "  /-42 reset"), -42)
+        XCTAssertEqual(
+            WorldChatChannelLabelPolicy.activeChannel(
+                raw: "hello"), 0)
+        XCTAssertEqual(
+            WorldChatChannelLabelPolicy.activeChannel(
+                raw: "/shout hi"), 0)
+        XCTAssertEqual(
+            WorldChatChannelLabelPolicy.activeChannel(
+                raw: "/"), 0)
+    }
+
+    func testChannelLabelAndDescriptionEnglish() {
+        let labels = WorldChatChannelLabels.english
+        XCTAssertEqual(
+            WorldChatChannelLabelPolicy.channelLabel(
+                raw: "/7 hi", labels: labels), "Ch 7")
+        XCTAssertEqual(
+            WorldChatChannelLabelPolicy.channelLabel(
+                raw: "hi", labels: labels), "Ch 0")
+        XCTAssertEqual(
+            WorldChatChannelLabelPolicy.inputDescription(
+                raw: "/7 hi", range: .say, labels: labels),
+            "Local chat message on channel 7 (Say)")
+        XCTAssertEqual(
+            WorldChatChannelLabelPolicy.inputDescription(
+                raw: "/shout hi", range: .say, labels: labels),
+            "Local chat message on channel 0 (Shout)")
+        XCTAssertEqual(
+            WorldChatChannelLabelPolicy.inputDescription(
+                raw: "/7 hi", range: .whisper, labels: labels),
+            "Local chat message on channel 7 (Whisper)")
+    }
+
+    func testResolveDegradesPerField() {
+        let labels = WorldChatChannelLabels.resolve {
+            switch $0.rawValue {
+            case "world_chat_channel_label":
+                return "Kanal %1$lld"
+            default:
+                return "broken %3$@"
+            }
+        }
+        XCTAssertEqual(labels.channelTemplate, "Kanal %1$lld")
+        XCTAssertEqual(
+            labels.inputDescriptionTemplate,
+            WorldChatChannelLabels.english
+                .inputDescriptionTemplate)
+        let rawKey = WorldChatChannelLabels.resolve {
+            $0.rawValue
+        }
+        XCTAssertEqual(
+            rawKey.channelTemplate,
+            WorldChatChannelLabels.english.channelTemplate)
+    }
+}
+
+final class SlashCommandUsageLabelsTests: XCTestCase {
+    func testEnglishDispatch() {
+        let labels = SlashCommandUsageLabels.english
+        XCTAssertEqual(
+            labels.errorMessage(
+                token: "gth", prefix: "/", trimmed: "/gth"),
+            "Usage: /gth <altitude>")
+        XCTAssertEqual(
+            labels.errorMessage(
+                token: "gtp", prefix: "", trimmed: "gtp 1"),
+            "Usage: gtp <x> <y> [z]")
+        XCTAssertEqual(
+            labels.errorMessage(
+                token: "teleport", prefix: "/",
+                trimmed: "/teleport"),
+            "Usage: /tp x y [z] or /tp Region/x/y/z")
+        XCTAssertEqual(
+            labels.errorMessage(
+                token: "shout", prefix: "/", trimmed: "/shout"),
+            "Usage: /shout <message>")
+        XCTAssertEqual(
+            labels.errorMessage(
+                token: "7", prefix: "/", trimmed: "/7"),
+            "Enter a message after /7")
+        XCTAssertEqual(
+            labels.errorMessage(
+                token: "bogus", prefix: "/",
+                trimmed: "/bogus x"),
+            "Invalid slash command: /bogus x")
+        XCTAssertEqual(
+            labels.errorMessage(
+                token: "calc", prefix: "/", trimmed: "/calc 1+",
+                calcDetail: "bad token"),
+            "Invalid expression: bad token")
+        XCTAssertEqual(
+            labels.errorMessage(
+                token: "calc", prefix: "/", trimmed: "/calc"),
+            "Usage: /calc <expression>")
+    }
+
+    func testResolveDegradesPerField() {
+        let labels = SlashCommandUsageLabels.resolve {
+            switch $0.rawValue {
+            case "world_chat_error_usage_gth":
+                return "Verwendung: %1$@gth <Hoehe>"
+            case "world_chat_error_usage_tp":
+                return "broken %1$@"
+            default:
+                return $0.rawValue
+            }
+        }
+        XCTAssertEqual(
+            labels.usageGth, "Verwendung: %1$@gth <Hoehe>")
+        XCTAssertEqual(
+            labels.usageTp,
+            SlashCommandUsageLabels.english.usageTp)
+        XCTAssertEqual(
+            labels.usageFlr,
+            SlashCommandUsageLabels.english.usageFlr)
+    }
+}
+
+
+final class GesturesEnabledChatTriggerTests: XCTestCase {
+    private func route(
+        _ line: String, enabled: Bool
+    ) -> LocalChatPipelineRoute<String> {
+        let triggers = [LocalChatGestureTrigger(
+            itemId: UUID(), trigger: "/wave",
+            replaceWith: "waves hello!")]
+        return LocalChatPipeline.classify(
+            line: line, luaPrefix: "/lua",
+            speechRange: .say, channel: 0,
+            cmdLineEnabled: true,
+            gestureTriggers: triggers,
+            gesturesEnabled: enabled,
+            lookupCommand: { _ in nil })
+    }
+
+    func testDisabledGesturesDoNotExpandTrigger() {
+        XCTAssertEqual(
+            route("/wave everyone", enabled: false),
+            .chat(text: "/wave everyone", chatType: 1,
+                  channel: 0, matchedGestureItemId: nil))
+    }
+
+    func testEnabledGesturesStillExpandTrigger() {
+        guard case .chat(let text, _, _, let matched) =
+            route("/wave everyone", enabled: true)
+        else { return XCTFail("expected chat route") }
+        XCTAssertEqual(text, "waves hello! everyone")
+        XCTAssertNotNil(matched)
+    }
+
+    func testDisabledGesturesKeepChatTypeTrigger() {
+        XCTAssertEqual(
+            route("/shout /wave", enabled: false),
+            .chat(text: "/wave", chatType: 2,
+                  channel: 0, matchedGestureItemId: nil))
+    }
+}
+
+final class SlashBareTriggerUsagePolicyTests: XCTestCase {
+    private func message(_ line: String) -> String? {
+        SlashBareTriggerUsagePolicy.message(
+            forTrimmedLine: line,
+            labels: .english)
+    }
+
+    func testBareSpeechTriggersRenderUsage() {
+        XCTAssertEqual(message("/shout"), "Usage: /shout <message>")
+        XCTAssertEqual(
+            message("/whisper"), "Usage: /whisper <message>")
+        XCTAssertEqual(message("/say"), "Usage: /say <message>")
+        XCTAssertEqual(
+            message("/SHOUT"), "Usage: /shout <message>")
+        XCTAssertEqual(
+            message("/shout   "), "Usage: /shout <message>")
+    }
+
+    func testBareChannelRendersUsage() {
+        XCTAssertEqual(
+            message("/7"), "Enter a message after /7")
+        XCTAssertEqual(
+            message("/-3"), "Enter a message after /-3")
+        XCTAssertEqual(
+            message("/0"), "Enter a message after /0")
+    }
+
+    func testNonBareLinesStaySilent() {
+        XCTAssertNil(message(""))
+        XCTAssertNil(message("hello"))
+        XCTAssertNil(message("/me"))
+        XCTAssertNil(message("/shout hello"))
+        XCTAssertNil(message("/7 hello"))
+        XCTAssertNil(message("/touch"))
+        XCTAssertNil(message("/"))
+        XCTAssertNil(message("/7x"))
     }
 }
