@@ -3121,7 +3121,8 @@ struct UnifiedSettingsHubView: View {
 
     private var isSearchingSettings: Bool {
         !MoreHubSearch.normalizedTokens(
-            from: searchQuery, locale: locale).isEmpty
+            from: searchQuery, locale: locale
+        ).isEmpty
     }
 
     init(
@@ -3492,7 +3493,8 @@ struct UnifiedSettingsHubView: View {
             SettingsHubSectionCollapsePolicy.isExpanded(
                 section.id,
                 collapsedSectionIds: collapsedSectionIds,
-                isSearching: isSearchingSettings)
+                isSearching: isSearchingSettings
+            )
         if let panelKey = section.panelKey {
             Section {
                 if expanded {
@@ -3500,7 +3502,8 @@ struct UnifiedSettingsHubView: View {
                 }
             } header: {
                 settingsSectionHeader(
-                    section, expanded: expanded)
+                    section, expanded: expanded
+                )
             }
             .id(panelKey.rawValue)
             .accessibilityIdentifier(panelKey.rawValue)
@@ -3511,7 +3514,8 @@ struct UnifiedSettingsHubView: View {
                 }
             } header: {
                 settingsSectionHeader(
-                    section, expanded: expanded)
+                    section, expanded: expanded
+                )
             }
         }
     }
@@ -3540,7 +3544,8 @@ struct UnifiedSettingsHubView: View {
             guard !isSearchingSettings else { return }
             collapsedSectionIds =
                 SettingsHubSectionCollapsePolicy.toggled(
-                    section.id, in: collapsedSectionIds)
+                    section.id, in: collapsedSectionIds
+                )
         } label: {
             HStack(spacing: 8) {
                 Text(section.headerKey.key)
@@ -3558,19 +3563,21 @@ struct UnifiedSettingsHubView: View {
         .accessibilityValue(
             expanded
                 ? L10n.Shell.Accessibility.stateExpanded
-                    .localized(in: locale)
+                .localized(in: locale)
                 : L10n.Shell.Accessibility.stateCollapsed
-                    .localized(in: locale)
+                .localized(in: locale)
         )
         .accessibilityIdentifier(
-            "settings_section_toggle_" + section.id)
+            "settings_section_toggle_" + section.id
+        )
     }
 
     private func consumeScrollTargetIfNeeded(using proxy: ScrollViewProxy) {
         guard let panel = socialChatStore.consumePendingSettingsScrollTarget() else { return }
         collapsedSectionIds =
             SettingsHubSectionCollapsePolicy.expanding(
-                panel.rawValue, in: collapsedSectionIds)
+                panel.rawValue, in: collapsedSectionIds
+            )
         withAnimation {
             proxy.scrollTo(panel.rawValue, anchor: .top)
         }

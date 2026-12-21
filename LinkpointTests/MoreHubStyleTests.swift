@@ -710,7 +710,6 @@ final class MoreHubSectionCollapsePolicyTests: XCTestCase {
     }
 }
 
-
 final class SettingsHubSectionCollapsePolicyTests: XCTestCase {
     func testOnlyAppearanceStartsExpanded() {
         let collapsed =
@@ -721,18 +720,23 @@ final class SettingsHubSectionCollapsePolicyTests: XCTestCase {
                 SettingsHubSectionCollapsePolicy
                     .defaultExpandedSectionId,
                 collapsedSectionIds: collapsed,
-                isSearching: false))
+                isSearching: false
+            )
+        )
         for sectionId in collapsed {
             XCTAssertFalse(
                 SettingsHubSectionCollapsePolicy.isExpanded(
                     sectionId,
                     collapsedSectionIds: collapsed,
-                    isSearching: false))
+                    isSearching: false
+                )
+            )
         }
         XCTAssertEqual(collapsed.count, 5)
         XCTAssertFalse(collapsed.contains(
             SettingsHubSectionCollapsePolicy
-                .defaultExpandedSectionId))
+                .defaultExpandedSectionId
+        ))
     }
 
     func testSearchingForcesExpandedAndHidesNoRows() {
@@ -744,21 +748,27 @@ final class SettingsHubSectionCollapsePolicyTests: XCTestCase {
                 SettingsHubSectionCollapsePolicy.isExpanded(
                     sectionId,
                     collapsedSectionIds: collapsed,
-                    isSearching: true))
+                    isSearching: true
+                )
+            )
             XCTAssertEqual(
                 SettingsHubSectionCollapsePolicy.visibleRows(
                     [1, 2],
                     sectionId: sectionId,
                     collapsedSectionIds: collapsed,
-                    isSearching: true),
-                [1, 2])
+                    isSearching: true
+                ),
+                [1, 2]
+            )
             XCTAssertEqual(
                 SettingsHubSectionCollapsePolicy.visibleRows(
                     [1, 2],
                     sectionId: sectionId,
                     collapsedSectionIds: collapsed,
-                    isSearching: false),
-                [])
+                    isSearching: false
+                ),
+                []
+            )
         }
     }
 
@@ -767,20 +777,28 @@ final class SettingsHubSectionCollapsePolicyTests: XCTestCase {
             SettingsHubSectionCollapsePolicy
                 .defaultCollapsedSectionIds
         let opened = SettingsHubSectionCollapsePolicy.toggled(
-            "settings_graphics_panel", in: collapsed)
+            "settings_graphics_panel", in: collapsed
+        )
         XCTAssertFalse(opened.contains(
-            "settings_graphics_panel"))
+            "settings_graphics_panel"
+        ))
         XCTAssertEqual(
             SettingsHubSectionCollapsePolicy.toggled(
-                "settings_graphics_panel", in: opened),
-            collapsed)
+                "settings_graphics_panel", in: opened
+            ),
+            collapsed
+        )
         XCTAssertEqual(
             SettingsHubSectionCollapsePolicy.expanding(
-                "settings_graphics_panel", in: collapsed),
-            opened)
+                "settings_graphics_panel", in: collapsed
+            ),
+            opened
+        )
         XCTAssertEqual(
             SettingsHubSectionCollapsePolicy.expanding(
-                "appearance_interface", in: collapsed),
-            collapsed)
+                "appearance_interface", in: collapsed
+            ),
+            collapsed
+        )
     }
 }

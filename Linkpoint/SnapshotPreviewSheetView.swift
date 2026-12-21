@@ -424,6 +424,7 @@ enum SnapshotTemporaryFileIO {
     }
 
     #if canImport(UIKit)
+
         // MARK: - Photos Library Saver & Share Sheet Fallback
 
         enum SnapshotPhotoSaveOutcome {
@@ -1759,6 +1760,7 @@ enum SnapshotTemporaryFileIO {
         }
 
         #if canImport(UIKit)
+
             // MARK: - Dual Action Bar (iOS)
 
             private var actionBar: some View {
@@ -1909,7 +1911,7 @@ enum SnapshotTemporaryFileIO {
                 fallback: SnapshotCaptureLogic.sanitizeFileNamePrefix(fallbackStamp, fallback: "Linkpoint_Snapshot")
             )
 
-            guard let encoded = await Task.detached(priority: .userInitiated) {
+            let encodedTask = Task.detached(priority: .userInitiated) {
                 SnapshotImageRenderer.encodeLocalImageData(
                     source: image,
                     resolution: resolution,
@@ -1919,7 +1921,8 @@ enum SnapshotTemporaryFileIO {
                     jpegQuality: jpegQuality,
                     filter: filter
                 )
-            }.value else {
+            }
+            guard let encoded = await encodedTask.value else {
                 return nil
             }
             return EncodedLocalSnapshot(

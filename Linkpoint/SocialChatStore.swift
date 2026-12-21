@@ -5604,7 +5604,8 @@ final class SocialChatStore {
         for member in plan.recipients {
             let result = offerTeleport(
                 toId: member.id, name: member.name,
-                message: message, locale: locale)
+                message: message, locale: locale
+            )
             if case .succeeded = result {
                 sent += 1
             }

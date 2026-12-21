@@ -171,7 +171,9 @@ struct MinimapView: View {
                 minimapCanvas(
                     snapshot: snapshot,
                     tileImage: currentTileImage(
-                        for: snapshot))
+                        for: snapshot
+                    )
+                )
             } else {
                 Text(L10n.Shell.Minimap.notConnected.key)
                     .linkpointFont(.footnote)

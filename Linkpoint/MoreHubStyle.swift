@@ -2128,7 +2128,6 @@ enum MoreHubSectionCollapsePolicy {
     }
 }
 
-
 // MARK: - SettingsHubSectionCollapsePolicy (session 1691)
 
 /// Android e2997c0d declutter slice 12: Settings opens as

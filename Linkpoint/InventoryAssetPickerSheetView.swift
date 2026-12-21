@@ -145,10 +145,11 @@ struct InventoryAssetPickerSheetView: View {
                     accessibilityIdentifierPrefix: "inventory_picker",
                     onRetry: {
                         refreshNonce += 1
+                    },
+                    content: { _ in
+                        EmptyView()
                     }
-                ) { _ in
-                    EmptyView()
-                }
+                )
             }
 
             if visible.folders.isEmpty && visible.items.isEmpty {

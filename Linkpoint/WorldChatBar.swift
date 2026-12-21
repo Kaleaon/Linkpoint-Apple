@@ -104,7 +104,8 @@
 
                     Text(
                         WorldChatChannelLabelPolicy.channelLabel(
-                            raw: draftText, labels: channelLabels)
+                            raw: draftText, labels: channelLabels
+                        )
                     )
                     .linkpointFont(.caption)
                     .fontWeight(.semibold)
@@ -130,7 +131,8 @@
                         .accessibilityLabel(
                             WorldChatChannelLabelPolicy.inputDescription(
                                 raw: draftText, range: range,
-                                labels: channelLabels)
+                                labels: channelLabels
+                            )
                         )
                         .accessibilityIdentifier(WorldChatBarGeometry.inputTestTag)
 

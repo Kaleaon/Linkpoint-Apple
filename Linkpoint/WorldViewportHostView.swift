@@ -1317,22 +1317,27 @@ struct WorldViewportHostView: View {
     var showChatBar: Bool = true
     var bottomClearance: CGFloat?
 
+    private var hudVisibilitySettings: HudClusterVisibilitySettings {
+        HudClusterVisibilitySettings(
+            showTopEssentialsBar: hudShowTopEssentialsBar,
+            showMovementPad: hudShowMovementPad,
+            showActionCluster: hudShowActionCluster,
+            showBottomChatBar: hudShowBottomChatBar,
+            showMiniMap: hudShowMiniMap,
+            performanceMonitorEnabled: performanceMonitorEnabled,
+            showRenderStats: showRenderStats,
+            showLagMeter: hudShowLagMeter
+        )
+    }
+
     /// Live HUD cluster gate (Android 2679861b, policy
     /// c853): QuickPrefs visibility flags + zen + pick.
     private var hudGatePlan: HudCockpitGatePlan {
         HudCockpitGatePolicy.plan(
-            settings: HudClusterVisibilitySettings(
-                showTopEssentialsBar: hudShowTopEssentialsBar,
-                showMovementPad: hudShowMovementPad,
-                showActionCluster: hudShowActionCluster,
-                showBottomChatBar: hudShowBottomChatBar,
-                showMiniMap: hudShowMiniMap,
-                performanceMonitorEnabled:
-                    performanceMonitorEnabled,
-                showRenderStats: showRenderStats,
-                showLagMeter: hudShowLagMeter),
+            settings: hudVisibilitySettings,
             zenActive: controller.cockpit.zenMode,
-            pickActive: controller.selectedPick != nil)
+            pickActive: controller.selectedPick != nil
+        )
     }
 
     private var isChatBarVisible: Bool {
@@ -2113,179 +2118,183 @@ struct WorldViewportHostView: View {
                     .transition(.opacity)
                 }
             }
-            .sheet(isPresented: $visualLensSheetVisible, onDismiss: {
-                if !visualLensCropVisible {
-                    clearVisualLensSession()
-                }
-            }) {
-                VisualLensSheetView(
-                    title: visualLensSheetTitle,
-                    scanState: visualLensScanState,
-                    canSwitchToPrimTexture: visualLensCanSwitchToPrimTexture,
-                    statusNotice: visualLensStatusNotice,
-                    onSwitchToPrimTexture: {
-                        switchVisualLensToPrimTexture()
-                    },
-                    onRescanCrop: {
-                        switchVisualLensToViewportCrop()
-                    },
-                    onRetryScan: {
-                        retryVisualLensScan()
-                    },
-                    onRecaptureViewport: {
-                        recaptureVisualLensViewport()
-                    },
-                    onActionItemTap: { item in
-                        handleVisualLensAction(item)
-                    },
-                    onCopyText: { text in
-                        copyVisualLensText(text)
-                    },
-                    onDismiss: {
-                        dismissVisualLens()
+            .sheet(
+                isPresented: $visualLensSheetVisible,
+                onDismiss: {
+                    if !visualLensCropVisible {
+                        clearVisualLensSession()
                     }
-                )
-            }
+                },
+                content: {
+                    VisualLensSheetView(
+                        title: visualLensSheetTitle,
+                        scanState: visualLensScanState,
+                        canSwitchToPrimTexture: visualLensCanSwitchToPrimTexture,
+                        statusNotice: visualLensStatusNotice,
+                        onSwitchToPrimTexture: {
+                            switchVisualLensToPrimTexture()
+                        },
+                        onRescanCrop: {
+                            switchVisualLensToViewportCrop()
+                        },
+                        onRetryScan: {
+                            retryVisualLensScan()
+                        },
+                        onRecaptureViewport: {
+                            recaptureVisualLensViewport()
+                        },
+                        onActionItemTap: { item in
+                            handleVisualLensAction(item)
+                        },
+                        onCopyText: { text in
+                            copyVisualLensText(text)
+                        },
+                        onDismiss: {
+                            dismissVisualLens()
+                        }
+                    )
+                }
+            )
         #endif
         #if canImport(UIKit)
             .onAppear {
-                commerceInventoryStore.onCaptureViewportThumbnail = {
-                    await captureFrozenViewportFrame(hideHud: true)
-                }
-                bindDirectorVideoRecorder()
+            commerceInventoryStore.onCaptureViewportThumbnail = {
+                await captureFrozenViewportFrame(hideHud: true)
             }
-            .onDisappear {
-                commerceInventoryStore.onCaptureViewportThumbnail = nil
-                unbindDirectorVideoRecorder()
-            }
+            bindDirectorVideoRecorder()
+        }
+        .onDisappear {
+            commerceInventoryStore.onCaptureViewportThumbnail = nil
+            unbindDirectorVideoRecorder()
+        }
         #elseif os(macOS)
-            .onAppear {
-                bindDirectorVideoRecorder()
-            }
-            .onDisappear {
-                unbindDirectorVideoRecorder()
-            }
+        .onAppear {
+            bindDirectorVideoRecorder()
+        }
+        .onDisappear {
+            unbindDirectorVideoRecorder()
+        }
         #endif
-            .onAppear {
-                commerceInventoryStore.onLocalTexturesEvicted = { evictedIds in
-                    controller.engine?.evictTextures(evictedIds)
-                }
-                commerceInventoryStore.onApplyLocalFaceTexture = { localId, faceIndex, textureId in
-                    controller.engine?.applyLocalFaceTextureOverride(
-                        localId: localId,
-                        faceIndex: faceIndex,
-                        textureId: textureId
-                    )
-                }
+        .onAppear {
+            commerceInventoryStore.onLocalTexturesEvicted = { evictedIds in
+                controller.engine?.evictTextures(evictedIds)
             }
-            .onDisappear {
-                commerceInventoryStore.onLocalTexturesEvicted = nil
-                commerceInventoryStore.onApplyLocalFaceTexture = nil
-            }
-            .sheet(item: $buildStudioTarget) { target in
-                BuildStudioSheetView(
-                    target: target,
-                    onRequestTapToRez: { preset in
-                        controller.pendingRezPreset = preset
-                        buildStudioTarget = nil
-                    },
-                    onObjectTransformCommitted: { localId, transform in
-                        if transform.coordinateSpace == .attachmentLocal {
-                            renderingSettingsStore.sceneStore.updateSelfAttachmentTransform(
-                                localId: localId,
-                                transform: transform
-                            )
-                        }
-                        controller.engine?.applyOptimisticPrimTransform(localId: localId, transform: transform)
-                        controller.syncGizmoState()
-                    },
-                    onSelectLinkedPart: { localId in
-                        if let pick = controller.selectLinkedPart(localId: localId) {
-                            buildStudioTarget = makeBuildStudioTarget(
-                                localId: pick.localId,
-                                objectId: pick.fullId,
-                                label: pick.label,
-                                initialFaceIndex: -1,
-                                initialTab: .object
-                            )
-                        }
-                    },
-                    initialGizmoSnap: controller.gizmoSnap,
-                    onUpdateGizmoSnap: { updated in
-                        controller.gizmoSnap = updated
-                    },
-                    onAlignSelection: { axis, operation in
-                        controller.performAlign(axis: axis, operation: operation)
-                    }
+            commerceInventoryStore.onApplyLocalFaceTexture = { localId, faceIndex, textureId in
+                controller.engine?.applyLocalFaceTextureOverride(
+                    localId: localId,
+                    faceIndex: faceIndex,
+                    textureId: textureId
                 )
             }
-        #if canImport(UIKit) || canImport(AppKit)
-            .onChange(of: showingSnapshotPreviewSheet) { _, isPresented in
-                controller.setSnapshotPreviewPresented(isPresented)
-                if !isPresented {
-                    capturedSnapshotImage = nil
-                }
-            }
-            .sheet(isPresented: $showingSnapshotPreviewSheet) {
-                SnapshotPreviewSheetView(
-                    capturedImage: $capturedSnapshotImage,
-                    hideHudBeforeCapture: $hideHudBeforeSnapshotCapture,
-                    hideInterfaceBeforeCapture: $hideInterfaceBeforeSnapshotCapture,
-                    isConnected: isSessionConnected,
-                    uploadCapabilityURL: commerceInventoryStore.uploadCapabilityUrl,
-                    webProfileCapabilityURL: commerceInventoryStore.webProfileUploadCapabilityUrl,
-                    profileFeedCapabilityURL: commerceInventoryStore.profileFeedCapabilityUrl,
-                    sendPostcardCapabilityURL: commerceInventoryStore.sendPostcardCapabilityUrl,
-                    locationMetadata: currentSnapshotLocationMetadata(),
-                    onRetake: { hideHud, hideInterface in
-                        let frame =
-                            await captureFrozenViewportFrame(
-                                hideHud: hideHud,
-                                hideInterface: hideInterface
-                            )
-                        if UiSoundEventCuePolicy
-                            .effectForSnapshotCapture(
-                                capturedFrame: frame != nil
-                            ) != nil {
-                            UiInteractionCuePlayer.shared
-                                .playEffect(
-                                    .snapshotShutter,
-                                    settings: voiceStore
-                                        .soundAudioSettings
-                                )
-                        }
-                        return frame
-                    },
-                    onCaptureWithOptions: { options, targetDimensions in
-                        let frame = await captureViewportFrame(
-                            options: options,
-                            targetDimensions: targetDimensions
+        }
+        .onDisappear {
+            commerceInventoryStore.onLocalTexturesEvicted = nil
+            commerceInventoryStore.onApplyLocalFaceTexture = nil
+        }
+        .sheet(item: $buildStudioTarget) { target in
+            BuildStudioSheetView(
+                target: target,
+                onRequestTapToRez: { preset in
+                    controller.pendingRezPreset = preset
+                    buildStudioTarget = nil
+                },
+                onObjectTransformCommitted: { localId, transform in
+                    if transform.coordinateSpace == .attachmentLocal {
+                        renderingSettingsStore.sceneStore.updateSelfAttachmentTransform(
+                            localId: localId,
+                            transform: transform
                         )
-                        if UiSoundEventCuePolicy
-                            .effectForSnapshotCapture(
-                                capturedFrame: frame != nil
-                            ) != nil {
-                            UiInteractionCuePlayer.shared
-                                .playEffect(
-                                    .snapshotShutter,
-                                    settings: voiceStore
-                                        .soundAudioSettings
-                                )
-                        }
-                        return frame
-                    },
-                    onTextInputFocusChanged: { focused in
-                        controller.focusController?.textInputFocused = focused
-                    },
-                    onExtractMicroVideo: { durationMs in
-                        #if os(iOS) || os(macOS)
-                            return await extractMicroVideoForMotionSnapshot(durationMs: durationMs)
-                        #else
-                            return nil
-                        #endif
                     }
-                )
+                    controller.engine?.applyOptimisticPrimTransform(localId: localId, transform: transform)
+                    controller.syncGizmoState()
+                },
+                onSelectLinkedPart: { localId in
+                    if let pick = controller.selectLinkedPart(localId: localId) {
+                        buildStudioTarget = makeBuildStudioTarget(
+                            localId: pick.localId,
+                            objectId: pick.fullId,
+                            label: pick.label,
+                            initialFaceIndex: -1,
+                            initialTab: .object
+                        )
+                    }
+                },
+                initialGizmoSnap: controller.gizmoSnap,
+                onUpdateGizmoSnap: { updated in
+                    controller.gizmoSnap = updated
+                },
+                onAlignSelection: { axis, operation in
+                    controller.performAlign(axis: axis, operation: operation)
+                }
+            )
+        }
+        #if canImport(UIKit) || canImport(AppKit)
+        .onChange(of: showingSnapshotPreviewSheet) { _, isPresented in
+            controller.setSnapshotPreviewPresented(isPresented)
+            if !isPresented {
+                capturedSnapshotImage = nil
             }
+        }
+        .sheet(isPresented: $showingSnapshotPreviewSheet) {
+            SnapshotPreviewSheetView(
+                capturedImage: $capturedSnapshotImage,
+                hideHudBeforeCapture: $hideHudBeforeSnapshotCapture,
+                hideInterfaceBeforeCapture: $hideInterfaceBeforeSnapshotCapture,
+                isConnected: isSessionConnected,
+                uploadCapabilityURL: commerceInventoryStore.uploadCapabilityUrl,
+                webProfileCapabilityURL: commerceInventoryStore.webProfileUploadCapabilityUrl,
+                profileFeedCapabilityURL: commerceInventoryStore.profileFeedCapabilityUrl,
+                sendPostcardCapabilityURL: commerceInventoryStore.sendPostcardCapabilityUrl,
+                locationMetadata: currentSnapshotLocationMetadata(),
+                onRetake: { hideHud, hideInterface in
+                    let frame =
+                        await captureFrozenViewportFrame(
+                            hideHud: hideHud,
+                            hideInterface: hideInterface
+                        )
+                    if UiSoundEventCuePolicy
+                        .effectForSnapshotCapture(
+                            capturedFrame: frame != nil
+                        ) != nil {
+                        UiInteractionCuePlayer.shared
+                            .playEffect(
+                                .snapshotShutter,
+                                settings: voiceStore
+                                    .soundAudioSettings
+                            )
+                    }
+                    return frame
+                },
+                onCaptureWithOptions: { options, targetDimensions in
+                    let frame = await captureViewportFrame(
+                        options: options,
+                        targetDimensions: targetDimensions
+                    )
+                    if UiSoundEventCuePolicy
+                        .effectForSnapshotCapture(
+                            capturedFrame: frame != nil
+                        ) != nil {
+                        UiInteractionCuePlayer.shared
+                            .playEffect(
+                                .snapshotShutter,
+                                settings: voiceStore
+                                    .soundAudioSettings
+                            )
+                    }
+                    return frame
+                },
+                onTextInputFocusChanged: { focused in
+                    controller.focusController?.textInputFocused = focused
+                },
+                onExtractMicroVideo: { durationMs in
+                    #if os(iOS) || os(macOS)
+                        return await extractMicroVideoForMotionSnapshot(durationMs: durationMs)
+                    #else
+                        return nil
+                    #endif
+                }
+            )
+        }
         #endif
     }
 
@@ -2738,25 +2747,30 @@ struct WorldViewportHostView: View {
                     if hudGatePlan.restoreChipVisible,
                        !suppressInterfaceUIForSnapshot {
                         Button {
-                            hudShowTopEssentialsBar = true
-                            hudShowMovementPad = true
-                            hudShowActionCluster = true
-                            hudShowBottomChatBar = true
+                            let restored = HudCockpitGatePolicy.applyingRestore(to: hudVisibilitySettings)
+                            hudShowTopEssentialsBar = restored.showTopEssentialsBar
+                            hudShowMovementPad = restored.showMovementPad
+                            hudShowActionCluster = restored.showActionCluster
+                            hudShowBottomChatBar = restored.showBottomChatBar
                         } label: {
                             Label(
                                 HudClusterVisibilityLabels
                                     .localized(in: locale).showAll,
-                                systemImage: "eye")
-                                .linkpointFont(
-                                    .caption, weight: .semibold)
-                                .padding(.horizontal, 10)
-                                .frame(
-                                    minHeight: HudCockpitGatePolicy
-                                        .restoreChipMinHeight)
+                                systemImage: "eye"
+                            )
+                            .linkpointFont(
+                                .caption, weight: .semibold
+                            )
+                            .padding(.horizontal, 10)
+                            .frame(
+                                minHeight: HudCockpitGatePolicy
+                                    .restoreChipMinHeight
+                            )
                         }
                         .buttonStyle(.bordered)
                         .accessibilityIdentifier(
-                            "world_hud_restore_chip")
+                            "world_hud_restore_chip"
+                        )
                     }
 
                     // SplitCockpitHeaderPolicy.reopenPlan is the split-cockpit
@@ -2814,45 +2828,47 @@ struct WorldViewportHostView: View {
 
                 let miniMapMount =
                     HudMiniMapMountPolicy.plan(
-                        gateShowMiniMap:
-                            hudGatePlan.showMiniMap,
-                        slotOverlayAllowed:
-                            controller.showMinimapOverlay,
-                        suppressForSnapshotCapture:
-                            suppressInterfaceUIForSnapshot)
+                        gateShowMiniMap: hudGatePlan.showMiniMap,
+                        slotOverlayAllowed: controller.showMinimapOverlay,
+                        suppressForSnapshotCapture: suppressInterfaceUIForSnapshot
+                    )
                 if miniMapMount.mounted {
                     HStack {
                         Spacer(minLength: 0)
                         MinimapView(
                             isStandaloneSheet: false,
-                            cornerOverlay: true)
-                            .frame(
-                                width:
-                                    miniMapMount.canvasSide,
-                                height:
-                                    miniMapMount.canvasSide)
-                            .overlay(
-                                alignment: .topTrailing
-                            ) {
-                                Button {
-                                    showingMiniMapSheet = true
-                                } label: {
-                                    Image(
-                                        systemName:
-                                            "arrow.up.left.and.arrow.down.right")
-                                        .frame(
-                                            minWidth: 44,
-                                            minHeight: 44)
-                                }
-                                .buttonStyle(.bordered)
-                                .accessibilityLabel(
-                                    L10n.Shell.Connected
-                                        .minimap.key)
-                                .accessibilityIdentifier(
-                                    "world_minimap_expand_button")
+                            cornerOverlay: true
+                        )
+                        .frame(
+                            width: miniMapMount.canvasSide,
+                            height: miniMapMount.canvasSide
+                        )
+                        .overlay(
+                            alignment: .topTrailing
+                        ) {
+                            Button {
+                                showingMiniMapSheet = true
+                            } label: {
+                                Image(
+                                    systemName: "arrow.up.left.and.arrow.down.right"
+                                )
+                                .frame(
+                                    minWidth: HudMiniMapMountPolicy.chipMinHeight,
+                                    minHeight: HudMiniMapMountPolicy.chipMinHeight
+                                )
                             }
+                            .buttonStyle(.bordered)
+                            .accessibilityLabel(
+                                L10n.Shell.Connected
+                                    .minimap.key
+                            )
                             .accessibilityIdentifier(
-                                "world_minimap_corner_canvas")
+                                "world_minimap_expand_button"
+                            )
+                        }
+                        .accessibilityIdentifier(
+                            "world_minimap_corner_canvas"
+                        )
                     }
                     .padding(.horizontal, 8)
                 }
@@ -4260,6 +4276,7 @@ struct WorldViewportHostView: View {
     }
 
     #if canImport(UIKit)
+
         // MARK: - Hybrid Visual Lens
 
         private var visualLensSheetTitle: String {
@@ -5560,7 +5577,8 @@ struct WorldViewportHostView: View {
                         .localized(in: locale)
                         .multiSelectStatus(
                             enabled: controller.buildSelection
-                                .multiSelectMode)
+                                .multiSelectMode
+                        )
                 )
                 .accessibilityIdentifier("world_gizmo_multiselect_toggle")
             }

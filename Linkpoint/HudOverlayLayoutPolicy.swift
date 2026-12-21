@@ -554,8 +554,7 @@ struct HudClusterVisibilityLabels: Equatable {
     static let english = HudClusterVisibilityLabels()
 
     static func localized(in locale: Locale)
-        -> HudClusterVisibilityLabels
-    {
+        -> HudClusterVisibilityLabels {
         resolve { $0.localized(in: locale) }
     }
 
@@ -566,59 +565,73 @@ struct HudClusterVisibilityLabels: Equatable {
         return HudClusterVisibilityLabels(
             sectionTitle: plain(
                 localized(K.hudVisibilitySectionTitle),
-                key: K.hudVisibilitySectionTitle)
+                key: K.hudVisibilitySectionTitle
+            )
                 ?? english.sectionTitle,
             topBarTitle: plain(
                 localized(K.hudVisibilityTopBarTitle),
-                key: K.hudVisibilityTopBarTitle)
+                key: K.hudVisibilityTopBarTitle
+            )
                 ?? english.topBarTitle,
             topBarSummary: plain(
                 localized(K.hudVisibilityTopBarSummary),
-                key: K.hudVisibilityTopBarSummary)
+                key: K.hudVisibilityTopBarSummary
+            )
                 ?? english.topBarSummary,
             movementPadTitle: plain(
                 localized(K.hudVisibilityMovementPadTitle),
-                key: K.hudVisibilityMovementPadTitle)
+                key: K.hudVisibilityMovementPadTitle
+            )
                 ?? english.movementPadTitle,
             movementPadSummary: plain(
                 localized(K.hudVisibilityMovementPadSummary),
-                key: K.hudVisibilityMovementPadSummary)
+                key: K.hudVisibilityMovementPadSummary
+            )
                 ?? english.movementPadSummary,
             actionClusterTitle: plain(
                 localized(K.hudVisibilityActionClusterTitle),
-                key: K.hudVisibilityActionClusterTitle)
+                key: K.hudVisibilityActionClusterTitle
+            )
                 ?? english.actionClusterTitle,
             actionClusterSummary: plain(
                 localized(K.hudVisibilityActionClusterSummary),
-                key: K.hudVisibilityActionClusterSummary)
+                key: K.hudVisibilityActionClusterSummary
+            )
                 ?? english.actionClusterSummary,
             bottomChatBarTitle: plain(
                 localized(K.hudVisibilityBottomChatBarTitle),
-                key: K.hudVisibilityBottomChatBarTitle)
+                key: K.hudVisibilityBottomChatBarTitle
+            )
                 ?? english.bottomChatBarTitle,
             bottomChatBarSummary: plain(
                 localized(K.hudVisibilityBottomChatBarSummary),
-                key: K.hudVisibilityBottomChatBarSummary)
+                key: K.hudVisibilityBottomChatBarSummary
+            )
                 ?? english.bottomChatBarSummary,
             miniMapTitle: plain(
                 localized(K.hudVisibilityMinimapTitle),
-                key: K.hudVisibilityMinimapTitle)
+                key: K.hudVisibilityMinimapTitle
+            )
                 ?? english.miniMapTitle,
             miniMapSummary: plain(
                 localized(K.hudVisibilityMinimapSummary),
-                key: K.hudVisibilityMinimapSummary)
+                key: K.hudVisibilityMinimapSummary
+            )
                 ?? english.miniMapSummary,
             performanceTitle: plain(
                 localized(K.hudVisibilityPerformanceTitle),
-                key: K.hudVisibilityPerformanceTitle)
+                key: K.hudVisibilityPerformanceTitle
+            )
                 ?? english.performanceTitle,
             performanceSummary: plain(
                 localized(K.hudVisibilityPerformanceSummary),
-                key: K.hudVisibilityPerformanceSummary)
+                key: K.hudVisibilityPerformanceSummary
+            )
                 ?? english.performanceSummary,
             showAll: plain(
                 localized(K.hudVisibilityShowAllButton),
-                key: K.hudVisibilityShowAllButton)
+                key: K.hudVisibilityShowAllButton
+            )
                 ?? english.showAll
         )
     }
@@ -627,7 +640,8 @@ struct HudClusterVisibilityLabels: Equatable {
         _ value: String, key: L10nKey
     ) -> String? {
         let trimmed = value.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard !trimmed.isEmpty,
               trimmed != key.rawValue,
               !trimmed.contains("%"),
@@ -700,7 +714,8 @@ enum HudCockpitGatePolicy {
                 showMiniMap: false,
                 showPerformanceOverlays: false,
                 restoreChipVisible: false,
-                hiddenPrimaryCount: hiddenPrimaryCount)
+                hiddenPrimaryCount: hiddenPrimaryCount
+            )
         }
         return HudCockpitGatePlan(
             showTopEssentialsBar: settings.showTopEssentialsBar,
@@ -709,10 +724,10 @@ enum HudCockpitGatePolicy {
             showBottomChatBar: settings.showBottomChatBar
                 && !pickActive,
             showMiniMap: settings.showMiniMap,
-            showPerformanceOverlays:
-                settings.showPerformanceOverlays,
+            showPerformanceOverlays: settings.showPerformanceOverlays,
             restoreChipVisible: hiddenPrimaryCount > 0,
-            hiddenPrimaryCount: hiddenPrimaryCount)
+            hiddenPrimaryCount: hiddenPrimaryCount
+        )
     }
 
     /// Restore-chip tap == Show All: primary clusters back,
@@ -725,7 +740,6 @@ enum HudCockpitGatePolicy {
         settings.withAllPrimaryClustersShown()
     }
 }
-
 
 // Mirror cycle 855 (iOS): live Mini-Map cockpit mount.
 // The opt-in hud_show_minimap flag (c850) fed the gate
@@ -763,7 +777,8 @@ enum HudMiniMapMountPolicy {
         }
         return min(
             canvasSide,
-            max(0, availableWidth - 16))
+            max(0, availableWidth - 16)
+        )
     }
 
     static func plan(
@@ -778,6 +793,8 @@ enum HudMiniMapMountPolicy {
                 && !suppressForSnapshotCapture,
             chipMinHeight: chipMinHeight,
             canvasSide: canvasSide(
-                availableWidth: availableWidth))
+                availableWidth: availableWidth
+            )
+        )
     }
 }

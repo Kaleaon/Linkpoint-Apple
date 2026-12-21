@@ -1878,10 +1878,11 @@ private struct ParcelAccessListSheetView: View {
                         accessibilityIdentifierPrefix: "parcel_access_lists",
                         onRetry: {
                             Task { await teleportStore.refreshParcelAccessLists() }
+                        },
+                        content: { _ in
+                            EmptyView()
                         }
-                    ) { _ in
-                        EmptyView()
-                    }
+                    )
                 } else if teleportStore.parcelAccessListsLoadState.kind == .loading && activeEntries.isEmpty {
                     AsyncLoadStateView(
                         state: teleportStore.parcelAccessListsLoadState,
