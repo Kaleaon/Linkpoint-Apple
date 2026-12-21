@@ -1378,6 +1378,7 @@ public struct ScriptPermissionPrompt: Identifiable, Equatable {
     public let objectOwner: String
     public let questions: Int
     public let receivedAtMs: Int64
+    public let experienceId: UUID?
 
     public init(
         id: String? = nil,
@@ -1386,7 +1387,8 @@ public struct ScriptPermissionPrompt: Identifiable, Equatable {
         objectName: String,
         objectOwner: String,
         questions: Int,
-        receivedAtMs: Int64
+        receivedAtMs: Int64,
+        experienceId: UUID? = nil
     ) {
         self.taskId = taskId
         self.itemId = itemId
@@ -1394,6 +1396,7 @@ public struct ScriptPermissionPrompt: Identifiable, Equatable {
         self.objectOwner = objectOwner
         self.questions = questions
         self.receivedAtMs = receivedAtMs
+        self.experienceId = experienceId
         self.id = id ?? NotificationCenterPolicy.scriptPermissionRefId(
             taskId: taskId, itemId: itemId, questions: questions
         )
@@ -1413,6 +1416,10 @@ public struct ScriptPermissionPrompt: Identifiable, Equatable {
         NotificationCenterPolicy.isDebitRequest(questions: questions)
     }
 
+    public var isExperienceRequest: Bool {
+        NotificationCenterPolicy.isExperienceRequest(questions: questions) || experienceId != nil
+    }
+
     public var permissionLabels: [String] {
         NotificationCenterPolicy.permissionLabels(questions: questions)
     }
@@ -1428,6 +1435,7 @@ public struct LiveScriptPermissionOffer: Equatable, Sendable {
     public let objectName: String
     public let objectOwner: String
     public let questions: Int
+    public let experienceId: UUID?
 
     public init(
         offerId: String,
@@ -1435,7 +1443,8 @@ public struct LiveScriptPermissionOffer: Equatable, Sendable {
         itemId: String,
         objectName: String,
         objectOwner: String,
-        questions: Int
+        questions: Int,
+        experienceId: UUID? = nil
     ) {
         self.offerId = offerId
         self.taskId = taskId
@@ -1443,6 +1452,7 @@ public struct LiveScriptPermissionOffer: Equatable, Sendable {
         self.objectName = objectName
         self.objectOwner = objectOwner
         self.questions = questions
+        self.experienceId = experienceId
     }
 
     public var promptId: String {

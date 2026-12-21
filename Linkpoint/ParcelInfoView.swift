@@ -24,6 +24,7 @@ struct ParcelInfoView: View {
     @Environment(ParcelMediaFilterStore.self) private var parcelMediaFilterStore
     @Environment(SharedMediaStore.self) private var sharedMediaStore
     @Environment(VoiceStore.self) private var voiceStore
+    @Environment(ExperienceCacheStore.self) private var experienceStore
     @Environment(\.openURL) private var openURL
 
     @State private var draftName = ""
@@ -58,6 +59,9 @@ struct ParcelInfoView: View {
         LandExperiencesPolicy.ListKind = .allowed
     @State private var experiencesDraft = ""
     @State private var experiencesMessage: String?
+    @State private var estateAllowedExperienceIds: [UUID] = []
+    @State private var estateBlockedExperienceIds: [UUID] = []
+    @State private var inspectedExperience: ExperienceProfileSheetTarget?
 
     private var parcel: ParcelSnapshot? {
         teleportStore.currentParcel
@@ -343,6 +347,15 @@ struct ParcelInfoView: View {
                 showsDismissButton: false
             )
             .accessibilityIdentifier("parcel_info_view")
+            .sheet(item: $inspectedExperience) { target in
+                ExperienceProfileSheetView(experienceId: target.id)
+            }
+            .task(id: parcel?.localId) {
+                await loadParcelExperiences()
+            }
+            .onChange(of: lifecycleStore.sessionCapabilities) { _, _ in
+                Task { await loadParcelExperiences() }
+            }
             .onChange(of: teleportStore.currentParcel?.localId) { _, _ in
                 pendingMediaPrompt = nil
                 pendingMediaLaunch = nil
@@ -585,7 +598,118 @@ struct ParcelInfoView: View {
         }
     }
 
+    private var parcelAdminAuthorityContext: ParcelAdminAuthorityContext {
+        ParcelAdminAuthorityContext(
+            parcel: parcel?.adminParcel,
+            selfId: lifecycleStore.selfId,
+            groups: adminGroups,
+            estateOwnerId: effectiveEstateOwnerId,
+            isGodlike: effectiveIsGodlike
+        )
+    }
+
+    private var canModifyParcelExperiences: Bool {
+        canPerform(.manageAllowed) || canPerform(.manageBanned)
+    }
+
+    private func loadParcelExperiences() async {
+        let hasRegionCap = lifecycleStore.experienceCapabilities[
+            ExperienceCapabilityKey.regionExperiences
+        ] != nil
+        let hasFindCap = lifecycleStore.experienceCapabilities[
+            ExperienceCapabilityKey.findExperienceByName
+        ] != nil
+        experiencesState.capabilitiesAvailable = hasRegionCap
+        experiencesState.findByNameAvailable = hasFindCap
+        guard hasRegionCap, let parcel else {
+            experiencesState.loading = false
+            experiencesState.loaded = false
+            experiencesState.allowedIds = []
+            experiencesState.blockedIds = []
+            experiencesState.keyIds = []
+            estateAllowedExperienceIds = []
+            estateBlockedExperienceIds = []
+            return
+        }
+        experiencesState.loading = true
+        experiencesMessage = nil
+        let outcome = await experienceStore.fetchParcelExperiences(parcelLocalId: parcel.localId)
+        experiencesState.loading = false
+        switch outcome {
+        case .live(let snapshot):
+            experiencesState.loaded = true
+            experiencesState.allowedIds = snapshot.parcelAllowed
+            experiencesState.blockedIds = snapshot.parcelBlocked
+            experiencesState.keyIds = snapshot.estateKey
+            estateAllowedExperienceIds = snapshot.estateAllowed
+            estateBlockedExperienceIds = snapshot.estateBlocked
+        case .unavailable:
+            experiencesState.capabilitiesAvailable = false
+            experiencesState.loaded = false
+        case .capabilityGone:
+            experiencesState.capabilitiesAvailable = false
+            experiencesState.loaded = false
+            experiencesMessage = "RegionExperiences capability expired on this region."
+        case .notAuthorized:
+            experiencesMessage = experiencesText(LandExperiencesPolicy.readOnlyNoticeKey)
+        case .failed(let message):
+            experiencesState.loaded = true
+            experiencesMessage = message
+        }
+    }
+
+    private func persistParcelExperiences(
+        allowed: [UUID],
+        blocked: [UUID],
+        previousAllowed: [UUID],
+        previousBlocked: [UUID]
+    ) {
+        guard let parcel else { return }
+        guard canModifyParcelExperiences else {
+            experiencesState.allowedIds = previousAllowed
+            experiencesState.blockedIds = previousBlocked
+            experiencesMessage = experiencesText(LandExperiencesPolicy.readOnlyNoticeKey)
+            return
+        }
+        Task {
+            let outcome = await experienceStore.updateParcelExperiences(
+                parcelLocalId: parcel.localId,
+                allowed: allowed,
+                blocked: blocked,
+                authority: parcelAdminAuthorityContext
+            )
+            switch outcome {
+            case .live(let snapshot):
+                experiencesState.allowedIds = snapshot.parcelAllowed
+                experiencesState.blockedIds = snapshot.parcelBlocked
+                experiencesMessage = nil
+                await experienceStore.prefetchProfiles(
+                    ids: snapshot.parcelAllowed + snapshot.parcelBlocked
+                )
+            case .notAuthorized:
+                experiencesState.allowedIds = previousAllowed
+                experiencesState.blockedIds = previousBlocked
+                experiencesMessage = experiencesText(LandExperiencesPolicy.readOnlyNoticeKey)
+            case .capabilityGone:
+                experiencesState.capabilitiesAvailable = false
+                experiencesState.allowedIds = previousAllowed
+                experiencesState.blockedIds = previousBlocked
+                experiencesMessage = "RegionExperiences capability expired on this region."
+            case .unavailable(let message), .failed(let message):
+                experiencesState.allowedIds = previousAllowed
+                experiencesState.blockedIds = previousBlocked
+                experiencesMessage = message
+            }
+        }
+    }
+
     private func addExperience() {
+        guard canModifyParcelExperiences else {
+            experiencesMessage = experiencesText(
+                LandExperiencesPolicy.readOnlyNoticeKey
+            )
+            return
+        }
         let kind = experiencesKind
         guard LandExperiencesPolicy.parcelFlag(for: kind) != nil
         else {
@@ -600,6 +724,8 @@ struct ParcelInfoView: View {
             existing: existing
         ) {
         case .valid(let uuid):
+            let previousAllowed = experiencesState.allowedIds
+            let previousBlocked = experiencesState.blockedIds
             setExperiencesIds(
                 LandExperiencesPolicy.applyingAdd(
                     uuid,
@@ -609,6 +735,12 @@ struct ParcelInfoView: View {
             )
             experiencesDraft = ""
             experiencesMessage = nil
+            persistParcelExperiences(
+                allowed: experiencesState.allowedIds,
+                blocked: experiencesState.blockedIds,
+                previousAllowed: previousAllowed,
+                previousBlocked: previousBlocked
+            )
         case .invalidUuid:
             experiencesMessage = experiencesText(
                 LandExperiencesPolicy.invalidUuidKey
@@ -626,7 +758,7 @@ struct ParcelInfoView: View {
     ) -> some View {
         let presentation = LandExperiencesPolicy.presentation(
             state: experiencesState,
-            canModify: canManageAccessLists
+            canModify: canModifyParcelExperiences
         )
         Section {
             switch presentation {
@@ -726,15 +858,32 @@ struct ParcelInfoView: View {
                         ids,
                         id: \.self
                     ) { uuid in
+                        let resolvedName = experienceStore.profile(for: uuid)?.displayName ?? uuid.uuidString
                         HStack(spacing: 8) {
-                            Text(uuid.uuidString)
-                                .linkpointFont(.footnote)
-                                .textSelection(.enabled)
-                            Spacer()
+                            Button {
+                                inspectedExperience = ExperienceProfileSheetTarget(id: uuid)
+                            } label: {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(resolvedName)
+                                        .linkpointFont(.body)
+                                        .foregroundStyle(.primary)
+                                        .lineLimit(1)
+                                    if resolvedName != uuid.uuidString {
+                                        Text(uuid.uuidString)
+                                            .linkpointFont(.caption)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                    }
+                                }
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            }
+                            .buttonStyle(.linkpointFocusableRectangle)
                             if !readOnly {
                                 Button(
                                     role: .destructive
                                 ) {
+                                    let previousAllowed = experiencesState.allowedIds
+                                    let previousBlocked = experiencesState.blockedIds
                                     setExperiencesIds(
                                         LandExperiencesPolicy
                                             .applyingRemove(
@@ -743,13 +892,20 @@ struct ParcelInfoView: View {
                                             ),
                                         for: experiencesKind
                                     )
+                                    persistParcelExperiences(
+                                        allowed: experiencesState.allowedIds,
+                                        blocked: experiencesState.blockedIds,
+                                        previousAllowed: previousAllowed,
+                                        previousBlocked: previousBlocked
+                                    )
                                 } label: {
                                     Image(
                                         systemName: "trash"
                                     )
+                                    .frame(minWidth: 44, minHeight: 44)
                                 }
                                 .accessibilityLabel(
-                                    uuid.uuidString
+                                    resolvedName
                                 )
                             }
                         }
@@ -779,6 +935,7 @@ struct ParcelInfoView: View {
                         ) {
                             addExperience()
                         }
+                        .frame(minHeight: 44)
                         .disabled(
                             experiencesDraft
                                 .trimmingCharacters(
@@ -790,6 +947,29 @@ struct ParcelInfoView: View {
                             "parcel_experiences_add_button"
                         )
                     }
+                }
+                if !experiencesState.keyIds.isEmpty
+                    || !estateAllowedExperienceIds.isEmpty
+                    || !estateBlockedExperienceIds.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(L10n.Shell.Experiences.estateReadOnlyTitle.key)
+                            .linkpointFont(.subheadline, weight: .semibold)
+                            .accessibilityAddTraits(.isHeader)
+                        estateExperienceGroup(
+                            title: "Key",
+                            ids: experiencesState.keyIds
+                        )
+                        estateExperienceGroup(
+                            title: "Allowed",
+                            ids: estateAllowedExperienceIds
+                        )
+                        estateExperienceGroup(
+                            title: "Blocked",
+                            ids: estateBlockedExperienceIds
+                        )
+                    }
+                    .padding(.top, 8)
+                    .accessibilityIdentifier("parcel_estate_experiences_list")
                 }
                 if let experiencesMessage {
                     Text(experiencesMessage)
@@ -807,6 +987,29 @@ struct ParcelInfoView: View {
                 )
             )
             .accessibilityAddTraits(.isHeader)
+        }
+    }
+
+    @ViewBuilder
+    private func estateExperienceGroup(title: String, ids: [UUID]) -> some View {
+        if !ids.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("\(title) (\(ids.count))")
+                    .linkpointFont(.caption, weight: .semibold)
+                    .foregroundStyle(.secondary)
+                ForEach(ids, id: \.self) { uuid in
+                    let resolvedName = experienceStore.profile(for: uuid)?.displayName ?? uuid.uuidString
+                    Button {
+                        inspectedExperience = ExperienceProfileSheetTarget(id: uuid)
+                    } label: {
+                        Text(resolvedName)
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.primary)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    }
+                    .buttonStyle(.linkpointFocusableRectangle)
+                }
+            }
         }
     }
 

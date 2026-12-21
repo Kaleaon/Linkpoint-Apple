@@ -960,6 +960,393 @@ extension MinimapGeometry {
             bearingPoint(centre: centre, bearingDegrees: bearingDegrees + halfAngleDegrees, radiusPx: radiusPx),
         ]
     }
+
+    /// Projects a region-local `(x, y)` coordinate in metres (`0...256`) onto
+    /// the minimap canvas using the active zoom span, self-centered offset,
+    /// and map rotation heading.
+    static func projectRegionPoint(
+        x: Double,
+        y: Double,
+        selfPosition: (x: Double, y: Double),
+        spanMetres: Double,
+        canvasSize: Double,
+        headingDegrees: Double = 0
+    ) -> (x: Double, y: Double) {
+        point(
+            offsetDx: x - selfPosition.x,
+            offsetDy: y - selfPosition.y,
+            spanMetres: spanMetres,
+            canvasSize: canvasSize,
+            headingDegrees: headingDegrees
+        )
+    }
+
+    /// Projects a parcel boundary line segment in region-local metres onto
+    /// the minimap canvas using the active zoom span, self-centered offset,
+    /// and map rotation heading.
+    static func projectSegment(
+        _ segment: MinimapParcelLineSegment,
+        selfPosition: (x: Double, y: Double),
+        spanMetres: Double,
+        canvasSize: Double,
+        headingDegrees: Double = 0
+    ) -> (start: (x: Double, y: Double), end: (x: Double, y: Double)) {
+        (
+            start: projectRegionPoint(
+                x: segment.startX,
+                y: segment.startY,
+                selfPosition: selfPosition,
+                spanMetres: spanMetres,
+                canvasSize: canvasSize,
+                headingDegrees: headingDegrees
+            ),
+            end: projectRegionPoint(
+                x: segment.endX,
+                y: segment.endY,
+                selfPosition: selfPosition,
+                spanMetres: spanMetres,
+                canvasSize: canvasSize,
+                headingDegrees: headingDegrees
+            )
+        )
+    }
+}
+
+// MARK: - Parcel Overlay (4m grid bitmask, edge extraction & revision cache)
+
+/// Wire bitmask constants for Second Life `ParcelOverlay` (Low 196) 4-meter
+/// grid cells, matching Firestorm `llparcel.h` / `llviewerparceloverlay.cpp`.
+enum MinimapParcelOverlayBitmask {
+    static let colorMask: UInt8 = 0x0F
+    static let hiddenAvatars: UInt8 = 0x10
+    static let collision: UInt8 = 0x20
+    static let westLine: UInt8 = 0x40
+    static let southLine: UInt8 = 0x80
+}
+
+/// Ownership category encoded in the low 4 bits (`0x0F`) of a `ParcelOverlay`
+/// cell byte (`PARCEL_PUBLIC` .. `PARCEL_AUCTION`).
+enum MinimapParcelOwnership: UInt8, Equatable, Hashable, Sendable {
+    case publicLand = 0
+    case owned = 1
+    case groupOwned = 2
+    case selfOwned = 3
+    case forSale = 4
+    case auction = 5
+    case unknown = 0x0F
+
+    init(rawBitmask: UInt8) {
+        let masked = rawBitmask & MinimapParcelOverlayBitmask.colorMask
+        self = MinimapParcelOwnership(rawValue: masked) ?? .unknown
+    }
+}
+
+/// Decoded flags for a single 4-meter `ParcelOverlay` grid cell.
+struct MinimapParcelCellFlags: Equatable, Hashable, Sendable {
+    let ownership: MinimapParcelOwnership
+    let hasHiddenAvatars: Bool
+    let hasCollision: Bool
+    let hasWestLine: Bool
+    let hasSouthLine: Bool
+
+    var isForSaleOrAuction: Bool {
+        ownership == .forSale || ownership == .auction
+    }
+
+    init(rawByte: UInt8) {
+        self.ownership = MinimapParcelOwnership(rawBitmask: rawByte)
+        self.hasHiddenAvatars = (rawByte & MinimapParcelOverlayBitmask.hiddenAvatars) != 0
+        self.hasCollision = (rawByte & MinimapParcelOverlayBitmask.collision) != 0
+        self.hasWestLine = (rawByte & MinimapParcelOverlayBitmask.westLine) != 0
+        self.hasSouthLine = (rawByte & MinimapParcelOverlayBitmask.southLine) != 0
+    }
+}
+
+/// Immutable 4-meter parcel overlay grid for the active region carried by
+/// `MinimapSnapshot`. Cells are stored in row-major order (`row * gridWidth + col`,
+/// where `col` increases East and `row` increases North).
+struct MinimapParcelOverlay: Equatable, Sendable {
+    static let standardGridEdge = 64
+    static let standardCellSizeMetres: Double = 4.0
+    static let standardChunkCount = 4
+    static let standardChunkSize = 1024
+
+    var regionHandle: Int64
+    var gridWidth: Int
+    var gridHeight: Int
+    var cellSizeMetres: Double
+    var cells: [UInt8]
+    var revision: Int64
+
+    var isValid: Bool {
+        gridWidth > 0
+            && gridHeight > 0
+            && cellSizeMetres > 0
+            && cells.count >= gridWidth * gridHeight
+    }
+
+    func cellFlags(col: Int, row: Int) -> MinimapParcelCellFlags? {
+        guard col >= 0, col < gridWidth, row >= 0, row < gridHeight else {
+            return nil
+        }
+        let index = row * gridWidth + col
+        guard index < cells.count else { return nil }
+        return MinimapParcelCellFlags(rawByte: cells[index])
+    }
+
+    /// Reassembles multi-chunk `ParcelOverlay` payloads into a single grid
+    /// matching `LLViewerParcelOverlay::uncompressLandOverlay`.
+    static func reassemble(
+        regionHandle: Int64,
+        chunks: [(sequenceId: Int, data: [UInt8])],
+        revision: Int64,
+        gridWidth: Int = standardGridEdge,
+        gridHeight: Int = standardGridEdge,
+        cellSizeMetres: Double = standardCellSizeMetres
+    ) -> MinimapParcelOverlay? {
+        guard gridWidth > 0, gridHeight > 0, cellSizeMetres > 0 else { return nil }
+        let totalCells = gridWidth * gridHeight
+        var buffer = [UInt8](repeating: 0, count: totalCells)
+        var appliedAny = false
+        for chunk in chunks {
+            guard chunk.sequenceId >= 0, !chunk.data.isEmpty else { continue }
+            let offset = chunk.sequenceId * chunk.data.count
+            guard offset >= 0, offset + chunk.data.count <= totalCells else { continue }
+            buffer.replaceSubrange(offset ..< (offset + chunk.data.count), with: chunk.data)
+            appliedAny = true
+        }
+        guard appliedAny else { return nil }
+        return MinimapParcelOverlay(
+            regionHandle: regionHandle,
+            gridWidth: gridWidth,
+            gridHeight: gridHeight,
+            cellSizeMetres: cellSizeMetres,
+            cells: buffer,
+            revision: revision
+        )
+    }
+}
+
+/// A parcel border line segment in region-local metres (`0...256`).
+struct MinimapParcelLineSegment: Equatable, Hashable, Sendable {
+    let startX: Double
+    let startY: Double
+    let endX: Double
+    let endY: Double
+}
+
+/// A merged rectangular run of parcel cells in region-local metres (`0...256`).
+struct MinimapParcelCellRect: Equatable, Hashable, Sendable {
+    let minX: Double
+    let minY: Double
+    let maxX: Double
+    let maxY: Double
+}
+
+/// Pre-extracted, merged parcel overlay geometry for a single revision so the
+/// 1-second Mini-Map refresh does not re-parse 4,096 grid cells on every tick.
+struct MinimapParcelOverlayGeometry: Equatable, Sendable {
+    let regionHandle: Int64
+    let revision: Int64
+    let regionWidthMetres: Double
+    let regionHeightMetres: Double
+    let borderSegments: [MinimapParcelLineSegment]
+    let forSaleCells: [MinimapParcelCellRect]
+    let auctionCells: [MinimapParcelCellRect]
+    let restrictedCells: [MinimapParcelCellRect]
+
+    var isEmpty: Bool {
+        borderSegments.isEmpty
+            && forSaleCells.isEmpty
+            && auctionCells.isEmpty
+            && restrictedCells.isEmpty
+    }
+
+    static func extract(from overlay: MinimapParcelOverlay) -> MinimapParcelOverlayGeometry? {
+        guard overlay.isValid else { return nil }
+        let width = overlay.gridWidth
+        let height = overlay.gridHeight
+        let step = overlay.cellSizeMetres
+        let cells = overlay.cells
+
+        var borderSegments: [MinimapParcelLineSegment] = []
+        var forSaleCells: [MinimapParcelCellRect] = []
+        var auctionCells: [MinimapParcelCellRect] = []
+        var restrictedCells: [MinimapParcelCellRect] = []
+
+        // Horizontal pass per row: merge contiguous south boundary edges and
+        // contiguous for-sale, auction, and restricted/ban-line cell runs.
+        for row in 0 ..< height {
+            let rowOffset = row * width
+            let y0 = Double(row) * step
+            let y1 = y0 + step
+
+            var southRunStart: Int?
+            var forSaleRunStart: Int?
+            var auctionRunStart: Int?
+            var restrictedRunStart: Int?
+
+            for col in 0 ..< width {
+                let raw = cells[rowOffset + col]
+                let flags = MinimapParcelCellFlags(rawByte: raw)
+
+                if flags.hasSouthLine {
+                    if southRunStart == nil { southRunStart = col }
+                } else if let start = southRunStart {
+                    borderSegments.append(MinimapParcelLineSegment(
+                        startX: Double(start) * step,
+                        startY: y0,
+                        endX: Double(col) * step,
+                        endY: y0
+                    ))
+                    southRunStart = nil
+                }
+
+                if flags.ownership == .forSale {
+                    if forSaleRunStart == nil { forSaleRunStart = col }
+                } else if let start = forSaleRunStart {
+                    forSaleCells.append(MinimapParcelCellRect(
+                        minX: Double(start) * step,
+                        minY: y0,
+                        maxX: Double(col) * step,
+                        maxY: y1
+                    ))
+                    forSaleRunStart = nil
+                }
+
+                if flags.ownership == .auction {
+                    if auctionRunStart == nil { auctionRunStart = col }
+                } else if let start = auctionRunStart {
+                    auctionCells.append(MinimapParcelCellRect(
+                        minX: Double(start) * step,
+                        minY: y0,
+                        maxX: Double(col) * step,
+                        maxY: y1
+                    ))
+                    auctionRunStart = nil
+                }
+
+                if flags.hasCollision {
+                    if restrictedRunStart == nil { restrictedRunStart = col }
+                } else if let start = restrictedRunStart {
+                    restrictedCells.append(MinimapParcelCellRect(
+                        minX: Double(start) * step,
+                        minY: y0,
+                        maxX: Double(col) * step,
+                        maxY: y1
+                    ))
+                    restrictedRunStart = nil
+                }
+            }
+
+            if let start = southRunStart {
+                borderSegments.append(MinimapParcelLineSegment(
+                    startX: Double(start) * step,
+                    startY: y0,
+                    endX: Double(width) * step,
+                    endY: y0
+                ))
+            }
+            if let start = forSaleRunStart {
+                forSaleCells.append(MinimapParcelCellRect(
+                    minX: Double(start) * step,
+                    minY: y0,
+                    maxX: Double(width) * step,
+                    maxY: y1
+                ))
+            }
+            if let start = auctionRunStart {
+                auctionCells.append(MinimapParcelCellRect(
+                    minX: Double(start) * step,
+                    minY: y0,
+                    maxX: Double(width) * step,
+                    maxY: y1
+                ))
+            }
+            if let start = restrictedRunStart {
+                restrictedCells.append(MinimapParcelCellRect(
+                    minX: Double(start) * step,
+                    minY: y0,
+                    maxX: Double(width) * step,
+                    maxY: y1
+                ))
+            }
+        }
+
+        // Vertical pass per column: merge contiguous west boundary edges.
+        for col in 0 ..< width {
+            let x0 = Double(col) * step
+            var westRunStart: Int?
+
+            for row in 0 ..< height {
+                let raw = cells[row * width + col]
+                if (raw & MinimapParcelOverlayBitmask.westLine) != 0 {
+                    if westRunStart == nil { westRunStart = row }
+                } else if let start = westRunStart {
+                    borderSegments.append(MinimapParcelLineSegment(
+                        startX: x0,
+                        startY: Double(start) * step,
+                        endX: x0,
+                        endY: Double(row) * step
+                    ))
+                    westRunStart = nil
+                }
+            }
+
+            if let start = westRunStart {
+                borderSegments.append(MinimapParcelLineSegment(
+                    startX: x0,
+                    startY: Double(start) * step,
+                    endX: x0,
+                    endY: Double(height) * step
+                ))
+            }
+        }
+
+        return MinimapParcelOverlayGeometry(
+            regionHandle: overlay.regionHandle,
+            revision: overlay.revision,
+            regionWidthMetres: Double(width) * step,
+            regionHeightMetres: Double(height) * step,
+            borderSegments: borderSegments,
+            forSaleCells: forSaleCells,
+            auctionCells: auctionCells,
+            restrictedCells: restrictedCells
+        )
+    }
+}
+
+/// Per-revision cache for `MinimapParcelOverlayGeometry` so the 1-second
+/// Mini-Map refresh cycle does not re-parse 4,096 grid cells on every tick.
+final class MinimapParcelOverlayCache {
+    private var cachedRegionHandle: Int64?
+    private var cachedRevision: Int64?
+    private var cachedGeometry: MinimapParcelOverlayGeometry?
+    private(set) var rebuildCount: Int = 0
+
+    func geometry(for overlay: MinimapParcelOverlay?) -> MinimapParcelOverlayGeometry? {
+        guard let overlay, overlay.isValid else {
+            invalidate()
+            return nil
+        }
+        if cachedRegionHandle == overlay.regionHandle,
+           cachedRevision == overlay.revision,
+           let cachedGeometry {
+            return cachedGeometry
+        }
+        let extracted = MinimapParcelOverlayGeometry.extract(from: overlay)
+        cachedRegionHandle = overlay.regionHandle
+        cachedRevision = overlay.revision
+        cachedGeometry = extracted
+        rebuildCount += 1
+        return extracted
+    }
+
+    func invalidate() {
+        cachedRegionHandle = nil
+        cachedRevision = nil
+        cachedGeometry = nil
+    }
 }
 
 // MARK: - Snapshot (spec §3/§4.7)
@@ -1002,6 +1389,29 @@ struct MinimapSnapshot: Equatable {
     /// field — it defaults nil and the feed waits on the
     /// verified heading source.
     var cameraYawRadians: Float?
+    /// Active region's 4-meter parcel overlay grid (`ParcelOverlay`, Low 196),
+    /// or `nil` when not supplied for the current region.
+    var parcelOverlay: MinimapParcelOverlay?
+
+    init(
+        regionName: String?,
+        regionHandle: Int64,
+        selfPosition: (x: Double, y: Double, z: Double)?,
+        markers: [MinimapMarker],
+        waypoint: MinimapWaypoint?,
+        isVectorGrid: Bool,
+        cameraYawRadians: Float? = nil,
+        parcelOverlay: MinimapParcelOverlay? = nil
+    ) {
+        self.regionName = regionName
+        self.regionHandle = regionHandle
+        self.selfPosition = selfPosition
+        self.markers = markers
+        self.waypoint = waypoint
+        self.isVectorGrid = isVectorGrid
+        self.cameraYawRadians = cameraYawRadians
+        self.parcelOverlay = parcelOverlay
+    }
 
     static func == (lhs: MinimapSnapshot, rhs: MinimapSnapshot) -> Bool {
         let sameSelfPosition: Bool
@@ -1020,6 +1430,7 @@ struct MinimapSnapshot: Equatable {
             && lhs.waypoint == rhs.waypoint
             && lhs.isVectorGrid == rhs.isVectorGrid
             && lhs.cameraYawRadians == rhs.cameraYawRadians
+            && lhs.parcelOverlay == rhs.parcelOverlay
     }
 
     /// The status line (§2): real text only. `live minimap ·

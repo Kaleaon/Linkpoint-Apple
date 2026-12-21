@@ -200,6 +200,97 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     private(set) var liveSceneRevision: UInt64 = 0
     /// Monotonic revision incremented whenever `waterFogSettings` changes.
     private(set) var waterFogRevision: UInt64 = 0
+    /// Latest evaluated self `AvatarComplexityReport` published by the active 3D renderer or
+    /// fallback snapshot evaluator. Only updated on change so SwiftUI does not re-render every frame.
+    private(set) var selfAvatarComplexity: AvatarComplexityReport?
+    @ObservationIgnored private var isRendererComplexityActive = false
+    @ObservationIgnored private var lastRendererComplexitySceneVersion: UInt64?
+
+    /// Authoritative maximum avatar complexity (ARC) ceiling configured by the resident.
+    var effectiveMaxAvatarComplexity: Int {
+        quickPrefsMaxAvatarComplexity
+    }
+
+    /// Publish a live self `AvatarComplexityReport` from the active 3D renderer, suppressing
+    /// redundant SwiftUI invalidations when the report is unchanged.
+    func updateSelfAvatarComplexity(
+        _ report: AvatarComplexityReport?,
+        sceneVersion: UInt64? = nil
+    ) {
+        isRendererComplexityActive = true
+        lastRendererComplexitySceneVersion = sceneVersion ?? latestLiveSceneSnapshot?.sceneVersion
+        if selfAvatarComplexity != report {
+            selfAvatarComplexity = report
+        }
+    }
+
+    /// Mark the 3D renderer as paused or unmounted so `resolvedSelfAvatarComplexity` evaluates
+    /// directly from `latestLiveSceneSnapshot` and cached mesh triangle counts.
+    func markRendererComplexityInactive() {
+        isRendererComplexityActive = false
+        lastRendererComplexitySceneVersion = nil
+        if let snapshot = latestLiveSceneSnapshot {
+            let evaluated = evaluateSelfComplexityFallback(from: snapshot)
+            if selfAvatarComplexity != evaluated {
+                selfAvatarComplexity = evaluated
+            }
+        }
+    }
+
+    /// Resolve the resident's current self `AvatarComplexityReport`. Uses the active 3D renderer's
+    /// published report when fresh, and falls back to evaluating `latestLiveSceneSnapshot` +
+    /// cached `waterPrimMeshSupply` triangle counts when rendering is paused or unmounted or when
+    /// attachments change while paused.
+    var resolvedSelfAvatarComplexity: AvatarComplexityReport? {
+        if let snapshot = latestLiveSceneSnapshot {
+            if !snapshot.isConnected {
+                return nil
+            }
+            let rendererFresh = isRendererComplexityActive
+                && selfAvatarComplexity != nil
+                && lastRendererComplexitySceneVersion == snapshot.sceneVersion
+            if rendererFresh {
+                return selfAvatarComplexity
+            }
+            return evaluateSelfComplexityFallback(from: snapshot)
+        }
+        return selfAvatarComplexity
+    }
+
+    /// Re-fetches the latest live scene snapshot (when connected) and refreshes the self ARC
+    /// report immediately — ensuring detach actions update Outfits and Avatar Health even while
+    /// the 3D viewport is paused or unmounted.
+    @discardableResult
+    func refreshSelfAvatarComplexityFromLiveScene(terrainHeights: [Float] = []) -> AvatarComplexityReport? {
+        if let snapshot = fetchLiveSceneSnapshot(terrainHeights: terrainHeights) {
+            let evaluated = snapshot.isConnected ? evaluateSelfComplexityFallback(from: snapshot) : nil
+            if selfAvatarComplexity != evaluated {
+                selfAvatarComplexity = evaluated
+            }
+            return evaluated
+        }
+        if let snapshot = latestLiveSceneSnapshot {
+            let evaluated = snapshot.isConnected ? evaluateSelfComplexityFallback(from: snapshot) : nil
+            if selfAvatarComplexity != evaluated {
+                selfAvatarComplexity = evaluated
+            }
+            return evaluated
+        }
+        return selfAvatarComplexity
+    }
+
+    func evaluateSelfComplexityFallback(from snapshot: WorldLiveSceneSnapshot) -> AvatarComplexityReport? {
+        guard snapshot.isConnected else { return nil }
+        return AvatarComplexityCalculator.evaluateSelf(
+            in: snapshot.prims,
+            selfAvatarLocalId: snapshot.selfAvatarLocalId,
+            meshSupply: waterPrimMeshSupply,
+            maxComplexity: effectiveMaxAvatarComplexity,
+            nameLookup: { [sceneStore] prim in
+                sceneStore.selfAttachment(localId: prim.localId)?.name ?? prim.name
+            }
+        )
+    }
 
     /// Publishes a live scene snapshot for shared observers (such as the visionOS
     /// RealityKit immersive space), suppressing redundant invalidations when unchanged.
@@ -209,6 +300,18 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         }
         latestLiveSceneSnapshot = snapshot
         liveSceneRevision &+= 1
+        if !snapshot.isConnected {
+            isRendererComplexityActive = false
+            lastRendererComplexitySceneVersion = nil
+            if selfAvatarComplexity != nil {
+                selfAvatarComplexity = nil
+            }
+        } else if !isRendererComplexityActive {
+            let evaluated = evaluateSelfComplexityFallback(from: snapshot)
+            if selfAvatarComplexity != evaluated {
+                selfAvatarComplexity = evaluated
+            }
+        }
     }
 
     /// Fetch the latest live scene snapshot result, returning `.unchanged` on idle ticks
@@ -1282,6 +1385,12 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         sceneStore.clear()
         selfAttachmentsRevision &+= 1
         clearSimTelemetry()
+        latestLiveSceneSnapshot = nil
+        isRendererComplexityActive = false
+        lastRendererComplexitySceneVersion = nil
+        if selfAvatarComplexity != nil {
+            selfAvatarComplexity = nil
+        }
     }
 
     /// Record a live `SceneDiagnosticsSnapshot` produced by the Filament Metal renderer.
@@ -2489,6 +2598,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     func setQuickPrefsMaxAvatarComplexity(_ arc: Int) {
         let clamped = min(max(arc, QuickPrefsMath.complexityMin), QuickPrefsMath.complexityMax)
         quickPrefsMaxAvatarComplexity = clamped
+        avatarPoseCoordinator.maxAvatarComplexity = clamped
         UserDefaults.standard.set(clamped, forKey: "max_avatar_complexity")
     }
 

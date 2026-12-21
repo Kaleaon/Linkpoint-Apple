@@ -207,7 +207,7 @@ struct WorldHoverDraftSync: Equatable {
     var isEditing: Bool = false
 
     static func clamped(_ meters: Float) -> Float {
-        HoverHeightSyncPolicy.clampedHover(meters) ?? 0
+        HoverHeightSyncPolicy.resolvedHover(hoverZ: meters)
     }
 
     static func snapped(_ draft: Double) -> Float {

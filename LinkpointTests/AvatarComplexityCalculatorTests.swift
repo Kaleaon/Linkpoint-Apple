@@ -1,0 +1,355 @@
+// AvatarComplexityCalculatorTests.swift — Unit tests for weighted Second Life ARC
+// evaluation, linkset root grouping, HUD exclusion, descending sort order,
+// AvatarPoseCoordinator change suppression, and paused-viewport fallback.
+
+import Foundation
+import simd
+import XCTest
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
+
+final class AvatarComplexityCalculatorTests: XCTestCase {
+    private func makeAvatar(
+        localId: Int64 = 100,
+        fullId: UUID = UUID(),
+        isSelf: Bool = true
+    ) -> WorldRenderPrim {
+        WorldRenderPrim(
+            localId: localId,
+            name: isSelf ? "Self Avatar" : "Remote Avatar",
+            position: SIMD3<Float>(128, 128, 25),
+            isAvatar: true,
+            fullId: fullId,
+            isSelfAvatar: isSelf
+        )
+    }
+
+    private func makeAttachment(
+        localId: Int64,
+        parentId: Int64 = 100,
+        name: String = "Attachment",
+        attachmentPoint: Int = 2,
+        attachItemId: UUID? = nil,
+        sculptKind: PoseRiggedUnifyPolicy.SculptKind = .none,
+        color: SIMD4<Float> = SIMD4<Float>(1, 1, 1, 1),
+        faceAppearances: [Int: WorldPrimFaceAppearance] = [:],
+        flexibleParams: FlexibleParams? = nil,
+        hasParticles: Bool = false,
+        isLight: Bool = false
+    ) -> WorldRenderPrim {
+        WorldRenderPrim(
+            localId: localId,
+            name: name,
+            position: SIMD3<Float>(0, 0, 0),
+            color: color,
+            isAvatar: false,
+            parentId: parentId,
+            sculptKind: sculptKind,
+            faceAppearances: faceAppearances,
+            attachmentPoint: attachmentPoint,
+            attachItemId: attachItemId,
+            flexibleParams: flexibleParams,
+            hasParticles: hasParticles,
+            isLight: isLight
+        )
+    }
+
+    func testBaseAvatarWithoutAttachments() {
+        let avatarId = UUID()
+        let avatar = makeAvatar(localId: 100, fullId: avatarId, isSelf: true)
+        let report = AvatarComplexityCalculator.evaluate(
+            avatar: avatar,
+            bodyAttachments: [],
+            isSelf: true
+        )
+
+        XCTAssertEqual(report.avatarId, avatarId)
+        XCTAssertEqual(report.localId, 100)
+        XCTAssertEqual(report.score, 1_500)
+        XCTAssertEqual(report.triangleEstimate, 2_400)
+        XCTAssertEqual(report.attachmentCount, 0)
+        XCTAssertTrue(report.attachments.isEmpty)
+        XCTAssertFalse(report.isJellyDoll)
+        XCTAssertFalse(report.isCrasherSpike)
+    }
+
+    func testMeshAndPrimMultipliersAndTriangleFloor() {
+        let avatar = makeAvatar(localId: 100, isSelf: true)
+        let meshItem = UUID()
+        let primItem = UUID()
+        let tinyPrim = makeAttachment(
+            localId: 201,
+            name: "Tiny Prim",
+            attachItemId: primItem,
+            sculptKind: .none
+        )
+        let riggedMesh = makeAttachment(
+            localId: 202,
+            name: "Rigged Coat",
+            attachItemId: meshItem,
+            sculptKind: .mesh
+        )
+
+        let report = AvatarComplexityCalculator.evaluate(
+            avatar: avatar,
+            bodyAttachments: [tinyPrim, riggedMesh],
+            triangleLookup: { prim in
+                prim.localId == 201 ? 4 : 2_000
+            },
+            isSelf: true
+        )
+
+        // Tiny prim floored to 12 tris: Int(12 * 1.4) + 80 = 16 + 80 = 96
+        // Rigged mesh 2000 tris: Int(2000 * 2.5) + 150 = 5150
+        XCTAssertEqual(report.score, 1_500 + 96 + 5_150)
+        XCTAssertEqual(report.triangleEstimate, 2_400 + 12 + 2_000)
+        XCTAssertEqual(report.attachmentCount, 2)
+        XCTAssertEqual(report.attachments.count, 2)
+        XCTAssertEqual(report.attachments[0].localId, 202)
+        XCTAssertEqual(report.attachments[0].score, 5_150)
+        XCTAssertEqual(report.attachments[0].attachItemId, meshItem)
+        XCTAssertTrue(report.attachments[0].isMesh)
+        XCTAssertEqual(report.attachments[1].localId, 201)
+        XCTAssertEqual(report.attachments[1].score, 96)
+        XCTAssertEqual(report.attachments[1].triangleEstimate, 12)
+        XCTAssertFalse(report.attachments[1].isMesh)
+    }
+
+    func testDefaultTriangleEstimatesBySculptKind() {
+        let meshPrim = makeAttachment(localId: 1, sculptKind: .mesh)
+        let sculptPrim = makeAttachment(localId: 2, sculptKind: .other)
+        let boxPrim = makeAttachment(localId: 3, sculptKind: .none)
+
+        XCTAssertEqual(AvatarComplexityCalculator.defaultTriangleEstimate(for: meshPrim), 1_800)
+        XCTAssertEqual(AvatarComplexityCalculator.defaultTriangleEstimate(for: sculptPrim), 2_048)
+        XCTAssertEqual(AvatarComplexityCalculator.defaultTriangleEstimate(for: boxPrim), 108)
+    }
+
+    func testWeightedModifiersFlexiParticlesLightAlphaAndGlow() {
+        let avatar = makeAvatar(localId: 100, isSelf: true)
+        let glowFace = WorldPrimFaceAppearance(
+            faceIndex: 0,
+            color: SIMD4<Float>(1, 1, 1, 0.5),
+            glow: 0.25
+        )
+        let ornatePrim = makeAttachment(
+            localId: 301,
+            name: "Ornate Wings",
+            sculptKind: .none,
+            faceAppearances: [0: glowFace],
+            flexibleParams: FlexibleParams(),
+            hasParticles: true,
+            isLight: true
+        )
+
+        let report = AvatarComplexityCalculator.evaluate(
+            avatar: avatar,
+            bodyAttachments: [ornatePrim],
+            triangleLookup: { _ in 100 },
+            isSelf: true
+        )
+
+        // Base prim: Int(100 * 1.4) + 80 = 220
+        // + flexi 500 + particles 400 + light 350 = 1470
+        // * alpha 1.25 -> Int(1470 * 1.25) = 1837
+        // + glow 120 = 1957
+        XCTAssertEqual(report.attachments.count, 1)
+        XCTAssertEqual(report.attachments[0].score, 1_957)
+        XCTAssertEqual(report.score, 1_500 + 1_957)
+    }
+
+    func testLinksetRootGroupingAccumulatesChildPrimsUpTo16Hops() throws {
+        let avatar = makeAvatar(localId: 100, isSelf: true)
+        let rootItem = UUID()
+        let root = makeAttachment(
+            localId: 400,
+            parentId: 100,
+            name: "Hair Root",
+            attachmentPoint: 2,
+            attachItemId: rootItem,
+            sculptKind: .none
+        )
+        let child1 = makeAttachment(
+            localId: 401,
+            parentId: 400,
+            name: "Hair Strand 1",
+            attachmentPoint: 0,
+            sculptKind: .mesh
+        )
+        let child2 = makeAttachment(
+            localId: 402,
+            parentId: 401,
+            name: "Hair Strand 2",
+            attachmentPoint: 0,
+            sculptKind: .none
+        )
+
+        let report = AvatarComplexityCalculator.evaluate(
+            avatar: avatar,
+            bodyAttachments: [child2, root, child1],
+            triangleLookup: { prim in
+                switch prim.localId {
+                case 400: return 100
+                case 401: return 1_000
+                default: return 200
+                }
+            },
+            isSelf: true
+        )
+
+        // Root: 220, Child1 (mesh): 2650, Child2: 360 -> combined 3230 under root 400
+        XCTAssertEqual(report.attachmentCount, 3)
+        XCTAssertEqual(report.attachments.count, 1)
+        let entry = try XCTUnwrap(report.attachments.first)
+        XCTAssertEqual(entry.localId, 400)
+        XCTAssertEqual(entry.attachItemId, rootItem)
+        XCTAssertEqual(entry.displayName, "Hair Root")
+        XCTAssertEqual(entry.score, 220 + 2_650 + 360)
+        XCTAssertEqual(entry.triangleEstimate, 1_300)
+        XCTAssertTrue(entry.isMesh)
+    }
+
+    func testHudAttachmentsAndHudChildrenAreExcluded() {
+        let avatar = makeAvatar(localId: 100, isSelf: true)
+        let hudRoot = makeAttachment(
+            localId: 500,
+            parentId: 100,
+            name: "AO HUD",
+            attachmentPoint: 31, // Center 2 HUD
+            sculptKind: .mesh
+        )
+        let hudChild = makeAttachment(
+            localId: 501,
+            parentId: 500,
+            name: "HUD Button",
+            attachmentPoint: 0,
+            sculptKind: .mesh
+        )
+        let bodyMesh = makeAttachment(
+            localId: 502,
+            parentId: 100,
+            name: "Mesh Shoes",
+            attachmentPoint: 7,
+            sculptKind: .mesh
+        )
+
+        let grouped = AvatarComplexityCalculator.bodyAttachmentsByOwner(
+            in: [avatar, hudRoot, hudChild, bodyMesh]
+        )
+        XCTAssertEqual(grouped[100]?.map(\.localId), [502])
+
+        // Direct evaluate() also filters HUDs even if passed explicitly.
+        let report = AvatarComplexityCalculator.evaluate(
+            avatar: avatar,
+            bodyAttachments: [hudRoot, hudChild, bodyMesh],
+            triangleLookup: { _ in 1_000 },
+            isSelf: true
+        )
+        XCTAssertEqual(report.attachmentCount, 1)
+        XCTAssertEqual(report.attachments.map(\.localId), [502])
+    }
+
+    func testDescendingSortOrderByScoreTrianglesAndLocalId() {
+        let avatar = makeAvatar(localId: 100, isSelf: true)
+        let low = makeAttachment(localId: 10, name: "Low", sculptKind: .none)
+        let high = makeAttachment(localId: 20, name: "High", sculptKind: .mesh)
+        let tieB = makeAttachment(localId: 30, name: "Tie B", sculptKind: .none)
+        let tieA = makeAttachment(localId: 25, name: "Tie A", sculptKind: .none)
+
+        let report = AvatarComplexityCalculator.evaluate(
+            avatar: avatar,
+            bodyAttachments: [low, tieB, high, tieA],
+            triangleLookup: { prim in
+                switch prim.localId {
+                case 10: return 100
+                case 20: return 2_000
+                default: return 500
+                }
+            },
+            isSelf: true
+        )
+
+        XCTAssertEqual(report.attachments.map(\.localId), [20, 25, 30, 10])
+    }
+
+    func testSelfNeverJellyDolledWhileRemoteRespectsCeilingAndUnlimited() {
+        let selfAvatar = makeAvatar(localId: 100, isSelf: true)
+        let remoteAvatar = makeAvatar(localId: 200, isSelf: false)
+        let heavySelfMesh = makeAttachment(localId: 101, parentId: 100, sculptKind: .mesh)
+        let heavyRemoteMesh = makeAttachment(localId: 201, parentId: 200, sculptKind: .mesh)
+
+        let selfReport = AvatarComplexityCalculator.evaluate(
+            avatar: selfAvatar,
+            bodyAttachments: [heavySelfMesh],
+            triangleLookup: { _ in 200_000 },
+            maxComplexity: 120_000,
+            isSelf: true
+        )
+        XCTAssertFalse(selfReport.isJellyDoll)
+        XCTAssertFalse(selfReport.isCrasherSpike)
+
+        let remoteJelly = AvatarComplexityCalculator.evaluate(
+            avatar: remoteAvatar,
+            bodyAttachments: [heavyRemoteMesh],
+            triangleLookup: { _ in 60_000 },
+            maxComplexity: 120_000,
+            isSelf: false
+        )
+        XCTAssertTrue(remoteJelly.isJellyDoll)
+
+        let remoteUnlimited = AvatarComplexityCalculator.evaluate(
+            avatar: remoteAvatar,
+            bodyAttachments: [heavyRemoteMesh],
+            triangleLookup: { _ in 60_000 },
+            maxComplexity: 0,
+            isSelf: false
+        )
+        XCTAssertFalse(remoteUnlimited.isJellyDoll)
+    }
+
+    func testHeavyAttachmentThreshold() {
+        // 120,000 / 4 = 30,000
+        XCTAssertFalse(AvatarComplexityCalculator.isHeavyAttachment(score: 29_999, maxAvatarComplexity: 120_000))
+        XCTAssertTrue(AvatarComplexityCalculator.isHeavyAttachment(score: 30_000, maxAvatarComplexity: 120_000))
+        // Floor at 15,000 when ceiling is low (40,000 / 4 = 10,000 -> 15,000)
+        XCTAssertFalse(AvatarComplexityCalculator.isHeavyAttachment(score: 14_999, maxAvatarComplexity: 40_000))
+        XCTAssertTrue(AvatarComplexityCalculator.isHeavyAttachment(score: 15_000, maxAvatarComplexity: 40_000))
+        // Unlimited (0) uses 30,000 threshold
+        XCTAssertFalse(AvatarComplexityCalculator.isHeavyAttachment(score: 29_999, maxAvatarComplexity: 0))
+        XCTAssertTrue(AvatarComplexityCalculator.isHeavyAttachment(score: 30_000, maxAvatarComplexity: 0))
+    }
+
+    func testAvatarPoseCoordinatorSuppressesIdenticalSelfComplexityPublishes() {
+        let coordinator = AvatarPoseCoordinator()
+        var publishCount = 0
+        coordinator.onSelfComplexityChanged = { _ in
+            publishCount += 1
+        }
+
+        let report = AvatarComplexityReport(
+            avatarId: UUID(),
+            localId: 100,
+            score: 12_500,
+            attachmentCount: 1,
+            triangleEstimate: 5_000,
+            isJellyDoll: false
+        )
+        XCTAssertTrue(coordinator.updateSelfComplexity(report))
+        XCTAssertFalse(coordinator.updateSelfComplexity(report))
+        XCTAssertEqual(publishCount, 1)
+
+        let updated = AvatarComplexityReport(
+            avatarId: report.avatarId,
+            localId: 100,
+            score: 8_000,
+            attachmentCount: 0,
+            triangleEstimate: 2_400,
+            isJellyDoll: false
+        )
+        XCTAssertTrue(coordinator.updateSelfComplexity(updated))
+        XCTAssertEqual(publishCount, 2)
+    }
+}
