@@ -1971,11 +1971,9 @@ final class SessionBridge {
             guard let folderId, let coreFolderId = Uuid.companion.parse(text: folderId.uuidString) else {
                 return .failure(EepGridWriteError.missingInventoryFolder)
             }
-            let bytes = Array(draft.toExtEnvironmentLlsdXml(scope: .parcel).utf8)
-            let payload = KotlinByteArray(size: Int32(bytes.count))
-            for (index, byte) in bytes.enumerated() {
-                payload.set(index: Int32(index), value: Int8(bitPattern: byte))
-            }
+            let payload = KotlinByteArrayBridge.kotlinByteArray(
+                from: Data(draft.toExtEnvironmentLlsdXml(scope: .parcel).utf8)
+            )
             do {
                 let createdId: Uuid
                 if hasSettingsVerb {
@@ -2375,10 +2373,7 @@ final class SessionBridge {
                   let coreFolderId = Uuid.companion.parse(text: folderId.uuidString) else {
                 throw AssetUploadBridgeError.noSession
             }
-            let payload = KotlinByteArray(size: Int32(data.count))
-            for (index, byte) in data.enumerated() {
-                payload.set(index: Int32(index), value: Int8(bitPattern: byte))
-            }
+            let payload = KotlinByteArrayBridge.kotlinByteArray(from: data)
             let createdId = try await session.uploadNewFileAgentInventory(
                 name: name,
                 description: description,
@@ -3564,10 +3559,7 @@ final class SessionBridge {
             guard !LocalTextureRegistry.containsSyntheticUuid(in: sanitized) else { return false }
             let encoded = sanitized.encodeData()
             guard !encoded.isEmpty else { return false }
-            let payload = KotlinByteArray(size: Int32(encoded.count))
-            for (index, byte) in encoded.enumerated() {
-                payload.set(index: Int32(index), value: Int8(bitPattern: byte))
-            }
+            let payload = KotlinByteArrayBridge.kotlinByteArray(from: encoded)
             return session.sendObjectImage(localId: localId, textureEntry: payload)
         }
         commerceInventoryStore.onCommitPbrMaterialBatch = { [weak self] objectId, localId, sides, nextState in
@@ -11742,11 +11734,7 @@ final class SessionBridge {
                 return Array(data)
             }
             if let kotlinBytes = raw as? KotlinByteArray {
-                let count = Int(kotlinBytes.size)
-                guard count > 0 else { return [] }
-                return (0 ..< count).map {
-                    UInt8(bitPattern: kotlinBytes.get(index: Int32($0)))
-                }
+                return Array(KotlinByteArrayBridge.data(from: kotlinBytes))
             }
             if let numbers = raw as? [NSNumber] {
                 return numbers.map(\.uint8Value)
@@ -13908,12 +13896,8 @@ final class SessionBridge {
         if rawObj.responds(to: NSSelectorFromString("psBlock")),
            let rawBytes = rawObj.value(forKey: "psBlock") as? KotlinByteArray,
            rawBytes.size >= WorldParticleEmitterSpec.legacyBlockSize {
-            var bytes = [UInt8](repeating: 0, count: Int(rawBytes.size))
-            for i in 0 ..< Int(rawBytes.size) {
-                bytes[i] = UInt8(bitPattern: rawBytes.get(index: Int32(i)))
-            }
             return WorldParticleEmitterSpec.parse(
-                psBlock: Data(bytes),
+                psBlock: KotlinByteArrayBridge.data(from: rawBytes),
                 localId: localId,
                 origin: origin,
                 rotation: rotation
@@ -14339,23 +14323,30 @@ private final class CachingHttpBridgeAdapter: NSObject, linkpoint_base.Http, @un
     }
 
     private static func data(from bytes: KotlinByteArray) -> Data {
-        let count = Int(bytes.size)
-        guard count > 0 else { return Data() }
-        var data = Data(count: count)
-        for index in 0 ..< count {
-            data[index] = UInt8(bitPattern: bytes.get(index: Int32(index)))
-        }
-        return data
+        KotlinByteArrayBridge.data(from: bytes)
     }
 
     private static func kotlinByteArray(from data: Data) -> KotlinByteArray {
-        let array = KotlinByteArray(size: Int32(data.count))
-        data.withUnsafeBytes { rawBuffer in
-            for (index, byte) in rawBuffer.enumerated() {
-                array.set(index: Int32(index), value: Int8(bitPattern: byte))
-            }
-        }
-        return array
+        KotlinByteArrayBridge.kotlinByteArray(from: data)
+    }
+}
+
+/// Shared bulk `Data` <-> `KotlinByteArray` conversion helper backed by
+/// `linkpoint-base`'s `appleMain` `AppleByteArrayBridgeKt` (`NSData.create` /
+/// `memcpy`), avoiding per-byte Objective-C interop loops.
+enum KotlinByteArrayBridge {
+    static func data(from bytes: KotlinByteArray) -> Data {
+        guard bytes.size > 0 else { return Data() }
+        return AppleByteArrayBridgeKt.byteArrayToNSData(bytes: bytes)
+    }
+
+    static func kotlinByteArray(from data: Data) -> KotlinByteArray {
+        guard !data.isEmpty else { return KotlinByteArray(size: 0) }
+        precondition(
+            data.count <= Int(Int32.max),
+            "Data length (\(data.count)) exceeds Int32.max (\(Int32.max))"
+        )
+        return AppleByteArrayBridgeKt.nsDataToByteArray(data: data)
     }
 }
 
