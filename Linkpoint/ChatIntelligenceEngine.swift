@@ -345,7 +345,13 @@ public enum ExtractiveChatDigestEngine {
     public static func isQuestion(_ text: String) -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return false }
-        if trimmed.hasSuffix("?") { return true }
+        // Android aeaafdbe: ASCII, full-width
+        // (U+FF1F), and Arabic (U+061F) marks.
+        if trimmed.hasSuffix("?")
+            || trimmed.hasSuffix("\u{FF1F}")
+            || trimmed.hasSuffix("\u{061F}") {
+            return true
+        }
         let lower = trimmed.lowercased()
         return questionOpeners.contains { lower.hasPrefix($0) }
     }

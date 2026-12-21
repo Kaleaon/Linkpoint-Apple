@@ -420,3 +420,22 @@ final class ChatIntelligenceTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(blockedNoticeReceived, "Blocked by RLVa @sendim=n")
     }
 }
+
+
+final class ChatQuestionPunctuationTests: XCTestCase {
+    func testQuestionMarkVariants() {
+        // Android aeaafdbe: ASCII, full-width (U+FF1F),
+        // and Arabic (U+061F) question marks all count,
+        // including after trailing whitespace trimming.
+        XCTAssertTrue(ExtractiveChatDigestEngine
+            .isQuestion("Are you there?"))
+        XCTAssertTrue(ExtractiveChatDigestEngine
+            .isQuestion("\u{4F60}\u{597D}\u{5417}\u{FF1F}"))
+        XCTAssertTrue(ExtractiveChatDigestEngine
+            .isQuestion("\u{0647}\u{0644} \u{0623}\u{0646}\u{062A} \u{0647}\u{0646}\u{0627}\u{061F}  "))
+        XCTAssertFalse(ExtractiveChatDigestEngine
+            .isQuestion("See you at the landing point."))
+        XCTAssertFalse(ExtractiveChatDigestEngine
+            .isQuestion("   "))
+    }
+}
