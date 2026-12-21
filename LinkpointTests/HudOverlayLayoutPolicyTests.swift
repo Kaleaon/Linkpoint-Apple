@@ -357,3 +357,123 @@ final class HudClusterVisibilityLabelsTests: XCTestCase {
         XCTAssertEqual(english.showAll, "Show All HUD")
     }
 }
+
+final class HudCockpitGatePolicyTests: XCTestCase {
+    func testDefaultsShowPrimariesNoChip() {
+        let plan = HudCockpitGatePolicy.plan(
+            settings: .default, zenActive: false, pickActive: false)
+        XCTAssertTrue(plan.showTopEssentialsBar)
+        XCTAssertTrue(plan.showMovementPad)
+        XCTAssertTrue(plan.showActionCluster)
+        XCTAssertTrue(plan.showBottomChatBar)
+        XCTAssertFalse(plan.showMiniMap)
+        XCTAssertFalse(plan.showPerformanceOverlays)
+        XCTAssertFalse(plan.restoreChipVisible)
+        XCTAssertEqual(plan.hiddenPrimaryCount, 0)
+    }
+
+    func testHiddenPrimaryShowsRestoreChip() {
+        var settings = HudClusterVisibilitySettings.default
+        settings.showMovementPad = false
+        settings.showActionCluster = false
+        let plan = HudCockpitGatePolicy.plan(
+            settings: settings, zenActive: false, pickActive: false)
+        XCTAssertFalse(plan.showMovementPad)
+        XCTAssertFalse(plan.showActionCluster)
+        XCTAssertTrue(plan.showTopEssentialsBar)
+        XCTAssertTrue(plan.restoreChipVisible)
+        XCTAssertEqual(plan.hiddenPrimaryCount, 2)
+    }
+
+    func testZenSuppressesEverythingIncludingChip() {
+        var settings = HudClusterVisibilitySettings.default
+        settings.showTopEssentialsBar = false
+        settings.showMiniMap = true
+        settings.showRenderStats = true
+        let plan = HudCockpitGatePolicy.plan(
+            settings: settings, zenActive: true, pickActive: false)
+        XCTAssertFalse(plan.showTopEssentialsBar)
+        XCTAssertFalse(plan.showMovementPad)
+        XCTAssertFalse(plan.showBottomChatBar)
+        XCTAssertFalse(plan.showMiniMap)
+        XCTAssertFalse(plan.showPerformanceOverlays)
+        XCTAssertFalse(plan.restoreChipVisible)
+        XCTAssertEqual(plan.hiddenPrimaryCount, 1)
+    }
+
+    func testPickSuppressesOnlyChatBarAndIsNotHiddenPrimary() {
+        let plan = HudCockpitGatePolicy.plan(
+            settings: .default, zenActive: false, pickActive: true)
+        XCTAssertFalse(plan.showBottomChatBar)
+        XCTAssertTrue(plan.showTopEssentialsBar)
+        XCTAssertFalse(plan.restoreChipVisible)
+        XCTAssertEqual(plan.hiddenPrimaryCount, 0)
+    }
+
+    func testOptInsFollowFlags() {
+        var settings = HudClusterVisibilitySettings.default
+        settings.showMiniMap = true
+        settings.showLagMeter = true
+        let plan = HudCockpitGatePolicy.plan(
+            settings: settings, zenActive: false, pickActive: false)
+        XCTAssertTrue(plan.showMiniMap)
+        XCTAssertTrue(plan.showPerformanceOverlays)
+        XCTAssertFalse(plan.restoreChipVisible)
+    }
+
+    func testRestoreKeepsOptIns() {
+        var settings = HudClusterVisibilitySettings.default
+        settings.showTopEssentialsBar = false
+        settings.showBottomChatBar = false
+        settings.showMiniMap = true
+        settings.performanceMonitorEnabled = true
+        let restored = HudCockpitGatePolicy.applyingRestore(
+            to: settings)
+        XCTAssertTrue(restored.allPrimaryClustersVisible)
+        XCTAssertTrue(restored.showMiniMap)
+        XCTAssertTrue(restored.performanceMonitorEnabled)
+        let plan = HudCockpitGatePolicy.plan(
+            settings: restored, zenActive: false, pickActive: false)
+        XCTAssertFalse(plan.restoreChipVisible)
+    }
+
+    func testRestoreChipTouchFloor() {
+        XCTAssertGreaterThanOrEqual(
+            HudCockpitGatePolicy.restoreChipMinHeight, 44)
+    }
+}
+
+final class HudCockpitGateHostWiringTests: XCTestCase {
+    func testDecodedHiddenPrimariesGateAndChip() {
+        let stored: [String: Bool] = [
+            HudClusterVisibilityPolicy.topEssentialsBarKey: false,
+            HudClusterVisibilityPolicy.bottomChatBarKey: false,
+        ]
+        let settings = HudClusterVisibilityPolicy.decode {
+            stored[$0]
+        }
+        let plan = HudCockpitGatePolicy.plan(
+            settings: settings, zenActive: false,
+            pickActive: false)
+        XCTAssertFalse(plan.showTopEssentialsBar)
+        XCTAssertTrue(plan.showMovementPad)
+        XCTAssertTrue(plan.showActionCluster)
+        XCTAssertFalse(plan.showBottomChatBar)
+        XCTAssertTrue(plan.restoreChipVisible)
+        XCTAssertEqual(plan.hiddenPrimaryCount, 2)
+    }
+
+    func testZenHidesChipButKeepsCount() {
+        var settings = HudClusterVisibilitySettings.default
+        settings.showMovementPad = false
+        let plan = HudCockpitGatePolicy.plan(
+            settings: settings, zenActive: true,
+            pickActive: false)
+        XCTAssertFalse(plan.showMovementPad)
+        XCTAssertFalse(plan.restoreChipVisible)
+        XCTAssertEqual(plan.hiddenPrimaryCount, 1)
+        let restored = HudCockpitGatePolicy.applyingRestore(
+            to: settings)
+        XCTAssertTrue(restored.showMovementPad)
+    }
+}

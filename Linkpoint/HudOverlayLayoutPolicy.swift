@@ -642,3 +642,89 @@ struct HudClusterVisibilityLabels: Equatable {
         return trimmed
     }
 }
+
+// Mirror cycle 853 (iOS): gate the live cockpit
+// clusters on HudClusterVisibilitySettings (c850) + restore chip.
+// Origin: Android 2679861b per-cluster HUD visibility, whose live
+// gating is zen-first (chat bar: !zen && pick == nil &&
+// showBottomChatBar; top column: !zen && (showTopEssentialsBar ||
+// stats)). iOS landed the settings model + QuickPrefs toggles
+// (c850 8bffcf9c) and the hud_visibility_* catalog x11 (s1682
+// a62d8259), but nothing consumes the flags in the cockpit yet --
+// that consumption, plus an escape-hatch restore chip, is the
+// c850/s1682 catch-up this policy closes (staged c852 under
+// the s1684 lock, landed c853). Policy seam only: live mounts
+// and chip rendering are the next wiring chunk.
+//
+// iOS parameters (translation, not copy): single-window touch
+// cockpit, no menu bar to recover hidden chrome from -- so when
+// any primary cluster is flag-hidden outside zen, a 44 pt restore
+// chip (label: existing hud_visibility show-all string, no new
+// catalog keys) stays reachable in the safe area; tapping it is
+// Show All (primaries back, opt-in Mini-Map/Performance kept).
+// Zen suppresses clusters AND the chip: zen has its own exit
+// surface and must not be fought by a restore affordance. A pick
+// (object/avatar selection) suppresses only the bottom chat bar,
+// exactly as Android, and never counts as a hidden primary for
+// the chip. Hidden clusters never shrink the safe area.
+
+struct HudCockpitGatePlan: Equatable {
+    var showTopEssentialsBar: Bool
+    var showMovementPad: Bool
+    var showActionCluster: Bool
+    var showBottomChatBar: Bool
+    var showMiniMap: Bool
+    var showPerformanceOverlays: Bool
+    var restoreChipVisible: Bool
+    var hiddenPrimaryCount: Int
+}
+
+enum HudCockpitGatePolicy {
+    /// Minimum restore-chip touch target (iOS 44 pt floor).
+    static let restoreChipMinHeight: Double = 44
+
+    static func plan(
+        settings: HudClusterVisibilitySettings,
+        zenActive: Bool,
+        pickActive: Bool
+    ) -> HudCockpitGatePlan {
+        let hiddenPrimaryCount = [
+            settings.showTopEssentialsBar,
+            settings.showMovementPad,
+            settings.showActionCluster,
+            settings.showBottomChatBar,
+        ].filter { !$0 }.count
+        guard !zenActive else {
+            return HudCockpitGatePlan(
+                showTopEssentialsBar: false,
+                showMovementPad: false,
+                showActionCluster: false,
+                showBottomChatBar: false,
+                showMiniMap: false,
+                showPerformanceOverlays: false,
+                restoreChipVisible: false,
+                hiddenPrimaryCount: hiddenPrimaryCount)
+        }
+        return HudCockpitGatePlan(
+            showTopEssentialsBar: settings.showTopEssentialsBar,
+            showMovementPad: settings.showMovementPad,
+            showActionCluster: settings.showActionCluster,
+            showBottomChatBar: settings.showBottomChatBar
+                && !pickActive,
+            showMiniMap: settings.showMiniMap,
+            showPerformanceOverlays:
+                settings.showPerformanceOverlays,
+            restoreChipVisible: hiddenPrimaryCount > 0,
+            hiddenPrimaryCount: hiddenPrimaryCount)
+    }
+
+    /// Restore-chip tap == Show All: primary clusters back,
+    /// opt-in Mini-Map/Performance flags preserved (c850
+    /// withAllPrimaryClustersShown semantics, Android
+    /// showAllHudClusters).
+    static func applyingRestore(
+        to settings: HudClusterVisibilitySettings
+    ) -> HudClusterVisibilitySettings {
+        settings.withAllPrimaryClustersShown()
+    }
+}

@@ -702,6 +702,24 @@ public enum LocalizedStrings {
         public static let screenBannerUnableToTouch = L10nKey(rawValue: "world_screen_banner_unable_to_touch")
         public static let chatChannelLabel = L10nKey(rawValue: "world_chat_channel_label")
         public static let chatInputDescriptionCd = L10nKey(rawValue: "world_chat_input_description_cd")
+        public static let chatErrorInvalidExpression = L10nKey(rawValue: "world_chat_error_invalid_expression")
+        public static let chatErrorInvalidSlashCommand = L10nKey(rawValue: "world_chat_error_invalid_slash_command")
+        public static let chatErrorUsageCalc = L10nKey(rawValue: "world_chat_error_usage_calc")
+        public static let chatErrorUsageCao = L10nKey(rawValue: "world_chat_error_usage_cao")
+        public static let chatErrorUsageClrchat = L10nKey(rawValue: "world_chat_error_usage_clrchat")
+        public static let chatErrorUsageDd = L10nKey(rawValue: "world_chat_error_usage_dd")
+        public static let chatErrorUsageFlr = L10nKey(rawValue: "world_chat_error_usage_flr")
+        public static let chatErrorUsageFollow = L10nKey(rawValue: "world_chat_error_usage_follow")
+        public static let chatErrorUsageGth = L10nKey(rawValue: "world_chat_error_usage_gth")
+        public static let chatErrorUsageGtp = L10nKey(rawValue: "world_chat_error_usage_gtp")
+        public static let chatErrorUsageLookat = L10nKey(rawValue: "world_chat_error_usage_lookat")
+        public static let chatErrorUsageMapto = L10nKey(rawValue: "world_chat_error_usage_mapto")
+        public static let chatErrorUsageMessageAfterChannel = L10nKey(rawValue: "world_chat_error_usage_message_after_channel")
+        public static let chatErrorUsageMessageCommand = L10nKey(rawValue: "world_chat_error_usage_message_command")
+        public static let chatErrorUsageTp = L10nKey(rawValue: "world_chat_error_usage_tp")
+        public static let chatErrorUsageTp2 = L10nKey(rawValue: "world_chat_error_usage_tp2")
+        public static let chatErrorUsageTp2cam = L10nKey(rawValue: "world_chat_error_usage_tp2cam")
+        public static let chatErrorUsageTph = L10nKey(rawValue: "world_chat_error_usage_tph")
         public static let clearTarget = L10nKey(rawValue: "world.clear_target")
         public static let closeHud = L10nKey(rawValue: "world.close_hud")
         public static let closeNavMenu = L10nKey(rawValue: "world.close_nav_menu")
@@ -735,7 +753,7 @@ public enum LocalizedStrings {
         public static let toggleRun = L10nKey(rawValue: "world.toggle_run")
         public static let viewportIosOnly = L10nKey(rawValue: "world.viewport_ios_only")
         public static let viewportUnavailable = L10nKey(rawValue: "world.viewport.unavailable")
-        public static let allKeys: [L10nKey] = [actionSitBlockedRlva, actionSitBlockedRlvaMax, actionStandBlockedRlva, screenBannerSittingOn, screenBannerTouchBlockedRlva, screenBannerTouchBlockedRlvaSimple, screenBannerTouchedFace, screenBannerUnableToSitOn, screenBannerUnableToTouch, chatChannelLabel, chatInputDescriptionCd, clearTarget, closeHud, closeNavMenu, closePanel, closeTargetPicker, donePickingHuds, flyDown, flyUp, hideTouchControls, hudBringToFront, hudBringToFrontNamed, hudFrontBadge, moveBackward, moveForward, moveLeft, moveRight, openHudPicker, openNavMenu, openTargetPicker, orbitDown, orbitLeft, orbitRight, orbitUp, payAmount, pieMenuHint, resetView, showTouchControls, takeSnapshot, toggleCameraHud, toggleMode, toggleRun, viewportIosOnly, viewportUnavailable]
+        public static let allKeys: [L10nKey] = [actionSitBlockedRlva, actionSitBlockedRlvaMax, actionStandBlockedRlva, screenBannerSittingOn, screenBannerTouchBlockedRlva, screenBannerTouchBlockedRlvaSimple, screenBannerTouchedFace, screenBannerUnableToSitOn, screenBannerUnableToTouch, chatChannelLabel, chatInputDescriptionCd, chatErrorInvalidExpression, chatErrorInvalidSlashCommand, chatErrorUsageCalc, chatErrorUsageCao, chatErrorUsageClrchat, chatErrorUsageDd, chatErrorUsageFlr, chatErrorUsageFollow, chatErrorUsageGth, chatErrorUsageGtp, chatErrorUsageLookat, chatErrorUsageMapto, chatErrorUsageMessageAfterChannel, chatErrorUsageMessageCommand, chatErrorUsageTp, chatErrorUsageTp2, chatErrorUsageTp2cam, chatErrorUsageTph, clearTarget, closeHud, closeNavMenu, closePanel, closeTargetPicker, donePickingHuds, flyDown, flyUp, hideTouchControls, hudBringToFront, hudBringToFrontNamed, hudFrontBadge, moveBackward, moveForward, moveLeft, moveRight, openHudPicker, openNavMenu, openTargetPicker, orbitDown, orbitLeft, orbitRight, orbitUp, payAmount, pieMenuHint, resetView, showTouchControls, takeSnapshot, toggleCameraHud, toggleMode, toggleRun, viewportIosOnly, viewportUnavailable]
     }
 
     public enum Shell {}
@@ -1299,7 +1317,14 @@ extension LocalizedStrings.Shell {
         public static let unlink = L10nKey(rawValue: "shell.build_studio.unlink")
         public static let useSelectedAsReference = L10nKey(rawValue: "shell.build_studio.use_selected_as_reference")
         public static let wind = L10nKey(rawValue: "shell.build_studio.wind")
-        public static let allKeys: [L10nKey] = [absoluteWorldGrid, alignAxisA11y, alignCenter, alignMax, alignMin, alignObjects, alignPack, alignPackMode, alignSelectTwoHint, ambiance, animatedMesh, applyFeatures, applyFlags, applyGeneral, applyShape, applyTransform, buildingBlockType, bumpiness, clearProjection, clearReference, clickAction, clipDistance, copyFeatures, copyToInventory, createNewPrim, createPrim, customPrimType, cutoff, density, drag, duplicate, editLinked, editLinkedParts, everyoneCopy, everyoneMove, faceColorTint, falloff, featuresTitle, flexiblePath, focus, forceX, forceY, forceZ, fov, friction, generalProperties, gizmoModeA11y, goToCreateTab, gravity, gridOptions, gridOptionsA11y, gridResolution, hollowShape, intensity, lightColor, linkCount, linkedPartCounter, linkedPartPicker, linkedPartRoot, locked, mapping, nextOwnerCopy, nextOwnerModify, nextOwnerTransfer, nextPart, noContentsLoaded, noObjectSelected, noObjectSelectedHint, objectContents, objectDescription, objectDescriptionPrompt, objectName, objectNamePrompt, objectVerbs, paste, pasteFeatures, permissionsSection, phantom, physical, physicalMaterial, physicsProperties, physicsShapeType, pointLight, previousPart, primShapeA11y, primShapeParameters, probeDynamic, probeMirror, probeVolumeType, propertiesAndFlags, radius, referenceObjectNone, referenceObjectValue, reflectionProbe, resetGridDefaults, restitution, rezHere, rotationStep, rulerAndGrid, rulerLocal, rulerMode, rulerReference, rulerWorld, saleAndClickAction, salePrice, saleType, scaleStep, shareWithGroup, shininess, snap, snapToGrid, softness, subUnitSnapping, tabA11y, take, takeCopy, tapGround, tapGroundToRez, temporary, tension, toggleEditLinkedA11y, toggleGridSnapA11y, toggleMultiselectA11y, transform, transparency, unlink, useSelectedAsReference, wind]
+        public static let blankTextureName = L10nKey(rawValue: "world_build_studio_blank_texture_name")
+        public static let statusMultiSelectOn = L10nKey(rawValue: "world_build_studio_status_multi_select_on")
+        public static let statusMultiSelectOff = L10nKey(rawValue: "world_build_studio_status_multi_select_off")
+        public static let saleNone = L10nKey(rawValue: "inventory_properties_sale_none")
+        public static let saleOriginal = L10nKey(rawValue: "inventory_properties_sale_original")
+        public static let saleCopy = L10nKey(rawValue: "inventory_properties_sale_copy")
+        public static let saleContents = L10nKey(rawValue: "inventory_properties_sale_contents")
+        public static let allKeys: [L10nKey] = [absoluteWorldGrid, alignAxisA11y, alignCenter, alignMax, alignMin, alignObjects, alignPack, alignPackMode, alignSelectTwoHint, ambiance, animatedMesh, applyFeatures, applyFlags, applyGeneral, applyShape, applyTransform, buildingBlockType, bumpiness, clearProjection, clearReference, clickAction, clipDistance, copyFeatures, copyToInventory, createNewPrim, createPrim, customPrimType, cutoff, density, drag, duplicate, editLinked, editLinkedParts, everyoneCopy, everyoneMove, faceColorTint, falloff, featuresTitle, flexiblePath, focus, forceX, forceY, forceZ, fov, friction, generalProperties, gizmoModeA11y, goToCreateTab, gravity, gridOptions, gridOptionsA11y, gridResolution, hollowShape, intensity, lightColor, linkCount, linkedPartCounter, linkedPartPicker, linkedPartRoot, locked, mapping, nextOwnerCopy, nextOwnerModify, nextOwnerTransfer, nextPart, noContentsLoaded, noObjectSelected, noObjectSelectedHint, objectContents, objectDescription, objectDescriptionPrompt, objectName, objectNamePrompt, objectVerbs, paste, pasteFeatures, permissionsSection, phantom, physical, physicalMaterial, physicsProperties, physicsShapeType, pointLight, previousPart, primShapeA11y, primShapeParameters, probeDynamic, probeMirror, probeVolumeType, propertiesAndFlags, radius, referenceObjectNone, referenceObjectValue, reflectionProbe, resetGridDefaults, restitution, rezHere, rotationStep, rulerAndGrid, rulerLocal, rulerMode, rulerReference, rulerWorld, saleAndClickAction, salePrice, saleType, scaleStep, shareWithGroup, shininess, snap, snapToGrid, softness, subUnitSnapping, tabA11y, take, takeCopy, tapGround, tapGroundToRez, temporary, tension, toggleEditLinkedA11y, toggleGridSnapA11y, toggleMultiselectA11y, transform, transparency, unlink, useSelectedAsReference, wind, blankTextureName, statusMultiSelectOn, statusMultiSelectOff, saleNone, saleOriginal, saleCopy, saleContents]
     }
 
     public enum BuyLandValidation {
