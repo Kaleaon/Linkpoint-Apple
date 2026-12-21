@@ -697,6 +697,8 @@ enum GroupAdminPowers {
     static let changeIdentity: UInt64 = 1 << 11
     /// `GP_SESSION_MODERATOR` (`1 << 37`): Moderate group chat text and voice sessions.
     static let sessionModerator: UInt64 = 1 << 37
+    /// `GP_ACCOUNTING_ACCOUNTABLE` (`1 << 40`): View group L$ accounting summaries, details, and sales.
+    static let accountingAccountable: UInt64 = 1 << 40
     /// `GP_NOTICES_SEND` (`1 << 42`): Send group notices.
     static let sendNotices: UInt64 = GroupNoticePowers.sendNotices
     /// `GP_NOTICES_RECEIVE` (`1 << 43`): Receive group notices and view notice history.
@@ -717,19 +719,23 @@ struct GroupMembership: Identifiable, Equatable {
     let powers: UInt64
     /// Whether this group is listed in the resident's profile (`GroupInfo.listInProfile`).
     let listInProfile: Bool
+    /// Personal land tier contribution in square meters (`GroupInfo.contribution`).
+    let contribution: Int
 
     init(
         id: UUID,
         name: String,
         acceptNotices: Bool,
         powers: UInt64 = 0,
-        listInProfile: Bool = true
+        listInProfile: Bool = true,
+        contribution: Int = 0
     ) {
         self.id = id
         self.name = name
         self.acceptNotices = acceptNotices
         self.powers = powers
         self.listInProfile = listInProfile
+        self.contribution = max(0, contribution)
     }
 
     /// Second Life `GP_NOTICES_SEND` group ability bit (`1 << 42`).
@@ -773,6 +779,9 @@ struct GroupMembership: Identifiable, Equatable {
 
     /// Second Life `GP_GROUP_BAN_ACCESS` group ability bit (`1 << 51`).
     static let banMembersPowerBit: UInt64 = GroupAdminPowers.banMembers
+
+    /// Second Life `GP_ACCOUNTING_ACCOUNTABLE` group ability bit (`1 << 40`).
+    static let accountingAccountablePowerBit: UInt64 = GroupAdminPowers.accountingAccountable
 
     /// True when the resident's group role includes the Second Life
     /// `GP_NOTICES_SEND` ability (`1 << 42`).
@@ -867,6 +876,12 @@ struct GroupMembership: Identifiable, Equatable {
         (powers & GroupAdminPowers.sessionModerator) != 0
     }
 
+    /// True when `powers` includes `GP_ACCOUNTING_ACCOUNTABLE` (`1 << 40`),
+    /// permitting access to Planning, Details, and Sales L$ statements.
+    var canViewAccounting: Bool {
+        (powers & GroupAdminPowers.accountingAccountable) != 0
+    }
+
     /// Projection consumed by `ParcelAdminGatingPolicy`.
     var parcelAdminGroup: ParcelAdminGroup {
         ParcelAdminGroup(id: id, powers: powers)
@@ -881,6 +896,7 @@ struct GroupMemberRow: Identifiable, Equatable, Sendable {
     let title: String
     let onlineStatus: String
     let isOnline: Bool
+    let contribution: Int
     let agentPowers: UInt64
     let isOwner: Bool
     let roleIds: Set<UUID>
@@ -892,6 +908,7 @@ struct GroupMemberRow: Identifiable, Equatable, Sendable {
         title: String = "",
         onlineStatus: String = "",
         isOnline: Bool = false,
+        contribution: Int = 0,
         agentPowers: UInt64 = 0,
         isOwner: Bool = false,
         roleIds: Set<UUID> = []
@@ -902,6 +919,7 @@ struct GroupMemberRow: Identifiable, Equatable, Sendable {
         self.title = title
         self.onlineStatus = onlineStatus
         self.isOnline = isOnline
+        self.contribution = max(0, contribution)
         self.agentPowers = agentPowers
         self.isOwner = isOwner
         self.roleIds = roleIds
@@ -2359,5 +2377,261 @@ private extension NSRegularExpression {
     /// `Regex.find` / `containsMatchIn` shape.
     func firstMatch(in text: String) -> NSTextCheckingResult? {
         firstMatch(in: text, options: [], range: NSRange(text.startIndex..., in: text))
+    }
+}
+
+// MARK: - Group Land & L$ Models (Firestorm LLPanelGroupLandMoney parity)
+
+/// One parcel owned by a group, decoded from `PlacesReply` (`DFQ_GROUP_OWNED`).
+struct GroupOwnedParcelRow: Identifiable, Equatable, Sendable {
+    let id: String
+    let ownerId: UUID
+    let name: String
+    let description: String
+    let actualArea: Int
+    let billableArea: Int
+    let flags: Int
+    let globalX: Double
+    let globalY: Double
+    let globalZ: Double
+    let simName: String
+    let snapshotId: UUID?
+    let dwell: Float
+    let price: Int
+
+    init(
+        id: String? = nil,
+        ownerId: UUID,
+        name: String,
+        description: String = "",
+        actualArea: Int,
+        billableArea: Int = 0,
+        flags: Int = 0,
+        globalX: Double = 0,
+        globalY: Double = 0,
+        globalZ: Double = 0,
+        simName: String = "",
+        snapshotId: UUID? = nil,
+        dwell: Float = 0,
+        price: Int = 0
+    ) {
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedSim = simName.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.id = id ?? "\(ownerId.uuidString)|\(trimmedSim)|\(Int(globalX))|\(Int(globalY))|\(trimmedName)"
+        self.ownerId = ownerId
+        self.name = trimmedName
+        self.description = description
+        self.actualArea = max(0, actualArea)
+        self.billableArea = max(0, billableArea)
+        self.flags = flags
+        self.globalX = globalX
+        self.globalY = globalY
+        self.globalZ = globalZ
+        self.simName = trimmedSim
+        self.snapshotId = snapshotId
+        self.dwell = dwell
+        self.price = price
+    }
+
+    /// Directory coordinates converted from Second Life global coordinates for
+    /// `NavigationCoordinator.focusWorldMap` and `teleportFromInspector`.
+    var directoryCoords: MapSearchTeleportPolicy.DirectoryCoords {
+        MapSearchTeleportPolicy.directoryCoords(
+            globalX: globalX,
+            globalY: globalY,
+            globalZ: globalZ,
+            flags: Int64(flags)
+        )
+    }
+
+    /// Formatted region + local coordinates label (e.g. `"Ahern (128, 128, 25)"`).
+    var locationDisplay: String {
+        let coords = directoryCoords
+        if coords.hasPosition {
+            let x = Int(coords.localX)
+            let y = Int(coords.localY)
+            let z = Int(coords.localZ)
+            if !simName.isEmpty {
+                return "\(simName) (\(x), \(y), \(z))"
+            }
+            return "(\(x), \(y), \(z))"
+        }
+        return simName.isEmpty ? "—" : simName
+    }
+}
+
+/// Summary of group land usage, contributions, and over-limit status.
+struct GroupLandQuotaSummary: Equatable, Sendable {
+    let totalLandInUse: Int
+    let totalContribution: Int
+    let yourContribution: Int
+    /// Maximum square meters this resident may contribute to the group (`nil` when grid tier cap is unavailable).
+    let maxAvailableContribution: Int?
+
+    /// Remaining available land tier (`max(0, totalContribution - totalLandInUse)`).
+    var landAvailable: Int {
+        max(0, totalContribution - totalLandInUse)
+    }
+
+    /// True when group-owned land exceeds total contributed tier.
+    var isOverLimit: Bool {
+        totalLandInUse > totalContribution
+    }
+
+    /// Deficit in square meters when `isOverLimit` is true (`0` otherwise).
+    var overLimitDeficit: Int {
+        max(0, totalLandInUse - totalContribution)
+    }
+
+    static func compute(
+        parcels: [GroupOwnedParcelRow],
+        members: [GroupMemberRow],
+        membership: GroupMembership?,
+        maxAvailableContribution: Int? = nil
+    ) -> GroupLandQuotaSummary {
+        let totalInUse = parcels.reduce(0) { $0 + max(0, $1.actualArea) }
+        let yourContribution = max(0, membership?.contribution ?? 0)
+        let memberContributionSum = members.reduce(0) { $0 + max(0, $1.contribution) }
+        let totalContribution = max(memberContributionSum, yourContribution)
+        return GroupLandQuotaSummary(
+            totalLandInUse: totalInUse,
+            totalContribution: totalContribution,
+            yourContribution: yourContribution,
+            maxAvailableContribution: maxAvailableContribution.map { max(0, $0) }
+        )
+    }
+}
+
+/// Validation result for editing personal land tier contribution (`SetGroupContribution`).
+enum GroupContributionValidationResult: Equatable, Sendable {
+    case valid(Int)
+    case invalid(String)
+}
+
+enum GroupContributionValidation {
+    /// Maximum reasonable tier value to prevent integer overflow on malformed input.
+    static let absoluteUpperBound = 10_000_000
+
+    static func validate(
+        rawText: String,
+        maxAvailableContribution: Int?
+    ) -> GroupContributionValidationResult {
+        let trimmed = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let value = Int(trimmed) else {
+            return .invalid("Enter a valid whole number in square meters.")
+        }
+        guard value >= 0 else {
+            return .invalid("Land contribution cannot be negative.")
+        }
+        if let maxAvailableContribution, value > maxAvailableContribution {
+            return .invalid("Contribution exceeds your available quota of \(maxAvailableContribution) m².")
+        }
+        if value > absoluteUpperBound {
+            return .invalid("Land contribution exceeds the maximum allowed limit.")
+        }
+        return .valid(value)
+    }
+}
+
+/// Sub-tabs inside the Group L$ Accounting section.
+enum GroupAccountSubTab: String, CaseIterable, Identifiable, Sendable {
+    case planning
+    case details
+    case sales
+
+    var id: String { rawValue }
+}
+
+/// Group L$ Planning summary (`GroupAccountSummaryReply`, Low 354).
+struct GroupAccountSummarySnapshot: Equatable, Sendable {
+    let groupId: UUID
+    let intervalDays: Int
+    let currentInterval: Int
+    let startDate: String
+    let balance: Int
+    let totalCredits: Int
+    let totalDebits: Int
+    let objectTaxCurrent: Int
+    let lightTaxCurrent: Int
+    let landTaxCurrent: Int
+    let groupTaxCurrent: Int
+    let parcelDirFeeCurrent: Int
+    let objectTaxEstimate: Int
+    let lightTaxEstimate: Int
+    let landTaxEstimate: Int
+    let groupTaxEstimate: Int
+    let parcelDirFeeEstimate: Int
+    let nonExemptMembers: Int
+    let lastTaxDate: String
+    let taxDate: String
+
+    var currentTotalTax: Int {
+        objectTaxCurrent + lightTaxCurrent + landTaxCurrent + groupTaxCurrent + parcelDirFeeCurrent
+    }
+
+    var estimatedTotalTax: Int {
+        objectTaxEstimate + lightTaxEstimate + landTaxEstimate + groupTaxEstimate + parcelDirFeeEstimate
+    }
+
+    var netBalance: Int {
+        totalCredits - totalDebits
+    }
+}
+
+/// One line item from `GroupAccountDetailsReply` (Low 356).
+struct GroupAccountDetailRow: Identifiable, Equatable, Sendable {
+    let id: String
+    let description: String
+    let amount: Int
+
+    init(id: String? = nil, description: String, amount: Int) {
+        self.id = id ?? "\(description)|\(amount)"
+        self.description = description
+        self.amount = amount
+    }
+}
+
+/// Group L$ Details statement (`GroupAccountDetailsReply`, Low 356).
+struct GroupAccountDetailsSnapshot: Equatable, Sendable {
+    let groupId: UUID
+    let intervalDays: Int
+    let currentInterval: Int
+    let startDate: String
+    let items: [GroupAccountDetailRow]
+
+    var totalAmount: Int {
+        items.reduce(0) { $0 + $1.amount }
+    }
+}
+
+/// One sale/transaction row from `GroupAccountTransactionsReply` (Low 358).
+struct GroupAccountTransactionRow: Identifiable, Equatable, Sendable {
+    let id: String
+    let time: String
+    let user: String
+    let typeCode: Int
+    let item: String
+    let amount: Int
+
+    init(id: String? = nil, time: String, user: String, typeCode: Int, item: String, amount: Int) {
+        self.id = id ?? "\(time)|\(user)|\(typeCode)|\(item)|\(amount)"
+        self.time = time
+        self.user = user
+        self.typeCode = typeCode
+        self.item = item
+        self.amount = amount
+    }
+}
+
+/// Group L$ Sales/Transactions history (`GroupAccountTransactionsReply`, Low 358).
+struct GroupAccountTransactionsSnapshot: Equatable, Sendable {
+    let groupId: UUID
+    let intervalDays: Int
+    let currentInterval: Int
+    let startDate: String
+    let items: [GroupAccountTransactionRow]
+
+    var totalAmount: Int {
+        items.reduce(0) { $0 + $1.amount }
     }
 }

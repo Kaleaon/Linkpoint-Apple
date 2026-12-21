@@ -66,16 +66,30 @@ final class SocialChatStore {
     private(set) var groupTitlesByGroup: [UUID: [GroupTitleChoiceRow]] = [:]
     private(set) var groupOwnTitlesByGroup: [UUID: String] = [:]
     private(set) var groupBansByGroup: [UUID: [GroupBanRow]] = [:]
+    private(set) var groupOwnedParcelsByGroup: [UUID: [GroupOwnedParcelRow]] = [:]
+    private(set) var groupAccountSummaryByGroup: [UUID: GroupAccountSummarySnapshot] = [:]
+    private(set) var groupAccountDetailsByGroup: [UUID: GroupAccountDetailsSnapshot] = [:]
+    private(set) var groupAccountTransactionsByGroup: [UUID: GroupAccountTransactionsSnapshot] = [:]
+    private(set) var groupMaxLandContributionByGroup: [UUID: Int] = [:]
     private(set) var loadingGroupProfileIds: Set<UUID> = []
     private(set) var loadingGroupMembersIds: Set<UUID> = []
     private(set) var loadingGroupRolesIds: Set<UUID> = []
     private(set) var loadingGroupTitlesIds: Set<UUID> = []
     private(set) var loadingGroupBansIds: Set<UUID> = []
+    private(set) var loadingGroupLandIds: Set<UUID> = []
+    private(set) var updatingGroupContributionIds: Set<UUID> = []
+    private(set) var loadingGroupAccountSummaryIds: Set<UUID> = []
+    private(set) var loadingGroupAccountDetailsIds: Set<UUID> = []
+    private(set) var loadingGroupAccountTransactionsIds: Set<UUID> = []
     private(set) var groupProfileErrorByGroup: [UUID: String] = [:]
     private(set) var groupMembersErrorByGroup: [UUID: String] = [:]
     private(set) var groupRolesErrorByGroup: [UUID: String] = [:]
     private(set) var groupTitlesErrorByGroup: [UUID: String] = [:]
     private(set) var groupBansErrorByGroup: [UUID: String] = [:]
+    private(set) var groupLandErrorByGroup: [UUID: String] = [:]
+    private(set) var groupAccountSummaryErrorByGroup: [UUID: String] = [:]
+    private(set) var groupAccountDetailsErrorByGroup: [UUID: String] = [:]
+    private(set) var groupAccountTransactionsErrorByGroup: [UUID: String] = [:]
     private(set) var groupAdminStatusByGroup: [UUID: GroupNoticeStatusFeedback] = [:]
     private(set) var sessionParticipantsBySession: [UUID: [GroupSessionParticipantRow]] = [:]
     private(set) var sessionRosterSourceBySession: [UUID: GroupSessionRosterSource] = [:]
@@ -195,6 +209,27 @@ final class SocialChatStore {
 
     var supportsGroupInfoUpdate: Bool {
         muteCapabilities.groupInfoUpdate
+    }
+
+    var supportsGroupLandParcels: Bool {
+        muteCapabilities.groupLandParcels
+    }
+
+    var supportsGroupLandContribution: Bool {
+        muteCapabilities.groupLandContribution
+    }
+
+    var supportsGroupAccounting: Bool {
+        muteCapabilities.groupAccounting
+    }
+
+    func groupLandQuotaSummary(for groupId: UUID) -> GroupLandQuotaSummary {
+        GroupLandQuotaSummary.compute(
+            parcels: groupOwnedParcelsByGroup[groupId] ?? [],
+            members: groupMembersByGroup[groupId] ?? [],
+            membership: membership(for: groupId),
+            maxAvailableContribution: groupMaxLandContributionByGroup[groupId]
+        )
     }
 
     /// Memberships where the resident holds `GP_MEMBER_INVITE` (`1 << 1`).
@@ -422,6 +457,12 @@ final class SocialChatStore {
     @ObservationIgnored var onDeleteGroupRole: ((UUID, UUID, @escaping @MainActor (Result<Void, Error>) -> Void) -> Void)?
     @ObservationIgnored var onAddGroupBans: ((UUID, [UUID], @escaping @MainActor (Result<Void, Error>) -> Void) -> Void)?
     @ObservationIgnored var onRemoveGroupBans: ((UUID, [UUID], @escaping @MainActor (Result<Void, Error>) -> Void) -> Void)?
+    // Group Land & L$ callbacks (wired by SessionBridge)
+    @ObservationIgnored var onRequestGroupOwnedParcels: ((UUID, @escaping @MainActor (Result<[GroupOwnedParcelRow], Error>) -> Void) -> Void)?
+    @ObservationIgnored var onSetGroupContribution: ((UUID, Int, @escaping @MainActor (Result<Void, Error>) -> Void) -> Void)?
+    @ObservationIgnored var onRequestGroupAccountSummary: ((UUID, Int, Int, @escaping @MainActor (Result<GroupAccountSummarySnapshot, Error>) -> Void) -> Void)?
+    @ObservationIgnored var onRequestGroupAccountDetails: ((UUID, Int, Int, @escaping @MainActor (Result<GroupAccountDetailsSnapshot, Error>) -> Void) -> Void)?
+    @ObservationIgnored var onRequestGroupAccountTransactions: ((UUID, Int, Int, @escaping @MainActor (Result<GroupAccountTransactionsSnapshot, Error>) -> Void) -> Void)?
     @ObservationIgnored var onAcceptPendingOffer: ((PendingOfferRow) -> Void)?
     @ObservationIgnored var onDeclinePendingOffer: ((PendingOfferRow) -> Void)?
     @ObservationIgnored var onAcceptGroupChatInvite: ((GroupChatInviteRow) -> Void)?
@@ -1316,16 +1357,30 @@ final class SocialChatStore {
         groupTitlesByGroup = [:]
         groupOwnTitlesByGroup = [:]
         groupBansByGroup = [:]
+        groupOwnedParcelsByGroup = [:]
+        groupAccountSummaryByGroup = [:]
+        groupAccountDetailsByGroup = [:]
+        groupAccountTransactionsByGroup = [:]
+        groupMaxLandContributionByGroup = [:]
         loadingGroupProfileIds = []
         loadingGroupMembersIds = []
         loadingGroupRolesIds = []
         loadingGroupTitlesIds = []
         loadingGroupBansIds = []
+        loadingGroupLandIds = []
+        updatingGroupContributionIds = []
+        loadingGroupAccountSummaryIds = []
+        loadingGroupAccountDetailsIds = []
+        loadingGroupAccountTransactionsIds = []
         groupProfileErrorByGroup = [:]
         groupMembersErrorByGroup = [:]
         groupRolesErrorByGroup = [:]
         groupTitlesErrorByGroup = [:]
         groupBansErrorByGroup = [:]
+        groupLandErrorByGroup = [:]
+        groupAccountSummaryErrorByGroup = [:]
+        groupAccountDetailsErrorByGroup = [:]
+        groupAccountTransactionsErrorByGroup = [:]
         groupAdminStatusByGroup = [:]
         sessionParticipantsBySession = [:]
         sessionRosterSourceBySession = [:]
@@ -1591,16 +1646,30 @@ final class SocialChatStore {
                 self.groupTitlesByGroup.removeValue(forKey: groupId)
                 self.groupOwnTitlesByGroup.removeValue(forKey: groupId)
                 self.groupBansByGroup.removeValue(forKey: groupId)
+                self.groupOwnedParcelsByGroup.removeValue(forKey: groupId)
+                self.groupAccountSummaryByGroup.removeValue(forKey: groupId)
+                self.groupAccountDetailsByGroup.removeValue(forKey: groupId)
+                self.groupAccountTransactionsByGroup.removeValue(forKey: groupId)
+                self.groupMaxLandContributionByGroup.removeValue(forKey: groupId)
                 self.loadingGroupProfileIds.remove(groupId)
                 self.loadingGroupMembersIds.remove(groupId)
                 self.loadingGroupRolesIds.remove(groupId)
                 self.loadingGroupTitlesIds.remove(groupId)
                 self.loadingGroupBansIds.remove(groupId)
+                self.loadingGroupLandIds.remove(groupId)
+                self.updatingGroupContributionIds.remove(groupId)
+                self.loadingGroupAccountSummaryIds.remove(groupId)
+                self.loadingGroupAccountDetailsIds.remove(groupId)
+                self.loadingGroupAccountTransactionsIds.remove(groupId)
                 self.groupProfileErrorByGroup.removeValue(forKey: groupId)
                 self.groupMembersErrorByGroup.removeValue(forKey: groupId)
                 self.groupRolesErrorByGroup.removeValue(forKey: groupId)
                 self.groupTitlesErrorByGroup.removeValue(forKey: groupId)
                 self.groupBansErrorByGroup.removeValue(forKey: groupId)
+                self.groupLandErrorByGroup.removeValue(forKey: groupId)
+                self.groupAccountSummaryErrorByGroup.removeValue(forKey: groupId)
+                self.groupAccountDetailsErrorByGroup.removeValue(forKey: groupId)
+                self.groupAccountTransactionsErrorByGroup.removeValue(forKey: groupId)
                 self.groupAdminStatusByGroup.removeValue(forKey: groupId)
                 self.groupUnreadCounts.removeValue(forKey: groupId)
                 if self.groupTarget?.id == groupId {
@@ -2669,6 +2738,255 @@ final class SocialChatStore {
                     : "Removed \(uniqueIds.count) residents from group ban list."
                 self.recordGroupAdminOutcome(.succeeded(msg), for: groupId, completion: completion)
             case .failure(let error):
+                self.recordGroupAdminOutcome(.failed(error.localizedDescription), for: groupId, completion: completion)
+            }
+        }
+    }
+
+    // MARK: - Group Land & L$ State & Handlers
+
+    func applyGroupOwnedParcels(_ parcels: [GroupOwnedParcelRow], for groupId: UUID) {
+        groupOwnedParcelsByGroup[groupId] = parcels.sorted { lhs, rhs in
+            let cmp = lhs.name.localizedCaseInsensitiveCompare(rhs.name)
+            if cmp != .orderedSame { return cmp == .orderedAscending }
+            return lhs.simName.localizedCaseInsensitiveCompare(rhs.simName) == .orderedAscending
+        }
+        groupLandErrorByGroup.removeValue(forKey: groupId)
+    }
+
+    func applyGroupMaxLandContribution(_ maxContribution: Int?, for groupId: UUID) {
+        if let maxContribution {
+            groupMaxLandContributionByGroup[groupId] = max(0, maxContribution)
+        } else {
+            groupMaxLandContributionByGroup.removeValue(forKey: groupId)
+        }
+    }
+
+    func applyGroupAccountSummary(_ summary: GroupAccountSummarySnapshot) {
+        groupAccountSummaryByGroup[summary.groupId] = summary
+        groupAccountSummaryErrorByGroup.removeValue(forKey: summary.groupId)
+    }
+
+    func applyGroupAccountDetails(_ details: GroupAccountDetailsSnapshot) {
+        groupAccountDetailsByGroup[details.groupId] = details
+        groupAccountDetailsErrorByGroup.removeValue(forKey: details.groupId)
+    }
+
+    func applyGroupAccountTransactions(_ transactions: GroupAccountTransactionsSnapshot) {
+        groupAccountTransactionsByGroup[transactions.groupId] = transactions
+        groupAccountTransactionsErrorByGroup.removeValue(forKey: transactions.groupId)
+    }
+
+    /// Requests group-owned parcels via `PlacesQuery` (`DFQ_GROUP_OWNED`).
+    /// Retains previously loaded parcel rows if a refresh fails or the session is offline.
+    func refreshGroupOwnedParcels(
+        groupId: UUID,
+        completion: ((GroupAdminActionOutcome) -> Void)? = nil
+    ) {
+        guard hasActiveSession else {
+            recordGroupAdminOutcome(.offline("Not connected to Second Life."), for: groupId, completion: completion)
+            return
+        }
+        guard let handler = onRequestGroupOwnedParcels else {
+            let message = "Group land parcel queries are not supported on this grid or base build."
+            groupLandErrorByGroup[groupId] = message
+            recordGroupAdminOutcome(.unsupported(message), for: groupId, completion: completion)
+            return
+        }
+        groupLandErrorByGroup.removeValue(forKey: groupId)
+        loadingGroupLandIds.insert(groupId)
+        handler(groupId) { [weak self] result in
+            guard let self else { return }
+            self.loadingGroupLandIds.remove(groupId)
+            switch result {
+            case .success(let parcels):
+                self.applyGroupOwnedParcels(parcels, for: groupId)
+                completion?(.succeeded("Loaded group-owned parcels."))
+            case .failure(let error):
+                self.groupLandErrorByGroup[groupId] = error.localizedDescription
+                self.recordGroupAdminOutcome(.failed(error.localizedDescription), for: groupId, completion: completion)
+            }
+        }
+    }
+
+    /// Validates and submits a personal land tier contribution update (`SetGroupContribution`).
+    func setGroupContribution(
+        groupId: UUID,
+        rawContributionText: String,
+        completion: ((GroupAdminActionOutcome) -> Void)? = nil
+    ) {
+        guard hasActiveSession else {
+            recordGroupAdminOutcome(.offline("Not connected to Second Life."), for: groupId, completion: completion)
+            return
+        }
+        let maxQuota = groupMaxLandContributionByGroup[groupId]
+        let contribution: Int
+        switch GroupContributionValidation.validate(rawText: rawContributionText, maxAvailableContribution: maxQuota) {
+        case .valid(let parsed):
+            contribution = parsed
+        case .invalid(let reason):
+            recordGroupAdminOutcome(.invalidInput(reason), for: groupId, completion: completion)
+            return
+        }
+        guard let handler = onSetGroupContribution else {
+            recordGroupAdminOutcome(
+                .unsupported("Updating group land contributions is not supported on this grid or base build."),
+                for: groupId,
+                completion: completion
+            )
+            return
+        }
+        updatingGroupContributionIds.insert(groupId)
+        handler(groupId, contribution) { [weak self] result in
+            guard let self else { return }
+            self.updatingGroupContributionIds.remove(groupId)
+            switch result {
+            case .success:
+                self.updateLocalMembershipContribution(groupId: groupId, contribution: contribution)
+                self.recordGroupAdminOutcome(
+                    .succeeded("Updated your land contribution to \(contribution) m²."),
+                    for: groupId,
+                    completion: completion
+                )
+            case .failure(let error):
+                self.recordGroupAdminOutcome(.failed(error.localizedDescription), for: groupId, completion: completion)
+            }
+        }
+    }
+
+    private func updateLocalMembershipContribution(groupId: UUID, contribution: Int) {
+        let clamped = max(0, contribution)
+        if let idx = groupMemberships.firstIndex(where: { $0.id == groupId }) {
+            let existing = groupMemberships[idx]
+            groupMemberships[idx] = GroupMembership(
+                id: existing.id,
+                name: existing.name,
+                acceptNotices: existing.acceptNotices,
+                powers: existing.powers,
+                listInProfile: existing.listInProfile,
+                contribution: clamped
+            )
+        }
+    }
+
+    /// Requests the Group L$ Planning summary (`GroupAccountSummaryRequest`).
+    /// Requires `GP_ACCOUNTING_ACCOUNTABLE` (`1 << 40`).
+    func refreshGroupAccountSummary(
+        groupId: UUID,
+        intervalDays: Int = 7,
+        currentInterval: Int = 0,
+        completion: ((GroupAdminActionOutcome) -> Void)? = nil
+    ) {
+        guard hasActiveSession else {
+            recordGroupAdminOutcome(.offline("Not connected to Second Life."), for: groupId, completion: completion)
+            return
+        }
+        guard membership(for: groupId)?.canViewAccounting == true else {
+            let message = "Your group role does not include accounting permission."
+            recordGroupAdminOutcome(.unauthorized(message), for: groupId, completion: completion)
+            return
+        }
+        guard let handler = onRequestGroupAccountSummary else {
+            let message = "Group L$ accounting is not supported on this grid or base build."
+            groupAccountSummaryErrorByGroup[groupId] = message
+            recordGroupAdminOutcome(.unsupported(message), for: groupId, completion: completion)
+            return
+        }
+        let safeDays = max(1, intervalDays)
+        let safeInterval = max(0, currentInterval)
+        groupAccountSummaryErrorByGroup.removeValue(forKey: groupId)
+        loadingGroupAccountSummaryIds.insert(groupId)
+        handler(groupId, safeDays, safeInterval) { [weak self] result in
+            guard let self else { return }
+            self.loadingGroupAccountSummaryIds.remove(groupId)
+            switch result {
+            case .success(let summary):
+                self.applyGroupAccountSummary(summary)
+                completion?(.succeeded("Loaded group L$ summary."))
+            case .failure(let error):
+                self.groupAccountSummaryErrorByGroup[groupId] = error.localizedDescription
+                self.recordGroupAdminOutcome(.failed(error.localizedDescription), for: groupId, completion: completion)
+            }
+        }
+    }
+
+    /// Requests the Group L$ Details statement (`GroupAccountDetailsRequest`).
+    /// Requires `GP_ACCOUNTING_ACCOUNTABLE` (`1 << 40`).
+    func refreshGroupAccountDetails(
+        groupId: UUID,
+        intervalDays: Int = 7,
+        currentInterval: Int = 0,
+        completion: ((GroupAdminActionOutcome) -> Void)? = nil
+    ) {
+        guard hasActiveSession else {
+            recordGroupAdminOutcome(.offline("Not connected to Second Life."), for: groupId, completion: completion)
+            return
+        }
+        guard membership(for: groupId)?.canViewAccounting == true else {
+            let message = "Your group role does not include accounting permission."
+            recordGroupAdminOutcome(.unauthorized(message), for: groupId, completion: completion)
+            return
+        }
+        guard let handler = onRequestGroupAccountDetails else {
+            let message = "Group L$ accounting details are not supported on this grid or base build."
+            groupAccountDetailsErrorByGroup[groupId] = message
+            recordGroupAdminOutcome(.unsupported(message), for: groupId, completion: completion)
+            return
+        }
+        let safeDays = max(1, intervalDays)
+        let safeInterval = max(0, currentInterval)
+        groupAccountDetailsErrorByGroup.removeValue(forKey: groupId)
+        loadingGroupAccountDetailsIds.insert(groupId)
+        handler(groupId, safeDays, safeInterval) { [weak self] result in
+            guard let self else { return }
+            self.loadingGroupAccountDetailsIds.remove(groupId)
+            switch result {
+            case .success(let details):
+                self.applyGroupAccountDetails(details)
+                completion?(.succeeded("Loaded group L$ details."))
+            case .failure(let error):
+                self.groupAccountDetailsErrorByGroup[groupId] = error.localizedDescription
+                self.recordGroupAdminOutcome(.failed(error.localizedDescription), for: groupId, completion: completion)
+            }
+        }
+    }
+
+    /// Requests the Group L$ Sales/Transactions history (`GroupAccountTransactionsRequest`).
+    /// Requires `GP_ACCOUNTING_ACCOUNTABLE` (`1 << 40`).
+    func refreshGroupAccountTransactions(
+        groupId: UUID,
+        intervalDays: Int = 7,
+        currentInterval: Int = 0,
+        completion: ((GroupAdminActionOutcome) -> Void)? = nil
+    ) {
+        guard hasActiveSession else {
+            recordGroupAdminOutcome(.offline("Not connected to Second Life."), for: groupId, completion: completion)
+            return
+        }
+        guard membership(for: groupId)?.canViewAccounting == true else {
+            let message = "Your group role does not include accounting permission."
+            recordGroupAdminOutcome(.unauthorized(message), for: groupId, completion: completion)
+            return
+        }
+        guard let handler = onRequestGroupAccountTransactions else {
+            let message = "Group L$ sales history is not supported on this grid or base build."
+            groupAccountTransactionsErrorByGroup[groupId] = message
+            recordGroupAdminOutcome(.unsupported(message), for: groupId, completion: completion)
+            return
+        }
+        let safeDays = max(1, intervalDays)
+        let safeInterval = max(0, currentInterval)
+        groupAccountTransactionsErrorByGroup.removeValue(forKey: groupId)
+        loadingGroupAccountTransactionsIds.insert(groupId)
+        handler(groupId, safeDays, safeInterval) { [weak self] result in
+            guard let self else { return }
+            self.loadingGroupAccountTransactionsIds.remove(groupId)
+            switch result {
+            case .success(let transactions):
+                self.applyGroupAccountTransactions(transactions)
+                completion?(.succeeded("Loaded group L$ sales."))
+            case .failure(let error):
+                self.groupAccountTransactionsErrorByGroup[groupId] = error.localizedDescription
                 self.recordGroupAdminOutcome(.failed(error.localizedDescription), for: groupId, completion: completion)
             }
         }
