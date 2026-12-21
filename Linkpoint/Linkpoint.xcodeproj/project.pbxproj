@@ -356,6 +356,9 @@
 		A1B2C3D4E5F602FA /* AdaptiveSplitCockpit.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602FB /* AdaptiveSplitCockpit.swift */; };
 		A1B2C3D4E5F602EA /* WorldCockpit.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602EB /* WorldCockpit.swift */; };
 		A1B2C3D4E5F602EC /* WorldToolsMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602ED /* WorldToolsMenu.swift */; };
+		A1B2C3D4E5F69100 /* BeaconOverlayModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F69101 /* BeaconOverlayModel.swift */; };
+		A1B2C3D4E5F69102 /* BeaconsPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F69103 /* BeaconsPanelView.swift */; };
+		A1B2C3D4E5F69104 /* HighlightTransparentAndBeaconsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F69105 /* HighlightTransparentAndBeaconsTests.swift */; };
 		A1B2C3D4E5F602EE /* WorldMovementPad.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602EF /* WorldMovementPad.swift */; };
 		A1B2C3D4E5F602F0 /* WorldBottomEndCluster.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602F1 /* WorldBottomEndCluster.swift */; };
 		A1B2C3D4E5F602F2 /* WorldDrawerMounts.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602F3 /* WorldDrawerMounts.swift */; };
@@ -701,6 +704,7 @@
 		D82050000000000000000003 /* GroupInfoAdminHubTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D82050000000000000000004 /* GroupInfoAdminHubTests.swift */; };
 		D82050000000000000000005 /* GroupInfoSheetModerationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D82050000000000000000006 /* GroupInfoSheetModerationTests.swift */; };
 		D820500000000000000000A1 /* GroupChatParticipantModerationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D820500000000000000000A2 /* GroupChatParticipantModerationTests.swift */; };
+		D82050000000000000000007 /* GroupLandMoneyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D82050000000000000000008 /* GroupLandMoneyTests.swift */; };
 		C599599599599462 /* CanonicalCatalogOrderPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C599599599599463 /* CanonicalCatalogOrderPolicyTests.swift */; };
 		C600600600600462 /* CheckedChipFlowErrorPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C600600600600463 /* CheckedChipFlowErrorPolicyTests.swift */; };
 		C601601601601462 /* OfflinePresenceOrderingPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C601601601601463 /* OfflinePresenceOrderingPolicyTests.swift */; };
@@ -1431,6 +1435,9 @@
 		A1B2C3D4E5F602FB /* AdaptiveSplitCockpit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdaptiveSplitCockpit.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602EB /* WorldCockpit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldCockpit.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602ED /* WorldToolsMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldToolsMenu.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F69101 /* BeaconOverlayModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BeaconOverlayModel.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F69103 /* BeaconsPanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BeaconsPanelView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F69105 /* HighlightTransparentAndBeaconsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HighlightTransparentAndBeaconsTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602EF /* WorldMovementPad.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldMovementPad.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602F1 /* WorldBottomEndCluster.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldBottomEndCluster.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F602F3 /* WorldDrawerMounts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldDrawerMounts.swift; sourceTree = "<group>"; };
@@ -1776,6 +1783,7 @@
 		D82050000000000000000004 /* GroupInfoAdminHubTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroupInfoAdminHubTests.swift; sourceTree = "<group>"; };
 		D82050000000000000000006 /* GroupInfoSheetModerationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroupInfoSheetModerationTests.swift; sourceTree = "<group>"; };
 		D820500000000000000000A2 /* GroupChatParticipantModerationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroupChatParticipantModerationTests.swift; sourceTree = "<group>"; };
+		D82050000000000000000008 /* GroupLandMoneyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroupLandMoneyTests.swift; sourceTree = "<group>"; };
 		C599599599599463 /* CanonicalCatalogOrderPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CanonicalCatalogOrderPolicyTests.swift; sourceTree = "<group>"; };
 		C600600600600463 /* CheckedChipFlowErrorPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CheckedChipFlowErrorPolicyTests.swift; sourceTree = "<group>"; };
 		C601601601601463 /* OfflinePresenceOrderingPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflinePresenceOrderingPolicyTests.swift; sourceTree = "<group>"; };
@@ -2673,6 +2681,8 @@
 				A1B2C3D4E5F602FB /* AdaptiveSplitCockpit.swift */,
 				A1B2C3D4E5F602EB /* WorldCockpit.swift */,
 				A1B2C3D4E5F602ED /* WorldToolsMenu.swift */,
+				A1B2C3D4E5F69101 /* BeaconOverlayModel.swift */,
+				A1B2C3D4E5F69103 /* BeaconsPanelView.swift */,
 				A1B2C3D4E5F602EF /* WorldMovementPad.swift */,
 				A1B2C3D4E5F602F1 /* WorldBottomEndCluster.swift */,
 				A1B2C3D4E5F602F3 /* WorldDrawerMounts.swift */,
@@ -3076,6 +3086,7 @@
 				D82050000000000000000004 /* GroupInfoAdminHubTests.swift */,
 				D82050000000000000000006 /* GroupInfoSheetModerationTests.swift */,
 				D820500000000000000000A2 /* GroupChatParticipantModerationTests.swift */,
+				D82050000000000000000008 /* GroupLandMoneyTests.swift */,
 				C599599599599463 /* CanonicalCatalogOrderPolicyTests.swift */,
 				C600600600600463 /* CheckedChipFlowErrorPolicyTests.swift */,
 				C601601601601463 /* OfflinePresenceOrderingPolicyTests.swift */,
@@ -3173,6 +3184,7 @@
 				A1B2C3D4E5F60303 /* SettingsThemeStyleTests.swift */,
 				A1B2C3D4E5F602FD /* ThemedToolChromeTests.swift */,
 				A1B2C3D4E5F602F5 /* WorldCockpitTests.swift */,
+				A1B2C3D4E5F69105 /* HighlightTransparentAndBeaconsTests.swift */,
 				A1B2C3D4E5F6F225 /* EepDraftStateTests.swift */,
 				A1B2C3D4E5F60401 /* SessionPromptAndGraphicsReconciliationTests.swift */,
 				5E55104A0000000000000004 /* SessionModalCoordinatorTests.swift */,
@@ -3847,6 +3859,8 @@
 				A1B2C3D4E5F602FA /* AdaptiveSplitCockpit.swift in Sources */,
 				A1B2C3D4E5F602EA /* WorldCockpit.swift in Sources */,
 				A1B2C3D4E5F602EC /* WorldToolsMenu.swift in Sources */,
+				A1B2C3D4E5F69100 /* BeaconOverlayModel.swift in Sources */,
+				A1B2C3D4E5F69102 /* BeaconsPanelView.swift in Sources */,
 				A1B2C3D4E5F602EE /* WorldMovementPad.swift in Sources */,
 				A1B2C3D4E5F602F0 /* WorldBottomEndCluster.swift in Sources */,
 				A1B2C3D4E5F602F2 /* WorldDrawerMounts.swift in Sources */,
@@ -4225,6 +4239,7 @@
 				D82050000000000000000003 /* GroupInfoAdminHubTests.swift in Sources */,
 				D82050000000000000000005 /* GroupInfoSheetModerationTests.swift in Sources */,
 				D820500000000000000000A1 /* GroupChatParticipantModerationTests.swift in Sources */,
+				D82050000000000000000007 /* GroupLandMoneyTests.swift in Sources */,
 				C599599599599462 /* CanonicalCatalogOrderPolicyTests.swift in Sources */,
 				C600600600600462 /* CheckedChipFlowErrorPolicyTests.swift in Sources */,
 				C601601601601462 /* OfflinePresenceOrderingPolicyTests.swift in Sources */,
@@ -4322,6 +4337,7 @@
 				A1B2C3D4E5F60302 /* SettingsThemeStyleTests.swift in Sources */,
 				A1B2C3D4E5F602FC /* ThemedToolChromeTests.swift in Sources */,
 				A1B2C3D4E5F602F4 /* WorldCockpitTests.swift in Sources */,
+				A1B2C3D4E5F69104 /* HighlightTransparentAndBeaconsTests.swift in Sources */,
 				A1B2C3D4E5F6F224 /* EepDraftStateTests.swift in Sources */,
 				A1B2C3D4E5F60400 /* SessionPromptAndGraphicsReconciliationTests.swift in Sources */,
 				5E55104A0000000000000003 /* SessionModalCoordinatorTests.swift in Sources */,

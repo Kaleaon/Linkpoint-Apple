@@ -321,3 +321,38 @@ final class QuickTouchRlvaFeedbackPolicyTests: XCTestCase {
             "world_screen_banner_touch_blocked_rlva_simple")
     }
 }
+
+final class QuickTouchDispatchPolicyTests: XCTestCase {
+    func testConnectedAllowedDispatchesThenHaptic() {
+        XCTAssertEqual(
+            QuickTouchDispatchPolicy.decide(
+                connected: true, verdict: .allowed),
+            .dispatchThenSuccessHaptic)
+    }
+
+    func testConnectedBlockedPresentsWithoutDispatch() {
+        XCTAssertEqual(
+            QuickTouchDispatchPolicy.decide(
+                connected: true,
+                verdict: .blocked(
+                    messageKey:
+                        "world_screen_banner_unable_to_touch")),
+            .presentBlocked(
+                messageKey:
+                    "world_screen_banner_unable_to_touch"))
+    }
+
+    func testDisconnectedIsSilentEitherVerdict() {
+        XCTAssertEqual(
+            QuickTouchDispatchPolicy.decide(
+                connected: false, verdict: .allowed),
+            .silentNoOp)
+        XCTAssertEqual(
+            QuickTouchDispatchPolicy.decide(
+                connected: false,
+                verdict: .blocked(
+                    messageKey:
+                        "world_screen_banner_touch_blocked_rlva_simple")),
+            .silentNoOp)
+    }
+}

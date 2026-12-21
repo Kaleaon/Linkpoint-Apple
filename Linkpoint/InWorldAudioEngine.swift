@@ -486,6 +486,11 @@ import os
         /// channel sounds are avatar sounds (own-avatar triggers
         /// route there); labels stay empty until object names are
         /// plumbed, the ring's summary uses kind + direction.
+        /// Object UUIDs currently emitting spatial sound in the region (used by Sound beacons).
+        var activeSoundObjectIds: Set<UUID> {
+            Set(voicesByChannel.values.filter { $0.channel.isSpatial }.map(\.objectId))
+        }
+
         func soundRadarBlips(
             nowMs: Int64,
             mutedIds: Set<UUID>,
