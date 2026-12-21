@@ -345,6 +345,12 @@ final class SocialChatStore {
     @ObservationIgnored private var seenLoadUrlOfferIds: Set<String> = []
     @ObservationIgnored var socialActionsGateway: any SocialActionsGateway = PendingBaseSocialActionsGateway()
     @ObservationIgnored var onSetVoicePeerMuted: ((UUID, Bool) -> Void)?
+    /// In-app locale for persisted notification text
+    /// (Android 5f1807bd fromContext): LinkpointApp
+    /// keeps this on RenderingSettingsStore.appLocale;
+    /// .current until wired, matching this file's
+    /// locale-parameter defaults.
+    @ObservationIgnored var notificationLocale: Locale = .current
     @ObservationIgnored var onLiveWebLinkNotification: ((NotificationRecord) -> Void)?
     @ObservationIgnored var onLiveSimulatorAlertNotification: ((NotificationRecord, [String: String]) -> Void)?
 
@@ -4661,7 +4667,9 @@ final class SocialChatStore {
             fromName: fromName,
             text: text,
             senderId: fromId,
-            assetTypeLabel: assetTypeLabel(for: assetType),
+            assetTypeLabel: AssetTypeLabels
+                .localized(in: notificationLocale)
+                .label(for: assetType),
             isTaskOffer: fromTask
         )
         resolvedRecord.status = .dismissed
@@ -4724,7 +4732,10 @@ final class SocialChatStore {
                 record = NotificationCenterPolicy.offerRecord(
                     offerId: ref, nowMs: nowMs, kind: .inventoryOffer,
                     fromName: fromName, text: text, senderId: fromId.uuidString,
-                    assetTypeLabel: assetTypeLabel(for: assetType), isTaskOffer: fromTask
+                    assetTypeLabel: AssetTypeLabels
+                        .localized(in: notificationLocale)
+                        .label(for: assetType),
+                    isTaskOffer: fromTask
                 )
             case .groupInvite(_, let groupId, let fromName, let text, let fee, _, _, _):
                 record = NotificationCenterPolicy.offerRecord(

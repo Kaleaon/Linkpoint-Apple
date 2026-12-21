@@ -168,6 +168,15 @@ struct LinkpointApp: App {
                 .onChange(of: bridge.renderingSettingsStore.appSpeechLanguageTag) { _, newTag in
                     LinkpointAccessibilityAnnouncer.activeSpeechLanguageTag = newTag
                 }
+                // s1707 (Android 5f1807bd): persisted offer
+                // notification text follows the in-app locale.
+                .onChange(
+                    of: bridge.renderingSettingsStore.appLocale,
+                    initial: true
+                ) { _, newLocale in
+                    bridge.socialChatStore.notificationLocale =
+                        newLocale
+                }
                 // CRT host pref (mirror cycle 353, Root.kt:76,81):
                 // the shared pref feeds the environment value.
                 .environment(\.crtEffectsEnabled, crtEffects.isEnabled)

@@ -387,3 +387,58 @@ final class PresenceIdleAutoAwayPolicyTests: XCTestCase {
         )
     }
 }
+
+
+final class OfferNotificationAssetTypeLocaleTests: XCTestCase {
+    @MainActor
+    func testBusyDeclinedInventoryOfferBodyUsesNotificationLocale() {
+        let suite = "linkpoint.test.offer.locale.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = SocialChatStore(
+            chatLogStore: nil, muteDefaults: defaults)
+        store.notificationLocale = Locale(identifier: "de")
+        let offerId = UUID().uuidString
+        store.recordBusyAutoDeclinedInventory(
+            offerId: offerId,
+            fromId: UUID().uuidString,
+            fromName: "Gift Box",
+            text: "",
+            assetType: 6,
+            fromTask: true,
+            nowMs: 1_000)
+        let expected = AssetTypeLabels
+            .localized(in: Locale(identifier: "de"))
+            .label(for: 6)
+        let record = store.notifications.first {
+            $0.referenceId == offerId
+        }
+        XCTAssertEqual(record?.body, "\(expected): Item")
+        XCTAssertNotEqual(expected, "Object")
+    }
+
+    @MainActor
+    func testLiveInventoryOfferBodyUsesNotificationLocale() {
+        let store = SocialChatStore()
+        store.notificationLocale = Locale(identifier: "de")
+        let offer = PendingOfferRow.inventory(
+            id: UUID(),
+            fromId: UUID(),
+            fromName: "Dan",
+            text: "Gift",
+            assetType: 7,
+            objectId: UUID(),
+            fromTask: false)
+        store.applyPendingOffers([offer])
+        store.syncLiveOffersAndDialogsToNotifications(
+            nowMs: 1_700_000_000_000)
+        let expected = AssetTypeLabels
+            .localized(in: Locale(identifier: "de"))
+            .label(for: 7)
+        let record = store.notifications.first {
+            $0.referenceId == offer.id.uuidString
+        }
+        XCTAssertEqual(record?.body, "\(expected): Gift")
+        XCTAssertNotEqual(expected, "Notecard")
+    }
+}
