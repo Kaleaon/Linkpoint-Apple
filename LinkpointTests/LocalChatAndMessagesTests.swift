@@ -934,20 +934,23 @@ final class SlashBareTriggerUsagePolicyTests: XCTestCase {
     }
 }
 
-
 final class ChatChromeOverflowPolicyTests: XCTestCase {
     func testLocalWithTranslationHasLogsAndTranslate() {
         XCTAssertEqual(
             ChatChromeOverflowPolicy.overflowItems(
-                segment: .local, translationAvailable: true),
-            [.logs, .translate])
+                segment: .local, translationAvailable: true
+            ),
+            [.logs, .translate]
+        )
     }
 
     func testLocalWithoutTranslationHasLogsOnly() {
         XCTAssertEqual(
             ChatChromeOverflowPolicy.overflowItems(
-                segment: .local, translationAvailable: false),
-            [.logs])
+                segment: .local, translationAvailable: false
+            ),
+            [.logs]
+        )
     }
 
     func testMessagesAndGroupsHaveLogsOnly() {
@@ -955,8 +958,10 @@ final class ChatChromeOverflowPolicyTests: XCTestCase {
             XCTAssertEqual(
                 ChatChromeOverflowPolicy.overflowItems(
                     segment: segment,
-                    translationAvailable: true),
-                [.logs])
+                    translationAvailable: true
+                ),
+                [.logs]
+            )
         }
     }
 }
