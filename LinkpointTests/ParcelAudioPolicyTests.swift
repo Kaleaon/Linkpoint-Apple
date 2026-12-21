@@ -1005,6 +1005,23 @@ final class ParcelMediaFeedbackLabelsTests: XCTestCase {
         )
     }
 
+    func testEmptyMediaFeedbackHostWiring() {
+        let labels = ParcelMediaFeedbackLabels.english
+        XCTAssertEqual(
+            labels.emptyMediaFeedback(
+                parcelLabel: "Welcome Area"),
+            "No media available on Welcome Area"
+        )
+        XCTAssertEqual(
+            labels.emptyMediaFeedback(parcelLabel: "  "),
+            "No parcel media available"
+        )
+        XCTAssertEqual(
+            labels.emptyMediaFeedback(parcelLabel: nil),
+            "No parcel media available"
+        )
+    }
+
     func testPerFieldEnglishDegradation() {
         let labels = ParcelMediaFeedbackLabels(
             noMediaOnTemplate: "world_screen_parcel_media_no_media_on",

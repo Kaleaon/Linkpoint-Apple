@@ -878,6 +878,20 @@ struct ParcelMediaFeedbackLabels: Equatable, Sendable {
             with: parcelLabel
         )
     }
+
+    /// Mirror cycle 877 (iOS): empty-media host feedback.
+    /// A named parcel uses the Android no-media-on
+    /// template (label verbatim, never localized); a
+    /// blank or missing label uses none-available, so
+    /// the host never renders a dangling template.
+    func emptyMediaFeedback(parcelLabel: String?) -> String {
+        let label = (parcelLabel ?? "").trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        return label.isEmpty
+            ? noneAvailable
+            : noMediaFeedback(parcelLabel: label)
+    }
 }
 
 /// Pure-Swift presentation model for the shared top-level parcel audio HUD control.

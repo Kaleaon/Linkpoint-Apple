@@ -1726,7 +1726,11 @@ struct ParcelInfoView: View {
         case .empty:
             pendingMediaPrompt = nil
             pendingMediaLaunch = nil
-            mediaErrorMessage = "No parcel media URL is set for this parcel."
+            mediaErrorMessage = ParcelMediaFeedbackLabels(
+                locale: locale
+            ).emptyMediaFeedback(
+                parcelLabel: parcel?.displayName
+            )
         }
     }
 
