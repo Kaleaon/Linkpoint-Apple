@@ -1374,19 +1374,19 @@ struct ParcelInfoView: View {
     private func parcelFlagsSection(_ parcel: ParcelSnapshot) -> some View {
         if canEditFlags {
             Section {
-                flagToggleRow(title: "Allow Fly", bit: ParcelFlags.allowFly, id: "parcel_flag_fly")
-                flagToggleRow(title: "Allow Scripts", bit: ParcelFlags.allowOtherScripts, id: "parcel_flag_scripts")
-                flagToggleRow(title: "Allow Landmark", bit: ParcelFlags.allowLandmark, id: "parcel_flag_landmark")
-                flagToggleRow(title: "Allow Create Objects", bit: ParcelFlags.createObjects, id: "parcel_flag_create")
-                flagToggleRow(title: "Allow Voice", bit: ParcelFlags.allowVoiceChat, id: "parcel_flag_voice")
-                flagToggleRow(title: "Restrict Push", bit: ParcelFlags.restrictPushObject, id: "parcel_flag_push")
+                flagToggleRow(title: ParcelFlagLabels.label(bit: ParcelFlags.allowFly, locale: locale) ?? "Allow Fly", bit: ParcelFlags.allowFly, id: "parcel_flag_fly")
+                flagToggleRow(title: ParcelFlagLabels.label(bit: ParcelFlags.allowOtherScripts, locale: locale) ?? "Allow Scripts", bit: ParcelFlags.allowOtherScripts, id: "parcel_flag_scripts")
+                flagToggleRow(title: ParcelFlagLabels.label(bit: ParcelFlags.allowLandmark, locale: locale) ?? "Allow Landmark", bit: ParcelFlags.allowLandmark, id: "parcel_flag_landmark")
+                flagToggleRow(title: ParcelFlagLabels.label(bit: ParcelFlags.createObjects, locale: locale) ?? "Allow Create Objects", bit: ParcelFlags.createObjects, id: "parcel_flag_create")
+                flagToggleRow(title: ParcelFlagLabels.label(bit: ParcelFlags.allowVoiceChat, locale: locale) ?? "Allow Voice", bit: ParcelFlags.allowVoiceChat, id: "parcel_flag_voice")
+                flagToggleRow(title: ParcelFlagLabels.label(bit: ParcelFlags.restrictPushObject, locale: locale) ?? "Restrict Push", bit: ParcelFlags.restrictPushObject, id: "parcel_flag_push")
             } header: {
                 Text(L10n.Parcel.sectionFlags.key)
                     .accessibilityAddTraits(.isHeader)
             }
-        } else if !parcel.flagLabels.isEmpty {
+        } else if !parcel.flagLabels(locale: locale).isEmpty {
             Section {
-                ForEach(parcel.flagLabels, id: \.self) { label in
+                ForEach(parcel.flagLabels(locale: locale), id: \.self) { label in
                     HStack {
                         Image(systemName: "checkmark.circle.fill")
                             .foregroundStyle(.secondary)
@@ -2160,6 +2160,8 @@ private struct ParcelAccessListSheetView: View {
             updated.append(entry)
         }
         let isBan = selectedTab == .banned
+        let requestedName = newResidentName
+        let tabLabel = selectedTab.labelKey.localized(in: locale)
         Task {
             let ok = await teleportStore.updateParcelAccessList(
                 isBanList: isBan,
@@ -2170,7 +2172,9 @@ private struct ParcelAccessListSheetView: View {
             if ok {
                 newResidentUuid = ""
                 newResidentName = ""
-                statusMessage = L10n.Shell.Typed.Status.parcelUpdatedList.formatted(in: locale, ["tab": selectedTab.labelKey.localized(in: locale)])
+                statusMessage = ParcelAccessRequestLabels.message(
+                    isBan: isBan, name: requestedName, locale: locale)
+                    ?? L10n.Shell.Typed.Status.parcelUpdatedList.formatted(in: locale, ["tab": tabLabel])
             } else {
                 statusMessage = teleportStore.parcelAdminStatusMessage ?? ParcelAdminGatingPolicy.notAuthorizedMessage
             }

@@ -491,3 +491,109 @@ enum ParcelObjectOwnersReplyReducer {
         return orderedIds.compactMap { byOwner[$0] }
     }
 }
+
+
+// Session 1710 (iOS): parcel rights flag labels and
+// ban/allowed request feedback, mirroring Android
+// ced67ac7. The 14 flag labels and 3 request strings are
+// catalogued x11 (world_parcel_flag_*,
+// settings_parcel_admin_*_requested*); resolution is in
+// the in-app locale with per-field English degradation.
+public enum ParcelFlagLabels {
+    private static let entries: [(bit: UInt32, key: L10nKey, english: String)] = [
+        (ParcelFlags.allowFly, L10n.World.parcelFlagAllowFly, "Allow Flying"),
+        (ParcelFlags.allowTerraform, L10n.World.parcelFlagAllowTerraform, "Allow Edit Terrain"),
+        (ParcelFlags.createObjects, L10n.World.parcelFlagCreateObjects, "Allow Anyone to Build"),
+        (ParcelFlags.createGroupObjects, L10n.World.parcelFlagCreateGroupObjects, "Allow Group to Build"),
+        (ParcelFlags.allowAllObjectEntry, L10n.World.parcelFlagAllowAllObjectEntry, "Allow Object Entry"),
+        (ParcelFlags.allowGroupObjectEntry, L10n.World.parcelFlagAllowGroupObjectEntry, "Allow Group Object Entry"),
+        (ParcelFlags.allowOtherScripts, L10n.World.parcelFlagAllowOtherScripts, "Allow Scripts (Everyone)"),
+        (ParcelFlags.allowGroupScripts, L10n.World.parcelFlagAllowGroupScripts, "Allow Group Scripts"),
+        (ParcelFlags.allowLandmark, L10n.World.parcelFlagAllowLandmark, "Allow Creating Landmarks"),
+        (ParcelFlags.allowVoiceChat, L10n.World.parcelFlagAllowVoiceChat, "Enable Parcel Voice"),
+        (ParcelFlags.restrictPushObject, L10n.World.parcelFlagRestrictPushobject, "Restrict Push"),
+        (ParcelFlags.allowDamage, L10n.World.parcelFlagAllowDamage, "Allow Damage (Combat)"),
+        (ParcelFlags.useAccessList, L10n.World.parcelFlagUseAccessList, "Restrict Access to Allowed List"),
+        (ParcelFlags.useBanList, L10n.World.parcelFlagUseBanList, "Enforce Ban List"),
+    ]
+
+    public static func label(bit: UInt32, locale: Locale) -> String? {
+        guard let entry = entries.first(where: { $0.bit == bit }) else {
+            return nil
+        }
+        let resolved = entry.key.localized(in: locale)
+        if resolved.isEmpty || resolved == entry.key.rawValue {
+            return entry.english
+        }
+        return resolved
+    }
+}
+
+extension ParcelSnapshot {
+    /// Read-only flag labels in `locale`: the 14 Android
+    /// ced67ac7 bits localize via ParcelFlagLabels, the
+    /// remaining known bits keep their English labels.
+    func flagLabels(locale: Locale) -> [String] {
+        guard let flags else { return [] }
+        let known: [(bit: UInt32, label: String)] = [
+            (ParcelFlags.allowFly, "Allow Fly"),
+            (ParcelFlags.allowOtherScripts, "Allow Scripts"),
+            (ParcelFlags.forSale, "For Sale"),
+            (ParcelFlags.allowLandmark, "Allow Landmark"),
+            (ParcelFlags.allowTerraform, "Allow Terraform"),
+            (ParcelFlags.allowDamage, "Allow Damage"),
+            (ParcelFlags.createObjects, "Allow Create Objects"),
+            (ParcelFlags.useAccessGroup, "Use Access Group"),
+            (ParcelFlags.useAccessList, "Use Access List"),
+            (ParcelFlags.useBanList, "Use Ban List"),
+            (ParcelFlags.usePassList, "Use Pass List"),
+            (ParcelFlags.showDirectory, "Show in Search"),
+            (ParcelFlags.allowDeedToGroup, "Allow Deed to Group"),
+            (ParcelFlags.soundLocal, "Restrict Sound to Parcel"),
+            (ParcelFlags.restrictPushObject, "Restrict Push"),
+            (ParcelFlags.denyAnonymous, "Require Payment Info on File"),
+            (ParcelFlags.allowGroupScripts, "Allow Group Scripts"),
+            (ParcelFlags.createGroupObjects, "Allow Group Objects"),
+            (ParcelFlags.allowVoiceChat, "Allow Voice"),
+            (ParcelFlags.denyAgeUnverified, "Require Age Verification"),
+        ]
+        return known.compactMap { entry in
+            guard (flags & entry.bit) != 0 else { return nil }
+            return ParcelFlagLabels.label(bit: entry.bit, locale: locale)
+                ?? entry.label
+        }
+    }
+}
+
+public enum ParcelAccessRequestLabels {
+    /// Android ced67ac7 feedback. Returns nil for the
+    /// unnamed-allowed case, which Android has no string
+    /// for; callers keep their generic confirmation.
+    public static func message(
+        isBan: Bool, name: String, locale: Locale
+    ) -> String? {
+        let trimmed = name.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            guard isBan else { return nil }
+            let resolved = L10n.Parcel.adminBanRequested
+                .localized(in: locale)
+            return resolved.isEmpty
+                || resolved == L10n.Parcel.adminBanRequested.rawValue
+                ? "Requested adding resident to Ban list."
+                : resolved
+        }
+        let key = isBan
+            ? L10n.Parcel.adminBanRequestedNamed
+            : L10n.Parcel.adminAllowedRequestedNamed
+        let resolved = key.localized(in: locale)
+            .replacingOccurrences(of: "%1$@", with: trimmed)
+        if resolved.isEmpty || resolved == key.rawValue
+            || resolved.contains("%") {
+            return isBan
+                ? "Requested adding \(trimmed) to Ban list."
+                : "Requested adding \(trimmed) to Allowed list."
+        }
+        return resolved
+    }
+}

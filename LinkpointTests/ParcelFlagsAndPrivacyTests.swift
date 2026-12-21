@@ -178,3 +178,68 @@ final class ParcelFlagsAndPrivacyTests: XCTestCase {
         XCTAssertTrue(caps.sellParcel)
     }
 }
+
+
+final class ParcelFlagLabelsTests: XCTestCase {
+    func testEnglishLabelsMatchAndroid() {
+        let en = Locale(identifier: "en")
+        XCTAssertEqual(
+            ParcelFlagLabels.label(
+                bit: ParcelFlags.allowFly, locale: en),
+            "Allow Flying")
+        XCTAssertEqual(
+            ParcelFlagLabels.label(
+                bit: ParcelFlags.useBanList, locale: en),
+            "Enforce Ban List")
+        XCTAssertEqual(
+            ParcelFlagLabels.label(
+                bit: ParcelFlags.allowVoiceChat, locale: en),
+            "Enable Parcel Voice")
+        XCTAssertNil(
+            ParcelFlagLabels.label(
+                bit: ParcelFlags.forSale, locale: en))
+    }
+
+    func testLocalizedFlagLabelsOverrideKnownBits() {
+        let parcel = ParcelSnapshot(
+            localId: 1, name: "P", descriptionText: "",
+            ownerId: nil, groupId: nil, isGroupOwned: false,
+            area: nil,
+            flags: ParcelFlags.allowFly | ParcelFlags.forSale)
+        XCTAssertEqual(
+            parcel.flagLabels(locale: Locale(identifier: "en")),
+            ["Allow Flying", "For Sale"])
+        XCTAssertEqual(parcel.flagLabels, ["Allow Fly", "For Sale"])
+    }
+
+    func testAccessRequestMessages() {
+        let en = Locale(identifier: "en")
+        XCTAssertEqual(
+            ParcelAccessRequestLabels.message(
+                isBan: true, name: "  Ada  ", locale: en),
+            "Requested adding Ada to Ban list.")
+        XCTAssertEqual(
+            ParcelAccessRequestLabels.message(
+                isBan: true, name: " ", locale: en),
+            "Requested adding resident to Ban list.")
+        XCTAssertEqual(
+            ParcelAccessRequestLabels.message(
+                isBan: false, name: "Ada", locale: en),
+            "Requested adding Ada to Allowed list.")
+        XCTAssertNil(
+            ParcelAccessRequestLabels.message(
+                isBan: false, name: "", locale: en))
+    }
+
+    func testTypedKeysCoverCatalogEntries() {
+        let world = Set(L10n.World.allKeys.map(\.rawValue))
+        XCTAssertTrue(world.contains("world_parcel_flag_allow_fly"))
+        XCTAssertTrue(world.contains("world_parcel_flag_use_ban_list"))
+        let parcel = Set(L10n.Parcel.allKeys.map(\.rawValue))
+        XCTAssertTrue(
+            parcel.contains("settings_parcel_admin_ban_requested"))
+        XCTAssertTrue(
+            parcel.contains(
+                "settings_parcel_admin_allowed_requested_named"))
+    }
+}
