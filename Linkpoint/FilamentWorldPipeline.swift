@@ -228,13 +228,11 @@ final class FilamentWorldPipeline {
             }
         )
 
-        // Compute per-frame LOD histogram and diagnostic drawn records.
+        // Compute per-frame LOD histogram.
         var lowest = 0
         var low = 0
         var medium = 0
         var highLod = 0
-        var drawnRecords: [DiagnosticDrawnRecord] = []
-        drawnRecords.reserveCapacity(culling.candidates.count)
 
         for candidate in culling.candidates {
             let obj = candidate.object
@@ -251,31 +249,12 @@ final class FilamentWorldPipeline {
             case 2: medium += 1
             default: highLod += 1
             }
-
-            let kind: String
-            if obj.isAvatar {
-                kind = "avatar"
-            } else if obj.isMesh {
-                kind = "mesh"
-            } else if obj.isSculpt {
-                kind = "sculpt"
-            } else {
-                kind = "prim"
-            }
-
-            drawnRecords.append(DiagnosticDrawnRecord(
-                localId: obj.localId,
-                geometryKind: kind,
-                meshLod: obj.isMesh ? MeshLod.lodName(detail: detail) : nil,
-                skinningMode: obj.isAvatar ? "rigged" : "static",
-                faceCount: 1
-            ))
         }
 
         let vramMb = Int(gpuTextures.textureBytesUsed / (1024 * 1024))
         let diagnostics = SceneDiagnostics.buildSnapshot(
             backend: activeBackend,
-            drawn: drawnRecords,
+            drawnCount: culling.candidates.count,
             objectsInRegion: sceneStore.objectCount,
             culled: culling.culledCount,
             avatars: culling.avatarsCount,

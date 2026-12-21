@@ -54,16 +54,11 @@ final class TouchTargetPolicyTests: XCTestCase {
     ]
 
     /// Explicit allowlist for sub-44pt `.frame(minHeight:)` usages that are
-    /// either shared primitives whose call sites enforce >= 44pt (such as
-    /// `ThemedHudChip`) or decorative elements inside a larger button
+    /// decorative elements inside a larger button
     /// (such as `LayoutWireframePreview` in `AppearanceViews.swift`).
     static let sub44MinHeightAllowlist: [String: [String]] = [
         "AppearanceViews.swift": [
             "LayoutWireframePreview",
-        ],
-        "ThemedToolChrome.swift": [
-            "struct ThemedHudChip",
-            ".frame(minHeight: 36)",
         ],
     ]
 
@@ -436,5 +431,26 @@ final class TouchTargetPolicyTests: XCTestCase {
         ]
         XCTAssertEqual(Self.findCompactControlViolations(sources: compliantFixtures), [])
         XCTAssertEqual(Self.findSub44MinHeightViolations(sources: compliantFixtures), [])
+    }
+
+    // Session 1677: Android 1318afbb moved the chip floor into
+    // ThemedHudChip itself; iOS chip label must default both
+    // axes to the 44pt floor and resolve callers against it.
+    func testHudChipLabelEnforcesBothAxisFloor() throws {
+        let chrome = try readLinkpointFile("ThemedToolChrome.swift")
+        XCTAssertTrue(chrome.contains(
+            "var minHeight: CGFloat = AccessibleControlsDefaults.minControlRowHeight"
+        ))
+        XCTAssertTrue(chrome.contains(
+            "var minWidth: CGFloat = AccessibleControlsDefaults.minControlRowHeight"
+        ))
+        XCTAssertTrue(chrome.contains(
+            "AccessibleControlsDefaults.resolvedControlMinHeight(minWidth)"
+        ))
+        XCTAssertFalse(chrome.contains("var minHeight: CGFloat = 36"))
+        let controls = try readLinkpointFile("AccessibleControls.swift")
+        XCTAssertTrue(controls.contains(
+            "minWidth: AccessibleControlsDefaults.minControlRowHeight,"
+        ))
     }
 }

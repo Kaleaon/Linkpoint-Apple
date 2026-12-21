@@ -57,6 +57,11 @@ final class DesktopShellControlsTests: XCTestCase {
         router.send(.resetCamera)
         XCTAssertEqual(router.lastCommand, .resetCamera)
         XCTAssertEqual(router.sequence, 7)
+
+        router.send(.sitOnGround)
+        XCTAssertEqual(router.lastCommand, .sitOnGround)
+        XCTAssertEqual(router.sequence, 8)
+        XCTAssertEqual(openedWindows.count, 3)
     }
 
     @MainActor
@@ -92,10 +97,25 @@ final class DesktopShellControlsTests: XCTestCase {
 
         XCTAssertNil(ShellCommandRouter.desktopWindow(for: .openSettings))
         XCTAssertNil(ShellCommandRouter.desktopWindow(for: .toggleHud))
+        XCTAssertNil(ShellCommandRouter.desktopWindow(for: .toggleWornHuds))
         XCTAssertNil(ShellCommandRouter.desktopWindow(for: .cycleCameraMode))
         XCTAssertNil(ShellCommandRouter.desktopWindow(for: .resetCamera))
         XCTAssertNil(ShellCommandRouter.desktopWindow(for: .openPeople))
         XCTAssertNil(ShellCommandRouter.desktopWindow(for: .openAppearance))
+        XCTAssertNil(ShellCommandRouter.desktopWindow(for: .sitOnGround))
+        XCTAssertNil(ShellCommandRouter.desktopWindow(for: .standUp))
+    }
+
+    @MainActor
+    func testToggleWornHudsCommandDispatchesWithoutOpeningWindow() {
+        let router = ShellCommandRouter()
+        var openedWindows: [LinkpointDesktopWindow] = []
+        router.openWindowHandler = { openedWindows.append($0) }
+
+        router.send(.toggleWornHuds)
+        XCTAssertEqual(router.lastCommand, .toggleWornHuds)
+        XCTAssertEqual(router.sequence, 1)
+        XCTAssertTrue(openedWindows.isEmpty)
     }
 
     // MARK: - CameraRigCouplingState & BaseWorldRenderEngine Desktop Orbit / Pan

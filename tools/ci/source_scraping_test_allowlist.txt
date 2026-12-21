@@ -32,11 +32,11 @@ LinkpointTests/AccessibleHeadingAuditTests.swift 41
 LinkpointTests/AccessibleLoadingAuditTests.swift 29
 LinkpointTests/AccessibleTextFieldAuditTests.swift 29
 LinkpointTests/AppContentDispatcherTests.swift 8
-LinkpointTests/AppLocalizationTests.swift 19
+LinkpointTests/AppLocalizationTests.swift 20
 LinkpointTests/BiometricUnlockFeedbackPolicyTests.swift 11
 LinkpointTests/BuildManifestIntegrityPolicyTests.swift 6
 LinkpointTests/BuyLindenShortfallPolicyTests.swift 18
-LinkpointTests/DesignPackShellsTests.swift 7
+LinkpointTests/DesignPackShellsTests.swift 5
 LinkpointTests/DisplayScaleAuditTests.swift 6
 LinkpointTests/DockedPanelWiringAuditTests.swift 149
 LinkpointTests/InWorldSoundEngineTests.swift 27
@@ -47,7 +47,7 @@ LinkpointTests/MultiplatformBuildConfigTests.swift 42
 LinkpointTests/NotificationPresentationCoordinatorTests.swift 14
 LinkpointTests/ParcelAudioAndLiveGatewaysTests.swift 34
 LinkpointTests/ParcelAudioAndPhotoToolsTests.swift 57
-LinkpointTests/ParcelAudioPolicyTests.swift 13
+LinkpointTests/ParcelAudioPolicyTests.swift 15
 LinkpointTests/ParcelVideoPolicyTests.swift 16
 LinkpointTests/SessionModalCoordinatorTests.swift 8
 LinkpointTests/SpatialAudioAndBackgroundSuspendTests.swift 35

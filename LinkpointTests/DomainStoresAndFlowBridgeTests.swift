@@ -47,7 +47,7 @@ final class DomainStoresAndFlowBridgeTests: XCTestCase {
         // Values yielded after cancellation must not be delivered.
         continuation.yield(40)
         continuation.finish()
-        try? await Task.sleep(nanoseconds: 50_000_000)
+        try? await Task.sleep(for: .milliseconds(50))
         XCTAssertEqual(received, [10, 20, 30])
     }
 

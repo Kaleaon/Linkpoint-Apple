@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>es</string>
+		<string>fr</string>
+		<string>de</string>
+		<string>it</string>
+		<string>pt-BR</string>
+		<string>ru</string>
+		<string>ja</string>
+		<string>ko</string>
+		<string>zh-Hans</string>
+		<string>ar</string>
+	</array>
+	<key>CFBundleDisplayName</key>
+	<string>Linkpoint</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>Linkpoint</string>
+	<key>CFBundlePackageType</key>
+	<string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
+	<key>CFBundleVersion</key>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(MARKETING_VERSION)</string>
+	<key>BUG_REPORT_ENDPOINT</key>
+	<string>$(BUG_REPORT_ENDPOINT)</string>
+	<key>BUG_REPORT_KEY</key>
+	<string>$(BUG_REPORT_KEY)</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>app.linkpoint.viewer.slurl</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>secondlife</string>
+				<string>sl</string>
+				<string>hop</string>
+			</array>
+		</dict>
+	</array>
+	<key>LSRequiresIPhoneOS</key>
+	<true/>
+	<key>UILaunchScreen</key>
+	<dict/>
+	<key>UIRequiredDeviceCapabilities</key>
+	<array>
+		<string>arm64</string>
+	</array>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>UISupportedInterfaceOrientations~ipad</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<!-- Debug-only Info.plist: enables NSAllowsLocalNetworking so the
+	     DEBUG-only local-OpenSim grid (http://127.0.0.1:9000/) works from
+	     the iOS Simulator. Release builds use Info.plist without
+	     NSAllowsLocalNetworking. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoadsForMedia</key>
+		<true/>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Linkpoint uses Face ID to unlock saved grid passwords stored securely in your device Keychain.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Linkpoint uses the local network to connect to on-device and LAN-hosted regions.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Linkpoint uses the microphone for spatial and group WebRTC voice chat in Second Life and OpenSimulator regions.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>Linkpoint uses headphone motion to anchor 3D in-world spatial audio as you turn your head.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Linkpoint saves Phototools snapshots to your Photos library when you choose Save to Photos.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Linkpoint uses on-device speech recognition to display live captions for incoming WebRTC voice chat. Voice audio stays on your device.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>app.linkpoint.inventory-item</string>
+			<key>UTTypeDescription</key>
+			<string>Linkpoint inventory item</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+		</dict>
+	</array>
+</dict>
+</plist>

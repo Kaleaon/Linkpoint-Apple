@@ -88,6 +88,8 @@ struct BackgroundSessionNotificationPayload: Equatable {
     let threadIdentifier: String
     let categoryIdentifier: String?
     let userInfo: [String: String]
+    let quickReplies: [String]
+    let catchUpLine: String?
 
     init(
         identifier: String,
@@ -96,7 +98,9 @@ struct BackgroundSessionNotificationPayload: Equatable {
         expandedBody: String,
         threadIdentifier: String,
         categoryIdentifier: String? = nil,
-        userInfo: [String: String] = [:]
+        userInfo: [String: String] = [:],
+        quickReplies: [String] = [],
+        catchUpLine: String? = nil
     ) {
         self.identifier = identifier
         self.title = title
@@ -105,6 +109,8 @@ struct BackgroundSessionNotificationPayload: Equatable {
         self.threadIdentifier = threadIdentifier
         self.categoryIdentifier = categoryIdentifier
         self.userInfo = userInfo
+        self.quickReplies = quickReplies
+        self.catchUpLine = catchUpLine
     }
 }
 
@@ -165,6 +171,8 @@ final class BackgroundSessionLifecycleController {
     var onForegroundStayConnected: (Bool) -> Void
     var onReloginStateChanged: (Bool, String, Int) -> Void
     var onReloginGaveUp: () -> Void
+    var quickRepliesProvider: (String, [ChatDigestMessage]) -> [String]
+    var catchUpLineProvider: (String, [ChatDigestMessage], Int) -> String?
     var sleepMs: (Int64) async -> Void
 
     init(
@@ -184,6 +192,8 @@ final class BackgroundSessionLifecycleController {
         onForegroundStayConnected: @escaping (Bool) -> Void = { _ in },
         onReloginStateChanged: @escaping (Bool, String, Int) -> Void = { _, _, _ in },
         onReloginGaveUp: @escaping () -> Void = {},
+        quickRepliesProvider: @escaping (String, [ChatDigestMessage]) -> [String] = { _, _ in [] },
+        catchUpLineProvider: @escaping (String, [ChatDigestMessage], Int) -> String? = { _, _, _ in nil },
         sleepMs: @escaping (Int64) async -> Void = { ms in
             let clamped = max(ms, 0)
             try? await Task.sleep(for: .milliseconds(clamped))
@@ -206,6 +216,8 @@ final class BackgroundSessionLifecycleController {
         self.onForegroundStayConnected = onForegroundStayConnected
         self.onReloginStateChanged = onReloginStateChanged
         self.onReloginGaveUp = onReloginGaveUp
+        self.quickRepliesProvider = quickRepliesProvider
+        self.catchUpLineProvider = catchUpLineProvider
         self.sleepMs = sleepMs
     }
 
@@ -443,6 +455,8 @@ final class BackgroundSessionLifecycleController {
                 )
                 var categoryIdentifier: String?
                 var userInfo: [String: String] = [:]
+                var quickReplies: [String] = []
+                var catchUpLine: String?
                 if entry.kind == .im,
                    let targetId = entry.sessionKey.flatMap(UUID.init(uuidString:)),
                    let target = ChatDirectReplyPolicy.replyTarget(
@@ -458,15 +472,45 @@ final class BackgroundSessionLifecycleController {
                         channelId: ChatDirectReplyPolicy.channelPrivateIm,
                         groupKey: ChatDirectReplyPolicy.defaultGroupKey
                     )
+                    let threadKey = ChatIntelligenceController.imThreadKey(targetId)
+                    let peerMessages = chatEntries
+                        .filter { $0.kind == .im && $0.sessionKey == entry.sessionKey }
+                        .map {
+                            ChatDigestMessage(
+                                id: $0.id,
+                                senderName: $0.fromName,
+                                text: $0.text,
+                                timestampMs: 0,
+                                isOutgoing: $0.outgoing,
+                                isSystem: false
+                            )
+                        }
+                    quickReplies = Array(
+                        quickRepliesProvider(threadKey, peerMessages)
+                            .prefix(ChatDirectReplyPolicy.maxQuickReplyActions)
+                    )
+                    if !quickReplies.isEmpty {
+                        userInfo[ChatDirectReplyPolicy.extraQuickReplies] =
+                            ChatDirectReplyPolicy.encodeQuickReplies(quickReplies)
+                    }
+                    let incomingBurstCount = peerMessages.filter { !$0.isOutgoing }.count
+                    if incomingBurstCount >= 2,
+                       let line = catchUpLineProvider(threadKey, peerMessages, incomingBurstCount) {
+                        catchUpLine = line
+                        userInfo[ChatDirectReplyPolicy.extraCatchUpLine] = line
+                    }
                 }
+                let finalBody = catchUpLine.map { "\($0)\n\(shaped.body)" } ?? shaped.body
                 postNotification(BackgroundSessionNotificationPayload(
                     identifier: "\(shaped.requestID)",
                     title: shaped.title,
-                    body: shaped.body,
+                    body: finalBody,
                     expandedBody: shaped.expandedBody,
                     threadIdentifier: threadIdentifier,
                     categoryIdentifier: categoryIdentifier,
-                    userInfo: userInfo
+                    userInfo: userInfo,
+                    quickReplies: quickReplies,
+                    catchUpLine: catchUpLine
                 ))
             }
         }
@@ -502,6 +546,8 @@ final class BackgroundSessionLifecycleController {
                 )
                 var categoryIdentifier: String?
                 var userInfo: [String: String] = [:]
+                var quickReplies: [String] = []
+                var catchUpLine: String?
                 if let groupUuid = UUID(uuidString: groupID),
                    let target = ChatDirectReplyPolicy.replyTarget(
                        channelId: ChatDirectReplyPolicy.channelGroupChat,
@@ -516,15 +562,43 @@ final class BackgroundSessionLifecycleController {
                         channelId: ChatDirectReplyPolicy.channelGroupChat,
                         groupKey: ChatDirectReplyPolicy.defaultGroupKey
                     )
+                    let threadKey = ChatIntelligenceController.groupThreadKey(groupUuid)
+                    let groupMessages = (groupEntriesByGroup[groupID] ?? []).map {
+                        ChatDigestMessage(
+                            id: $0.id,
+                            senderName: $0.fromName,
+                            text: $0.text,
+                            timestampMs: 0,
+                            isOutgoing: $0.outgoing,
+                            isSystem: false
+                        )
+                    }
+                    quickReplies = Array(
+                        quickRepliesProvider(threadKey, groupMessages)
+                            .prefix(ChatDirectReplyPolicy.maxQuickReplyActions)
+                    )
+                    if !quickReplies.isEmpty {
+                        userInfo[ChatDirectReplyPolicy.extraQuickReplies] =
+                            ChatDirectReplyPolicy.encodeQuickReplies(quickReplies)
+                    }
+                    let incomingBurstCount = groupMessages.filter { !$0.isOutgoing }.count
+                    if incomingBurstCount >= 2,
+                       let line = catchUpLineProvider(threadKey, groupMessages, incomingBurstCount) {
+                        catchUpLine = line
+                        userInfo[ChatDirectReplyPolicy.extraCatchUpLine] = line
+                    }
                 }
+                let finalBody = catchUpLine.map { "\($0)\n\(shaped.body)" } ?? shaped.body
                 postNotification(BackgroundSessionNotificationPayload(
                     identifier: "\(shaped.requestID)",
                     title: shaped.title,
-                    body: shaped.body,
+                    body: finalBody,
                     expandedBody: shaped.expandedBody,
                     threadIdentifier: "group_\(groupID)",
                     categoryIdentifier: categoryIdentifier,
-                    userInfo: userInfo
+                    userInfo: userInfo,
+                    quickReplies: quickReplies,
+                    catchUpLine: catchUpLine
                 ))
             }
         }

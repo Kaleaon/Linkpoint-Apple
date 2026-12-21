@@ -251,8 +251,8 @@ final class ShapeStudioIntegrationTests: XCTestCase {
         XCTAssertTrue(reqs[1].url.contains("UpdateAgentInventory"))
         XCTAssertTrue(reqs[1].bodyString.contains(shapeItemId.uuidString.lowercased()))
         // Step 2 preserves unedited param 999, permissions, sale_info, and texture 0.
-        XCTAssertTrue(reqs[2].bodyString.contains("33 0.8500"))
-        XCTAssertTrue(reqs[2].bodyString.contains("999 0.7700"))
+        XCTAssertTrue(reqs[2].bodyString.contains("33 0.85"))
+        XCTAssertTrue(reqs[2].bodyString.contains("999 0.77"))
         XCTAssertTrue(reqs[2].bodyString.contains("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"))
         XCTAssertTrue(reqs[2].bodyString.contains("sale_price\t25"))
         XCTAssertTrue(reqs[2].bodyString.contains("11111111-2222-4333-8444-555555555555"))
@@ -471,7 +471,7 @@ final class ShapeStudioIntegrationTests: XCTestCase {
         // loaded runner (Appetize 49060401372) and subscripting
         // the empty array then trapped, aborting the suite.
         for _ in 0 ..< 500 where transport.requests.isEmpty {
-            try await Task.sleep(nanoseconds: 10_000_000)
+            try await Task.sleep(for: .milliseconds(10))
         }
 
         XCTAssertEqual(transport.requests.count, 1)
@@ -506,7 +506,7 @@ final class ShapeStudioIntegrationTests: XCTestCase {
         ])
         store.setQuickPrefsHoverHeight(0.0, syncImmediately: true)
         for _ in 0 ..< 500 where transport.requests.isEmpty {
-            try await Task.sleep(nanoseconds: 10_000_000)
+            try await Task.sleep(for: .milliseconds(10))
         }
 
         XCTAssertEqual(transport.requests.count, 1)
@@ -533,7 +533,7 @@ final class ShapeStudioIntegrationTests: XCTestCase {
         // Background/disconnect before debounce fires cancels the POST and keeps local value.
         store.handleHoverSyncDisconnectOrBackground()
 
-        try await Task.sleep(nanoseconds: 100_000_000)
+        try await Task.sleep(for: .milliseconds(100))
         XCTAssertEqual(transport.requests.count, 0)
         XCTAssertEqual(store.quickPrefsHoverHeight, -0.25, accuracy: 0.0001)
         XCTAssertEqual(store.hoverSyncCoordinator.gate.localHover, -0.25, accuracy: 0.0001)
@@ -694,5 +694,288 @@ final class ShapeStudioIntegrationTests: XCTestCase {
         XCTAssertFalse(store.hasActiveSelfPoserOverrides)
         XCTAssertEqual(store.activeSelfPoserPreset, .neutral)
         XCTAssertTrue(store.selfPoserOverridesForAvatar(isSelf: true).isEmpty)
+    }
+
+    // MARK: - 10. Unified 17-Wearable Studio Catalog, Tints, Alpha & Clothing Sync
+
+    func testNonShapeSliderCatalogCoversWearableTypesAndSexTags() {
+        let nonShape = ShapeSliderCatalog.nonShapeSliders
+        XCTAssertGreaterThanOrEqual(nonShape.count, 60)
+
+        let coveredSlots = Set(nonShape.map(\.wearable.wearableTypeCode))
+        // Skin(1), Hair(2), Eyes(3), Shirt(4), Pants(5), Shoes(6), Socks(7),
+        // Jacket(8), Gloves(9), Undershirt(10), Underpants(11), Skirt(12), Physics(15)
+        for expectedSlot in [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 15] {
+            XCTAssertTrue(coveredSlots.contains(expectedSlot), "Missing sliders for slot \(expectedSlot)")
+        }
+
+        // Facial hair on Hair slot (2) is male-only.
+        let maleHair = UnifiedShapeEditorPolicy.visibleSliders(
+            slotCode: 2, category: "", query: "", isMale: true, in: ShapeSliderCatalog.allSexTaggedSliders
+        )
+        let femaleHair = UnifiedShapeEditorPolicy.visibleSliders(
+            slotCode: 2, category: "", query: "", isMale: false, in: ShapeSliderCatalog.allSexTaggedSliders
+        )
+        XCTAssertGreaterThan(maleHair.count, femaleHair.count)
+        XCTAssertTrue(maleHair.contains { $0.spec.id == 168 }) // Mustache
+        XCTAssertFalse(femaleHair.contains { $0.spec.id == 168 })
+
+        // Breast physics on Physics slot (15) is female-only; Belly/Butt physics are unisex.
+        let malePhysics = UnifiedShapeEditorPolicy.visibleSliders(
+            slotCode: 15, category: "", query: "", isMale: true, in: ShapeSliderCatalog.allSexTaggedSliders
+        )
+        let femalePhysics = UnifiedShapeEditorPolicy.visibleSliders(
+            slotCode: 15, category: "", query: "", isMale: false, in: ShapeSliderCatalog.allSexTaggedSliders
+        )
+        XCTAssertGreaterThan(femalePhysics.count, malePhysics.count)
+        XCTAssertTrue(femalePhysics.contains { $0.spec.category == "Breast Physics" })
+        XCTAssertFalse(malePhysics.contains { $0.spec.category == "Breast Physics" })
+        XCTAssertTrue(malePhysics.contains { $0.spec.category == "Belly Physics" })
+        XCTAssertTrue(malePhysics.contains { $0.spec.category == "Butt Physics" })
+    }
+
+    func testAll11WearableTintSpecsRoundTripRGBAndVisualParams() {
+        let specs = ShapeSliderCatalog.wearableTintSpecs
+        XCTAssertEqual(specs.count, 11)
+        let expectedSlots: Set<Int> = [4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 16]
+        XCTAssertEqual(Set(specs.map(\.slotCode)), expectedSlots)
+
+        for spec in specs {
+            XCTAssertEqual(ShapeSliderCatalog.tintSpec(forSlotCode: spec.slotCode), spec)
+            let sampleRGB = ShapeSliderCatalog.WearableTintRGB(red: 0.25, green: 0.5, blue: 0.75)
+            let base = CanonicalWearable(name: "Tint Test", typeCode: spec.slotCode)
+            let updated = spec.applyRGB(sampleRGB, to: base)
+            let serialized = updated.serialize()
+            let reparsed = try? WearableCodecPolicy.parse(serialized)
+            XCTAssertNotNil(reparsed)
+
+            let neutralParams = ShapeSliderCatalog.neutralVisualParams()
+            let readBack = spec.readRGB(from: reparsed, visualParams: neutralParams)
+            XCTAssertEqual(readBack.red, 0.25, accuracy: 0.002)
+            XCTAssertEqual(readBack.green, 0.5, accuracy: 0.002)
+            XCTAssertEqual(readBack.blue, 0.75, accuracy: 0.002)
+
+            let updatedParams = spec.applyRGBToVisualParams(sampleRGB, base: neutralParams)
+            if let rIdx = spec.redWireIndex {
+                XCTAssertEqual(Double(updatedParams[rIdx]) / 255.0, 0.25, accuracy: 0.01)
+            }
+            if let gIdx = spec.greenWireIndex {
+                XCTAssertEqual(Double(updatedParams[gIdx]) / 255.0, 0.5, accuracy: 0.01)
+            }
+            if let bIdx = spec.blueWireIndex {
+                XCTAssertEqual(Double(updatedParams[bIdx]) / 255.0, 0.75, accuracy: 0.01)
+            }
+        }
+        XCTAssertNil(ShapeSliderCatalog.tintSpec(forSlotCode: 0))
+    }
+
+    func testAlphaMaskVisibilityTogglesAndAll34TextureSlots() {
+        var totalSlots = 0
+        var texturedKindsCount = 0
+        for slot in WearableResolutionPolicy.Slot.allCases {
+            let entries = ShapeSliderCatalog.textureSlots(for: slot)
+            if !entries.isEmpty {
+                texturedKindsCount += 1
+                totalSlots += entries.count
+            }
+        }
+        XCTAssertEqual(texturedKindsCount, 15)
+        XCTAssertEqual(totalSlots, 34)
+
+        let alphaSlots = ShapeSliderCatalog.textureSlots(for: .alpha)
+        XCTAssertEqual(alphaSlots.count, 5)
+        var alphaWearable = CanonicalWearable(name: "Body Alpha", typeCode: WearableResolutionPolicy.Slot.alpha.code)
+        for entry in alphaSlots {
+            XCTAssertFalse(ShapeSliderCatalog.isAlphaRegionHidden(wearable: alphaWearable, teIndex: entry.teIndex))
+            alphaWearable = ShapeSliderCatalog.withAlphaRegionHidden(
+                wearable: alphaWearable,
+                teIndex: entry.teIndex,
+                hidden: true
+            )
+            XCTAssertTrue(ShapeSliderCatalog.isAlphaRegionHidden(wearable: alphaWearable, teIndex: entry.teIndex))
+            XCTAssertEqual(alphaWearable.textureId(entry.teIndex), AvatarTextureSlotRegistryPolicy.invisibleAssetId)
+
+            alphaWearable = ShapeSliderCatalog.withAlphaRegionHidden(
+                wearable: alphaWearable,
+                teIndex: entry.teIndex,
+                hidden: false
+            )
+            XCTAssertFalse(ShapeSliderCatalog.isAlphaRegionHidden(wearable: alphaWearable, teIndex: entry.teIndex))
+            XCTAssertEqual(alphaWearable.textureId(entry.teIndex), AvatarTextureSlotRegistryPolicy.defaultAssetId)
+        }
+    }
+
+    @MainActor
+    func testClothingWearableFetchSaveInPlaceAndSaveAsCopy() async {
+        let shirtItemId = UUID()
+        let oldAssetId = UUID()
+        let updatedAssetId = UUID()
+        let copyItemId = UUID()
+        let copyAssetId = UUID()
+        let clothingFolderId = UUID()
+        let cofFolderId = UUID()
+        let customTextureId = "22222222-3333-4444-8555-666666666666"
+
+        let existingShirt = """
+        LLWearable version 22
+        Classic Tee
+
+        \tpermissions 0
+        \t{
+        \t\tbase_mask\t7fffffff
+        \t\towner_mask\t7fffffff
+        \t\tgroup_mask\t00000000
+        \t\teveryone_mask\t00000000
+        \t\tnext_owner_mask\t00082000
+        \t\tcreator_id\taaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa
+        \t\towner_id\tbbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb
+        \t\tlast_owner_id\t00000000-0000-0000-0000-000000000000
+        \t\tgroup_id\t00000000-0000-0000-0000-000000000000
+        \t}
+        \tsale_info\t0
+        \t{
+        \t\tsale_type\tnot
+        \t\tsale_price\t10
+        \t}
+        type 4
+        parameters 1
+        800 0.5
+        textures 1
+        4 11111111-2222-4333-8444-555555555555
+        """
+
+        let transport = StubCapabilityHTTPTransport { request in
+            let url = request.url?.absoluteString ?? ""
+            if url.contains("ViewerAsset") {
+                return (Data(existingShirt.utf8), 200)
+            }
+            if url.contains("UpdateAgentInventory") {
+                let xml = "<llsd><map><key>uploader</key><string>https://sim.example/upload/shirt-inplace</string></map></llsd>"
+                return (Data(xml.utf8), 200)
+            }
+            if url.contains("upload/shirt-inplace") {
+                let xml = "<llsd><map><key>new_asset</key><uuid>\(updatedAssetId.uuidString.lowercased())</uuid></map></llsd>"
+                return (Data(xml.utf8), 200)
+            }
+            if url.contains("NewFileAgentInventory") {
+                let xml = "<llsd><map><key>uploader</key><string>https://sim.example/upload/shirt-copy</string></map></llsd>"
+                return (Data(xml.utf8), 200)
+            }
+            if url.contains("upload/shirt-copy") {
+                let xml = """
+                <llsd><map>
+                <key>new_inventory_item</key><uuid>\(copyItemId.uuidString.lowercased())</uuid>
+                <key>new_asset</key><uuid>\(copyAssetId.uuidString.lowercased())</uuid>
+                </map></llsd>
+                """
+                return (Data(xml.utf8), 200)
+            }
+            if url.contains("UpdateAvatarAppearance") {
+                let xml = "<llsd><map><key>success</key><boolean>1</boolean></map></llsd>"
+                return (Data(xml.utf8), 200)
+            }
+            return (Data(), 404)
+        }
+
+        let store = CommerceInventoryStore(shapeSyncTransport: transport)
+        store.bindSession(gridKey: "agni", name: "Test Resident", agentId: UUID())
+        store.applyCapabilities([
+            "ViewerAsset": "https://sim.example/cap/ViewerAsset",
+            "UpdateAgentInventory": "https://sim.example/cap/UpdateAgentInventory",
+            "NewFileAgentInventory": "https://sim.example/cap/NewFileAgentInventory",
+            "UpdateAvatarAppearance": "https://sim.example/cap/UpdateAvatarAppearance",
+        ])
+
+        let shirtItem = InventoryItemInfo(
+            id: shirtItemId,
+            parentId: clothingFolderId,
+            name: "Classic Tee",
+            assetType: 5,
+            description: "",
+            assetId: oldAssetId,
+            invType: 18,
+            flags: 4,
+            baseMask: 0x7FFF_FFFF,
+            ownerMask: 0x7FFF_FFFF
+        )
+        let snapshot = InventorySnapshot(
+            rootId: UUID(),
+            folders: [
+                cofFolderId: InventoryFolderInfo(id: cofFolderId, parentId: nil, name: "Current Outfit", typeDefault: 46, version: 9),
+                clothingFolderId: InventoryFolderInfo(id: clothingFolderId, parentId: nil, name: "Clothing", typeDefault: 5, version: 1),
+            ],
+            items: [clothingFolderId: [shirtItem]],
+            loaded: [cofFolderId, clothingFolderId]
+        )
+        store.applyInventorySnapshot(snapshot)
+        store.wearablesController.handleInboundAgentWearablesUpdate(
+            agentMatch: .selfAgent,
+            serial: 1,
+            entries: [InboundWearableEntry(slotCode: 4, itemId: shirtItemId, assetId: oldAssetId, name: "Classic Tee")],
+            inventory: snapshot
+        )
+
+        // 1. Fetch via clothing_id=
+        let fetched = await store.fetchWornWearableAsset(slot: .shirt, assetId: oldAssetId)
+        XCTAssertNotNil(fetched)
+        XCTAssertEqual(fetched?.typeCode, 4)
+        XCTAssertEqual(fetched?.name, "Classic Tee")
+        XCTAssertTrue(transport.requests[0].url.contains("clothing_id=\(oldAssetId.uuidString.lowercased())"))
+
+        // 2. Save in-place with updated tint RGB + custom texture
+        let inPlace = await store.saveEditedWearable(
+            slot: .shirt,
+            editedParams: [803: 0.25, 804: 0.5, 805: 0.75],
+            editedTextures: [4: customTextureId],
+            saveAsNew: false,
+            existingWearable: fetched,
+            existingFetchFailed: false
+        )
+        XCTAssertEqual(
+            inPlace.result,
+            .success(assetId: updatedAssetId.uuidString.lowercased(), usedUdpFallback: false)
+        )
+        let uploadBody = transport.requests[2].bodyString
+        XCTAssertTrue(uploadBody.contains("type 4\n"))
+        XCTAssertTrue(uploadBody.contains("803 0.25"))
+        XCTAssertTrue(uploadBody.contains("4 \(customTextureId)"))
+
+        // 3. Save as Copy uploads as "clothing" into Clothing folder (typeDefault 5)
+        let copyOutcome = await store.saveEditedWearable(
+            slot: .shirt,
+            editedParams: [803: 0.8],
+            editedTextures: [4: customTextureId],
+            saveAsNew: true,
+            newName: "Crimson Tee",
+            newDescription: "Edited in studio",
+            existingWearable: inPlace.savedWearable,
+            existingFetchFailed: false
+        )
+        XCTAssertEqual(
+            copyOutcome.result,
+            .success(assetId: copyAssetId.uuidString.lowercased(), usedUdpFallback: false)
+        )
+        let newFileQuote = transport.requests.first { $0.url.contains("NewFileAgentInventory") }
+        XCTAssertNotNil(newFileQuote)
+        XCTAssertTrue(newFileQuote?.bodyString.contains("<string>clothing</string>") ?? false)
+        XCTAssertTrue(newFileQuote?.bodyString.contains(clothingFolderId.uuidString.lowercased()) ?? false)
+        XCTAssertEqual(store.wornWearableEntry(for: .shirt)?.itemId, copyItemId)
+    }
+
+    func testHoverHeightPreservedDuringNonHoverWearableEdits() {
+        var params = ShapeSliderCatalog.neutralVisualParams()
+        params[UnifiedShapeEditorPolicy.idxHover] = 200
+        let initialZ = UnifiedShapeEditorPolicy.hoverHeightZ(params: params)
+        XCTAssertGreaterThan(initialZ, 0.5)
+        let previousHover = PreviewHover(x: 0, y: 0, z: initialZ)
+
+        // Editing a non-hover slider (e.g. Height id 33) must preserve previous hover Z.
+        let heightSpec = ShapeSliderCatalog.canonicalSliders.first { $0.id == 33 }!
+        let resolved = UnifiedShapeEditorPolicy.resolvePreviewHover(
+            edited: heightSpec,
+            params: ShapeSliderCatalog.neutralVisualParams(),
+            previous: previousHover
+        )
+        XCTAssertEqual(resolved.z, initialZ, accuracy: 0.0001)
     }
 }

@@ -172,6 +172,88 @@ final class PoserAnimEncoderAndSellLandTests: XCTestCase {
         }
     }
 
+    func testAnimEncoderPositionQuantizationAndBentoMixedRoundTrip() throws {
+        XCTAssertEqual(PoserAnimEncoder.quantizePositionComponent(-5.0), 0)
+        XCTAssertEqual(PoserAnimEncoder.quantizePositionComponent(5.0), 65535)
+        XCTAssertEqual(
+            PoserAnimEncoder.dequantizePositionComponent(PoserAnimEncoder.quantizePositionComponent(0.0)),
+            0.0,
+            accuracy: 0.0005
+        )
+        XCTAssertEqual(
+            PoserAnimEncoder.dequantizePositionComponent(PoserAnimEncoder.quantizePositionComponent(0.012)),
+            0.012,
+            accuracy: 0.0005
+        )
+        XCTAssertEqual(
+            PoserAnimEncoder.dequantizePositionComponent(PoserAnimEncoder.quantizePositionComponent(-0.007)),
+            -0.007,
+            accuracy: 0.0005
+        )
+
+        // Position-only Bento facial track (zero rotation keys, one position key)
+        let posOnlyBytes = try PoserAnimEncoder.encode(
+            rotations: [:],
+            positions: [
+                "mFaceCheekLowerLeft": PoserPositionOffset(x: 0.006, y: 0.007, z: -0.002),
+            ]
+        )
+        let decodedPosOnly = try PoserAnimEncoder.decode(posOnlyBytes)
+        XCTAssertEqual(decodedPosOnly.joints.count, 1)
+        let cheekTrack = decodedPosOnly.joints[0]
+        XCTAssertEqual(cheekTrack.jointName, "mFaceCheekLowerLeft")
+        XCTAssertTrue(cheekTrack.rotationKeys.isEmpty)
+        XCTAssertEqual(cheekTrack.positionKeyCount, 1)
+        XCTAssertEqual(cheekTrack.positionKeys.count, 1)
+        let decodedCheekPos = PoserAnimEncoder.dequantizePosition(
+            x: cheekTrack.positionKeys[0].x,
+            y: cheekTrack.positionKeys[0].y,
+            z: cheekTrack.positionKeys[0].z
+        )
+        XCTAssertEqual(decodedCheekPos.x, 0.006, accuracy: 0.0005)
+        XCTAssertEqual(decodedCheekPos.y, 0.007, accuracy: 0.0005)
+        XCTAssertEqual(decodedCheekPos.z, -0.002, accuracy: 0.0005)
+
+        // Mixed rotation + position Bento tracks via SelfPoserOverrides
+        var overrides = PoseRiggedUnifyPolicy.SelfPoserOverrides()
+        let jawQuat = PoserEulerAngles(pitchDegrees: 18, yawDegrees: -4, rollDegrees: 0).toPoserQuat()
+        let lipQuat = PoserEulerAngles(pitchDegrees: -6, yawDegrees: -8, rollDegrees: 9).toPoserQuat()
+        _ = overrides.set(
+            rotations: [
+                "mFaceJaw": jawQuat,
+                "mFaceLipCornerLeft": lipQuat,
+                "mHead": PoserEulerAngles(pitchDegrees: -5, yawDegrees: 10, rollDegrees: 0).toPoserQuat(),
+            ],
+            positions: [
+                "mFaceJaw": PoserPositionOffset(x: 0.004, y: -0.002, z: -0.003),
+                "mFaceLipCornerLeft": PoserPositionOffset(x: -0.004, y: 0.006, z: 0.007),
+                "mFaceNoseLeft": PoserPositionOffset(x: 0.0, y: 0.002, z: 0.005),
+            ],
+            trackedAvatarIds: []
+        )
+
+        let mixedBytes = try PoserAnimEncoder.encode(overrides: overrides)
+        let decodedMixed = try PoserAnimEncoder.decode(mixedBytes)
+        XCTAssertEqual(
+            decodedMixed.joints.map(\.jointName),
+            ["mFaceJaw", "mFaceLipCornerLeft", "mFaceNoseLeft", "mHead"]
+        )
+
+        let byName = Dictionary(uniqueKeysWithValues: decodedMixed.joints.map { ($0.jointName, $0) })
+        XCTAssertEqual(byName["mFaceJaw"]?.rotationKeys.count, 1)
+        XCTAssertEqual(byName["mFaceJaw"]?.positionKeys.count, 1)
+        XCTAssertEqual(byName["mFaceLipCornerLeft"]?.rotationKeys.count, 1)
+        XCTAssertEqual(byName["mFaceLipCornerLeft"]?.positionKeys.count, 1)
+        XCTAssertEqual(byName["mFaceNoseLeft"]?.rotationKeys.count, 0)
+        XCTAssertEqual(byName["mFaceNoseLeft"]?.positionKeys.count, 1)
+        XCTAssertEqual(byName["mHead"]?.rotationKeys.count, 1)
+        XCTAssertEqual(byName["mHead"]?.positionKeys.count, 0)
+
+        let inspection = AssetUploadLogic.inspectAnimation(bytes: mixedBytes, fileName: "BentoFace.anim")
+        XCTAssertEqual(inspection.formatLabel, "Second Life Binary (.anim v1.0)")
+        XCTAssertNil(inspection.warning)
+    }
+
     // MARK: - CameraDirectorStore Live Poser State
 
     @MainActor
@@ -406,7 +488,7 @@ final class PoserAnimEncoderAndSellLandTests: XCTestCase {
             .failure(.invalidAuthorizedBuyerUuid)
         )
 
-        let baseFlags = (1 << 0) | (1 << 1) // Allow Fly | Allow Scripts
+        let baseFlags: UInt32 = ParcelFlags.allowFly | ParcelFlags.allowOtherScripts
         let parcel = ParcelSnapshot(
             localId: 42,
             name: "Meadow Lot",

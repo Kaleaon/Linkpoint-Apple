@@ -8,6 +8,9 @@
 
 import Foundation
 import SwiftUI
+#if canImport(Translation)
+    import Translation
+#endif
 
 // MARK: - Shared chat transcript
 
@@ -147,6 +150,13 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
     var keywordMatcher: KeywordAlertMatcher?
     var keywordScope: KeywordAlertScope?
     var keywordHighlightStyle: KeywordHighlightStyle = .amber
+    /// On-device Apple Translation toggle threaded as a value by hosts
+    /// that own `SocialChatStore`, keeping this shared component
+    /// store-free (matching `hideResidentNames` and `keywordMatcher`).
+    var translateIncoming: Bool = false
+    /// Optional prefix for translation accessibility identifiers
+    /// (e.g., `"im_chat"` -> `"im_chat_inline_translation"`).
+    var translationAccessibilityIdentifierPrefix: String?
 
     @State private var coalescer = ChatAnnouncementCoalescer()
     @State private var announceTask: Task<Void, Never>?
@@ -179,6 +189,31 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
             return "Resident"
         }
         return resolvedSenderName(fromName, fallback: fallback)
+    }
+
+    /// Returns true when on-device translation should render for a
+    /// transcript row: translation is enabled, the line is incoming,
+    /// and the message body is non-empty.
+    static func shouldRenderTranslation(
+        translateIncoming: Bool,
+        outgoing: Bool,
+        text: String
+    ) -> Bool {
+        translateIncoming
+            && !outgoing
+            && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// Resolves the accessibility identifier for a translation view
+    /// using an optional surface prefix.
+    static func translationAccessibilityIdentifier(
+        prefix: String?,
+        suffix: String
+    ) -> String {
+        if let prefix, !prefix.isEmpty {
+            return "\(prefix)_\(suffix)"
+        }
+        return "chat_\(suffix)"
     }
 
     private func displaySenderName(for line: Entry) -> String {
@@ -355,6 +390,32 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
                                 onTapLink(links[index], line)
                                 return .handled
                             })
+                            #if canImport(Translation)
+                                if Self.shouldRenderTranslation(
+                                    translateIncoming: translateIncoming,
+                                    outgoing: line.outgoing,
+                                    text: line.text
+                                ) {
+                                    if #available(iOS 18.0, macOS 15.0, visionOS 2.0, *) {
+                                        InlineChatTranslationView(
+                                            sourceText: line.text,
+                                            targetLanguage: locale.language,
+                                            accessibilityIdentifier: Self.translationAccessibilityIdentifier(
+                                                prefix: translationAccessibilityIdentifierPrefix,
+                                                suffix: "inline_translation"
+                                            )
+                                        )
+                                    } else if #available(iOS 17.4, macOS 14.4, visionOS 2.0, *) {
+                                        SheetChatTranslationButton(
+                                            sourceText: line.text,
+                                            accessibilityIdentifier: Self.translationAccessibilityIdentifier(
+                                                prefix: translationAccessibilityIdentifierPrefix,
+                                                suffix: "translate_sheet_button"
+                                            )
+                                        )
+                                    }
+                                }
+                            #endif
                             if line.isMention {
                                 mentionBadge(for: line)
                             }
@@ -668,13 +729,13 @@ struct ChatMessageComposerView: View {
                     }
                 }
             #endif
-            if history.canRecallPrevious || history.canRecallNext {
+            if ChatComposerAssistPolicy.showsHistoryStrip(
+                isRecalling: history.isRecalling
+            ) {
                 HStack(spacing: 8) {
-                    if history.isRecalling {
-                        Text(verbatim: L10n.Shell.Chat.historyRecalling.localized(in: locale))
-                            .linkpointFont(.caption)
-                            .foregroundStyle(.secondary)
-                    }
+                    Text(verbatim: L10n.Shell.Chat.historyRecalling.localized(in: locale))
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
                     Spacer()
                     Button {
                         recallPrevious()
@@ -703,6 +764,24 @@ struct ChatMessageComposerView: View {
             }
             HStack(spacing: 8) {
                 composerTextField
+                if ChatComposerAssistPolicy.showsInlineRecallTrigger(
+                    hasHistory: history.hasHistory,
+                    isRecalling: history.isRecalling,
+                    draftIsEmpty: text.isEmpty
+                ) {
+                    Button {
+                        recallPrevious()
+                    } label: {
+                        Image(systemName: "chevron.up")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .accessibilityIdentifier("chat_composer_history_recall")
+                    .accessibilityLabel(
+                        L10n.Shell.Chat.historyPreviousA11y.localized(in: locale)
+                    )
+                }
                 sendButton
             }
         }
@@ -1019,6 +1098,96 @@ struct ChatTypingIndicatorRow: View {
         .accessibilityIdentifier(accessibilityIdentifier)
     }
 }
+
+// MARK: - Shared on-device chat translation
+
+#if canImport(Translation)
+    @available(iOS 18.0, macOS 15.0, visionOS 2.0, *)
+    struct InlineChatTranslationView: View {
+        let sourceText: String
+        let targetLanguage: Locale.Language
+        var accessibilityIdentifier: String = "chat_inline_translation"
+
+        @State private var translatedText: String?
+        @State private var configuration: TranslationSession.Configuration?
+
+        var body: some View {
+            Group {
+                if let translatedText,
+                   !translatedText.isEmpty,
+                   translatedText.caseInsensitiveCompare(sourceText) != .orderedSame {
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Image(systemName: "character.bubble")
+                            .linkpointFont(.caption2)
+                            .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                        Text(translatedText)
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.top, 2)
+                    .accessibilityIdentifier(accessibilityIdentifier)
+                }
+            }
+            .onAppear {
+                triggerTranslation()
+            }
+            .onChange(of: sourceText) { _, _ in
+                translatedText = nil
+                triggerTranslation()
+            }
+            .onChange(of: targetLanguage) { _, _ in
+                translatedText = nil
+                triggerTranslation()
+            }
+            .translationTask(configuration) { session in
+                do {
+                    let response = try await session.translate(sourceText)
+                    let trimmed = response.targetText.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !trimmed.isEmpty {
+                        await MainActor.run {
+                            translatedText = trimmed
+                        }
+                    }
+                } catch {
+                    // Non-blocking: missing language packs or same-language text leave the original line untouched.
+                }
+            }
+        }
+
+        private func triggerTranslation() {
+            if configuration == nil {
+                configuration = TranslationSession.Configuration(
+                    source: nil,
+                    target: targetLanguage
+                )
+            } else {
+                configuration?.invalidate()
+            }
+        }
+    }
+
+    @available(iOS 17.4, macOS 14.4, visionOS 2.0, *)
+    struct SheetChatTranslationButton: View {
+        let sourceText: String
+        var accessibilityIdentifier: String = "chat_translate_sheet_button"
+        @State private var showingSheet = false
+
+        var body: some View {
+            Button {
+                showingSheet = true
+            } label: {
+                Label(L10n.Settings.translateChat.key, systemImage: "character.bubble")
+                    .linkpointFont(.caption)
+            }
+            .buttonStyle(.borderless)
+            .frame(minHeight: 48, alignment: .leading)
+            .accessibilityIdentifier(accessibilityIdentifier)
+            .translationPresentation(isPresented: $showingSheet, text: sourceText)
+        }
+    }
+#endif
 
 // MARK: - Shared VoiceOver announcement scheduling
 

@@ -10,6 +10,7 @@ enum GroupInfoHubTab: String, CaseIterable, Identifiable {
     case members
     case roles
     case banList
+    case landAndMoney
 
     var id: String { rawValue }
 
@@ -19,6 +20,7 @@ enum GroupInfoHubTab: String, CaseIterable, Identifiable {
         case .members: return L10n.Shell.Groups.tabMembers
         case .roles: return L10n.Shell.Groups.tabRoles
         case .banList: return L10n.Shell.Groups.tabBanList
+        case .landAndMoney: return L10n.Shell.Groups.tabLandAndMoney
         }
     }
 }
@@ -28,6 +30,8 @@ struct GroupInfoHubSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.linkpointTheme) private var theme
     @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(NavigationCoordinator.self) private var navigationCoordinator
+    @Environment(ShellCommandRouter.self) private var shellCommandRouter
 
     let groupId: UUID
     let groupName: String
@@ -51,6 +55,10 @@ struct GroupInfoHubSheet: View {
     @State private var membershipFeeText = "0"
     @State private var pendingDestructiveAction: PendingDestructiveAction?
     @State private var localStatus: (message: String, isError: Bool)?
+    @State private var contributionDraft = "0"
+    @State private var contributionValidationError: String?
+    @State private var selectedAccountingTab: GroupAccountSubTab = .planning
+    @State private var accountingInterval = 0
 
     private var membership: GroupMembership? {
         socialChatStore.membership(for: groupId)
@@ -101,6 +109,26 @@ struct GroupInfoHubSheet: View {
         socialChatStore.groupBansByGroup[groupId] ?? []
     }
 
+    private var ownedParcels: [GroupOwnedParcelRow] {
+        socialChatStore.groupOwnedParcelsByGroup[groupId] ?? []
+    }
+
+    private var landQuota: GroupLandQuotaSummary {
+        socialChatStore.groupLandQuotaSummary(for: groupId)
+    }
+
+    private var accountSummary: GroupAccountSummarySnapshot? {
+        socialChatStore.groupAccountSummaryByGroup[groupId]
+    }
+
+    private var accountDetails: GroupAccountDetailsSnapshot? {
+        socialChatStore.groupAccountDetailsByGroup[groupId]
+    }
+
+    private var accountTransactions: GroupAccountTransactionsSnapshot? {
+        socialChatStore.groupAccountTransactionsByGroup[groupId]
+    }
+
     private var statusBanner: GroupNoticeStatusFeedback? {
         if let localStatus {
             return GroupNoticeStatusFeedback(message: localStatus.message, isError: localStatus.isError)
@@ -129,14 +157,39 @@ struct GroupInfoHubSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             if isMember {
-                Picker(L10n.Shell.Groups.groupInfo.key, selection: $selectedTab) {
-                    ForEach(GroupInfoHubTab.allCases) { tab in
-                        Text(tab.labelKey.key).tag(tab)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(GroupInfoHubTab.allCases) { tab in
+                            let isSelected = selectedTab == tab
+                            Button {
+                                selectedTab = tab
+                            } label: {
+                                Text(tab.labelKey.key)
+                                    .linkpointFont(.subheadline)
+                                    .fontWeight(isSelected ? .semibold : .regular)
+                                    .lineLimit(1)
+                                    .padding(.horizontal, 14)
+                                    .frame(minHeight: 48)
+                                    .background(
+                                        isSelected ? theme.accent.opacity(0.2) : theme.cardSurface,
+                                        in: Capsule()
+                                    )
+                                    .overlay(
+                                        Capsule()
+                                            .strokeBorder(
+                                                isSelected ? theme.accent : theme.borderSubtle,
+                                                lineWidth: isSelected ? 1.5 : 1
+                                            )
+                                    )
+                            }
+                            .buttonStyle(.linkpointFocusableCapsule)
+                            .accessibilityAddTraits(isSelected ? .isSelected : [])
+                            .accessibilityIdentifier("group_info_tab_\(tab.rawValue)")
+                        }
                     }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
                 }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
                 .accessibilityIdentifier("group_info_tab_picker")
             }
 
@@ -170,6 +223,8 @@ struct GroupInfoHubSheet: View {
                     rolesTab
                 case .banList:
                     banListTab
+                case .landAndMoney:
+                    landAndMoneyTab
                 }
             }
         }
@@ -225,6 +280,25 @@ struct GroupInfoHubSheet: View {
                 if bans.isEmpty && isConnected {
                     socialChatStore.refreshGroupBans(groupId: groupId)
                 }
+            case .landAndMoney:
+                contributionDraft = "\(membership?.contribution ?? 0)"
+                contributionValidationError = nil
+                if isConnected {
+                    if ownedParcels.isEmpty {
+                        socialChatStore.refreshGroupOwnedParcels(groupId: groupId)
+                    }
+                    if members.isEmpty {
+                        socialChatStore.refreshGroupMembers(groupId: groupId)
+                    }
+                    if membership?.canViewAccounting == true {
+                        refreshSelectedAccountingSubTab(force: false)
+                    }
+                }
+            }
+        }
+        .onChange(of: selectedAccountingTab) { _, _ in
+            if selectedTab == .landAndMoney && isConnected && membership?.canViewAccounting == true {
+                refreshSelectedAccountingSubTab(force: false)
             }
         }
         .sheet(item: $selectedMember) { member in
@@ -691,7 +765,7 @@ struct GroupInfoHubSheet: View {
                             }
                             .frame(minHeight: 48)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.linkpointFocusable)
                         .accessibilityIdentifier("group_info_member_row_\(member.id.uuidString)")
                     }
 
@@ -958,6 +1032,525 @@ struct GroupInfoHubSheet: View {
         .accessibilityIdentifier("group_info_bans_tab")
     }
 
+    // MARK: - Land & L$ Tab
+
+    private var landAndMoneyTab: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                groupOwnedParcelsSection
+                groupLandQuotaSection
+                groupAccountingSection
+            }
+            .padding(12)
+        }
+        .accessibilityIdentifier("group_info_land_money_tab")
+    }
+
+    private var groupOwnedParcelsSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(L10n.Shell.Groups.landParcelsHeading.key)
+                .linkpointFont(.headline)
+                .linkpointHeading(.h2)
+
+            if socialChatStore.loadingGroupLandIds.contains(groupId) && ownedParcels.isEmpty {
+                AccessibleLoadingRow(L10n.Common.loading.localized(in: locale))
+            }
+
+            if let landError = socialChatStore.groupLandErrorByGroup[groupId], !landError.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    AccessibleStatusBanner(landError, role: .error)
+                    Button(L10n.Common.retry.key) {
+                        socialChatStore.refreshGroupOwnedParcels(groupId: groupId)
+                    }
+                    .buttonStyle(.bordered)
+                    .frame(minHeight: 48)
+                    .disabled(!isConnected)
+                    .accessibilityIdentifier("group_info_land_retry_button")
+                }
+            }
+
+            if ownedParcels.isEmpty && !socialChatStore.loadingGroupLandIds.contains(groupId) {
+                Text(L10n.Shell.Groups.noParcelsOwned.key)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(ownedParcels) { parcel in
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(parcel.name.isEmpty ? parcel.simName : parcel.name)
+                                .linkpointFont(.body)
+                                .fontWeight(.semibold)
+                            Spacer()
+                            Text("\(parcel.actualArea) m²")
+                                .linkpointFont(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                        Text(parcel.locationDisplay)
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.secondary)
+
+                        HStack(spacing: 8) {
+                            Button {
+                                showParcelOnMap(parcel)
+                            } label: {
+                                Label(L10n.Shell.Groups.showOnMap.key, systemImage: "map")
+                            }
+                            .buttonStyle(.bordered)
+                            .frame(minHeight: 48)
+                            .disabled(!parcel.directoryCoords.hasPosition)
+                            .accessibilityIdentifier("group_info_parcel_map_\(parcel.id)")
+
+                            Button {
+                                teleportToParcel(parcel)
+                            } label: {
+                                Label(L10n.Shell.Groups.teleportToParcel.key, systemImage: "location.north.fill")
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .frame(minHeight: 48)
+                            .disabled(!isConnected || !parcel.directoryCoords.hasPosition)
+                            .accessibilityIdentifier("group_info_parcel_teleport_\(parcel.id)")
+                        }
+                    }
+                    .padding(12)
+                    .linkpointCardSurface(cornerRadius: 10)
+                    .accessibilityIdentifier("group_info_parcel_row_\(parcel.id)")
+                }
+            }
+        }
+    }
+
+    private var groupLandQuotaSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(L10n.Shell.Groups.landQuotaHeading.key)
+                .linkpointFont(.headline)
+                .linkpointHeading(.h2)
+
+            if landQuota.isOverLimit {
+                AccessibleStatusBanner(
+                    "\(L10n.Shell.Groups.overLimitWarning.localized(in: locale)) (-\(landQuota.overLimitDeficit) m²)",
+                    role: .error
+                )
+                .accessibilityIdentifier("group_info_land_over_limit_banner")
+            }
+
+            VStack(alignment: .leading, spacing: 8) {
+                LabeledContent {
+                    Text("\(landQuota.totalLandInUse) m²")
+                } label: {
+                    Text(L10n.Shell.Groups.totalLandInUse.key)
+                }
+                LabeledContent {
+                    Text("\(landQuota.landAvailable) m²")
+                } label: {
+                    Text(L10n.Shell.Groups.landAvailable.key)
+                }
+                LabeledContent {
+                    Text("\(landQuota.totalContribution) m²")
+                } label: {
+                    Text(L10n.Shell.Groups.totalContribution.key)
+                }
+                LabeledContent {
+                    Text("\(landQuota.yourContribution) m²")
+                } label: {
+                    Text(L10n.Shell.Groups.yourContribution.key)
+                }
+                LabeledContent {
+                    if let maxQuota = landQuota.maxAvailableContribution {
+                        Text("\(maxQuota) m²")
+                    } else {
+                        Text("—")
+                    }
+                } label: {
+                    Text(L10n.Shell.Groups.maxAvailableContribution.key)
+                }
+            }
+            .padding(12)
+            .linkpointCardSurface(cornerRadius: 10)
+            .accessibilityIdentifier("group_info_land_quota_summary")
+
+            VStack(alignment: .leading, spacing: 8) {
+                AccessibleLabeledTextField(
+                    L10n.Shell.Groups.contributionInputLabel.key,
+                    text: $contributionDraft,
+                    prompt: L10n.Shell.Groups.contributionInputPlaceholder.key,
+                    accessibilityIdentifier: "group_info_contribution_field",
+                    minHeight: 48
+                )
+
+                if let contributionValidationError {
+                    AccessibleStatusBanner(contributionValidationError, role: .error)
+                        .accessibilityIdentifier("group_info_contribution_validation_error")
+                }
+
+                Button {
+                    submitContributionDraft()
+                } label: {
+                    Text(L10n.Shell.Groups.updateContribution.key)
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .frame(minHeight: 48)
+                .disabled(!isConnected || socialChatStore.updatingGroupContributionIds.contains(groupId))
+                .accessibilityIdentifier("group_info_contribution_update_button")
+            }
+            .padding(12)
+            .linkpointCardSurface(cornerRadius: 10)
+        }
+    }
+
+    private var groupAccountingSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(L10n.Shell.Groups.accountingHeading.key)
+                .linkpointFont(.headline)
+                .linkpointHeading(.h2)
+
+            if membership?.canViewAccounting != true {
+                AccessibleStatusBanner(
+                    L10n.Shell.Groups.accountingPermissionRequired.localized(in: locale),
+                    role: .status
+                )
+                .accessibilityIdentifier("group_info_accounting_permission_notice")
+            } else {
+                Picker(L10n.Shell.Groups.accountingHeading.key, selection: $selectedAccountingTab) {
+                    Text(L10n.Shell.Groups.accountingTabPlanning.key).tag(GroupAccountSubTab.planning)
+                    Text(L10n.Shell.Groups.accountingTabDetails.key).tag(GroupAccountSubTab.details)
+                    Text(L10n.Shell.Groups.accountingTabSales.key).tag(GroupAccountSubTab.sales)
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("group_info_accounting_subtab_picker")
+
+                HStack(spacing: 8) {
+                    Button {
+                        accountingInterval += 1
+                        refreshSelectedAccountingSubTab(force: true)
+                    } label: {
+                        Label(L10n.Shell.Groups.accountingPeriodPrevious.key, systemImage: "arrow.backward")
+                    }
+                    .buttonStyle(.bordered)
+                    .frame(minHeight: 48)
+                    .disabled(!isConnected)
+                    .accessibilityIdentifier("group_info_accounting_prev_period")
+
+                    Spacer()
+
+                    Button {
+                        accountingInterval = max(0, accountingInterval - 1)
+                        refreshSelectedAccountingSubTab(force: true)
+                    } label: {
+                        Label(L10n.Shell.Groups.accountingPeriodNext.key, systemImage: "arrow.forward")
+                    }
+                    .buttonStyle(.bordered)
+                    .frame(minHeight: 48)
+                    .disabled(!isConnected || accountingInterval == 0)
+                    .accessibilityIdentifier("group_info_accounting_next_period")
+                }
+
+                switch selectedAccountingTab {
+                case .planning:
+                    accountingPlanningContent
+                case .details:
+                    accountingDetailsContent
+                case .sales:
+                    accountingSalesContent
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var accountingPlanningContent: some View {
+        if socialChatStore.loadingGroupAccountSummaryIds.contains(groupId) && accountSummary == nil {
+            AccessibleLoadingRow(L10n.Common.loading.localized(in: locale))
+        }
+        if let err = socialChatStore.groupAccountSummaryErrorByGroup[groupId], !err.isEmpty {
+            accountingErrorRetryBlock(message: err)
+        }
+        if let summary = accountSummary {
+            VStack(alignment: .leading, spacing: 8) {
+                if !summary.startDate.isEmpty {
+                    LabeledContent {
+                        Text(summary.startDate)
+                    } label: {
+                        Text(L10n.Shell.Groups.accountingPeriodStart.key)
+                    }
+                }
+                LabeledContent {
+                    Text("L$\(summary.balance)")
+                } label: {
+                    Text(L10n.Shell.Groups.accountingBalance.key)
+                }
+                LabeledContent {
+                    Text("L$\(summary.totalCredits)")
+                } label: {
+                    Text(L10n.Shell.Groups.accountingTotalCredits.key)
+                }
+                LabeledContent {
+                    Text("L$\(summary.totalDebits)")
+                } label: {
+                    Text(L10n.Shell.Groups.accountingTotalDebits.key)
+                }
+                LabeledContent {
+                    Text("L$\(summary.netBalance)")
+                } label: {
+                    Text(L10n.Shell.Groups.accountingNetBalance.key)
+                }
+                Divider()
+                LabeledContent {
+                    Text("L$\(summary.currentTotalTax)")
+                } label: {
+                    Text(L10n.Shell.Groups.accountingCurrentTaxes.key)
+                }
+                LabeledContent {
+                    Text("L$\(summary.landTaxCurrent)")
+                } label: {
+                    Text(L10n.Shell.Groups.accountingLandTax.key)
+                }
+                LabeledContent {
+                    Text("L$\(summary.parcelDirFeeCurrent)")
+                } label: {
+                    Text(L10n.Shell.Groups.accountingParcelDirFee.key)
+                }
+                LabeledContent {
+                    Text("L$\(summary.objectTaxCurrent)")
+                } label: {
+                    Text(L10n.Shell.Groups.accountingObjectTax.key)
+                }
+                LabeledContent {
+                    Text("L$\(summary.groupTaxCurrent)")
+                } label: {
+                    Text(L10n.Shell.Groups.accountingGroupTax.key)
+                }
+                LabeledContent {
+                    Text("L$\(summary.estimatedTotalTax)")
+                } label: {
+                    Text(L10n.Shell.Groups.accountingEstimatedTaxes.key)
+                }
+                LabeledContent {
+                    Text("\(summary.nonExemptMembers)")
+                } label: {
+                    Text(L10n.Shell.Groups.accountingNonExemptMembers.key)
+                }
+                if !summary.lastTaxDate.isEmpty {
+                    LabeledContent {
+                        Text(summary.lastTaxDate)
+                    } label: {
+                        Text(L10n.Shell.Groups.accountingLastTaxDate.key)
+                    }
+                }
+                if !summary.taxDate.isEmpty {
+                    LabeledContent {
+                        Text(summary.taxDate)
+                    } label: {
+                        Text(L10n.Shell.Groups.accountingNextTaxDate.key)
+                    }
+                }
+            }
+            .padding(12)
+            .linkpointCardSurface(cornerRadius: 10)
+            .accessibilityIdentifier("group_info_accounting_planning_card")
+        } else if !socialChatStore.loadingGroupAccountSummaryIds.contains(groupId) {
+            Text(L10n.Shell.Groups.accountingNoSummary.key)
+                .linkpointFont(.footnote)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private var accountingDetailsContent: some View {
+        if socialChatStore.loadingGroupAccountDetailsIds.contains(groupId) && accountDetails == nil {
+            AccessibleLoadingRow(L10n.Common.loading.localized(in: locale))
+        }
+        if let err = socialChatStore.groupAccountDetailsErrorByGroup[groupId], !err.isEmpty {
+            accountingErrorRetryBlock(message: err)
+        }
+        if let details = accountDetails {
+            VStack(alignment: .leading, spacing: 8) {
+                if !details.startDate.isEmpty {
+                    LabeledContent {
+                        Text(details.startDate)
+                    } label: {
+                        Text(L10n.Shell.Groups.accountingPeriodStart.key)
+                    }
+                }
+                if details.items.isEmpty {
+                    Text(L10n.Shell.Groups.accountingNoDetails.key)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(details.items) { row in
+                        HStack {
+                            Text(row.description)
+                                .linkpointFont(.body)
+                            Spacer()
+                            Text("L$\(row.amount)")
+                                .linkpointFont(.subheadline)
+                                .fontWeight(.semibold)
+                        }
+                        .frame(minHeight: 32)
+                    }
+                }
+            }
+            .padding(12)
+            .linkpointCardSurface(cornerRadius: 10)
+            .accessibilityIdentifier("group_info_accounting_details_card")
+        } else if !socialChatStore.loadingGroupAccountDetailsIds.contains(groupId) {
+            Text(L10n.Shell.Groups.accountingNoDetails.key)
+                .linkpointFont(.footnote)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private var accountingSalesContent: some View {
+        if socialChatStore.loadingGroupAccountTransactionsIds.contains(groupId) && accountTransactions == nil {
+            AccessibleLoadingRow(L10n.Common.loading.localized(in: locale))
+        }
+        if let err = socialChatStore.groupAccountTransactionsErrorByGroup[groupId], !err.isEmpty {
+            accountingErrorRetryBlock(message: err)
+        }
+        if let sales = accountTransactions {
+            VStack(alignment: .leading, spacing: 8) {
+                if !sales.startDate.isEmpty {
+                    LabeledContent {
+                        Text(sales.startDate)
+                    } label: {
+                        Text(L10n.Shell.Groups.accountingPeriodStart.key)
+                    }
+                }
+                if sales.items.isEmpty {
+                    Text(L10n.Shell.Groups.accountingNoSales.key)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(sales.items) { row in
+                        HStack(alignment: .top) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(row.item.isEmpty ? row.user : row.item)
+                                    .linkpointFont(.body)
+                                    .fontWeight(.semibold)
+                                Text(hideResidentNames ? row.time : "\(row.user) • \(row.time)")
+                                    .linkpointFont(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Text("L$\(row.amount)")
+                                .linkpointFont(.subheadline)
+                                .fontWeight(.semibold)
+                        }
+                        .frame(minHeight: 36)
+                    }
+                }
+            }
+            .padding(12)
+            .linkpointCardSurface(cornerRadius: 10)
+            .accessibilityIdentifier("group_info_accounting_sales_card")
+        } else if !socialChatStore.loadingGroupAccountTransactionsIds.contains(groupId) {
+            Text(L10n.Shell.Groups.accountingNoSales.key)
+                .linkpointFont(.footnote)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func accountingErrorRetryBlock(message: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            AccessibleStatusBanner(message, role: .error)
+            Button(L10n.Common.retry.key) {
+                refreshSelectedAccountingSubTab(force: true)
+            }
+            .buttonStyle(.bordered)
+            .frame(minHeight: 48)
+            .disabled(!isConnected)
+            .accessibilityIdentifier("group_info_accounting_retry_button")
+        }
+    }
+
+    private func showParcelOnMap(_ parcel: GroupOwnedParcelRow) {
+        let coords = parcel.directoryCoords
+        guard coords.hasPosition else { return }
+        navigationCoordinator.focusWorldMap(
+            name: parcel.name,
+            simName: parcel.simName,
+            coords: coords
+        )
+        onDismissOverride?()
+        dismiss()
+        shellCommandRouter.send(.openWorldMap)
+    }
+
+    private func teleportToParcel(_ parcel: GroupOwnedParcelRow) {
+        let coords = parcel.directoryCoords
+        guard coords.hasPosition else { return }
+        onDismissOverride?()
+        dismiss()
+        navigationCoordinator.teleportFromInspector(
+            name: parcel.name,
+            simName: parcel.simName,
+            coords: coords
+        )
+    }
+
+    private func submitContributionDraft() {
+        switch GroupContributionValidation.validate(
+            rawText: contributionDraft,
+            maxAvailableContribution: landQuota.maxAvailableContribution
+        ) {
+        case .invalid(let reason):
+            contributionValidationError = reason
+        case .valid(let parsed):
+            contributionValidationError = nil
+            let title = L10n.Shell.Groups.confirmContributionTitle.localized(in: locale)
+            let confirmLabel = L10n.Shell.Groups.confirmContributionAction.localized(in: locale)
+            pendingDestructiveAction = PendingDestructiveAction(
+                title: title,
+                message: "\(resolvedTitle): \(parsed) m²",
+                confirmLabel: confirmLabel,
+                confirmAccessibilityLabel: "\(confirmLabel) \(parsed) m²",
+                onConfirm: {
+                    socialChatStore.setGroupContribution(
+                        groupId: groupId,
+                        rawContributionText: "\(parsed)"
+                    ) { outcome in
+                        localStatus = (outcome.message, !outcome.isSuccess)
+                        if outcome.isSuccess {
+                            contributionDraft = "\(parsed)"
+                            socialChatStore.refreshGroupOwnedParcels(groupId: groupId)
+                        }
+                    }
+                }
+            )
+        }
+    }
+
+    private func refreshSelectedAccountingSubTab(force: Bool) {
+        guard isConnected, membership?.canViewAccounting == true else { return }
+        switch selectedAccountingTab {
+        case .planning:
+            if force || accountSummary == nil || accountSummary?.currentInterval != accountingInterval {
+                socialChatStore.refreshGroupAccountSummary(
+                    groupId: groupId,
+                    intervalDays: 7,
+                    currentInterval: accountingInterval
+                )
+            }
+        case .details:
+            if force || accountDetails == nil || accountDetails?.currentInterval != accountingInterval {
+                socialChatStore.refreshGroupAccountDetails(
+                    groupId: groupId,
+                    intervalDays: 7,
+                    currentInterval: accountingInterval
+                )
+            }
+        case .sales:
+            if force || accountTransactions == nil || accountTransactions?.currentInterval != accountingInterval {
+                socialChatStore.refreshGroupAccountTransactions(
+                    groupId: groupId,
+                    intervalDays: 7,
+                    currentInterval: accountingInterval
+                )
+            }
+        }
+    }
+
     // MARK: - Refresh Helpers
 
     private func refreshGeneralData() {
@@ -985,6 +1578,12 @@ struct GroupInfoHubSheet: View {
             socialChatStore.refreshGroupRoles(groupId: groupId)
         case .banList:
             socialChatStore.refreshGroupBans(groupId: groupId)
+        case .landAndMoney:
+            socialChatStore.refreshGroupOwnedParcels(groupId: groupId)
+            socialChatStore.refreshGroupMembers(groupId: groupId)
+            if membership?.canViewAccounting == true {
+                refreshSelectedAccountingSubTab(force: true)
+            }
         }
     }
 }
@@ -1049,6 +1648,7 @@ private struct GroupMemberDetailSheet: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(resolvedMemberName)
                         .linkpointFont(.title3, weight: .semibold)
+                        .linkpointHeading(.h1)
                     if !member.title.isEmpty {
                         Text(member.title)
                             .linkpointFont(.subheadline)
@@ -1580,6 +2180,7 @@ struct ResidentGroupInvitePickerSheet: View {
             VStack(alignment: .leading, spacing: 14) {
                 Text(residentName)
                     .linkpointFont(.headline)
+                    .linkpointHeading(.h1)
 
                 if let statusFeedback {
                     AccessibleStatusBanner(

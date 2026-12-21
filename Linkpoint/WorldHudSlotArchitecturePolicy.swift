@@ -253,6 +253,67 @@ enum WorldHudSlotArchitecture {
         camControlsExpanded || activeToolPresent || pickPresent || sharedMediaPresent
     }
 
+
+    /// Minimum unoccluded clear span before the banner falls
+    /// back to symmetric margins (Android
+    /// `HUD_TOP_BANNER_MIN_CLEAR_SPAN`).
+    static let bannerMinClearSpan: Double = 200
+    /// Wide-viewport threshold: compact widths keep symmetric
+    /// margins and ignore trailing occlusion (Android
+    /// `HUD_COMPACT_PHONE_MAX_WIDTH`, 600).
+    static let bannerWideViewportMinWidth: Double = 600
+
+    struct TopBannerSlotLayout: Equatable {
+        var maxWidth: Double
+        var endPadding: Double
+
+        /// Leading edge centering the banner inside the clear
+        /// span `[edgeMargin, viewportWidth - endPadding]`
+        /// (Android `WorldHudSlotLayout.solveTopSlots`).
+        func bannerLeft(viewportWidth: Double, edgeMargin: Double = 12) -> Double {
+            let clearSpanEnd = max(viewportWidth - endPadding, edgeMargin)
+            let clearSpanWidth = max(clearSpanEnd - edgeMargin, 0)
+            return edgeMargin + max(clearSpanWidth - maxWidth, 0) * 0.5
+        }
+    }
+
+    /// Clear-span layout for the top-center banner (Android
+    /// `computeTopBannerSlotLayout`, 2d50431e): on wide
+    /// viewports the banner centers within the span left of
+    /// the minimap / trailing drawer instead of shrinking
+    /// around the viewport center. A clear span under
+    /// `bannerMinClearSpan` (expanded full-width panel) falls
+    /// back to symmetric margins at the default cap so
+    /// safety-critical banners stay readable.
+    static func topBannerSlotLayout(
+        viewportWidth: Double,
+        minimapVisible: Bool,
+        minimapWidth: Double,
+        edgeMargin: Double = 12,
+        minimapEndPadding: Double = 10,
+        gutter: Double = 8,
+        trailingOcclusionWidth: Double = 0
+    ) -> TopBannerSlotLayout {
+        let width = viewportWidth.isFinite ? max(viewportWidth, 0) : 0
+        let defaultMax = min(max(width - edgeMargin * 2, 0), bannerMaxWidth)
+        let minimapOcclusion = minimapVisible && width >= bannerWideViewportMinWidth
+            ? minimapEndPadding + max(minimapWidth, 0) + gutter
+            : 0
+        let effectiveOcclusion = max(minimapOcclusion, trailingOcclusionWidth)
+        if effectiveOcclusion <= 0 || width < bannerWideViewportMinWidth {
+            return TopBannerSlotLayout(maxWidth: defaultMax, endPadding: edgeMargin)
+        }
+        let endPadding = max(edgeMargin, effectiveOcclusion)
+        let clearSpanWidth = max(width - edgeMargin - endPadding, 0)
+        if clearSpanWidth < bannerMinClearSpan {
+            return TopBannerSlotLayout(maxWidth: defaultMax, endPadding: edgeMargin)
+        }
+        return TopBannerSlotLayout(
+            maxWidth: min(defaultMax, clearSpanWidth),
+            endPadding: endPadding
+        )
+    }
+
     /// Floating minimap auto-hides while any sheet/pick is up,
     /// and never shows in Zen.
     static func showMinimap(zenMode: Bool, anySheetOrPickExpanded: Bool) -> Bool {

@@ -13,6 +13,7 @@
         @Environment(\.locale) private var locale
 
         @State private var draftText = ""
+        @State private var recalledText: String?
         @State private var range: WorldChatRange = .say
         @State private var feedExpanded = false
         @State private var statusMessage: String?
@@ -93,7 +94,7 @@
                             .foregroundStyle(scheme.onSurface.color)
                             .frame(minWidth: 48, minHeight: 48)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.linkpointFocusable)
                     .accessibilityLabel(feedExpanded ? "Hide nearby chat" : "Show nearby chat")
                     .accessibilityIdentifier(WorldChatBarGeometry.historyToggleTestTag)
 
@@ -105,11 +106,21 @@
                         .onSubmit {
                             sendCurrentLine()
                         }
+                        .onKeyPress(.upArrow) {
+                            handleHistoryKey(stepUp: true)
+                        }
+                        .onKeyPress(.downArrow) {
+                            handleHistoryKey(stepUp: false)
+                        }
                         .linkpointFont(.body)
                         .foregroundStyle(scheme.onSurface.color)
                         .frame(minHeight: 48)
                         .accessibilityLabel(range.placeholder)
                         .accessibilityIdentifier(WorldChatBarGeometry.inputTestTag)
+
+                    if !socialChatStore.localChatInputHistory.isEmpty {
+                        recentLinesMenu(scheme: scheme)
+                    }
 
                     Button {
                         sendCurrentLine()
@@ -140,6 +151,7 @@
             }
             .frame(maxWidth: WorldChatBarGeometry.maxWidth)
             .onChange(of: draftText) { oldValue, newValue in
+                let effectiveText: String
                 if let replaced = autoReplaceController.handleTextChange(
                     from: oldValue,
                     to: newValue,
@@ -149,7 +161,11 @@
                     isViewerCommandInput: { isViewerCommandInput($0) }
                 ) {
                     draftText = replaced
+                    effectiveText = replaced
+                } else {
+                    effectiveText = newValue
                 }
+                cancelHistoryRecallIfEdited(effectiveText)
             }
             .onChange(of: isInputFocused) { _, focused in
                 onTextInputFocusChanged(focused)
@@ -259,6 +275,78 @@
             .accessibilityIdentifier(WorldChatBarGeometry.feedTestTag)
         }
 
+        private func recentLinesMenu(scheme: LinkpointScheme) -> some View {
+            Menu {
+                ForEach(
+                    Array(socialChatStore.localChatInputHistory.recentLines.enumerated()),
+                    id: \.offset
+                ) { _, line in
+                    Button {
+                        applyRecentLine(line)
+                    } label: {
+                        Text(verbatim: line)
+                    }
+                }
+            } label: {
+                Image(systemName: "clock.arrow.circlepath")
+                    .foregroundStyle(scheme.onSurface.color)
+                    .frame(minWidth: 48, minHeight: 48)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L10n.Shell.Chat.recentLinesA11y.key)
+            .accessibilityIdentifier(WorldChatBarGeometry.recentLinesTestTag)
+        }
+
+        private func applyRecentLine(_ line: String) {
+            socialChatStore.localChatInputHistory.noteManualEdit()
+            recalledText = nil
+            autoReplaceController.syncExternalText(line)
+            draftText = line
+            isInputFocused = true
+        }
+
+        private func recallPreviousLine() -> Bool {
+            guard let recalled = socialChatStore.localChatInputHistory.stepUp(currentDraft: draftText) else {
+                return false
+            }
+            recalledText = recalled
+            autoReplaceController.syncExternalText(recalled)
+            draftText = recalled
+            return true
+        }
+
+        private func recallNextLine() -> Bool {
+            guard let recalled = socialChatStore.localChatInputHistory.stepDown() else {
+                return false
+            }
+            recalledText = socialChatStore.localChatInputHistory.isNavigating ? recalled : nil
+            autoReplaceController.syncExternalText(recalled)
+            draftText = recalled
+            return true
+        }
+
+        private func handleHistoryKey(stepUp: Bool) -> KeyPress.Result {
+            guard ChatInputHistoryBuffer.shouldHandleHistoryKey(
+                text: draftText,
+                isControlPressed: false
+            ) else {
+                return .ignored
+            }
+            let handled = stepUp ? recallPreviousLine() : recallNextLine()
+            return handled ? .handled : .ignored
+        }
+
+        private func cancelHistoryRecallIfEdited(_ effective: String) {
+            guard socialChatStore.localChatInputHistory.isNavigating,
+                  let recalledText,
+                  effective != recalledText
+            else {
+                return
+            }
+            socialChatStore.localChatInputHistory.noteManualEdit()
+            self.recalledText = nil
+        }
+
         private func isViewerCommandInput(_ raw: String) -> Bool {
             let first = ChatAutoReplaceEngine.firstWord(raw)
             guard !first.isEmpty else { return false }
@@ -277,6 +365,13 @@
             guard !trimmed.isEmpty else { return }
 
             socialChatStore.sendChatLine(trimmed, speechRange: range.speechRange, channel: 0) { outcome in
+                switch outcome {
+                case .sent, .consumed, .macro, .navigationHandled, .navigationNotice:
+                    socialChatStore.localChatInputHistory.record(trimmed)
+                    recalledText = nil
+                case .notConnected, .empty:
+                    break
+                }
                 switch outcome {
                 case .sent:
                     draftText = ""

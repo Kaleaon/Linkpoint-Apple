@@ -278,4 +278,64 @@ final class FocusRingPolicyTests: XCTestCase {
         XCTAssertEqual(surfaceModifier.haloWidth, FocusRingPolicy.defaultHaloWidth)
         XCTAssertEqual(FocusRingPolicy.defaultCornerRadius, 8)
     }
+
+    private func resolveButtonStyle<S: ButtonStyle>(_ style: S) -> S {
+        style
+    }
+
+    /// Static `ButtonStyle` shorthands resolve cleanly for rounded rectangle,
+    /// capsule, circle, and rectangle shapes with default and custom widths.
+    func testFocusableButtonStyleShorthands() {
+        let defaultRounded: LinkpointFocusableButtonStyle<RoundedRectangle> = resolveButtonStyle(
+            .linkpointFocusable
+        )
+        XCTAssertEqual(defaultRounded.shape.cornerSize.width, FocusRingPolicy.defaultCornerRadius)
+        XCTAssertEqual(defaultRounded.shape.cornerSize.height, FocusRingPolicy.defaultCornerRadius)
+        XCTAssertEqual(defaultRounded.ringWidth, FocusRingPolicy.defaultRingWidth)
+        XCTAssertEqual(defaultRounded.haloWidth, FocusRingPolicy.defaultHaloWidth)
+
+        let customRounded: LinkpointFocusableButtonStyle<RoundedRectangle> = resolveButtonStyle(
+            .linkpointFocusable(cornerRadius: 12, ringWidth: 3.0, haloWidth: 1.5)
+        )
+        XCTAssertEqual(customRounded.shape.cornerSize.width, 12)
+        XCTAssertEqual(customRounded.shape.cornerSize.height, 12)
+        XCTAssertEqual(customRounded.ringWidth, 3.0)
+        XCTAssertEqual(customRounded.haloWidth, 1.5)
+
+        let defaultCapsule: LinkpointFocusableButtonStyle<Capsule> = resolveButtonStyle(
+            .linkpointFocusableCapsule
+        )
+        XCTAssertEqual(defaultCapsule.ringWidth, FocusRingPolicy.defaultRingWidth)
+        XCTAssertEqual(defaultCapsule.haloWidth, FocusRingPolicy.defaultHaloWidth)
+
+        let customCapsule: LinkpointFocusableButtonStyle<Capsule> = resolveButtonStyle(
+            .linkpointFocusableCapsule(ringWidth: 2.5, haloWidth: 1.25)
+        )
+        XCTAssertEqual(customCapsule.ringWidth, 2.5)
+        XCTAssertEqual(customCapsule.haloWidth, 1.25)
+
+        let defaultCircle: LinkpointFocusableButtonStyle<Circle> = resolveButtonStyle(
+            .linkpointFocusableCircle
+        )
+        XCTAssertEqual(defaultCircle.ringWidth, FocusRingPolicy.defaultRingWidth)
+        XCTAssertEqual(defaultCircle.haloWidth, FocusRingPolicy.defaultHaloWidth)
+
+        let customCircle: LinkpointFocusableButtonStyle<Circle> = resolveButtonStyle(
+            .linkpointFocusableCircle(ringWidth: 3.0, haloWidth: 2.0)
+        )
+        XCTAssertEqual(customCircle.ringWidth, 3.0)
+        XCTAssertEqual(customCircle.haloWidth, 2.0)
+
+        let defaultRectangle: LinkpointFocusableButtonStyle<Rectangle> = resolveButtonStyle(
+            .linkpointFocusableRectangle
+        )
+        XCTAssertEqual(defaultRectangle.ringWidth, FocusRingPolicy.defaultRingWidth)
+        XCTAssertEqual(defaultRectangle.haloWidth, FocusRingPolicy.defaultHaloWidth)
+
+        let customRectangle: LinkpointFocusableButtonStyle<Rectangle> = resolveButtonStyle(
+            .linkpointFocusableRectangle(ringWidth: 4.0, haloWidth: 1.5)
+        )
+        XCTAssertEqual(customRectangle.ringWidth, 4.0)
+        XCTAssertEqual(customRectangle.haloWidth, 1.5)
+    }
 }
