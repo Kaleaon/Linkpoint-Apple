@@ -490,3 +490,124 @@ enum MicRecorderFailurePolicy {
         return fallback
     }
 }
+
+/// Mirror cycle 849 (iOS, staged cycle 848 under s1678 lock): mic recorder
+/// shell state policy, the shell half queued after cycle 847
+/// landed `MicRecorderFailurePolicy` (typed failures) with no
+/// recorder surface. Android origin: mic recorder 6049d9a1.
+/// Expressed in iOS parameters only: single-window sheet,
+/// AVAudioSession interruption/route-change, strict background
+/// lifecycle, microphone-permission denial. No catalog strings
+/// are invented here; `upload_mic_*` x11 keys land with wiring.
+enum MicRecorderShellPolicy {
+    enum FailureKind: Equatable {
+        case permissionDenied
+        case emptyCapture
+        case readFailed
+        case playbackFailed
+        case encodeFailed
+        case uploadFailed
+    }
+
+    enum Phase: Equatable {
+        case idle
+        case requestingPermission
+        case recording
+        case pausedInterrupted
+        case reviewing
+        case uploading
+        case done
+        case failed(FailureKind)
+    }
+
+    struct State: Equatable {
+        var phase: Phase = .idle
+        var capturedSeconds: Double = 0
+    }
+
+    enum Event: Equatable {
+        case startTapped(permissionGranted: Bool?)
+        case permissionResolved(granted: Bool)
+        case tick(seconds: Double)
+        case stopTapped
+        case interruptionBegan
+        case interruptionEnded(shouldResume: Bool)
+        case routeChangedOldDeviceUnavailable
+        case enteredBackground
+        case uploadTapped
+        case uploadFinished(success: Bool)
+        case playbackFailed
+        case encodeFailed
+        case cancelTapped
+        case reset
+    }
+
+    /// Captures shorter than this are treated as empty, matching
+    /// the cycle-847 empty-capture failure instead of uploading
+    /// a tap-noise clip.
+    static let minimumCaptureSeconds: Double = 0.5
+    /// Hard cap so a forgotten recorder cannot grow unbounded
+    /// in a background-limited app; reaching it finalizes to
+    /// review exactly like Stop.
+    static let maximumCaptureSeconds: Double = 120
+
+    static func reduce(_ state: State, _ event: Event) -> State {
+        var next = state
+        switch (state.phase, event) {
+        case (.idle, .startTapped(let granted)),
+             (.failed, .startTapped(let granted)),
+             (.done, .startTapped(let granted)):
+            next.capturedSeconds = 0
+            switch granted {
+            case .some(true): next.phase = .recording
+            case .some(false): next.phase = .failed(.permissionDenied)
+            case .none: next.phase = .requestingPermission
+            }
+        case (.requestingPermission, .permissionResolved(let granted)):
+            next.phase = granted ? .recording : .failed(.permissionDenied)
+        case (.recording, .tick(let seconds)):
+            let clean = seconds.isFinite ? max(seconds, 0) : 0
+            next.capturedSeconds = min(
+                state.capturedSeconds + clean, maximumCaptureSeconds)
+            if next.capturedSeconds >= maximumCaptureSeconds {
+                next.phase = .reviewing
+            }
+        case (.recording, .stopTapped),
+             (.pausedInterrupted, .stopTapped):
+            next.phase = state.capturedSeconds >= minimumCaptureSeconds
+                ? .reviewing : .failed(.emptyCapture)
+        case (.recording, .interruptionBegan),
+             (.recording, .routeChangedOldDeviceUnavailable):
+            // Call/Siri/route loss: keep the partial capture,
+            // never silently keep recording through it.
+            next.phase = .pausedInterrupted
+        case (.pausedInterrupted, .interruptionEnded(let shouldResume)):
+            if shouldResume {
+                next.phase = .recording
+            } else {
+                next.phase = state.capturedSeconds >= minimumCaptureSeconds
+                    ? .reviewing : .failed(.emptyCapture)
+            }
+        case (.recording, .enteredBackground),
+             (.pausedInterrupted, .enteredBackground):
+            // iOS background limits: finalize, do not record on.
+            next.phase = state.capturedSeconds >= minimumCaptureSeconds
+                ? .reviewing : .failed(.emptyCapture)
+        case (.reviewing, .uploadTapped):
+            next.phase = state.capturedSeconds >= minimumCaptureSeconds
+                ? .uploading : .failed(.emptyCapture)
+        case (.uploading, .uploadFinished(let success)):
+            next.phase = success ? .done : .failed(.uploadFailed)
+        case (.reviewing, .playbackFailed):
+            next.phase = .failed(.playbackFailed)
+        case (.reviewing, .encodeFailed),
+             (.uploading, .encodeFailed):
+            next.phase = .failed(.encodeFailed)
+        case (_, .cancelTapped), (_, .reset):
+            next = State()
+        default:
+            break
+        }
+        return next
+    }
+}

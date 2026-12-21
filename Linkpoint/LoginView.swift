@@ -44,6 +44,8 @@ struct LoginView: View {
     /// never in a floater, never in the WKWebView sheet).
     @Environment(\.openURL) private var openURL
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
     @Environment(\.linkpointReduceTransparency) private var reduceTransparency
     @Environment(\.locale) private var locale
 
@@ -124,6 +126,9 @@ struct LoginView: View {
     @State private var bugReportsSheetOpen = false
     /// The unified "Help & About" sheet, opened from the login options menu.
     @State private var helpSheetOpen = false
+    /// Pre-login Backup & Restore sheet so fresh installs can import custom
+    /// grids, saved login profiles, and account settings before signing in.
+    @State private var backupRestoreSheetOpen = false
     /// Post-disconnect retained-chat sheet (G-698-1),
     /// opened from the disconnect banner's View-chat
     /// strip; read-only, like Android's sheet.
@@ -255,7 +260,7 @@ struct LoginView: View {
     }
 
     private var isAnySecondarySheetOpen: Bool {
-        joinSheetOpen || languageSheetOpen || appearanceSheetOpen || bugReportsSheetOpen || helpSheetOpen
+        joinSheetOpen || languageSheetOpen || appearanceSheetOpen || bugReportsSheetOpen || helpSheetOpen || backupRestoreSheetOpen
             || retainedChatSheetOpen || offlineHubSheetOpen
     }
 
@@ -888,6 +893,16 @@ struct LoginView: View {
             HelpAndAboutView()
                 .linkpointScreenSurface()
         }
+        .sheet(isPresented: $backupRestoreSheetOpen) {
+            SettingsBackupView(
+                embeddedInNavigationStack: false,
+                preLoginMode: true,
+                onRestoreCompleted: {
+                    reloadAfterBackupRestore()
+                }
+            )
+            .linkpointScreenSurface()
+        }
         .sheet(isPresented: $retainedChatSheetOpen) {
             RetainedChatSheetView(
                 lines: socialChatStore.retainedChatSnapshot?.lines
@@ -1113,7 +1128,7 @@ struct LoginView: View {
                     if !addingCustomGrid, let customGridError {
                         Text(customGridError)
                             .linkpointFont(13)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast))
                             .linkpointPoliteStatus(customGridError)
                             .accessibilityIdentifier("login_custom_grid_error")
                     } else if !addingCustomGrid, let customGridStatusMessage {
@@ -1183,7 +1198,7 @@ struct LoginView: View {
                     if let customGridError {
                         Text(customGridError)
                             .linkpointFont(13)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast))
                             .linkpointPoliteStatus(customGridError)
                             .accessibilityIdentifier("login_custom_grid_error")
                     } else if let customGridStatusMessage {
@@ -1490,7 +1505,7 @@ struct LoginView: View {
         if let mfaMessage {
             Text(mfaMessage)
                 .linkpointFont(15)
-                .foregroundStyle(.orange)
+                .foregroundStyle(theme.statusColor(.warning, colourblindPreset: colourblindPreset, highContrast: highContrast))
                 // Mirror cycle 90 (PR #12): the NeedsMfa
                 // message is a polite live region on the
                 // trunk (linkpointPoliteStatus) — the iOS
@@ -1726,7 +1741,7 @@ struct LoginView: View {
                         VStack(alignment: .leading, spacing: 8) {
                             Text(warningText)
                                 .linkpointFont(13)
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(theme.statusColor(.warning, colourblindPreset: colourblindPreset, highContrast: highContrast))
                                 .linkpointPoliteStatus(warningText)
                                 .accessibilityIdentifier("login_custom_start_unrecognized_host_warning")
                             Button(L10n.Login.addCustomGrid.key) {
@@ -1746,7 +1761,7 @@ struct LoginView: View {
                         VStack(alignment: .leading, spacing: 8) {
                             Text(warningText)
                                 .linkpointFont(13)
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(theme.statusColor(.warning, colourblindPreset: colourblindPreset, highContrast: highContrast))
                                 .linkpointPoliteStatus(warningText)
                                 .accessibilityIdentifier("login_custom_start_mismatched_grid_warning")
                             Button(L10n.Shell.Login.switchToMatchedGrid.key) {
@@ -1769,7 +1784,7 @@ struct LoginView: View {
                 } else if unresolvedSlurlNotice == nil {
                     Text(L10n.Shell.Login.enterAValidRegionName.key)
                         .linkpointFont(13)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast))
                         // Mirror cycle 90 (PR #12): a
                         // validation error is a polite live
                         // region on the trunk — posted here
@@ -2019,7 +2034,7 @@ struct LoginView: View {
         if let failureMessage {
             Text(failureMessage)
                 .linkpointFont(15)
-                .foregroundStyle(.red)
+                .foregroundStyle(theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast))
                 .accessibilityIdentifier("login-error")
                 // Mirror cycle 90 (PR #12): LoginUi.Failed
                 // is an assertive live region on the trunk
@@ -2096,6 +2111,17 @@ struct LoginView: View {
         .disabled(working)
         .accessibilityIdentifier("login_offline_companion_hub")
 
+        Button {
+            backupRestoreSheetOpen = true
+        } label: {
+            Label(L10n.Shell.Login.restoreBackup.key, systemImage: "arrow.counterclockwise.circle")
+                .linkpointFont(.subheadline)
+                .frame(maxWidth: .infinity, minHeight: 44)
+        }
+        .buttonStyle(.bordered)
+        .disabled(working)
+        .accessibilityIdentifier("login_restore_backup_button")
+
         Text(L10n.Shell.Login.passwordsAreSentOnlyTo.key)
             .linkpointFont(13)
             .foregroundStyle(.secondary)
@@ -2158,6 +2184,17 @@ struct LoginView: View {
                 .accessibilityIdentifier("appearance-settings")
 
                 Button {
+                    backupRestoreSheetOpen = true
+                } label: {
+                    Label {
+                        Text(L10n.Shell.Login.restoreBackup.key)
+                    } icon: {
+                        Image(systemName: "arrow.counterclockwise.circle")
+                    }
+                }
+                .accessibilityIdentifier("login_menu_restore_backup_button")
+
+                Button {
                     bugReportsSheetOpen = true
                 } label: {
                     Label(
@@ -2183,13 +2220,18 @@ struct LoginView: View {
                 HStack(spacing: 4) {
                     Image(systemName: "ellipsis.circle")
                     if lifecycleStore.diagnosticsCrashCount > 0 {
+                        let crashTokens = theme.statusTokens(
+                            for: .error,
+                            colourblindPreset: colourblindPreset,
+                            highContrast: highContrast
+                        )
                         Text(verbatim: "\(lifecycleStore.diagnosticsCrashCount)")
                             .linkpointFont(.caption2)
                             .fontWeight(.bold)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 2)
-                            .background(.red, in: Capsule())
-                            .foregroundStyle(.white)
+                            .background(crashTokens.foreground.color, in: Capsule())
+                            .foregroundStyle(crashTokens.onSolid.color)
                     }
                 }
                 .frame(
@@ -2204,6 +2246,30 @@ struct LoginView: View {
                     : "Options"
             )
             .accessibilityIdentifier("login_options_menu")
+        }
+    }
+
+    /// Reloads custom grids, saved login profiles, login destinations, and
+    /// remembered pre-login settings immediately after a pre-login backup restore.
+    private func reloadAfterBackupRestore() {
+        let defaults = UserDefaults.standard
+        let reloadedProfiles = LoginProfileStore.load(from: defaults)
+        profiles = reloadedProfiles
+        customGrids = CustomGridStore.load(from: defaults)
+        if let currentSelection = selectedProfile,
+           !reloadedProfiles.contains(where: { $0.normalizedIdentity() == currentSelection.normalizedIdentity() }) {
+            selectedProfile = nil
+        }
+        grid = SessionBridge.grid(forKey: grid.key)
+        reloadLoginDestinations()
+        if !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            renderingSettingsStore.loadRememberedPreLoginSettings(
+                account: (gridKey: grid.key, name: name)
+            )
+        } else if let firstProfile = reloadedProfiles.first {
+            renderingSettingsStore.loadRememberedPreLoginSettings(
+                account: (gridKey: firstProfile.gridKey, name: firstProfile.name)
+            )
         }
     }
 

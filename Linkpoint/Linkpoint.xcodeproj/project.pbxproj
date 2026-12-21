@@ -251,6 +251,8 @@
 		D113100000000018 /* AccountUserDefaults.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11310000000001C /* AccountUserDefaults.swift */; };
 		A1B2C3D4E5F6B701 /* ReliabilityPrimitives.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6B702 /* ReliabilityPrimitives.swift */; };
 		A1B2C3D4E5F6F30C /* SharedChatComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F30D /* SharedChatComponents.swift */; };
+		D9A1E4F28B3C401A7E5B0001 /* TranscriptSearchEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9A1E4F28B3C401A7E5B0002 /* TranscriptSearchEngine.swift */; };
+		D9A1E4F28B3C401A7E5B0003 /* TranscriptSearchViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9A1E4F28B3C401A7E5B0004 /* TranscriptSearchViews.swift */; };
 		C4A7F1E2093B48D100000001 /* ChatInputValidationPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4A7F1E2093B48D100000002 /* ChatInputValidationPolicy.swift */; };
 		C4A7F1E2093B48D100000003 /* PaidGroupInviteConfirmationSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4A7F1E2093B48D100000004 /* PaidGroupInviteConfirmationSheet.swift */; };
 		A1B2C3D4E5F60402 /* AppLifecycleCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60403 /* AppLifecycleCoordinator.swift */; };
@@ -470,6 +472,7 @@
 		C57341FF201B4F5FB00F0003 /* CapabilityGatewaysAndUploadsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C57341FF201B4F5FB00F0004 /* CapabilityGatewaysAndUploadsTests.swift */; };
 		C470470470470462 /* SystemDialogPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C470470470470463 /* SystemDialogPolicyTests.swift */; };
 		C470470470479000 /* ChatInputHistoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C470470470479001 /* ChatInputHistoryTests.swift */; };
+		D9A1E4F28B3C401A7E5B0005 /* TranscriptSearchEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9A1E4F28B3C401A7E5B0006 /* TranscriptSearchEngineTests.swift */; };
 		C470470470479002 /* SoundRadarPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C470470470479003 /* SoundRadarPolicyTests.swift */; };
 		C470470470479004 /* SlashCommandNoticePolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C470470470479005 /* SlashCommandNoticePolicyTests.swift */; };
 		C470470470479006 /* ChatLogChannelLabelPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C470470470479007 /* ChatLogChannelLabelPolicyTests.swift */; };
@@ -935,6 +938,9 @@
 		5E55104C0000000000000001 /* TeleportRecoveryHostTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E55104C0000000000000002 /* TeleportRecoveryHostTests.swift */; };
 		D11310000000002B /* AccountFileStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11310000000002D /* AccountFileStore.swift */; };
 		D11310000000002E /* AccountFileStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11310000000002F /* AccountFileStoreTests.swift */; };
+		E9B4C10000000001 /* SettingsBackupStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9B4C10000000002 /* SettingsBackupStore.swift */; };
+		E9B4C10000000003 /* SettingsBackupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9B4C10000000004 /* SettingsBackupView.swift */; };
+		E9B4C10000000005 /* SettingsBackupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9B4C10000000006 /* SettingsBackupTests.swift */; };
 		E70B100000000001 /* OfflineOutboxStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E70B100000000002 /* OfflineOutboxStore.swift */; };
 		E70B100000000003 /* OfflineOutboxSyncCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = E70B100000000004 /* OfflineOutboxSyncCoordinator.swift */; };
 		E70B100000000005 /* OfflineCompanionHubView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E70B100000000006 /* OfflineCompanionHubView.swift */; };
@@ -1360,6 +1366,8 @@
 		D11310000000001C /* AccountUserDefaults.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountUserDefaults.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6B702 /* ReliabilityPrimitives.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReliabilityPrimitives.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6F30D /* SharedChatComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedChatComponents.swift; sourceTree = "<group>"; };
+		D9A1E4F28B3C401A7E5B0002 /* TranscriptSearchEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranscriptSearchEngine.swift; sourceTree = "<group>"; };
+		D9A1E4F28B3C401A7E5B0004 /* TranscriptSearchViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranscriptSearchViews.swift; sourceTree = "<group>"; };
 		C4A7F1E2093B48D100000002 /* ChatInputValidationPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatInputValidationPolicy.swift; sourceTree = "<group>"; };
 		C4A7F1E2093B48D100000004 /* PaidGroupInviteConfirmationSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaidGroupInviteConfirmationSheet.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60403 /* AppLifecycleCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLifecycleCoordinator.swift; sourceTree = "<group>"; };
@@ -1579,6 +1587,7 @@
 		C57341FF201B4F5FB00F0004 /* CapabilityGatewaysAndUploadsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CapabilityGatewaysAndUploadsTests.swift; sourceTree = "<group>"; };
 		C470470470470463 /* SystemDialogPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemDialogPolicyTests.swift; sourceTree = "<group>"; };
 		C470470470479001 /* ChatInputHistoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatInputHistoryTests.swift; sourceTree = "<group>"; };
+		D9A1E4F28B3C401A7E5B0006 /* TranscriptSearchEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranscriptSearchEngineTests.swift; sourceTree = "<group>"; };
 		C470470470479003 /* SoundRadarPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundRadarPolicyTests.swift; sourceTree = "<group>"; };
 		C470470470479005 /* SlashCommandNoticePolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlashCommandNoticePolicyTests.swift; sourceTree = "<group>"; };
 		C470470470479007 /* ChatLogChannelLabelPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatLogChannelLabelPolicyTests.swift; sourceTree = "<group>"; };
@@ -2046,6 +2055,9 @@
 		5E55104C0000000000000002 /* TeleportRecoveryHostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeleportRecoveryHostTests.swift; sourceTree = "<group>"; };
 		D11310000000002D /* AccountFileStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountFileStore.swift; sourceTree = "<group>"; };
 		D11310000000002F /* AccountFileStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountFileStoreTests.swift; sourceTree = "<group>"; };
+		E9B4C10000000002 /* SettingsBackupStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsBackupStore.swift; sourceTree = "<group>"; };
+		E9B4C10000000004 /* SettingsBackupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsBackupView.swift; sourceTree = "<group>"; };
+		E9B4C10000000006 /* SettingsBackupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsBackupTests.swift; sourceTree = "<group>"; };
 		E70B100000000002 /* OfflineOutboxStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflineOutboxStore.swift; sourceTree = "<group>"; };
 		E70B100000000004 /* OfflineOutboxSyncCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflineOutboxSyncCoordinator.swift; sourceTree = "<group>"; };
 		E70B100000000006 /* OfflineCompanionHubView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflineCompanionHubView.swift; sourceTree = "<group>"; };
@@ -2575,6 +2587,8 @@
 				D11310000000001C /* AccountUserDefaults.swift */,
 				A1B2C3D4E5F6B702 /* ReliabilityPrimitives.swift */,
 				A1B2C3D4E5F6F30D /* SharedChatComponents.swift */,
+				D9A1E4F28B3C401A7E5B0002 /* TranscriptSearchEngine.swift */,
+				D9A1E4F28B3C401A7E5B0004 /* TranscriptSearchViews.swift */,
 				C4A7F1E2093B48D100000002 /* ChatInputValidationPolicy.swift */,
 				C4A7F1E2093B48D100000004 /* PaidGroupInviteConfirmationSheet.swift */,
 				A1B2C3D4E5F60403 /* AppLifecycleCoordinator.swift */,
@@ -2779,6 +2793,8 @@
 				D11310000000001F /* LocalChatModel.swift */,
 				A1B2C3D4E5F6F301 /* DockedPanelHostViews.swift */,
 				D11310000000002D /* AccountFileStore.swift */,
+				E9B4C10000000002 /* SettingsBackupStore.swift */,
+				E9B4C10000000004 /* SettingsBackupView.swift */,
 				E70B100000000002 /* OfflineOutboxStore.swift */,
 				E70B100000000004 /* OfflineOutboxSyncCoordinator.swift */,
 				E70B100000000006 /* OfflineCompanionHubView.swift */,
@@ -3030,6 +3046,7 @@
 				C57341FF201B4F5FB00F0004 /* CapabilityGatewaysAndUploadsTests.swift */,
 				C470470470470463 /* SystemDialogPolicyTests.swift */,
 				C470470470479001 /* ChatInputHistoryTests.swift */,
+				D9A1E4F28B3C401A7E5B0006 /* TranscriptSearchEngineTests.swift */,
 				C470470470479003 /* SoundRadarPolicyTests.swift */,
 				C470470470479005 /* SlashCommandNoticePolicyTests.swift */,
 				C470470470479007 /* ChatLogChannelLabelPolicyTests.swift */,
@@ -3290,6 +3307,7 @@
 				A1B2C3D4E5F603FB /* LocalChatAndMessagesTests.swift */,
 				C4A7F1E2093B48D100000006 /* ChatFeedbackAndPaidOfferTests.swift */,
 				D11310000000002F /* AccountFileStoreTests.swift */,
+				E9B4C10000000006 /* SettingsBackupTests.swift */,
 				E70B10000000000A /* OfflineOutboxTests.swift */,
 				D724000000000004 /* NotecardDraftStoreTests.swift */,
 				A1B2C3D4E5F60425 /* LaunchModalAndLoginValidationTests.swift */,
@@ -3783,6 +3801,8 @@
 				D113100000000018 /* AccountUserDefaults.swift in Sources */,
 				A1B2C3D4E5F6B701 /* ReliabilityPrimitives.swift in Sources */,
 				A1B2C3D4E5F6F30C /* SharedChatComponents.swift in Sources */,
+				D9A1E4F28B3C401A7E5B0001 /* TranscriptSearchEngine.swift in Sources */,
+				D9A1E4F28B3C401A7E5B0003 /* TranscriptSearchViews.swift in Sources */,
 				C4A7F1E2093B48D100000001 /* ChatInputValidationPolicy.swift in Sources */,
 				C4A7F1E2093B48D100000003 /* PaidGroupInviteConfirmationSheet.swift in Sources */,
 				A1B2C3D4E5F60402 /* AppLifecycleCoordinator.swift in Sources */,
@@ -3991,6 +4011,8 @@
 				D11310000000001B /* LocalChatModel.swift in Sources */,
 				A1B2C3D4E5F6F300 /* DockedPanelHostViews.swift in Sources */,
 				D11310000000002B /* AccountFileStore.swift in Sources */,
+				E9B4C10000000001 /* SettingsBackupStore.swift in Sources */,
+				E9B4C10000000003 /* SettingsBackupView.swift in Sources */,
 				E70B100000000001 /* OfflineOutboxStore.swift in Sources */,
 				E70B100000000003 /* OfflineOutboxSyncCoordinator.swift in Sources */,
 				E70B100000000005 /* OfflineCompanionHubView.swift in Sources */,
@@ -4213,6 +4235,7 @@
 				C57341FF201B4F5FB00F0003 /* CapabilityGatewaysAndUploadsTests.swift in Sources */,
 				C470470470470462 /* SystemDialogPolicyTests.swift in Sources */,
 				C470470470479000 /* ChatInputHistoryTests.swift in Sources */,
+				D9A1E4F28B3C401A7E5B0005 /* TranscriptSearchEngineTests.swift in Sources */,
 				C470470470479002 /* SoundRadarPolicyTests.swift in Sources */,
 				C470470470479004 /* SlashCommandNoticePolicyTests.swift in Sources */,
 				C470470470479006 /* ChatLogChannelLabelPolicyTests.swift in Sources */,
@@ -4474,6 +4497,7 @@
 				A1B2C3D4E5F603FA /* LocalChatAndMessagesTests.swift in Sources */,
 				C4A7F1E2093B48D100000005 /* ChatFeedbackAndPaidOfferTests.swift in Sources */,
 				D11310000000002E /* AccountFileStoreTests.swift in Sources */,
+				E9B4C10000000005 /* SettingsBackupTests.swift in Sources */,
 				E70B100000000009 /* OfflineOutboxTests.swift in Sources */,
 				D724000000000003 /* NotecardDraftStoreTests.swift in Sources */,
 				A1B2C3D4E5F60424 /* LaunchModalAndLoginValidationTests.swift in Sources */,

@@ -240,3 +240,53 @@ final class VoiceParityPolicyTests: XCTestCase {
         )
     }
 }
+
+final class MicRecorderShellPolicyTests: XCTestCase {
+    private typealias P = MicRecorderShellPolicy
+
+    func testPermissionPaths() {
+        XCTAssertEqual(P.reduce(P.State(), .startTapped(permissionGranted: nil)).phase,
+                       .requestingPermission)
+        XCTAssertEqual(P.reduce(P.State(phase: .requestingPermission),
+                                .permissionResolved(granted: false)).phase,
+                       .failed(.permissionDenied))
+        XCTAssertEqual(P.reduce(P.State(), .startTapped(permissionGranted: false)).phase,
+                       .failed(.permissionDenied))
+    }
+
+    func testEmptyAndValidStop() {
+        XCTAssertEqual(P.reduce(P.State(phase: .recording, capturedSeconds: 0.2),
+                                .stopTapped).phase, .failed(.emptyCapture))
+        XCTAssertEqual(P.reduce(P.State(phase: .recording, capturedSeconds: 3),
+                                .stopTapped).phase, .reviewing)
+    }
+
+    func testInterruptionAndBackgroundFinalize() {
+        let rec = P.State(phase: .recording, capturedSeconds: 5)
+        XCTAssertEqual(P.reduce(rec, .interruptionBegan).phase, .pausedInterrupted)
+        XCTAssertEqual(P.reduce(rec, .enteredBackground).phase, .reviewing)
+        let paused = P.State(phase: .pausedInterrupted, capturedSeconds: 5)
+        XCTAssertEqual(P.reduce(paused, .interruptionEnded(shouldResume: false)).phase,
+                       .reviewing)
+        XCTAssertEqual(P.reduce(paused, .interruptionEnded(shouldResume: true)).phase,
+                       .recording)
+    }
+
+    func testCapAndUpload() {
+        let near = P.State(phase: .recording, capturedSeconds: 119)
+        let capped = P.reduce(near, .tick(seconds: 10))
+        XCTAssertEqual(capped.phase, .reviewing)
+        XCTAssertEqual(capped.capturedSeconds, P.maximumCaptureSeconds)
+        let review = P.State(phase: .reviewing, capturedSeconds: 5)
+        XCTAssertEqual(P.reduce(review, .uploadTapped).phase, .uploading)
+        XCTAssertEqual(P.reduce(P.State(phase: .uploading, capturedSeconds: 5),
+                                .uploadFinished(success: false)).phase,
+                       .failed(.uploadFailed))
+    }
+
+    func testCancelResetsAndStrayEventsIgnored() {
+        XCTAssertEqual(P.reduce(P.State(phase: .recording, capturedSeconds: 9),
+                                .cancelTapped), P.State())
+        XCTAssertEqual(P.reduce(P.State(), .uploadTapped).phase, .idle)
+    }
+}
