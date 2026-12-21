@@ -339,7 +339,11 @@ struct ObjectBuySheetView: View {
                                 .frame(width: 32, height: 32)
                                 .background(.secondary.opacity(0.12),
                                             in: RoundedRectangle(cornerRadius: 8))
-                                .accessibilityLabel(item.typeLabel)
+                                .accessibilityLabel(item.localizedTypeLabel(
+                                    assetTypeLabels:
+                                        AssetTypeLabels
+                                            .localized(
+                                                in: locale)))
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(item.name)
                                     .linkpointFont(.subheadline)
@@ -347,7 +351,11 @@ struct ObjectBuySheetView: View {
                                     .lineLimit(1)
                                 Text(item.subtitle(
                                     labels: ObjectBuyNextOwnerPermLabels
-                                        .localized(in: locale)
+                                        .localized(in: locale),
+                                    assetTypeLabels:
+                                        AssetTypeLabels
+                                            .localized(
+                                                in: locale)
                                 ))
                                 .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
@@ -634,7 +642,12 @@ struct ContentsActionsView: View {
                                 .linkpointEntityActionLabel(
                                     action: item.isScript ? "Open script" : "Open notecard",
                                     entity: item.name,
-                                    fallbackEntity: item.typeLabel
+                                    fallbackEntity: item
+                                        .localizedTypeLabel(
+                                            assetTypeLabels:
+                                                AssetTypeLabels
+                                                    .localized(
+                                                        in: locale))
                                 )
                                 .accessibilityIdentifier(item.isScript ? "contents_open_script" : "contents_open_notecard")
                             } else {
@@ -734,12 +747,16 @@ struct ContentsActionsView: View {
         HStack(spacing: 10) {
             Image(systemName: ObjectBuySheetLogic.taskItemSymbol(assetType: item.assetType))
                 .foregroundStyle(.secondary)
-                .accessibilityLabel(item.typeLabel)
+                .accessibilityLabel(item.localizedTypeLabel(
+                                    assetTypeLabels:
+                                        AssetTypeLabels
+                                            .localized(
+                                                in: locale)))
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.name)
                     .linkpointFont(.body)
                     .lineLimit(1)
-                Text("\(item.typeLabel) · \(item.permissionSummary(labels: ObjectBuyNextOwnerPermLabels.localized(in: locale)))")
+                Text("\(item.localizedTypeLabel(assetTypeLabels: AssetTypeLabels.localized(in: locale))) · \(item.permissionSummary(labels: ObjectBuyNextOwnerPermLabels.localized(in: locale)))")
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)

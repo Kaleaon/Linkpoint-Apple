@@ -866,3 +866,42 @@ final class LiveTaskInventoryAndLSLEditorTests: XCTestCase {
         XCTAssertTrue(singleResetFail.isError)
     }
 }
+
+
+final class ShoppingTaskItemLocalizedTypeLabelTests: XCTestCase {
+    private func item(_ assetType: Int) -> ShoppingTaskItem {
+        ShoppingTaskItem(
+            itemId: UUID(), name: "Thing",
+            assetType: assetType, typeLabel: "English",
+            nextOwnerMask: 0x0000_8000)
+    }
+
+    func testEnglishMatchesAndroidResolver() {
+        XCTAssertEqual(item(7).localizedTypeLabel(), "Notecard")
+        XCTAssertEqual(item(8).localizedTypeLabel(), "Folder")
+        XCTAssertEqual(item(11).localizedTypeLabel(), "Script")
+        XCTAssertEqual(item(24).localizedTypeLabel(), "Link")
+        XCTAssertEqual(
+            item(25).localizedTypeLabel(), "Folder link")
+        XCTAssertEqual(item(57).localizedTypeLabel(), "Material")
+        XCTAssertEqual(
+            item(99).localizedTypeLabel(), "Item (99)")
+    }
+
+    func testLocalizedLabelsAndSubtitle() {
+        var labels = AssetTypeLabels.english
+        labels.notecard = "Note X"
+        labels.itemWithCode = "Thing %1$lld"
+        XCTAssertEqual(
+            item(7).localizedTypeLabel(
+                assetTypeLabels: labels), "Note X")
+        XCTAssertEqual(
+            item(99).localizedTypeLabel(
+                assetTypeLabels: labels), "Thing 99")
+        XCTAssertTrue(
+            item(7).subtitle(assetTypeLabels: labels)
+                .hasPrefix("Note X · "))
+        XCTAssertTrue(
+            item(7).subtitle().hasPrefix("Notecard · "))
+    }
+}

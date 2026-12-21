@@ -357,13 +357,26 @@ struct ShoppingTaskItem: Equatable, Identifiable {
         return "\(ownerAccess) · Next: \(next)"
     }
 
+    /// Android 696cd704: buy-contents type word
+    /// resolves through the localized asset-type
+    /// labels (unknown codes keep their number);
+    /// stored typeLabel stays English for search.
+    func localizedTypeLabel(
+        assetTypeLabels: AssetTypeLabels = .english
+    ) -> String {
+        assetTypeLabels.inventoryLabel(for: assetType)
+    }
+
     func subtitle(
-        labels: ObjectBuyNextOwnerPermLabels = .english
+        labels: ObjectBuyNextOwnerPermLabels = .english,
+        assetTypeLabels: AssetTypeLabels = .english
     ) -> String {
         let perms = ObjectBuySheetLogic.formatNextOwnerPerms(
             mask: nextOwnerMask, labels: labels
         )
-        return "\(typeLabel) · \(perms)"
+        let type = localizedTypeLabel(
+            assetTypeLabels: assetTypeLabels)
+        return "\(type) · \(perms)"
     }
 }
 
