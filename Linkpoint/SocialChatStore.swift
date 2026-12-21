@@ -5555,6 +5555,11 @@ final class SocialChatStore {
         return RadarFriendRights.clamped(Int(friend.rightsGiven))
     }
 
+    func friendRightsHas(for agentId: UUID) -> Int {
+        guard let friend = friendsList.first(where: { $0.id == agentId }) else { return 0 }
+        return RadarFriendRights.clamped(Int(friend.rightsHas))
+    }
+
     func isResidentMuted(_ agentId: UUID, name: String? = nil) -> Bool {
         muteStore.isMuted(agentId: agentId, name: name)
     }
