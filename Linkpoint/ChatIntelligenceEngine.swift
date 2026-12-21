@@ -590,11 +590,9 @@ public enum ExtractiveChatDigestEngine {
         var results: [String] = []
         for rawLine in rawSummary.components(separatedBy: .newlines) {
             var line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
-            for prefix in ["•", "-", "*"] {
-                if line.hasPrefix(prefix) {
-                    line = String(line.dropFirst(prefix.count))
-                        .trimmingCharacters(in: .whitespacesAndNewlines)
-                }
+            for prefix in ["•", "-", "*"] where line.hasPrefix(prefix) {
+                line = String(line.dropFirst(prefix.count))
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
             }
             if let regex = numberedBulletRegex {
                 let nsLine = line as NSString

@@ -306,51 +306,52 @@ final class ChatIntelligenceTests: XCTestCase, @unchecked Sendable {
         XCTAssertNil(controller.digestStates["im_b"])
     }
 
-    @MainActor
     func testControllerHonorsMutedPeerAndPerThreadOptOutAndPersistsPreferences() async {
-        let suiteName = "prefs_\(UUID().uuidString)"
-        let defaults = makeSuiteDefaults(suiteName)
-        let controller = ChatIntelligenceController(
-            engine: DeterministicChatIntelligenceEngine(),
-            defaults: defaults
-        )
-        let incoming = [makeMessage(id: 1, text: "Want a TP to the club?")]
-
-        // Muted peer suppresses smart replies
-        controller.requestSmartReplies(threadKey: "im_muted", recentMessages: incoming, isPeerMuted: true)
-        XCTAssertNil(controller.smartReplies["im_muted"])
-        XCTAssertTrue(
-            controller.buildNotificationSmartReplies(
-                threadKey: "im_muted",
-                recentMessages: incoming,
-                isPeerMuted: true
-            ).isEmpty
-        )
-
-        // Per-thread opt-out suppresses digests and smart replies
-        controller.setThreadOptOut(threadKey: "im_private", optedOut: true)
-        XCTAssertTrue(controller.isThreadOptedOut("im_private"))
-        XCTAssertFalse(
-            controller.captureAndSummarizeUnread(
-                threadKey: "im_private",
-                threadTitle: "Private",
-                messages: (1 ... 6).map { makeMessage(id: Int64($0), text: "Msg \($0)") },
-                unreadCount: 6
+        await MainActor.run {
+            let suiteName = "prefs_\(UUID().uuidString)"
+            let defaults = makeSuiteDefaults(suiteName)
+            let controller = ChatIntelligenceController(
+                engine: DeterministicChatIntelligenceEngine(),
+                defaults: defaults
             )
-        )
+            let incoming = [makeMessage(id: 1, text: "Want a TP to the club?")]
 
-        // Persist threshold and toggles
-        controller.setUnreadThreshold(12)
-        controller.setDigestsEnabled(false)
-        controller.setSmartRepliesEnabled(false)
-        controller.setTier1EnhancementEnabled(false)
+            // Muted peer suppresses smart replies
+            controller.requestSmartReplies(threadKey: "im_muted", recentMessages: incoming, isPeerMuted: true)
+            XCTAssertNil(controller.smartReplies["im_muted"])
+            XCTAssertTrue(
+                controller.buildNotificationSmartReplies(
+                    threadKey: "im_muted",
+                    recentMessages: incoming,
+                    isPeerMuted: true
+                ).isEmpty
+            )
 
-        let reloaded = ChatIntelligencePreferences.load(from: defaults)
-        XCTAssertEqual(reloaded.unreadThreshold, 12)
-        XCTAssertFalse(reloaded.digestsEnabled)
-        XCTAssertFalse(reloaded.smartRepliesEnabled)
-        XCTAssertFalse(reloaded.tier1EnhancementEnabled)
-        XCTAssertTrue(reloaded.optedOutThreadKeys.contains("im_private"))
+            // Per-thread opt-out suppresses digests and smart replies
+            controller.setThreadOptOut(threadKey: "im_private", optedOut: true)
+            XCTAssertTrue(controller.isThreadOptedOut("im_private"))
+            XCTAssertFalse(
+                controller.captureAndSummarizeUnread(
+                    threadKey: "im_private",
+                    threadTitle: "Private",
+                    messages: (1 ... 6).map { makeMessage(id: Int64($0), text: "Msg \($0)") },
+                    unreadCount: 6
+                )
+            )
+
+            // Persist threshold and toggles
+            controller.setUnreadThreshold(12)
+            controller.setDigestsEnabled(false)
+            controller.setSmartRepliesEnabled(false)
+            controller.setTier1EnhancementEnabled(false)
+
+            let reloaded = ChatIntelligencePreferences.load(from: defaults)
+            XCTAssertEqual(reloaded.unreadThreshold, 12)
+            XCTAssertFalse(reloaded.digestsEnabled)
+            XCTAssertFalse(reloaded.smartRepliesEnabled)
+            XCTAssertFalse(reloaded.tier1EnhancementEnabled)
+            XCTAssertTrue(reloaded.optedOutThreadKeys.contains("im_private"))
+        }
     }
 
     @MainActor
