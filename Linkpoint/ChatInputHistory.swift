@@ -36,6 +36,7 @@ struct ChatInputHistoryBuffer: Equatable {
     }
 
     var size: Int { entries.count }
+    var hasHistory: Bool { !entries.isEmpty }
     var isRecalling: Bool { cursor != nil }
     var canRecallPrevious: Bool {
         !entries.isEmpty && (cursor == nil || (cursor ?? 0) > 0)
@@ -133,5 +134,27 @@ struct ChatInputHistoryBuffer: Equatable {
         text: String, isControlPressed: Bool
     ) -> Bool {
         isControlPressed || !text.contains("\n")
+    }
+}
+
+/// Session 1679: idle chat-assist collapse (Android
+/// `86f23a98`). The assist strip renders only while
+/// `@mention` suggestions or active sent-message recall are
+/// present, collapsing to zero height when idle; the recall
+/// entry point moves inline into the composer row, shown
+/// only with history, not already recalling, and an empty
+/// draft. Mention selection already commits immediately on
+/// iOS (no IME composing-span deferral to remove).
+enum ChatComposerAssistPolicy {
+    static func showsHistoryStrip(isRecalling: Bool) -> Bool {
+        isRecalling
+    }
+
+    static func showsInlineRecallTrigger(
+        hasHistory: Bool,
+        isRecalling: Bool,
+        draftIsEmpty: Bool
+    ) -> Bool {
+        hasHistory && !isRecalling && draftIsEmpty
     }
 }

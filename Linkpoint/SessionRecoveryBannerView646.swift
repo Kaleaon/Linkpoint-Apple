@@ -14,7 +14,12 @@ import SwiftUI
 
 struct SessionRecoveryBannerView646: View {
     let controller: SessionRecoveryLiveController646
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointReduceTransparency) private var reduceTransparency
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
 
     private var minTouchTarget: CGFloat {
         CGFloat(SessionRecoveryPolicy645.minTouchTargetPt)
@@ -71,10 +76,10 @@ struct SessionRecoveryBannerView646: View {
                         .accessibilityHidden(true)
                 } else if controller.phase == .recovered {
                     Image(systemName: "checkmark.circle")
-                        .foregroundStyle(.green)
+                        .foregroundStyle(theme.statusChromeColor(.positive, colourblindPreset: colourblindPreset, highContrast: highContrast))
                 } else {
                     Image(systemName: "wifi.exclamationmark")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(theme.statusChromeColor(.warning, colourblindPreset: colourblindPreset, highContrast: highContrast))
                 }
 
                 Text(verbatim: statusText)
@@ -106,7 +111,9 @@ struct SessionRecoveryBannerView646: View {
             }
             .padding(.horizontal)
             .padding(.vertical, 8)
-            .background(.regularMaterial)
+            .background(
+                theme.translucentSurfaceStyle(.regularMaterial, reduceTransparency: reduceTransparency)
+            )
             .overlay(alignment: .bottom) {
                 Divider()
             }

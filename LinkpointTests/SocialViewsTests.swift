@@ -300,4 +300,448 @@ final class SocialViewsTests: XCTestCase {
         XCTAssertFalse(RadarFriendRights.requiresConfirmation(toggling: RadarFriendRights.online, enabled: true))
         XCTAssertFalse(RadarFriendRights.requiresConfirmation(toggling: RadarFriendRights.map, enabled: true))
     }
+
+    // MARK: - Group & IM Conversation Indexes
+
+    func testImThreadGrouperComputesHasIncomingMentionForIncomingOutgoingAndEmptyTarget() {
+        let incomingMentionPartner = UUID(uuidString: "10000000-0000-0000-0000-000000000001")!
+        let outgoingMentionPartner = UUID(uuidString: "10000000-0000-0000-0000-000000000002")!
+        let pendingTargetPartner = UUID(uuidString: "10000000-0000-0000-0000-000000000003")!
+
+        let entries: [ImChatEntry] = [
+            ImChatEntry(
+                id: 1,
+                partnerId: incomingMentionPartner,
+                fromId: incomingMentionPartner,
+                fromName: "Alice",
+                text: "Hello there",
+                outgoing: false,
+                timestampMs: 1_000,
+                offline: false,
+                history: false,
+                isMention: false
+            ),
+            ImChatEntry(
+                id: 2,
+                partnerId: incomingMentionPartner,
+                fromId: incomingMentionPartner,
+                fromName: "Alice",
+                text: "Hey @Kaleaon!",
+                outgoing: false,
+                timestampMs: 2_000,
+                offline: false,
+                history: false,
+                isMention: true
+            ),
+            ImChatEntry(
+                id: 3,
+                partnerId: outgoingMentionPartner,
+                fromId: nil,
+                fromName: "Kaleaon Resident",
+                text: "@Bob ping",
+                outgoing: true,
+                timestampMs: 3_000,
+                offline: false,
+                history: false,
+                isMention: true
+            ),
+            ImChatEntry(
+                id: 4,
+                partnerId: outgoingMentionPartner,
+                fromId: outgoingMentionPartner,
+                fromName: "Bob",
+                text: "Pong",
+                outgoing: false,
+                timestampMs: 4_000,
+                offline: false,
+                history: false,
+                isMention: false
+            ),
+        ]
+
+        let summaries = ImThreadGrouper.group(
+            entries: entries,
+            imTarget: ImTarget(partnerId: pendingTargetPartner, partnerName: "Cara Pending")
+        )
+        let byId = Dictionary(uniqueKeysWithValues: summaries.map { ($0.id, $0) })
+
+        XCTAssertEqual(byId[incomingMentionPartner]?.hasIncomingMention, true)
+        XCTAssertEqual(byId[outgoingMentionPartner]?.hasIncomingMention, false)
+        XCTAssertEqual(byId[pendingTargetPartner]?.hasIncomingMention, false)
+
+        let defaultSummary = ImConversationSummary(
+            id: pendingTargetPartner,
+            partnerName: "Cara Pending",
+            entries: [],
+            lastTimestampMs: nil
+        )
+        XCTAssertFalse(defaultSummary.hasIncomingMention)
+    }
+
+    func testMergeGroupConversationsPreservesOrderSessionNamesFirstNoticeNameAndFallback() {
+        let memberId = UUID(uuidString: "20000000-0000-0000-0000-000000000001")!
+        let activeSessionId = UUID(uuidString: "20000000-0000-0000-0000-000000000002")!
+        let chatOnlyId = UUID(uuidString: "20000000-0000-0000-0000-000000000003")!
+        let noticeOnlyId = UUID(uuidString: "20000000-0000-0000-0000-000000000004")!
+
+        let notices = [
+            GroupNoticeRow(
+                id: UUID(uuidString: "20000000-0000-0000-0000-000000000101")!,
+                groupId: noticeOnlyId,
+                groupName: "First Notice Guild",
+                fromName: "Alice",
+                subject: "First",
+                body: "Body 1",
+                timestampMs: 1_000,
+                hasAttachment: false,
+                attachmentAssetType: nil,
+                attachmentName: nil,
+                attachmentState: .available
+            ),
+            GroupNoticeRow(
+                id: UUID(uuidString: "20000000-0000-0000-0000-000000000102")!,
+                groupId: noticeOnlyId,
+                groupName: "Second Notice Guild",
+                fromName: "Bob",
+                subject: "Second",
+                body: "Body 2",
+                timestampMs: 2_000,
+                hasAttachment: false,
+                attachmentAssetType: nil,
+                attachmentName: nil,
+                attachmentState: .available
+            ),
+        ]
+
+        let merged = mergeGroupConversations(
+            memberships: [GroupMembership(id: memberId, name: "Member Group", acceptNotices: true)],
+            activeSessionIds: [memberId, activeSessionId, activeSessionId],
+            chatSessionIds: [activeSessionId, chatOnlyId],
+            notices: notices,
+            sessionNames: [activeSessionId: "  Live Session Name  "]
+        )
+
+        XCTAssertEqual(merged, [
+            GroupConversationRow(id: memberId, name: "Member Group", isMember: true),
+            GroupConversationRow(id: activeSessionId, name: "Live Session Name", isMember: false),
+            GroupConversationRow(id: chatOnlyId, name: "—", isMember: false),
+            GroupConversationRow(id: noticeOnlyId, name: "First Notice Guild", isMember: false),
+        ])
+    }
+
+    @MainActor
+    func testSocialChatStoreGroupIndexesTrackMutationsMutesAndLogout() {
+        let suiteName = "SocialViewsTests.groupIndexes.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName) ?? .standard
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let store = SocialChatStore(chatLogStore: nil, muteDefaults: defaults)
+        let memberGroupId = UUID(uuidString: "30000000-0000-0000-0000-000000000001")!
+        let nonMemberSessionId = UUID(uuidString: "30000000-0000-0000-0000-000000000002")!
+        let mutedOnlyChatGroupId = UUID(uuidString: "30000000-0000-0000-0000-000000000003")!
+        let noticeOnlyGroupId = UUID(uuidString: "30000000-0000-0000-0000-000000000004")!
+        let cleanSenderId = UUID(uuidString: "30000000-0000-0000-0000-000000000010")!
+        let mutedSenderId = UUID(uuidString: "30000000-0000-0000-0000-000000000011")!
+        let sharedNoticeId = UUID(uuidString: "30000000-0000-0000-0000-000000000101")!
+        let summaryOnlyNoticeId = UUID(uuidString: "30000000-0000-0000-0000-000000000102")!
+        let extraGroupNoticeId = UUID(uuidString: "30000000-0000-0000-0000-000000000103")!
+
+        store.applyGroupMemberships([
+            GroupMembership(id: memberGroupId, name: "Builders", acceptNotices: true),
+        ])
+        store.applyGroupChatSessions([
+            GroupChatSessionRow(id: nonMemberSessionId, name: "Event Lounge", joined: true),
+        ])
+        store.applyGroupNoticeSummaries([
+            memberGroupId: [
+                GroupNoticeSummaryRow(
+                    id: sharedNoticeId,
+                    groupId: memberGroupId,
+                    groupName: "Builders",
+                    fromName: "Alice",
+                    subject: "Build Night",
+                    timestampMs: 1_000,
+                    hasAttachment: false,
+                    attachmentAssetType: nil
+                ),
+                GroupNoticeSummaryRow(
+                    id: summaryOnlyNoticeId,
+                    groupId: memberGroupId,
+                    groupName: "Builders",
+                    fromName: "Alice",
+                    subject: "Archive Notice",
+                    timestampMs: 900,
+                    hasAttachment: false,
+                    attachmentAssetType: nil
+                ),
+            ],
+        ])
+        store.applyGroupNotices([
+            GroupNoticeRow(
+                id: sharedNoticeId,
+                groupId: memberGroupId,
+                groupName: "Builders",
+                fromName: "Alice",
+                subject: "Build Night",
+                body: "Full body",
+                timestampMs: 1_000,
+                hasAttachment: false,
+                attachmentAssetType: nil,
+                attachmentName: nil,
+                attachmentState: .available
+            ),
+            GroupNoticeRow(
+                id: extraGroupNoticeId,
+                groupId: noticeOnlyGroupId,
+                groupName: "Notice Guild",
+                fromName: "Cara",
+                subject: "Welcome",
+                body: "Hello",
+                timestampMs: 1_100,
+                hasAttachment: false,
+                attachmentAssetType: nil,
+                attachmentName: nil,
+                attachmentState: .available
+            ),
+        ])
+        store.applyGroupChatEntries([
+            GroupChatEntry(
+                id: 1,
+                groupId: memberGroupId,
+                fromId: cleanSenderId,
+                fromName: "Clean Sender",
+                text: "First clean line",
+                outgoing: false,
+                timestampMs: 1_000,
+                offline: false,
+                history: false,
+                isMention: false
+            ),
+            GroupChatEntry(
+                id: 2,
+                groupId: memberGroupId,
+                fromId: mutedSenderId,
+                fromName: "Noisy Sender",
+                text: "Spam line",
+                outgoing: false,
+                timestampMs: 2_000,
+                offline: false,
+                history: false,
+                isMention: false
+            ),
+            GroupChatEntry(
+                id: 3,
+                groupId: mutedOnlyChatGroupId,
+                fromId: mutedSenderId,
+                fromName: "Noisy Sender",
+                text: "Only line in ad-hoc group",
+                outgoing: false,
+                timestampMs: 3_000,
+                offline: false,
+                history: false,
+                isMention: false
+            ),
+        ])
+
+        XCTAssertEqual(store.groupConversations, [
+            GroupConversationRow(id: memberGroupId, name: "Builders", isMember: true),
+            GroupConversationRow(id: nonMemberSessionId, name: "Event Lounge", isMember: false),
+            GroupConversationRow(id: mutedOnlyChatGroupId, name: "—", isMember: false),
+            GroupConversationRow(id: noticeOnlyGroupId, name: "Notice Guild", isMember: false),
+        ])
+        XCTAssertEqual(store.activeGroupSessionIds, [nonMemberSessionId])
+        XCTAssertEqual(store.lastGroupChatEntryByGroupId[memberGroupId]?.id, 2)
+        XCTAssertEqual(store.lastGroupChatEntryByGroupId[mutedOnlyChatGroupId]?.id, 3)
+        XCTAssertNil(store.lastGroupChatEntryByGroupId[nonMemberSessionId])
+        XCTAssertEqual(store.groupNoticeCountsByGroupId[memberGroupId], store.mergedNotices(for: memberGroupId).count)
+        XCTAssertEqual(store.groupNoticeCountsByGroupId[memberGroupId], 2)
+        XCTAssertEqual(store.groupNoticeCountsByGroupId[noticeOnlyGroupId], 1)
+
+        // Muting the noisy sender must immediately rebuild lastGroupChatEntryByGroupId and groupConversations.
+        store.applyGridMuteEntries([
+            MutedResidentRecord(id: mutedSenderId, name: "Noisy Sender", mutedAtMs: 4_000),
+        ])
+        XCTAssertEqual(store.lastGroupChatEntryByGroupId[memberGroupId]?.id, 1)
+        XCTAssertNil(store.lastGroupChatEntryByGroupId[mutedOnlyChatGroupId])
+        XCTAssertEqual(store.groupConversations.map(\.id), [
+            memberGroupId,
+            nonMemberSessionId,
+            noticeOnlyGroupId,
+        ])
+
+        // clearGroupChat() must empty all four derived indexes.
+        store.clearGroupChat()
+        XCTAssertTrue(store.groupConversations.isEmpty)
+        XCTAssertTrue(store.lastGroupChatEntryByGroupId.isEmpty)
+        XCTAssertTrue(store.activeGroupSessionIds.isEmpty)
+        XCTAssertTrue(store.groupNoticeCountsByGroupId.isEmpty)
+
+        // Re-populate and verify resetForLogout() leaves no stale derived rows.
+        store.applyGroupMemberships([
+            GroupMembership(id: memberGroupId, name: "Builders", acceptNotices: true),
+        ])
+        store.applyGroupChatSessions([
+            GroupChatSessionRow(id: memberGroupId, name: "Builders", joined: true),
+        ])
+        XCTAssertEqual(store.groupConversations.count, 1)
+        XCTAssertTrue(store.activeGroupSessionIds.contains(memberGroupId))
+
+        store.resetForLogout()
+        XCTAssertTrue(store.groupConversations.isEmpty)
+        XCTAssertTrue(store.lastGroupChatEntryByGroupId.isEmpty)
+        XCTAssertTrue(store.activeGroupSessionIds.isEmpty)
+        XCTAssertTrue(store.groupNoticeCountsByGroupId.isEmpty)
+    }
+
+    @MainActor
+    func testGroupAndImIndexBenchmarks() {
+        let suiteName = "SocialViewsTests.benchmarks.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName) ?? .standard
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let groupCount = 50
+        let groupIds = (0 ..< groupCount).map { _ in UUID() }
+        let memberships = groupIds.prefix(40).enumerated().map { idx, id in
+            GroupMembership(id: id, name: "Group \(idx)", acceptNotices: true)
+        }
+        let sessions = groupIds.prefix(16).enumerated().map { idx, id in
+            GroupChatSessionRow(id: id, name: "Session \(idx)", joined: true)
+        }
+        let groupEntries = (0 ..< 1_000).map { idx in
+            GroupChatEntry(
+                id: Int64(idx + 1),
+                groupId: groupIds[idx % groupCount],
+                fromId: nil,
+                fromName: "Resident \(idx % 12)",
+                text: "Message \(idx)",
+                outgoing: false,
+                timestampMs: Int64(1_000 + idx),
+                offline: false,
+                history: true,
+                isMention: false
+            )
+        }
+        let notices = (0 ..< 100).map { idx in
+            GroupNoticeRow(
+                id: UUID(),
+                groupId: groupIds[idx % groupCount],
+                groupName: "Notice Group \(idx % groupCount)",
+                fromName: "Officer",
+                subject: "Notice \(idx)",
+                body: "Body \(idx)",
+                timestampMs: Int64(2_000 + idx),
+                hasAttachment: false,
+                attachmentAssetType: nil,
+                attachmentName: nil,
+                attachmentState: .available
+            )
+        }
+
+        let store = SocialChatStore(chatLogStore: nil, muteDefaults: defaults)
+        store.applyGroupMemberships(memberships)
+        store.applyGroupChatSessions(sessions)
+        store.applyGroupNotices(notices)
+        store.applyGroupChatEntries(groupEntries)
+
+        let iterations = 25
+        var baselineChecksum = 0
+        let baselineGroupStart = Date().timeIntervalSinceReferenceDate
+        for _ in 0 ..< iterations {
+            let sessionNames = Dictionary(
+                uniqueKeysWithValues: store.groupChatSessions.compactMap { row in
+                    row.name.map { (row.id, $0) }
+                }
+            )
+            let rowsFirst = mergeGroupConversations(
+                memberships: store.groupMemberships,
+                activeSessionIds: store.groupChatSessions.map(\.id),
+                chatSessionIds: store.groupChatEntries.map(\.groupId),
+                notices: store.groupNotices,
+                sessionNames: sessionNames
+            )
+            let rowsSecond = mergeGroupConversations(
+                memberships: store.groupMemberships,
+                activeSessionIds: store.groupChatSessions.map(\.id),
+                chatSessionIds: store.groupChatEntries.map(\.groupId),
+                notices: store.groupNotices,
+                sessionNames: sessionNames
+            )
+            if !rowsFirst.isEmpty {
+                for row in rowsSecond {
+                    let last = store.groupChatEntries.filter { $0.groupId == row.id }.last
+                    let active = store.groupChatSessions.contains { $0.id == row.id }
+                    let noticeCount = store.groupNotices.filter { $0.groupId == row.id }.count
+                    baselineChecksum += Int(last?.id ?? 0) + (active ? 1 : 0) + noticeCount
+                }
+            }
+        }
+        let baselineGroupElapsed = Date().timeIntervalSinceReferenceDate - baselineGroupStart
+
+        var indexedChecksum = 0
+        let indexedGroupStart = Date().timeIntervalSinceReferenceDate
+        for _ in 0 ..< iterations {
+            let rows = store.groupConversations
+            if !rows.isEmpty {
+                for row in rows {
+                    let last = store.lastGroupChatEntryByGroupId[row.id]
+                    let active = store.activeGroupSessionIds.contains(row.id)
+                    let noticeCount = store.groupNoticeCountsByGroupId[row.id] ?? 0
+                    indexedChecksum += Int(last?.id ?? 0) + (active ? 1 : 0) + noticeCount
+                }
+            }
+        }
+        let indexedGroupElapsed = Date().timeIntervalSinceReferenceDate - indexedGroupStart
+
+        XCTAssertEqual(indexedChecksum, baselineChecksum)
+        XCTAssertLessThan(indexedGroupElapsed, baselineGroupElapsed)
+
+        let imThreadCount = 40
+        let partnerIds = (0 ..< imThreadCount).map { _ in UUID() }
+        let imEntries = (0 ..< 1_000).map { idx -> ImChatEntry in
+            let partnerIndex = idx % imThreadCount
+            let outgoing = idx % 3 == 0
+            let isMention = (!outgoing && partnerIndex % 4 == 0 && idx == partnerIndex + imThreadCount)
+                || (outgoing && partnerIndex % 2 == 1)
+            return ImChatEntry(
+                id: Int64(idx + 1),
+                partnerId: partnerIds[partnerIndex],
+                fromId: outgoing ? nil : partnerIds[partnerIndex],
+                fromName: outgoing ? "Me" : "Partner \(partnerIndex)",
+                text: "IM \(idx)",
+                outgoing: outgoing,
+                timestampMs: Int64(5_000 + idx),
+                offline: false,
+                history: false,
+                isMention: isMention
+            )
+        }
+        let threads = ImThreadGrouper.group(entries: imEntries)
+        XCTAssertEqual(threads.count, imThreadCount)
+
+        var baselineImMentions = 0
+        let baselineImStart = Date().timeIntervalSinceReferenceDate
+        for _ in 0 ..< iterations {
+            for thread in threads {
+                let hasMention = imEntries.contains {
+                    $0.partnerId == thread.id && !$0.outgoing && $0.isMention
+                }
+                if hasMention {
+                    baselineImMentions += 1
+                }
+            }
+        }
+        let baselineImElapsed = Date().timeIntervalSinceReferenceDate - baselineImStart
+
+        var indexedImMentions = 0
+        let indexedImStart = Date().timeIntervalSinceReferenceDate
+        for _ in 0 ..< iterations {
+            for thread in threads where thread.hasIncomingMention {
+                indexedImMentions += 1
+            }
+        }
+        let indexedImElapsed = Date().timeIntervalSinceReferenceDate - indexedImStart
+
+        XCTAssertEqual(indexedImMentions, baselineImMentions)
+        XCTAssertLessThan(indexedImElapsed, baselineImElapsed)
+    }
 }

@@ -274,6 +274,59 @@ private struct ImConversationListView: View {
     private var conferencesHeader: String { "Conferences" }
     private var conferenceSessionSubtitle: String { "Conference IM" }
 
+    @State private var filterQuery = ""
+
+    private var trimmedFilterQuery: String {
+        filterQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var filteredConferenceInvites: [GroupChatInviteRow] {
+        guard !trimmedFilterQuery.isEmpty else { return conferenceInvites }
+        return conferenceInvites.filter { invite in
+            TranscriptSearchEngine.matchesConferenceInviteInboxQuery(
+                query: trimmedFilterQuery,
+                fromName: invite.fromName,
+                text: invite.text,
+                fallbackSubtitle: conferenceSessionSubtitle,
+                hideResidentNames: hideResidentNames
+            )
+        }
+    }
+
+    private var filteredConferenceSessions: [GroupChatSessionRow] {
+        guard !trimmedFilterQuery.isEmpty else { return conferenceSessions }
+        return conferenceSessions.filter { session in
+            let lastEntry = socialChatStore.lastGroupChatEntryByGroupId[session.id]
+            return TranscriptSearchEngine.matchesConferenceInboxQuery(
+                query: trimmedFilterQuery,
+                title: session.name,
+                latestSenderName: lastEntry?.fromName,
+                latestMessageText: lastEntry?.text,
+                fallbackSubtitle: conferenceSessionSubtitle,
+                hideResidentNames: hideResidentNames
+            )
+        }
+    }
+
+    private var filteredThreads: [ImConversationSummary] {
+        guard !trimmedFilterQuery.isEmpty else { return threads }
+        return threads.filter { thread in
+            TranscriptSearchEngine.matchesImInboxQuery(
+                query: trimmedFilterQuery,
+                partnerName: thread.partnerName,
+                preview: thread.lastEntry?.text ?? "",
+                hideResidentNames: hideResidentNames
+            )
+        }
+    }
+
+    private var isEmptyFilterResult: Bool {
+        !trimmedFilterQuery.isEmpty
+            && filteredThreads.isEmpty
+            && filteredConferenceSessions.isEmpty
+            && filteredConferenceInvites.isEmpty
+    }
+
     /// Resident name as shown in the list under
     /// `@shownames=n` (session 1483).
     private func displayName(_ name: String) -> String {
@@ -281,217 +334,227 @@ private struct ImConversationListView: View {
     }
 
     var body: some View {
-        List {
-            if let receiveImBlockedNotice {
-                Section {
-                    HStack(spacing: 8) {
-                        Image(systemName: "lock.fill")
-                            .foregroundStyle(Color.accentColor)
-                            .accessibilityHidden(true)
-                        Text(verbatim: receiveImBlockedNotice)
-                            .linkpointFont(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                    .frame(minHeight: 48)
-                    .accessibilityIdentifier("messages_recvim_blocked_banner")
-                }
-            }
+        VStack(spacing: 0) {
+            ImInboxFilterBar(query: $filterQuery)
 
-            Section {
-                Button(action: onStartConference) {
-                    Label(newConferenceLabel, systemImage: "person.3.sequence.fill")
-                        .linkpointFont(.body)
-                        .fontWeight(.semibold)
-                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                }
-                .buttonStyle(.bordered)
-                .accessibilityIdentifier("messages_new_conference_button")
-            }
-
-            if !conferenceInvites.isEmpty {
-                Section {
-                    ForEach(conferenceInvites) { invite in
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(verbatim: invite.fromName.isEmpty ? conferenceSessionSubtitle : displayName(invite.fromName))
-                                .linkpointFont(.body)
-                                .fontWeight(.semibold)
-                            if !invite.text.isEmpty {
-                                Text(verbatim: invite.text)
-                                    .linkpointFont(.subheadline)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(3)
-                            }
-                            HStack(spacing: 10) {
-                                Button(L10n.Shell.Groups.join.key) {
-                                    onJoinConferenceInvite(invite)
-                                }
-                                .buttonStyle(.borderedProminent)
-                                .controlSize(.large)
-                                .frame(minHeight: 48)
-                                .accessibilityIdentifier("conference_invite_join_\(invite.sessionId.uuidString)")
-
-                                Button(L10n.Common.dismiss.key) {
-                                    onDismissConferenceInvite(invite)
-                                }
-                                .buttonStyle(.bordered)
-                                .controlSize(.large)
-                                .frame(minHeight: 48)
-                                .accessibilityIdentifier("conference_invite_dismiss_\(invite.sessionId.uuidString)")
-                            }
+            List {
+                if let receiveImBlockedNotice {
+                    Section {
+                        HStack(spacing: 8) {
+                            Image(systemName: "lock.fill")
+                                .foregroundStyle(Color.accentColor)
+                                .accessibilityHidden(true)
+                            Text(verbatim: receiveImBlockedNotice)
+                                .linkpointFont(.subheadline)
+                                .foregroundStyle(.secondary)
                         }
-                        .padding(.vertical, 4)
+                        .frame(minHeight: 48)
+                        .accessibilityIdentifier("messages_recvim_blocked_banner")
                     }
-                } header: {
-                    Text(verbatim: conferenceInvitesHeader)
-                        .accessibilityAddTraits(.isHeader)
                 }
-            }
 
-            if !conferenceSessions.isEmpty {
                 Section {
-                    ForEach(conferenceSessions) { session in
-                        let lastEntry = socialChatStore.groupChatEntries.last { $0.groupId == session.id }
-                        Button {
-                            onOpenConference(session)
-                        } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: "person.3.fill")
-                                    .foregroundStyle(Color.accentColor)
-                                    .accessibilityHidden(true)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(verbatim: hideResidentNames || session.name?.isEmpty != false ? conferenceSessionSubtitle : (session.name ?? ""))
+                    Button(action: onStartConference) {
+                        Label(newConferenceLabel, systemImage: "person.3.sequence.fill")
+                            .linkpointFont(.body)
+                            .fontWeight(.semibold)
+                            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("messages_new_conference_button")
+                }
+
+                if isEmptyFilterResult {
+                    Section {
+                        ImInboxEmptyFilterState(query: filterQuery) {
+                            filterQuery = ""
+                        }
+                    }
+                } else {
+                    if !filteredConferenceInvites.isEmpty {
+                        Section {
+                            ForEach(filteredConferenceInvites) { invite in
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text(verbatim: invite.fromName.isEmpty ? conferenceSessionSubtitle : displayName(invite.fromName))
                                         .linkpointFont(.body)
                                         .fontWeight(.semibold)
-                                        .lineLimit(1)
-                                    Text(verbatim: lastEntry.map { "\(displayName($0.fromName)): \($0.text)" } ?? conferenceSessionSubtitle)
-                                        .linkpointFont(.subheadline)
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
-                                        .truncationMode(.tail)
-                                }
-                                Spacer()
-                                Text(L10n.Shell.Groups.live.key)
-                                    .linkpointFont(.caption)
-                                    .fontWeight(.bold)
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 2)
-                                    .background(Color.accentColor.opacity(0.2))
-                                    .clipShape(RoundedRectangle(cornerRadius: 6))
-                            }
-                            .contentShape(Rectangle())
-                            .frame(minHeight: 48)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("conference_thread_row_\(session.id.uuidString)")
-                    }
-                } header: {
-                    Text(verbatim: conferencesHeader)
-                        .accessibilityAddTraits(.isHeader)
-                }
-            }
-
-            if threads.isEmpty && conferenceSessions.isEmpty {
-                Text(AppLocalization.string(.chatMessagesEmptyList, locale: locale))
-                    .foregroundStyle(.secondary)
-            } else if !threads.isEmpty {
-                ForEach(threads) { thread in
-                    let isDetached = detachedPartners.contains(thread.id)
-                    let hasMention = socialChatStore.imChatEntries.contains {
-                        $0.partnerId == thread.id && !$0.outgoing && $0.isMention
-                    }
-                    HStack(spacing: 12) {
-                        Button {
-                            onOpen(thread)
-                        } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: "bubble.left.and.bubble.right.fill")
-                                    .foregroundStyle(isDetached ? Color.accentColor : Color.secondary)
-                                    .accessibilityHidden(true)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    HStack(spacing: 6) {
-                                        Text(displayName(thread.partnerName))
-                                            .fontWeight(.semibold)
-                                            .lineLimit(1)
-                                        if hasMention {
-                                            Text("@")
-                                                .linkpointFont(.caption2)
-                                                .fontWeight(.bold)
-                                                .foregroundStyle(Color.accentColor)
-                                                .accessibilityLabel(
-                                                    AppLocalization.string(.chatMentionBadgeA11y, locale: locale)
-                                                )
-                                        }
-                                    }
-                                    if let typing = socialChatStore.typingIndicatorText(for: thread.id, partnerName: displayName(thread.partnerName)) {
-                                        Text(typing)
-                                            .linkpointFont(.subheadline)
-                                            .italic()
-                                            .foregroundStyle(Color.accentColor)
-                                            .lineLimit(1)
-                                    } else if let last = thread.lastEntry {
-                                        let senderLabel = last.outgoing
-                                            ? AppLocalization.string(.chatMessagesYouPrefix, locale: locale)
-                                            : displayName(last.fromName)
-                                        Text(
-                                            AppLocalization.string(
-                                                .chatMessagesPreviewRow,
-                                                locale: locale,
-                                                placeholders: [
-                                                    "name": senderLabel,
-                                                    "message": last.text,
-                                                ]
-                                            )
-                                        )
-                                        .linkpointFont(.subheadline)
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
-                                        .truncationMode(.tail)
-                                    } else {
-                                        Text(AppLocalization.string(.chatMessagesTapToSend, locale: locale))
+                                    if !invite.text.isEmpty {
+                                        Text(verbatim: invite.text)
                                             .linkpointFont(.subheadline)
                                             .foregroundStyle(.secondary)
+                                            .lineLimit(3)
+                                    }
+                                    HStack(spacing: 10) {
+                                        Button(L10n.Shell.Groups.join.key) {
+                                            onJoinConferenceInvite(invite)
+                                        }
+                                        .buttonStyle(.borderedProminent)
+                                        .controlSize(.large)
+                                        .frame(minHeight: 48)
+                                        .accessibilityIdentifier("conference_invite_join_\(invite.sessionId.uuidString)")
+
+                                        Button(L10n.Common.dismiss.key) {
+                                            onDismissConferenceInvite(invite)
+                                        }
+                                        .buttonStyle(.bordered)
+                                        .controlSize(.large)
+                                        .frame(minHeight: 48)
+                                        .accessibilityIdentifier("conference_invite_dismiss_\(invite.sessionId.uuidString)")
                                     }
                                 }
-                                Spacer()
-                                if isDetached {
-                                    Text(AppLocalization.string(.chatMessagesDetached, locale: locale))
-                                        .linkpointFont(.caption)
-                                        .fontWeight(.semibold)
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 2)
-                                        .background(Color.accentColor.opacity(0.2))
-                                        .clipShape(RoundedRectangle(cornerRadius: 6))
-                                }
+                                .padding(.vertical, 4)
                             }
-                            .contentShape(Rectangle())
-                            .frame(minHeight: 48)
+                        } header: {
+                            Text(verbatim: conferenceInvitesHeader)
+                                .accessibilityAddTraits(.isHeader)
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("im_thread_row_\(thread.id.uuidString)")
+                    }
 
-                        Button {
-                            onOpenProfile(thread)
-                        } label: {
-                            Image(systemName: "person.crop.circle")
-                                .frame(minWidth: 44, minHeight: 44)
+                    if !filteredConferenceSessions.isEmpty {
+                        Section {
+                            ForEach(filteredConferenceSessions) { session in
+                                let lastEntry = socialChatStore.lastGroupChatEntryByGroupId[session.id]
+                                Button {
+                                    onOpenConference(session)
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        Image(systemName: "person.3.fill")
+                                            .foregroundStyle(Color.accentColor)
+                                            .accessibilityHidden(true)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(verbatim: hideResidentNames || session.name?.isEmpty != false ? conferenceSessionSubtitle : (session.name ?? ""))
+                                                .linkpointFont(.body)
+                                                .fontWeight(.semibold)
+                                                .lineLimit(1)
+                                            Text(verbatim: lastEntry.map { "\(displayName($0.fromName)): \($0.text)" } ?? conferenceSessionSubtitle)
+                                                .linkpointFont(.subheadline)
+                                                .foregroundStyle(.secondary)
+                                                .lineLimit(1)
+                                                .truncationMode(.tail)
+                                        }
+                                        Spacer()
+                                        Text(L10n.Shell.Groups.live.key)
+                                            .linkpointFont(.caption)
+                                            .fontWeight(.bold)
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 2)
+                                            .background(Color.accentColor.opacity(0.2))
+                                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                                    }
+                                    .contentShape(Rectangle())
+                                    .frame(minHeight: 48)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("conference_thread_row_\(session.id.uuidString)")
+                            }
+                        } header: {
+                            Text(verbatim: conferencesHeader)
+                                .accessibilityAddTraits(.isHeader)
                         }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel(
-                            AppLocalization.string(
-                                .chatSenderOpenProfileA11y,
-                                locale: locale,
-                                placeholders: ["name": displayName(thread.partnerName)]
-                            )
-                        )
+                    }
+
+                    if filteredThreads.isEmpty && filteredConferenceSessions.isEmpty {
+                        Text(AppLocalization.string(.chatMessagesEmptyList, locale: locale))
+                            .foregroundStyle(.secondary)
+                    } else if !filteredThreads.isEmpty {
+                        ForEach(filteredThreads) { thread in
+                            let isDetached = detachedPartners.contains(thread.id)
+                            let hasMention = thread.hasIncomingMention
+                            HStack(spacing: 12) {
+                                Button {
+                                    onOpen(thread)
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        Image(systemName: "bubble.left.and.bubble.right.fill")
+                                            .foregroundStyle(isDetached ? Color.accentColor : Color.secondary)
+                                            .accessibilityHidden(true)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            HStack(spacing: 6) {
+                                                Text(displayName(thread.partnerName))
+                                                    .fontWeight(.semibold)
+                                                    .lineLimit(1)
+                                                if hasMention {
+                                                    Text("@")
+                                                        .linkpointFont(.caption2)
+                                                        .fontWeight(.bold)
+                                                        .foregroundStyle(Color.accentColor)
+                                                        .accessibilityLabel(
+                                                            AppLocalization.string(.chatMentionBadgeA11y, locale: locale)
+                                                        )
+                                                }
+                                            }
+                                            if let typing = socialChatStore.typingIndicatorText(for: thread.id, partnerName: displayName(thread.partnerName)) {
+                                                Text(typing)
+                                                    .linkpointFont(.subheadline)
+                                                    .italic()
+                                                    .foregroundStyle(Color.accentColor)
+                                                    .lineLimit(1)
+                                            } else if let last = thread.lastEntry {
+                                                let senderLabel = last.outgoing
+                                                    ? AppLocalization.string(.chatMessagesYouPrefix, locale: locale)
+                                                    : displayName(last.fromName)
+                                                Text(
+                                                    AppLocalization.string(
+                                                        .chatMessagesPreviewRow,
+                                                        locale: locale,
+                                                        placeholders: [
+                                                            "name": senderLabel,
+                                                            "message": last.text,
+                                                        ]
+                                                    )
+                                                )
+                                                .linkpointFont(.subheadline)
+                                                .foregroundStyle(.secondary)
+                                                .lineLimit(1)
+                                                .truncationMode(.tail)
+                                            } else {
+                                                Text(AppLocalization.string(.chatMessagesTapToSend, locale: locale))
+                                                    .linkpointFont(.subheadline)
+                                                    .foregroundStyle(.secondary)
+                                            }
+                                        }
+                                        Spacer()
+                                        if isDetached {
+                                            Text(AppLocalization.string(.chatMessagesDetached, locale: locale))
+                                                .linkpointFont(.caption)
+                                                .fontWeight(.semibold)
+                                                .padding(.horizontal, 6)
+                                                .padding(.vertical, 2)
+                                                .background(Color.accentColor.opacity(0.2))
+                                                .clipShape(RoundedRectangle(cornerRadius: 6))
+                                        }
+                                    }
+                                    .contentShape(Rectangle())
+                                    .frame(minHeight: 48)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("im_thread_row_\(thread.id.uuidString)")
+
+                                Button {
+                                    onOpenProfile(thread)
+                                } label: {
+                                    Image(systemName: "person.crop.circle")
+                                        .frame(minWidth: 44, minHeight: 44)
+                                }
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel(
+                                    AppLocalization.string(
+                                        .chatSenderOpenProfileA11y,
+                                        locale: locale,
+                                        placeholders: ["name": displayName(thread.partnerName)]
+                                    )
+                                )
+                            }
+                        }
                     }
                 }
             }
-        }
-        .listStyle(.plain)
-        .linkpointFormSurface()
-        .accessibilityIdentifier("im_conversations_list")
-        .refreshable {
-            socialChatStore.refreshGroupChat()
+            .listStyle(.plain)
+            .linkpointFormSurface()
+            .accessibilityIdentifier("im_conversations_list")
+            .refreshable {
+                socialChatStore.refreshGroupChat()
+            }
         }
     }
 }
@@ -499,11 +562,7 @@ private struct ImConversationListView: View {
 private struct ImThreadDetailView: View {
     @Environment(\.locale) private var locale
     @Environment(SocialChatStore.self) private var socialChatStore
-    @Environment(SessionLifecycleStore.self) private var lifecycleStore
-    @Environment(TeleportStore.self) private var teleportStore
-    @Environment(ViewerUriRouter.self) private var viewerUriRouter
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
-    @Environment(VoiceStore.self) private var voiceStore
     let partnerId: UUID
     let partnerName: String
     let isDetached: Bool
@@ -522,33 +581,16 @@ private struct ImThreadDetailView: View {
     @State private var pendingShare: CockpitDragDropPolicy.Payload?
     @State private var shareError: String?
     @State private var isSharing = false
+    @State private var searchState = TranscriptSearchState()
 
-    private var lines: [ImChatEntry] {
-        socialChatStore.imChatEntries.filter { $0.partnerId == partnerId }
-    }
-
-    /// `@shownames=n` (session 1483): partner/sender names
-    /// anonymise everywhere in the thread; ids and profile
-    /// resolution keep the real name internally.
-    private var hideResidentNames: Bool {
-        RlvaUiGateDecision.decide(
-            store: commerceInventoryStore.rlvaRestrictions
-        ).hideNames
+    private var imThreadKey: String {
+        ChatIntelligenceController.imThreadKey(partnerId)
     }
 
     private var displayPartnerName: String {
-        hideResidentNames ? "Resident" : partnerName
-    }
-
-    /// `@recvim=n` per-partner notice (session 1491):
-    /// nil for a per-sender exception partner, so the
-    /// banner never claims a block that does not apply
-    /// to this thread.
-    private var receiveImBlockedNotice: String? {
-        RlvaUiGateDecision.receiveImBlockedNotice(
-            store: commerceInventoryStore.rlvaRestrictions,
-            senderId: partnerId,
-            locale: locale
+        ImConversationBodyView.displayPartnerName(
+            partnerName,
+            rlvaRestrictions: commerceInventoryStore.rlvaRestrictions
         )
     }
 
@@ -592,6 +634,46 @@ private struct ImThreadDetailView: View {
 
                 Spacer()
 
+                TranscriptSearchHeaderButton(
+                    isOpen: searchState.isOpen,
+                    accessibilityIdentifierPrefix: "im_thread"
+                ) {
+                    searchState.toggle()
+                }
+
+                #if canImport(Translation)
+                    if #available(iOS 17.4, macOS 14.4, visionOS 2.0, *) {
+                        Button {
+                            socialChatStore.toggleTranslateIncomingChat()
+                        } label: {
+                            Label(
+                                L10n.Settings.translateChat.key,
+                                systemImage: socialChatStore.translateIncomingChat
+                                    ? "character.bubble.fill"
+                                    : "character.bubble"
+                            )
+                            .labelStyle(.iconOnly)
+                            .frame(minWidth: 48, minHeight: 48)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
+                        .tint(socialChatStore.translateIncomingChat ? Color.accentColor : nil)
+                        .accessibilityIdentifier("im_thread_translate_toggle")
+                        .accessibilityLabel(L10n.Settings.translateChat.key)
+                        .accessibilityAddTraits(socialChatStore.translateIncomingChat ? .isSelected : [])
+                    }
+                #endif
+
+                Menu {
+                    ChatIntelligenceThreadOptOutButton(threadKey: imThreadKey)
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .linkpointFont(.title3)
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                .accessibilityLabel(L10n.Shell.ChatAi.threadMenuA11y.key)
+                .accessibilityIdentifier("im_thread_ai_menu")
+
                 Button(action: onDetach) {
                     Label {
                         Text(AppLocalization.string(.chatMessagesDetach, locale: locale))
@@ -615,8 +697,10 @@ private struct ImThreadDetailView: View {
                     items: switcherThreads.map { thread in
                         BoundedFlowActionItem(
                             id: thread.id.uuidString,
-                            title: hideResidentNames
-                                ? "Resident" : thread.partnerName,
+                            title: ImConversationBodyView.displayPartnerName(
+                                thread.partnerName,
+                                rlvaRestrictions: commerceInventoryStore.rlvaRestrictions
+                            ),
                             isSelected: thread.id == partnerId,
                             accessibilityIdentifier: "im_thread_switcher_\(thread.id.uuidString)"
                         )
@@ -634,84 +718,18 @@ private struct ImThreadDetailView: View {
 
             Divider()
 
-            ChatTranscriptView(
-                lines: lines,
-                emptyMessage: AppLocalization.string(
-                    .chatMessagesEmptyThread,
-                    locale: locale,
-                    placeholders: ["name": displayPartnerName]
-                ),
-                fallbackSenderName: displayPartnerName,
-                onOpenProfile: { line in openSenderProfile(for: line) },
-                inlineLinkWiring: ChatInlineLinkWiring(
-                    viewerUriRouter: viewerUriRouter,
-                    socialChatStore: socialChatStore,
-                    teleportStore: teleportStore,
-                    lifecycleStore: lifecycleStore,
-                    hideResidentNames: hideResidentNames,
-                    fallbackSenderName: partnerName
-                ),
-                announcerIdentity: ConversationAnnouncerIdentity(
-                    kind: .im, conversationId: partnerId
-                ),
-                hideResidentNames: hideResidentNames,
-                keywordMatcher: KeywordAlertMatcher.compile(
-                    config: voiceStore.keywordAlertConfig,
-                    avatarName: lifecycleStore.signedInDisplayName
-                ),
-                keywordScope: .privateIm,
-                keywordHighlightStyle:
-                voiceStore.keywordAlertConfig.highlightStyle
-            )
-
-            if let typingText = socialChatStore.typingIndicatorText(for: partnerId, partnerName: displayPartnerName) {
-                ChatTypingIndicatorRow(
-                    text: typingText,
-                    accessibilityIdentifier: "im_typing_indicator"
-                )
-            }
-
-            if let receiveImBlockedNotice {
-                HStack(spacing: 6) {
-                    Image(systemName: "lock.fill")
-                        .linkpointFont(.caption)
-                        .foregroundStyle(Color.accentColor)
-                        .accessibilityHidden(true)
-                    Text(verbatim: receiveImBlockedNotice)
-                        .linkpointFont(.caption)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 4)
-                .accessibilityIdentifier("im_recvim_blocked_banner")
-            }
-
-            Divider()
-
-            ChatMessageComposerView(
-                hint: AppLocalization.string(
-                    .chatMessagesComposerPlaceholder,
-                    locale: locale,
-                    placeholders: ["name": displayPartnerName]
-                ),
-                blockedNotice: RlvaUiGateDecision
-                    .sendImBlockedNotice(
-                        store: commerceInventoryStore.rlvaRestrictions,
-                        targetId: partnerId,
-                        locale: locale
-                    ),
-                mentionCandidatesProvider: MentionCompletion.candidatesProvider(
-                    socialChatStore: socialChatStore,
-                    lifecycleStore: lifecycleStore,
-                    hideResidentNames: hideResidentNames
-                ),
-                textFieldAccessibilityIdentifier: "im_composer_field",
-                sendButtonAccessibilityIdentifier: "im_composer_send_button",
-                onTypingStateChanged: { isTyping in
-                    socialChatStore.sendImTyping(partnerId: partnerId, typing: isTyping)
-                },
-                onSend: { socialChatStore.sendInstantMessage(partnerId: partnerId, text: $0) }
+            ImConversationBodyView(
+                partnerId: partnerId,
+                partnerName: partnerName,
+                onOpenProfile: onOpenProfile,
+                typingIndicatorAccessibilityId: "im_typing_indicator",
+                receiveImBlockedBannerAccessibilityId: "im_recvim_blocked_banner",
+                composerTextFieldAccessibilityId: "im_composer_field",
+                composerSendButtonAccessibilityId: "im_composer_send_button",
+                showsComposerDivider: true,
+                translationAccessibilityIdentifierPrefix: "im_chat",
+                searchState: $searchState,
+                searchAccessibilityIdentifierPrefix: "im_thread"
             )
         }
         .cockpitWorldDropHost(
@@ -719,19 +737,12 @@ private struct ImThreadDetailView: View {
         ) { payloads in
             handleChatDrop(payloads)
         }
-        .onAppear {
-            socialChatStore.noteImConversationVisible(partnerId, visible: true)
-        }
-        .onChange(of: partnerId) { oldPartnerId, newPartnerId in
-            socialChatStore.noteImConversationVisible(oldPartnerId, visible: false)
-            socialChatStore.sendImTyping(partnerId: oldPartnerId, typing: false)
-            socialChatStore.noteImConversationVisible(newPartnerId, visible: true)
+        .onChange(of: partnerId) { _, _ in
             pendingShare = nil
             shareError = nil
+            searchState.close()
         }
         .onDisappear {
-            socialChatStore.noteImConversationVisible(partnerId, visible: false)
-            socialChatStore.sendImTyping(partnerId: partnerId, typing: false)
             pendingShare = nil
             dropTargeted = false
         }
@@ -857,15 +868,6 @@ private struct ImThreadDetailView: View {
                 shareError = error.localizedDescription
             }
         }
-    }
-
-    private func openSenderProfile(for line: ImChatEntry) {
-        let resolvedId = line.fromId ?? (line.outgoing ? lifecycleStore.selfId : partnerId)
-        guard let targetId = resolvedId else { return }
-        let name = hideResidentNames && !line.outgoing
-            ? "Resident"
-            : (line.fromName.isEmpty ? partnerName : line.fromName)
-        onOpenProfile(targetId, name)
     }
 }
 

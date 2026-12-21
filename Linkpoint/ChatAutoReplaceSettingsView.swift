@@ -328,7 +328,7 @@
                     )
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.linkpointFocusable)
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
                 .accessibilityIdentifier("auto_replace_list_card_\(list.name)")
 
@@ -341,7 +341,7 @@
                             minHeight: AccessibleControlsDefaults.minControlRowHeight
                         )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.linkpointFocusable)
                 .disabled(index == 0)
                 .accessibilityLabel(
                     L10n.Shell.AutoReplace.moveUpA11y.formatted(in: locale, values: ["name": list.name])
@@ -357,7 +357,7 @@
                             minHeight: AccessibleControlsDefaults.minControlRowHeight
                         )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.linkpointFocusable)
                 .disabled(index >= store.lists.count - 1)
                 .accessibilityLabel(
                     L10n.Shell.AutoReplace.moveDownA11y.formatted(in: locale, values: ["name": list.name])
@@ -373,7 +373,7 @@
                             minHeight: AccessibleControlsDefaults.minControlRowHeight
                         )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.linkpointFocusable)
                 .accessibilityLabel(
                     L10n.Shell.AutoReplace.deleteListA11y.formatted(in: locale, values: ["name": list.name])
                 )
@@ -421,7 +421,7 @@
                             .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.linkpointFocusable)
                         .accessibilityLabel(
                             L10n.Shell.AutoReplace.editEntryA11y.formatted(
                                 in: locale,
@@ -540,6 +540,9 @@
 
     private struct NewAutoReplaceListSheet: View {
         @Environment(\.locale) private var locale
+        @Environment(\.linkpointTheme) private var theme
+        @Environment(\.linkpointHighContrast) private var highContrast
+        @Environment(\.linkpointColourblindPreset) private var colourblindPreset
 
         let existingNames: [String]
         let onCreate: (String) -> Void
@@ -562,7 +565,7 @@
                     if let errorMessage {
                         Text(errorMessage)
                             .linkpointFont(.caption)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast))
                             .linkpointAssertiveAlert(errorMessage)
                     }
                 }
@@ -595,6 +598,9 @@
 
     private struct AutoReplaceEntryEditorSheet: View {
         @Environment(\.locale) private var locale
+        @Environment(\.linkpointTheme) private var theme
+        @Environment(\.linkpointHighContrast) private var highContrast
+        @Environment(\.linkpointColourblindPreset) private var colourblindPreset
 
         let request: AutoReplaceEntryEditorRequest
         let onSave: (String, String) -> Void
@@ -636,7 +642,7 @@
                     if let errorMessage {
                         Text(errorMessage)
                             .linkpointFont(.caption)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast))
                             .linkpointAssertiveAlert(errorMessage)
                     }
                 }

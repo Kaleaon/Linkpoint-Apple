@@ -45,7 +45,7 @@
                             minHeight: AccessibleControlsDefaults.minControlRowHeight
                         )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.linkpointFocusable)
                 .accessibilityIdentifier("chat_autoreplace_undo_button")
             }
             .padding(.leading, 12)

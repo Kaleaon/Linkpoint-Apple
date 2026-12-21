@@ -8,7 +8,8 @@ Fails if any SwiftUI view file under Linkpoint/ contains an un-exempted:
      `Color(.secondarySystemBackground)`, `Color(.tertiarySystemBackground)`,
      or `UIColor.*Background`.
   4. Raw UI `Color.*` literals (`Color.red`, `Color.green`, `Color.orange`,
-     `Color.black`, `Color.white`) outside exempt theme definition files.
+     `Color.black`, `Color.white`) and shorthand status colors (`.red`, `.green`,
+     `.orange`) outside exempt theme definition files.
   5. Unthemed `Form`/`List` views missing `.linkpointFormSurface()` or
      `.scrollContentBackground(.hidden)`.
   6. Ad-hoc `NavigationStack` sheets outside `SheetChromeModifier.swift`.
@@ -38,6 +39,10 @@ SYSTEM_BG_RE = re.compile(
     r"|UIColor\.(?:systemBackground|secondarySystemBackground|tertiarySystemBackground)\b"
 )
 RAW_COLOR_RE = re.compile(r"\bColor\.(?:red|green|orange|black|white)\b")
+SHORTHAND_STATUS_COLOR_RE = re.compile(
+    r"(?<![A-Za-z0-9_\)\]\?!\"'])\.(?:red|green|orange)\b"
+)
+STRING_LITERAL_RE = re.compile(r'"(?:\\.|[^"\\])*"')
 RAW_COLOR_EXEMPT_FILES = frozenset(
     {
         "Theme.swift",
@@ -57,6 +62,23 @@ THEME_ADOPTION_MARKERS = (
     "ThemedToolPanel",
     "ThemedHudChip",
 )
+
+
+def strip_switch_case_pattern(code: str) -> str:
+    """Strip a leading Swift `case <pattern>:` prefix so enum cases like `case .green:` are not flagged."""
+    stripped = code.lstrip()
+    if stripped.startswith("case ") or stripped.startswith("case\t"):
+        colon_idx = stripped.find(":")
+        if colon_idx != -1:
+            return stripped[colon_idx + 1 :]
+        return ""
+    return code
+
+
+def strip_strings_and_comments(line: str) -> str:
+    """Remove double-quoted string literals and trailing // comments from a Swift line."""
+    without_strings = STRING_LITERAL_RE.sub('""', line)
+    return without_strings.split("//", 1)[0]
 
 
 def is_opted_out(lines: list[str], index: int) -> bool:
@@ -110,9 +132,14 @@ def main() -> int:
                 stripped = line.strip()
                 if stripped.startswith("//") or stripped.startswith("*") or is_opted_out(lines, idx):
                     continue
-                if RAW_COLOR_RE.search(line):
+                code = strip_strings_and_comments(line)
+                if RAW_COLOR_RE.search(code):
                     violations.append(
-                        f"Linkpoint/{base}:{idx + 1}: raw UI Color literal `{stripped}` — use `theme.scheme.*` semantic tokens"
+                        f"Linkpoint/{base}:{idx + 1}: raw UI Color literal `{stripped}` — use `theme.scheme.*` or `theme.statusColor(...)` semantic tokens"
+                    )
+                elif SHORTHAND_STATUS_COLOR_RE.search(strip_switch_case_pattern(code)):
+                    violations.append(
+                        f"Linkpoint/{base}:{idx + 1}: raw shorthand status color `{stripped}` — use `theme.statusColor(...)` or `theme.statusChromeColor(...)` semantic tokens"
                     )
 
         contains_form_or_list = any(

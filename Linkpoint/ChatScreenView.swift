@@ -12,9 +12,6 @@
 // - Group chat sessions are NEVER auto-joined at login.
 
 import SwiftUI
-#if canImport(Translation)
-    import Translation
-#endif
 
 enum ChatScreenSegment: String, CaseIterable, Identifiable {
     case local = "Local"
@@ -42,6 +39,8 @@ struct ChatScreenView: View {
     @State private var selectedSegment: ChatScreenSegment = .local
     @State private var showingPresenceSettings = false
     @State private var showingChatLogs = false
+    @State private var chatLogInitialChannel: String?
+    @State private var chatLogInitialQuery: String?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -60,7 +59,14 @@ struct ChatScreenView: View {
 
             switch selectedSegment {
             case .local:
-                LocalChatPaneView(hideResidentNames: hideResidentNames)
+                LocalChatPaneView(
+                    hideResidentNames: hideResidentNames,
+                    onSearchOlderLogs: { query in
+                        chatLogInitialChannel = TranscriptSearchEngine.localChatChannelKey
+                        chatLogInitialQuery = query
+                        showingChatLogs = true
+                    }
+                )
             case .messages:
                 MessagesView()
             case .groups:
@@ -86,8 +92,11 @@ struct ChatScreenView: View {
                 .environment(socialChatStore)
         }
         .sheet(isPresented: $showingChatLogs) {
-            ChatLogHistoryView()
-                .environment(socialChatStore)
+            ChatLogHistoryView(
+                initialChannelKey: chatLogInitialChannel,
+                initialQuery: chatLogInitialQuery
+            )
+            .environment(socialChatStore)
         }
     }
 
@@ -96,6 +105,8 @@ struct ChatScreenView: View {
             PresenceStatusChip { showingPresenceSettings = true }
             Spacer()
             Button {
+                chatLogInitialChannel = nil
+                chatLogInitialQuery = nil
                 showingChatLogs = true
             } label: {
                 Label(L10n.Shell.Chat.logsButton.key, systemImage: "doc.text.magnifyingglass")
@@ -117,12 +128,13 @@ struct ChatScreenView: View {
 
 private struct LocalChatPaneView: View {
     var hideResidentNames: Bool = false
+    var onSearchOlderLogs: ((String) -> Void)?
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(ContactSetsStore.self) private var contactSetsStore
     @Environment(ChatAutoReplaceStore.self) private var injectedAutoReplaceStore: ChatAutoReplaceStore?
     @Environment(\.locale) private var locale
     @State private var draft = ""
-    @State private var history = ChatInputHistoryBuffer()
     @State private var recalledText: String?
     @State private var chatMode: LocalChatMode = .say
     @State private var channel: Int32 = 0
@@ -130,7 +142,52 @@ private struct LocalChatPaneView: View {
     @State private var showingChannelPopover = false
     @State private var lastOutcome: String?
     @State private var autoReplaceController = ChatAutoReplaceController()
+    @State private var searchState = TranscriptSearchState()
+    @State private var searchMatches: [TranscriptSearchMatch] = []
     @FocusState private var composerFocused: Bool
+
+    private func searchableSenderName(for line: LocalChatEntry) -> String {
+        guard line.kind != .system else { return "" }
+        let fallback = L10n.Shell.Chat.residentFallback.localized(in: locale)
+        let baseName = RlvaUiGateDecision.chatSenderDisplayName(
+            line.fromName,
+            outgoing: line.outgoing,
+            isObject: line.kind == .objectIm,
+            hideNames: hideResidentNames,
+            fallback: fallback
+        )
+        guard line.kind == .local, !line.outgoing, !hideResidentNames, let fromId = line.fromId else {
+            return baseName
+        }
+        return contactSetsStore.displayName(
+            for: fromId,
+            gridName: baseName,
+            hideResidentNames: hideResidentNames,
+            fallback: fallback
+        )
+    }
+
+    private func recomputeSearchMatches() {
+        guard searchState.hasActiveQuery else {
+            searchMatches = []
+            searchState.syncMatches([])
+            return
+        }
+        let items = socialChatStore.localChatEntries.enumerated().map { index, line in
+            SearchableTranscriptItem(
+                messageIndex: index,
+                messageId: line.id,
+                senderHeader: searchableSenderName(for: line),
+                displayBody: line.kind == .system ? line.text : line.displayText
+            )
+        }
+        let computed = TranscriptSearchEngine.computeTranscriptSearchMatches(
+            items: items,
+            query: searchState.query
+        )
+        searchMatches = computed
+        searchState.syncMatches(computed)
+    }
 
     private var autoReplaceStore: ChatAutoReplaceStore {
         injectedAutoReplaceStore ?? .shared
@@ -149,13 +206,75 @@ private struct LocalChatPaneView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Text(L10n.Shell.Chat.nearbyChat.key)
+                    .linkpointFont(.subheadline)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                TranscriptSearchHeaderButton(
+                    isOpen: searchState.isOpen,
+                    accessibilityIdentifierPrefix: "local_chat"
+                ) {
+                    searchState.toggle()
+                    recomputeSearchMatches()
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 2)
+
+            InlineTranscriptSearchBar(
+                isOpen: searchState.isOpen,
+                query: searchState.query,
+                activeMatchIndex: searchState.activeMatchIndex,
+                totalMatches: searchMatches.count,
+                accessibilityIdentifierPrefix: "local_chat",
+                onQueryChange: { newQuery in
+                    searchState.updateQuery(newQuery)
+                    recomputeSearchMatches()
+                },
+                onPrevious: {
+                    searchState.previousMatch(totalMatches: searchMatches.count)
+                },
+                onNext: {
+                    searchState.nextMatch(totalMatches: searchMatches.count)
+                },
+                onClose: {
+                    searchState.close()
+                    searchMatches = []
+                },
+                onSearchOlderLogs: onSearchOlderLogs.map { handoff in
+                    { handoff(searchState.trimmedQuery) }
+                }
+            )
+
             PendingOffersBannerView()
             LocalChatTranscriptView(
                 lines: socialChatStore.localChatEntries,
-                hideResidentNames: hideResidentNames
+                hideResidentNames: hideResidentNames,
+                searchQuery: searchState.query,
+                isSearchOpen: searchState.isOpen,
+                activeSearchMatch: searchState.activeMatch(in: searchMatches),
+                searchNavigationRevision: searchState.navigationRevision
             )
             Divider()
             composerArea
+        }
+        .onChange(of: socialChatStore.localChatEntries.count) { _, _ in
+            if searchState.isOpen {
+                recomputeSearchMatches()
+            }
+        }
+        .onChange(of: hideResidentNames) { _, _ in
+            if searchState.isOpen {
+                recomputeSearchMatches()
+            }
+        }
+        .onKeyPress(.escape) {
+            guard searchState.isOpen else { return .ignored }
+            searchState.close()
+            searchMatches = []
+            return .handled
         }
     }
 
@@ -239,6 +358,28 @@ private struct LocalChatPaneView: View {
                     .accessibilityIdentifier("local_chat_emote_button")
                     .accessibilityLabel(L10n.Shell.Chat.emotePrefixA11y.key)
 
+                    if !socialChatStore.localChatInputHistory.isEmpty {
+                        Menu {
+                            ForEach(
+                                Array(socialChatStore.localChatInputHistory.recentLines.enumerated()),
+                                id: \.offset
+                            ) { _, line in
+                                Button {
+                                    applyRecentLine(line)
+                                } label: {
+                                    Text(verbatim: line)
+                                }
+                            }
+                        } label: {
+                            Label(L10n.Shell.Chat.recentLines.key, systemImage: "clock.arrow.circlepath")
+                                .linkpointFont(.subheadline)
+                        }
+                        .buttonStyle(.bordered)
+                        .frame(minHeight: 48)
+                        .accessibilityIdentifier("local_chat_recent_lines_menu")
+                        .accessibilityLabel(L10n.Shell.Chat.recentLinesA11y.key)
+                    }
+
                     #if canImport(Translation)
                         if #available(iOS 17.4, macOS 14.4, visionOS 2.0, *) {
                             Button {
@@ -274,9 +415,9 @@ private struct LocalChatPaneView: View {
                 .padding(.horizontal, 12)
             }
 
-            if history.canRecallPrevious || history.canRecallNext {
+            if socialChatStore.localChatInputHistory.canStepUp || socialChatStore.localChatInputHistory.canStepDown {
                 HStack(spacing: 8) {
-                    if history.isRecalling {
+                    if socialChatStore.localChatInputHistory.isNavigating {
                         Text(verbatim: L10n.Shell.Chat.historyRecalling.localized(in: locale))
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
@@ -290,7 +431,7 @@ private struct LocalChatPaneView: View {
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .frame(minWidth: 44, minHeight: 44)
-                    .disabled(!history.canRecallPrevious)
+                    .disabled(!socialChatStore.localChatInputHistory.canStepUp)
                     .accessibilityIdentifier("local_chat_history_recall_prev")
                     .accessibilityLabel(L10n.Shell.Chat.historyPreviousA11y.key)
                     Button {
@@ -301,7 +442,7 @@ private struct LocalChatPaneView: View {
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .frame(minWidth: 44, minHeight: 44)
-                    .disabled(!history.canRecallNext)
+                    .disabled(!socialChatStore.localChatInputHistory.canStepDown)
                     .accessibilityIdentifier("local_chat_history_recall_next")
                     .accessibilityLabel(L10n.Shell.Chat.historyNextA11y.key)
                 }
@@ -379,22 +520,26 @@ private struct LocalChatPaneView: View {
     // the keyboard inside the safe area; hardware Up/Down in
     // the single-line field; manual edit cancels recall so a
     // later Next never overwrites the resident's edit.
+    private func applyRecentLine(_ line: String) {
+        socialChatStore.localChatInputHistory.noteManualEdit()
+        recalledText = nil
+        autoReplaceController.syncExternalText(line)
+        draft = line
+        composerFocused = true
+    }
+
     private func recallPrevious() {
-        var updated = history
-        guard let recalled = updated.recallPrevious(currentDraft: draft) else { return }
-        history = updated
+        guard let recalled = socialChatStore.localChatInputHistory.stepUp(currentDraft: draft) else { return }
         recalledText = recalled
-        draft = recalled
         autoReplaceController.syncExternalText(recalled)
+        draft = recalled
     }
 
     private func recallNext() {
-        var updated = history
-        guard let recalled = updated.recallNext() else { return }
-        history = updated
-        recalledText = history.isRecalling ? recalled : nil
-        draft = recalled
+        guard let recalled = socialChatStore.localChatInputHistory.stepDown() else { return }
+        recalledText = socialChatStore.localChatInputHistory.isNavigating ? recalled : nil
         autoReplaceController.syncExternalText(recalled)
+        draft = recalled
     }
 
     private func historyKey(previous: Bool) -> KeyPress.Result {
@@ -404,20 +549,21 @@ private struct LocalChatPaneView: View {
         )
         guard allowed else { return .ignored }
         if previous {
-            guard history.canRecallPrevious else { return .ignored }
+            guard socialChatStore.localChatInputHistory.canStepUp else { return .ignored }
             recallPrevious()
         } else {
-            guard history.canRecallNext else { return .ignored }
+            guard socialChatStore.localChatInputHistory.canStepDown else { return .ignored }
             recallNext()
         }
         return .handled
     }
 
     private func cancelHistoryRecallIfEdited(_ effective: String) {
-        guard history.isRecalling, let recalledText, effective != recalledText else { return }
-        var updated = history
-        updated.cancelRecall()
-        history = updated
+        guard socialChatStore.localChatInputHistory.isNavigating,
+              let recalledText,
+              effective != recalledText
+        else { return }
+        socialChatStore.localChatInputHistory.noteManualEdit()
         self.recalledText = nil
     }
 
@@ -432,9 +578,7 @@ private struct LocalChatPaneView: View {
         socialChatStore.sendChatLine(line, mode: chatMode, channel: channel) { outcome in
             switch outcome {
             case .sent, .consumed, .macro, .navigationHandled, .navigationNotice:
-                var updated = history
-                updated.record(line)
-                history = updated
+                socialChatStore.localChatInputHistory.record(line)
                 recalledText = nil
             case .notConnected, .empty:
                 break
@@ -476,6 +620,9 @@ private struct LocalChatPaneView: View {
 
 private struct ChannelSelectorSheet: View {
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
     @Binding var channel: Int32
     @Binding var customChannelText: String
     let onDismiss: () -> Void
@@ -533,7 +680,7 @@ private struct ChannelSelectorSheet: View {
                 if let validationMessage {
                     Text(validationMessage)
                         .linkpointFont(.caption)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast))
                         .accessibilityIdentifier("local_chat_channel_validation_error")
                 }
                 Button(L10n.Shell.Chat.applyChannel.key) {
@@ -571,6 +718,14 @@ private struct LocalChatTranscriptView: View {
     @Environment(\.linkpointReduceMotion) private var linkpointReduceMotion
     let lines: [LocalChatEntry]
     var hideResidentNames: Bool = false
+    var searchQuery: String = ""
+    var isSearchOpen: Bool = false
+    var activeSearchMatch: TranscriptSearchMatch?
+    var searchNavigationRevision: Int = 0
+
+    private var activeSearchQuery: String {
+        isSearchOpen ? searchQuery.trimmingCharacters(in: .whitespacesAndNewlines) : ""
+    }
 
     /// Chat-failure notices routed inline (G-689-1): rendered
     /// after the live lines, persisted until dismissed.
@@ -614,6 +769,8 @@ private struct LocalChatTranscriptView: View {
                             keywordHighlightStyle:
                             voiceStore.keywordAlertConfig
                                 .highlightStyle,
+                            searchQuery: activeSearchQuery,
+                            activeSearchMatch: activeSearchMatch,
                             links: socialChatStore.parseInlineChatLinks(in: line.displayText),
                             linkLabelProvider: linkWiring.linkLabelProvider,
                             isLinkLoadingProvider: linkWiring.isLinkLoadingProvider,
@@ -661,7 +818,7 @@ private struct LocalChatTranscriptView: View {
                     break
                 }
                 _ = coalescer.ingest(lines.map { announcedEntry(for: $0) })
-                if let last = lines.last {
+                if !isSearchOpen, let last = lines.last {
                     proxy.scrollTo(last.id, anchor: .bottom)
                 }
             }
@@ -682,12 +839,30 @@ private struct LocalChatTranscriptView: View {
             .onChange(of: lines.count) { _, _ in
                 socialChatStore.markLocalChatRead()
                 ingestAndScheduleAnnouncement()
-                guard let last = lines.last else { return }
+                guard !isSearchOpen, let last = lines.last else { return }
                 AccessibilityMotion.withMotionSafeAnimation(
                     inApp: linkpointReduceMotion,
                     system: systemReduceMotion
                 ) {
                     proxy.scrollTo(last.id, anchor: .bottom)
+                }
+            }
+            .onChange(of: isSearchOpen) { wasOpen, nowOpen in
+                guard wasOpen, !nowOpen, let last = lines.last else { return }
+                AccessibilityMotion.withMotionSafeAnimation(
+                    inApp: linkpointReduceMotion,
+                    system: systemReduceMotion
+                ) {
+                    proxy.scrollTo(last.id, anchor: .bottom)
+                }
+            }
+            .onChange(of: searchNavigationRevision) { _, _ in
+                guard isSearchOpen, let match = activeSearchMatch else { return }
+                AccessibilityMotion.withMotionSafeAnimation(
+                    inApp: linkpointReduceMotion,
+                    system: systemReduceMotion
+                ) {
+                    proxy.scrollTo(match.messageId, anchor: .center)
                 }
             }
         }
@@ -732,13 +907,16 @@ private struct LocalChatTranscriptView: View {
 /// 44 pt dismiss; no composer, no retry — reconnecting or
 /// re-inviting happens through the normal chat controls.
 private struct InlineTranscriptNoticeRow: View {
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
     let notice: ViewerNoticeItem
     let onDismiss: () -> Void
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
             Image(systemName: "exclamationmark.bubble")
-                .foregroundStyle(.orange)
+                .foregroundStyle(theme.statusChromeColor(.warning, colourblindPreset: colourblindPreset, highContrast: highContrast))
                 .accessibilityHidden(true)
             Text(notice.message)
                 .linkpointFont(14)
@@ -778,6 +956,8 @@ private struct LocalChatRowView: View {
     /// transcript. Nil matcher renders as before.
     var keywordMatcher: KeywordAlertMatcher?
     var keywordHighlightStyle: KeywordHighlightStyle = .amber
+    var searchQuery: String = ""
+    var activeSearchMatch: TranscriptSearchMatch?
     let links: [InlineChatLinkSpan]
     var linkLabelProvider: ((InlineChatLinkSpan) -> String?)?
     var isLinkLoadingProvider: ((InlineChatLinkSpan) -> Bool)?
@@ -873,14 +1053,29 @@ private struct LocalChatRowView: View {
         )
     }
 
+    private var searchHighlightColors: TranscriptSearchHighlightColors {
+        TranscriptSearchEngine.highlightColors(for: theme.scheme)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             if line.kind == .system {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(line.text)
-                        .linkpointFont(.footnote)
-                        .italic()
-                        .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                    Text(
+                        TranscriptSearchEngine.highlightedPlainText(
+                            line.text,
+                            query: searchQuery,
+                            activeOccurrenceIndex: TranscriptSearchEngine.activeOccurrenceIndex(
+                                activeMatch: activeSearchMatch,
+                                messageId: line.id,
+                                field: .body
+                            ),
+                            colors: searchHighlightColors
+                        )
+                    )
+                    .linkpointFont(.footnote)
+                    .italic()
+                    .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                     Spacer(minLength: 4)
                     timestampView
                 }
@@ -889,9 +1084,20 @@ private struct LocalChatRowView: View {
                     Button {
                         openProfile(for: line)
                     } label: {
-                        Text(senderDisplayName)
-                            .fontWeight(.bold)
-                            .foregroundStyle(senderColor)
+                        Text(
+                            TranscriptSearchEngine.highlightedPlainText(
+                                senderDisplayName,
+                                query: searchQuery,
+                                activeOccurrenceIndex: TranscriptSearchEngine.activeOccurrenceIndex(
+                                    activeMatch: activeSearchMatch,
+                                    messageId: line.id,
+                                    field: .sender
+                                ),
+                                colors: searchHighlightColors
+                            )
+                        )
+                        .fontWeight(.bold)
+                        .foregroundStyle(senderColor)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(L10n.Shell.Chat.openProfileForNameA11y.formatted(in: locale, values: ["name": senderDisplayName]))
@@ -916,29 +1122,39 @@ private struct LocalChatRowView: View {
                 }
 
                 Text(
-                    KeywordChatHighlightRendering.highlighted(
-                        ChatInlineLinkFormatting
-                            .attributedMessage(
-                                line.displayText,
-                                spans: links,
-                                resolveLabel: { span in
-                                    SharedLinkListView
-                                        .displayLabel(
-                                            for: span,
-                                            resolvedName:
-                                            linkLabelProvider?(
-                                                span
-                                            ),
-                                            isLoading:
-                                            isLinkLoadingProvider?(
-                                                span
-                                            ) ?? false
-                                        )
-                                }
-                            ),
-                        spans: keywordSpans,
+                    TranscriptSearchEngine.highlighted(
+                        KeywordChatHighlightRendering.highlighted(
+                            ChatInlineLinkFormatting
+                                .attributedMessage(
+                                    line.displayText,
+                                    spans: links,
+                                    resolveLabel: { span in
+                                        SharedLinkListView
+                                            .displayLabel(
+                                                for: span,
+                                                resolvedName:
+                                                linkLabelProvider?(
+                                                    span
+                                                ),
+                                                isLoading:
+                                                isLinkLoadingProvider?(
+                                                    span
+                                                ) ?? false
+                                            )
+                                    }
+                                ),
+                            spans: keywordSpans,
+                            rawText: line.displayText,
+                            color: keywordHighlightColor
+                        ),
                         rawText: line.displayText,
-                        color: keywordHighlightColor
+                        query: searchQuery,
+                        activeOccurrenceIndex: TranscriptSearchEngine.activeOccurrenceIndex(
+                            activeMatch: activeSearchMatch,
+                            messageId: line.id,
+                            field: .body
+                        ),
+                        colors: searchHighlightColors
                     )
                 )
                 .fontWeight(line.isMention ? .bold : .regular)
@@ -968,10 +1184,14 @@ private struct LocalChatRowView: View {
                         if #available(iOS 18.0, macOS 15.0, visionOS 2.0, *) {
                             InlineChatTranslationView(
                                 sourceText: line.displayText,
-                                targetLanguage: locale.language
+                                targetLanguage: locale.language,
+                                accessibilityIdentifier: "local_chat_inline_translation"
                             )
                         } else if #available(iOS 17.4, macOS 14.4, visionOS 2.0, *) {
-                            SheetChatTranslationButton(sourceText: line.displayText)
+                            SheetChatTranslationButton(
+                                sourceText: line.displayText,
+                                accessibilityIdentifier: "local_chat_translate_sheet_button"
+                            )
                         }
                     }
                 #endif
@@ -1045,89 +1265,3 @@ private struct LocalChatRowView: View {
             .foregroundStyle(.secondary)
     }
 }
-
-#if canImport(Translation)
-    @available(iOS 18.0, macOS 15.0, visionOS 2.0, *)
-    private struct InlineChatTranslationView: View {
-        let sourceText: String
-        let targetLanguage: Locale.Language
-
-        @State private var translatedText: String?
-        @State private var configuration: TranslationSession.Configuration?
-
-        var body: some View {
-            Group {
-                if let translatedText,
-                   !translatedText.isEmpty,
-                   translatedText.caseInsensitiveCompare(sourceText) != .orderedSame {
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Image(systemName: "character.bubble")
-                            .linkpointFont(.caption2)
-                            .foregroundStyle(.secondary)
-                            .accessibilityHidden(true)
-                        Text(translatedText)
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .padding(.top, 2)
-                    .accessibilityIdentifier("local_chat_inline_translation")
-                }
-            }
-            .onAppear {
-                triggerTranslation()
-            }
-            .onChange(of: sourceText) { _, _ in
-                translatedText = nil
-                triggerTranslation()
-            }
-            .onChange(of: targetLanguage) { _, _ in
-                translatedText = nil
-                triggerTranslation()
-            }
-            .translationTask(configuration) { session in
-                do {
-                    let response = try await session.translate(sourceText)
-                    let trimmed = response.targetText.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if !trimmed.isEmpty {
-                        await MainActor.run {
-                            translatedText = trimmed
-                        }
-                    }
-                } catch {
-                    // Non-blocking: missing language packs or same-language text leave the original line untouched.
-                }
-            }
-        }
-
-        private func triggerTranslation() {
-            if configuration == nil {
-                configuration = TranslationSession.Configuration(
-                    source: nil,
-                    target: targetLanguage
-                )
-            } else {
-                configuration?.invalidate()
-            }
-        }
-    }
-
-    @available(iOS 17.4, macOS 14.4, visionOS 2.0, *)
-    private struct SheetChatTranslationButton: View {
-        let sourceText: String
-        @State private var showingSheet = false
-
-        var body: some View {
-            Button {
-                showingSheet = true
-            } label: {
-                Label(L10n.Settings.translateChat.key, systemImage: "character.bubble")
-                    .linkpointFont(.caption)
-            }
-            .buttonStyle(.borderless)
-            .frame(minHeight: 48, alignment: .leading)
-            .accessibilityIdentifier("local_chat_translate_sheet_button")
-            .translationPresentation(isPresented: $showingSheet, text: sourceText)
-        }
-    }
-#endif

@@ -230,10 +230,47 @@ enum SnapshotPreviewPolicy {
     }
 
     enum LocalFormat: String, CaseIterable, Equatable, Hashable, Sendable {
-        case jpeg, png
-        var label: String { self == .jpeg ? "JPEG" : "PNG" }
-        var mimeType: String { self == .jpeg ? "image/jpeg" : "image/png" }
-        var fileExtension: String { self == .jpeg ? "jpg" : "png" }
+        case jpeg, png, livePhoto, animatedLoop, motionPhoto
+
+        var label: String {
+            switch self {
+            case .jpeg: return "JPEG"
+            case .png: return "PNG"
+            case .livePhoto: return "Live Photo"
+            case .animatedLoop: return "Animated"
+            case .motionPhoto: return "Motion Photo"
+            }
+        }
+
+        var mimeType: String {
+            switch self {
+            case .jpeg, .livePhoto, .motionPhoto: return "image/jpeg"
+            case .png: return "image/png"
+            case .animatedLoop: return "image/webp"
+            }
+        }
+
+        var fileExtension: String {
+            switch self {
+            case .jpeg, .livePhoto, .motionPhoto: return "jpg"
+            case .png: return "png"
+            case .animatedLoop: return "webp"
+            }
+        }
+
+        var isMotionFormat: Bool {
+            switch self {
+            case .jpeg, .png: return false
+            case .livePhoto, .animatedLoop, .motionPhoto: return true
+            }
+        }
+
+        var supportsJpegQuality: Bool {
+            switch self {
+            case .jpeg, .livePhoto, .motionPhoto: return true
+            case .png, .animatedLoop: return false
+            }
+        }
     }
 
     enum FramingMode: String, CaseIterable, Equatable, Hashable, Sendable {

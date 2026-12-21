@@ -341,6 +341,9 @@ enum QuickPrefsMath {
         @Environment(\.dismiss) private var dismiss
         @Environment(\.locale) private var locale
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
+        @Environment(\.linkpointTheme) private var theme
+        @Environment(\.linkpointHighContrast) private var highContrast
+        @Environment(\.linkpointColourblindPreset) private var colourblindPreset
 
         // Movement chips read the 338-staged store directly (the store
         // is the source of truth; the bridge does not mirror it).
@@ -355,6 +358,7 @@ enum QuickPrefsMath {
         @State private var drawDistanceDraft: Float = QuickPrefsMath.drawDistanceDefault
         @State private var complexityDraft: Float = Float(QuickPrefsMath.complexityDefault)
         @State private var showAutomationStudio: Bool = false
+        @State private var showAvatarRenderExceptions: Bool = false
 
         private static func loadHudOverlayLayout() -> HudOverlayLayoutSettings {
             let defaults = UserDefaults.standard
@@ -424,6 +428,9 @@ enum QuickPrefsMath {
             .sheet(isPresented: $showAutomationStudio) {
                 RoutinesAndRulesView()
             }
+            .sheet(isPresented: $showAvatarRenderExceptions) {
+                AvatarRenderExceptionsSheetView()
+            }
             .onAppear {
                 movementStyle = MovementPreferences.controlStyle()
                 joystickAxis = MovementPreferences.horizontalMode()
@@ -443,6 +450,8 @@ enum QuickPrefsMath {
                     Divider()
                     presenceSection
                     Divider()
+                    commuteReadoutSection
+                    Divider()
                     movementSection
                     Divider()
                     cameraSection
@@ -461,6 +470,58 @@ enum QuickPrefsMath {
             #if canImport(UIKit)
                 .navigationBarTitleDisplayMode(.inline)
             #endif
+        }
+
+        // MARK: Commute Spoken Readout
+
+        private var commuteReadoutSection: some View {
+            let settings = voiceStore.soundAudioSettings
+            let readoutState = voiceStore.spokenReadoutState
+
+            return VStack(alignment: .leading, spacing: 8) {
+                AccessibleSectionHeader(L10n.Shell.QuickPrefs.commuteReadout.localized(in: locale))
+
+                AccessibleSwitchRow(
+                    title: L10n.Shell.QuickPrefs.spokenReadoutToggle.localized(in: locale),
+                    summary: L10n.Shell.Sound.spokenReadoutSummary.localized(in: locale),
+                    isOn: Binding(
+                        get: { settings.spokenReadoutEnabled },
+                        set: { voiceStore.setSpokenReadoutEnabled($0) }
+                    )
+                )
+                .accessibilityIdentifier("quick_prefs_spoken_readout_toggle")
+
+                if settings.spokenReadoutEnabled {
+                    HStack(spacing: 8) {
+                        Button {
+                            voiceStore.skipSpokenReadout()
+                        } label: {
+                            Label(L10n.Shell.Sound.spokenReadoutSkip.key, systemImage: "forward.end.fill")
+                                .linkpointFont(.footnote, weight: .semibold)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(!readoutState.isSpeaking && readoutState.queueDepth == 0)
+                        .accessibilityIdentifier("quick_prefs_spoken_readout_skip")
+
+                        Button {
+                            voiceStore.toggleSpokenReadoutMuted()
+                        } label: {
+                            Label(
+                                readoutState.isMuted
+                                    ? L10n.Shell.Sound.spokenReadoutUnmute.key
+                                    : L10n.Shell.Sound.spokenReadoutMute.key,
+                                systemImage: readoutState.isMuted ? "speaker.wave.2.fill" : "speaker.slash.fill"
+                            )
+                            .linkpointFont(.footnote, weight: .semibold)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(readoutState.isMuted ? .orange : .accentColor)
+                        .accessibilityIdentifier("quick_prefs_spoken_readout_mute")
+                    }
+                }
+            }
         }
 
         // MARK: Quick Routines & Automation Studio
@@ -506,7 +567,7 @@ enum QuickPrefsMath {
                             .buttonStyle(.bordered)
                             .controlSize(.small)
                             .linkpointTouchTarget(minWidth: 48, minHeight: 48)
-                            .tint(isRunningThis ? .red : nil)
+                            .tint(isRunningThis ? theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast) : nil)
                             .disabled(
                                 automationCoordinator.isKillSwitchEngaged
                                     || (automationCoordinator.routineStatus.isRunning && !isRunningThis)
@@ -953,6 +1014,34 @@ enum QuickPrefsMath {
                     },
                     formatValue: { QuickPrefsMath.complexityLabel(Int($0)) }
                 )
+                Button {
+                    showAvatarRenderExceptions = true
+                } label: {
+                    HStack(spacing: 8) {
+                        Label(
+                            L10n.Shell.QuickPrefs.avatarRenderExceptions.key,
+                            systemImage: "person.crop.circle.badge.checkmark"
+                        )
+                        .linkpointFont(.subheadline)
+                        Spacer()
+                        let exceptionCount = renderingSettingsStore.avatarRenderExceptionSnapshot.count
+                        if exceptionCount > 0 {
+                            Text("\(exceptionCount)")
+                                .linkpointFont(.caption)
+                                .fontWeight(.semibold)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 2)
+                                .background(.quaternary, in: Capsule())
+                        }
+                        Image(systemName: "chevron.forward")
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("quick_prefs_avatar_render_exceptions")
                 AccessibleSwitchRow(
                     title: L10n.Shell.QuickPrefs.glowBloom.localized(in: locale),
                     isOn: Binding(
@@ -972,6 +1061,152 @@ enum QuickPrefsMath {
                 // T13: the effect (50%–72% scale + 30 FPS cap) is
                 // host-side; this switch only flips the boolean.
             }
+        }
+    }
+
+    // MARK: - Avatar Render Exceptions Manager Sheet
+
+    struct AvatarRenderExceptionsSheetView: View {
+        @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+        @Environment(\.dismiss) private var dismiss
+        @Environment(\.locale) private var locale
+        @Environment(\.linkpointTheme) private var theme
+        @Environment(\.linkpointHighContrast) private var highContrast
+        @Environment(\.linkpointColourblindPreset) private var colourblindPreset
+
+        @State private var searchQuery = ""
+        @State private var filterMode: AvatarRenderExceptionFilter = .all
+        @State private var showingClearAllConfirm = false
+
+        private var filteredEntries: [AvatarRenderExceptionEntry] {
+            AvatarRenderExceptionPolicy.filter(
+                renderingSettingsStore.avatarRenderExceptionSnapshot,
+                mode: filterMode,
+                query: searchQuery
+            )
+        }
+
+        var body: some View {
+            List {
+                Section {
+                    AccessibleLabeledTextField(
+                        "Search",
+                        text: $searchQuery,
+                        prompt: "Search saved avatars or UUIDs",
+                        accessibilityIdentifier: "avatar_render_exceptions_search_field"
+                    )
+                    .autocorrectionDisabled()
+                    #if canImport(UIKit)
+                        .textInputAutocapitalization(.never)
+                    #endif
+
+                    Picker(
+                        L10n.Shell.QuickPrefs.avatarRenderFilterMode.localized(in: locale),
+                        selection: $filterMode
+                    ) {
+                        ForEach(AvatarRenderExceptionFilter.allCases, id: \.self) { mode in
+                            Text(mode.label).tag(mode)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("avatar_render_exceptions_mode_picker")
+                }
+
+                Section {
+                    if filteredEntries.isEmpty {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(
+                                renderingSettingsStore.avatarRenderExceptionSnapshot.isEmpty
+                                    ? "No saved avatar render exceptions."
+                                    : "No exceptions match your current filter."
+                            )
+                            .linkpointFont(.subheadline)
+                            .foregroundStyle(.secondary)
+                            Text(L10n.Shell.QuickPrefs.avatarRenderEmptyHint.key)
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.vertical, 6)
+                        .accessibilityIdentifier("avatar_render_exceptions_empty_state")
+                    } else {
+                        ForEach(filteredEntries) { entry in
+                            HStack(alignment: .center, spacing: 12) {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(entry.name.isEmpty ? entry.id.uuidString : entry.name)
+                                        .linkpointFont(.body)
+                                        .fontWeight(.medium)
+                                    Text(entry.setting.label)
+                                        .linkpointFont(.caption)
+                                        .foregroundStyle(
+                                            theme.statusColor(
+                                                entry.setting == .alwaysRender ? .positive : .warning,
+                                                colourblindPreset: colourblindPreset,
+                                                highContrast: highContrast
+                                            )
+                                        )
+                                }
+                                Spacer(minLength: 8)
+                                Button(L10n.Shell.QuickPrefs.avatarRenderNormally.key) {
+                                    _ = renderingSettingsStore.removeAvatarRenderException(entry.id)
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                                .frame(minHeight: 44)
+                                .accessibilityIdentifier("avatar_render_exception_reset_\(entry.id.uuidString.lowercased())")
+                            }
+                            .padding(.vertical, 2)
+                        }
+                    }
+                } header: {
+                    Text(
+                        L10n.Shell.QuickPrefs.avatarRenderSavedOverrides.formatted(
+                            in: locale,
+                            values: ["count": "\(filteredEntries.count)"]
+                        )
+                    )
+                }
+
+                if !renderingSettingsStore.avatarRenderExceptionSnapshot.isEmpty {
+                    Section {
+                        Button(role: .destructive) {
+                            showingClearAllConfirm = true
+                        } label: {
+                            Label(L10n.Shell.QuickPrefs.avatarRenderClearAll.key, systemImage: "trash")
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        }
+                        .accessibilityIdentifier("avatar_render_exceptions_clear_all")
+                    }
+                }
+            }
+            .linkpointFormSurface()
+            .linkpointFont(.body)
+            .navigationTitle(L10n.Shell.QuickPrefs.avatarRenderExceptions.key)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L10n.Shell.Common.done.key) {
+                        dismiss()
+                    }
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("avatar_render_exceptions_done")
+                }
+            }
+            .alert(L10n.Shell.QuickPrefs.avatarRenderClearAllTitle.key, isPresented: $showingClearAllConfirm) {
+                Button(L10n.Shell.QuickPrefs.avatarRenderResetAllAction.key, role: .destructive) {
+                    _ = renderingSettingsStore.clearAvatarRenderExceptions()
+                }
+                Button(L10n.Common.cancel.key, role: .cancel) {}
+            } message: {
+                Text(L10n.Shell.QuickPrefs.avatarRenderClearAllMessage.key)
+            }
+            .linkpointSheetChrome(
+                title: L10n.Shell.QuickPrefs.avatarRenderExceptions,
+                showsDismissButton: false
+            )
+            .accessibilityIdentifier("avatar_render_exceptions_sheet")
+            #if canImport(UIKit)
+                .navigationBarTitleDisplayMode(.inline)
+            #endif
         }
     }
 #endif
