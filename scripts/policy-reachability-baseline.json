@@ -121,7 +121,7 @@
       }
     ]
   },
-  "max_unwired_policy_symbols": 1874,
+  "max_unwired_policy_symbols": 1866,
   "unwired_policy_symbols": {
     "Linkpoint/AgentWearablesCofSyncPolicy.swift": [
       "AgentWearablesCofSyncPolicy.decodedEntryCount",
@@ -201,10 +201,8 @@
       "AppearanceWire148Policy.transmitVerbs"
     ],
     "Linkpoint/AssetBlacklistPolicy.swift": [
-      "AssetBlacklistPolicy.isValidTarget",
       "AssetBlacklistPolicy.maxParentDepth",
-      "AssetBlacklistPolicy.normalizedRegion",
-      "AssetBlacklistPolicy.sanitizedKey"
+      "AssetBlacklistPolicy.normalizedRegion"
     ],
     "Linkpoint/AsyncStateFeedbackPolicy.swift": [
       "AsyncStateFeedbackPolicy.bannerIdentifiers",
@@ -471,7 +469,6 @@
       "DnsRebindingPinPolicy.isInformational",
       "DnsRebindingPinPolicy.maxRedirects",
       "DnsRebindingPinPolicy.redirectPlan",
-      "DnsRebindingPinPolicy.redirectStatuses",
       "DnsRebindingPinPolicy.resolveAndValidate",
       "DnsRebindingPinPolicy.validateRequestField",
       "PinnedConnectAttempts.attemptTimeoutMs",
@@ -540,18 +537,13 @@
       "EndpointSecurityPolicy.atsAllowsLocalNetworking",
       "EndpointSecurityPolicy.isDisallowedIpv4",
       "EndpointSecurityPolicy.isDisallowedIpv6",
-      "EndpointSecurityPolicy.isIpLiteral",
       "EndpointSecurityPolicy.isIpv4MappedIpv6Literal",
       "EndpointSecurityPolicy.isUrlAllowed",
       "EndpointSecurityPolicy.maxRedirects",
-      "EndpointSecurityPolicy.parseIpv4",
-      "EndpointSecurityPolicy.parseIpv6",
-      "EndpointSecurityPolicy.redirectStatuses",
       "EndpointSecurityPolicy.registrableDomain",
       "EndpointSecurityPolicy.sanitizeOptionalHttpsUrl",
       "EndpointSecurityPolicy.selectHttpsSplashUrl",
-      "EndpointSecurityPolicy.shouldBlockSplashNavigation",
-      "EndpointSecurityPolicy.validateRedirectHop"
+      "EndpointSecurityPolicy.shouldBlockSplashNavigation"
     ],
     "Linkpoint/FilamentHandleLifecyclePolicy.swift": [
       "FilamentHandleLifecyclePolicy.backdropRemovalSteps",
@@ -710,14 +702,12 @@
       "HoverHeightSyncPolicy.defaultBoundingSize",
       "HoverHeightSyncPolicy.isSane",
       "HoverHeightSyncPolicy.minBoundingAxis",
-      "HoverHeightSyncPolicy.resolvedHover",
       "HoverHeightSyncPolicy.resolvedHoverLimit",
       "HoverHeightSyncPolicy.serverVisualParamsReceived"
     ],
     "Linkpoint/HttpResponseCapPolicy.swift": [
       "HttpResponseCapPolicy.accepts",
       "HttpResponseCapPolicy.checkChunk",
-      "HttpResponseCapPolicy.chunkBytes",
       "HttpResponseCapPolicy.eventQueueCap",
       "HttpResponseCapPolicy.formatByteLimit",
       "HttpResponseCapPolicy.loginCap",
@@ -809,8 +799,7 @@
       "InventoryBatchFetchPolicy.resolveWearBatchFailure",
       "InventoryBatchFetchPolicy.shouldPropagateCancellation",
       "InventoryBatchFetchPolicy.wearOutfitErrorKey",
-      "InventoryBfsHydrationPlanner.finishWave",
-      "InventoryBfsHydrationPlanner.nextWave"
+      "InventoryBfsHydrationPlanner.finishWave"
     ],
     "Linkpoint/InventoryFindOriginalPolicy.swift": [
       "InventoryFindOriginalPolicy.isLibraryItem",
@@ -821,7 +810,6 @@
       "InventoryGiveConsolidationPolicy.catalogueIsCollisionFree",
       "InventoryGiveConsolidationPolicy.copiedUuidNotice",
       "InventoryGiveConsolidationPolicy.copiedUuidNoticeKey",
-      "InventoryGiveConsolidationPolicy.owners",
       "InventoryGiveConsolidationPolicy.resolvedFromName",
       "InventoryGiveConsolidationPolicy.sheetActions",
       "InventoryGiveConsolidationPolicy.showsCopyAssetUuid",
@@ -905,18 +893,15 @@
       "LitBlendMaterialPolicy.cameraInsideShouldHide",
       "LitBlendMaterialPolicy.effectiveAlpha",
       "LitBlendMaterialPolicy.faceRequiresCpuSkinning",
-      "LitBlendMaterialPolicy.highlightTransparentShaderPath",
       "LitBlendMaterialPolicy.isBlendShaderPath",
       "LitBlendMaterialPolicy.litBlendDescriptor",
       "LitBlendMaterialPolicy.litSkinnedBlendDescriptor",
-      "LitBlendMaterialPolicy.needsResync",
       "LitBlendMaterialPolicy.parseTransparency",
       "LitBlendMaterialPolicy.premultipliedBaseColor",
       "LitBlendMaterialPolicy.requiredSkinnedMaterialName",
       "LitBlendMaterialPolicy.resolveEntityBlendRenderState",
       "LitBlendMaterialPolicy.sanitizedAlpha",
       "LitBlendMaterialPolicy.sanitizedGlow",
-      "LitBlendMaterialPolicy.shouldHighlightTransparentFace",
       "LitBlendMaterialPolicy.usesTransparentPriority"
     ],
     "Linkpoint/LiveRegionsPanelFocusPolicy.swift": [
@@ -1087,7 +1072,10 @@
       "McpBridgeServicePolicy.startingLabel",
       "McpRelayClientPolicy.closeCodeNormal",
       "McpRelayClientPolicy.closeEffects",
+      "McpRelayClientPolicy.closingReconnectStatus",
+      "McpRelayClientPolicy.failureReconnectStatus",
       "McpRelayClientPolicy.readTimeoutMillis",
+      "McpRelayClientPolicy.reconnectState",
       "McpRelayClientPolicy.workerThreadCount",
       "McpSessionBridgePolicy.accountMatches",
       "McpSessionBridgePolicy.appStateKeys",
@@ -1329,6 +1317,7 @@
       "NetworkHandoverRecoveryPolicy.watchdogAction"
     ],
     "Linkpoint/NotificationCenterPolicy.swift": [
+      "NotificationBellAndCalendarChooserLabels.bellLabel",
       "NotificationCenterPolicy.agentAlertMessageLow",
       "NotificationCenterPolicy.alertMessageLow",
       "NotificationCenterPolicy.alertSystemMessage",
@@ -1341,7 +1330,8 @@
       "NotificationCenterPolicy.permDebit",
       "NotificationCenterPolicy.permPrivilegedDebit",
       "NotificationCenterPolicy.scrimAlpha",
-      "NotificationCenterPolicy.webLinkSystemMessage"
+      "NotificationCenterPolicy.webLinkSystemMessage",
+      "ScriptCautionAndGroupNoticeLabels.groupNoticeSourceLabel"
     ],
     "Linkpoint/NotificationsConnectionSettingsPolicy.swift": [
       "NotificationsConnectionSettingsPolicy.drawerCloseIdentifier",
@@ -1443,6 +1433,7 @@
       "MaterialVariantWarmupPolicy.sceneVariantMask",
       "MaterialVariantWarmupPolicy.shadowReceiver",
       "MaterialVariantWarmupPolicy.skinnedSceneVariantMask",
+      "MaterialVariantWarmupPolicy.skinning",
       "MaterialVariantWarmupPolicy.ssr",
       "MaterialVariantWarmupPolicy.unlitBaseVariantMask",
       "MaterialVariantWarmupPolicy.unlitFogVariantMask",
@@ -1945,6 +1936,7 @@
     "Linkpoint/SplitCockpitHeaderPolicy.swift": [
       "SplitCockpitHeaderPolicy.badgeCount",
       "SplitCockpitHeaderPolicy.voiceIcon",
+      "SplitCockpitHeaderPolicy.voiceLabel",
       "SplitCockpitHeaderPolicy.voiceState",
       "SplitCockpitHeaderPolicy.voiceTone"
     ],

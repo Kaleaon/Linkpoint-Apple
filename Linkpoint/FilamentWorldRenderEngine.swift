@@ -227,12 +227,14 @@
 
     private struct FilamentPrimSubmeshRecord {
         let entity: LPFilamentEntity
-        let materialInstance: LPFilamentMaterialInstance
+        var materialInstance: LPFilamentMaterialInstance
         let faceIndex: Int
         let isSkinned: Bool
-        let isUnlit: Bool
+        var isUnlit: Bool
         var isBlend: Bool = false
         var isMasked: Bool = false
+        var appliedShaderPath: String = LitBlendMaterialPolicy.FaceShader.opaqueLit.rawValue
+        var appliedAllowLitBlend: Bool = true
         var vertexBuffer: LPFilamentVertexBuffer?
         var textureId: UUID?
         var boundTextureId: UUID?
@@ -242,6 +244,11 @@
         var boundMetallicRoughnessTextureId: UUID?
         var emissiveTextureId: UUID?
         var boundEmissiveTextureId: UUID?
+    }
+
+    private struct FilamentBeaconEntityRecord {
+        let entity: LPFilamentEntity
+        let materialInstance: LPFilamentMaterialInstance
     }
 
     private struct FilamentParticleBatchRecord {
@@ -420,6 +427,15 @@
         private var particleBatches: [WorldParticleBatchKey: FilamentParticleBatchRecord] = [:]
         private var particleQuadIndexBuffer: LPFilamentIndexBuffer?
         private let particleBatchQuadCapacity: Int = 512
+        private var latestParticleEmitters: [WorldParticleEmitterSpec] = []
+
+        // Six-category Beacons overlay pass (`beacon.filamat` vertical beams + `prim_blend` highlight boxes)
+        private var beaconBeamEntities: [Int64: FilamentBeaconEntityRecord] = [:]
+        private var beaconBoxEntities: [Int64: FilamentBeaconEntityRecord] = [:]
+        private var beaconBeamVertexBuffer: LPFilamentVertexBuffer?
+        private var beaconBeamIndexBuffer: LPFilamentIndexBuffer?
+        private var beaconElapsedSeconds: Float = 0
+        private var beaconsDirty: Bool = false
 
         // Shared procedural GPU geometry & placeholders
         private let cubeVertexBuffer: LPFilamentVertexBuffer
@@ -1084,6 +1100,8 @@
 
             // Destroy particle pass batches & shared quad index buffer
             destroyParticleResources()
+            // Destroy beacon beam & highlight box overlay entities and shared beam mesh
+            destroyBeaconResources()
 
             // Destroy terrain PBR texture arrays and composition map
             if let compTex = terrainCompositionTexture {
@@ -1250,6 +1268,8 @@
             updateTerrainCompositionIfNeeded()
             pumpTerrainPbrTextures()
             particleSimulator.syncEmitters(snapshot.particleEmitters)
+            latestParticleEmitters = snapshot.particleEmitters
+            beaconsDirty = true
             updateWaterHeight(snapshot.waterState.waterHeight)
             pipeline.syncScenePrims(scenePrims)
             rebuildPrimEntities(from: scenePrims)
@@ -1832,9 +1852,56 @@
             )
         }
 
+        override func updateInspectionOverlays(
+            highlightTransparent: Bool,
+            beacons: BeaconOverlaySettings
+        ) {
+            let highlightChanged = (highlightTransparent != highlightTransparentEnabled)
+            let beaconsChanged = (beacons != beaconSettings)
+            super.updateInspectionOverlays(
+                highlightTransparent: highlightTransparent,
+                beacons: beacons
+            )
+            guard !isDestroyed else { return }
+            if highlightChanged {
+                resyncPrimMaterialsForHighlightTransparent()
+            }
+            if beaconsChanged {
+                beaconsDirty = true
+                if !beacons.hasActiveBeacon {
+                    clearBeaconEntities()
+                }
+            }
+        }
+
+        private func ensureMaterialLoaded(_ name: String) -> LPFilamentMaterial? {
+            if let existing = loadedMaterials[name] {
+                return existing
+            }
+            guard !isDestroyed else { return nil }
+            guard let pkg = try? FilamentMaterialCatalog.loadPrecompiledBundle(
+                name: name,
+                from: materialBundle
+            ),
+                  let created = try? bridge.createMaterial(withPackageData: pkg.data) else {
+                return nil
+            }
+            loadedMaterials[name] = created
+            warmUpMaterial(created, name: name, highPriority: false)
+            return created
+        }
+
         private func resolveCanonicalPrimMaterial(
-            appearance: WorldPrimFaceAppearance
-        ) -> (material: LPFilamentMaterial, isUnlit: Bool, isBlend: Bool, isMasked: Bool)? {
+            appearance: WorldPrimFaceAppearance,
+            isMirror: Bool = false
+        ) -> (
+            material: LPFilamentMaterial,
+            shaderPath: String,
+            isUnlit: Bool,
+            isBlend: Bool,
+            isMasked: Bool,
+            allowLitBlend: Bool
+        )? {
             let thermalTier = currentThermalHeadroomTier()
             let budgetTier = currentAdaptiveBudgetTier()
             let blendDecision = LitBlendMaterialPolicy.allowLitBlend(
@@ -1849,6 +1916,26 @@
             let resolvedAlpha: LitBlendMaterialPolicy.ResolvedAlphaKind = isMasked
                 ? .mask
                 : (isBlended ? .blend : .opaque)
+            if LitBlendMaterialPolicy.shouldHighlightTransparentFace(
+                highlightTransparent: highlightTransparentEnabled,
+                hud: false,
+                isMirror: isMirror,
+                faceAlpha: appearance.color.w,
+                resolvedAlpha: resolvedAlpha,
+                fullbright: appearance.fullbright,
+                glow: appearance.glow,
+                allowLitBlend: allowLitBlend
+            ),
+               let highlightMat = ensureMaterialLoaded(LitBlendMaterialPolicy.highlightTransparentShaderPath) {
+                return (
+                    highlightMat,
+                    LitBlendMaterialPolicy.highlightTransparentShaderPath,
+                    true,
+                    true,
+                    false,
+                    allowLitBlend
+                )
+            }
             let faceShader = LitBlendMaterialPolicy.selectFaceShader(
                 resolvedAlpha: resolvedAlpha,
                 fullbright: appearance.fullbright,
@@ -1885,16 +1972,90 @@
                 let isUnlit = (materialName == LitBlendMaterialPolicy.FaceShader.unlitOpaque.rawValue
                     || materialName == LitBlendMaterialPolicy.FaceShader.unlitBlend.rawValue)
                 let resolvedMasked = (materialName == LitBlendMaterialPolicy.FaceShader.maskedLit.rawValue)
-                return (mat, isUnlit, faceShader.isTransparent, resolvedMasked)
+                return (mat, materialName, isUnlit, faceShader.isTransparent, resolvedMasked, allowLitBlend)
             }
             if materialName == LitBlendMaterialPolicy.FaceShader.blendLit.rawValue,
                let blendFallback = loadedMaterials[LitBlendMaterialPolicy.FaceShader.unlitBlend.rawValue] {
-                return (blendFallback, true, true, false)
+                return (
+                    blendFallback,
+                    LitBlendMaterialPolicy.FaceShader.unlitBlend.rawValue,
+                    true,
+                    true,
+                    false,
+                    allowLitBlend
+                )
             }
             if let fallback = loadedMaterials[PbrCoreMaterial.primLit.rawValue] ?? loadedMaterials[PbrCoreMaterial.prim.rawValue] {
-                return (fallback, loadedMaterials[PbrCoreMaterial.primLit.rawValue] == nil, false, false)
+                let fallbackName = loadedMaterials[PbrCoreMaterial.primLit.rawValue] != nil
+                    ? PbrCoreMaterial.primLit.rawValue
+                    : PbrCoreMaterial.prim.rawValue
+                return (fallback, fallbackName, loadedMaterials[PbrCoreMaterial.primLit.rawValue] == nil, false, false, allowLitBlend)
             }
             return nil
+        }
+
+        /// Swaps material instances in-place on affected world prim faces when Highlight
+        /// Transparent toggles, without rebuilding entities or geometry buffers.
+        private func resyncPrimMaterialsForHighlightTransparent() {
+            guard !primEntities.isEmpty else { return }
+            let primsByLocalId = Dictionary(uniqueKeysWithValues: scenePrims.map { ($0.localId, $0) })
+            let cameraPosition = cameraPose.eye
+            for (localId, var record) in primEntities {
+                guard !record.isAvatar, let prim = primsByLocalId[localId] else { continue }
+                let diff = prim.position - cameraPosition
+                let distSq = simd_length_squared(diff)
+                let priorityTier = distSq < 400.0 ? TexturePriorityTier.worldNear : TexturePriorityTier.worldDistant
+                var didMutate = false
+                for idx in record.submeshes.indices {
+                    let sub = record.submeshes[idx]
+                    let appearance = prim.appearance(forFace: sub.faceIndex)
+                    guard let resolved = resolveCanonicalPrimMaterial(
+                        appearance: appearance,
+                        isMirror: prim.isMirror
+                    ) else { continue }
+                    let shaderChanged = sub.appliedShaderPath != resolved.shaderPath
+                    let blendTierChanged = LitBlendMaterialPolicy.needsResync(
+                        appliedAllowLitBlend: sub.appliedAllowLitBlend,
+                        currentAllowLitBlend: resolved.allowLitBlend,
+                        appliedShaderPath: sub.appliedShaderPath
+                    )
+                    guard shaderChanged || blendTierChanged,
+                          let newMi = bridge.createMaterialInstance(
+                              from: resolved.material,
+                              name: "prim_\(localId)_f\(sub.faceIndex)_\(resolved.shaderPath)"
+                          ) else {
+                        continue
+                    }
+                    let tex = resolveGpuTexture(id: appearance.textureId, priorityTier: priorityTier, distanceSq: distSq)
+                    let normTex = resolveGpuTexture(id: appearance.normalTextureId, priorityTier: priorityTier, distanceSq: distSq)
+                    let mrTex = resolveGpuTexture(id: appearance.metallicRoughnessTextureId, priorityTier: priorityTier, distanceSq: distSq)
+                    let emTex = resolveGpuTexture(id: appearance.emissiveTextureId, priorityTier: priorityTier, distanceSq: distSq)
+                    let useUnlit = resolved.isUnlit || (loadedMaterials["prim_lit"] == nil)
+                    applyRigidMaterialParameters(
+                        on: newMi,
+                        appearance: appearance,
+                        texture: tex,
+                        normalTexture: normTex,
+                        metallicRoughnessTexture: mrTex,
+                        emissiveTexture: emTex,
+                        isUnlit: useUnlit,
+                        isBlend: resolved.isBlend,
+                        isMasked: resolved.isMasked
+                    )
+                    bridge.setMaterialInstance(newMi, atPrimitiveIndex: 0, on: sub.entity)
+                    bridge.destroy(sub.materialInstance)
+                    record.submeshes[idx].materialInstance = newMi
+                    record.submeshes[idx].isUnlit = useUnlit
+                    record.submeshes[idx].isBlend = resolved.isBlend
+                    record.submeshes[idx].isMasked = resolved.isMasked
+                    record.submeshes[idx].appliedShaderPath = resolved.shaderPath
+                    record.submeshes[idx].appliedAllowLitBlend = resolved.allowLitBlend
+                    didMutate = true
+                }
+                if didMutate {
+                    primEntities[localId] = record
+                }
+            }
         }
 
         private func warmUpMaterial(
@@ -2485,6 +2646,7 @@
             // Update PBR terrain layers & CPU billboard particle pass
             pumpTerrainPbrTextures()
             updateParticles(dt: Float(dt), pose: pose)
+            updateBeaconOverlays(dt: Float(dt))
 
             // Render half-res RefractionPass BEFORE the main View
             pipeline.refractionPass?.render()
@@ -3117,6 +3279,242 @@
                 particleQuadIndexBuffer = nil
             }
             particleSimulator.reset()
+        }
+
+        // MARK: - Six-Category Beacons Overlay Pass (`beacon.filamat` + Highlight Boxes)
+
+        private func ensureBeaconBeamMesh() -> (LPFilamentVertexBuffer, LPFilamentIndexBuffer)? {
+            if let vb = beaconBeamVertexBuffer, let ib = beaconBeamIndexBuffer {
+                return (vb, ib)
+            }
+            // Two crossed vertical quads (XZ and YZ planes) spanning [-0.5, 0.5] in width
+            // and [0.0, 1.0] in Z/V so `beacon.mat` verticalFade & edgeGlow render from any azimuth.
+            let white = SIMD4<Float>(1, 1, 1, 1)
+            let vertices: [WorldLitVertex] = [
+                WorldLitVertex(position: SIMD3<Float>(-0.5, 0, 0), normal: SIMD3<Float>(0, 1, 0), color: white, uv: SIMD2<Float>(0, 0)),
+                WorldLitVertex(position: SIMD3<Float>(0.5, 0, 0), normal: SIMD3<Float>(0, 1, 0), color: white, uv: SIMD2<Float>(1, 0)),
+                WorldLitVertex(position: SIMD3<Float>(0.5, 0, 1), normal: SIMD3<Float>(0, 1, 0), color: white, uv: SIMD2<Float>(1, 1)),
+                WorldLitVertex(position: SIMD3<Float>(-0.5, 0, 1), normal: SIMD3<Float>(0, 1, 0), color: white, uv: SIMD2<Float>(0, 1)),
+                WorldLitVertex(position: SIMD3<Float>(0, -0.5, 0), normal: SIMD3<Float>(1, 0, 0), color: white, uv: SIMD2<Float>(0, 0)),
+                WorldLitVertex(position: SIMD3<Float>(0, 0.5, 0), normal: SIMD3<Float>(1, 0, 0), color: white, uv: SIMD2<Float>(1, 0)),
+                WorldLitVertex(position: SIMD3<Float>(0, 0.5, 1), normal: SIMD3<Float>(1, 0, 0), color: white, uv: SIMD2<Float>(1, 1)),
+                WorldLitVertex(position: SIMD3<Float>(0, -0.5, 1), normal: SIMD3<Float>(1, 0, 0), color: white, uv: SIMD2<Float>(0, 1)),
+            ]
+            let indices: [UInt32] = [
+                0, 1, 2, 0, 2, 3,
+                4, 5, 6, 4, 6, 7,
+            ]
+            guard let vb = Self.uploadRigidVertices(vertices, bridge: bridge),
+                  let ib = Self.uploadIndices(indices, bridge: bridge) else {
+                return nil
+            }
+            beaconBeamVertexBuffer = vb
+            beaconBeamIndexBuffer = ib
+            return (vb, ib)
+        }
+
+        private func updateBeaconOverlays(dt: Float) {
+            guard !isDestroyed else { return }
+            guard beaconSettings.hasActiveBeacon else {
+                if !beaconBeamEntities.isEmpty || !beaconBoxEntities.isEmpty {
+                    clearBeaconEntities()
+                }
+                beaconsDirty = false
+                return
+            }
+
+            beaconElapsedSeconds += max(dt, 0)
+
+            if beaconsDirty {
+                beaconsDirty = false
+                syncBeaconOverlayEntities()
+            }
+
+            // Animate `timeSeconds` uniform on active `beacon.filamat` beam instances.
+            for record in beaconBeamEntities.values {
+                bridge.setFloat(beaconElapsedSeconds, forParameter: "timeSeconds", on: record.materialInstance)
+            }
+        }
+
+        private func syncBeaconOverlayEntities() {
+            let targets = BeaconOverlayEvaluator.matchingTargets(
+                prims: scenePrims,
+                particleEmitters: latestParticleEmitters,
+                activeSoundObjectIds: activeSoundObjectIds,
+                settings: beaconSettings
+            )
+            let activeIds = Set(targets.map(\.localId))
+
+            for (localId, record) in beaconBeamEntities where !activeIds.contains(localId) || !beaconSettings.showBeaconLines {
+                bridge.remove(record.entity, from: scene)
+                bridge.destroyRenderableComponent(on: record.entity)
+                bridge.destroy(record.materialInstance)
+                bridge.destroy(record.entity)
+                beaconBeamEntities.removeValue(forKey: localId)
+            }
+
+            for (localId, record) in beaconBoxEntities where !activeIds.contains(localId) || !beaconSettings.showHighlights {
+                bridge.remove(record.entity, from: scene)
+                bridge.destroyRenderableComponent(on: record.entity)
+                bridge.destroy(record.materialInstance)
+                bridge.destroy(record.entity)
+                beaconBoxEntities.removeValue(forKey: localId)
+            }
+
+            let beamWidth = BeaconOverlayEvaluator.beamWidthMeters(forLineWidth: beaconSettings.clampedLineWidth)
+            let beamHeight: Float = 24.0
+
+            if beaconSettings.showBeaconLines,
+               let beaconMat = ensureMaterialLoaded(FilamentMaterialName.beacon.resourceName),
+               let (beamVb, beamIb) = ensureBeaconBeamMesh() {
+                let bMin = SIMD3<Float>(-0.5, -0.5, 0)
+                let bMax = SIMD3<Float>(0.5, 0.5, 1)
+                for target in targets {
+                    let beamTransform = WorldCameraMath.modelMatrix(
+                        position: SIMD3<Float>(target.position.x, target.position.y, target.position.z - 2.0),
+                        rotation: simd_quatf(ix: 0, iy: 0, iz: 0, r: 1),
+                        scale: SIMD3<Float>(beamWidth, beamWidth, beamHeight)
+                    )
+                    if let existing = beaconBeamEntities[target.localId] {
+                        bridge.setFloat4(target.color, forParameter: "beamColor", on: existing.materialInstance)
+                        bridge.setFloat(beaconElapsedSeconds, forParameter: "timeSeconds", on: existing.materialInstance)
+                        bridge.setTransformMatrix(beamTransform, on: existing.entity)
+                    } else if let mi = bridge.createMaterialInstance(
+                        from: beaconMat,
+                        name: "beacon_beam_\(target.localId)"
+                    ) {
+                        bridge.setFloat4(target.color, forParameter: "beamColor", on: mi)
+                        bridge.setFloat(beaconElapsedSeconds, forParameter: "timeSeconds", on: mi)
+                        let entity = bridge.createEntity()
+                        bridge.buildRenderable(
+                            on: entity,
+                            vertexBuffer: beamVb,
+                            indexBuffer: beamIb,
+                            materialInstance: mi,
+                            boundsMin: bMin,
+                            boundsMax: bMax,
+                            layerMaskSelect: UInt8(WaterRenderLayers.defaultLayerMask),
+                            layerMaskValues: UInt8(WaterRenderLayers.defaultLayerMask),
+                            culling: false,
+                            castShadows: false,
+                            receiveShadows: false,
+                            boneCount: 0
+                        )
+                        bridge.setTransformMatrix(beamTransform, on: entity)
+                        bridge.add(entity, to: scene)
+                        beaconBeamEntities[target.localId] = FilamentBeaconEntityRecord(
+                            entity: entity,
+                            materialInstance: mi
+                        )
+                    }
+                }
+            }
+
+            if beaconSettings.showHighlights,
+               let boxMat = loadedMaterials["prim_blend"] ?? loadedMaterials["prim"] {
+                let bMin = SIMD3<Float>(-0.5, -0.5, -0.5)
+                let bMax = SIMD3<Float>(0.5, 0.5, 0.5)
+                for target in targets {
+                    let boxColor = SIMD4<Float>(target.color.x, target.color.y, target.color.z, 0.34)
+                    let paddedScale = SIMD3<Float>(
+                        max(target.scale.x, 0.25) * 1.08,
+                        max(target.scale.y, 0.25) * 1.08,
+                        max(target.scale.z, 0.25) * 1.08
+                    )
+                    let boxTransform = WorldCameraMath.modelMatrix(
+                        position: target.position,
+                        rotation: target.rotation,
+                        scale: paddedScale
+                    )
+                    let boxAppearance = WorldPrimFaceAppearance(
+                        faceIndex: 0,
+                        textureId: nil,
+                        color: boxColor,
+                        fullbright: true,
+                        glow: 0.15,
+                        alphaMode: .blend
+                    )
+                    if let existing = beaconBoxEntities[target.localId] {
+                        applyRigidMaterialParameters(
+                            on: existing.materialInstance,
+                            appearance: boxAppearance,
+                            texture: nil,
+                            normalTexture: nil,
+                            metallicRoughnessTexture: nil,
+                            emissiveTexture: nil,
+                            isUnlit: true,
+                            isBlend: true,
+                            isMasked: false
+                        )
+                        bridge.setTransformMatrix(boxTransform, on: existing.entity)
+                    } else if let mi = bridge.createMaterialInstance(
+                        from: boxMat,
+                        name: "beacon_box_\(target.localId)"
+                    ) {
+                        applyRigidMaterialParameters(
+                            on: mi,
+                            appearance: boxAppearance,
+                            texture: nil,
+                            normalTexture: nil,
+                            metallicRoughnessTexture: nil,
+                            emissiveTexture: nil,
+                            isUnlit: true,
+                            isBlend: true,
+                            isMasked: false
+                        )
+                        let entity = bridge.createEntity()
+                        bridge.buildRenderable(
+                            on: entity,
+                            vertexBuffer: cubeVertexBuffer,
+                            indexBuffer: cubeIndexBuffer,
+                            materialInstance: mi,
+                            boundsMin: bMin,
+                            boundsMax: bMax,
+                            layerMaskSelect: UInt8(WaterRenderLayers.defaultLayerMask),
+                            layerMaskValues: UInt8(WaterRenderLayers.defaultLayerMask),
+                            culling: false,
+                            castShadows: false,
+                            receiveShadows: false,
+                            boneCount: 0
+                        )
+                        bridge.setTransformMatrix(boxTransform, on: entity)
+                        bridge.add(entity, to: scene)
+                        beaconBoxEntities[target.localId] = FilamentBeaconEntityRecord(
+                            entity: entity,
+                            materialInstance: mi
+                        )
+                    }
+                }
+            }
+        }
+
+        private func clearBeaconEntities() {
+            for record in beaconBeamEntities.values {
+                bridge.remove(record.entity, from: scene)
+                bridge.destroyRenderableComponent(on: record.entity)
+                bridge.destroy(record.materialInstance)
+                bridge.destroy(record.entity)
+            }
+            beaconBeamEntities.removeAll()
+            for record in beaconBoxEntities.values {
+                bridge.remove(record.entity, from: scene)
+                bridge.destroyRenderableComponent(on: record.entity)
+                bridge.destroy(record.materialInstance)
+                bridge.destroy(record.entity)
+            }
+            beaconBoxEntities.removeAll()
+        }
+
+        private func destroyBeaconResources() {
+            clearBeaconEntities()
+            if let vb = beaconBeamVertexBuffer {
+                bridge.destroy(vb)
+                beaconBeamVertexBuffer = nil
+            }
+            if let ib = beaconBeamIndexBuffer {
+                bridge.destroy(ib)
+                beaconBeamIndexBuffer = nil
+            }
         }
 
         private func applyTerrainProjectorShadowPlan(
@@ -3817,7 +4215,7 @@
                                 continue
                             }
                             let appearance = prim.appearance(forFace: sub.faceIndex)
-                            guard let resolved = resolveCanonicalPrimMaterial(appearance: appearance),
+                            guard let resolved = resolveCanonicalPrimMaterial(appearance: appearance, isMirror: prim.isMirror),
                                   let mi = bridge.createMaterialInstance(from: resolved.material, name: "skinned_\(prim.localId)_f\(sub.faceIndex)") else {
                                 bridge.destroy(vb)
                                 bridge.destroy(ib)
@@ -3870,6 +4268,8 @@
                                 isUnlit: useUnlit || (loadedMaterials["prim_lit"] == nil),
                                 isBlend: useBlend,
                                 isMasked: useMasked,
+                                appliedShaderPath: resolved.shaderPath,
+                                appliedAllowLitBlend: resolved.allowLitBlend,
                                 textureId: appearance.textureId,
                                 boundTextureId: tex != nil ? appearance.textureId : nil,
                                 normalTextureId: appearance.normalTextureId,
@@ -4177,7 +4577,7 @@
 
                 for sub in submeshes {
                     let appearance = prim.appearance(forFace: sub.faceIndex)
-                    guard let resolved = resolveCanonicalPrimMaterial(appearance: appearance),
+                    guard let resolved = resolveCanonicalPrimMaterial(appearance: appearance, isMirror: prim.isMirror),
                           let mi = bridge.createMaterialInstance(from: resolved.material, name: "prim_\(prim.localId)_f\(sub.faceIndex)") else {
                         continue
                     }
@@ -4236,6 +4636,8 @@
                         isUnlit: useUnlit || (loadedMaterials["prim_lit"] == nil),
                         isBlend: useBlend,
                         isMasked: useMasked,
+                        appliedShaderPath: resolved.shaderPath,
+                        appliedAllowLitBlend: resolved.allowLitBlend,
                         vertexBuffer: sub.vertexBuffer,
                         textureId: appearance.textureId,
                         boundTextureId: tex != nil ? appearance.textureId : nil,
