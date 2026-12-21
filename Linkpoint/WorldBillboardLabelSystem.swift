@@ -548,3 +548,44 @@ struct BillboardAtlasPacker<Key: Hashable> {
         )
     }
 }
+
+// Mirror cycle 878 (iOS): head-region self attachment label filter.
+// Android f15871cd: in mouselook HIDE_HEAD_ONLY mode only
+// head-region self attachment hover labels / script-error
+// badges hide; chest/hand self labels stay, other avatars'
+// labels always stay, HIDE_ALL still hides every self label.
+// iOS had no hideSelfAttachments/MouselookSelfVisibility at
+// ab8c84b7 (code search 0). iOS parameters: single window,
+// touch mouselook; caller passes isMouselook from the touch
+// camera mode, applies result in the projected-label pass
+// inside safe areas; no mac window/menu semantics.
+enum SelfAttachmentLabelVisibilityPolicy {
+    // AttachmentPoint.HEAD_REGION_IDS (Android): Skull 2,
+    // Mouth 11, Chin 12, Left Ear 13, Right Ear 14,
+    // Left Eyeball 15, Right Eyeball 16, Nose 17, Jaw 47,
+    // Alt Left Ear 48, Alt Right Ear 49, Alt Left Eye 50,
+    // Alt Right Eye 51, Tongue 52.
+    static let headRegionIDs: Set<Int> = [
+        2, 11, 12, 13, 14, 15, 16, 17, 47, 48, 49, 50, 51, 52,
+    ]
+
+    static func isHeadRegion(_ attachmentPoint: Int) -> Bool {
+        headRegionIDs.contains(attachmentPoint)
+    }
+
+    // Mirrors Android shouldHideSelfAttachmentLabel exactly:
+    // non-self never hides; head-only takes precedence over
+    // hide-all when both are set.
+    static func shouldHideSelfAttachmentLabel(
+        isSelfOwner: Bool,
+        attachmentPoint: Int,
+        hideSelfAttachments: Bool,
+        hideSelfHeadOnly: Bool
+    ) -> Bool {
+        guard isSelfOwner else { return false }
+        if hideSelfHeadOnly {
+            return isHeadRegion(attachmentPoint)
+        }
+        return hideSelfAttachments
+    }
+}

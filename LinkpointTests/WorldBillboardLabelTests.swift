@@ -244,3 +244,49 @@ final class WorldBillboardLabelTests: XCTestCase {
         XCTAssertEqual(loaded, expected)
     }
 }
+
+final class SelfAttachmentLabelVisibilityPolicyTests: XCTestCase {
+    private typealias Policy = SelfAttachmentLabelVisibilityPolicy
+
+    func testHeadRegionIDs() {
+        for id in [2, 11, 12, 13, 14, 15, 16, 17, 47, 48, 49, 50, 51, 52] {
+            XCTAssertTrue(Policy.isHeadRegion(id), "\(id)")
+        }
+        for id in [0, 1, 6, 10, 18, 46, 53] {
+            XCTAssertFalse(Policy.isHeadRegion(id), "\(id)")
+        }
+    }
+
+    func testHeadOnlyHidesOnlyHeadSelfLabels() {
+        XCTAssertTrue(Policy.shouldHideSelfAttachmentLabel(
+            isSelfOwner: true, attachmentPoint: 2,
+            hideSelfAttachments: false, hideSelfHeadOnly: true))
+        XCTAssertFalse(Policy.shouldHideSelfAttachmentLabel(
+            isSelfOwner: true, attachmentPoint: 1,
+            hideSelfAttachments: false, hideSelfHeadOnly: true))
+        XCTAssertFalse(Policy.shouldHideSelfAttachmentLabel(
+            isSelfOwner: true, attachmentPoint: 6,
+            hideSelfAttachments: false, hideSelfHeadOnly: true))
+    }
+
+    func testOtherAvatarNeverHides() {
+        XCTAssertFalse(Policy.shouldHideSelfAttachmentLabel(
+            isSelfOwner: false, attachmentPoint: 11,
+            hideSelfAttachments: true, hideSelfHeadOnly: true))
+    }
+
+    func testHideAllAndShowAllPreserved() {
+        XCTAssertTrue(Policy.shouldHideSelfAttachmentLabel(
+            isSelfOwner: true, attachmentPoint: 1,
+            hideSelfAttachments: true, hideSelfHeadOnly: false))
+        XCTAssertFalse(Policy.shouldHideSelfAttachmentLabel(
+            isSelfOwner: true, attachmentPoint: 2,
+            hideSelfAttachments: false, hideSelfHeadOnly: false))
+    }
+
+    func testHeadOnlyTakesPrecedenceOverHideAll() {
+        XCTAssertFalse(Policy.shouldHideSelfAttachmentLabel(
+            isSelfOwner: true, attachmentPoint: 1,
+            hideSelfAttachments: true, hideSelfHeadOnly: true))
+    }
+}
