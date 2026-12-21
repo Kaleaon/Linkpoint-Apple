@@ -1273,6 +1273,128 @@ final class WearablesController {
         }
     }
 
+    /// Move a worn attachment to a new attachment point in place, enforcing RLVa
+    /// detach locks before delegating to `attachItem(_:pointId:add:)`.
+    @discardableResult
+    func moveAttachment(_ item: InventoryItemInfo, pointId: Int, add: Bool) async -> Bool {
+        var pending = PendingOutfitAction()
+        guard let transport, transport.isConnected else {
+            resolvePending(&pending, with: .notConnected)
+            return false
+        }
+        let snap = transport.currentInventorySnapshot
+        let policyInv = snap.toWearablePolicyInventory()
+        let policyItem = item.toWearablePolicyItem()
+        let targetId = policyInv.linkTargetId(policyItem)
+        guard transport.canDetach(itemId: targetId) else {
+            resolvePending(
+                &pending,
+                with: .blockedByRlva(reason: "Moving \(item.name) is restricted by RLVa")
+            )
+            return false
+        }
+        return await attachItem(item, pointId: pointId, add: add)
+    }
+
+    /// Bulk-detach worn attachments in the chosen scope (`huds` or `allAttachments`),
+    /// enforcing RLVa `canDetach` per item, cleaning up stale Current Outfit Folder
+    /// links in a single pass, and refreshing the inventory snapshot once.
+    @discardableResult
+    func detachAttachments(
+        _ items: [InventoryItemInfo],
+        scope: OutfitActionPolicy.BulkDetachScope
+    ) async -> Bool {
+        guard let transport, transport.isConnected else {
+            lastNotice = "Not connected to Second Life."
+            return false
+        }
+        guard transport.supportsLiveWearablePackets else {
+            lastNotice = Self.liveWearablesUnavailableNotice
+            return false
+        }
+        guard !isBusy else {
+            lastNotice = WearableLinkFetchPolicy.outfitBusyNotice
+            return false
+        }
+        guard !items.isEmpty else {
+            return false
+        }
+
+        isBusy = true
+        defer { finishBusyOperation() }
+
+        let snap = transport.currentInventorySnapshot
+        let policyInv = snap.toWearablePolicyInventory()
+        let cofId = snap.currentOutfitFolderId()
+        let cofItems = cofId.flatMap { snap.items[$0] } ?? []
+
+        var processedTargets = Set<UUID>()
+        var detachedTargetIds = Set<UUID>()
+        var removedTargetIds = Set<UUID>()
+        var skippedRlvaCount = 0
+
+        for item in items {
+            if Task.isCancelled { break }
+            let policyItem = item.toWearablePolicyItem()
+            let targetId = policyInv.linkTargetId(policyItem)
+            guard processedTargets.insert(targetId).inserted else { continue }
+            guard transport.canDetach(itemId: targetId) else {
+                skippedRlvaCount += 1
+                continue
+            }
+            let detached: Bool
+            if transport.delegatesMutationsToSession {
+                detached = await transport.sessionDetachInventoryItem(itemId: targetId)
+            } else {
+                detached = await transport.detachObject(itemId: targetId)
+            }
+            if detached {
+                detachedTargetIds.insert(targetId)
+                removedTargetIds.insert(targetId)
+                removedTargetIds.insert(item.id)
+            }
+        }
+
+        if !transport.delegatesMutationsToSession, cofId != nil, !removedTargetIds.isEmpty {
+            let staleCofLinkIds = cofItems.compactMap { entry -> UUID? in
+                guard entry.assetType == WearableResolutionPolicy.assetLink else {
+                    return nil
+                }
+                let matchesId = removedTargetIds.contains(entry.id)
+                let matchesAsset = entry.assetId.map { removedTargetIds.contains($0) } ?? false
+                return (matchesId || matchesAsset) ? entry.id : nil
+            }
+            if !staleCofLinkIds.isEmpty {
+                _ = await cofCoordinator.removeCofLinks(
+                    itemIds: staleCofLinkIds,
+                    deleteTransport: transport.cofDeleteTransport,
+                    deleteItem: { [weak transport] id in
+                        await transport?.deleteInventoryItem(itemId: id) ?? false
+                    }
+                )
+            }
+        }
+
+        _ = await transport.refreshInventorySnapshot()
+
+        let detachedCount = detachedTargetIds.count
+        let nounSingular = scope == .huds ? "HUD" : "attachment"
+        let nounPlural = scope == .huds ? "HUDs" : "attachments"
+        let detachedNoun = detachedCount == 1 ? nounSingular : nounPlural
+        let skippedNoun = skippedRlvaCount == 1 ? nounSingular : nounPlural
+
+        if detachedCount > 0 && skippedRlvaCount > 0 {
+            lastNotice = "Detached \(detachedCount) \(detachedNoun); \(skippedRlvaCount) \(skippedNoun) stayed attached due to RLVa."
+        } else if detachedCount > 0 {
+            lastNotice = "Detached \(detachedCount) \(detachedNoun)."
+        } else if skippedRlvaCount > 0 {
+            lastNotice = "Detaching \(skippedRlvaCount) \(skippedNoun) is restricted by RLVa."
+        } else {
+            lastNotice = "Could not detach \(nounPlural)."
+        }
+        return detachedCount > 0
+    }
+
     /// Attach an inventory item at `pointId` (`0...127`) with `add` (`point | 0x80`)
     /// or Replace (`point`). Rejects out-of-range point IDs outside `0...127`
     /// without bit truncation.
@@ -2160,27 +2282,44 @@ final class WearablesController {
         return true
     }
 
-    // MARK: - SSA Shape Save-As COF link
+    // MARK: - SSA Wearable Save-As COF link
 
     /// Replaces the currently worn Shape entry (`slot == .shape`) and
-    /// links the newly created bodypart wearable into the Current Outfit
-    /// Folder via AIS3 (`InventoryAPIv3`) so `UpdateAvatarAppearance`
-    /// bakes the new shape even when legacy UDP wearable packets are
-    /// unavailable (`supportsLiveWearablePackets == false`).
+    /// links the newly created bodypart wearable into the Current Outfit Folder.
     func linkAndWearSavedShape(
         itemId: UUID,
         assetId: UUID,
         name: String,
         description: String
     ) async {
-        let previous = wornBySlot[.shape]
+        await linkAndWearSavedWearable(
+            slot: .shape,
+            itemId: itemId,
+            assetId: assetId,
+            name: name,
+            description: description
+        )
+    }
+
+    /// Replaces the currently worn entry for `slot` (0–16) and links the newly
+    /// created bodypart (`AT_BODYPART = 13`) or clothing (`AT_CLOTHING = 5`)
+    /// wearable into the Current Outfit Folder via AIS3 (`InventoryAPIv3`) so
+    /// `UpdateAvatarAppearance` bakes the new wearable cleanly.
+    func linkAndWearSavedWearable(
+        slot: WearableResolutionPolicy.Slot,
+        itemId: UUID,
+        assetId: UUID,
+        name: String,
+        description: String
+    ) async {
+        let previous = wornBySlot[slot]
         var replacedIds = Set<UUID>()
         if let prev = previous, prev.itemId != itemId {
             replacedIds.insert(prev.itemId)
         }
 
-        wornBySlot[.shape] = WearableResolutionPolicy.Worn(
-            slot: .shape,
+        wornBySlot[slot] = WearableResolutionPolicy.Worn(
+            slot: slot,
             itemId: itemId,
             assetId: assetId,
             name: name
@@ -2199,11 +2338,11 @@ final class WearablesController {
             let newItem = WearableResolutionPolicy.Item(
                 id: itemId,
                 name: name,
-                assetType: SsaShapeSaveBakePolicy.newAssetTypeCode,
+                assetType: SsaShapeSaveBakePolicy.newAssetTypeCode(forSlotCode: slot.code),
                 invType: SsaShapeSaveBakePolicy.newInventoryTypeCode,
                 description: description,
                 assetId: assetId,
-                flags: SsaShapeSaveBakePolicy.shapeTypeCode
+                flags: slot.code
             )
             _ = await cofCoordinator.syncCofAddItems(
                 cofFolderId: cofId,

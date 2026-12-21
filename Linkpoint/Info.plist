@@ -100,21 +100,17 @@
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<!-- App Transport Security: production grids are https.
-	     Cleartext exceptions: local networking, so the
-	     DEBUG-only local-OpenSim grid (http://127.0.0.1:9000/)
-	     works from the iOS Simulator, which shares the Mac's
-	     loopback; and media-only arbitrary loads, because
-	     parcel audio streams are commonly plain HTTP on
-	     arbitrary third-party hosts (SHOUTcast/Icecast) that
-	     ATS cannot wildcard. The media exception is scoped in
-	     code (EndpointSecurityPolicy.isParcelMediaUrlAllowed:
-	     public non-grid hosts only, never Linden Lab grid
-	     hosts); every non-media load stays strict ATS. -->
+	     Release builds enforce strict ATS on local-network targets
+	     (`NSAllowsLocalNetworking` is scoped to `Info-Debug.plist` for
+	     local-OpenSim Simulator development only). Media-only arbitrary
+	     loads remain enabled because parcel audio streams are commonly
+	     plain HTTP on arbitrary third-party hosts (SHOUTcast/Icecast)
+	     that ATS cannot wildcard; scoped in code by
+	     `EndpointSecurityPolicy.isParcelMediaUrlAllowed` (public
+	     non-grid hosts only, never Linden Lab grid hosts). -->
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsArbitraryLoadsForMedia</key>
-		<true/>
-		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
 	<key>NSCameraUsageDescription</key>

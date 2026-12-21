@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+    import FoundationNetworking
+#endif
 import XCTest
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
@@ -218,15 +221,304 @@ final class InventoryActionsAndBulkTests: XCTestCase {
         let unloaded = InventoryDeepSearchLogic.unloadedFolderIds(in: snap)
         // rootId, userFolderId, trashId are loaded; the remaining 5 folders are unloaded.
         XCTAssertEqual(Set(unloaded), [lostAndFoundId, objectsSystemId, childFolderId, trashedFolderId, unloadedFolderId])
+        XCTAssertEqual(InventoryDeepSearchLogic.unloadedFolderCount(in: snap), unloaded.count)
         // Shallow children of root appear before deeper children of userFolderId / trashId.
         let lostIdx = unloaded.firstIndex(of: lostAndFoundId)!
         let childIdx = unloaded.firstIndex(of: childFolderId)!
         XCTAssertLessThan(lostIdx, childIdx)
 
         // Excluding already-attempted folders drops them from the next batch.
-        let remaining = InventoryDeepSearchLogic.unloadedFolderIds(in: snap, excluding: [lostAndFoundId, objectsSystemId])
+        let excluded: Set<UUID> = [lostAndFoundId, objectsSystemId]
+        let remaining = InventoryDeepSearchLogic.unloadedFolderIds(in: snap, excluding: excluded)
         XCTAssertEqual(Set(remaining), [childFolderId, trashedFolderId, unloadedFolderId])
+        XCTAssertEqual(InventoryDeepSearchLogic.unloadedFolderCount(in: snap, excluding: excluded), remaining.count)
         XCTAssertGreaterThan(InventoryDeepSearchLogic.maxConcurrentFetches, 0)
+    }
+
+    func testDeepSearchUnloadedFolderCountMatchesWithStaleLoadedAndExcludedIds() {
+        let base = makeSnapshot()
+        let staleLoadedId = UUID(uuidString: "90000000-0000-4000-8000-000000000001")!
+        let staleExcludedId = UUID(uuidString: "90000000-0000-4000-8000-000000000002")!
+        let snap = InventorySnapshot(
+            rootId: base.rootId,
+            folders: base.folders,
+            items: base.items,
+            loaded: base.loaded.union([staleLoadedId])
+        )
+        let excluded: Set<UUID> = [staleExcludedId, lostAndFoundId]
+
+        let expected = InventoryDeepSearchLogic.unloadedFolderIds(in: snap, excluding: excluded)
+        XCTAssertEqual(InventoryDeepSearchLogic.unloadedFolderCount(in: snap, excluding: excluded), expected.count)
+        XCTAssertEqual(InventoryDeepSearchLogic.unloadedFolderCount(in: InventorySnapshot()), 0)
+    }
+
+    func testDeepSearchWideTreeOrphansAndParentCycles() {
+        let root = UUID(uuidString: "30000000-0000-4000-8000-000000000001")!
+        let childAlphaLower = UUID(uuidString: "30000000-0000-4000-8000-000000000002")!
+        let childAlphaUpper = UUID(uuidString: "30000000-0000-4000-8000-000000000003")!
+        let childBeta = UUID(uuidString: "30000000-0000-4000-8000-000000000004")!
+        let childGamma = UUID(uuidString: "30000000-0000-4000-8000-000000000005")!
+        let grandChild = UUID(uuidString: "30000000-0000-4000-8000-000000000006")!
+        let orphanLoaded = UUID(uuidString: "30000000-0000-4000-8000-000000000007")!
+        let orphanExcluded = UUID(uuidString: "30000000-0000-4000-8000-000000000008")!
+        let orphanB = UUID(uuidString: "30000000-0000-4000-8000-000000000009")!
+        let orphanA = UUID(uuidString: "30000000-0000-4000-8000-00000000000A")!
+        let cycle1 = UUID(uuidString: "30000000-0000-4000-8000-00000000000B")!
+        let cycle2 = UUID(uuidString: "30000000-0000-4000-8000-00000000000C")!
+        let missingParent = UUID(uuidString: "30000000-0000-4000-8000-0000000000FF")!
+
+        let snap = InventorySnapshot(
+            rootId: root,
+            folders: [
+                root: InventoryFolderInfo(id: root, parentId: nil, name: "Root", typeDefault: 8, version: 1),
+                childGamma: InventoryFolderInfo(id: childGamma, parentId: root, name: "gamma", typeDefault: -1, version: 1),
+                childAlphaUpper: InventoryFolderInfo(id: childAlphaUpper, parentId: root, name: "Alpha", typeDefault: -1, version: 1),
+                childAlphaLower: InventoryFolderInfo(id: childAlphaLower, parentId: root, name: "alpha", typeDefault: -1, version: 1),
+                childBeta: InventoryFolderInfo(id: childBeta, parentId: root, name: "Beta", typeDefault: -1, version: 1),
+                grandChild: InventoryFolderInfo(id: grandChild, parentId: childGamma, name: "Deep", typeDefault: -1, version: 1),
+                orphanLoaded: InventoryFolderInfo(id: orphanLoaded, parentId: missingParent, name: "AAA Loaded Orphan", typeDefault: -1, version: 1),
+                orphanExcluded: InventoryFolderInfo(id: orphanExcluded, parentId: missingParent, name: "AAB Excluded Orphan", typeDefault: -1, version: 1),
+                orphanB: InventoryFolderInfo(id: orphanB, parentId: nil, name: "Orphan Zebra", typeDefault: -1, version: 1),
+                orphanA: InventoryFolderInfo(id: orphanA, parentId: missingParent, name: "orphan apple", typeDefault: -1, version: 1),
+                cycle1: InventoryFolderInfo(id: cycle1, parentId: cycle2, name: "Cycle One", typeDefault: -1, version: 1),
+                cycle2: InventoryFolderInfo(id: cycle2, parentId: cycle1, name: "Cycle Two", typeDefault: -1, version: 1),
+            ],
+            items: [:],
+            loaded: [root, orphanLoaded]
+        )
+
+        let excluded: Set<UUID> = [orphanExcluded]
+        let unloaded = InventoryDeepSearchLogic.unloadedFolderIds(in: snap, excluding: excluded)
+
+        // Expected order:
+        // Level 1 BFS (sorted by lowercased name, then UUID): childAlphaLower (..02), childAlphaUpper (..03), childBeta, childGamma
+        // Level 2 BFS: grandChild
+        // Unreachable orphans + parent cycle (filtered before sort, sorted by lowercased name): cycle1, cycle2, orphanA, orphanB
+        XCTAssertEqual(
+            unloaded,
+            [
+                childAlphaLower,
+                childAlphaUpper,
+                childBeta,
+                childGamma,
+                grandChild,
+                cycle1,
+                cycle2,
+                orphanA,
+                orphanB,
+            ]
+        )
+        XCTAssertEqual(
+            InventoryDeepSearchLogic.unloadedFolderCount(in: snap, excluding: excluded),
+            unloaded.count
+        )
+    }
+
+    func testDeepSearchWaveBasedDrainingSkipsLoadedAndRefillsNewSubfolders() {
+        var folders = makeSnapshot().folders
+        var loaded: Set<UUID> = [rootId, userFolderId, trashId]
+        let discoveredSubfolderId = UUID(uuidString: "40000000-0000-4000-8000-000000000001")!
+
+        var snap = InventorySnapshot(rootId: rootId, folders: folders, items: [:], loaded: loaded)
+        var wave = InventoryDeepSearchLogic.unloadedFolderIds(in: snap)
+        var cursor = 0
+        var attempted = Set<UUID>()
+        var fetchedOrder: [UUID] = []
+
+        // First wave batch takes up to maxConcurrentFetches (3) from initial wave.
+        let batch1 = InventoryDeepSearchLogic.nextWaveBatch(
+            from: wave,
+            cursor: &cursor,
+            in: snap,
+            attempted: &attempted,
+            limit: InventoryDeepSearchLogic.maxConcurrentFetches
+        )
+        XCTAssertEqual(batch1, Array(wave.prefix(3)))
+        fetchedOrder.append(contentsOf: batch1)
+
+        // Simulate fetching batch1, plus another folder becoming loaded out-of-band,
+        // and a newly discovered subfolder appearing under lostAndFoundId.
+        loaded.formUnion(batch1)
+        let skippedOutOfBand = wave[3]
+        loaded.insert(skippedOutOfBand)
+        folders[discoveredSubfolderId] = InventoryFolderInfo(
+            id: discoveredSubfolderId,
+            parentId: lostAndFoundId,
+            name: "Discovered Child",
+            typeDefault: -1,
+            version: 1
+        )
+        snap = InventorySnapshot(rootId: rootId, folders: folders, items: [:], loaded: loaded)
+
+        // Second batch skips skippedOutOfBand without re-running BFS.
+        let batch2 = InventoryDeepSearchLogic.nextWaveBatch(
+            from: wave,
+            cursor: &cursor,
+            in: snap,
+            attempted: &attempted,
+            limit: InventoryDeepSearchLogic.maxConcurrentFetches
+        )
+        XCTAssertEqual(batch2, [wave[4]])
+        XCTAssertFalse(batch2.contains(skippedOutOfBand))
+        fetchedOrder.append(contentsOf: batch2)
+        loaded.formUnion(batch2)
+        snap = InventorySnapshot(rootId: rootId, folders: folders, items: [:], loaded: loaded)
+
+        // Wave is now exhausted; draining returns empty and triggers a single refill.
+        let exhausted = InventoryDeepSearchLogic.nextWaveBatch(
+            from: wave,
+            cursor: &cursor,
+            in: snap,
+            attempted: &attempted,
+            limit: InventoryDeepSearchLogic.maxConcurrentFetches
+        )
+        XCTAssertTrue(exhausted.isEmpty)
+
+        wave = InventoryDeepSearchLogic.unloadedFolderIds(in: snap, excluding: attempted)
+        cursor = 0
+        XCTAssertEqual(wave, [discoveredSubfolderId])
+
+        let batch3 = InventoryDeepSearchLogic.nextWaveBatch(
+            from: wave,
+            cursor: &cursor,
+            in: snap,
+            attempted: &attempted,
+            limit: InventoryDeepSearchLogic.maxConcurrentFetches
+        )
+        XCTAssertEqual(batch3, [discoveredSubfolderId])
+        fetchedOrder.append(contentsOf: batch3)
+        loaded.formUnion(batch3)
+        snap = InventorySnapshot(rootId: rootId, folders: folders, items: [:], loaded: loaded)
+
+        XCTAssertEqual(InventoryDeepSearchLogic.unloadedFolderCount(in: snap), 0)
+        XCTAssertTrue(InventoryDeepSearchLogic.unloadedFolderIds(in: snap, excluding: attempted).isEmpty)
+        XCTAssertEqual(fetchedOrder.count, 5)
+    }
+
+    func testDeepSearchBenchmarkTwoThousandFolders() {
+        let folderCount = 2_000
+        var ids: [UUID] = []
+        ids.reserveCapacity(folderCount)
+        for index in 0 ..< folderCount {
+            let suffix = String(format: "%012x", index + 1)
+            ids.append(UUID(uuidString: "50000000-0000-4000-8000-\(suffix)")!)
+        }
+
+        // Build a deterministic 2,000-folder wide tree (branching factor 10).
+        let branching = 10
+        var folders: [UUID: InventoryFolderInfo] = [:]
+        folders.reserveCapacity(folderCount)
+        folders[ids[0]] = InventoryFolderInfo(
+            id: ids[0],
+            parentId: nil,
+            name: "My Inventory",
+            typeDefault: 8,
+            version: 1
+        )
+        for index in 1 ..< folderCount {
+            let parentIndex = (index - 1) / branching
+            let prefix = index.isMultiple(of: 2) ? "Folder" : "folder"
+            folders[ids[index]] = InventoryFolderInfo(
+                id: ids[index],
+                parentId: ids[parentIndex],
+                name: "\(prefix)_\((folderCount - index) % 97)_\(index)",
+                typeDefault: -1,
+                version: 1
+            )
+        }
+        let snapshot = InventorySnapshot(
+            rootId: ids[0],
+            folders: folders,
+            items: [:],
+            loaded: [ids[0]]
+        )
+
+        // Baseline implementation mirroring the pre-optimization BFS (removeFirst + snapshot.children).
+        func baselineUnloadedFolderIds(
+            in snap: InventorySnapshot,
+            excluding excluded: Set<UUID> = []
+        ) -> [UUID] {
+            var visited = Set<UUID>()
+            var result: [UUID] = []
+            if let rootId = snap.rootId, snap.folders[rootId] != nil {
+                var queue: [UUID] = [rootId]
+                visited.insert(rootId)
+                while !queue.isEmpty {
+                    let current = queue.removeFirst()
+                    if !snap.loaded.contains(current) && !excluded.contains(current) {
+                        result.append(current)
+                    }
+                    for child in snap.children(of: current) where visited.insert(child.id).inserted {
+                        queue.append(child.id)
+                    }
+                }
+            }
+            let orphans = snap.folders.values
+                .filter { !visited.contains($0.id) }
+                .sorted { lhs, rhs in
+                    let an = lhs.name.lowercased()
+                    let bn = rhs.name.lowercased()
+                    if an != bn { return an < bn }
+                    return lhs.id.uuidString < rhs.id.uuidString
+                }
+            for folder in orphans where !snap.loaded.contains(folder.id) && !excluded.contains(folder.id) {
+                result.append(folder.id)
+            }
+            return result
+        }
+
+        // Verify exact deterministic equivalence between baseline and optimized BFS.
+        let baselineOrder = baselineUnloadedFolderIds(in: snapshot)
+        let optimizedOrder = InventoryDeepSearchLogic.unloadedFolderIds(in: snapshot)
+        XCTAssertEqual(optimizedOrder, baselineOrder)
+        XCTAssertEqual(
+            InventoryDeepSearchLogic.unloadedFolderCount(in: snapshot),
+            baselineOrder.count
+        )
+
+        // Benchmark draining 40 batches of maxConcurrentFetches plus banner count checks:
+        // baseline re-runs BFS on every batch and banner redraw; optimized drains wave cursor + O(F) count.
+        let batchIterations = 40
+        let maxConcurrent = InventoryDeepSearchLogic.maxConcurrentFetches
+
+        let baselineStart = Date().timeIntervalSinceReferenceDate
+        var baselineAttempted = Set<UUID>()
+        var baselineDrained: [UUID] = []
+        baselineDrained.reserveCapacity(batchIterations * maxConcurrent)
+        for _ in 0 ..< batchIterations {
+            _ = baselineUnloadedFolderIds(in: snapshot).count
+            let pending = baselineUnloadedFolderIds(in: snapshot, excluding: baselineAttempted)
+            let batch = Array(pending.prefix(maxConcurrent))
+            for id in batch { baselineAttempted.insert(id) }
+            baselineDrained.append(contentsOf: batch)
+        }
+        let baselineElapsed = Date().timeIntervalSinceReferenceDate - baselineStart
+
+        let optimizedStart = Date().timeIntervalSinceReferenceDate
+        var optimizedAttempted = Set<UUID>()
+        var optimizedDrained: [UUID] = []
+        optimizedDrained.reserveCapacity(batchIterations * maxConcurrent)
+        let wave = InventoryDeepSearchLogic.unloadedFolderIds(in: snapshot)
+        var cursor = 0
+        for _ in 0 ..< batchIterations {
+            _ = InventoryDeepSearchLogic.unloadedFolderCount(in: snapshot)
+            let batch = InventoryDeepSearchLogic.nextWaveBatch(
+                from: wave,
+                cursor: &cursor,
+                in: snapshot,
+                attempted: &optimizedAttempted,
+                limit: maxConcurrent
+            )
+            optimizedDrained.append(contentsOf: batch)
+        }
+        let optimizedElapsed = Date().timeIntervalSinceReferenceDate - optimizedStart
+
+        XCTAssertEqual(optimizedDrained, baselineDrained)
+        XCTAssertLessThan(
+            optimizedElapsed,
+            baselineElapsed,
+            "Expected optimized deep search (\(String(format: "%.4f", optimizedElapsed))s) to be faster than baseline (\(String(format: "%.4f", baselineElapsed))s)"
+        )
     }
 
     // MARK: - Current Outfit / Trash guards (Android PR #609, cycle 579)
@@ -1352,5 +1644,428 @@ final class InventoryActionsAndBulkTests: XCTestCase {
             state: f.snap, currentFolderId: userFolderId,
             isGlobalSearch: false, isRecentView: false,
             clipboard: [InventoryClipboardItem]()))
+    }
+
+    // MARK: - Unified Create New menu capabilities, targeting, transport & errors
+
+    func testCanCreateItemsBlocksTrashCurrentOutfitAndReadOnlyStates() {
+        let cofId = UUID(uuidString: "10000000-0000-4000-8000-000000000099")!
+        let cofChildId = UUID(uuidString: "10000000-0000-4000-8000-00000000009A")!
+        var base = makeSnapshot()
+        var folders = base.folders
+        folders[cofId] = InventoryFolderInfo(
+            id: cofId,
+            parentId: rootId,
+            name: "Current Outfit",
+            typeDefault: 46,
+            version: 1
+        )
+        folders[cofChildId] = InventoryFolderInfo(
+            id: cofChildId,
+            parentId: cofId,
+            name: "COF Nested",
+            typeDefault: -1,
+            version: 1
+        )
+        base = InventorySnapshot(
+            rootId: base.rootId,
+            folders: folders,
+            items: base.items,
+            loaded: base.loaded
+        )
+
+        let userCaps = InventoryActionLogic.capabilitiesFor(
+            state: base,
+            target: .folder(folders[userFolderId]!)
+        )
+        XCTAssertTrue(userCaps.canCreateItems)
+
+        let readOnlyCaps = InventoryActionLogic.capabilitiesFor(
+            state: base,
+            target: .folder(folders[userFolderId]!),
+            isReadOnly: true
+        )
+        XCTAssertFalse(readOnlyCaps.canCreateItems)
+
+        let trashCaps = InventoryActionLogic.capabilitiesFor(
+            state: base,
+            target: .folder(folders[trashId]!)
+        )
+        XCTAssertFalse(trashCaps.canCreateItems)
+
+        let trashedFolderCaps = InventoryActionLogic.capabilitiesFor(
+            state: base,
+            target: .folder(folders[trashedFolderId]!)
+        )
+        XCTAssertFalse(trashedFolderCaps.canCreateItems)
+
+        let cofCaps = InventoryActionLogic.capabilitiesFor(
+            state: base,
+            target: .folder(folders[cofId]!)
+        )
+        XCTAssertFalse(cofCaps.canCreateItems)
+
+        let cofChildCaps = InventoryActionLogic.capabilitiesFor(
+            state: base,
+            target: .folder(folders[cofChildId]!)
+        )
+        XCTAssertFalse(cofChildCaps.canCreateItems)
+
+        // Toolbar gate blocks Trash, COF, multi-select, global search, Recent, and read-only.
+        XCTAssertTrue(InventoryActionLogic.canCreateInCurrentFolder(
+            state: base,
+            currentFolderId: userFolderId,
+            isGlobalSearch: false,
+            isRecentView: false,
+            isMultiSelectMode: false,
+            isReadOnly: false
+        ))
+        XCTAssertFalse(InventoryActionLogic.canCreateInCurrentFolder(
+            state: base,
+            currentFolderId: trashId,
+            isGlobalSearch: false,
+            isRecentView: false,
+            isMultiSelectMode: false
+        ))
+        XCTAssertFalse(InventoryActionLogic.canCreateInCurrentFolder(
+            state: base,
+            currentFolderId: cofId,
+            isGlobalSearch: false,
+            isRecentView: false,
+            isMultiSelectMode: false
+        ))
+        XCTAssertFalse(InventoryActionLogic.canCreateInCurrentFolder(
+            state: base,
+            currentFolderId: userFolderId,
+            isGlobalSearch: false,
+            isRecentView: false,
+            isMultiSelectMode: true
+        ))
+        XCTAssertFalse(InventoryActionLogic.canCreateInCurrentFolder(
+            state: base,
+            currentFolderId: userFolderId,
+            isGlobalSearch: true,
+            isRecentView: false,
+            isMultiSelectMode: false
+        ))
+        XCTAssertFalse(InventoryActionLogic.canCreateInCurrentFolder(
+            state: base,
+            currentFolderId: userFolderId,
+            isGlobalSearch: false,
+            isRecentView: true,
+            isMultiSelectMode: false
+        ))
+        XCTAssertFalse(InventoryActionLogic.canCreateInCurrentFolder(
+            state: base,
+            currentFolderId: userFolderId,
+            isGlobalSearch: false,
+            isRecentView: false,
+            isMultiSelectMode: false,
+            isReadOnly: true
+        ))
+
+        // Action sheet visibility mirrors canCreateItems.
+        let writableSheet = InventoryActionSheetVisibility.evaluate(
+            target: .folder(folders[userFolderId]!),
+            capabilities: userCaps,
+            showsWearableAttachRow: false,
+            supportsPurgeInventoryFolder: true,
+            supportsNotecardEditing: true,
+            supportsBoxUnpacking: true
+        )
+        XCTAssertTrue(writableSheet.showsCreateNew)
+
+        let trashSheet = InventoryActionSheetVisibility.evaluate(
+            target: .folder(folders[trashId]!),
+            capabilities: trashCaps,
+            showsWearableAttachRow: false,
+            supportsPurgeInventoryFolder: true,
+            supportsNotecardEditing: true,
+            supportsBoxUnpacking: true
+        )
+        XCTAssertFalse(trashSheet.showsCreateNew)
+    }
+
+    func testCreateNewMenuHierarchyAndDefaultPayloadsAreValid() throws {
+        XCTAssertEqual(InventoryCreateItemKind.clothingSlots.count, 13)
+        XCTAssertEqual(InventoryCreateItemKind.bodyPartSlots.count, 4)
+        XCTAssertEqual(InventoryCreateItemKind.settingKinds, [.sky, .water, .dayCycle])
+        XCTAssertTrue(InventoryCreateItemKind.clothing(.shirt).usesUdpCreateInventoryItem)
+        XCTAssertTrue(InventoryCreateItemKind.bodyPart(.shape).usesUdpCreateInventoryItem)
+        XCTAssertFalse(InventoryCreateItemKind.script.usesUdpCreateInventoryItem)
+        XCTAssertFalse(InventoryCreateItemKind.material.usesUdpCreateInventoryItem)
+        XCTAssertTrue(InventoryCreateItemKind.script.opensEditorOnCreate)
+        XCTAssertTrue(InventoryCreateItemKind.notecard.opensEditorOnCreate)
+        XCTAssertTrue(InventoryCreateItemKind.gesture.opensEditorOnCreate)
+        XCTAssertFalse(InventoryCreateItemKind.material.opensEditorOnCreate)
+
+        let materialBytes = InventoryCreatePayloadBuilder.defaultMaterialGltfPayload(name: "Chrome")
+        let inspectedMaterial = try AssetUploadLogic.inspectMaterial(bytes: materialBytes)
+        XCTAssertEqual(inspectedMaterial.materialName, "Chrome")
+
+        for kind in EepSettingsKind.allCases {
+            let xmlBytes = InventoryCreatePayloadBuilder.defaultEepSettingsLlsdPayload(kind: kind)
+            let xml = String(decoding: xmlBytes, as: UTF8.self)
+            XCTAssertTrue(xml.contains("<llsd><map>"))
+            switch kind {
+            case .sky:
+                XCTAssertTrue(xml.contains("<key>type</key><string>sky</string>"))
+                XCTAssertTrue(xml.contains("<key>sunlight_color</key>"))
+            case .water:
+                XCTAssertTrue(xml.contains("<key>type</key><string>water</string>"))
+                XCTAssertTrue(xml.contains("<key>water_fog_color</key>"))
+            case .dayCycle:
+                XCTAssertTrue(xml.contains("<key>type</key><string>daycycle</string>"))
+                XCTAssertTrue(xml.contains("<key>tracks</key>"))
+                XCTAssertTrue(xml.contains("<key>frames</key>"))
+            }
+        }
+
+        let shirtParams = InventoryCreatePayloadBuilder.wearableCreateParameters(slot: .shirt)
+        XCTAssertEqual(shirtParams?.assetType, WearableUdpPersistencePolicy.clothingAssetType)
+        XCTAssertEqual(shirtParams?.invType, WearableUdpPersistencePolicy.wearableInvType)
+        XCTAssertEqual(shirtParams?.wearableTypeCode, WearableResolutionPolicy.Slot.shirt.code)
+
+        let shapeParams = InventoryCreatePayloadBuilder.wearableCreateParameters(slot: .shape)
+        XCTAssertEqual(shapeParams?.assetType, WearableUdpPersistencePolicy.bodyPartAssetType)
+        XCTAssertEqual(shapeParams?.invType, WearableUdpPersistencePolicy.wearableInvType)
+        XCTAssertEqual(shapeParams?.wearableTypeCode, WearableResolutionPolicy.Slot.shape.code)
+    }
+
+    @MainActor
+    func testCreateInventoryEntryRoutesScriptGestureMaterialAndSettingsToTargetFolder() async throws {
+        let createdItemId = UUID(uuidString: "30000000-0000-4000-8000-000000000001")!
+        let createdAssetId = UUID(uuidString: "30000000-0000-4000-8000-000000000002")!
+        let transport = CreateNewMockCapabilityTransport { _, callIndex in
+            if callIndex % 2 == 0 {
+                return (Data("""
+                <llsd><map>
+                    <key>state</key><string>upload</string>
+                    <key>uploader</key><string>https://sim.secondlife.com/cap/create-new-uploader</string>
+                </map></llsd>
+                """.utf8), 200)
+            }
+            return (Data("""
+            <llsd><map>
+                <key>state</key><string>complete</string>
+                <key>new_asset</key><uuid>\(createdAssetId.uuidString.lowercased())</uuid>
+                <key>new_inventory_item</key><uuid>\(createdItemId.uuidString.lowercased())</uuid>
+            </map></llsd>
+            """.utf8), 200)
+        }
+
+        let store = CommerceInventoryStore(uploadTransport: transport)
+        store.bindSession(gridKey: "agni", name: "Creator Resident", agentId: UUID())
+        store.applyCapabilities([
+            "NewFileAgentInventory": "https://sim.secondlife.com/cap/new-file",
+        ])
+        store.applyInventorySnapshot(makeSnapshot())
+
+        // Script creation targets childFolderId with lsltext/script and default LSL source.
+        let scriptResult = try await store.createInventoryEntry(kind: .script, in: childFolderId)
+        guard case .item(let createdScript) = scriptResult else {
+            return XCTFail("Expected created script item")
+        }
+        XCTAssertEqual(createdScript.id, createdItemId)
+        XCTAssertEqual(createdScript.parentId, childFolderId)
+        XCTAssertEqual(createdScript.assetType, InventoryActionLogic.assetScript)
+        let scriptQuoteXml = String(decoding: transport.requests[0].body, as: UTF8.self)
+        XCTAssertTrue(scriptQuoteXml.contains("<key>asset_type</key><string>lsltext</string>"))
+        XCTAssertTrue(scriptQuoteXml.contains("<key>inventory_type</key><string>script</string>"))
+        XCTAssertTrue(scriptQuoteXml.contains(childFolderId.uuidString.lowercased()))
+        XCTAssertEqual(
+            String(decoding: transport.requests[1].body, as: UTF8.self),
+            LSLEditorRules.defaultNewScriptSource
+        )
+
+        // Folder-aware gesture targets childFolderId instead of default Gestures folder.
+        var capturedGestureFolder: UUID?
+        store.onCreateGesture = { folderId, name, desc, _ in
+            capturedGestureFolder = folderId
+            return InventoryItemInfo(
+                id: UUID(),
+                parentId: folderId,
+                name: name,
+                assetType: InventoryActionLogic.assetGesture,
+                description: desc,
+                assetId: createdAssetId,
+                invType: InventoryActionLogic.assetGesture
+            )
+        }
+        _ = try await store.createInventoryEntry(kind: .gesture, in: childFolderId)
+        XCTAssertEqual(capturedGestureFolder, childFolderId)
+
+        // Material routes through uploadNewFileAgentInventory with asset_type=material.
+        let materialResult = try await store.createInventoryEntry(kind: .material, in: userFolderId)
+        guard case .item(let createdMaterial) = materialResult else {
+            return XCTFail("Expected created material item")
+        }
+        XCTAssertEqual(createdMaterial.parentId, userFolderId)
+        XCTAssertEqual(createdMaterial.assetType, InventoryActionLogic.assetMaterial)
+
+        // EEP settings route through uploadNewFileAgentInventory with asset_type=settings.
+        let skyResult = try await store.createInventoryEntry(kind: .settings(.sky), in: userFolderId)
+        guard case .item(let createdSky) = skyResult else {
+            return XCTFail("Expected created sky settings item")
+        }
+        XCTAssertEqual(createdSky.parentId, userFolderId)
+        XCTAssertEqual(createdSky.assetType, InventoryActionLogic.assetSettings)
+    }
+
+    @MainActor
+    func testCreateInventoryWearableUsesUdpPipelineAndNeverFabricatesUuidOnTimeout() async throws {
+        let transport = CreateNewMockCapabilityTransport { _, _ in
+            XCTFail("Wearable creation must never call NewFileAgentInventory")
+            return (Data(), 500)
+        }
+        let store = CommerceInventoryStore(uploadTransport: transport)
+        store.bindSession(gridKey: "agni", name: "Creator Resident", agentId: UUID())
+        store.applyCapabilities([
+            "NewFileAgentInventory": "https://sim.secondlife.com/cap/new-file",
+        ])
+        store.applyInventorySnapshot(makeSnapshot())
+
+        let realShirtId = UUID(uuidString: "40000000-0000-4000-8000-000000000001")!
+        var capturedFolder: UUID?
+        var capturedParams: WearableUdpPersistencePolicy.CreateParameters?
+        var capturedCallbackId: UInt32 = 0
+        store.onCreateUdpWearable = { folderId, params, _, callbackId in
+            capturedFolder = folderId
+            capturedParams = params
+            capturedCallbackId = callbackId
+            return realShirtId
+        }
+
+        let result = try await store.createInventoryEntry(kind: .clothing(.jacket), in: childFolderId)
+        guard case .item(let createdJacket) = result else {
+            return XCTFail("Expected created clothing item")
+        }
+        XCTAssertEqual(createdJacket.id, realShirtId)
+        XCTAssertEqual(createdJacket.parentId, childFolderId)
+        XCTAssertEqual(capturedFolder, childFolderId)
+        XCTAssertEqual(capturedParams?.assetType, WearableUdpPersistencePolicy.clothingAssetType)
+        XCTAssertEqual(capturedParams?.invType, WearableUdpPersistencePolicy.wearableInvType)
+        XCTAssertEqual(capturedParams?.wearableTypeCode, WearableResolutionPolicy.Slot.jacket.code)
+        XCTAssertNotEqual(capturedCallbackId, 0)
+        XCTAssertTrue(transport.requests.isEmpty)
+
+        // Timeout (nil) or nullUUID must throw wearableCreationTimedOut and never insert a fake item.
+        let countBeforeTimeout = (store.inventorySnapshot.items[childFolderId] ?? []).count
+        store.onCreateUdpWearable = { _, _, _, _ in nil }
+        do {
+            _ = try await store.createInventoryEntry(kind: .bodyPart(.eyes), in: childFolderId)
+            XCTFail("Expected wearableCreationTimedOut")
+        } catch let error as InventoryBridgeError {
+            XCTAssertEqual(error, .wearableCreationTimedOut)
+        }
+        XCTAssertEqual((store.inventorySnapshot.items[childFolderId] ?? []).count, countBeforeTimeout)
+    }
+
+    @MainActor
+    func testCreateInventoryEntryErrorsWhenOfflineBlockedOrMissingCapability() async {
+        let store = CommerceInventoryStore()
+        store.applyInventorySnapshot(makeSnapshot())
+
+        // Offline throws noSession.
+        do {
+            _ = try await store.createInventoryEntry(kind: .script, in: userFolderId)
+            XCTFail("Expected noSession")
+        } catch let error as InventoryBridgeError {
+            XCTAssertEqual(error, .noSession)
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+
+        store.bindSession(gridKey: "agni", name: "Creator Resident", agentId: UUID())
+
+        // Blocked folder (Trash) throws folderNotWritable.
+        do {
+            _ = try await store.createInventoryEntry(kind: .script, in: trashId)
+            XCTFail("Expected folderNotWritable")
+        } catch let error as InventoryBridgeError {
+            XCTAssertEqual(error, .folderNotWritable)
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+
+        // Missing NewFileAgentInventory capability throws actionable errors.
+        do {
+            _ = try await store.createInventoryEntry(kind: .script, in: userFolderId)
+            XCTFail("Expected scriptCreateUnavailable")
+        } catch let error as InventoryBridgeError {
+            XCTAssertEqual(error, .scriptCreateUnavailable)
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+
+        do {
+            _ = try await store.createInventoryEntry(kind: .material, in: userFolderId)
+            XCTFail("Expected materialCreateUnavailable")
+        } catch let error as InventoryBridgeError {
+            XCTAssertEqual(error, .materialCreateUnavailable)
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+
+        do {
+            _ = try await store.createInventoryEntry(kind: .settings(.water), in: userFolderId)
+            XCTFail("Expected settingsCreateUnavailable")
+        } catch let error as InventoryBridgeError {
+            XCTAssertEqual(error, .settingsCreateUnavailable)
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+
+        do {
+            _ = try await store.createInventoryEntry(kind: .clothing(.shirt), in: userFolderId)
+            XCTFail("Expected wearableCreateUnavailable")
+        } catch let error as InventoryBridgeError {
+            XCTAssertEqual(error, .wearableCreateUnavailable)
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+    }
+}
+
+private final class CreateNewMockCapabilityTransport: CapabilityHTTPTransport, @unchecked Sendable {
+    struct RecordedRequest {
+        let method: String
+        let url: String
+        let body: Data
+    }
+
+    private let lock = NSLock()
+    private var recorded: [RecordedRequest] = []
+    private let handler: (URLRequest, Int) throws -> (Data, Int)
+
+    init(handler: @escaping (URLRequest, Int) throws -> (Data, Int)) {
+        self.handler = handler
+    }
+
+    var requests: [RecordedRequest] {
+        lock.lock()
+        defer { lock.unlock() }
+        return recorded
+    }
+
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        lock.lock()
+        let callIndex = recorded.count
+        recorded.append(
+            RecordedRequest(
+                method: request.httpMethod ?? "GET",
+                url: request.url?.absoluteString ?? "",
+                body: request.httpBody ?? Data()
+            )
+        )
+        lock.unlock()
+        let (data, statusCode) = try handler(request, callIndex)
+        let response = HTTPURLResponse(
+            url: request.url ?? URL(string: "https://sim.secondlife.com")!,
+            statusCode: statusCode,
+            httpVersion: nil,
+            headerFields: nil
+        )!
+        return (data, response)
     }
 }

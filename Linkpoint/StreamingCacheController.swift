@@ -185,15 +185,15 @@ final class StreamingCacheController: @unchecked Sendable {
 
     /// A URLSession configured like the trunk's direct client
     /// (D75.6): ephemeral, 20 s request timeout, 120 s
-    /// resource timeout. No double HTTP body caching on media
-    /// chunks — the session itself caches nothing; the segment
-    /// cache is the only store.
-    func makeDirectSession() -> URLSession {
-        let config = URLSessionConfiguration.ephemeral
-        config.timeoutIntervalForRequest = Self.readTimeoutSeconds
-        config.timeoutIntervalForResource = Self.resourceTimeoutSeconds
-        config.requestCachePolicy = .reloadIgnoringLocalCacheData
-        return URLSession(configuration: config)
+    /// resource timeout, guarded by `EndpointPolicyRedirectDelegate`.
+    /// No double HTTP body caching on media chunks — the session
+    /// itself caches nothing; the segment cache is the only store.
+    func makeDirectSession(policy: EndpointSecurityPolicy = .publicOnly) -> URLSession {
+        EndpointPolicySessionFactory.makeSession(
+            policy: policy,
+            timeoutIntervalForRequest: Self.readTimeoutSeconds,
+            timeoutIntervalForResource: Self.resourceTimeoutSeconds
+        )
     }
 
     /// Streaming bytes used: the live segment cache's usage,

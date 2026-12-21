@@ -100,6 +100,188 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
         XCTAssertGreaterThan(wire.profileHollow, 0)
     }
 
+    func testPrimTypeAndHollowShapeBitpackingAndRoundTrip() {
+        var draft = BuildStudioPrimShapeDraft()
+        XCTAssertEqual(draft.primType, .box)
+        XCTAssertEqual(draft.hollowShape, .defaultShape)
+        XCTAssertEqual(draft.pathCurve, 0x10)
+        XCTAssertEqual(draft.profileCurve, 0x01)
+
+        draft.applyHollowShape(.square)
+        XCTAssertEqual(draft.primType, .box)
+        XCTAssertEqual(draft.hollowShape, .square)
+        XCTAssertEqual(draft.profileCurve, 0x21)
+
+        // Switching prim type preserves hollow shape high nibble
+        draft.applyPrimType(.torus)
+        XCTAssertEqual(draft.primType, .torus)
+        XCTAssertEqual(draft.hollowShape, .square)
+        XCTAssertEqual(draft.pathCurve, 0x20)
+        XCTAssertEqual(draft.profileCurve, 0x20)
+        // Switching from linear prim to circular-path prim applies default hole size
+        XCTAssertEqual(draft.holeSizeX, 1.0, accuracy: 0.0001)
+        XCTAssertEqual(draft.holeSizeY, 0.25, accuracy: 0.0001)
+
+        // Switching between circular prims preserves custom hole size
+        draft.holeSizeX = 0.75
+        draft.holeSizeY = 0.40
+        draft.applyPrimType(.tube)
+        XCTAssertEqual(draft.primType, .tube)
+        XCTAssertEqual(draft.pathCurve, 0x20)
+        XCTAssertEqual(draft.profileCurve, 0x21)
+        XCTAssertEqual(draft.holeSizeX, 0.75, accuracy: 0.0001)
+        XCTAssertEqual(draft.holeSizeY, 0.40, accuracy: 0.0001)
+
+        draft.applyHollowShape(.triangle)
+        XCTAssertEqual(draft.profileCurve, 0x31)
+        XCTAssertEqual(draft.hollowShape, .triangle)
+        XCTAssertEqual(draft.primType, .tube)
+
+        // Verify all 7 standard prim types round-trip cleanly
+        let expectedCurves: [(BuildStudioPrimType, Int, Int)] = [
+            (.box, 0x10, 1),
+            (.cylinder, 0x10, 0),
+            (.prism, 0x10, 3),
+            (.sphere, 0x20, 5),
+            (.torus, 0x20, 0),
+            (.tube, 0x20, 1),
+            (.ring, 0x20, 3),
+        ]
+        for (type, expectedPath, expectedProfile) in expectedCurves {
+            var candidate = BuildStudioPrimShapeDraft()
+            candidate.applyPrimType(type)
+            XCTAssertEqual(candidate.pathCurve, expectedPath)
+            XCTAssertEqual(candidate.profileCurve & 0x0F, expectedProfile)
+            XCTAssertEqual(candidate.primType, type)
+        }
+    }
+
+    func testPrimShapePreservesUnknownPathAndProfileCurves() {
+        // Circle2 (0x30) and non-standard profile low nibble (e.g. 2 = iso triangle)
+        var circle2Draft = BuildStudioPrimShapeDraft(pathCurve: 0x30, profileCurve: 0x12)
+        XCTAssertNil(circle2Draft.primType)
+        XCTAssertEqual(circle2Draft.hollowShape, .circle)
+        XCTAssertEqual(circle2Draft.wireFields.pathCurve, 0x30)
+        XCTAssertEqual(circle2Draft.wireFields.profileCurve, 0x12)
+
+        // Clamping must not overwrite unknown curves
+        let clamped = circle2Draft.clamped()
+        XCTAssertEqual(clamped.pathCurve, 0x30)
+        XCTAssertEqual(clamped.profileCurve, 0x12)
+
+        // Picking a standard type explicitly replaces them while keeping hollow shape
+        circle2Draft.applyPrimType(.ring)
+        XCTAssertEqual(circle2Draft.primType, .ring)
+        XCTAssertEqual(circle2Draft.pathCurve, 0x20)
+        XCTAssertEqual(circle2Draft.profileCurve, 0x13)
+    }
+
+    func testPrimShapeProfileCutRadiusOffsetAndHoleSizeClamping() {
+        let draft = BuildStudioPrimShapeDraft(
+            pathCurve: 0x20,
+            profileCurve: 0x00,
+            radiusOffset: 3.5,
+            profileBegin: 0.95,
+            profileEnd: 0.40,
+            holeSizeX: 0.01,
+            holeSizeY: 0.99
+        )
+        XCTAssertEqual(draft.radiusOffset, 1.0, accuracy: 0.0001)
+        XCTAssertEqual(draft.profileBegin, 0.95, accuracy: 0.0001)
+        XCTAssertEqual(draft.profileEnd, 0.97, accuracy: 0.0001)
+        XCTAssertGreaterThanOrEqual(draft.profileEnd - draft.profileBegin, 0.0199)
+        XCTAssertEqual(draft.holeSizeX, 0.05, accuracy: 0.0001)
+        XCTAssertEqual(draft.holeSizeY, 0.50, accuracy: 0.0001)
+
+        let negativeRadius = BuildStudioPrimShapeDraft(radiusOffset: -5.0)
+        XCTAssertEqual(negativeRadius.radiusOffset, -1.0, accuracy: 0.0001)
+    }
+
+    func testPrimShapeWireEncodingLinearVsCircularPathScale() {
+        // Linear prim (Box): pathScaleX/Y derive from taperX/Y
+        let box = BuildStudioPrimShapeDraft(
+            pathCurve: 0x10,
+            profileCurve: 0x01,
+            taperX: 0.25,
+            taperY: -0.50,
+            holeSizeX: 0.40,
+            holeSizeY: 0.20
+        )
+        let boxWire = box.wireFields
+        XCTAssertEqual(boxWire.pathScaleX, 75)
+        XCTAssertEqual(boxWire.pathScaleY, 150)
+
+        // Circular-path prim (Torus): pathScaleX/Y derive from holeSizeX/Y
+        let torus = BuildStudioPrimShapeDraft(
+            pathCurve: 0x20,
+            profileCurve: 0x00,
+            taperX: 0.25,
+            taperY: -0.50,
+            radiusOffset: 0.50,
+            profileBegin: 0.10,
+            profileEnd: 0.80,
+            holeSizeX: 0.80,
+            holeSizeY: 0.25
+        )
+        let torusWire = torus.wireFields
+        XCTAssertEqual(torusWire.pathScaleX, 80)
+        XCTAssertEqual(torusWire.pathScaleY, 25)
+        XCTAssertEqual(torusWire.pathTaperX, 25)
+        XCTAssertEqual(torusWire.pathTaperY, -50 & 0xFF)
+        XCTAssertEqual(torusWire.pathRadiusOffset, 50)
+        XCTAssertEqual(torusWire.profileBegin, 5000)
+        XCTAssertEqual(torusWire.profileEnd, 10000)
+
+        // Initializer from PrimParams populates holeSizeX and holeSizeY from pathScaleX/Y
+        var params = PrimParams()
+        params.pathCurve = 0x20
+        params.profileCurve = 0x10
+        params.pathScaleX = 0.65
+        params.pathScaleY = 0.35
+        let fromParams = BuildStudioPrimShapeDraft(from: params)
+        XCTAssertEqual(fromParams.primType, .torus)
+        XCTAssertEqual(fromParams.hollowShape, .circle)
+        XCTAssertEqual(fromParams.holeSizeX, 0.65, accuracy: 0.0001)
+        XCTAssertEqual(fromParams.holeSizeY, 0.35, accuracy: 0.0001)
+        XCTAssertEqual(fromParams.wireFields.pathScaleX, 65)
+        XCTAssertEqual(fromParams.wireFields.pathScaleY, 35)
+    }
+
+    func testPrimShapeContextualControlsByPrimType() {
+        let box = BuildStudioPrimShapeDraft(pathCurve: 0x10, profileCurve: 0x01)
+        XCTAssertTrue(box.usesLinearSliceSemantics)
+        XCTAssertEqual(box.secondaryCutBeginTitle, "Slice Begin")
+        XCTAssertEqual(box.secondaryCutEndTitle, "Slice End")
+        XCTAssertTrue(box.supportsTaper)
+        XCTAssertTrue(box.supportsTopShear)
+        XCTAssertFalse(box.supportsHoleSize)
+        XCTAssertFalse(box.supportsRevolutions)
+        XCTAssertFalse(box.supportsRadiusOffset)
+        XCTAssertFalse(box.supportsSkew)
+
+        let sphere = BuildStudioPrimShapeDraft(pathCurve: 0x20, profileCurve: 0x05)
+        XCTAssertFalse(sphere.usesLinearSliceSemantics)
+        XCTAssertEqual(sphere.secondaryCutBeginTitle, "Dimple Begin")
+        XCTAssertEqual(sphere.secondaryCutEndTitle, "Dimple End")
+        XCTAssertFalse(sphere.supportsTaper)
+        XCTAssertFalse(sphere.supportsTopShear)
+        XCTAssertFalse(sphere.supportsHoleSize)
+        XCTAssertFalse(sphere.supportsRevolutions)
+        XCTAssertFalse(sphere.supportsRadiusOffset)
+        XCTAssertFalse(sphere.supportsSkew)
+
+        let torus = BuildStudioPrimShapeDraft(pathCurve: 0x20, profileCurve: 0x00)
+        XCTAssertFalse(torus.usesLinearSliceSemantics)
+        XCTAssertEqual(torus.secondaryCutBeginTitle, "Profile Cut Begin")
+        XCTAssertEqual(torus.secondaryCutEndTitle, "Profile Cut End")
+        XCTAssertTrue(torus.supportsTaper)
+        XCTAssertTrue(torus.supportsTopShear)
+        XCTAssertTrue(torus.supportsHoleSize)
+        XCTAssertTrue(torus.supportsRevolutions)
+        XCTAssertTrue(torus.supportsRadiusOffset)
+        XCTAssertTrue(torus.supportsSkew)
+    }
+
     // MARK: - Object Flags & Permissions
 
     func testObjectFlagsDefaultsAndValues() {
@@ -911,5 +1093,192 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
         )
         XCTAssertEqual(m1.columns.3.x - m0.columns.3.x, -0.15, accuracy: 0.0001)
         XCTAssertEqual(m1.columns.3.z - m0.columns.3.z, -0.25, accuracy: 0.0001)
+    }
+
+    // MARK: - Features Tab, FlexibleParams, ReflectionProbeParams & Dispatch Guards
+
+    func testBuildStudioTabIncludesFeaturesTab() {
+        XCTAssertTrue(BuildStudioTab.allCases.contains(.features))
+        XCTAssertEqual(BuildStudioTab.features.label, "Features")
+        XCTAssertEqual(BuildStudioTab.features.systemImage, "sparkles")
+        XCTAssertEqual(BuildStudioTab.features.accessibilityIdentifier, "build_tab_features")
+    }
+
+    func testFlexibleParamsEncodeParseRoundTripAndClamping() {
+        for softness in 0 ... 3 {
+            let input = FlexibleParams(
+                softness: softness,
+                gravity: -2.4,
+                drag: 3.7,
+                wind: 1.5,
+                tension: 4.2,
+                force: CameraVec3(x: 0.25, y: -0.5, z: 0.75)
+            )
+            let bytes = input.encode()
+            XCTAssertEqual(bytes.count, 16)
+
+            let decoded = FlexibleParams.parse(bytes: bytes)
+            XCTAssertNotNil(decoded)
+            XCTAssertEqual(decoded?.softness, softness)
+            XCTAssertEqual(decoded?.gravity ?? 0, -2.4, accuracy: 0.05)
+            XCTAssertEqual(decoded?.drag ?? 0, 3.7, accuracy: 0.05)
+            XCTAssertEqual(decoded?.wind ?? 0, 1.5, accuracy: 0.05)
+            XCTAssertEqual(decoded?.tension ?? 0, 4.2, accuracy: 0.05)
+            XCTAssertEqual(decoded?.force.x ?? 0, 0.25, accuracy: 0.0001)
+            XCTAssertEqual(decoded?.force.y ?? 0, -0.5, accuracy: 0.0001)
+            XCTAssertEqual(decoded?.force.z ?? 0, 0.75, accuracy: 0.0001)
+        }
+
+        let outOfBounds = FlexibleParams(
+            softness: 99,
+            gravity: .nan,
+            drag: -5.0,
+            wind: 42.0,
+            tension: .infinity,
+            force: CameraVec3(x: 5.0, y: -5.0, z: .nan)
+        )
+        let clamped = outOfBounds.clamped()
+        XCTAssertEqual(clamped.softness, FlexibleParams.maxSoftness)
+        XCTAssertEqual(clamped.gravity, 0.3, accuracy: 0.0001)
+        XCTAssertEqual(clamped.drag, FlexibleParams.minDrag, accuracy: 0.0001)
+        XCTAssertEqual(clamped.wind, FlexibleParams.maxWind, accuracy: 0.0001)
+        XCTAssertEqual(clamped.tension, 1.0, accuracy: 0.0001)
+        XCTAssertEqual(clamped.force.x, FlexibleParams.maxForce, accuracy: 0.0001)
+        XCTAssertEqual(clamped.force.y, FlexibleParams.minForce, accuracy: 0.0001)
+        XCTAssertEqual(clamped.force.z, 0.0, accuracy: 0.0001)
+    }
+
+    func testReflectionProbeParamsEncodeParseRoundTripAndClamping() {
+        let probe = ReflectionProbeParams(
+            ambiance: 12.5,
+            clipDistance: 48.0,
+            volumeType: .box,
+            isDynamic: true,
+            isMirror: true
+        )
+        let bytes = probe.encode()
+        XCTAssertEqual(bytes.count, 9)
+        let decoded = ReflectionProbeParams.parse(bytes: bytes)
+        XCTAssertEqual(decoded, probe)
+
+        let invalid = ReflectionProbeParams(
+            ambiance: -50.0,
+            clipDistance: 5000.0,
+            volumeType: .sphere,
+            isDynamic: false,
+            isMirror: false
+        ).clamped()
+        XCTAssertEqual(invalid.ambiance, ReflectionProbeParams.minAmbiance, accuracy: 0.0001)
+        XCTAssertEqual(invalid.clipDistance, ReflectionProbeParams.maxClipDistance, accuracy: 0.0001)
+    }
+
+    func testBuildStudioFeaturesDraftDefaultsClampingAndWirePayloads() {
+        let defaults = BuildStudioFeaturesDraft()
+        XCTAssertFalse(defaults.animatedMesh)
+        XCTAssertFalse(defaults.flexibleEnabled)
+        XCTAssertFalse(defaults.lightEnabled)
+        XCTAssertEqual(defaults.light, LightParams.buildFloaterDefaults)
+        XCTAssertEqual(defaults.physicalMaterial, .wood)
+        XCTAssertEqual(defaults.physics.shapeType, .prim)
+
+        let projectionId = UUID()
+        let draft = BuildStudioFeaturesDraft(
+            animatedMesh: true,
+            flexibleEnabled: true,
+            flexible: FlexibleParams(softness: -1, gravity: 99, drag: 99, wind: -1, tension: -1, force: CameraVec3(x: 9, y: -9, z: 0.5)),
+            lightEnabled: true,
+            light: LightParams(colorR: 2, colorG: -1, colorB: .nan, intensity: 5, radius: 50, falloff: -2, cutoff: 500),
+            lightImage: LightImageParams(texture: projectionId, fov: 9, focus: -99, ambiance: 4),
+            reflectionProbeEnabled: true,
+            reflectionProbe: ReflectionProbeParams(ambiance: 200, clipDistance: -5, volumeType: .box, isDynamic: true, isMirror: false),
+            physics: BuildStudioPhysicsProperties(shapeType: .convexHull, gravityMultiplier: 100, friction: -10, density: 0, restitution: 5),
+            physicalMaterial: .metal
+        )
+
+        XCTAssertEqual(draft.light.colorR, 1.0, accuracy: 0.0001)
+        XCTAssertEqual(draft.light.colorG, 0.0, accuracy: 0.0001)
+        XCTAssertEqual(draft.light.colorB, 1.0, accuracy: 0.0001)
+        XCTAssertEqual(draft.light.intensity, 1.0, accuracy: 0.0001)
+        XCTAssertEqual(draft.light.radius, lightMaxRadius, accuracy: 0.0001)
+        XCTAssertEqual(draft.light.falloff, lightMinFalloff, accuracy: 0.0001)
+        XCTAssertEqual(draft.light.cutoff, lightMaxCutoff, accuracy: 0.0001)
+
+        XCTAssertEqual(draft.lightImage.texture, projectionId)
+        XCTAssertEqual(draft.lightImage.fov, BuildStudioFeaturesDraft.maxLightImageFov, accuracy: 0.0001)
+        XCTAssertEqual(draft.lightImage.focus, BuildStudioFeaturesDraft.minLightImageFocus, accuracy: 0.0001)
+        XCTAssertEqual(draft.lightImage.ambiance, BuildStudioFeaturesDraft.maxLightImageAmbiance, accuracy: 0.0001)
+
+        XCTAssertEqual(draft.physics.shapeType, .convexHull)
+        XCTAssertEqual(draft.physics.gravityMultiplier, BuildStudioPhysicsProperties.maxGravityMultiplier, accuracy: 0.0001)
+        XCTAssertEqual(draft.physics.friction, BuildStudioPhysicsProperties.minFriction, accuracy: 0.0001)
+        XCTAssertEqual(draft.physics.density, BuildStudioPhysicsProperties.minDensity, accuracy: 0.0001)
+        XCTAssertEqual(draft.physics.restitution, BuildStudioPhysicsProperties.maxRestitution, accuracy: 0.0001)
+
+        XCTAssertEqual(draft.encodedAnimatedMeshBytes(), [1, 0, 0, 0])
+        XCTAssertEqual(draft.encodedFlexibleBytes().count, 16)
+        XCTAssertEqual(draft.encodedLightBytes().count, 16)
+        XCTAssertEqual(draft.encodedLightImageBytes().count, 28)
+        XCTAssertEqual(draft.encodedReflectionProbeBytes().count, 9)
+    }
+
+    @MainActor
+    func testCommerceInventoryStoreFeaturesDispatchGuardsAndApplyAll() {
+        let store = CommerceInventoryStore()
+        let draft = BuildStudioFeaturesDraft(
+            animatedMesh: true,
+            flexibleEnabled: true,
+            lightEnabled: true,
+            light: LightParams(colorR: 1, colorG: 0.8, colorB: 0.5, intensity: 0.9, radius: 8, falloff: 0.75, cutoff: 0),
+            lightImage: LightImageParams(texture: UUID(), fov: 1.5, focus: 2.0, ambiance: 0.2),
+            reflectionProbeEnabled: true,
+            physics: BuildStudioPhysicsProperties(shapeType: .convexHull, gravityMultiplier: 1.2, friction: 0.8, density: 500, restitution: 0.3),
+            physicalMaterial: .glass
+        )
+
+        // Rejected without active session
+        XCTAssertFalse(store.updateObjectExtraParams(localId: 100, paramType: BuildStudioExtraParamType.light, inUse: true, data: draft.encodedLightBytes()))
+        XCTAssertFalse(store.setObjectMaterial(localId: 100, material: .glass))
+        XCTAssertFalse(store.updateObjectPhysics(localId: 100, flags: BuildStudioObjectFlags(), physics: draft.physics))
+        XCTAssertFalse(store.applyObjectFeatures(localId: 100, flags: BuildStudioObjectFlags(), draft: draft))
+
+        store.bindSession(gridKey: "secondlife", name: "Builder", agentId: UUID())
+
+        var dispatchedExtraParamTypes: [Int] = []
+        var dispatchedMaterial: Int?
+        var dispatchedPhysics: BuildStudioPhysicsProperties?
+
+        store.onUpdateObjectExtraParams = { _, paramType, _, _ in
+            dispatchedExtraParamTypes.append(paramType)
+            return true
+        }
+        store.onSetObjectMaterial = { _, material in
+            dispatchedMaterial = material
+            return true
+        }
+        store.onUpdateObjectPhysics = { _, _, physics in
+            dispatchedPhysics = physics
+            return true
+        }
+
+        // Rejected for invalid localId <= 0
+        XCTAssertFalse(store.updateObjectExtraParams(localId: 0, paramType: BuildStudioExtraParamType.light, inUse: true, data: []))
+        XCTAssertFalse(store.setObjectMaterial(localId: -1, material: .stone))
+        XCTAssertFalse(store.updateObjectPhysics(localId: 0, flags: BuildStudioObjectFlags(), physics: draft.physics))
+        XCTAssertFalse(store.applyObjectFeatures(localId: 0, flags: BuildStudioObjectFlags(), draft: draft))
+
+        // Full apply dispatches all 5 extra-param types, material, and physics
+        XCTAssertTrue(store.applyObjectFeatures(localId: 4242, flags: BuildStudioObjectFlags(physical: true), draft: draft))
+        XCTAssertEqual(
+            dispatchedExtraParamTypes,
+            [
+                BuildStudioExtraParamType.extendedMesh,
+                BuildStudioExtraParamType.flexible,
+                BuildStudioExtraParamType.light,
+                BuildStudioExtraParamType.lightImage,
+                BuildStudioExtraParamType.reflectionProbe,
+            ]
+        )
+        XCTAssertEqual(dispatchedMaterial, BuildStudioPhysicalMaterial.glass.rawValue)
+        XCTAssertEqual(dispatchedPhysics, draft.physics.clamped())
     }
 }

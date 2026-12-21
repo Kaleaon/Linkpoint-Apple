@@ -117,7 +117,7 @@ private func writeF32LE(_ value: Double, into data: inout Data, at offset: Int) 
 /// / 255); colour alpha = intensity — there is NO separate intensity
 /// field. All scalars are clamped to the viewer's MIN/MAX bounds on
 /// receipt, as `LLLightParams::unpack` does through the setters.
-struct LightParams: Equatable {
+struct LightParams: Equatable, Sendable {
     /// Linear red, 0...1.
     let colorR: Double
     /// Linear green, 0...1.
@@ -183,7 +183,7 @@ struct LightParams: Equatable {
 /// A light is a spot iff it has a projection texture
 /// (`isLightSpotlight` = `mLightTexture.notNull()`); the zero UUID
 /// is stored as `texture == nil`.
-struct LightImageParams: Equatable {
+struct LightImageParams: Equatable, Sendable {
     /// Projection texture, or nil for the zero UUID (not a spot).
     let texture: UUID?
     /// Projection field of view (radians; constructor default π/2).

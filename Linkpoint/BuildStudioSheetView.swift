@@ -24,6 +24,7 @@ struct BuildStudioTarget: Identifiable, Equatable {
     let initialTransform: BuildStudioObjectTransform
     let initialFlags: BuildStudioObjectFlags
     let initialShape: BuildStudioPrimShapeDraft
+    let initialFeatures: BuildStudioFeaturesDraft
     let selectedLocalIds: [Int64]
     let editLinked: Bool
     let permissions: BuildStudioPermissions
@@ -47,6 +48,7 @@ struct BuildStudioTarget: Identifiable, Equatable {
         initialTransform: BuildStudioObjectTransform = BuildStudioObjectTransform(),
         initialFlags: BuildStudioObjectFlags = BuildStudioObjectFlags(),
         initialShape: BuildStudioPrimShapeDraft = BuildStudioPrimShapeDraft(),
+        initialFeatures: BuildStudioFeaturesDraft = BuildStudioFeaturesDraft(),
         selectedLocalIds: [Int64] = [],
         editLinked: Bool = false,
         permissions: BuildStudioPermissions = BuildStudioPermissions(),
@@ -71,6 +73,7 @@ struct BuildStudioTarget: Identifiable, Equatable {
         )
         self.initialFlags = initialFlags
         self.initialShape = initialShape
+        self.initialFeatures = initialFeatures.clamped()
         self.selectedLocalIds = selectedLocalIds.isEmpty && localId > 0 ? [localId] : selectedLocalIds
         self.editLinked = editLinked
         self.permissions = permissions
@@ -87,6 +90,7 @@ struct BuildStudioTarget: Identifiable, Equatable {
             && lhs.faceCount == rhs.faceCount
             && lhs.initialMaterialIds == rhs.initialMaterialIds
             && lhs.initialTab == rhs.initialTab
+            && lhs.initialFeatures == rhs.initialFeatures
             && lhs.selectedLocalIds == rhs.selectedLocalIds
             && lhs.editLinked == rhs.editLinked
             && lhs.coordinateSpace == rhs.coordinateSpace
@@ -148,6 +152,9 @@ private struct BuildStudioEditSnapshot: Equatable {
     let rotationDegrees: Float
     let glow: Float
     let fullbright: Bool
+    let texGenRaw: Int
+    let shiny: BuildStudioLegacyShiny
+    let bumpRaw: Int
     let baseMaterialUuidText: String
 }
 
@@ -202,8 +209,16 @@ struct BuildStudioSheetView: View {
     // Shape tab state
     @State private var shapeDraft: BuildStudioPrimShapeDraft
 
+    // Features tab state
+    @State private var featuresDraft: BuildStudioFeaturesDraft
+    @State private var lightProjectionUuidText: String
+    @State private var pickedLightProjectionName: String?
+    @State private var showLightProjectionManualUuid = false
+    @State private var lightProjectionUuidError: String?
+
     // Content tab state
     @State private var contentItems: [ShoppingTaskItem] = []
+    @State private var contentRefreshToken = 0
 
     // Legacy Texture state
     @State private var legacyTextureUuidText: String
@@ -218,6 +233,9 @@ struct BuildStudioSheetView: View {
     @State private var rotationDegrees: Float
     @State private var glow: Float
     @State private var fullbright: Bool
+    @State private var texGenRaw: Int
+    @State private var shiny: BuildStudioLegacyShiny
+    @State private var bumpRaw: Int
 
     // PBR Material state
     @State private var pbrEditorState: BuildStudioPbrEditorState
@@ -268,6 +286,10 @@ struct BuildStudioSheetView: View {
         _objectFlags = State(initialValue: target.initialFlags)
         _editLinked = State(initialValue: target.editLinked)
         _shapeDraft = State(initialValue: target.initialShape)
+        _featuresDraft = State(initialValue: target.initialFeatures)
+        _lightProjectionUuidText = State(
+            initialValue: target.initialFeatures.lightImage.texture?.uuidString.lowercased() ?? ""
+        )
 
         let initialWorkingState = BuildStudioWorkingState(
             initialTextureEntry: target.initialTextureEntry,
@@ -290,6 +312,9 @@ struct BuildStudioSheetView: View {
         _rotationDegrees = State(initialValue: BuildStudioTextureLogic.radiansToDegrees(initialFace.rotation))
         _glow = State(initialValue: initialFace.glow)
         _fullbright = State(initialValue: initialFace.fullbright)
+        _texGenRaw = State(initialValue: BuildStudioTexGenMode.clampWire(initialFace.texGen))
+        _shiny = State(initialValue: BuildStudioLegacyShiny.fromWire(initialFace.shiny))
+        _bumpRaw = State(initialValue: BuildStudioLegacyBump.clampWire(initialFace.bump))
 
         let initialPbrState = initialWorkingState.pbrState(for: clampedInitialFace)
         _pbrEditorState = State(initialValue: initialPbrState)
@@ -331,6 +356,9 @@ struct BuildStudioSheetView: View {
             rotationDegrees: rotationDegrees,
             glow: glow,
             fullbright: fullbright,
+            texGenRaw: texGenRaw,
+            shiny: shiny,
+            bumpRaw: bumpRaw,
             baseMaterialUuidText: baseMaterialUuidText
         )
     }
@@ -351,6 +379,9 @@ struct BuildStudioSheetView: View {
         rotationDegrees = snapshot.rotationDegrees
         glow = snapshot.glow
         fullbright = snapshot.fullbright
+        texGenRaw = snapshot.texGenRaw
+        shiny = snapshot.shiny
+        bumpRaw = snapshot.bumpRaw
         baseMaterialUuidText = snapshot.baseMaterialUuidText
         isRestoringHistory = false
     }
@@ -369,6 +400,8 @@ struct BuildStudioSheetView: View {
                     objectTabSection
                 case .shape:
                     shapeTabSection
+                case .features:
+                    featuresTabSection
                 case .texture:
                     faceSelectorSection
 
@@ -628,6 +661,54 @@ struct BuildStudioSheetView: View {
                 accessibilityIdentifier: "build_legacy_fullbright"
             )
 
+            VStack(alignment: .leading, spacing: 6) {
+                Text(L10n.Shell.BuildStudio.mapping.key)
+                    .linkpointFont(.subheadline, weight: .semibold)
+                    .foregroundStyle(.secondary)
+                Picker(L10n.Shell.BuildStudio.mapping.key, selection: texGenPickerBinding) {
+                    ForEach(BuildStudioTexGenMode.allCases) { mode in
+                        Text(mode.label).tag(mode)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("build_legacy_texgen_picker")
+            }
+
+            Picker(L10n.Shell.BuildStudio.shininess.key, selection: $shiny) {
+                ForEach(BuildStudioLegacyShiny.allCases) { level in
+                    Text(level.label).tag(level)
+                }
+            }
+            .pickerStyle(.menu)
+            .frame(minHeight: minTouchTarget)
+            .accessibilityIdentifier("build_legacy_shiny_picker")
+
+            Picker(L10n.Shell.BuildStudio.bumpiness.key, selection: bumpPickerBinding) {
+                ForEach(BuildStudioLegacyBump.allCases) { preset in
+                    Text(preset.label).tag(preset)
+                }
+            }
+            .pickerStyle(.menu)
+            .frame(minHeight: minTouchTarget)
+            .accessibilityIdentifier("build_legacy_bump_picker")
+
+            HStack(spacing: 8) {
+                Button(L10n.Shell.Common.copy.key) {
+                    copyLegacyTextureParameters()
+                }
+                .buttonStyle(.bordered)
+                .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                .accessibilityIdentifier("build_legacy_copy_texture")
+
+                Button(L10n.Shell.BuildStudio.paste.key) {
+                    pasteLegacyTextureParameters()
+                }
+                .buttonStyle(.bordered)
+                .disabled(commerceInventoryStore.copiedLegacyTexture == nil)
+                .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                .accessibilityIdentifier("build_legacy_paste_texture")
+            }
+
             Button {
                 applyLegacyTexture()
             } label: {
@@ -637,6 +718,70 @@ struct BuildStudioSheetView: View {
             .buttonStyle(.borderedProminent)
             .accessibilityIdentifier("build_apply_texture")
         }
+    }
+
+    private var texGenPickerBinding: Binding<BuildStudioTexGenMode> {
+        Binding(
+            get: { BuildStudioTexGenMode.fromWire(texGenRaw) },
+            set: { newMode in
+                texGenRaw = newMode.rawValue
+            }
+        )
+    }
+
+    private var bumpPickerBinding: Binding<BuildStudioLegacyBump> {
+        Binding(
+            get: { BuildStudioLegacyBump.fromWire(bumpRaw) },
+            set: { newBump in
+                bumpRaw = newBump.rawValue
+            }
+        )
+    }
+
+    private func copyLegacyTextureParameters() {
+        switch BuildStudioTextureLogic.validateLegacyTextureUuid(legacyTextureUuidText) {
+        case .failure(let errorStatus):
+            legacyTextureUuidError = BuildStudioTextureLogic.invalidUuidGuidance
+            showLegacyManualUuid = true
+            status = errorStatus
+        case .success(let parsedUuid):
+            legacyTextureUuidError = nil
+            let currentFace = workingState.legacyFace(for: selectedFaceIndex)
+            commerceInventoryStore.copiedLegacyTexture = BuildStudioLegacyTextureClipboard(
+                textureId: parsedUuid,
+                color: legacyFaceColor,
+                repeatU: Float(repeatU) ?? currentFace.repeatU,
+                repeatV: Float(repeatV) ?? currentFace.repeatV,
+                offsetU: offsetU,
+                offsetV: offsetV,
+                rotationDegrees: rotationDegrees,
+                glow: glow,
+                fullbright: fullbright,
+                bump: bumpRaw,
+                shiny: shiny.rawValue,
+                texGen: texGenRaw
+            )
+            status = BuildStudioStatus(message: "Copied texture parameters.", isError: false)
+        }
+    }
+
+    private func pasteLegacyTextureParameters() {
+        guard let copied = commerceInventoryStore.copiedLegacyTexture else { return }
+        legacyTextureUuidText = copied.textureId.uuidString.lowercased()
+        pickedLegacyTextureName = nil
+        legacyTextureUuidError = nil
+        legacyFaceColor = copied.color
+        repeatU = String(format: "%.2f", copied.repeatU)
+        repeatV = String(format: "%.2f", copied.repeatV)
+        offsetU = copied.offsetU
+        offsetV = copied.offsetV
+        rotationDegrees = copied.rotationDegrees
+        glow = copied.glow
+        fullbright = copied.fullbright
+        bumpRaw = copied.bump
+        shiny = BuildStudioLegacyShiny.fromWire(copied.shiny)
+        texGenRaw = copied.texGen
+        status = BuildStudioStatus(message: "Pasted texture parameters. Tap Apply to save.", isError: false)
     }
 
     private var resolvedLegacyTextureDisplayName: String {
@@ -695,10 +840,10 @@ struct BuildStudioSheetView: View {
                 offsetV: offsetV,
                 rotation: BuildStudioTextureLogic.degreesToRadians(rotationDegrees),
                 fullbright: fullbright,
-                bump: currentFace.bump,
-                shiny: currentFace.shiny,
+                bump: BuildStudioLegacyBump.clampWire(bumpRaw),
+                shiny: shiny.rawValue,
                 hasMedia: currentFace.hasMedia,
-                texGen: currentFace.texGen
+                texGen: BuildStudioTexGenMode.clampWire(texGenRaw)
             )
 
             let updatedEntry = workingState.updatedTextureEntry(
@@ -1222,6 +1367,9 @@ struct BuildStudioSheetView: View {
         rotationDegrees = BuildStudioTextureLogic.radiansToDegrees(face.rotation)
         glow = face.glow
         fullbright = face.fullbright
+        texGenRaw = BuildStudioTexGenMode.clampWire(face.texGen)
+        shiny = BuildStudioLegacyShiny.fromWire(face.shiny)
+        bumpRaw = BuildStudioLegacyBump.clampWire(face.bump)
 
         let syncedPbrState = workingState.pbrState(for: faceIndex)
         pbrEditorState = syncedPbrState
@@ -1959,6 +2107,23 @@ struct BuildStudioSheetView: View {
 
     // MARK: - Shape Tab
 
+    private var primTypeBinding: Binding<BuildStudioPrimType?> {
+        Binding(
+            get: { shapeDraft.primType },
+            set: { newType in
+                guard let newType else { return }
+                shapeDraft.applyPrimType(newType)
+            }
+        )
+    }
+
+    private var hollowShapeBinding: Binding<BuildStudioHollowShape> {
+        Binding(
+            get: { shapeDraft.hollowShape },
+            set: { shapeDraft.applyHollowShape($0) }
+        )
+    }
+
     private var shapeTabSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             if target.localId <= 0 {
@@ -1968,17 +2133,75 @@ struct BuildStudioSheetView: View {
                     .linkpointFont(.headline)
                     .linkpointHeading(.h2)
 
-                sliderRow(title: "Path Cut Begin", value: $shapeDraft.pathBegin, range: 0 ... 0.98, format: "%.2f")
-                sliderRow(title: "Path Cut End", value: $shapeDraft.pathEnd, range: 0.02 ... 1.0, format: "%.2f")
+                Picker(L10n.Shell.BuildStudio.buildingBlockType.key, selection: primTypeBinding) {
+                    if shapeDraft.primType == nil {
+                        Text(L10n.Shell.BuildStudio.customPrimType.key)
+                            .tag(BuildStudioPrimType?.none)
+                    }
+                    ForEach(BuildStudioPrimType.allCases) { primType in
+                        Text(primType.label).tag(Optional(primType))
+                    }
+                }
+                .pickerStyle(.menu)
+                .frame(minHeight: minTouchTarget)
+                .accessibilityIdentifier("build_shape_prim_type")
+
+                if shapeDraft.usesLinearSliceSemantics {
+                    sliderRow(title: "Path Cut Begin", value: $shapeDraft.profileBegin, range: 0 ... 0.98, format: "%.2f")
+                    sliderRow(title: "Path Cut End", value: $shapeDraft.profileEnd, range: 0.02 ... 1.0, format: "%.2f")
+                } else {
+                    sliderRow(title: "Path Cut Begin", value: $shapeDraft.pathBegin, range: 0 ... 0.98, format: "%.2f")
+                    sliderRow(title: "Path Cut End", value: $shapeDraft.pathEnd, range: 0.02 ... 1.0, format: "%.2f")
+                }
+
                 sliderRow(title: "Hollow", value: $shapeDraft.profileHollow, range: 0 ... 0.95, format: "%.2f")
+
+                Picker(L10n.Shell.BuildStudio.hollowShape.key, selection: hollowShapeBinding) {
+                    ForEach(BuildStudioHollowShape.allCases) { shape in
+                        Text(shape.label).tag(shape)
+                    }
+                }
+                .pickerStyle(.menu)
+                .frame(minHeight: minTouchTarget)
+                .accessibilityIdentifier("build_shape_hollow_shape")
+
                 sliderRow(title: "Twist Begin (°)", value: $shapeDraft.twistBeginDegrees, range: -180 ... 180, format: "%.0f°")
                 sliderRow(title: "Twist End (°)", value: $shapeDraft.twistEndDegrees, range: -180 ... 180, format: "%.0f°")
-                sliderRow(title: "Taper X", value: $shapeDraft.taperX, range: -1 ... 1, format: "%.2f")
-                sliderRow(title: "Taper Y", value: $shapeDraft.taperY, range: -1 ... 1, format: "%.2f")
-                sliderRow(title: "Top Shear X", value: $shapeDraft.shearX, range: -0.5 ... 0.5, format: "%.2f")
-                sliderRow(title: "Top Shear Y", value: $shapeDraft.shearY, range: -0.5 ... 0.5, format: "%.2f")
-                sliderRow(title: "Revolutions", value: $shapeDraft.revolutions, range: 1 ... 4, format: "%.2f")
-                sliderRow(title: "Skew", value: $shapeDraft.skew, range: -0.95 ... 0.95, format: "%.2f")
+
+                if shapeDraft.supportsHoleSize {
+                    sliderRow(title: "Hole Size X", value: $shapeDraft.holeSizeX, range: 0.05 ... 1.0, format: "%.2f")
+                    sliderRow(title: "Hole Size Y", value: $shapeDraft.holeSizeY, range: 0.05 ... 0.50, format: "%.2f")
+                }
+
+                if shapeDraft.supportsTaper {
+                    sliderRow(title: "Taper X", value: $shapeDraft.taperX, range: -1 ... 1, format: "%.2f")
+                    sliderRow(title: "Taper Y", value: $shapeDraft.taperY, range: -1 ... 1, format: "%.2f")
+                }
+
+                if shapeDraft.supportsTopShear {
+                    sliderRow(title: "Top Shear X", value: $shapeDraft.shearX, range: -0.5 ... 0.5, format: "%.2f")
+                    sliderRow(title: "Top Shear Y", value: $shapeDraft.shearY, range: -0.5 ... 0.5, format: "%.2f")
+                }
+
+                if shapeDraft.usesLinearSliceSemantics {
+                    sliderRow(title: shapeDraft.secondaryCutBeginTitle, value: $shapeDraft.pathBegin, range: 0 ... 0.98, format: "%.2f")
+                    sliderRow(title: shapeDraft.secondaryCutEndTitle, value: $shapeDraft.pathEnd, range: 0.02 ... 1.0, format: "%.2f")
+                } else {
+                    sliderRow(title: shapeDraft.secondaryCutBeginTitle, value: $shapeDraft.profileBegin, range: 0 ... 0.98, format: "%.2f")
+                    sliderRow(title: shapeDraft.secondaryCutEndTitle, value: $shapeDraft.profileEnd, range: 0.02 ... 1.0, format: "%.2f")
+                }
+
+                if shapeDraft.supportsRevolutions {
+                    sliderRow(title: "Revolutions", value: $shapeDraft.revolutions, range: 1 ... 4, format: "%.2f")
+                }
+
+                if shapeDraft.supportsRadiusOffset {
+                    sliderRow(title: "Radius Offset", value: $shapeDraft.radiusOffset, range: -1 ... 1, format: "%.2f")
+                }
+
+                if shapeDraft.supportsSkew {
+                    sliderRow(title: "Skew", value: $shapeDraft.skew, range: -0.95 ... 0.95, format: "%.2f")
+                }
 
                 Button {
                     let clamped = shapeDraft.clamped()
@@ -1998,6 +2221,663 @@ struct BuildStudioSheetView: View {
                 .accessibilityIdentifier("build_shape_apply")
             }
         }
+    }
+
+    // MARK: - Features Tab
+
+    private var featuresTabSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if target.localId <= 0 {
+                noObjectSelectedCard
+            } else {
+                let modifyDenial = resolvedGeneralPermissions.modifyDenialStatus()
+                let canEdit = modifyDenial == nil
+
+                Text(L10n.Shell.BuildStudio.featuresTitle.key)
+                    .linkpointFont(.headline)
+                    .linkpointHeading(.h2)
+
+                if let modifyDenial {
+                    BuildStudioStatusBanner(status: modifyDenial)
+                }
+
+                // Copy / Paste Features actions
+                HStack(spacing: 8) {
+                    Button {
+                        copyFeatures()
+                    } label: {
+                        Label(L10n.Shell.BuildStudio.copyFeatures.key, systemImage: "doc.on.doc")
+                            .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("build_features_copy")
+
+                    Button {
+                        pasteFeatures()
+                    } label: {
+                        Label(L10n.Shell.BuildStudio.pasteFeatures.key, systemImage: "doc.on.clipboard")
+                            .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(!canEdit || commerceInventoryStore.copiedFeaturesDraft == nil)
+                    .accessibilityIdentifier("build_features_paste")
+                }
+
+                Divider()
+
+                // Animated Mesh
+                AccessibleSwitchRow(
+                    title: L10n.Shell.BuildStudio.animatedMesh.localized(in: locale),
+                    isOn: $featuresDraft.animatedMesh,
+                    accessibilityIdentifier: "build_features_animated_mesh"
+                )
+                .disabled(!canEdit)
+
+                Divider()
+
+                // Flexible Path
+                AccessibleSwitchRow(
+                    title: L10n.Shell.BuildStudio.flexiblePath.localized(in: locale),
+                    isOn: $featuresDraft.flexibleEnabled,
+                    accessibilityIdentifier: "build_features_flexible_enabled"
+                )
+                .disabled(!canEdit)
+
+                if featuresDraft.flexibleEnabled {
+                    featuresFlexibleControls(canEdit: canEdit)
+                }
+
+                Divider()
+
+                // Point Light & Projection
+                AccessibleSwitchRow(
+                    title: L10n.Shell.BuildStudio.pointLight.localized(in: locale),
+                    isOn: lightEnabledBinding,
+                    accessibilityIdentifier: "build_features_light_enabled"
+                )
+                .disabled(!canEdit)
+
+                if featuresDraft.lightEnabled {
+                    featuresLightControls(canEdit: canEdit)
+                }
+
+                Divider()
+
+                // Reflection Probe
+                AccessibleSwitchRow(
+                    title: L10n.Shell.BuildStudio.reflectionProbe.localized(in: locale),
+                    isOn: $featuresDraft.reflectionProbeEnabled,
+                    accessibilityIdentifier: "build_features_reflection_probe_enabled"
+                )
+                .disabled(!canEdit)
+
+                if featuresDraft.reflectionProbeEnabled {
+                    featuresReflectionProbeControls(canEdit: canEdit)
+                }
+
+                Divider()
+
+                // Physics Shape Type & Properties
+                Text(L10n.Shell.BuildStudio.physicsProperties.key)
+                    .linkpointFont(.headline)
+                    .linkpointHeading(.h2)
+
+                Picker(L10n.Shell.BuildStudio.physicsShapeType.key, selection: $featuresDraft.physics.shapeType) {
+                    ForEach(BuildStudioPhysicsShapeType.allCases) { shapeType in
+                        Text(shapeType.label).tag(shapeType)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .frame(minHeight: minTouchTarget)
+                .disabled(!canEdit)
+                .accessibilityIdentifier("build_features_physics_shape")
+
+                AccessibleLabeledSlider(
+                    label: L10n.Shell.BuildStudio.gravity.localized(in: locale),
+                    value: $featuresDraft.physics.gravityMultiplier,
+                    range: BuildStudioPhysicsProperties.minGravityMultiplier ... BuildStudioPhysicsProperties.maxGravityMultiplier,
+                    accessibilityIdentifier: "build_features_physics_gravity",
+                    formatValue: { String(format: "%.2f", $0) }
+                )
+                .disabled(!canEdit)
+
+                AccessibleLabeledSlider(
+                    label: L10n.Shell.BuildStudio.friction.localized(in: locale),
+                    value: $featuresDraft.physics.friction,
+                    range: BuildStudioPhysicsProperties.minFriction ... BuildStudioPhysicsProperties.maxFriction,
+                    accessibilityIdentifier: "build_features_physics_friction",
+                    formatValue: { String(format: "%.2f", $0) }
+                )
+                .disabled(!canEdit)
+
+                AccessibleLabeledSlider(
+                    label: L10n.Shell.BuildStudio.density.localized(in: locale),
+                    value: $featuresDraft.physics.density,
+                    range: BuildStudioPhysicsProperties.minDensity ... BuildStudioPhysicsProperties.maxDensity,
+                    accessibilityIdentifier: "build_features_physics_density",
+                    formatValue: { String(format: "%.0f", $0) }
+                )
+                .disabled(!canEdit)
+
+                AccessibleLabeledSlider(
+                    label: L10n.Shell.BuildStudio.restitution.localized(in: locale),
+                    value: $featuresDraft.physics.restitution,
+                    range: BuildStudioPhysicsProperties.minRestitution ... BuildStudioPhysicsProperties.maxRestitution,
+                    accessibilityIdentifier: "build_features_physics_restitution",
+                    formatValue: { String(format: "%.2f", $0) }
+                )
+                .disabled(!canEdit)
+
+                Divider()
+
+                // Physical Material
+                Picker(L10n.Shell.BuildStudio.physicalMaterial.key, selection: $featuresDraft.physicalMaterial) {
+                    ForEach(BuildStudioPhysicalMaterial.allCases) { material in
+                        Text(material.label).tag(material)
+                    }
+                }
+                .pickerStyle(.menu)
+                .frame(minHeight: minTouchTarget)
+                .disabled(!canEdit)
+                .accessibilityIdentifier("build_features_physical_material")
+
+                Button {
+                    applyFeatures()
+                } label: {
+                    Text(L10n.Shell.BuildStudio.applyFeatures.key)
+                        .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!canEdit)
+                .accessibilityIdentifier("build_features_apply")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func featuresFlexibleControls(canEdit: Bool) -> some View {
+        AccessibleLabeledSlider(
+            label: L10n.Shell.BuildStudio.softness.localized(in: locale),
+            value: flexibleSoftnessBinding,
+            range: Float(FlexibleParams.minSoftness) ... Float(FlexibleParams.maxSoftness),
+            accessibilityIdentifier: "build_features_flex_softness",
+            formatValue: { String(format: "%.0f", $0) }
+        )
+        .disabled(!canEdit)
+
+        AccessibleLabeledSlider(
+            label: L10n.Shell.BuildStudio.gravity.localized(in: locale),
+            value: $featuresDraft.flexible.gravity,
+            range: FlexibleParams.minGravity ... FlexibleParams.maxGravity,
+            accessibilityIdentifier: "build_features_flex_gravity",
+            formatValue: { String(format: "%.1f", $0) }
+        )
+        .disabled(!canEdit)
+
+        AccessibleLabeledSlider(
+            label: L10n.Shell.BuildStudio.drag.localized(in: locale),
+            value: $featuresDraft.flexible.drag,
+            range: FlexibleParams.minDrag ... FlexibleParams.maxDrag,
+            accessibilityIdentifier: "build_features_flex_drag",
+            formatValue: { String(format: "%.1f", $0) }
+        )
+        .disabled(!canEdit)
+
+        AccessibleLabeledSlider(
+            label: L10n.Shell.BuildStudio.wind.localized(in: locale),
+            value: $featuresDraft.flexible.wind,
+            range: FlexibleParams.minWind ... FlexibleParams.maxWind,
+            accessibilityIdentifier: "build_features_flex_wind",
+            formatValue: { String(format: "%.1f", $0) }
+        )
+        .disabled(!canEdit)
+
+        AccessibleLabeledSlider(
+            label: L10n.Shell.BuildStudio.tension.localized(in: locale),
+            value: $featuresDraft.flexible.tension,
+            range: FlexibleParams.minTension ... FlexibleParams.maxTension,
+            accessibilityIdentifier: "build_features_flex_tension",
+            formatValue: { String(format: "%.1f", $0) }
+        )
+        .disabled(!canEdit)
+
+        AccessibleLabeledSlider(
+            label: L10n.Shell.BuildStudio.forceX.localized(in: locale),
+            value: $featuresDraft.flexible.force.x,
+            range: FlexibleParams.minForce ... FlexibleParams.maxForce,
+            accessibilityIdentifier: "build_features_flex_force_x",
+            formatValue: { String(format: "%.2f", $0) }
+        )
+        .disabled(!canEdit)
+
+        AccessibleLabeledSlider(
+            label: L10n.Shell.BuildStudio.forceY.localized(in: locale),
+            value: $featuresDraft.flexible.force.y,
+            range: FlexibleParams.minForce ... FlexibleParams.maxForce,
+            accessibilityIdentifier: "build_features_flex_force_y",
+            formatValue: { String(format: "%.2f", $0) }
+        )
+        .disabled(!canEdit)
+
+        AccessibleLabeledSlider(
+            label: L10n.Shell.BuildStudio.forceZ.localized(in: locale),
+            value: $featuresDraft.flexible.force.z,
+            range: FlexibleParams.minForce ... FlexibleParams.maxForce,
+            accessibilityIdentifier: "build_features_flex_force_z",
+            formatValue: { String(format: "%.2f", $0) }
+        )
+        .disabled(!canEdit)
+    }
+
+    @ViewBuilder
+    private func featuresLightControls(canEdit: Bool) -> some View {
+        ColorPicker(
+            L10n.Shell.BuildStudio.lightColor.key,
+            selection: lightColorBinding,
+            supportsOpacity: false
+        )
+        .frame(minHeight: minTouchTarget)
+        .disabled(!canEdit)
+        .accessibilityIdentifier("build_features_light_color")
+
+        AccessibleLabeledSlider(
+            label: L10n.Shell.BuildStudio.intensity.localized(in: locale),
+            value: lightIntensityBinding,
+            range: 0 ... 1,
+            accessibilityIdentifier: "build_features_light_intensity",
+            formatValue: { String(format: "%.2f", $0) }
+        )
+        .disabled(!canEdit)
+
+        AccessibleLabeledSlider(
+            label: L10n.Shell.BuildStudio.radius.localized(in: locale),
+            value: lightRadiusBinding,
+            range: lightMinRadius ... lightMaxRadius,
+            accessibilityIdentifier: "build_features_light_radius",
+            formatValue: { String(format: "%.2f m", $0) }
+        )
+        .disabled(!canEdit)
+
+        AccessibleLabeledSlider(
+            label: L10n.Shell.BuildStudio.falloff.localized(in: locale),
+            value: lightFalloffBinding,
+            range: lightMinFalloff ... lightMaxFalloff,
+            accessibilityIdentifier: "build_features_light_falloff",
+            formatValue: { String(format: "%.2f", $0) }
+        )
+        .disabled(!canEdit)
+
+        AccessibleLabeledSlider(
+            label: L10n.Shell.BuildStudio.cutoff.localized(in: locale),
+            value: lightCutoffBinding,
+            range: lightMinCutoff ... lightMaxCutoff,
+            accessibilityIdentifier: "build_features_light_cutoff",
+            formatValue: { String(format: "%.0f°", $0) }
+        )
+        .disabled(!canEdit)
+
+        assetSelectorCard(
+            icon: "flashlight.on.fill",
+            displayName: resolvedLightProjectionDisplayName,
+            uuidText: $lightProjectionUuidText,
+            manualExpanded: $showLightProjectionManualUuid,
+            errorText: lightProjectionUuidError,
+            cardIdentifier: "build_features_light_projection_card",
+            nameIdentifier: "build_features_light_projection_name",
+            browseIdentifier: "build_features_light_projection_browse",
+            toggleIdentifier: "build_features_light_projection_manual_toggle",
+            fieldIdentifier: "build_features_light_projection_uuid",
+            fieldLabel: "Projection Texture UUID",
+            onUuidEdited: {
+                pickedLightProjectionName = nil
+                lightProjectionUuidError = nil
+                syncLightProjectionFromText()
+            },
+            onBrowse: {
+                activeAssetPicker = BuildStudioAssetPickerRequest(
+                    assetType: InventoryAssetPickerLogic.assetTexture,
+                    title: "Select Projection Texture",
+                    onPicked: { assetId, itemName in
+                        lightProjectionUuidText = assetId.uuidString.lowercased()
+                        pickedLightProjectionName = itemName
+                        lightProjectionUuidError = nil
+                        featuresDraft.lightImage = LightImageParams(
+                            texture: assetId,
+                            fov: featuresDraft.lightImage.fov,
+                            focus: featuresDraft.lightImage.focus,
+                            ambiance: featuresDraft.lightImage.ambiance
+                        )
+                    }
+                )
+            }
+        )
+        .disabled(!canEdit)
+
+        if featuresDraft.lightImage.isSpotlight {
+            Button(L10n.Shell.BuildStudio.clearProjection.key) {
+                lightProjectionUuidText = ""
+                pickedLightProjectionName = nil
+                lightProjectionUuidError = nil
+                featuresDraft.lightImage = LightImageParams(
+                    texture: nil,
+                    fov: featuresDraft.lightImage.fov,
+                    focus: featuresDraft.lightImage.focus,
+                    ambiance: featuresDraft.lightImage.ambiance
+                )
+            }
+            .buttonStyle(.bordered)
+            .frame(minHeight: minTouchTarget)
+            .disabled(!canEdit)
+            .accessibilityIdentifier("build_features_light_projection_clear")
+
+            AccessibleLabeledSlider(
+                label: L10n.Shell.BuildStudio.fov.localized(in: locale),
+                value: lightFovBinding,
+                range: BuildStudioFeaturesDraft.minLightImageFov ... BuildStudioFeaturesDraft.maxLightImageFov,
+                accessibilityIdentifier: "build_features_light_fov",
+                formatValue: { String(format: "%.2f", $0) }
+            )
+            .disabled(!canEdit)
+
+            AccessibleLabeledSlider(
+                label: L10n.Shell.BuildStudio.focus.localized(in: locale),
+                value: lightFocusBinding,
+                range: BuildStudioFeaturesDraft.minLightImageFocus ... BuildStudioFeaturesDraft.maxLightImageFocus,
+                accessibilityIdentifier: "build_features_light_focus",
+                formatValue: { String(format: "%.1f", $0) }
+            )
+            .disabled(!canEdit)
+
+            AccessibleLabeledSlider(
+                label: L10n.Shell.BuildStudio.ambiance.localized(in: locale),
+                value: lightAmbianceBinding,
+                range: BuildStudioFeaturesDraft.minLightImageAmbiance ... BuildStudioFeaturesDraft.maxLightImageAmbiance,
+                accessibilityIdentifier: "build_features_light_ambiance",
+                formatValue: { String(format: "%.2f", $0) }
+            )
+            .disabled(!canEdit)
+        }
+    }
+
+    @ViewBuilder
+    private func featuresReflectionProbeControls(canEdit: Bool) -> some View {
+        Picker(L10n.Shell.BuildStudio.probeVolumeType.key, selection: $featuresDraft.reflectionProbe.volumeType) {
+            ForEach(BuildStudioReflectionProbeVolumeType.allCases) { volume in
+                Text(volume.label).tag(volume)
+            }
+        }
+        .pickerStyle(.segmented)
+        .frame(minHeight: minTouchTarget)
+        .disabled(!canEdit)
+        .accessibilityIdentifier("build_features_probe_volume")
+
+        AccessibleSwitchRow(
+            title: L10n.Shell.BuildStudio.probeDynamic.localized(in: locale),
+            isOn: $featuresDraft.reflectionProbe.isDynamic,
+            accessibilityIdentifier: "build_features_probe_dynamic"
+        )
+        .disabled(!canEdit)
+
+        AccessibleSwitchRow(
+            title: L10n.Shell.BuildStudio.probeMirror.localized(in: locale),
+            isOn: $featuresDraft.reflectionProbe.isMirror,
+            accessibilityIdentifier: "build_features_probe_mirror"
+        )
+        .disabled(!canEdit)
+
+        AccessibleLabeledSlider(
+            label: L10n.Shell.BuildStudio.ambiance.localized(in: locale),
+            value: $featuresDraft.reflectionProbe.ambiance,
+            range: ReflectionProbeParams.minAmbiance ... ReflectionProbeParams.maxAmbiance,
+            accessibilityIdentifier: "build_features_probe_ambiance",
+            formatValue: { String(format: "%.1f", $0) }
+        )
+        .disabled(!canEdit)
+
+        AccessibleLabeledSlider(
+            label: L10n.Shell.BuildStudio.clipDistance.localized(in: locale),
+            value: $featuresDraft.reflectionProbe.clipDistance,
+            range: ReflectionProbeParams.minClipDistance ... ReflectionProbeParams.maxClipDistance,
+            accessibilityIdentifier: "build_features_probe_clip_distance",
+            formatValue: { String(format: "%.1f m", $0) }
+        )
+        .disabled(!canEdit)
+    }
+
+    private var lightEnabledBinding: Binding<Bool> {
+        Binding(
+            get: { featuresDraft.lightEnabled },
+            set: { enabled in
+                if enabled && !featuresDraft.lightEnabled && !target.initialFeatures.lightEnabled {
+                    featuresDraft.light = .buildFloaterDefaults
+                }
+                featuresDraft.lightEnabled = enabled
+            }
+        )
+    }
+
+    private var flexibleSoftnessBinding: Binding<Float> {
+        Binding(
+            get: { Float(featuresDraft.flexible.softness) },
+            set: { newValue in
+                let rounded = Int(newValue.rounded())
+                featuresDraft.flexible.softness = min(max(rounded, FlexibleParams.minSoftness), FlexibleParams.maxSoftness)
+            }
+        )
+    }
+
+    private var lightColorBinding: Binding<Color> {
+        Binding(
+            get: {
+                Color(
+                    red: featuresDraft.light.colorR,
+                    green: featuresDraft.light.colorG,
+                    blue: featuresDraft.light.colorB
+                )
+            },
+            set: { newColor in
+                let resolved = newColor.resolve(in: environment)
+                featuresDraft.light = BuildStudioFeaturesDraft.clampLight(LightParams(
+                    colorR: Double(resolved.red),
+                    colorG: Double(resolved.green),
+                    colorB: Double(resolved.blue),
+                    intensity: featuresDraft.light.intensity,
+                    radius: featuresDraft.light.radius,
+                    falloff: featuresDraft.light.falloff,
+                    cutoff: featuresDraft.light.cutoff
+                ))
+            }
+        )
+    }
+
+    private var lightIntensityBinding: Binding<Double> {
+        Binding(
+            get: { featuresDraft.light.intensity },
+            set: { value in
+                featuresDraft.light = BuildStudioFeaturesDraft.clampLight(LightParams(
+                    colorR: featuresDraft.light.colorR,
+                    colorG: featuresDraft.light.colorG,
+                    colorB: featuresDraft.light.colorB,
+                    intensity: value,
+                    radius: featuresDraft.light.radius,
+                    falloff: featuresDraft.light.falloff,
+                    cutoff: featuresDraft.light.cutoff
+                ))
+            }
+        )
+    }
+
+    private var lightRadiusBinding: Binding<Double> {
+        Binding(
+            get: { featuresDraft.light.radius },
+            set: { value in
+                featuresDraft.light = BuildStudioFeaturesDraft.clampLight(LightParams(
+                    colorR: featuresDraft.light.colorR,
+                    colorG: featuresDraft.light.colorG,
+                    colorB: featuresDraft.light.colorB,
+                    intensity: featuresDraft.light.intensity,
+                    radius: value,
+                    falloff: featuresDraft.light.falloff,
+                    cutoff: featuresDraft.light.cutoff
+                ))
+            }
+        )
+    }
+
+    private var lightFalloffBinding: Binding<Double> {
+        Binding(
+            get: { featuresDraft.light.falloff },
+            set: { value in
+                featuresDraft.light = BuildStudioFeaturesDraft.clampLight(LightParams(
+                    colorR: featuresDraft.light.colorR,
+                    colorG: featuresDraft.light.colorG,
+                    colorB: featuresDraft.light.colorB,
+                    intensity: featuresDraft.light.intensity,
+                    radius: featuresDraft.light.radius,
+                    falloff: value,
+                    cutoff: featuresDraft.light.cutoff
+                ))
+            }
+        )
+    }
+
+    private var lightCutoffBinding: Binding<Double> {
+        Binding(
+            get: { featuresDraft.light.cutoff },
+            set: { value in
+                featuresDraft.light = BuildStudioFeaturesDraft.clampLight(LightParams(
+                    colorR: featuresDraft.light.colorR,
+                    colorG: featuresDraft.light.colorG,
+                    colorB: featuresDraft.light.colorB,
+                    intensity: featuresDraft.light.intensity,
+                    radius: featuresDraft.light.radius,
+                    falloff: featuresDraft.light.falloff,
+                    cutoff: value
+                ))
+            }
+        )
+    }
+
+    private var lightFovBinding: Binding<Double> {
+        Binding(
+            get: { featuresDraft.lightImage.fov },
+            set: { value in
+                featuresDraft.lightImage = BuildStudioFeaturesDraft.clampLightImage(LightImageParams(
+                    texture: featuresDraft.lightImage.texture,
+                    fov: value,
+                    focus: featuresDraft.lightImage.focus,
+                    ambiance: featuresDraft.lightImage.ambiance
+                ))
+            }
+        )
+    }
+
+    private var lightFocusBinding: Binding<Double> {
+        Binding(
+            get: { featuresDraft.lightImage.focus },
+            set: { value in
+                featuresDraft.lightImage = BuildStudioFeaturesDraft.clampLightImage(LightImageParams(
+                    texture: featuresDraft.lightImage.texture,
+                    fov: featuresDraft.lightImage.fov,
+                    focus: value,
+                    ambiance: featuresDraft.lightImage.ambiance
+                ))
+            }
+        )
+    }
+
+    private var lightAmbianceBinding: Binding<Double> {
+        Binding(
+            get: { featuresDraft.lightImage.ambiance },
+            set: { value in
+                featuresDraft.lightImage = BuildStudioFeaturesDraft.clampLightImage(LightImageParams(
+                    texture: featuresDraft.lightImage.texture,
+                    fov: featuresDraft.lightImage.fov,
+                    focus: featuresDraft.lightImage.focus,
+                    ambiance: value
+                ))
+            }
+        )
+    }
+
+    private var resolvedLightProjectionDisplayName: String {
+        if let pickedLightProjectionName, !pickedLightProjectionName.isEmpty {
+            return pickedLightProjectionName
+        }
+        if let uuid = featuresDraft.lightImage.texture {
+            return InventoryAssetPickerLogic.resolveDisplayName(
+                for: uuid,
+                assetType: InventoryAssetPickerLogic.assetTexture,
+                in: snapshot
+            )
+        }
+        return "None"
+    }
+
+    private func syncLightProjectionFromText() {
+        let trimmed = lightProjectionUuidText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            featuresDraft.lightImage = LightImageParams(
+                texture: nil,
+                fov: featuresDraft.lightImage.fov,
+                focus: featuresDraft.lightImage.focus,
+                ambiance: featuresDraft.lightImage.ambiance
+            )
+            return
+        }
+        guard let parsed = UUID(uuidString: trimmed) else {
+            lightProjectionUuidError = BuildStudioTextureLogic.invalidUuidGuidance
+            return
+        }
+        featuresDraft.lightImage = LightImageParams(
+            texture: parsed,
+            fov: featuresDraft.lightImage.fov,
+            focus: featuresDraft.lightImage.focus,
+            ambiance: featuresDraft.lightImage.ambiance
+        )
+    }
+
+    private func copyFeatures() {
+        commerceInventoryStore.copiedFeaturesDraft = featuresDraft.clamped()
+        status = BuildStudioStatus(message: "Copied object features.", isError: false)
+    }
+
+    private func pasteFeatures() {
+        if let denial = resolvedGeneralPermissions.modifyDenialStatus() {
+            status = denial
+            return
+        }
+        guard let copied = commerceInventoryStore.copiedFeaturesDraft else { return }
+        let clamped = copied.clamped()
+        featuresDraft = clamped
+        lightProjectionUuidText = clamped.lightImage.texture?.uuidString.lowercased() ?? ""
+        pickedLightProjectionName = nil
+        lightProjectionUuidError = nil
+        status = BuildStudioStatus(message: "Pasted object features.", isError: false)
+    }
+
+    private func applyFeatures() {
+        if let denial = resolvedGeneralPermissions.modifyDenialStatus() {
+            status = denial
+            return
+        }
+        let trimmedProjection = lightProjectionUuidText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if featuresDraft.lightEnabled && !trimmedProjection.isEmpty && UUID(uuidString: trimmedProjection) == nil {
+            lightProjectionUuidError = BuildStudioTextureLogic.invalidUuidGuidance
+            showLightProjectionManualUuid = true
+            status = BuildStudioStatus(message: BuildStudioTextureLogic.invalidUuidGuidance, isError: true)
+            return
+        }
+        let clamped = featuresDraft.clamped()
+        featuresDraft = clamped
+        let accepted = commerceInventoryStore.applyObjectFeatures(
+            localId: target.localId,
+            flags: objectFlags,
+            draft: clamped
+        )
+        status = accepted
+            ? BuildStudioStatus(message: "Applied object features.", isError: false)
+            : BuildStudioStatus(message: "Could not apply object features.", isError: true)
     }
 
     // MARK: - Content Tab
@@ -2020,57 +2900,40 @@ struct BuildStudioSheetView: View {
                     .accessibilityIdentifier("build_content_refresh")
                 }
 
-                if contentItems.isEmpty {
-                    Text(L10n.Shell.BuildStudio.noContentsLoaded.key)
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(contentItems) { item in
-                        HStack(spacing: 8) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(item.name)
-                                    .linkpointFont(.body, weight: .semibold)
-                                    .lineLimit(1)
-                                Text(item.typeLabel)
-                                    .linkpointFont(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            if item.assetType == 10 || item.typeLabel.lowercased().contains("script") {
-                                Button(L10n.Shell.Common.reset.key) {
-                                    guard let objectId = target.objectId else {
-                                        status = BuildStudioStatus(
-                                            message: "Could not reset script \(item.name).",
-                                            isError: true
-                                        )
-                                        return
-                                    }
-                                    let accepted = commerceInventoryStore.resetObjectScript(
-                                        objectId: objectId,
-                                        itemId: item.itemId
-                                    )
-                                    status = accepted
-                                        ? BuildStudioStatus(message: "Reset script \(item.name).", isError: false)
-                                        : BuildStudioStatus(message: "Could not reset script \(item.name).", isError: true)
-                                }
-                                .buttonStyle(.bordered)
-                                .frame(minHeight: minTouchTarget)
-                                .accessibilityIdentifier("build_content_reset_\(item.itemId.uuidString.lowercased())")
-                            }
-                        }
-                        .padding(.vertical, 4)
+                ObjectContentsWorkspaceView(
+                    localId: target.localId,
+                    objectId: target.objectId,
+                    objectTitle: target.label,
+                    canModifyObject: target.permissions.canModify,
+                    objectLocked: objectFlags.locked || target.permissions.isLocked,
+                    showsCopyAndWear: true,
+                    showsInlineStatusMessage: false,
+                    emptyStateMessage: L10n.Shell.BuildStudio.noContentsLoaded.localized(in: locale),
+                    refreshToken: contentRefreshToken,
+                    onItemsLoaded: { loaded in
+                        contentItems = loaded
+                    },
+                    onStatusChanged: { message, isError in
+                        status = BuildStudioStatus(message: message, isError: isError)
                     }
-                }
+                )
+
+                let contentGate = ContentsActionsPolicy.CapabilitiesGate.evaluate(
+                    hasActiveSession: commerceInventoryStore.hasActiveSession,
+                    canModifyObject: target.permissions.canModify,
+                    objectLocked: objectFlags.locked || target.permissions.isLocked,
+                    capabilities: commerceInventoryStore.baseCapabilities
+                )
 
                 HStack(spacing: 8) {
                     Button {
-                        _ = commerceInventoryStore.copyTaskInventoryToInventory(localId: target.localId)
-                        status = BuildStudioStatus(message: "Requested copy of object contents to inventory.", isError: false)
+                        copyAllContentsToInventory()
                     } label: {
                         Label(L10n.Shell.BuildStudio.copyToInventory.key, systemImage: "tray.and.arrow.down")
                             .frame(maxWidth: .infinity, minHeight: minTouchTarget)
                     }
                     .buttonStyle(.bordered)
+                    .disabled(!contentGate.canCopy)
                     .accessibilityIdentifier("build_content_copy_all")
 
                     Button {
@@ -2087,14 +2950,64 @@ struct BuildStudioSheetView: View {
     }
 
     private func refreshContentItems() {
-        _ = commerceInventoryStore.requestTaskInventory(localId: target.localId)
-        contentItems = commerceInventoryStore.taskInventoryContents(localId: target.localId) ?? []
+        guard target.localId > 0 else {
+            contentItems = []
+            return
+        }
+        contentRefreshToken += 1
+    }
+
+    private func copyAllContentsToInventory() {
+        let caps = commerceInventoryStore.baseCapabilities
+        guard commerceInventoryStore.hasActiveSession else {
+            status = BuildStudioStatus(
+                message: "Connect to a simulator session to copy object contents.",
+                isError: true
+            )
+            return
+        }
+        guard caps.taskInventoryCopy || caps.taskInventory else {
+            status = BuildStudioStatus(
+                message: "Copying object contents to Inventory is not available in this build yet.",
+                isError: true
+            )
+            return
+        }
+        if let rootId = commerceInventoryStore.inventorySnapshot.rootId, !contentItems.isEmpty {
+            let itemIds = contentItems.map(\.itemId)
+            Task { @MainActor in
+                let copied = await commerceInventoryStore.copyTaskInventory(
+                    localId: target.localId,
+                    destinationFolderId: rootId,
+                    itemIds: itemIds
+                )
+                status = copied
+                    ? BuildStudioStatus(
+                        message: "Copied \(itemIds.count) \(itemIds.count == 1 ? "item" : "items") to Inventory.",
+                        isError: false
+                    )
+                    : BuildStudioStatus(
+                        message: "Could not copy contents from \(target.label).",
+                        isError: true
+                    )
+            }
+            return
+        }
+        switch commerceInventoryStore.copyTaskInventoryToInventory(localId: target.localId) {
+        case .succeeded(let message):
+            status = BuildStudioStatus(message: message, isError: false)
+        case .pendingBase(let message), .failed(let message):
+            status = BuildStudioStatus(message: message, isError: true)
+        case .noSession:
+            status = BuildStudioStatus(message: "Not connected to grid.", isError: true)
+        }
     }
 
     private var noObjectSelectedCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(L10n.Shell.BuildStudio.noObjectSelected.key)
                 .linkpointFont(.headline)
+                .linkpointHeading(.h2)
             Text(L10n.Shell.BuildStudio.noObjectSelectedHint.key)
                 .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
