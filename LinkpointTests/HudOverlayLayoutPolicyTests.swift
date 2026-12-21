@@ -239,7 +239,6 @@ final class HudOverlayLayoutPolicyTests: XCTestCase {
     }
 }
 
-
 final class HudClusterVisibilityPolicyTests: XCTestCase {
     func testDefaultsPrimaryVisibleOptInHidden() {
         let d = HudClusterVisibilitySettings.default
@@ -275,7 +274,8 @@ final class HudClusterVisibilityPolicyTests: XCTestCase {
         var mixed = on
         mixed.performanceMonitorEnabled = true
         XCTAssertEqual(
-            mixed.withPerformanceOverlays(true), mixed)
+            mixed.withPerformanceOverlays(true), mixed
+        )
         let off = mixed.withPerformanceOverlays(false)
         XCTAssertFalse(off.showPerformanceOverlays)
         XCTAssertFalse(off.showRenderStats)
@@ -285,7 +285,8 @@ final class HudClusterVisibilityPolicyTests: XCTestCase {
     func testDecodeMissingKeysAndStoredFalse() {
         XCTAssertEqual(
             HudClusterVisibilityPolicy.decode { _ in nil },
-            .default)
+            .default
+        )
         let stored: [String: Bool] = [
             HudClusterVisibilityPolicy.movementPadKey: false,
             HudClusterVisibilityPolicy.miniMapKey: true,
@@ -298,9 +299,11 @@ final class HudClusterVisibilityPolicyTests: XCTestCase {
         XCTAssertTrue(decoded.showMiniMap)
         XCTAssertEqual(
             HudClusterVisibilityPolicy.topEssentialsBarKey,
-            "hud_show_top_essentials_bar")
+            "hud_show_top_essentials_bar"
+        )
         XCTAssertEqual(
             HudClusterVisibilityLabels.english.showAll,
-            "Show All HUD")
+            "Show All HUD"
+        )
     }
 }

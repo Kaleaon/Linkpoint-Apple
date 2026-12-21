@@ -398,7 +398,6 @@ enum HudOverlayLayoutPolicy {
     }
 }
 
-
 // Mirror cycle 850 (iOS): per-cluster 2D HUD visibility.
 //
 // Android 2679861b ("Persist Zen mode and add
@@ -459,8 +458,7 @@ struct HudClusterVisibilitySettings: Equatable {
 
     /// Show All: primary clusters back, opt-in flags kept.
     func withAllPrimaryClustersShown()
-        -> HudClusterVisibilitySettings
-    {
+        -> HudClusterVisibilitySettings {
         var next = self
         next.showTopEssentialsBar = true
         next.showMovementPad = true
@@ -518,8 +516,7 @@ enum HudClusterVisibilityPolicy {
                 ?? d.showBottomChatBar,
             showMiniMap: stored(miniMapKey)
                 ?? d.showMiniMap,
-            performanceMonitorEnabled:
-                stored(performanceMonitorKey)
+            performanceMonitorEnabled: stored(performanceMonitorKey)
                 ?? d.performanceMonitorEnabled,
             showRenderStats: stored(renderStatsKey)
                 ?? d.showRenderStats,

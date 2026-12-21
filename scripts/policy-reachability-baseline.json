@@ -109,7 +109,7 @@
       }
     ]
   },
-  "max_unwired_policy_symbols": 1896,
+  "max_unwired_policy_symbols": 1886,
   "unwired_policy_symbols": {
     "Linkpoint/AgentWearablesCofSyncPolicy.swift": [
       "AgentWearablesCofSyncPolicy.decodedEntryCount",
@@ -446,22 +446,15 @@
     "Linkpoint/DisconnectOrderingPolicy.swift": [
       "DisconnectOrderingPolicy.attemptPollMs",
       "DisconnectOrderingPolicy.attemptTick",
-      "DisconnectOrderingPolicy.attemptTimeoutMs",
       "DisconnectOrderingPolicy.canAutoReconnectCredentials",
       "DisconnectOrderingPolicy.defaultKickReason",
       "DisconnectOrderingPolicy.timeoutCleanup"
     ],
     "Linkpoint/DnsRebindingPinPolicy.swift": [
-      "DnsRebindingPinPolicy.bodyKind",
       "DnsRebindingPinPolicy.formatHostHeader",
-      "DnsRebindingPinPolicy.isInformational",
       "DnsRebindingPinPolicy.maxRedirects",
-      "DnsRebindingPinPolicy.redirectPlan",
       "DnsRebindingPinPolicy.resolveAndValidate",
-      "DnsRebindingPinPolicy.validateRequestField",
-      "PinnedConnectAttempts.attemptTimeoutMs",
-      "PinnedConnectAttempts.recordConnectFailure",
-      "PinnedConnectAttempts.recordConnected"
+      "DnsRebindingPinPolicy.validateRequestField"
     ],
     "Linkpoint/DockedViewportPolicy.swift": [
       "DockedViewportPolicy.actionSheetMaxHeight",
@@ -693,7 +686,6 @@
     ],
     "Linkpoint/HttpResponseCapPolicy.swift": [
       "HttpResponseCapPolicy.accepts",
-      "HttpResponseCapPolicy.checkChunk",
       "HttpResponseCapPolicy.eventQueueCap",
       "HttpResponseCapPolicy.formatByteLimit",
       "HttpResponseCapPolicy.loginCap",
@@ -1488,7 +1480,6 @@
       "PlanetRenderProfile.temporalDithering",
       "PlanetTrimPolicy.drainPlan",
       "PlanetTrimRegistry.gpuCacheInvalidationTarget",
-      "PlanetTrimRegistry.register",
       "PlanetTrimRegistry.unregister"
     ],
     "Linkpoint/PoseRiggedUnifyPolicy.swift": [
@@ -2254,7 +2245,6 @@
       "WearableUdpPersistencePolicy.matchUpdate",
       "WearableUdpPersistencePolicy.minimumTouchTargetPt",
       "WearableUdpPersistencePolicy.pendingCapacity",
-      "WearableUdpPersistencePolicy.register",
       "WearableUdpPersistencePolicy.targetFolder",
       "WearableUdpPersistencePolicy.updateTimeoutMs",
       "WearableUdpPersistencePolicy.wearableInvType"

@@ -336,24 +336,32 @@ final class MicRecorderSheetWiringTests: XCTestCase {
         let raw = NSError(domain: "AVAudioEngine", code: -1)
         XCTAssertEqual(
             MicRecorderFailurePolicy.captureDisplayMessage(
-                for: raw, unavailableMessage: labels.unavailable),
-            labels.unavailable)
+                for: raw, unavailableMessage: labels.unavailable
+            ),
+            labels.unavailable
+        )
         XCTAssertEqual(
             MicRecorderFailurePolicy.playbackDisplayMessage(
                 for: raw,
-                playbackFailedMessage: labels.playbackFailed),
-            labels.playbackFailed)
+                playbackFailedMessage: labels.playbackFailed
+            ),
+            labels.playbackFailed
+        )
     }
 
     func testEmptyCaptureFloorAndRetakeLabel() {
         XCTAssertEqual(
-            MicRecorderShellPolicy.minimumCaptureSeconds, 0.5)
+            MicRecorderShellPolicy.minimumCaptureSeconds, 0.5
+        )
         XCTAssertFalse(
-            MicRecorderLabels.english.emptyCapture.isEmpty)
+            MicRecorderLabels.english.emptyCapture.isEmpty
+        )
         XCTAssertEqual(MicRecorderLabels.english.retake, "Retake")
         XCTAssertEqual(
             MicRecorderLabels.english.countdownText(
-                remainingSeconds: 12.34),
-            "-12.3s")
+                remainingSeconds: 12.34
+            ),
+            "-12.3s"
+        )
     }
 }

@@ -90,7 +90,7 @@ final class LocalTextureRegistry {
 
     /// Reserved 52-bit prefix (`4c504c54-4c54-4...` = ASCII `"LPLT-LT"` + UUID v4 nibble).
     private static let localUuidPrefixBytes: (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8) = (
-        0x4C, 0x50, 0x4C, 0x54, 0x4C, 0x54,
+        0x4C, 0x50, 0x4C, 0x54, 0x4C, 0x54
     )
 
     private struct FaceKey: Hashable {
