@@ -694,7 +694,8 @@ final class HudPostureDisclosurePolicyTests: XCTestCase {
     func testStandingDefaultCollapsesToExpander() {
         let plan = HudPostureDisclosurePolicy.plan(
             isSeated: false, isFlying: false,
-            isGroundSitting: false, postureExpanded: false)
+            isGroundSitting: false, postureExpanded: false
+        )
         XCTAssertTrue(plan.showExpander)
         XCTAssertFalse(plan.showVerticalRow)
         XCTAssertFalse(plan.showSitChip)
@@ -704,7 +705,8 @@ final class HudPostureDisclosurePolicyTests: XCTestCase {
     func testStandingExpandedShowsVerticalAndSit() {
         let plan = HudPostureDisclosurePolicy.plan(
             isSeated: false, isFlying: false,
-            isGroundSitting: false, postureExpanded: true)
+            isGroundSitting: false, postureExpanded: true
+        )
         XCTAssertTrue(plan.showExpander)
         XCTAssertTrue(plan.showVerticalRow)
         XCTAssertTrue(plan.showSitChip)
@@ -715,7 +717,8 @@ final class HudPostureDisclosurePolicyTests: XCTestCase {
             let plan = HudPostureDisclosurePolicy.plan(
                 isSeated: false, isFlying: true,
                 isGroundSitting: false,
-                postureExpanded: expanded)
+                postureExpanded: expanded
+            )
             XCTAssertFalse(plan.showExpander)
             XCTAssertTrue(plan.showVerticalRow)
             XCTAssertFalse(plan.showSitChip)
@@ -725,13 +728,15 @@ final class HudPostureDisclosurePolicyTests: XCTestCase {
     func testSeatedAndGroundSittingRules() {
         let seated = HudPostureDisclosurePolicy.plan(
             isSeated: true, isFlying: false,
-            isGroundSitting: false, postureExpanded: false)
+            isGroundSitting: false, postureExpanded: false
+        )
         XCTAssertFalse(seated.showExpander)
         XCTAssertFalse(seated.showVerticalRow)
         XCTAssertTrue(seated.showSitChip)
         let ground = HudPostureDisclosurePolicy.plan(
             isSeated: false, isFlying: false,
-            isGroundSitting: true, postureExpanded: true)
+            isGroundSitting: true, postureExpanded: true
+        )
         XCTAssertFalse(ground.showSitChip)
         XCTAssertTrue(ground.showVerticalRow)
     }

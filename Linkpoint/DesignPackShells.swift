@@ -779,15 +779,15 @@ struct DesignPackHeaderActions: View {
             // slice 5: collapsed headers move it (and the
             // account hub) into the overflow menu below.
             if !collapseSecondaryHeaderActions {
-            Button(action: onOpenAppearance) {
-                Image(systemName: "paintpalette.fill")
-                    .linkpointFont(18)
-                    .foregroundStyle(scheme.onSurfaceVariant.color)
-                    .frame(minWidth: 44, minHeight: 44)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("topbar_appearance_button")
-            .accessibilityLabel(AppLocalization.string(.chromeTopbarAppearanceA11y, locale: locale))
+                Button(action: onOpenAppearance) {
+                    Image(systemName: "paintpalette.fill")
+                        .linkpointFont(18)
+                        .foregroundStyle(scheme.onSurfaceVariant.color)
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("topbar_appearance_button")
+                .accessibilityLabel(AppLocalization.string(.chromeTopbarAppearanceA11y, locale: locale))
             }
 
             if collapseSecondaryHeaderActions
@@ -798,30 +798,36 @@ struct DesignPackHeaderActions: View {
                             Label(
                                 AppLocalization.string(
                                     .chromeTopbarAppearanceA11y,
-                                    locale: locale),
-                                systemImage: "paintpalette.fill")
+                                    locale: locale
+                                ),
+                                systemImage: "paintpalette.fill"
+                            )
                         }
                         .accessibilityIdentifier(
-                            "topbar_appearance_button")
+                            "topbar_appearance_button"
+                        )
                     }
                     if voicePlan.placement
                         == .overflowMenuItem {
                         Button {
                             modalCoordinator?.present(
-                                .voiceControls(voicePlan))
+                                .voiceControls(voicePlan)
+                            )
                         } label: {
                             Label(
                                 voicePlan.menuItemLabel,
-                                systemImage:
-                                    voicePlan.icon.systemImage)
+                                systemImage: voicePlan.icon.systemImage
+                            )
                         }
                         .accessibilityIdentifier(
-                            voicePlan.menuItemIdentifier)
+                            voicePlan.menuItemIdentifier
+                        )
                     }
                     if collapseSecondaryHeaderActions {
                         Button {
                             modalCoordinator?.present(
-                                .accountHub)
+                                .accountHub
+                            )
                         } label: {
                             Label(
                                 AppLocalization.string(
@@ -829,13 +835,15 @@ struct DesignPackHeaderActions: View {
                                     locale: locale,
                                     placeholders: [
                                         "status":
-                                            presenceStatus.label
-                                    ]),
-                                systemImage:
-                                    "person.crop.circle.fill")
+                                            presenceStatus.label,
+                                    ]
+                                ),
+                                systemImage: "person.crop.circle.fill"
+                            )
                         }
                         .accessibilityIdentifier(
-                            "topbar_account_hub_button")
+                            "topbar_account_hub_button"
+                        )
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle")
@@ -853,47 +861,47 @@ struct DesignPackHeaderActions: View {
 
             // Anchor 3: unified Account Hub — avatar icon + shape-encoded
             if !collapseSecondaryHeaderActions {
-            // presence indicator; the sheet holds profile, presence,
-            // teleport history, alts, and Log Out.
-            Button {
-                modalCoordinator?.present(.accountHub)
-            } label: {
-                HStack(spacing: 4) {
-                    ZStack(alignment: .bottomTrailing) {
-                        Image(systemName: "person.crop.circle.fill")
-                            .linkpointFont(22)
-                            .foregroundStyle(scheme.onSurfaceVariant.color)
-                        MorePresenceIndicator(
-                            status: presenceStatus,
-                            size: Self.presenceDotSize,
-                            borderWidth: Self.presenceDotBorderWidth,
-                            surfaceColor: scheme.surface.color
-                        )
+                // presence indicator; the sheet holds profile, presence,
+                // teleport history, alts, and Log Out.
+                Button {
+                    modalCoordinator?.present(.accountHub)
+                } label: {
+                    HStack(spacing: 4) {
+                        ZStack(alignment: .bottomTrailing) {
+                            Image(systemName: "person.crop.circle.fill")
+                                .linkpointFont(22)
+                                .foregroundStyle(scheme.onSurfaceVariant.color)
+                            MorePresenceIndicator(
+                                status: presenceStatus,
+                                size: Self.presenceDotSize,
+                                borderWidth: Self.presenceDotBorderWidth,
+                                surfaceColor: scheme.surface.color
+                            )
+                        }
+                        if differentiateWithoutColor {
+                            Text(presenceStatus.shortLabel)
+                                .linkpointFont(.caption2, weight: .semibold)
+                                .foregroundStyle(scheme.onSurface.color)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 2)
+                                .background(scheme.surfaceContainerHigh.color, in: Capsule())
+                                .overlay {
+                                    Capsule().stroke(scheme.outlineVariant.color, lineWidth: 1)
+                                }
+                                .accessibilityHidden(true)
+                        }
                     }
-                    if differentiateWithoutColor {
-                        Text(presenceStatus.shortLabel)
-                            .linkpointFont(.caption2, weight: .semibold)
-                            .foregroundStyle(scheme.onSurface.color)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 2)
-                            .background(scheme.surfaceContainerHigh.color, in: Capsule())
-                            .overlay {
-                                Capsule().stroke(scheme.outlineVariant.color, lineWidth: 1)
-                            }
-                            .accessibilityHidden(true)
-                    }
+                    .frame(minWidth: 44, minHeight: 44)
                 }
-                .frame(minWidth: 44, minHeight: 44)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("topbar_account_hub_button")
-            .accessibilityLabel(
-                AppLocalization.string(
-                    .chromeTopbarAccountMenuA11y,
-                    locale: locale,
-                    placeholders: ["status": presenceStatus.label]
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("topbar_account_hub_button")
+                .accessibilityLabel(
+                    AppLocalization.string(
+                        .chromeTopbarAccountMenuA11y,
+                        locale: locale,
+                        placeholders: ["status": presenceStatus.label]
+                    )
                 )
-            )
             }
         }
         .onChange(of: voiceHostPresent) { _, present in

@@ -132,6 +132,22 @@ jobs:
           fi
           chmod +x "${TOOLS_DIR}/swiftformat"
 
+      - name: Install SwiftLint runtime libraries
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The pinned SwiftLint Linux binary links libxml2.so.2, which
+          # current ubuntu-latest images no longer ship; without it the
+          # version check below dies with exit 127 before any lint runs.
+          if ldconfig -p | grep -q 'libxml2\.so\.2'; then
+            echo "libxml2.so.2 already present"
+            exit 0
+          fi
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libxml2 \
+            || sudo apt-get install -y --no-install-recommends libxml2t64
+          ldconfig -p | grep 'libxml2\.so\.2'
+
       - name: Configure Swift tools PATH and verify versions
         shell: bash
         run: |

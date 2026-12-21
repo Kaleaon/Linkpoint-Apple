@@ -282,7 +282,6 @@ final class AppContentDispatcherTests: XCTestCase {
     }
 }
 
-
 final class DeclutterSlice5HeaderCollapseTests: XCTestCase {
     func testCollapseBelow840IndependentOfWide() {
         // 680-839 is wide for split layout yet collapsed
@@ -290,18 +289,23 @@ final class DeclutterSlice5HeaderCollapseTests: XCTestCase {
         XCTAssertTrue(AppContentDispatcher.isWide(width: 720))
         XCTAssertTrue(AppContentDispatcher
             .collapseSecondaryHeaderActions(
-                width: 720, textScale: 1.0))
+                width: 720, textScale: 1.0
+            ))
         XCTAssertTrue(AppContentDispatcher
             .collapseSecondaryHeaderActions(
-                width: 839, textScale: 1.0))
+                width: 839, textScale: 1.0
+            ))
         XCTAssertFalse(AppContentDispatcher
             .collapseSecondaryHeaderActions(
-                width: 840, textScale: 1.0))
+                width: 840, textScale: 1.0
+            ))
         XCTAssertFalse(AppContentDispatcher
             .collapseSecondaryHeaderActions(
-                width: 1280, textScale: 1.15))
+                width: 1280, textScale: 1.15
+            ))
         XCTAssertTrue(AppContentDispatcher
             .collapseSecondaryHeaderActions(
-                width: 840, textScale: 2.0))
+                width: 840, textScale: 2.0
+            ))
     }
 }

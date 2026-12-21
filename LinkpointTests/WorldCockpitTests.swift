@@ -553,7 +553,6 @@ final class WorldCockpitTests: XCTestCase {
     }
 }
 
-
 final class HudPostureClusterWiringTests: XCTestCase {
     func testStandingDefaultCollapsesToExpander() {
         let state = WorldBottomEndState()
@@ -592,9 +591,12 @@ final class PostureControlsCatalogTests: XCTestCase {
     func testCatalogKeyRegistered() {
         XCTAssertEqual(
             L10n.Shell.QuickPrefs.postureControlsCd.rawValue,
-            "world_posture_controls_cd")
+            "world_posture_controls_cd"
+        )
         XCTAssertTrue(
             L10n.Shell.QuickPrefs.allKeys.contains(
-                L10n.Shell.QuickPrefs.postureControlsCd))
+                L10n.Shell.QuickPrefs.postureControlsCd
+            )
+        )
     }
 }

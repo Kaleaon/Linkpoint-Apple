@@ -836,6 +836,7 @@ enum HudPostureDisclosurePolicy {
                 && (isFlying || postureExpanded),
             showSitChip: !isGroundSitting && !isFlying
                 && (isSeated || postureExpanded),
-            expanderMinHeight: expanderMinHeight)
+            expanderMinHeight: expanderMinHeight
+        )
     }
 }

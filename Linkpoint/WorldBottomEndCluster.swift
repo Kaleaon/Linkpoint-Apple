@@ -182,11 +182,14 @@ struct WorldBottomEndState: Equatable {
         HudPostureDisclosurePolicy.plan(
             isSeated: isSeated, isFlying: isFlying,
             isGroundSitting: isGroundSitting,
-            postureExpanded: postureExpanded)
+            postureExpanded: postureExpanded
+        )
     }
+
     var flyUpDownVisible: Bool {
         posturePlan.showVerticalRow
     }
+
     var hasMultipleVisibleHuds: Bool { !rlvaHudHidden && visibleHudIds.count > 1 }
 
     func isHudFront(_ localId: Int64) -> Bool {
@@ -645,8 +648,7 @@ struct WorldBottomEndCluster: View {
                     systemImage: "figure.stand",
                     active: state.postureExpanded,
                     selected: state.postureExpanded,
-                    accessibilityId:
-                        "world_posture_expander",
+                    accessibilityId: "world_posture_expander",
                     onTap: { state.togglePostureExpanded() }
                 )
                 .frame(minHeight: max(48, CGFloat(state.posturePlan.expanderMinHeight)))

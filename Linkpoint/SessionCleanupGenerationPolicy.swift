@@ -110,9 +110,9 @@ public struct SessionCleanupGenerationPolicy: Equatable, Sendable {
         willAutoReconnect: Bool
     ) -> DisconnectVoiceClearPlan {
         guard hasSeenNonDisconnectedPhase,
-            shouldRunDisconnectCleanup(
-                capturedGeneration: capturedGeneration
-            )
+              shouldRunDisconnectCleanup(
+                  capturedGeneration: capturedGeneration
+              )
         else { return .none }
         return DisconnectVoiceClearPlan(
             clearVoiceContinuity: !willAutoReconnect,

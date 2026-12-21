@@ -2051,7 +2051,8 @@ enum AppContentDispatcher {
     ) -> Bool {
         ReflowOverflowPolicy.shouldCollapseHeaderActions(
             availableWidth: Double(width),
-            textScale: Double(textScale))
+            textScale: Double(textScale)
+        )
     }
 
     /// Pure, testable shell-context builder: the dispatcher
@@ -2295,7 +2296,8 @@ extension EnvironmentValues {
                     cockpitEnabled: splitCockpitEnabled
                 )
                 let resolvedShell = resolvedShellInputs(
-                    width: proxy.size.width)
+                    width: proxy.size.width
+                )
                 let context = AppContentDispatcher.makeShellContext(
                     shell: resolvedShell,
                     selectedTab: activeTab,
@@ -2427,8 +2429,9 @@ extension EnvironmentValues {
             copy.voiceHostPresent = lifecycleStore.activeShellSession != nil
             copy.collapseSecondaryHeaderActions =
                 AppContentDispatcher
-                .collapseSecondaryHeaderActions(
-                    width: width, textScale: textScale)
+                    .collapseSecondaryHeaderActions(
+                        width: width, textScale: textScale
+                    )
             copy.voiceInputs = SplitCockpitHeaderPolicy.voiceInputs(from: voiceStore)
             copy.onOpenMyProfile = {
                 socialChatStore.openMyProfile(

@@ -177,7 +177,7 @@ public struct AnimationExplorerHistoryStore: Equatable, Sendable {
     public static let maxEntries = 100
 
     private var selfAvatarId: UUID?
-    private(set) public var entries: [AnimationExplorerHistoryEntry] = []
+    public private(set) var entries: [AnimationExplorerHistoryEntry] = []
 
     public init(selfAvatarId: UUID? = nil) {
         self.selfAvatarId = AnimationExplorerPolicy.nonZeroUUID(selfAvatarId)
@@ -373,8 +373,8 @@ public enum AnimationExplorerPolicy {
             let props = sourceId.flatMap { objectProperties[$0] }
             let isSourceAvatar =
                 (sourceId != nil && sourceId == normalizedSelfId)
-                || (sceneObj?.isAvatar == true)
-                || (sourceId.flatMap { avatarNames[$0] } != nil && props == nil && sceneObj == nil)
+                    || (sceneObj?.isAvatar == true)
+                    || (sourceId.flatMap { avatarNames[$0] } != nil && props == nil && sceneObj == nil)
 
             let trimmedPropName = props?.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             let resolvedSourceName: String

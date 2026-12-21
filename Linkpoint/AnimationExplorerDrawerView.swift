@@ -146,8 +146,7 @@ struct AnimationExplorerDrawerView: View {
         .accessibilityLabel(
             (isCollapsed
                 ? L10n.Shell.AnimationExplorer.expandA11y
-                : L10n.Shell.AnimationExplorer.collapseA11y
-            ).localized(in: locale)
+                : L10n.Shell.AnimationExplorer.collapseA11y).localized(in: locale)
         )
         .accessibilityIdentifier("animation_explorer_collapse_button")
     }
@@ -212,8 +211,7 @@ struct AnimationExplorerDrawerView: View {
                 Text(
                     (selectedTab == .active
                         ? L10n.Shell.AnimationExplorer.emptyActive
-                        : L10n.Shell.AnimationExplorer.emptyRecent
-                    ).localized(in: locale)
+                        : L10n.Shell.AnimationExplorer.emptyRecent).localized(in: locale)
                 )
                 .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
@@ -242,8 +240,7 @@ struct AnimationExplorerDrawerView: View {
         let isExpanded = expandedRowKey == row.key
         let statusWord = (row.active
             ? L10n.Shell.AnimationExplorer.statePlaying
-            : L10n.Shell.AnimationExplorer.stateStopped
-        ).localized(in: locale)
+            : L10n.Shell.AnimationExplorer.stateStopped).localized(in: locale)
         let priorityLabel: String = {
             if let priority = row.priority {
                 return formattedCountLabel(L10n.Shell.AnimationExplorer.priorityValue, count: priority)
@@ -323,8 +320,7 @@ struct AnimationExplorerDrawerView: View {
             actionChipButton(
                 label: (row.isPreviewing
                     ? L10n.Shell.AnimationExplorer.actionPreviewStop
-                    : L10n.Shell.AnimationExplorer.actionPreview
-                ).localized(in: locale),
+                    : L10n.Shell.AnimationExplorer.actionPreview).localized(in: locale),
                 isEmphasized: row.isPreviewing,
                 isDestructive: false,
                 isDisabled: false,
@@ -356,8 +352,7 @@ struct AnimationExplorerDrawerView: View {
             actionChipButton(
                 label: (row.isBlacklisted
                     ? L10n.Shell.AnimationExplorer.actionBlacklisted
-                    : L10n.Shell.AnimationExplorer.actionBlacklist
-                ).localized(in: locale),
+                    : L10n.Shell.AnimationExplorer.actionBlacklist).localized(in: locale),
                 isEmphasized: false,
                 isDestructive: true,
                 isDisabled: !blacklistEnabled,

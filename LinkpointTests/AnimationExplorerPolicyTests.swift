@@ -96,7 +96,7 @@ final class AnimationExplorerPolicyTests: XCTestCase {
         XCTAssertEqual(store.entries[1].startedAtMs, 10_000)
 
         // Exceed 100-entry cap and confirm newest-first truncation.
-        for idx in 1...115 {
+        for idx in 1 ... 115 {
             _ = store.applyAvatarAnimation(
                 avatarId: selfAvatarId,
                 signaled: [
