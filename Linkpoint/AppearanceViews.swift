@@ -940,7 +940,8 @@ private struct PresetGroupHeaderStrip: View {
                 }
             }
             Spacer()
-            Text(AppLocalization.string("appearance.preset_count", locale: locale, placeholders: ["count": "\(count)"]))
+            Text(AppLocalization.plural(
+                "appearance.preset_count", count: count, locale: locale))
                 .linkpointFont(.caption2)
                 .fontWeight(.semibold)
                 .foregroundStyle(
@@ -959,7 +960,9 @@ private struct PresetGroupHeaderStrip: View {
     }
 
     private var accessibilitySummary: String {
-        var parts = ["\(group.label), \(count) presets", group.tagline]
+        let presetCount = AppLocalization.plural(
+            "appearance.preset_count", count: count, locale: locale)
+        var parts = ["\(group.label), \(presetCount)", group.tagline]
         if let name = activePresetName {
             parts.append("active preset \(name)")
         }

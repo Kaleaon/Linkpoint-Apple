@@ -829,3 +829,52 @@ final class BidiIsolationPolicyTests: XCTestCase {
         )
     }
 }
+
+
+/// Mirror cycle 873: preset-count badge plurals
+/// (Android eadcda59). Forms verbatim from Android
+/// `settings_settings_theme_style_preset_count_badge`.
+final class PresetCountPluralTests: XCTestCase {
+    private func badge(_ count: Int, _ locale: String) -> String {
+        AppLocalization.plural(
+            "appearance.preset_count",
+            count: count,
+            locale: Locale(identifier: locale)
+        )
+    }
+
+    func testEnglishOneVsOther() {
+        XCTAssertEqual(badge(1, "en"), "1 preset")
+        XCTAssertEqual(badge(2, "en"), "2 presets")
+        XCTAssertEqual(badge(0, "en"), "0 presets")
+    }
+
+    func testGermanAndFrenchQuantities() {
+        XCTAssertEqual(badge(1, "de"), "1 Preset")
+        XCTAssertEqual(badge(3, "de"), "3 Presets")
+        XCTAssertEqual(badge(0, "fr"), "0 préréglage")
+        XCTAssertEqual(badge(2, "fr"), "2 préréglages")
+    }
+
+    func testRussianFewAndMany() {
+        XCTAssertEqual(badge(1, "ru"), "1 пресет")
+        XCTAssertEqual(badge(2, "ru"), "2 пресета")
+        XCTAssertEqual(badge(5, "ru"), "Пресетов: 5")
+    }
+
+    func testArabicAllQuantities() {
+        XCTAssertTrue(badge(0, "ar").hasPrefix("0 "))
+        XCTAssertTrue(badge(1, "ar").hasSuffix("(1)"))
+        XCTAssertTrue(badge(2, "ar").hasSuffix("(2)"))
+        XCTAssertTrue(badge(5, "ar").hasPrefix("5 "))
+        XCTAssertTrue(badge(15, "ar").hasPrefix("15 "))
+        XCTAssertTrue(badge(100, "ar").hasPrefix("100 "))
+    }
+
+    func testJapaneseOtherOnly() {
+        XCTAssertEqual(
+            badge(1, "ja"),
+            "プリセット 1 件"
+        )
+    }
+}
