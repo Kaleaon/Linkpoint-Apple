@@ -614,3 +614,80 @@ final class ObjectSaleTypeLabelsTests: XCTestCase {
                 L10n.Shell.BuildStudio.saleContents))
     }
 }
+
+
+final class WorldPickLocalizedSaleLabelTests: XCTestCase {
+    private func resolved(
+        saleType: Int, salePrice: Int, showBuy: Bool
+    ) -> WorldPickResolvedActions {
+        WorldPickResolvedActions(
+            object: TextModeObject(
+                localId: 42, fullId: nil,
+                isAvatar: false, isAnimeshRoot: false),
+            paymentTarget: nil,
+            isAvatar: false,
+            showTouch: true,
+            showBuild: true,
+            showScanSign: true,
+            clickAction: .buy,
+            isForSale: showBuy,
+            saleType: saleType,
+            saleTypeLabel: "Copy",
+            salePrice: salePrice,
+            formattedBuyLabel: showBuy
+                ? "Buy " + ObjectBuySheetLogic.priceFormatted(
+                    price: ObjectBuySheetLogic.clampedPrice(
+                        salePrice))
+                : nil,
+            showBuy: showBuy,
+            showOpen: false,
+            showTake: false,
+            showTakeCopy: false,
+            showDerender: false,
+            showDelete: false,
+            needsObjectPropertiesFetch: false,
+            avatarId: nil,
+            isSelfAvatar: false,
+            avatarActions: [])
+    }
+
+    func testLocalizedSaleTypeLabelUsesLabelsNotModel() {
+        let labels = ObjectSaleTypeLabels(
+            notForSale: "NONE", original: "ORIG",
+            copy: "COPY", contents: "CONT")
+        XCTAssertEqual(
+            resolved(saleType: 2, salePrice: 250, showBuy: true)
+                .localizedSaleTypeLabel(labels: labels),
+            "COPY")
+        XCTAssertEqual(
+            resolved(saleType: 99, salePrice: 0, showBuy: false)
+                .localizedSaleTypeLabel(labels: labels),
+            "NONE")
+    }
+
+    func testLocalizedBuyLabelEnglishMatchesModel() {
+        let pick = resolved(
+            saleType: 2, salePrice: 1420, showBuy: true)
+        XCTAssertEqual(
+            pick.localizedBuyLabel(buyWord: "Buy"),
+            pick.formattedBuyLabel)
+        XCTAssertEqual(
+            pick.localizedBuyLabel(buyWord: "Kaufen"),
+            "Kaufen " + ObjectBuySheetLogic.priceFormatted(
+                price: 1420))
+    }
+
+    func testLocalizedBuyLabelDegradesAndGates() {
+        let pick = resolved(
+            saleType: 2, salePrice: 250, showBuy: true)
+        for bad in ["", "  ", "shell.docked.area_buy_action",
+                    "%1$@", "{price}"] {
+            XCTAssertEqual(
+                pick.localizedBuyLabel(buyWord: bad),
+                pick.formattedBuyLabel)
+        }
+        XCTAssertNil(
+            resolved(saleType: 0, salePrice: 0, showBuy: false)
+                .localizedBuyLabel(buyWord: "Buy"))
+    }
+}

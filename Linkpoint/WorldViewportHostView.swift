@@ -1901,7 +1901,10 @@ struct WorldViewportHostView: View {
                 ObjectBuySheetView(
                     objectName: pick.label,
                     saleType: resolved.saleType,
-                    saleTypeLabel: resolved.saleTypeLabel,
+                    saleTypeLabel: resolved
+                        .localizedSaleTypeLabel(
+                            labels: ObjectSaleTypeLabels
+                                .localized(in: locale)),
                     salePrice: resolved.salePrice,
                     balance: commerceInventoryStore.lindenBalance,
                     contents: capabilities.taskInventory
@@ -5174,7 +5177,7 @@ struct WorldViewportHostView: View {
                         .accessibilityIdentifier("world_pick_touch_button")
                     }
 
-                    if resolved.showBuy, let buyLabel = resolved.formattedBuyLabel {
+                    if resolved.showBuy, let buyLabel = resolved.localizedBuyLabel(buyWord: L10n.Shell.Docked.areaBuyAction.localized(in: locale)) {
                         Button {
                             openBuySheet(for: pick)
                         } label: {
@@ -5705,7 +5708,7 @@ struct WorldViewportHostView: View {
                         }
                     )
                 }
-                if resolved.showBuy, let buyLabel = resolved.formattedBuyLabel {
+                if resolved.showBuy, let buyLabel = resolved.localizedBuyLabel(buyWord: L10n.Shell.Docked.areaBuyAction.localized(in: locale)) {
                     actions.append(
                         DesktopObjectContextMenuAction(title: "\(buyLabel)…") {
                             openBuySheet(for: pick)

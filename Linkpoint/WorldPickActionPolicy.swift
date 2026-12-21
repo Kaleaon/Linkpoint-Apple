@@ -131,6 +131,34 @@ struct WorldPickResolvedActions: Equatable {
     let avatarId: UUID?
     let isSelfAvatar: Bool
     let avatarActions: [WorldPickAvatarAction]
+
+    /// Session 1712: sale-type label in the caller's
+    /// in-app locale (ObjectSaleTypeLabels, c870 x11
+    /// catalog), not the model's English saleTypeLabel,
+    /// which stays debug/fallback as on Android.
+    func localizedSaleTypeLabel(
+        labels: ObjectSaleTypeLabels
+    ) -> String {
+        labels.label(for: saleType)
+    }
+
+    /// Session 1712: Buy affordance label with the
+    /// localized buy word (shell.docked.area_buy_action
+    /// x11); blank, raw-key, or placeholder words degrade
+    /// to English, so English output is byte-identical
+    /// to formattedBuyLabel. Nil when Buy is not shown.
+    func localizedBuyLabel(buyWord: String) -> String? {
+        guard showBuy else { return nil }
+        let trimmed = buyWord.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        let word = (trimmed.isEmpty
+            || trimmed
+                == L10n.Shell.Docked.areaBuyAction.rawValue
+            || trimmed.contains("%")
+            || trimmed.contains("{"))
+            ? "Buy" : trimmed
+        return "\(word) \(ObjectBuySheetLogic.priceFormatted(price: ObjectBuySheetLogic.clampedPrice(salePrice)))"
+    }
 }
 
 enum WorldPickActionResolver {
