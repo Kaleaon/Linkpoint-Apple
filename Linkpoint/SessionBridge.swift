@@ -3877,6 +3877,235 @@ final class SessionBridge {
                 )))
             }
         }
+        socialChatStore.onRequestGroupOwnedParcels = { [weak self] groupId, completion in
+            guard let self, let session = self.session else {
+                completion(.failure(DirectoryBridgeError(message: "Not connected to grid.")))
+                return
+            }
+            guard let coreGroupId = Uuid.companion.parse(text: groupId.uuidString) else {
+                completion(.failure(DirectoryBridgeError(message: "Invalid group identifier.")))
+                return
+            }
+            let selector = NSSelectorFromString("requestGroupOwnedParcelsGroupId:timeoutMs:completionHandler:")
+            guard (session as NSObject).responds(to: selector) else {
+                completion(.failure(DirectoryBridgeError(
+                    message: "Group land parcel queries are not supported on this grid or base build."
+                )))
+                return
+            }
+            Task { @MainActor in
+                do {
+                    guard let parcels = try await session.requestGroupOwnedParcels(
+                        groupId: coreGroupId,
+                        timeoutMs: 8_000
+                    ) else {
+                        completion(.failure(DirectoryBridgeError(
+                            message: "Group land parcel query timed out. The grid may not support this request."
+                        )))
+                        return
+                    }
+                    let mapped: [GroupOwnedParcelRow] = parcels.map { parcel in
+                        let ownerId = UUID(uuidString: "\(parcel.ownerId)") ?? groupId
+                        let snapshotId = parcel.snapshotId.flatMap { UUID(uuidString: "\($0)") }
+                        return GroupOwnedParcelRow(
+                            ownerId: ownerId,
+                            name: parcel.name,
+                            description: parcel.description_,
+                            actualArea: Int(parcel.actualArea),
+                            billableArea: Int(parcel.billableArea),
+                            flags: Int(parcel.flags),
+                            globalX: Double(parcel.globalX),
+                            globalY: Double(parcel.globalY),
+                            globalZ: Double(parcel.globalZ),
+                            simName: parcel.simName,
+                            snapshotId: snapshotId,
+                            dwell: parcel.dwell,
+                            price: Int(parcel.price)
+                        )
+                    }
+                    completion(.success(mapped))
+                } catch {
+                    completion(.failure(error))
+                }
+            }
+        }
+        socialChatStore.onSetGroupContribution = { [weak self] groupId, contribution, completion in
+            guard let self, let session = self.session else {
+                completion(.failure(DirectoryBridgeError(message: "Not connected to grid.")))
+                return
+            }
+            guard let coreGroupId = Uuid.companion.parse(text: groupId.uuidString) else {
+                completion(.failure(DirectoryBridgeError(message: "Invalid group identifier.")))
+                return
+            }
+            let selector = NSSelectorFromString("setGroupContributionGroupId:contribution:")
+            guard (session as NSObject).responds(to: selector) else {
+                completion(.failure(DirectoryBridgeError(
+                    message: "Updating group land contributions is not supported on this grid or base build."
+                )))
+                return
+            }
+            session.setGroupContribution(groupId: coreGroupId, contribution: Int32(contribution))
+            completion(.success(()))
+        }
+        socialChatStore.onRequestGroupAccountSummary = { [weak self] groupId, intervalDays, currentInterval, completion in
+            guard let self, let session = self.session else {
+                completion(.failure(DirectoryBridgeError(message: "Not connected to grid.")))
+                return
+            }
+            guard let coreGroupId = Uuid.companion.parse(text: groupId.uuidString) else {
+                completion(.failure(DirectoryBridgeError(message: "Invalid group identifier.")))
+                return
+            }
+            let selector = NSSelectorFromString("requestGroupAccountSummaryGroupId:intervalDays:currentInterval:timeoutMs:completionHandler:")
+            guard (session as NSObject).responds(to: selector) else {
+                completion(.failure(DirectoryBridgeError(
+                    message: "Group L$ accounting is not supported on this grid or base build."
+                )))
+                return
+            }
+            Task { @MainActor in
+                do {
+                    guard let summary = try await session.requestGroupAccountSummary(
+                        groupId: coreGroupId,
+                        intervalDays: Int32(intervalDays),
+                        currentInterval: Int32(currentInterval),
+                        timeoutMs: 8_000
+                    ) else {
+                        completion(.failure(DirectoryBridgeError(
+                            message: "Group L$ summary request timed out."
+                        )))
+                        return
+                    }
+                    let resolvedGroupId = UUID(uuidString: "\(summary.groupId)") ?? groupId
+                    completion(.success(GroupAccountSummarySnapshot(
+                        groupId: resolvedGroupId,
+                        intervalDays: Int(summary.intervalDays),
+                        currentInterval: Int(summary.currentInterval),
+                        startDate: summary.startDate,
+                        balance: Int(summary.balance),
+                        totalCredits: Int(summary.totalCredits),
+                        totalDebits: Int(summary.totalDebits),
+                        objectTaxCurrent: Int(summary.objectTaxCurrent),
+                        lightTaxCurrent: Int(summary.lightTaxCurrent),
+                        landTaxCurrent: Int(summary.landTaxCurrent),
+                        groupTaxCurrent: Int(summary.groupTaxCurrent),
+                        parcelDirFeeCurrent: Int(summary.parcelDirFeeCurrent),
+                        objectTaxEstimate: Int(summary.objectTaxEstimate),
+                        lightTaxEstimate: Int(summary.lightTaxEstimate),
+                        landTaxEstimate: Int(summary.landTaxEstimate),
+                        groupTaxEstimate: Int(summary.groupTaxEstimate),
+                        parcelDirFeeEstimate: Int(summary.parcelDirFeeEstimate),
+                        nonExemptMembers: Int(summary.nonExemptMembers),
+                        lastTaxDate: summary.lastTaxDate,
+                        taxDate: summary.taxDate
+                    )))
+                } catch {
+                    completion(.failure(error))
+                }
+            }
+        }
+        socialChatStore.onRequestGroupAccountDetails = { [weak self] groupId, intervalDays, currentInterval, completion in
+            guard let self, let session = self.session else {
+                completion(.failure(DirectoryBridgeError(message: "Not connected to grid.")))
+                return
+            }
+            guard let coreGroupId = Uuid.companion.parse(text: groupId.uuidString) else {
+                completion(.failure(DirectoryBridgeError(message: "Invalid group identifier.")))
+                return
+            }
+            let selector = NSSelectorFromString("requestGroupAccountDetailsGroupId:intervalDays:currentInterval:timeoutMs:completionHandler:")
+            guard (session as NSObject).responds(to: selector) else {
+                completion(.failure(DirectoryBridgeError(
+                    message: "Group L$ accounting details are not supported on this grid or base build."
+                )))
+                return
+            }
+            Task { @MainActor in
+                do {
+                    guard let details = try await session.requestGroupAccountDetails(
+                        groupId: coreGroupId,
+                        intervalDays: Int32(intervalDays),
+                        currentInterval: Int32(currentInterval),
+                        timeoutMs: 8_000
+                    ) else {
+                        completion(.failure(DirectoryBridgeError(
+                            message: "Group L$ details request timed out."
+                        )))
+                        return
+                    }
+                    let resolvedGroupId = UUID(uuidString: "\(details.groupId)") ?? groupId
+                    let rows = details.items.enumerated().map { idx, item in
+                        GroupAccountDetailRow(
+                            id: "\(idx)|\(item.description_)|\(item.amount)",
+                            description: item.description_,
+                            amount: Int(item.amount)
+                        )
+                    }
+                    completion(.success(GroupAccountDetailsSnapshot(
+                        groupId: resolvedGroupId,
+                        intervalDays: Int(details.intervalDays),
+                        currentInterval: Int(details.currentInterval),
+                        startDate: details.startDate,
+                        items: rows
+                    )))
+                } catch {
+                    completion(.failure(error))
+                }
+            }
+        }
+        socialChatStore.onRequestGroupAccountTransactions = { [weak self] groupId, intervalDays, currentInterval, completion in
+            guard let self, let session = self.session else {
+                completion(.failure(DirectoryBridgeError(message: "Not connected to grid.")))
+                return
+            }
+            guard let coreGroupId = Uuid.companion.parse(text: groupId.uuidString) else {
+                completion(.failure(DirectoryBridgeError(message: "Invalid group identifier.")))
+                return
+            }
+            let selector = NSSelectorFromString("requestGroupAccountTransactionsGroupId:intervalDays:currentInterval:timeoutMs:completionHandler:")
+            guard (session as NSObject).responds(to: selector) else {
+                completion(.failure(DirectoryBridgeError(
+                    message: "Group L$ sales history is not supported on this grid or base build."
+                )))
+                return
+            }
+            Task { @MainActor in
+                do {
+                    guard let transactions = try await session.requestGroupAccountTransactions(
+                        groupId: coreGroupId,
+                        intervalDays: Int32(intervalDays),
+                        currentInterval: Int32(currentInterval),
+                        timeoutMs: 8_000
+                    ) else {
+                        completion(.failure(DirectoryBridgeError(
+                            message: "Group L$ sales request timed out."
+                        )))
+                        return
+                    }
+                    let resolvedGroupId = UUID(uuidString: "\(transactions.groupId)") ?? groupId
+                    let rows = transactions.items.enumerated().map { idx, item in
+                        GroupAccountTransactionRow(
+                            id: "\(idx)|\(item.time)|\(item.user)|\(item.amount)",
+                            time: item.time,
+                            user: item.user,
+                            typeCode: Int(item.type),
+                            item: item.item,
+                            amount: Int(item.amount)
+                        )
+                    }
+                    completion(.success(GroupAccountTransactionsSnapshot(
+                        groupId: resolvedGroupId,
+                        intervalDays: Int(transactions.intervalDays),
+                        currentInterval: Int(transactions.currentInterval),
+                        startDate: transactions.startDate,
+                        items: rows
+                    )))
+                } catch {
+                    completion(.failure(error))
+                }
+            }
+        }
         socialChatStore.onAcceptPendingOffer = { [weak self] offer in
             guard let self, let session = self.session, let base = self.latestCoreOffersById[offer.id.uuidString] else { return }
             session.acceptOffer(offer: base)
@@ -8496,7 +8725,8 @@ final class SessionBridge {
                     name: info.name,
                     acceptNotices: info.acceptNotices,
                     powers: powers,
-                    listInProfile: info.listInProfile?.boolValue ?? false
+                    listInProfile: info.listInProfile?.boolValue ?? false,
+                    contribution: Int(info.contribution)
                 )
             }
             socialChatStore?.applyGroupMemberships(rows)
@@ -11231,6 +11461,7 @@ final class SessionBridge {
                         let onlineStatus = Self.dynamicStringProperty(obj, keys: ["onlineStatus", "status"]) ?? ""
                         let isOnline = Self.dynamicBoolProperty(obj, keys: ["isOnline", "online"])
                             || onlineStatus.caseInsensitiveCompare("Online") == .orderedSame
+                        let contribution = Self.dynamicIntProperty(obj, keys: ["contribution"]) ?? 0
                         let powers = Self.dynamicUInt64Property(obj, keys: ["agentPowers", "powers"]) ?? 0
                         let isOwner = Self.dynamicBoolProperty(obj, keys: ["isOwner"])
                         return GroupMemberRow(
@@ -11240,6 +11471,7 @@ final class SessionBridge {
                             title: title,
                             onlineStatus: onlineStatus,
                             isOnline: isOnline,
+                            contribution: contribution,
                             agentPowers: powers,
                             isOwner: isOwner
                         )
