@@ -128,6 +128,7 @@ struct InventoryView: View {
     @State private var attachmentPickerItem: InventoryItemInfo?
     @State private var attachmentPickerModel = OutfitActionPolicy.AttachmentPicker(itemName: "")
     @State private var presentedMarketplace: MarketplaceSheetURL?
+    @State private var showMarketplaceListingsSheet = false
 
     private var isDeepSearching: Bool { deepSearchTask != nil }
 
@@ -943,6 +944,9 @@ struct InventoryView: View {
                     MarketplaceSafariSheetContainer(url: sheetURL.url)
                 }
             )
+            .sheet(isPresented: $showMarketplaceListingsSheet) {
+                MarketplaceListingsSheetView()
+            }
     }
 
     private var inventoryBody: some View {
@@ -1043,6 +1047,23 @@ struct InventoryView: View {
                     .linkpointLoadingStatus(mutationBusy ? "Updating inventory" : "Loading inventory")
             }
             Spacer()
+            if commerceInventoryStore.isMarketplaceSlmSupported {
+                Button {
+                    showMarketplaceListingsSheet = true
+                } label: {
+                    Label(
+                        L10n.Shell.MarketplaceListings.openWorkspaceAction.key,
+                        systemImage: "storefront"
+                    )
+                    .linkpointFont(.subheadline, weight: .semibold)
+                    .frame(minHeight: CGFloat(MarketplacePolicy.minTouchHeight))
+                    .padding(.horizontal, 8)
+                }
+                .buttonStyle(.bordered)
+                .disabled(mutationBusy)
+                .accessibilityLabel(L10n.Shell.MarketplaceListings.openWorkspaceA11y.key)
+                .accessibilityIdentifier("inventory_marketplace_listings_button")
+            }
             if viewMode == .received && path.isEmpty,
                let offer = MarketplacePolicy.offer(
                    url: commerceInventoryStore.marketplaceUrl,
@@ -1818,7 +1839,9 @@ struct InventoryView: View {
     ) -> some View {
         ForEach(visible.folders) { folder in
             let isProtected = InventoryMultiSelectBulkPolicy.isProtectedForBulk(
-                snapshot: snapshot, folder: folder
+                snapshot: snapshot,
+                folder: folder,
+                activeMarketplaceVersionFolderIds: commerceInventoryStore.activeMarketplaceVersionFolderIds
             )
             InventoryFolderRow(
                 folder: folder,
@@ -2328,6 +2351,14 @@ struct InventoryView: View {
         switch action {
         case .move:
             guard let destinationId else { return "Missing destination folder." }
+            if case .folder(let folder) = target,
+               !snapshot.isValidMarketplaceMove(
+                   folderId: folder.id,
+                   destinationParentId: destinationId,
+                   activeVersionFolderIds: commerceInventoryStore.activeMarketplaceVersionFolderIds
+               ) {
+                return "Protected Marketplace folders cannot be moved to this destination."
+            }
             let err: Error? = await withCheckedContinuation { continuation in
                 switch target {
                 case .folder(let folder):
@@ -2343,6 +2374,13 @@ struct InventoryView: View {
             return err?.localizedDescription
 
         case .deleteToTrash:
+            if case .folder(let folder) = target,
+               snapshot.isMarketplaceProtectedFolder(
+                   folder.id,
+                   activeVersionFolderIds: commerceInventoryStore.activeMarketplaceVersionFolderIds
+               ) {
+                return "Protected Marketplace folders cannot be moved to Trash."
+            }
             let err: Error? = await withCheckedContinuation { continuation in
                 switch target {
                 case .folder(let folder):
@@ -2963,6 +3001,7 @@ private struct InventoryActionSheetView: View {
             state: snapshot,
             target: target,
             clipboard: clipboard,
+            activeMarketplaceVersionFolderIds: commerceInventoryStore.activeMarketplaceVersionFolderIds,
             isReadOnly: !commerceInventoryStore.hasActiveSession
         )
     }
@@ -3575,6 +3614,7 @@ private struct InventoryMovePickerView: View {
     @Binding var searchQuery: String
     let onPick: (InventoryFolderInfo) -> Void
     let onCancel: () -> Void
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
 
     private var currentParentId: UUID? {
         switch request {
@@ -3605,7 +3645,10 @@ private struct InventoryMovePickerView: View {
         let eligible: [InventoryFolderInfo]
         switch request {
         case .single(.folder(let folder)):
-            eligible = snapshot.eligibleMoveTargets(movingFolderId: folder.id)
+            eligible = snapshot.eligibleMoveTargets(
+                movingFolderId: folder.id,
+                activeMarketplaceVersionFolderIds: commerceInventoryStore.activeMarketplaceVersionFolderIds
+            )
         case .single(.item):
             eligible = snapshot.eligibleMoveTargets(movingFolderId: nil)
         case .bulk(let selection):
