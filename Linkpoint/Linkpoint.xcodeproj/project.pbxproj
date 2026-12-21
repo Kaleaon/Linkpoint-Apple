@@ -316,6 +316,8 @@
 		A1B2C3D4E5F60270 /* AnimConstraintsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6026F /* AnimConstraintsTests.swift */; };
 		A1B2C3D4E5F60272 /* RenderBackendSelector.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60271 /* RenderBackendSelector.swift */; };
 		A1B2C3D4E5F60274 /* RenderBackendSelectorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60273 /* RenderBackendSelectorTests.swift */; };
+		F1E2D3C4B5A6000011223302 /* FramePacingTelemetry.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1E2D3C4B5A6000011223301 /* FramePacingTelemetry.swift */; };
+		F1E2D3C4B5A6000011223304 /* FramePacingTelemetryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1E2D3C4B5A6000011223303 /* FramePacingTelemetryTests.swift */; };
 		A1B2C3D4E5F60276 /* PrimVolume.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60275 /* PrimVolume.swift */; };
 		A1B2C3D4E5F60278 /* DynamicPrimEffects.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60277 /* DynamicPrimEffects.swift */; };
 		A1B2C3D4E5F60280 /* GeometryNormals.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60279 /* GeometryNormals.swift */; };
@@ -1432,6 +1434,8 @@
 		A1B2C3D4E5F6026F /* AnimConstraintsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnimConstraintsTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60271 /* RenderBackendSelector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderBackendSelector.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60273 /* RenderBackendSelectorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderBackendSelectorTests.swift; sourceTree = "<group>"; };
+		F1E2D3C4B5A6000011223301 /* FramePacingTelemetry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FramePacingTelemetry.swift; sourceTree = "<group>"; };
+		F1E2D3C4B5A6000011223303 /* FramePacingTelemetryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FramePacingTelemetryTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60275 /* PrimVolume.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrimVolume.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60277 /* DynamicPrimEffects.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DynamicPrimEffects.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60279 /* GeometryNormals.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeometryNormals.swift; sourceTree = "<group>"; };
@@ -2732,6 +2736,7 @@
 				A1B2C3D4E5F6026C /* TextureEntry.swift */,
 				A1B2C3D4E5F6026D /* AnimConstraints.swift */,
 				A1B2C3D4E5F60271 /* RenderBackendSelector.swift */,
+				F1E2D3C4B5A6000011223301 /* FramePacingTelemetry.swift */,
 				A1B2C3D4E5F60275 /* PrimVolume.swift */,
 				A1B2C3D4E5F60277 /* DynamicPrimEffects.swift */,
 				A1B2C3D4E5F60279 /* GeometryNormals.swift */,
@@ -2945,6 +2950,7 @@
 				D113100000000026 /* WorldHardwareInputAdapterTests.swift */,
 				A1B2C3D4E5F6026F /* AnimConstraintsTests.swift */,
 				A1B2C3D4E5F60273 /* RenderBackendSelectorTests.swift */,
+				F1E2D3C4B5A6000011223303 /* FramePacingTelemetryTests.swift */,
 				A1B2C3D4E5F60283 /* PrimVolumeTests.swift */,
 				A1B2C3D4E5F60291 /* InventoryConsistencyTests.swift */,
 				D113100000000011 /* InventoryActionsAndBulkTests.swift */,
@@ -3947,6 +3953,7 @@
 				A1B2C3D4E5F6026B /* TextureEntry.swift in Sources */,
 				A1B2C3D4E5F6026E /* AnimConstraints.swift in Sources */,
 				A1B2C3D4E5F60272 /* RenderBackendSelector.swift in Sources */,
+				F1E2D3C4B5A6000011223302 /* FramePacingTelemetry.swift in Sources */,
 				A1B2C3D4E5F60276 /* PrimVolume.swift in Sources */,
 				A1B2C3D4E5F60278 /* DynamicPrimEffects.swift in Sources */,
 				A1B2C3D4E5F60280 /* GeometryNormals.swift in Sources */,
@@ -4136,6 +4143,7 @@
 				D113100000000022 /* WorldHardwareInputAdapterTests.swift in Sources */,
 				A1B2C3D4E5F60270 /* AnimConstraintsTests.swift in Sources */,
 				A1B2C3D4E5F60274 /* RenderBackendSelectorTests.swift in Sources */,
+				F1E2D3C4B5A6000011223304 /* FramePacingTelemetryTests.swift in Sources */,
 				A1B2C3D4E5F60284 /* PrimVolumeTests.swift in Sources */,
 				A1B2C3D4E5F60290 /* InventoryConsistencyTests.swift in Sources */,
 				D113100000000010 /* InventoryActionsAndBulkTests.swift in Sources */,

@@ -2970,6 +2970,109 @@ struct WorldViewportHostView: View {
                             .lineLimit(1)
 
                         if surface == .performanceMonitorOverlay {
+                            let ft = sceneSnap?.frameTelemetry
+                            let hasPacingSamples = (ft?.sampleCount ?? 0) > 0
+                            let p50Text = (hasPacingSamples && (ft?.p50FrameMs ?? 0) > 0)
+                                ? String(format: "%.1fms", ft?.p50FrameMs ?? 0) : "—"
+                            let p95Text = (hasPacingSamples && (ft?.p95FrameMs ?? 0) > 0)
+                                ? String(format: "%.1fms", ft?.p95FrameMs ?? 0) : "—"
+                            let p99Text = (hasPacingSamples && (ft?.p99FrameMs ?? 0) > 0)
+                                ? String(format: "%.1fms", ft?.p99FrameMs ?? 0) : "—"
+                            let jankText = hasPacingSamples
+                                ? "\(ft?.jankFrames ?? 0)/\(ft?.sampleCount ?? 0)" : "—"
+
+                            Text(
+                                L10n.Shell.Diagnostics.perfPacingRow.formatted(
+                                    in: locale,
+                                    values: [
+                                        "p50": p50Text,
+                                        "p95": p95Text,
+                                        "p99": p99Text,
+                                        "jank": jankText,
+                                    ]
+                                )
+                            )
+                            .linkpointMonospacedFont(.caption2)
+                            .foregroundStyle(theme.scheme.onSurface.color)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                            .accessibilityIdentifier("world_perf_overlay_pacing_row")
+
+                            let hasPhaseSamples = hasPacingSamples
+                                || (ft?.syncPhaseMs ?? 0) > 0
+                                || (ft?.avatarSkinPhaseMs ?? 0) > 0
+                                || (ft?.uiPhaseMs ?? 0) > 0
+                                || (ft?.swapPhaseMs ?? 0) > 0
+                            let syncText = hasPhaseSamples ? String(format: "%.1fms", ft?.syncPhaseMs ?? 0) : "—"
+                            let skinText = hasPhaseSamples ? String(format: "%.1fms", ft?.avatarSkinPhaseMs ?? 0) : "—"
+                            let uiText = hasPhaseSamples ? String(format: "%.1fms", ft?.uiPhaseMs ?? 0) : "—"
+                            let swapText = hasPhaseSamples ? String(format: "%.1fms", ft?.swapPhaseMs ?? 0) : "—"
+
+                            Text(
+                                L10n.Shell.Diagnostics.perfPhasesRow.formatted(
+                                    in: locale,
+                                    values: [
+                                        "sync": syncText,
+                                        "skin": skinText,
+                                        "ui": uiText,
+                                        "swap": swapText,
+                                    ]
+                                )
+                            )
+                            .linkpointMonospacedFont(.caption2)
+                            .foregroundStyle(theme.extra.mutedOnSurface.color)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                            .accessibilityIdentifier("world_perf_overlay_phases_row")
+
+                            let hasDrawLoad = hasPacingSamples
+                                || (ft?.drawCalls ?? 0) > 0
+                                || (ft?.triangleCount ?? 0) > 0
+                            let drawsText = hasDrawLoad ? "\(ft?.drawCalls ?? 0)" : "—"
+                            let kTrisText = hasDrawLoad ? String(format: "%.1f", ft?.kTris ?? 0) : "—"
+
+                            Text(
+                                L10n.Shell.Diagnostics.perfDrawLoadRow.formatted(
+                                    in: locale,
+                                    values: [
+                                        "draws": drawsText,
+                                        "ktris": kTrisText,
+                                    ]
+                                )
+                            )
+                            .linkpointMonospacedFont(.caption2)
+                            .foregroundStyle(theme.scheme.onSurface.color)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                            .accessibilityIdentifier("world_perf_overlay_draw_load_row")
+
+                            let trackedGpuMb = (ft?.trackedGpuMemoryMb ?? 0) > 0
+                                ? (ft?.trackedGpuMemoryMb ?? 0)
+                                : (sceneSnap?.vramUsedMb ?? 0)
+                            let texMbText = "\(ft?.textureMemoryMb ?? 0)"
+                            let geoMbText = "\(ft?.geometryMemoryMb ?? 0)"
+                            let shdMbText = "\(ft?.shadowBufferMemoryMb ?? 0)"
+                            let footprintText = (ft?.totalPssMb ?? FramePerformanceTelemetry.unmeasuredPssMb) >= 0
+                                ? "\(ft?.totalPssMb ?? 0)MB" : "—"
+
+                            Text(
+                                L10n.Shell.Diagnostics.perfMemoryRow.formatted(
+                                    in: locale,
+                                    values: [
+                                        "gpu": "\(trackedGpuMb)",
+                                        "tex": texMbText,
+                                        "geo": geoMbText,
+                                        "shd": shdMbText,
+                                        "footprint": footprintText,
+                                    ]
+                                )
+                            )
+                            .linkpointMonospacedFont(.caption2)
+                            .foregroundStyle(theme.extra.mutedOnSurface.color)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                            .accessibilityIdentifier("world_perf_overlay_memory_row")
+
                             if let sceneSnap {
                                 Text(
                                     L10n.Shell.Diagnostics.sceneStatsSummary.formatted(

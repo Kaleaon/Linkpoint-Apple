@@ -170248,6 +170248,77 @@
         }
       }
     },
+    "shell.diagnostics.copy_json": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "نسخ JSON"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JSON kopieren"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy JSON"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiar JSON"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copier le JSON"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copia JSON"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JSONをコピー"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JSON 복사"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiar JSON"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Копировать JSON"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制 JSON"
+          }
+        }
+      }
+    },
     "shell.diagnostics.copy_summary": {
       "localizations": {
         "ar": {
@@ -170455,6 +170526,77 @@
           "stringUnit": {
             "state": "translated",
             "value": "导出"
+          }
+        }
+      }
+    },
+    "shell.diagnostics.json_copied": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تم نسخ JSON للتشخيص إلى الحافظة."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnose-JSON in die Zwischenablage kopiert."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnostics JSON copied to clipboard."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JSON de diagnóstico copiado al portapapeles."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JSON de diagnostic copié dans le presse-papiers."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JSON di diagnostica copiato negli appunti."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "診断JSONをクリップボードにコピーしました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "진단 JSON이 클립보드에 복사되었습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JSON de diagnóstico copiado para a área de transferência."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JSON диагностики скопирован в буфер обмена."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已将诊断 JSON 复制到剪贴板。"
           }
         }
       }
@@ -170810,6 +170952,290 @@
           "stringUnit": {
             "state": "translated",
             "value": "已在 Kaleaon/Linkpoint-Apple 打开 GitHub issue（完整报告已复制到剪贴板）。"
+          }
+        }
+      }
+    },
+    "shell.diagnostics.perf_draw_load_row": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "استدعاءات الرسم {draws} · {ktris} ألف مثلث"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufrufe {draws} · {ktris} kTris"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Draws {draws} · {ktris} kTris"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dibujos {draws} · {ktris} kTris"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appels {draws} · {ktris} kTris"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disegni {draws} · {ktris} kTris"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "描画 {draws}・{ktris} kTris"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "드로우 {draws} · {ktris} kTris"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chamadas {draws} · {ktris} kTris"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вызовы {draws} · {ktris} kTris"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "绘制 {draws} · {ktris} kTris"
+          }
+        }
+      }
+    },
+    "shell.diagnostics.perf_memory_row": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GPU {gpu}MB (نسيج {tex} / هندسة {geo} / ظل {shd}) · ذاكرة {footprint}"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GPU {gpu}MB (Tex {tex} / Geo {geo} / Sch {shd}) · Speicher {footprint}"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GPU {gpu}MB (Tex {tex} / Geo {geo} / Shd {shd}) · Mem {footprint}"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GPU {gpu}MB (Tex {tex} / Geo {geo} / Som {shd}) · Memoria {footprint}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GPU {gpu}Mo (Tex {tex} / Géo {geo} / Omb {shd}) · Mém {footprint}"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GPU {gpu}MB (Tex {tex} / Geo {geo} / Omb {shd}) · Memoria {footprint}"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GPU {gpu}MB（Tex {tex} / Geo {geo} / 影 {shd}）・メモリ {footprint}"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GPU {gpu}MB (텍스처 {tex} / 지오 {geo} / 그림자 {shd}) · 메모리 {footprint}"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GPU {gpu}MB (Tex {tex} / Geo {geo} / Som {shd}) · Memória {footprint}"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GPU {gpu}МБ (Текс {tex} / Гео {geo} / Тени {shd}) · Память {footprint}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GPU {gpu}MB (纹理 {tex} / 几何 {geo} / 阴影 {shd}) · 内存 {footprint}"
+          }
+        }
+      }
+    },
+    "shell.diagnostics.perf_pacing_row": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "P50 {p50} · P95 {p95} · P99 {p99} · تقطّع {jank}"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "P50 {p50} · P95 {p95} · P99 {p99} · Ruckler {jank}"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "P50 {p50} · P95 {p95} · P99 {p99} · Jank {jank}"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "P50 {p50} · P95 {p95} · P99 {p99} · Tirones {jank}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "P50 {p50} · P95 {p95} · P99 {p99} · Saccades {jank}"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "P50 {p50} · P95 {p95} · P99 {p99} · Scatti {jank}"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "P50 {p50}・P95 {p95}・P99 {p99}・ジャンク {jank}"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "P50 {p50} · P95 {p95} · P99 {p99} · 쟁크 {jank}"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "P50 {p50} · P95 {p95} · P99 {p99} · Engasgos {jank}"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "P50 {p50} · P95 {p95} · P99 {p99} · Рывки {jank}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "P50 {p50} · P95 {p95} · P99 {p99} · 卡顿 {jank}"
+          }
+        }
+      }
+    },
+    "shell.diagnostics.perf_phases_row": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مزامنة {sync} · جلد {skin} · واجهة {ui} · تبديل {swap}"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abgl {sync} · Haut {skin} · UI {ui} · Tausch {swap}"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync {sync} · Skin {skin} · UI {ui} · Swap {swap}"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sinc {sync} · Piel {skin} · IU {ui} · Cambio {swap}"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchro {sync} · Peau {skin} · IU {ui} · Échange {swap}"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sinc {sync} · Pelle {skin} · IU {ui} · Scambio {swap}"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期 {sync}・スキン {skin}・UI {ui}・スワップ {swap}"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "동기화 {sync} · 스킨 {skin} · UI {ui} · 스왑 {swap}"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sinc {sync} · Pele {skin} · IU {ui} · Troca {swap}"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Синхр {sync} · Скин {skin} · UI {ui} · Обмен {swap}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同步 {sync} · 蒙皮 {skin} · 界面 {ui} · 交换 {swap}"
           }
         }
       }
@@ -171306,6 +171732,77 @@
           "stringUnit": {
             "state": "translated",
             "value": "会话 诊断"
+          }
+        }
+      }
+    },
+    "shell.diagnostics.share_json": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مشاركة JSON"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JSON teilen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share JSON"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compartir JSON"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partager le JSON"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Condividi JSON"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JSONを共有"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JSON 공유"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compartilhar JSON"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поделиться JSON"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分享 JSON"
           }
         }
       }
