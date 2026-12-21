@@ -639,6 +639,7 @@
 		C757A10000000003 /* ParcelAudioStreamReopenPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C757A10000000004 /* ParcelAudioStreamReopenPolicyTests.swift */; };
 		A1B2C3D4E5F6FA14 /* ParcelVideoPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6FA15 /* ParcelVideoPolicyTests.swift */; };
 		A1B2C3D4E5F6FA90 /* ParcelVideoSecurityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6FA91 /* ParcelVideoSecurityTests.swift */; };
+		B47EA88A1000000000000001 /* KotlinByteArrayBridgeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B47EA88A1000000000000002 /* KotlinByteArrayBridgeTests.swift */; };
 		C524524524524462 /* ThemedTextFieldErrorPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C524524524524463 /* ThemedTextFieldErrorPolicyTests.swift */; };
 		C525525525525462 /* TextureUploadBudgetPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C525525525525463 /* TextureUploadBudgetPolicyTests.swift */; };
 		C527527527527462 /* VoiceControllerMirrorPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C527527527527463 /* VoiceControllerMirrorPolicyTests.swift */; };
@@ -1109,6 +1110,12 @@
 		0110EF04330F66BEAE15F335 /* ChatIntelligenceController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66CAF96A1F11E8305CFC111A /* ChatIntelligenceController.swift */; };
 		5049186064544A6B3050D3C2 /* ChatIntelligenceViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = E19E6E131334ED055A724AEE /* ChatIntelligenceViews.swift */; };
 		B1EAC06EBEAFCBE92C89C2B4 /* ChatIntelligenceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C10E0F305C0D7702A58D6C7 /* ChatIntelligenceTests.swift */; };
+		5E5510990000000000000001 /* VisualLensModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5510990000000000000002 /* VisualLensModels.swift */; };
+		5E5510990000000000000003 /* VisualLensImageResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5510990000000000000004 /* VisualLensImageResolver.swift */; };
+		5E5510990000000000000005 /* VisualLensScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5510990000000000000006 /* VisualLensScanner.swift */; };
+		5E5510990000000000000007 /* VisualLensCropOverlayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5510990000000000000008 /* VisualLensCropOverlayView.swift */; };
+		5E5510990000000000000009 /* VisualLensSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E551099000000000000000A /* VisualLensSheetView.swift */; };
+		5E551099000000000000000B /* VisualLensTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E551099000000000000000C /* VisualLensTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -1770,6 +1777,7 @@
 		C757A10000000004 /* ParcelAudioStreamReopenPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelAudioStreamReopenPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6FA15 /* ParcelVideoPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelVideoPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6FA91 /* ParcelVideoSecurityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelVideoSecurityTests.swift; sourceTree = "<group>"; };
+		B47EA88A1000000000000002 /* KotlinByteArrayBridgeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KotlinByteArrayBridgeTests.swift; sourceTree = "<group>"; };
 		C524524524524463 /* ThemedTextFieldErrorPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemedTextFieldErrorPolicyTests.swift; sourceTree = "<group>"; };
 		C525525525525463 /* TextureUploadBudgetPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextureUploadBudgetPolicyTests.swift; sourceTree = "<group>"; };
 		C527527527527463 /* VoiceControllerMirrorPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceControllerMirrorPolicyTests.swift; sourceTree = "<group>"; };
@@ -2245,6 +2253,12 @@
 		66CAF96A1F11E8305CFC111A /* ChatIntelligenceController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatIntelligenceController.swift; sourceTree = "<group>"; };
 		E19E6E131334ED055A724AEE /* ChatIntelligenceViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatIntelligenceViews.swift; sourceTree = "<group>"; };
 		1C10E0F305C0D7702A58D6C7 /* ChatIntelligenceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatIntelligenceTests.swift; sourceTree = "<group>"; };
+		5E5510990000000000000002 /* VisualLensModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisualLensModels.swift; sourceTree = "<group>"; };
+		5E5510990000000000000004 /* VisualLensImageResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisualLensImageResolver.swift; sourceTree = "<group>"; };
+		5E5510990000000000000006 /* VisualLensScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisualLensScanner.swift; sourceTree = "<group>"; };
+		5E5510990000000000000008 /* VisualLensCropOverlayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisualLensCropOverlayView.swift; sourceTree = "<group>"; };
+		5E551099000000000000000A /* VisualLensSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisualLensSheetView.swift; sourceTree = "<group>"; };
+		5E551099000000000000000C /* VisualLensTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisualLensTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -2959,6 +2973,11 @@
 				B9B6DE1A9379DD8B65664612 /* AppleChatIntelligenceEngine.swift */,
 				66CAF96A1F11E8305CFC111A /* ChatIntelligenceController.swift */,
 				E19E6E131334ED055A724AEE /* ChatIntelligenceViews.swift */,
+				5E5510990000000000000002 /* VisualLensModels.swift */,
+				5E5510990000000000000004 /* VisualLensImageResolver.swift */,
+				5E5510990000000000000006 /* VisualLensScanner.swift */,
+				5E5510990000000000000008 /* VisualLensCropOverlayView.swift */,
+				5E551099000000000000000A /* VisualLensSheetView.swift */,
 			);
 			name = Linkpoint;
 			sourceTree = "<group>";
@@ -3142,6 +3161,7 @@
 				C757A10000000004 /* ParcelAudioStreamReopenPolicyTests.swift */,
 				A1B2C3D4E5F6FA15 /* ParcelVideoPolicyTests.swift */,
 				A1B2C3D4E5F6FA91 /* ParcelVideoSecurityTests.swift */,
+				B47EA88A1000000000000002 /* KotlinByteArrayBridgeTests.swift */,
 				C524524524524463 /* ThemedTextFieldErrorPolicyTests.swift */,
 				C525525525525463 /* TextureUploadBudgetPolicyTests.swift */,
 				C527527527527463 /* VoiceControllerMirrorPolicyTests.swift */,
@@ -3397,6 +3417,7 @@
 				F4A8C2D10000000000000202 /* InventoryLinkManagerTests.swift */,
 				9A63DABC36FE73AFA21043DB /* LandmarkOrganizationPolicyTests.swift */,
 				1C10E0F305C0D7702A58D6C7 /* ChatIntelligenceTests.swift */,
+				5E551099000000000000000C /* VisualLensTests.swift */,
 			);
 			name = LinkpointTests;
 			path = ../LinkpointTests;
@@ -4174,6 +4195,11 @@
 				4BA3DDB4D77D607372F19963 /* AppleChatIntelligenceEngine.swift in Sources */,
 				0110EF04330F66BEAE15F335 /* ChatIntelligenceController.swift in Sources */,
 				5049186064544A6B3050D3C2 /* ChatIntelligenceViews.swift in Sources */,
+				5E5510990000000000000001 /* VisualLensModels.swift in Sources */,
+				5E5510990000000000000003 /* VisualLensImageResolver.swift in Sources */,
+				5E5510990000000000000005 /* VisualLensScanner.swift in Sources */,
+				5E5510990000000000000007 /* VisualLensCropOverlayView.swift in Sources */,
+				5E5510990000000000000009 /* VisualLensSheetView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -4347,6 +4373,7 @@
 				C757A10000000003 /* ParcelAudioStreamReopenPolicyTests.swift in Sources */,
 				A1B2C3D4E5F6FA14 /* ParcelVideoPolicyTests.swift in Sources */,
 				A1B2C3D4E5F6FA90 /* ParcelVideoSecurityTests.swift in Sources */,
+				B47EA88A1000000000000001 /* KotlinByteArrayBridgeTests.swift in Sources */,
 				C524524524524462 /* ThemedTextFieldErrorPolicyTests.swift in Sources */,
 				C525525525525462 /* TextureUploadBudgetPolicyTests.swift in Sources */,
 				C527527527527462 /* VoiceControllerMirrorPolicyTests.swift in Sources */,
@@ -4603,6 +4630,7 @@
 				F4A8C2D10000000000000201 /* InventoryLinkManagerTests.swift in Sources */,
 				FDEB255BA1486847C1D5BA6C /* LandmarkOrganizationPolicyTests.swift in Sources */,
 				B1EAC06EBEAFCBE92C89C2B4 /* ChatIntelligenceTests.swift in Sources */,
+				5E551099000000000000000B /* VisualLensTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

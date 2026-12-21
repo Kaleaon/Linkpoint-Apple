@@ -3957,6 +3957,16 @@ final class SocialChatStore {
             }
             return []
         }()
+        let resolvedPicksLoadState: AsyncLoadState<[ResidentProfilePick]> = {
+            if let details { return details.picksLoadState }
+            if loadState == .loading { return .loading(label: nil) }
+            return .idle
+        }()
+        let resolvedClassifiedsLoadState: AsyncLoadState<[ResidentProfileClassified]> = {
+            if let details { return details.classifiedsLoadState }
+            if loadState == .loading { return .loading(label: nil) }
+            return .idle
+        }()
         return ResidentProfileTarget(
             id: id,
             name: resolvedName,
@@ -3969,6 +3979,8 @@ final class SocialChatStore {
             firstLifeImageId: details?.firstLifeImageId,
             picks: details?.picks ?? [],
             classifieds: details?.classifieds ?? [],
+            picksLoadState: resolvedPicksLoadState,
+            classifiedsLoadState: resolvedClassifiedsLoadState,
             groups: details?.groups ?? [],
             fetchedGroups: fetchedGroupNames,
             allowPublish: details?.allowPublish ?? false,
@@ -4305,11 +4317,14 @@ final class SocialChatStore {
     @discardableResult
     func offerTeleport(
         toId: UUID,
-        message: String = "Join me"
+        message: String? = nil,
+        locale: Locale = .current
     ) -> SocialProfileGatewayOutcome<Void> {
         residentProfileGateway.offerTeleport(
             toId: toId,
-            message: message,
+            message: TeleportDefaultMessageLabels
+                .localized(in: locale)
+                .resolvedOffer(message: message),
             hasSession: hasActiveSession
         )
     }
@@ -5540,12 +5555,20 @@ final class SocialChatStore {
         return RadarFriendRights.clamped(Int(friend.rightsGiven))
     }
 
+    func friendRightsHas(for agentId: UUID) -> Int {
+        guard let friend = friendsList.first(where: { $0.id == agentId }) else { return 0 }
+        return RadarFriendRights.clamped(Int(friend.rightsHas))
+    }
+
     func isResidentMuted(_ agentId: UUID, name: String? = nil) -> Bool {
         muteStore.isMuted(agentId: agentId, name: name)
     }
 
     @discardableResult
-    func offerTeleport(toId: UUID, name: String, message: String = "Join me") -> SocialActionResult {
+    func offerTeleport(
+        toId: UUID, name: String, message: String? = nil,
+        locale: Locale = .current
+    ) -> SocialActionResult {
         if let selfId = signedInAgentId, selfId == toId {
             let result = SocialActionResult.rejected(reason: "You cannot offer a teleport to yourself.")
             lastSocialActionMessage = result.statusMessage
@@ -5553,7 +5576,9 @@ final class SocialChatStore {
         }
         let result = socialActionsGateway.offerTeleport(
             toId: toId,
-            message: message,
+            message: TeleportDefaultMessageLabels
+                .localized(in: locale)
+                .resolvedOffer(message: message),
             hasSession: hasActiveSession
         )
         let resolved: SocialActionResult
@@ -5570,11 +5595,14 @@ final class SocialChatStore {
     @discardableResult
     func dispatchBatchTeleport(
         _ plan: ContactSetBatchTeleportPlan,
-        message: String = "Join me"
+        message: String? = nil,
+        locale: Locale = .current
     ) -> String {
         var sent = 0
         for member in plan.recipients {
-            let result = offerTeleport(toId: member.id, name: member.name, message: message)
+            let result = offerTeleport(
+                toId: member.id, name: member.name,
+                message: message, locale: locale)
             if case .succeeded = result {
                 sent += 1
             }
@@ -5586,7 +5614,8 @@ final class SocialChatStore {
     func requestTeleport(
         toId: UUID,
         name: String,
-        message: String = "Could you send me a teleport?"
+        message: String? = nil,
+        locale: Locale = .current
     ) -> SocialActionResult {
         if let selfId = signedInAgentId, selfId == toId {
             let result = SocialActionResult.rejected(reason: "You cannot request a teleport from yourself.")
@@ -5595,7 +5624,9 @@ final class SocialChatStore {
         }
         let result = socialActionsGateway.requestTeleport(
             toId: toId,
-            message: message,
+            message: TeleportDefaultMessageLabels
+                .localized(in: locale)
+                .resolvedRequest(message: message),
             hasSession: hasActiveSession
         )
         let resolved: SocialActionResult

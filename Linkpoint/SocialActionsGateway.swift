@@ -297,6 +297,7 @@ final class ResidentMuteStore {
 enum SocialDestructiveAction: Equatable {
     case removeFriend(id: UUID, name: String)
     case muteResident(id: UUID, name: String)
+    case grantModifyObjects(id: UUID, name: String)
 }
 
 enum SocialDestructiveConfirmationPolicy {
@@ -317,6 +318,14 @@ enum SocialDestructiveConfirmationPolicy {
                 message: "Hides future local chat, IMs, and voice from \(display) and syncs the mute to the grid.",
                 confirmLabel: "Mute Resident",
                 confirmAccessibilityId: "social_mute_resident_confirm"
+            )
+        case .grantModifyObjects(_, let name):
+            let display = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "this resident" : name
+            return ConfirmDestructiveSpec(
+                title: "Allow Object Modification?",
+                message: "Allows \(display) to edit, delete, or take your objects in-world. This permission takes effect on the grid immediately.",
+                confirmLabel: "Grant Permission",
+                confirmAccessibilityId: "social_grant_modify_objects_confirm"
             )
         }
     }

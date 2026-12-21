@@ -111,11 +111,25 @@ enum AccessibleStatusBannerRole: CaseIterable, Equatable {
 }
 
 /// Pure-Swift announcement payload describing a normalized VoiceOver
-/// announcement and whether it should queue behind ongoing speech.
+/// announcement, whether it should queue behind ongoing speech, and its
+/// optional canonical BCP-47 speech language tag (WCAG 2.2 SC 3.1.1 / 4.1.3).
 struct AccessibilityAnnouncementPayload: Equatable {
     let text: String
     let priority: LinkpointAnnouncementPriority
     let queueBehindSpeech: Bool
+    let speechLanguageTag: String?
+
+    init(
+        text: String,
+        priority: LinkpointAnnouncementPriority,
+        queueBehindSpeech: Bool,
+        speechLanguageTag: String? = nil
+    ) {
+        self.text = text
+        self.priority = priority
+        self.queueBehindSpeech = queueBehindSpeech
+        self.speechLanguageTag = speechLanguageTag
+    }
 }
 
 /// Result of evaluating a throttled multi-step progress announcement.
@@ -735,20 +749,23 @@ enum AccessibleControlsDefaults {
     }
 
     /// Normalizes a VoiceOver announcement string by trimming surrounding
-    /// whitespace and newlines, suppressing blank strings (`nil`), and
-    /// mapping `priority` to `queueBehindSpeech` (`true` for `.polite`,
-    /// `false` for `.assertive`).
+    /// whitespace and newlines, suppressing blank strings (`nil`), mapping
+    /// `priority` to `queueBehindSpeech` (`true` for `.polite`, `false` for
+    /// `.assertive`), and canonicalizing any optional BCP-47 `speechLanguageTag`.
     static func announcementPayload(
         _ text: String?,
-        priority: LinkpointAnnouncementPriority
+        priority: LinkpointAnnouncementPriority,
+        speechLanguageTag: String? = nil
     ) -> AccessibilityAnnouncementPayload? {
         guard let raw = text else { return nil }
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
+        let resolvedSpeechTag = LocalePackCatalogPolicy.speechLanguageTag(for: speechLanguageTag)
         return AccessibilityAnnouncementPayload(
             text: trimmed,
             priority: priority,
-            queueBehindSpeech: priority == .polite
+            queueBehindSpeech: priority == .polite,
+            speechLanguageTag: resolvedSpeechTag
         )
     }
 
@@ -759,9 +776,14 @@ enum AccessibleControlsDefaults {
     static func resolveLiveRegionAnnouncement(
         _ text: String?,
         priority: LinkpointAnnouncementPriority,
-        lastAnnounced: String?
+        lastAnnounced: String?,
+        speechLanguageTag: String? = nil
     ) -> (payload: AccessibilityAnnouncementPayload?, nextLastAnnounced: String?) {
-        guard let payload = announcementPayload(text, priority: priority) else {
+        guard let payload = announcementPayload(
+            text,
+            priority: priority,
+            speechLanguageTag: speechLanguageTag
+        ) else {
             return (nil, nil)
         }
         if payload.text == lastAnnounced {
@@ -1335,52 +1357,125 @@ struct AccessibleHoldOrToggleAction: Equatable {
 
     // MARK: - Live-region announcements (D90.2)
 
-    /// Posts VoiceOver announcements with explicit speech queuing priority.
+    /// Posts VoiceOver announcements with explicit speech queuing priority and
+    /// canonical BCP-47 speech language metadata (WCAG 2.2 SC 3.1.1 / 4.1.3).
     /// `.polite` sets `.accessibilitySpeechQueueAnnouncement = true` so
     /// notices wait for ongoing speech; `.assertive` sets it to `false` so
     /// critical errors and conflicts interrupt immediately. Blank or
     /// whitespace-only strings never post a notification.
     enum LinkpointAccessibilityAnnouncer {
+        private static let speechLanguageLock = NSLock()
+        private static var _activeSpeechLanguageTag: String?
+
+        /// Active canonical BCP-47 speech language tag synchronized from
+        /// `RenderingSettingsStore` whenever the in-app locale changes.
+        /// Used as the default when callers omit `speechLanguageTag`.
+        static var activeSpeechLanguageTag: String? {
+            get {
+                speechLanguageLock.lock()
+                defer { speechLanguageLock.unlock() }
+                return _activeSpeechLanguageTag
+            }
+            set {
+                let normalized = LocalePackCatalogPolicy.speechLanguageTag(for: newValue)
+                speechLanguageLock.lock()
+                _activeSpeechLanguageTag = normalized
+                speechLanguageLock.unlock()
+            }
+        }
+
         #if canImport(UIKit)
             static func attributedAnnouncement(
                 for payload: AccessibilityAnnouncementPayload
             ) -> NSAttributedString {
-                NSAttributedString(
+                var attributes: [NSAttributedString.Key: Any] = [
+                    .accessibilitySpeechQueueAnnouncement: payload.queueBehindSpeech,
+                ]
+                if let speechLanguageTag = payload.speechLanguageTag {
+                    attributes[.accessibilitySpeechLanguage] = speechLanguageTag
+                }
+                return NSAttributedString(
                     string: payload.text,
-                    attributes: [
-                        .accessibilitySpeechQueueAnnouncement: payload.queueBehindSpeech,
-                    ]
+                    attributes: attributes
                 )
+            }
+        #else
+            static func attributedAnnouncement(
+                for payload: AccessibilityAnnouncementPayload
+            ) -> AttributedString {
+                var attributed = AttributedString(payload.text)
+                if payload.priority == .assertive {
+                    attributed.accessibilitySpeechAnnouncementPriority = .high
+                }
+                if let speechLanguageTag = payload.speechLanguageTag {
+                    attributed.languageIdentifier = speechLanguageTag
+                }
+                return attributed
             }
         #endif
 
         static func announce(
-            _ text: String, priority: LinkpointAnnouncementPriority
+            _ text: String,
+            priority: LinkpointAnnouncementPriority,
+            speechLanguageTag: String? = nil
         ) {
+            let resolvedSpeechTag = speechLanguageTag ?? activeSpeechLanguageTag
             guard let payload = AccessibleControlsDefaults.announcementPayload(
-                text, priority: priority
+                text,
+                priority: priority,
+                speechLanguageTag: resolvedSpeechTag
             ) else { return }
             #if canImport(UIKit)
                 let attributed = attributedAnnouncement(for: payload)
                 UIAccessibility.post(notification: .announcement, argument: attributed)
             #else
-                switch payload.priority {
-                case .polite:
-                    AccessibilityNotification.Announcement(payload.text).post()
-                case .assertive:
-                    var attributed = AttributedString(payload.text)
-                    attributed.accessibilitySpeechAnnouncementPriority = .high
-                    AccessibilityNotification.Announcement(attributed).post()
-                }
+                let attributed = attributedAnnouncement(for: payload)
+                AccessibilityNotification.Announcement(attributed).post()
             #endif
         }
 
-        static func announcePolite(_ text: String) {
-            announce(text, priority: .polite)
+        static func announcePolite(_ text: String, speechLanguageTag: String? = nil) {
+            announce(text, priority: .polite, speechLanguageTag: speechLanguageTag)
         }
 
-        static func announceAssertive(_ text: String) {
-            announce(text, priority: .assertive)
+        static func announceAssertive(_ text: String, speechLanguageTag: String? = nil) {
+            announce(text, priority: .assertive, speechLanguageTag: speechLanguageTag)
+        }
+    }
+
+    /// Reusable helper for inline foreign-language phrases such as native
+    /// language autonyms (WCAG 2.2 SC 3.1.2, Technique H58), attaching
+    /// canonical BCP-47 speech language metadata to `AttributedString` / `Text`.
+    enum LinkpointSpokenText {
+        static func attributedString(
+            _ text: String,
+            speechLanguageTag: String?
+        ) -> AttributedString {
+            let resolvedTag = LocalePackCatalogPolicy.speechLanguageTag(for: speechLanguageTag)
+            #if canImport(UIKit)
+                if let resolvedTag {
+                    let nsAttributed = NSAttributedString(
+                        string: text,
+                        attributes: [
+                            .accessibilitySpeechLanguage: resolvedTag,
+                        ]
+                    )
+                    var attributed = AttributedString(nsAttributed)
+                    attributed.languageIdentifier = resolvedTag
+                    return attributed
+                }
+                return AttributedString(text)
+            #else
+                var attributed = AttributedString(text)
+                if let resolvedTag {
+                    attributed.languageIdentifier = resolvedTag
+                }
+                return attributed
+            #endif
+        }
+
+        static func text(_ text: String, speechLanguageTag: String?) -> Text {
+            Text(attributedString(text, speechLanguageTag: speechLanguageTag))
         }
     }
 
@@ -1392,18 +1487,23 @@ struct AccessibleHoldOrToggleAction: Equatable {
         let announcement: String?
         let priority: LinkpointAnnouncementPriority
         var announceInitial = true
+        @Environment(\.locale) private var locale
         @State private var lastAnnounced: String?
 
         private func emitIfNeeded(_ raw: String?) {
+            let speechTag = LocalePackCatalogPolicy.speechLanguageTag(for: locale)
             let resolution = AccessibleControlsDefaults.resolveLiveRegionAnnouncement(
                 raw,
                 priority: priority,
-                lastAnnounced: lastAnnounced
+                lastAnnounced: lastAnnounced,
+                speechLanguageTag: speechTag
             )
             lastAnnounced = resolution.nextLastAnnounced
             if let payload = resolution.payload {
                 LinkpointAccessibilityAnnouncer.announce(
-                    payload.text, priority: payload.priority
+                    payload.text,
+                    priority: payload.priority,
+                    speechLanguageTag: payload.speechLanguageTag
                 )
             }
         }

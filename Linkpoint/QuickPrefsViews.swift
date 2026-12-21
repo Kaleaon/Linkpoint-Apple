@@ -351,6 +351,8 @@ enum QuickPrefsMath {
         @State private var joystickAxis: JoystickHorizontalMode = MovementPreferences.horizontalMode()
         @State private var gyroPrefs: GyroCameraPreferences = GyroCameraPreferences.load()
         @State private var hudLayout: HudOverlayLayoutSettings = Self.loadHudOverlayLayout()
+        @State private var hudVisibility: HudClusterVisibilitySettings =
+            Self.loadHudClusterVisibility()
         // Slider drafts (the LodSettingsView pattern): the slider binds
         // to the draft and commits on edit end.
         @State private var hoverDraft: Float = 0
@@ -386,6 +388,55 @@ enum QuickPrefsMath {
             defaults.set(plan.settings.horizontalPadding, forKey: HudOverlayLayoutPolicy.horizontalPaddingKey)
             defaults.set(plan.settings.topPadding, forKey: HudOverlayLayoutPolicy.topPaddingKey)
             defaults.set(plan.settings.bottomPadding, forKey: HudOverlayLayoutPolicy.bottomPaddingKey)
+        }
+
+        private static func loadHudClusterVisibility()
+            -> HudClusterVisibilitySettings
+        {
+            let defaults = UserDefaults.standard
+            return HudClusterVisibilityPolicy.decode { key in
+                defaults.object(forKey: key) as? Bool
+            }
+        }
+
+        private func saveHudClusterVisibility(
+            _ next: HudClusterVisibilitySettings
+        ) {
+            guard next != hudVisibility else { return }
+            hudVisibility = next
+            let defaults = UserDefaults.standard
+            defaults.set(
+                next.showTopEssentialsBar,
+                forKey: HudClusterVisibilityPolicy
+                    .topEssentialsBarKey)
+            defaults.set(
+                next.showMovementPad,
+                forKey: HudClusterVisibilityPolicy
+                    .movementPadKey)
+            defaults.set(
+                next.showActionCluster,
+                forKey: HudClusterVisibilityPolicy
+                    .actionClusterKey)
+            defaults.set(
+                next.showBottomChatBar,
+                forKey: HudClusterVisibilityPolicy
+                    .bottomChatBarKey)
+            defaults.set(
+                next.showMiniMap,
+                forKey: HudClusterVisibilityPolicy
+                    .miniMapKey)
+            defaults.set(
+                next.performanceMonitorEnabled,
+                forKey: HudClusterVisibilityPolicy
+                    .performanceMonitorKey)
+            defaults.set(
+                next.showRenderStats,
+                forKey: HudClusterVisibilityPolicy
+                    .renderStatsKey)
+            defaults.set(
+                next.showLagMeter,
+                forKey: HudClusterVisibilityPolicy
+                    .lagMeterKey)
         }
 
         var body: some View {
@@ -436,6 +487,7 @@ enum QuickPrefsMath {
                 joystickAxis = MovementPreferences.horizontalMode()
                 gyroPrefs = GyroCameraPreferences.load()
                 hudLayout = Self.loadHudOverlayLayout()
+                hudVisibility = Self.loadHudClusterVisibility()
                 hoverDraft = renderingSettingsStore.quickPrefsHoverHeight
                 hoverInputText = QuickPrefsMath.formatHoverInput(hoverDraft)
                 drawDistanceDraft = Float(renderingSettingsStore.drawDistance)
@@ -941,7 +993,120 @@ enum QuickPrefsMath {
                     accessibilityIdentifier: "quick_prefs_hud_horizontal_padding_slider",
                     formatValue: { "\(Int((Double($0) * 100).rounded()))%" }
                 )
+                hudVisibilityControls
             }
+        }
+
+        // MARK: HUD Cluster Visibility (cycle 850)
+
+        private var hudVisibilityControls: some View {
+            let labels = HudClusterVisibilityLabels.localized(in: locale)
+            return VStack(alignment: .leading, spacing: 4) {
+                AccessibleSectionHeader(labels.sectionTitle)
+                hudVisibilityToggle(
+                    title: labels.topBarTitle,
+                    summary: labels.topBarSummary,
+                    isOn: hudVisibility.showTopEssentialsBar,
+                    identifier:
+                        "quick_prefs_hud_visibility_top_bar"
+                ) { value in
+                    var next = hudVisibility
+                    next.showTopEssentialsBar = value
+                    saveHudClusterVisibility(next)
+                }
+                hudVisibilityToggle(
+                    title: labels.movementPadTitle,
+                    summary: labels.movementPadSummary,
+                    isOn: hudVisibility.showMovementPad,
+                    identifier:
+                        "quick_prefs_hud_visibility_movement_pad"
+                ) { value in
+                    var next = hudVisibility
+                    next.showMovementPad = value
+                    saveHudClusterVisibility(next)
+                }
+                hudVisibilityToggle(
+                    title: labels.actionClusterTitle,
+                    summary: labels.actionClusterSummary,
+                    isOn: hudVisibility.showActionCluster,
+                    identifier:
+                        "quick_prefs_hud_visibility_action_cluster"
+                ) { value in
+                    var next = hudVisibility
+                    next.showActionCluster = value
+                    saveHudClusterVisibility(next)
+                }
+                hudVisibilityToggle(
+                    title: labels.bottomChatBarTitle,
+                    summary: labels.bottomChatBarSummary,
+                    isOn: hudVisibility.showBottomChatBar,
+                    identifier:
+                        "quick_prefs_hud_visibility_bottom_chat_bar"
+                ) { value in
+                    var next = hudVisibility
+                    next.showBottomChatBar = value
+                    saveHudClusterVisibility(next)
+                }
+                hudVisibilityToggle(
+                    title: labels.miniMapTitle,
+                    summary: labels.miniMapSummary,
+                    isOn: hudVisibility.showMiniMap,
+                    identifier:
+                        "quick_prefs_hud_visibility_minimap"
+                ) { value in
+                    var next = hudVisibility
+                    next.showMiniMap = value
+                    saveHudClusterVisibility(next)
+                }
+                hudVisibilityToggle(
+                    title: labels.performanceTitle,
+                    summary: labels.performanceSummary,
+                    isOn: hudVisibility.showPerformanceOverlays,
+                    identifier:
+                        "quick_prefs_hud_visibility_performance"
+                ) { value in
+                    saveHudClusterVisibility(
+                        hudVisibility
+                            .withPerformanceOverlays(value))
+                }
+                Button(labels.showAll) {
+                    saveHudClusterVisibility(
+                        hudVisibility
+                            .withAllPrimaryClustersShown())
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .linkpointTouchTarget(
+                    minWidth: 44, minHeight: 44)
+                .disabled(
+                    hudVisibility.allPrimaryClustersVisible)
+                .accessibilityIdentifier(
+                    "quick_prefs_hud_visibility_show_all")
+            }
+        }
+
+        private func hudVisibilityToggle(
+            title: String,
+            summary: String,
+            isOn: Bool,
+            identifier: String,
+            onChange: @escaping (Bool) -> Void
+        ) -> some View {
+            Toggle(
+                isOn: Binding(
+                    get: { isOn },
+                    set: { onChange($0) }
+                )
+            ) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                    Text(summary)
+                        .linkpointFont(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(minHeight: 44)
+            .accessibilityIdentifier(identifier)
         }
 
         private func hudPresetLabel(_ preset: HudOverlayPaddingPreset) -> String {

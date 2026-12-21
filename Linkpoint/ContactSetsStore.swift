@@ -673,3 +673,75 @@ final class ContactSetsStore {
         )
     }
 }
+
+/// Default teleport offer/request messages (Android 4df79d87
+/// social_teleport_default_offer_message /
+/// social_teleport_default_request_message, catalog x11
+/// s1684). Android prefills its teleport dialogs with the
+/// localized default and falls back to it when blanked; iOS
+/// has no message dialog yet, so the store seam resolves a
+/// nil/blank message to the localized default instead of
+/// the old hardcoded English argument defaults. Per-field
+/// degradation as in MicRecorderLabels.
+struct TeleportDefaultMessageLabels {
+    var offer = "Join me"
+    var request = "Could you send me a teleport?"
+
+    static let english = TeleportDefaultMessageLabels()
+
+    static func localized(in locale: Locale)
+        -> TeleportDefaultMessageLabels
+    {
+        resolve { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> TeleportDefaultMessageLabels {
+        typealias K = L10n.Shell.Contacts
+        return TeleportDefaultMessageLabels(
+            offer: plain(
+                localized(K.teleportDefaultOfferMessage),
+                key: K.teleportDefaultOfferMessage
+            ) ?? english.offer,
+            request: plain(
+                localized(K.teleportDefaultRequestMessage),
+                key: K.teleportDefaultRequestMessage
+            ) ?? english.request
+        )
+    }
+
+    func resolvedOffer(message: String?) -> String {
+        resolved(message, fallback: offer)
+    }
+
+    func resolvedRequest(message: String?) -> String {
+        resolved(message, fallback: request)
+    }
+
+    private func resolved(
+        _ message: String?, fallback: String
+    ) -> String {
+        guard let message,
+              !message.trimmingCharacters(
+                  in: .whitespacesAndNewlines).isEmpty
+        else { return fallback }
+        return message
+    }
+
+    private static func plain(
+        _ value: String, key: L10nKey
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              trimmed != key.rawValue,
+              !trimmed.contains("%"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters
+                      .contains($0)
+              })
+        else { return nil }
+        return trimmed
+    }
+}

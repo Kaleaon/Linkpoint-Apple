@@ -175,6 +175,19 @@ enum AppLanguagePillPolicy {
         return display.isEmpty ? defaultEntry.nativeName : display
     }
 
+    private static func systemDefaultSpeechLanguageTag(
+        systemTag: String, systemDisplayName: String
+    ) -> String {
+        if let entry = byTag(systemTag) {
+            return LocalePackCatalogPolicy.speechLanguageTag(for: entry.tag) ?? entry.tag
+        }
+        let display = systemDisplayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !display.isEmpty, let resolved = LocalePackCatalogPolicy.speechLanguageTag(for: systemTag) {
+            return resolved
+        }
+        return defaultEntry.tag
+    }
+
     static let rtlPrimaryCodes: Set<String> = ["ar", "fa", "he", "iw", "ps", "ur", "yi"]
 
     static func isRightToLeft(selectedTag: String, systemTag: String) -> Bool {
@@ -240,17 +253,22 @@ enum AppLanguagePillPolicy {
         /// autonym, so the pill is never just "EN, button".
         let accessibilityLabelKey: String
         let accessibilityValue: String
+        /// Canonical BCP-47 speech language tag for `accessibilityValue`.
+        let speechLanguageTag: String
     }
 
     static func pillPlan(selectedTag: String, systemTag: String) -> PillPlan {
         let resolution = resolveActive(selectedTag: selectedTag, systemTag: systemTag)
+        let speechTag = LocalePackCatalogPolicy.speechLanguageTag(for: resolution.entry.tag)
+            ?? resolution.entry.tag
         return PillPlan(
             accessibilityIdentifier: "login_language_button",
             symbolName: "globe",
             code: resolution.entry.shortCode,
             minTouchTargetPt: 44,
             accessibilityLabelKey: "shell.language.picker.title",
-            accessibilityValue: resolution.entry.nativeName
+            accessibilityValue: resolution.entry.nativeName,
+            speechLanguageTag: speechTag
         )
     }
 
@@ -268,6 +286,9 @@ enum AppLanguagePillPolicy {
         /// carries selection.
         let checkmarkSymbolName: String?
         let coverage: AppLanguageCoverage?
+        /// Canonical BCP-47 speech language tag for this row's native autonym
+        /// (or resolved system language on the system-default row).
+        let speechLanguageTag: String
     }
 
     struct PickerPlan: Equatable {
@@ -310,11 +331,16 @@ enum AppLanguagePillPolicy {
                 accessibilityIdentifier: "language_option_system",
                 minTouchTargetPt: 44,
                 checkmarkSymbolName: isSelected ? "checkmark" : nil,
-                coverage: nil
+                coverage: nil,
+                speechLanguageTag: systemDefaultSpeechLanguageTag(
+                    systemTag: systemTag, systemDisplayName: systemDisplayName
+                )
             ))
         }
         for entry in result.languages {
             let isSelected = selected == .canonical(entry.tag)
+            let speechTag = LocalePackCatalogPolicy.speechLanguageTag(for: entry.tag)
+                ?? entry.tag
             rows.append(PickerRow(
                 tag: entry.tag,
                 primaryLabel: entry.nativeName,
@@ -323,7 +349,8 @@ enum AppLanguagePillPolicy {
                 accessibilityIdentifier: "language_option_\(entry.tag)",
                 minTouchTargetPt: 44,
                 checkmarkSymbolName: isSelected ? "checkmark" : nil,
-                coverage: entry.coverage
+                coverage: entry.coverage,
+                speechLanguageTag: speechTag
             ))
         }
         return PickerPlan(
@@ -353,6 +380,8 @@ enum AppLanguagePillPolicy {
         /// the explicit autonym. Never a raw tag.
         let summaryIsSystemDefault: Bool
         let summaryNativeName: String
+        /// Canonical BCP-47 speech language tag for `summaryNativeName`.
+        let speechLanguageTag: String
         let minTouchTargetPt: Double
         /// Placement anchor: directly below the Appearance
         /// panel, resolved by identifier — not a hardcoded
@@ -364,11 +393,17 @@ enum AppLanguagePillPolicy {
         selectedTag: String, systemTag: String, systemDisplayName: String
     ) -> SettingsPanelPlan {
         let isSystem = normalize(selectedTag) == .systemDefault
+        let activeEntry = resolveActive(selectedTag: selectedTag, systemTag: systemTag).entry
         let summary = isSystem
             ? systemDefaultNativeName(
                 systemTag: systemTag, systemDisplayName: systemDisplayName
             )
-            : resolveActive(selectedTag: selectedTag, systemTag: systemTag).entry.nativeName
+            : activeEntry.nativeName
+        let speechTag = isSystem
+            ? systemDefaultSpeechLanguageTag(
+                systemTag: systemTag, systemDisplayName: systemDisplayName
+            )
+            : (LocalePackCatalogPolicy.speechLanguageTag(for: activeEntry.tag) ?? activeEntry.tag)
         return SettingsPanelPlan(
             panelIdentifier: "settings_language_panel",
             buttonIdentifier: "settings_language_picker_button",
@@ -377,6 +412,7 @@ enum AppLanguagePillPolicy {
             changeActionKey: "shell.language.picker.change_action",
             summaryIsSystemDefault: isSystem,
             summaryNativeName: summary,
+            speechLanguageTag: speechTag,
             minTouchTargetPt: 44,
             anchorAfterIdentifier: "settings_appearance_panel"
         )
