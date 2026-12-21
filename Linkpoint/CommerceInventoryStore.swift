@@ -402,6 +402,125 @@ final class CommerceInventoryStore {
         }
     )
 
+    /// Session-scoped client-only local prim texture registry (zero-L$ face preview).
+    @ObservationIgnored let localTextureRegistry = LocalTextureRegistry()
+
+    /// Observable revision bumped whenever local textures or face bindings change.
+    private(set) var localTextureRevision: Int = 0
+
+    /// Callback invoked on `@MainActor` when local texture UUIDs must be evicted from GPU caches.
+    @ObservationIgnored var onLocalTexturesEvicted: ((Set<UUID>) -> Void)?
+
+    /// Callback invoked on `@MainActor` when a prim face's displayed texture UUID changes locally.
+    @ObservationIgnored var onApplyLocalFaceTexture: ((Int64, Int, UUID) -> Void)?
+
+    /// `TextureFetchSource` decorator wrapping `textureFetchSource` with `localTextureRegistry`
+    /// so Filament, Metal, and RealityKit resolve local textures automatically without network I/O.
+    @ObservationIgnored lazy var effectiveTextureFetchSource: LocalOverrideTextureFetchSource =
+        LocalOverrideTextureFetchSource(
+            wrapped: textureFetchSource,
+            registry: localTextureRegistry
+        )
+
+    /// Register a local texture in `localTextureRegistry`, evicting oldest GPU textures if cap exceeded.
+    @discardableResult
+    func registerLocalTexture(
+        displayName: String,
+        width: Int,
+        height: Int,
+        rgbaBytes: Data,
+        hasAlpha: Bool,
+        pngBytes: Data = Data()
+    ) -> LocalTextureRegistrationResult? {
+        guard let result = localTextureRegistry.register(
+            displayName: displayName,
+            width: width,
+            height: height,
+            rgbaBytes: rgbaBytes,
+            hasAlpha: hasAlpha,
+            pngBytes: pngBytes
+        ) else {
+            return nil
+        }
+        localTextureRevision &+= 1
+        if !result.evictedTextureIds.isEmpty {
+            onLocalTexturesEvicted?(Set(result.evictedTextureIds))
+        }
+        for restore in result.faceRestores {
+            onApplyLocalFaceTexture?(restore.localId, restore.faceIndex, restore.originalServerTextureId)
+        }
+        return result
+    }
+
+    /// Bind a registered local texture onto `(localId, faceIndex)` locally without sending `ObjectImage`.
+    @discardableResult
+    func applyLocalTextureToFace(
+        localId: Int64,
+        faceIndex: Int,
+        localTextureId: UUID,
+        originalServerTextureId: UUID
+    ) -> Bool {
+        let bound = localTextureRegistry.bindFace(
+            localId: localId,
+            faceIndex: faceIndex,
+            localTextureId: localTextureId,
+            originalServerTextureId: originalServerTextureId
+        )
+        guard bound else { return false }
+        localTextureRevision &+= 1
+        onApplyLocalFaceTexture?(localId, faceIndex, localTextureId)
+        return true
+    }
+
+    /// Revert `(localId, faceIndex)` back to its original server texture UUID and evict unused local GPU texture.
+    @discardableResult
+    func revertLocalTextureFace(localId: Int64, faceIndex: Int) -> UUID? {
+        let previousLocalId = localTextureRegistry.bindingForFace(localId: localId, faceIndex: faceIndex)?.localTextureId
+        guard let originalServerId = localTextureRegistry.unbindFace(localId: localId, faceIndex: faceIndex) else {
+            return nil
+        }
+        localTextureRevision &+= 1
+        onApplyLocalFaceTexture?(localId, faceIndex, originalServerId)
+        if let previousLocalId, localTextureRegistry.bindingsForTexture(previousLocalId).isEmpty {
+            onLocalTexturesEvicted?([previousLocalId])
+        }
+        return originalServerId
+    }
+
+    /// Remove a local texture from the session registry, restoring any bound faces and evicting its GPU texture.
+    func removeLocalTexture(_ localTextureId: UUID) {
+        let restores = localTextureRegistry.removeTexture(localTextureId)
+        localTextureRevision &+= 1
+        for restore in restores {
+            onApplyLocalFaceTexture?(restore.localId, restore.faceIndex, restore.originalServerTextureId)
+        }
+        onLocalTexturesEvicted?([localTextureId])
+    }
+
+    /// Promote a local texture to a confirmed server asset UUID after Upload Studio succeeds.
+    @discardableResult
+    func promoteLocalTexture(
+        _ localTextureId: UUID,
+        toServerAssetId serverAssetId: UUID
+    ) -> [LocalTextureFacePromotion] {
+        let promotions = localTextureRegistry.promoteTexture(localTextureId, toServerAssetId: serverAssetId)
+        localTextureRevision &+= 1
+        for promotion in promotions {
+            onApplyLocalFaceTexture?(promotion.localId, promotion.faceIndex, promotion.serverAssetId)
+        }
+        onLocalTexturesEvicted?([localTextureId])
+        return promotions
+    }
+
+    /// Clear all session-scoped local textures and evict them from active renderers (region change / logout / disconnect).
+    func clearLocalTexturesForSessionReset() {
+        let clearedIds = localTextureRegistry.clear()
+        if !clearedIds.isEmpty {
+            localTextureRevision &+= 1
+            onLocalTexturesEvicted?(clearedIds)
+        }
+    }
+
     /// Exposes the active notecard URLSession configuration for unit tests.
     var notecardSessionConfiguration: URLSessionConfiguration {
         notecardSessionHolder.currentConfiguration
@@ -3440,6 +3559,9 @@ final class CommerceInventoryStore {
         nextState: BuildStudioPbrEditorState,
         urlSession: URLSession? = nil
     ) async throws -> Bool {
+        guard !LocalTextureRegistry.containsSyntheticUuid(in: nextState) else {
+            return false
+        }
         guard hasActiveSession,
               let rawCapUrl = modifyMaterialParamsCapUrl else {
             return false
@@ -7005,6 +7127,7 @@ final class CommerceInventoryStore {
         taskInventoryByLocalId = [:]
         objectMediaById = [:]
         objectMediaLoadingIds = []
+        clearLocalTexturesForSessionReset()
         textureFetchSource.clearAll()
         endpointSecurityPolicy = .publicOnly
         notecardSessionHolder.resetAndInvalidate(policy: .publicOnly)

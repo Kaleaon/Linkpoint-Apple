@@ -895,6 +895,34 @@ final class SharedRenderResourcePool {
         }
     }
 
+    /// Evict only the specified texture UUIDs from the CPU pool and streamer
+    /// without disturbing unrelated scene textures.
+    @discardableResult
+    func evictTextures(_ ids: Set<UUID>) -> Set<UUID> {
+        guard !ids.isEmpty else { return [] }
+        textureStreamer.evictTracks(ids)
+        var evicted = Set<UUID>()
+        textureLock.lock()
+        for id in ids {
+            if let removed = textureEntries.removeValue(forKey: id) {
+                textureOrder.remove(id)
+                _texturePoolBytes = max(_texturePoolBytes - removed.totalBytes, 0)
+                evicted.insert(id)
+            }
+        }
+        textureLock.unlock()
+        return evicted
+    }
+
+    /// Evict all synthetic local textures from the CPU pool and streamer.
+    @discardableResult
+    func evictLocalTextures() -> Set<UUID> {
+        textureLock.lock()
+        let localIds = Set(textureEntries.keys.filter { LocalTextureRegistry.isLocalTextureId($0) })
+        textureLock.unlock()
+        return evictTextures(localIds)
+    }
+
     /// Clear all cached textures, geometry, packed buffers, and
     /// streaming queues (e.g. on disconnect).
     func clear() {

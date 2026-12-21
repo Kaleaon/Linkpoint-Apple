@@ -5156,6 +5156,87 @@ extension LocalizedStrings.Shell {
         public static let allKeys: [L10nKey] = [aisUnavailableNotice, captureFailedNotice, captureViewport, captureViewportHint, captureViewportSubtitle, changeThumbnail, changeThumbnailA11y, changeThumbnailHint, chooseDevicePhoto, chooseDevicePhotoHint, chooseDevicePhotoSubtitle, chooseInventoryTexture, chooseInventoryTextureHint, chooseInventoryTextureSubtitle, clearThumbnail, clearThumbnailHint, clearThumbnailSubtitle, clearedNotice, confirmUploadAction, confirmUploadFreeAction, confirmUploadFreeMessage, confirmUploadMessage, confirmUploadTitle, currentPreviewA11y, encodeFailedNotice, errorFolderInTrash, errorInventoryLinkReadOnly, errorItemInCurrentOutfit, errorItemInTrash, errorLibraryFolderReadOnly, errorLibraryItemReadOnly, localOnlyOutfitStatusLabel, noThumbnailPlaceholderA11y, pickTextureTitle, quotingFeeStatus, savingStatus, syncedStatusLabel, updateFailedNotice, updatedLocalNotice, updatedNotice, uploadAssetDescription, uploadAssetName, uploadCapabilityUnavailable, uploadingStatus]
     }
 
+    public enum LocalCapture {
+        public static let cameraCaptureBtn = L10nKey(rawValue: "shell.capture.camera_capture_btn")
+        public static let cameraPermissionDenied = L10nKey(rawValue: "shell.capture.camera_permission_denied")
+        public static let cameraRetakeBtn = L10nKey(rawValue: "shell.capture.camera_retake_btn")
+        public static let cameraSizeLabel = L10nKey(rawValue: "shell.capture.camera_size_label")
+        public static let cameraTilePreview = L10nKey(rawValue: "shell.capture.camera_tile_preview")
+        public static let cameraTitle = L10nKey(rawValue: "shell.capture.camera_title")
+        public static let cameraUnavailable = L10nKey(rawValue: "shell.capture.camera_unavailable")
+        public static let cameraUsePhotoBtn = L10nKey(rawValue: "shell.capture.camera_use_photo_btn")
+        public static let capturePhoto = L10nKey(rawValue: "shell.capture.capture_photo")
+        public static let localTextureActiveBadge = L10nKey(rawValue: "shell.capture.local_texture_active_badge")
+        public static let localTextureAppliedStatus = L10nKey(rawValue: "shell.capture.local_texture_applied_status")
+        public static let localTextureApplyBtn = L10nKey(rawValue: "shell.capture.local_texture_apply_btn")
+        public static let localTextureDecodeError = L10nKey(rawValue: "shell.capture.local_texture_decode_error")
+        public static let localTextureEmpty = L10nKey(rawValue: "shell.capture.local_texture_empty")
+        public static let localTextureMemoryFormat = L10nKey(rawValue: "shell.capture.local_texture_memory_format")
+        public static let localTexturePickFile = L10nKey(rawValue: "shell.capture.local_texture_pick_file")
+        public static let localTexturePickPhoto = L10nKey(rawValue: "shell.capture.local_texture_pick_photo")
+        public static let localTexturePickerTitle = L10nKey(rawValue: "shell.capture.local_texture_picker_title")
+        public static let localTexturePromotedStatus = L10nKey(rawValue: "shell.capture.local_texture_promoted_status")
+        public static let localTextureRemoveBtn = L10nKey(rawValue: "shell.capture.local_texture_remove_btn")
+        public static let localTextureRevertBtn = L10nKey(rawValue: "shell.capture.local_texture_revert_btn")
+        public static let localTextureRevertedStatus = L10nKey(rawValue: "shell.capture.local_texture_reverted_status")
+        public static let localTextureSectionHint = L10nKey(rawValue: "shell.capture.local_texture_section_hint")
+        public static let localTextureSectionTitle = L10nKey(rawValue: "shell.capture.local_texture_section_title")
+        public static let localTextureUploadBtn = L10nKey(rawValue: "shell.capture.local_texture_upload_btn")
+        public static let micElapsedFormat = L10nKey(rawValue: "shell.capture.mic_elapsed_format")
+        public static let micLevelLabel = L10nKey(rawValue: "shell.capture.mic_level_label")
+        public static let micPermissionDenied = L10nKey(rawValue: "shell.capture.mic_permission_denied")
+        public static let micPlayBtn = L10nKey(rawValue: "shell.capture.mic_play_btn")
+        public static let micStartBtn = L10nKey(rawValue: "shell.capture.mic_start_btn")
+        public static let micStopBtn = L10nKey(rawValue: "shell.capture.mic_stop_btn")
+        public static let micStopPreviewBtn = L10nKey(rawValue: "shell.capture.mic_stop_preview_btn")
+        public static let micSubtitle = L10nKey(rawValue: "shell.capture.mic_subtitle")
+        public static let micTitle = L10nKey(rawValue: "shell.capture.mic_title")
+        public static let micUseRecordingBtn = L10nKey(rawValue: "shell.capture.mic_use_recording_btn")
+        public static let micVoicePausedNotice = L10nKey(rawValue: "shell.capture.mic_voice_paused_notice")
+        public static let openSettings = L10nKey(rawValue: "shell.capture.open_settings")
+        public static let recordSound = L10nKey(rawValue: "shell.capture.record_sound")
+        public static let allKeys: [L10nKey] = [
+            cameraCaptureBtn,
+            cameraPermissionDenied,
+            cameraRetakeBtn,
+            cameraSizeLabel,
+            cameraTilePreview,
+            cameraTitle,
+            cameraUnavailable,
+            cameraUsePhotoBtn,
+            capturePhoto,
+            localTextureActiveBadge,
+            localTextureAppliedStatus,
+            localTextureApplyBtn,
+            localTextureDecodeError,
+            localTextureEmpty,
+            localTextureMemoryFormat,
+            localTexturePickFile,
+            localTexturePickPhoto,
+            localTexturePickerTitle,
+            localTexturePromotedStatus,
+            localTextureRemoveBtn,
+            localTextureRevertBtn,
+            localTextureRevertedStatus,
+            localTextureSectionHint,
+            localTextureSectionTitle,
+            localTextureUploadBtn,
+            micElapsedFormat,
+            micLevelLabel,
+            micPermissionDenied,
+            micPlayBtn,
+            micStartBtn,
+            micStopBtn,
+            micStopPreviewBtn,
+            micSubtitle,
+            micTitle,
+            micUseRecordingBtn,
+            micVoicePausedNotice,
+            openSettings,
+            recordSound,
+        ]
+    }
+
     public enum Backup {
         public static let appVersionLabel = L10nKey(rawValue: "shell.backup.app_version_label")
         public static let applyRestoreAction = L10nKey(rawValue: "shell.backup.apply_restore_action")
@@ -5398,7 +5479,7 @@ extension LocalizedStrings.Shell {
         public static let allKeys: [L10nKey] = [accountLabel, addOutfitMode, bannerReviewAction, bannerTitle, composeImAction, composeNotecardAction, composeOutfitAction, deleteAction, editAction, emptyChat, emptyLookbook, emptyOutbox, encryptionUnavailable, errorEmptyContent, errorNotecardTooLarge, errorQueueFull, hubButton, hubButtonWithCount, hubTitle, imBodyLabel, imNoPeers, imPeerLabel, imReplyTitle, notecardBodyLabel, notecardDescriptionLabel, notecardTitleLabel, outfitFolderIdLabel, outfitModeAdd, outfitModeReplace, outfitPinnedBadge, outfitTitleLabel, queueAction, replaceOutfitMode, reviewApprovalNotice, reviewSendAction, reviewSendingStatus, reviewSummary, reviewTitle, saveAction, staleBadge, statusFailed, statusPending, statusSyncing, tabChat, tabLookbook, tabOutbox]
     }
 
-    public static var allKeys: [L10nKey] { [Accessibility.allKeys, AutoReplace.allKeys, Backup.allKeys, Beacons.allKeys, Places.allKeys, LinkManager.allKeys, RegionRestart.allKeys, RegionEstate.allKeys, Mcp.allKeys, People.allKeys, AvatarHealth.allKeys, AbuseReport.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, BugReport.allKeys, BuildStudio.allKeys, BuyLandValidation.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, ChatAi.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, Groups.allKeys, Help.allKeys, Inventory.allKeys, InventoryExt.allKeys, Language.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Logo.allKeys, MarketplaceListings.allKeys, MediaFilter.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, Notifications.allKeys, OfflineOutbox.allKeys, Omnifilter.allKeys, Onboarding.allKeys, Outfits.allKeys, Payment.allKeys, Pip.allKeys, PrivacyShield.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDialog.allKeys, SidePane.allKeys, ShapeStudio.allKeys, SharedMedia.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Thumbnail.allKeys, Typed.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
+    public static var allKeys: [L10nKey] { [Accessibility.allKeys, AutoReplace.allKeys, Backup.allKeys, Beacons.allKeys, Places.allKeys, LinkManager.allKeys, RegionRestart.allKeys, RegionEstate.allKeys, Mcp.allKeys, People.allKeys, AvatarHealth.allKeys, AbuseReport.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, BugReport.allKeys, BuildStudio.allKeys, BuyLandValidation.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, ChatAi.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, Groups.allKeys, Help.allKeys, Inventory.allKeys, InventoryExt.allKeys, Language.allKeys, LocalCapture.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Logo.allKeys, MarketplaceListings.allKeys, MediaFilter.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, Notifications.allKeys, OfflineOutbox.allKeys, Omnifilter.allKeys, Onboarding.allKeys, Outfits.allKeys, Payment.allKeys, Pip.allKeys, PrivacyShield.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDialog.allKeys, SidePane.allKeys, ShapeStudio.allKeys, SharedMedia.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Thumbnail.allKeys, Typed.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
 }
 
 public extension String {

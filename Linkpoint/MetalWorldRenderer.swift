@@ -1303,6 +1303,17 @@
             }
         }
 
+        override func evictTextures(_ ids: Set<UUID>) {
+            guard !ids.isEmpty else { return }
+            _ = textureUploadDriver.evictTextures(ids)
+            super.evictTextures(ids)
+        }
+
+        override func evictLocalTextures() {
+            _ = textureUploadDriver.evictLocalTextures()
+            super.evictLocalTextures()
+        }
+
         private func resolveGpuTexture(
             id: UUID?,
             priorityTier: Int,

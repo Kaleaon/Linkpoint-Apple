@@ -276,7 +276,7 @@ final class WorldViewportHostController {
             boundTeleportStore = teleportStore
             boundLifecycleStore = lifecycleStore
             boundCommerceStore = commerceStore
-            engine?.textureFetchSource = commerceStore.textureFetchSource
+            engine?.textureFetchSource = commerceStore.effectiveTextureFetchSource
             engine?.meshSupply = renderingStore.waterPrimMeshSupply
             syncFromStore(
                 renderingStore: renderingStore,
@@ -389,7 +389,7 @@ final class WorldViewportHostController {
         createdEngine.avatarYaw = renderingStore.movementBodyYaw
         createdEngine.hoverHeight = renderingStore.quickPrefsHoverHeight
         createdEngine.isFlying = renderingStore.quickPrefsIsFlying
-        createdEngine.textureFetchSource = commerceStore.textureFetchSource
+        createdEngine.textureFetchSource = commerceStore.effectiveTextureFetchSource
         createdEngine.meshSupply = renderingStore.waterPrimMeshSupply
         createdEngine.applyGraphicsSettings(renderingStore.graphicsRenderPreferences.snapshot())
         createdEngine.updateAvatarRenderOverrides(renderingStore.avatarRenderOverrides)
@@ -1526,6 +1526,8 @@ struct WorldViewportHostView: View {
             }
             .onChange(of: activeRegionName) { oldRegion, newRegion in
                 guard oldRegion != newRegion else { return }
+                commerceInventoryStore.clearLocalTexturesForSessionReset()
+                controller.engine?.evictLocalTextures()
                 controller.engine?.clearFocusTargetForRegionChange()
                 if let mode = controller.engine?.cameraState.mode {
                     controller.cockpit.cameraModeLabel = mode.label
@@ -1928,6 +1930,22 @@ struct WorldViewportHostView: View {
                 unbindDirectorVideoRecorder()
             }
         #endif
+            .onAppear {
+                commerceInventoryStore.onLocalTexturesEvicted = { evictedIds in
+                    controller.engine?.evictTextures(evictedIds)
+                }
+                commerceInventoryStore.onApplyLocalFaceTexture = { localId, faceIndex, textureId in
+                    controller.engine?.applyLocalFaceTextureOverride(
+                        localId: localId,
+                        faceIndex: faceIndex,
+                        textureId: textureId
+                    )
+                }
+            }
+            .onDisappear {
+                commerceInventoryStore.onLocalTexturesEvicted = nil
+                commerceInventoryStore.onApplyLocalFaceTexture = nil
+            }
             .sheet(item: $buildStudioTarget) { target in
                 BuildStudioSheetView(
                     target: target,

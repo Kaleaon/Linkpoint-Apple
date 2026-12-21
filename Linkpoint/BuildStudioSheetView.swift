@@ -348,6 +348,8 @@ struct BuildStudioSheetView: View {
     @State private var selectedFaceIndex: Int
     @State private var status: BuildStudioStatus?
     @State private var activeAssetPicker: BuildStudioAssetPickerRequest?
+    @State private var showLocalTexturePicker = false
+    @State private var promotedLocalTexture: LocalTextureEntry?
     @State private var pendingDestructiveAction: PendingDestructiveAction?
 
     // Create tab state
@@ -674,6 +676,29 @@ struct BuildStudioSheetView: View {
             )
             .environment(commerceInventoryStore)
         }
+        .sheet(isPresented: $showLocalTexturePicker) {
+            LocalTexturePickerSheetView { entry in
+                applyLocalTexturePreview(entry)
+            }
+            .environment(commerceInventoryStore)
+        }
+        .sheet(item: $promotedLocalTexture) { localEntry in
+            AssetUploadView(
+                initialFolderId: nil,
+                initialKind: .image,
+                prequeuedFiles: [(localEntry.pngBytes, "\(localEntry.displayName).png")],
+                onUploadCompleted: { receipts in
+                    if let first = receipts.first {
+                        handlePromotedLocalTextureUploaded(
+                            localEntry: localEntry,
+                            serverAssetId: first.assetId
+                        )
+                    }
+                    promotedLocalTexture = nil
+                }
+            )
+            .environment(commerceInventoryStore)
+        }
         .destructiveConfirmation($pendingDestructiveAction)
     }
 
@@ -778,6 +803,8 @@ struct BuildStudioSheetView: View {
                     )
                 }
             )
+
+            localTextureSection
 
             HStack(alignment: .bottom, spacing: 8) {
                 AccessibleLabeledTextField(
@@ -896,6 +923,121 @@ struct BuildStudioSheetView: View {
             .buttonStyle(.borderedProminent)
             .accessibilityIdentifier("build_apply_texture")
         }
+    }
+
+    private var activeLocalTextureBinding: LocalTextureFaceBinding? {
+        _ = commerceInventoryStore.localTextureRevision
+        return commerceInventoryStore.localTextureRegistry.bindingForFace(
+            localId: target.localId,
+            faceIndex: selectedFaceIndex
+        )
+    }
+
+    private var activeLocalTextureEntry: LocalTextureEntry? {
+        guard let binding = activeLocalTextureBinding else { return nil }
+        return commerceInventoryStore.localTextureRegistry.entry(for: binding.localTextureId)
+    }
+
+    private var localTextureSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(L10n.Shell.LocalCapture.localTextureSectionTitle.key)
+                    .linkpointFont(.subheadline)
+                    .fontWeight(.semibold)
+                Spacer(minLength: 0)
+                if activeLocalTextureBinding != nil {
+                    Text(L10n.Shell.LocalCapture.localTextureActiveBadge.key)
+                        .linkpointFont(.caption)
+                        .foregroundStyle(theme.scheme.onPrimary.color)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Color.accentColor, in: Capsule())
+                        .accessibilityIdentifier("build_local_texture_active_badge")
+                }
+            }
+            Text(L10n.Shell.LocalCapture.localTextureSectionHint.key)
+                .linkpointFont(.caption)
+                .foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                Button(L10n.Shell.LocalCapture.localTextureApplyBtn.key) {
+                    showLocalTexturePicker = true
+                }
+                .buttonStyle(.bordered)
+                .frame(minHeight: minTouchTarget)
+                .accessibilityIdentifier("build_local_texture_apply_btn")
+
+                if activeLocalTextureBinding != nil {
+                    Button(L10n.Shell.LocalCapture.localTextureRevertBtn.key) {
+                        revertLocalTexturePreview()
+                    }
+                    .buttonStyle(.bordered)
+                    .frame(minHeight: minTouchTarget)
+                    .accessibilityIdentifier("build_local_texture_revert_btn")
+                }
+
+                if let entry = activeLocalTextureEntry, !entry.pngBytes.isEmpty {
+                    Button(L10n.Shell.LocalCapture.localTextureUploadBtn.key) {
+                        promotedLocalTexture = entry
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .frame(minHeight: minTouchTarget)
+                    .accessibilityIdentifier("build_local_texture_upload_btn")
+                }
+            }
+        }
+        .padding(12)
+        .background(theme.scheme.surfaceContainer.color, in: RoundedRectangle(cornerRadius: 12))
+        .accessibilityIdentifier("build_local_texture_section")
+    }
+
+    private func applyLocalTexturePreview(_ entry: LocalTextureEntry) {
+        let currentFace = workingState.legacyFace(for: selectedFaceIndex)
+        let originalServerId = BuildStudioTextureLogic.parseRequiredUuid(legacyTextureUuidText)
+            ?? currentFace.textureId
+        let applied = commerceInventoryStore.applyLocalTextureToFace(
+            localId: target.localId,
+            faceIndex: selectedFaceIndex,
+            localTextureId: entry.id,
+            originalServerTextureId: originalServerId
+        )
+        if applied {
+            pickedLegacyTextureName = entry.displayName
+            status = BuildStudioStatus(
+                message: L10n.Shell.LocalCapture.localTextureAppliedStatus.localized(in: locale),
+                isError: false
+            )
+        }
+    }
+
+    private func revertLocalTexturePreview() {
+        if let restoredServerId = commerceInventoryStore.revertLocalTextureFace(
+            localId: target.localId,
+            faceIndex: selectedFaceIndex
+        ) {
+            legacyTextureUuidText = restoredServerId.uuidString.lowercased()
+            pickedLegacyTextureName = nil
+            status = BuildStudioStatus(
+                message: L10n.Shell.LocalCapture.localTextureRevertedStatus.localized(in: locale),
+                isError: false
+            )
+        }
+    }
+
+    private func handlePromotedLocalTextureUploaded(
+        localEntry: LocalTextureEntry,
+        serverAssetId: UUID
+    ) {
+        _ = commerceInventoryStore.promoteLocalTexture(
+            localEntry.id,
+            toServerAssetId: serverAssetId
+        )
+        legacyTextureUuidText = serverAssetId.uuidString.lowercased()
+        pickedLegacyTextureName = localEntry.displayName
+        applyLegacyTexture()
+        status = BuildStudioStatus(
+            message: L10n.Shell.LocalCapture.localTexturePromotedStatus.localized(in: locale),
+            isError: false
+        )
     }
 
     private var texGenPickerBinding: Binding<BuildStudioTexGenMode> {

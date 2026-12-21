@@ -3552,8 +3552,13 @@ final class SessionBridge {
             return true
         }
         commerceInventoryStore.onApplyLegacyObjectTexture = { [weak self] localId, _, textureEntry in
-            guard let session = self?.session, localId > 0 else { return false }
-            let encoded = textureEntry.encodeData()
+            guard let self, let session = self.session, localId > 0 else { return false }
+            let sanitized = self.commerceInventoryStore.localTextureRegistry.sanitizeForSimulator(
+                localId: localId,
+                textureEntry: textureEntry
+            )
+            guard !LocalTextureRegistry.containsSyntheticUuid(in: sanitized) else { return false }
+            let encoded = sanitized.encodeData()
             guard !encoded.isEmpty else { return false }
             let payload = KotlinByteArray(size: Int32(encoded.count))
             for (index, byte) in encoded.enumerated() {
@@ -8999,6 +9004,7 @@ final class SessionBridge {
                     )
                     self.clearSceneStore()
                     self.clearTemporaryBlacklist()
+                    self.commerceInventoryStore.clearLocalTexturesForSessionReset()
                     let action = self.voiceCoordinator.onRegionEntered()
                     if action == .leaveSpatialKeepIntent {
                         self.stopVoiceSpatialTick()
