@@ -15,6 +15,8 @@ struct AbuseReportSheetView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
 
     let prefill: AbuseReportPrefill
     var onSubmitted: ((String) -> Void)?
@@ -131,7 +133,7 @@ struct AbuseReportSheetView: View {
         Section {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: isConnected ? "exclamationmark.triangle.fill" : "wifi.slash")
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(theme.statusChromeColor(.warning, colourblindPreset: colourblindPreset, highContrast: highContrast))
                     .accessibilityHidden(true)
                 Text(isConnected ? AbuseReportValidator.unsupportedNotice : AbuseReportValidator.offlineNotice)
                     .linkpointFont(.footnote)
@@ -146,7 +148,7 @@ struct AbuseReportSheetView: View {
         Section {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: result.isSubmitted ? "checkmark.circle.fill" : "xmark.octagon.fill")
-                    .foregroundStyle(result.isSubmitted ? .green : .red)
+                    .foregroundStyle(theme.statusChromeColor(result.isSubmitted ? .positive : .error, colourblindPreset: colourblindPreset, highContrast: highContrast))
                     .accessibilityHidden(true)
                 Text(result.statusMessage)
                     .linkpointFont(.footnote)
@@ -351,7 +353,7 @@ struct AbuseReportSheetView: View {
         case .failed(let reason):
             Text(reason)
                 .linkpointFont(.footnote)
-                .foregroundStyle(.red)
+                .foregroundStyle(theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast))
         }
     }
 

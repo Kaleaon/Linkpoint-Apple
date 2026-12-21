@@ -182,6 +182,19 @@ final class StereoRefractionPasses {
     /// (the trunk's cubemap branch has no per-eye pass).
     var monoTexture: AnyObject? { mono.texture }
 
+    /// The sampleable depth texture for the mono pass, or nil before resize.
+    var monoDepthTexture: AnyObject? { mono.depthTexture }
+
+    /// The sampleable depth texture for a specific stereo eye pass, or nil before resize.
+    func depthTexture(for eye: StereoRefractionEye) -> AnyObject? {
+        switch eye {
+        case .left:
+            return left.depthTexture
+        case .right:
+            return right.depthTexture
+        }
+    }
+
     /// True once all three passes hold a target (i.e.
     /// after the first `resize`).
     var isReady: Bool { mono.isReady && left.isReady && right.isReady }
@@ -239,6 +252,19 @@ final class StereoRefractionPasses {
         }
     }
 
+    /// Render one eye's behind-water scene, then bind both its colour and
+    /// sampleable depth textures before the eye's main render.
+    func renderEye(_ eye: StereoRefractionEye, binder: (AnyObject?, AnyObject?) -> Void) {
+        switch eye {
+        case .left:
+            left.render()
+            if let texture = left.texture { binder(texture, left.depthTexture) }
+        case .right:
+            right.render()
+            if let texture = right.texture { binder(texture, right.depthTexture) }
+        }
+    }
+
     /// Leaving the stereo preview: restore the mono
     /// texture now instead of waiting up to a second
     /// for the next syncEnvironment (the trunk's mono
@@ -251,6 +277,11 @@ final class StereoRefractionPasses {
     /// trunk passes its nullable mono texture through.
     func leaveStereo(binder: StereoRefractionBinder) {
         binder(mono.texture)
+    }
+
+    /// Leaving the stereo preview: restore both the mono colour and depth textures.
+    func leaveStereo(binder: (AnyObject?, AnyObject?) -> Void) {
+        binder(mono.texture, mono.depthTexture)
     }
 
     /// Destroy the two eye passes (their targets with

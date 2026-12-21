@@ -42,6 +42,8 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     static let autoResetSkeletonAfterStandUpDefaultsKey = "linkpoint.avatarHealth.autoResetSkeletonAfterStandUp"
     /// Optional Camera preference (Firestorm parity: DisableCameraConstraints) lifting the 64 m / 80 m distance limits to 512 m.
     static let disableCameraConstraintsDefaultsKey = "linkpoint.camera.disableCameraConstraints"
+    /// Persisted 3D avatar name tag & in-world hover text overlay settings.
+    static let nameTagSettingsDefaultsKey = "linkpoint.overlay.nameTagAndHoverTextSettings.v1"
     /// Persistent 3D in-world avatar name tag & floating object hover text overlay preferences.
     static let worldOverlayLabelSettingsDefaultsKey = "linkpoint.worldOverlayLabelSettings"
     /// The interrupted-start check runs once per process: a later
@@ -68,6 +70,25 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     func setDisableCameraConstraints(_ enabled: Bool) {
         disableCameraConstraints = enabled
         UserDefaults.standard.set(enabled, forKey: Self.disableCameraConstraintsDefaultsKey)
+    }
+
+    /// 3D billboard name tag and floating object hover text visibility settings.
+    private(set) var nameTagSettings: WorldBillboardLabelSettings = RenderingSettingsStore.loadNameTagSettings()
+
+    func updateNameTagSettings(_ settings: WorldBillboardLabelSettings) {
+        let clamped = settings.clamped()
+        nameTagSettings = clamped
+        if let encoded = try? JSONEncoder().encode(clamped) {
+            UserDefaults.standard.set(encoded, forKey: Self.nameTagSettingsDefaultsKey)
+        }
+    }
+
+    static func loadNameTagSettings(defaults: UserDefaults = .standard) -> WorldBillboardLabelSettings {
+        guard let data = defaults.data(forKey: nameTagSettingsDefaultsKey),
+              let decoded = try? JSONDecoder().decode(WorldBillboardLabelSettings.self, from: data) else {
+            return .defaultSettings
+        }
+        return decoded.clamped()
     }
 
     /// Persistent 3D in-world name tag and floating object hover text settings.
@@ -98,10 +119,10 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     func resetWorldOverlayLabelSettings(defaults: UserDefaults = .standard) {
         updateWorldOverlayLabelSettings(.default, defaults: defaults)
     }
-
     /// Native iOS `SceneStore` conforming to `SceneCullIndex`, populated from
     /// active region object updates and queried by `SharedSceneCuller` and LOD debug.
     @ObservationIgnored let sceneStore = SceneStore()
+    private(set) var selfAttachmentsRevision: Int = 0
     /// Latest camera eye position reported by `WorldViewportHostController` for LOD histograms.
     @ObservationIgnored private(set) var latestCameraPosition = SIMD3<Float>(128, 128, 22)
     /// Session and persisted object/avatar derender blacklist store (Mirror Cycle 529).
@@ -169,6 +190,9 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     @ObservationIgnored let waterPrimRenderer = WaterPrimRenderer()
     /// Provider wired by `SessionBridge` to capture a live `WorldLiveSceneSnapshot` from `session.scene.snapshot()`.
     @ObservationIgnored var liveSceneSnapshotProvider: (([Float]) -> WorldLiveSceneSnapshot?)?
+    /// Version-gated provider wired by `SessionBridge` that returns `.unchanged` before calling
+    /// `session.scene.snapshot()` when the composite scene sync token matches the last synced state.
+    @ObservationIgnored var liveSceneSnapshotResultProvider: (([Float], Bool) -> WorldLiveSceneSnapshotFetchResult)?
     /// Latest live 3D scene snapshot published by `SessionBridge` / `WorldViewportHostController`
     /// and observed reactively by `VisionOsImmersiveWorldView` without a duplicate engine or polling timer.
     private(set) var latestLiveSceneSnapshot: WorldLiveSceneSnapshot?
@@ -187,14 +211,37 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         liveSceneRevision &+= 1
     }
 
+    /// Fetch the latest live scene snapshot result, returning `.unchanged` on idle ticks
+    /// without re-running `publishLiveSceneSnapshot`'s O(N) equality check.
+    func fetchLiveSceneSnapshotResult(
+        terrainHeights: [Float],
+        forceRefresh: Bool = false
+    ) -> WorldLiveSceneSnapshotFetchResult {
+        if let resultProvider = liveSceneSnapshotResultProvider {
+            let result = resultProvider(terrainHeights, forceRefresh)
+            if case .updated(let snapshot) = result {
+                publishLiveSceneSnapshot(snapshot)
+            }
+            return result
+        }
+        guard let snapshot = liveSceneSnapshotProvider?(terrainHeights) else {
+            return .unavailable
+        }
+        publishLiveSceneSnapshot(snapshot)
+        return .updated(snapshot)
+    }
+
     /// Fetch the latest live scene snapshot (objects, worn HUDs, terrain heights, water state, water prims, animesh)
     /// and publish it to shared scene observers.
     func fetchLiveSceneSnapshot(terrainHeights: [Float]) -> WorldLiveSceneSnapshot? {
-        guard let snapshot = liveSceneSnapshotProvider?(terrainHeights) else {
+        switch fetchLiveSceneSnapshotResult(terrainHeights: terrainHeights, forceRefresh: false) {
+        case .updated(let snapshot):
+            return snapshot
+        case .unchanged:
+            return latestLiveSceneSnapshot
+        case .unavailable:
             return nil
         }
-        publishLiveSceneSnapshot(snapshot)
-        return snapshot
     }
 
     @ObservationIgnored private(set) var filamentLightCount: Int = 0
@@ -226,6 +273,71 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     var lodFactor: Float = LodPreferences.defaultLodFactor
     var drawDistance: Int = LodPreferences.defaultDrawDistance
     var showLodDebug: Bool = false
+
+    // MARK: - Highlight Transparent & Six-Category Beacons (session-only, default OFF on launch)
+
+    /// In-memory Highlight Transparent diagnostic overlay toggle (defaults to false on launch).
+    var highlightTransparentEnabled: Bool = false
+    /// In-memory six-category Beacons overlay settings (defaults to all off on launch).
+    var beaconSettings: BeaconOverlaySettings = .default
+
+    /// True when at least one beacon category and display mode is active.
+    var hasActiveBeacon: Bool {
+        beaconSettings.hasActiveBeacon
+    }
+
+    /// True when any visual inspection override (Highlight Transparent or Beacons) is active.
+    var hasActiveRenderFilterOverrides: Bool {
+        highlightTransparentEnabled || hasActiveBeacon
+    }
+
+    func setHighlightTransparentEnabled(_ enabled: Bool) {
+        if highlightTransparentEnabled != enabled {
+            highlightTransparentEnabled = enabled
+        }
+    }
+
+    func toggleHighlightTransparent() {
+        highlightTransparentEnabled.toggle()
+    }
+
+    func setBeaconSettings(_ settings: BeaconOverlaySettings) {
+        var normalized = settings
+        normalized.setLineWidth(settings.lineWidth)
+        if beaconSettings != normalized {
+            beaconSettings = normalized
+        }
+    }
+
+    func setBeaconCategory(_ category: BeaconCategory, enabled: Bool) {
+        var next = beaconSettings
+        next.setCategory(category, enabled: enabled)
+        setBeaconSettings(next)
+    }
+
+    func setBeaconShowLines(_ show: Bool) {
+        var next = beaconSettings
+        next.showBeaconLines = show
+        setBeaconSettings(next)
+    }
+
+    func setBeaconShowHighlights(_ show: Bool) {
+        var next = beaconSettings
+        next.showHighlights = show
+        setBeaconSettings(next)
+    }
+
+    func setBeaconLineWidth(_ width: Int) {
+        var next = beaconSettings
+        next.setLineWidth(width)
+        setBeaconSettings(next)
+    }
+
+    func clearAllBeacons() {
+        var next = beaconSettings
+        next.clearAll()
+        setBeaconSettings(next)
+    }
     #if !SWIFT_PACKAGE
         // LodDebugSnapshot lives in LodDebugOverlay.swift, excluded from
         // the SwiftPM LinkpointCore target (Package.swift); the Xcode app
@@ -570,6 +682,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     // Account bindings & session flags
     @ObservationIgnored private var hasActiveSession: Bool = false
     @ObservationIgnored private var sessionCapabilities: [String: String] = [:]
+    private(set) var endpointSecurityPolicy: EndpointSecurityPolicy = .publicOnly
     @ObservationIgnored private var graphicsRenderAccount: (gridKey: String, name: String)?
     @ObservationIgnored private var animeshAccount: (gridKey: String, name: String)?
     @ObservationIgnored private var lodAccount: (gridKey: String, name: String)?
@@ -646,10 +759,32 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         // settings by loadWorldInputSettings(); nothing to load here.
     }
 
+    /// Exposes the active hover-sync URLSession delegate for unit tests.
+    var hoverSyncSessionDelegate: URLSessionDelegate? {
+        hoverSyncCoordinator.sessionDelegate
+    }
+
+    /// Updates the active grid `EndpointSecurityPolicy`, invalidates prior
+    /// hover-sync sessions if the policy changed, and re-filters cached capabilities.
+    func updateEndpointSecurityPolicy(_ policy: EndpointSecurityPolicy) {
+        endpointSecurityPolicy = policy
+        hoverSyncCoordinator.updateEndpointSecurityPolicy(policy)
+        if !sessionCapabilities.isEmpty {
+            sessionCapabilities = policy.filterCapabilityUrls(sessionCapabilities)
+        }
+    }
+
     // MARK: - Session Binding
 
-    func bindSession(gridKey: String, name: String, selfAvatarId: UUID? = nil) {
+    func bindSession(
+        gridKey: String,
+        name: String,
+        selfAvatarId: UUID? = nil,
+        endpointSecurityPolicy: EndpointSecurityPolicy = .publicOnly
+    ) {
         hasActiveSession = true
+        self.endpointSecurityPolicy = endpointSecurityPolicy
+        hoverSyncCoordinator.resetEndpointSecurityPolicy(to: endpointSecurityPolicy)
         movementWireState = (onDispatchCoreMovement != nil || onSetCoreMovement != nil || onDispatchMovement != nil) ? .ready : .pendingBaseGapB346_1
         graphicsRenderAccount = (gridKey: gridKey, name: name)
         graphicsRenderPreferences = GraphicsRenderPreferences.load(gridKey: gridKey, name: name)
@@ -726,8 +861,49 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         #endif
     }
 
+    /// Reloads all per-account persisted preferences and settings files for the
+    /// currently bound session (or remembered pre-login account when signed out)
+    /// after a backup restore completes.
+    func reloadPersistedPreferencesForActiveAccount() {
+        guard let account = graphicsRenderAccount else {
+            loadRememberedPreLoginSettings(account: onRememberedAccount?())
+            return
+        }
+        graphicsRenderPreferences = GraphicsRenderPreferences.load(
+            gridKey: account.gridKey,
+            name: account.name
+        )
+        predictivePreloader.enabled = graphicsRenderPreferences.predictiveTexturePreloading
+        renderBackend = RenderBackend.byKey(graphicsRenderPreferences.renderBackendKey)
+
+        let storedLodPrefs = LodPreferences.load(
+            gridKey: account.gridKey,
+            name: account.name
+        )
+        let reconciledLodPrefs = LodPreferences.reconciled(
+            with: graphicsRenderPreferences,
+            showLodDebug: storedLodPrefs.showLodDebug
+        )
+        applyLodPreferences(reconciledLodPrefs)
+
+        loadCachePreferences(gridKey: account.gridKey, name: account.name)
+        loadWorldInputSettings()
+        eepPresets = eepPresetStore.load(gridKey: account.gridKey, name: account.name)
+        loadAppearance()
+        loadAccessibilitySettings()
+
+        #if !SWIFT_PACKAGE
+            animeshPreferences = AnimeshPreferences.load(
+                gridKey: account.gridKey,
+                name: account.name
+            )
+            onApplyCoreAnimeshSettings?(animeshPreferences)
+            loadLanguagePreference()
+        #endif
+    }
+
     func applyCapabilities(_ capabilities: [String: String]) {
-        sessionCapabilities = capabilities
+        sessionCapabilities = endpointSecurityPolicy.filterCapabilityUrls(capabilities)
     }
 
     // MARK: - Graphics, Render Backend & Adaptive Quality
@@ -1074,9 +1250,16 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         sceneStore.remove(localId: localId)
     }
 
+    /// Replace the resolved self-worn attachment index and bump the observable revision.
+    func replaceSelfAttachments(_ records: [SelfWornAttachmentRecord]) {
+        sceneStore.replaceSelfAttachments(records)
+        selfAttachmentsRevision &+= 1
+    }
+
     /// Clear all region objects on region change or logout.
     func clearSceneStore() {
         sceneStore.clear()
+        selfAttachmentsRevision &+= 1
         clearSimTelemetry()
     }
 
@@ -2884,6 +3067,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         onSelfPoserOverridesChanged?([:])
         movementWireState = .pendingBaseGapB346_1
         sessionCapabilities = [:]
+        endpointSecurityPolicy = .publicOnly
         adaptiveFrameGovernor.reset()
         adaptiveBudgetSnapshot = nil
         lastRenderStatsEffects = []

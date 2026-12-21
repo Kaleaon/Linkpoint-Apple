@@ -101,6 +101,7 @@ enum WorldChatBarGeometry {
     static let barTestTag = "world_chat_bar"
     static let feedTestTag = "world_chat_feed"
     static let historyToggleTestTag = "world_chat_history_toggle"
+    static let recentLinesTestTag = "world_chat_recent_lines"
     static let rangeToggleTestTag = "world_chat_range_toggle"
     static let inputTestTag = "world_chat_input"
     static let sendTestTag = "world_chat_send"

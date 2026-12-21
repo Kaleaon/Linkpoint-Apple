@@ -17,6 +17,7 @@ enum BuildStudioTab: String, CaseIterable, Identifiable, Equatable, Sendable {
     case general
     case object
     case shape
+    case features
     case texture
     case content
 
@@ -28,6 +29,7 @@ enum BuildStudioTab: String, CaseIterable, Identifiable, Equatable, Sendable {
         case .general: return "General"
         case .object: return "Object"
         case .shape: return "Shape"
+        case .features: return "Features"
         case .texture: return "Texture"
         case .content: return "Content"
         }
@@ -39,6 +41,7 @@ enum BuildStudioTab: String, CaseIterable, Identifiable, Equatable, Sendable {
         case .general: return "info.circle"
         case .object: return "cube.transparent"
         case .shape: return "slider.horizontal.3"
+        case .features: return "sparkles"
         case .texture: return "paintpalette"
         case .content: return "folder"
         }
@@ -364,8 +367,412 @@ struct BuildStudioObjectFlags: Equatable, Sendable {
     var castsShadows: Bool = false
 }
 
+/// Second Life `ObjectExtraParams` (`Low 99`) `ParamType` wire constants (`llprimitive.h`).
+enum BuildStudioExtraParamType {
+    static let flexible: Int = 0x10
+    static let light: Int = 0x20
+    static let lightImage: Int = 0x40
+    static let extendedMesh: Int = 0x70
+    static let renderMaterial: Int = 0x80
+    static let reflectionProbe: Int = 0x90
+}
+
+/// Second Life physics shape types (`ObjectFlagUpdate` `ExtraPhysics.PhysicsShapeType`).
+enum BuildStudioPhysicsShapeType: Int, CaseIterable, Identifiable, Equatable, Sendable {
+    case prim = 0
+    case none = 1
+    case convexHull = 2
+
+    var id: Int { rawValue }
+
+    var label: String {
+        switch self {
+        case .prim: return "Prim"
+        case .none: return "None"
+        case .convexHull: return "Convex Hull"
+        }
+    }
+}
+
+/// Second Life physical material codes (`ObjectMaterial`, Low 97 / `LL_MCODE_*`).
+enum BuildStudioPhysicalMaterial: Int, CaseIterable, Identifiable, Equatable, Sendable {
+    case stone = 0
+    case metal = 1
+    case glass = 2
+    case wood = 3
+    case flesh = 4
+    case plastic = 5
+    case rubber = 6
+    case light = 7
+
+    var id: Int { rawValue }
+
+    var label: String {
+        switch self {
+        case .stone: return "Stone"
+        case .metal: return "Metal"
+        case .glass: return "Glass"
+        case .wood: return "Wood"
+        case .flesh: return "Flesh"
+        case .plastic: return "Plastic"
+        case .rubber: return "Rubber"
+        case .light: return "Light"
+        }
+    }
+
+    init(wireValue: Int) {
+        self = BuildStudioPhysicalMaterial(rawValue: wireValue & 0x0F) ?? .wood
+    }
+}
+
+/// Reflection probe volume shape (`LLReflectionProbeParams` flag bit 0).
+enum BuildStudioReflectionProbeVolumeType: Int, CaseIterable, Identifiable, Equatable, Sendable {
+    case sphere = 0
+    case box = 1
+
+    var id: Int { rawValue }
+
+    var label: String {
+        switch self {
+        case .sphere: return "Sphere"
+        case .box: return "Box"
+        }
+    }
+}
+
+/// Decoded/encodable `PARAMS_REFLECTION_PROBE` (`0x90`) extra-param block (9 bytes LE).
+struct ReflectionProbeParams: Equatable, Sendable {
+    static let minAmbiance: Float = 0.0
+    static let maxAmbiance: Float = 100.0
+    static let minClipDistance: Float = 0.0
+    static let maxClipDistance: Float = 1024.0
+
+    static let flagBoxVolume: UInt8 = 0x01
+    static let flagDynamic: UInt8 = 0x02
+    static let flagMirror: UInt8 = 0x04
+
+    var ambiance: Float = 0.0
+    var clipDistance: Float = 0.0
+    var volumeType: BuildStudioReflectionProbeVolumeType = .sphere
+    var isDynamic: Bool = false
+    var isMirror: Bool = false
+
+    func clamped() -> ReflectionProbeParams {
+        func clampFloat(_ value: Float, min lo: Float, max hi: Float, fallback: Float) -> Float {
+            guard value.isFinite else { return fallback }
+            return min(max(value, lo), hi)
+        }
+        return ReflectionProbeParams(
+            ambiance: clampFloat(ambiance, min: Self.minAmbiance, max: Self.maxAmbiance, fallback: 0.0),
+            clipDistance: clampFloat(clipDistance, min: Self.minClipDistance, max: Self.maxClipDistance, fallback: 0.0),
+            volumeType: volumeType,
+            isDynamic: isDynamic,
+            isMirror: isMirror
+        )
+    }
+
+    static func parse(bytes: [UInt8]) -> ReflectionProbeParams? {
+        guard bytes.count >= 9 else { return nil }
+        func readF32(at offset: Int) -> Float {
+            var bits: UInt32 = 0
+            for i in 0 ..< 4 {
+                bits |= UInt32(bytes[offset + i]) << (8 * i)
+            }
+            let value = Float(bitPattern: bits)
+            return value.isFinite ? value : 0.0
+        }
+        let flags = bytes[8]
+        return ReflectionProbeParams(
+            ambiance: readF32(at: 0),
+            clipDistance: readF32(at: 4),
+            volumeType: (flags & flagBoxVolume) != 0 ? .box : .sphere,
+            isDynamic: (flags & flagDynamic) != 0,
+            isMirror: (flags & flagMirror) != 0
+        ).clamped()
+    }
+
+    func encode() -> [UInt8] {
+        let c = clamped()
+        var out = [UInt8](repeating: 0, count: 9)
+        func writeF32(_ value: Float, at offset: Int) {
+            let bits = value.bitPattern
+            out[offset] = UInt8(bits & 0xFF)
+            out[offset + 1] = UInt8((bits >> 8) & 0xFF)
+            out[offset + 2] = UInt8((bits >> 16) & 0xFF)
+            out[offset + 3] = UInt8((bits >> 24) & 0xFF)
+        }
+        writeF32(c.ambiance, at: 0)
+        writeF32(c.clipDistance, at: 4)
+        var flags: UInt8 = 0
+        if c.volumeType == .box { flags |= Self.flagBoxVolume }
+        if c.isDynamic { flags |= Self.flagDynamic }
+        if c.isMirror { flags |= Self.flagMirror }
+        out[8] = flags
+        return out
+    }
+}
+
+/// Physics shape type and physical simulation properties (`ObjectFlagUpdate` `ExtraPhysics`).
+struct BuildStudioPhysicsProperties: Equatable, Sendable {
+    static let minGravityMultiplier: Float = -1.0
+    static let maxGravityMultiplier: Float = 28.0
+    static let minFriction: Float = 0.0
+    static let maxFriction: Float = 255.0
+    static let minDensity: Float = 1.0
+    static let maxDensity: Float = 22587.0
+    static let minRestitution: Float = 0.0
+    static let maxRestitution: Float = 1.0
+
+    var shapeType: BuildStudioPhysicsShapeType = .prim
+    var gravityMultiplier: Float = 1.0
+    var friction: Float = 0.6
+    var density: Float = 1000.0
+    var restitution: Float = 0.5
+
+    func clamped() -> BuildStudioPhysicsProperties {
+        func clampFloat(_ value: Float, min lo: Float, max hi: Float, fallback: Float) -> Float {
+            guard value.isFinite else { return fallback }
+            return min(max(value, lo), hi)
+        }
+        return BuildStudioPhysicsProperties(
+            shapeType: shapeType,
+            gravityMultiplier: clampFloat(
+                gravityMultiplier,
+                min: Self.minGravityMultiplier,
+                max: Self.maxGravityMultiplier,
+                fallback: 1.0
+            ),
+            friction: clampFloat(friction, min: Self.minFriction, max: Self.maxFriction, fallback: 0.6),
+            density: clampFloat(density, min: Self.minDensity, max: Self.maxDensity, fallback: 1000.0),
+            restitution: clampFloat(restitution, min: Self.minRestitution, max: Self.maxRestitution, fallback: 0.5)
+        )
+    }
+}
+
+/// Editable Build Studio Features tab state matching Firestorm / SL Viewer `LLPanelVolume`.
+/// Clamps all numeric fields to Second Life simulator bounds before wire encoding.
+struct BuildStudioFeaturesDraft: Equatable, Sendable {
+    static let minLightImageFov: Double = 0.0
+    static let maxLightImageFov: Double = 3.0
+    static let minLightImageFocus: Double = -20.0
+    static let maxLightImageFocus: Double = 20.0
+    static let minLightImageAmbiance: Double = 0.0
+    static let maxLightImageAmbiance: Double = 1.0
+
+    var animatedMesh: Bool
+    var flexibleEnabled: Bool
+    var flexible: FlexibleParams
+    var lightEnabled: Bool
+    var light: LightParams
+    var lightImage: LightImageParams
+    var reflectionProbeEnabled: Bool
+    var reflectionProbe: ReflectionProbeParams
+    var physics: BuildStudioPhysicsProperties
+    var physicalMaterial: BuildStudioPhysicalMaterial
+
+    init(
+        animatedMesh: Bool = false,
+        flexibleEnabled: Bool = false,
+        flexible: FlexibleParams = .default,
+        lightEnabled: Bool = false,
+        light: LightParams = .buildFloaterDefaults,
+        lightImage: LightImageParams = .default,
+        reflectionProbeEnabled: Bool = false,
+        reflectionProbe: ReflectionProbeParams = ReflectionProbeParams(),
+        physics: BuildStudioPhysicsProperties = BuildStudioPhysicsProperties(),
+        physicalMaterial: BuildStudioPhysicalMaterial = .wood
+    ) {
+        self.animatedMesh = animatedMesh
+        self.flexibleEnabled = flexibleEnabled
+        self.flexible = flexible.clamped()
+        self.lightEnabled = lightEnabled
+        self.light = Self.clampLight(light)
+        self.lightImage = Self.clampLightImage(lightImage)
+        self.reflectionProbeEnabled = reflectionProbeEnabled
+        self.reflectionProbe = reflectionProbe.clamped()
+        self.physics = physics.clamped()
+        self.physicalMaterial = physicalMaterial
+    }
+
+    func clamped() -> BuildStudioFeaturesDraft {
+        BuildStudioFeaturesDraft(
+            animatedMesh: animatedMesh,
+            flexibleEnabled: flexibleEnabled,
+            flexible: flexible,
+            lightEnabled: lightEnabled,
+            light: light,
+            lightImage: lightImage,
+            reflectionProbeEnabled: reflectionProbeEnabled,
+            reflectionProbe: reflectionProbe,
+            physics: physics,
+            physicalMaterial: physicalMaterial
+        )
+    }
+
+    /// 4-byte little-endian `PARAMS_EXTENDED_MESH` (`0x70`) flags payload.
+    func encodedAnimatedMeshBytes() -> [UInt8] {
+        let flags: UInt32 = animatedMesh ? 0x0000_0001 : 0
+        return [
+            UInt8(flags & 0xFF),
+            UInt8((flags >> 8) & 0xFF),
+            UInt8((flags >> 16) & 0xFF),
+            UInt8((flags >> 24) & 0xFF),
+        ]
+    }
+
+    /// 16-byte little-endian `PARAMS_FLEXIBLE` (`0x10`) payload.
+    func encodedFlexibleBytes() -> [UInt8] {
+        flexible.clamped().encode()
+    }
+
+    /// 16-byte little-endian `PARAMS_LIGHT` (`0x20`) payload.
+    func encodedLightBytes() -> [UInt8] {
+        Array(Self.clampLight(light).encode())
+    }
+
+    /// 28-byte little-endian `PARAMS_LIGHT_IMAGE` (`0x40`) payload.
+    func encodedLightImageBytes() -> [UInt8] {
+        Array(Self.clampLightImage(lightImage).encode())
+    }
+
+    /// 9-byte little-endian `PARAMS_REFLECTION_PROBE` (`0x90`) payload.
+    func encodedReflectionProbeBytes() -> [UInt8] {
+        reflectionProbe.clamped().encode()
+    }
+
+    static func clampLight(_ value: LightParams) -> LightParams {
+        func clampDouble(_ v: Double, min lo: Double, max hi: Double, fallback: Double) -> Double {
+            guard v.isFinite else { return fallback }
+            return min(max(v, lo), hi)
+        }
+        return LightParams(
+            colorR: clampDouble(value.colorR, min: 0.0, max: 1.0, fallback: 1.0),
+            colorG: clampDouble(value.colorG, min: 0.0, max: 1.0, fallback: 1.0),
+            colorB: clampDouble(value.colorB, min: 0.0, max: 1.0, fallback: 1.0),
+            intensity: clampDouble(value.intensity, min: 0.0, max: 1.0, fallback: 1.0),
+            radius: clampDouble(value.radius, min: lightMinRadius, max: lightMaxRadius, fallback: lightDefaultRadius),
+            falloff: clampDouble(value.falloff, min: lightMinFalloff, max: lightMaxFalloff, fallback: lightDefaultFalloff),
+            cutoff: clampDouble(value.cutoff, min: lightMinCutoff, max: lightMaxCutoff, fallback: lightDefaultCutoff)
+        )
+    }
+
+    static func clampLightImage(_ value: LightImageParams) -> LightImageParams {
+        func clampDouble(_ v: Double, min lo: Double, max hi: Double, fallback: Double) -> Double {
+            guard v.isFinite else { return fallback }
+            return min(max(v, lo), hi)
+        }
+        return LightImageParams(
+            texture: value.texture,
+            fov: clampDouble(value.fov, min: minLightImageFov, max: maxLightImageFov, fallback: .pi / 2),
+            focus: clampDouble(value.focus, min: minLightImageFocus, max: maxLightImageFocus, fallback: 0.0),
+            ambiance: clampDouble(value.ambiance, min: minLightImageAmbiance, max: maxLightImageAmbiance, fallback: 0.0)
+        )
+    }
+}
+
+/// Standard Second Life building block types with their `pathCurve` and low-nibble `profileCurve`.
+enum BuildStudioPrimType: String, CaseIterable, Identifiable, Equatable, Sendable {
+    case box
+    case cylinder
+    case prism
+    case sphere
+    case torus
+    case tube
+    case ring
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .box: return "Box"
+        case .cylinder: return "Cylinder"
+        case .prism: return "Prism"
+        case .sphere: return "Sphere"
+        case .torus: return "Torus"
+        case .tube: return "Tube"
+        case .ring: return "Ring"
+        }
+    }
+
+    /// Second Life `PathCurve` byte (`0x10` = Line, `0x20` = Circle).
+    var pathCurve: Int {
+        switch self {
+        case .box, .cylinder, .prism: return 0x10
+        case .sphere, .torus, .tube, .ring: return 0x20
+        }
+    }
+
+    /// Low nibble of Second Life `ProfileCurve` (`0` = Circle, `1` = Square, `3` = Equal Triangle, `5` = Half Circle).
+    var profileShape: Int {
+        switch self {
+        case .box, .tube: return 1
+        case .cylinder, .torus: return 0
+        case .prism, .ring: return 3
+        case .sphere: return 5
+        }
+    }
+
+    /// True for circular-path prims whose `pathScaleX`/`pathScaleY` encode Hole Size (Torus, Tube, Ring).
+    var usesCircularPathHoleSize: Bool {
+        switch self {
+        case .torus, .tube, .ring: return true
+        case .box, .cylinder, .prism, .sphere: return false
+        }
+    }
+
+    /// True for linear-path prims where `profileBegin`/`profileEnd` is Path Cut and `pathBegin`/`pathEnd` is Slice.
+    var isLinearPath: Bool {
+        pathCurve == 0x10
+    }
+
+    /// Matches standard `(pathCurve, profileCurve & 0x0F)` combinations; returns `nil` for unknown or custom curves.
+    init?(pathCurve: Int, profileCurve: Int) {
+        switch (pathCurve & 0xFF, profileCurve & 0x0F) {
+        case (0x10, 1): self = .box
+        case (0x10, 0): self = .cylinder
+        case (0x10, 3): self = .prism
+        case (0x20, 5): self = .sphere
+        case (0x20, 0): self = .torus
+        case (0x20, 1): self = .tube
+        case (0x20, 3): self = .ring
+        default: return nil
+        }
+    }
+}
+
+/// High-nibble hollow shape options for Second Life `ProfileCurve` (`0x00`..`0x30`).
+enum BuildStudioHollowShape: Int, CaseIterable, Identifiable, Equatable, Sendable {
+    case defaultShape = 0x00
+    case circle = 0x10
+    case square = 0x20
+    case triangle = 0x30
+
+    var id: Int { rawValue }
+
+    var label: String {
+        switch self {
+        case .defaultShape: return "Default"
+        case .circle: return "Circle"
+        case .square: return "Square"
+        case .triangle: return "Triangle"
+        }
+    }
+
+    init(profileCurve: Int) {
+        switch profileCurve & 0xF0 {
+        case 0x10: self = .circle
+        case 0x20: self = .square
+        case 0x30: self = .triangle
+        default: self = .defaultShape
+        }
+    }
+}
+
 /// Editable prim shape parameters matching Firestorm Object/Shape controls with SL clamping & wire encoding.
 struct BuildStudioPrimShapeDraft: Equatable, Sendable {
+    static let defaultCircularHoleSizeX: Float = 1.0
+    static let defaultCircularHoleSizeY: Float = 0.25
+
     var pathCurve: Int
     var profileCurve: Int
     var pathBegin: Float
@@ -382,6 +789,8 @@ struct BuildStudioPrimShapeDraft: Equatable, Sendable {
     var radiusOffset: Float
     var profileBegin: Float
     var profileEnd: Float
+    var holeSizeX: Float
+    var holeSizeY: Float
 
     init(
         pathCurve: Int = 0x10,
@@ -399,7 +808,9 @@ struct BuildStudioPrimShapeDraft: Equatable, Sendable {
         skew: Float = 0.0,
         radiusOffset: Float = 0.0,
         profileBegin: Float = 0.0,
-        profileEnd: Float = 1.0
+        profileEnd: Float = 1.0,
+        holeSizeX: Float = BuildStudioPrimShapeDraft.defaultCircularHoleSizeX,
+        holeSizeY: Float = BuildStudioPrimShapeDraft.defaultCircularHoleSizeY
     ) {
         self.pathCurve = pathCurve
         self.profileCurve = profileCurve
@@ -421,6 +832,8 @@ struct BuildStudioPrimShapeDraft: Equatable, Sendable {
         let pEnd = Self.clamp(profileEnd, min: pBegin + 0.02, max: 1.0)
         self.profileBegin = pBegin
         self.profileEnd = pEnd
+        self.holeSizeX = Self.clamp(holeSizeX, min: 0.05, max: 1.0)
+        self.holeSizeY = Self.clamp(holeSizeY, min: 0.05, max: 0.50)
     }
 
     init(from primParams: PrimParams) {
@@ -440,8 +853,101 @@ struct BuildStudioPrimShapeDraft: Equatable, Sendable {
             skew: primParams.skew,
             radiusOffset: primParams.radiusOffset,
             profileBegin: primParams.profileBegin,
-            profileEnd: primParams.profileEnd
+            profileEnd: primParams.profileEnd,
+            holeSizeX: primParams.pathScaleX,
+            holeSizeY: primParams.pathScaleY
         )
+    }
+
+    /// Resolved standard prim type, or `nil` for unknown/custom curves (preserved until user picks a new type).
+    var primType: BuildStudioPrimType? {
+        BuildStudioPrimType(pathCurve: pathCurve, profileCurve: profileCurve)
+    }
+
+    /// Resolved hollow shape from the high nibble of `profileCurve`.
+    var hollowShape: BuildStudioHollowShape {
+        BuildStudioHollowShape(profileCurve: profileCurve)
+    }
+
+    /// True when `pathScaleX`/`pathScaleY` encode circular-path Hole Size (Torus, Tube, Ring, or non-sphere Circle2).
+    var usesCircularPathHoleSize: Bool {
+        if let primType {
+            return primType.usesCircularPathHoleSize
+        }
+        let curve = pathCurve & 0xF0
+        let profileShape = profileCurve & 0x0F
+        return (curve == 0x20 || curve == 0x30) && profileShape != 5
+    }
+
+    /// True for linear-path prims (Box, Cylinder, Prism) where Path Cut is profile cut and Slice is path cut.
+    var usesLinearSliceSemantics: Bool {
+        primType?.isLinearPath ?? false
+    }
+
+    var supportsTaper: Bool {
+        primType != .sphere
+    }
+
+    var supportsTopShear: Bool {
+        primType != .sphere
+    }
+
+    var supportsHoleSize: Bool {
+        usesCircularPathHoleSize
+    }
+
+    var supportsRevolutions: Bool {
+        if let primType {
+            return primType.usesCircularPathHoleSize
+        }
+        return true
+    }
+
+    var supportsRadiusOffset: Bool {
+        if let primType {
+            return primType.usesCircularPathHoleSize
+        }
+        return true
+    }
+
+    var supportsSkew: Bool {
+        if let primType {
+            return primType.usesCircularPathHoleSize
+        }
+        return true
+    }
+
+    var secondaryCutBeginTitle: String {
+        switch primType {
+        case .box, .cylinder, .prism: return "Slice Begin"
+        case .sphere: return "Dimple Begin"
+        case .torus, .tube, .ring, .none: return "Profile Cut Begin"
+        }
+    }
+
+    var secondaryCutEndTitle: String {
+        switch primType {
+        case .box, .cylinder, .prism: return "Slice End"
+        case .sphere: return "Dimple End"
+        case .torus, .tube, .ring, .none: return "Profile Cut End"
+        }
+    }
+
+    /// Switches to a standard prim type while preserving the hollow shape high nibble.
+    /// Applies default circular hole sizes (`1.0`, `0.25`) when transitioning from a non-hole-size prim to Torus, Tube, or Ring.
+    mutating func applyPrimType(_ newType: BuildStudioPrimType) {
+        let wasCircularHoleSize = usesCircularPathHoleSize
+        pathCurve = newType.pathCurve
+        profileCurve = (profileCurve & 0xF0) | (newType.profileShape & 0x0F)
+        if !wasCircularHoleSize && newType.usesCircularPathHoleSize {
+            holeSizeX = Self.defaultCircularHoleSizeX
+            holeSizeY = Self.defaultCircularHoleSizeY
+        }
+    }
+
+    /// Updates the hollow shape high nibble of `profileCurve` while preserving the prim profile low nibble.
+    mutating func applyHollowShape(_ newShape: BuildStudioHollowShape) {
+        profileCurve = (profileCurve & 0x0F) | (newShape.rawValue & 0xF0)
     }
 
     func clamped() -> BuildStudioPrimShapeDraft {
@@ -461,15 +967,24 @@ struct BuildStudioPrimShapeDraft: Equatable, Sendable {
             skew: skew,
             radiusOffset: radiusOffset,
             profileBegin: profileBegin,
-            profileEnd: profileEnd
+            profileEnd: profileEnd,
+            holeSizeX: holeSizeX,
+            holeSizeY: holeSizeY
         )
     }
 
     /// Converts the clamped draft into SL `ObjectShape` (Low 98) integer wire fields.
     var wireFields: WireFields {
         let c = clamped()
-        let pathScaleX = Int(round((1.0 - c.taperX) * 100.0))
-        let pathScaleY = Int(round((1.0 - c.taperY) * 100.0))
+        let pathScaleX: Int
+        let pathScaleY: Int
+        if c.usesCircularPathHoleSize {
+            pathScaleX = Int(round(c.holeSizeX * 100.0))
+            pathScaleY = Int(round(c.holeSizeY * 100.0))
+        } else {
+            pathScaleX = Int(round((1.0 - c.taperX) * 100.0))
+            pathScaleY = Int(round((1.0 - c.taperY) * 100.0))
+        }
         return WireFields(
             pathCurve: c.pathCurve & 0xFF,
             profileCurve: c.profileCurve & 0xFF,

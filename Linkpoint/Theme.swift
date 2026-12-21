@@ -1066,6 +1066,31 @@ func buildLinkpointExtraColors(
     )
 }
 
+/// Semantic status roles for status text, icons, presence dots, borders,
+/// tinted containers, and prominent status controls.
+enum LinkpointStatusRole: String, CaseIterable, Equatable, Hashable {
+    case positive
+    case warning
+    case error
+    case neutral
+}
+
+/// Contrast-verified color bundle for a semantic status role on a theme surface.
+struct LinkpointStatusTokens: Equatable {
+    /// Foreground color for status text (>= 4.5:1 AA, >= 7.0:1 AAA in high contrast).
+    let foreground: LinkpointRGB
+    /// Non-text color for icons, dots, and borders (>= 3.0:1 AA, >= 4.5:1 AAA in high contrast).
+    let chrome: LinkpointRGB
+    /// Tinted container background composited over the surface.
+    let containerBackground: LinkpointRGB
+    /// Foreground color for text inside the tinted container (>= 4.5:1 AA, >= 7.0:1 AAA in high contrast).
+    let containerForeground: LinkpointRGB
+    /// Border color for the tinted container (>= 3.0:1 AA, >= 4.5:1 AAA against surface and container).
+    let containerBorder: LinkpointRGB
+    /// High-contrast foreground color for text drawn on a solid `foreground` fill.
+    let onSolid: LinkpointRGB
+}
+
 /// One resolved theme: palette + layout + their built scheme and
 /// extra tokens. The bridge publishes the current theme; views read
 /// it from the environment.
@@ -1258,6 +1283,109 @@ struct LinkpointTheme: Equatable {
             bg: effectiveBg,
             minRatio: highContrast ? ColorContrast.wcagAAAText : ColorContrast.wcagAAText
         )
+    }
+
+    /// Resolves contrast-clamped semantic status tokens for `role`, applying
+    /// Okabe-Ito colourblind remapping when `colourblindPreset` is active and
+    /// enforcing WCAG AA (4.5:1 text / 3.0:1 chrome) or AAA high-contrast
+    /// (7.0:1 text / 4.5:1 chrome) against `surface` and tinted containers.
+    func statusTokens(
+        for role: LinkpointStatusRole,
+        colourblindPreset: AccessibilityColourblindPreset = .off,
+        highContrast: Bool? = nil,
+        on surface: LinkpointRGB? = nil,
+        containerAlpha: Double = 0.15
+    ) -> LinkpointStatusTokens {
+        let effectiveHighContrast = self.highContrast || (highContrast ?? false)
+        let targetSurface = surface ?? scheme.surface
+        let textMinRatio = effectiveHighContrast ? ColorContrast.wcagAAAText : ColorContrast.wcagAAText
+        let chromeMinRatio = effectiveHighContrast ? ColorContrast.wcagHighContrastChrome : ColorContrast.wcagAAChrome
+
+        let baseToken: LinkpointRGB
+        switch role {
+        case .positive: baseToken = extra.ok
+        case .warning: baseToken = extra.warn
+        case .error: baseToken = scheme.error
+        case .neutral: baseToken = scheme.onSurfaceVariant
+        }
+
+        let rawAccent = AccessibilityCueColors.statusRGB(for: role, preset: colourblindPreset) ?? baseToken
+        let foreground = ColorContrast.ensureMinContrast(
+            fg: rawAccent,
+            bg: targetSurface,
+            minRatio: textMinRatio
+        )
+        let chrome = ColorContrast.ensureMinContrast(
+            fg: rawAccent,
+            bg: targetSurface,
+            minRatio: chromeMinRatio
+        )
+        let containerBackground = tintedCapsuleBackground(
+            for: foreground,
+            alpha: containerAlpha,
+            over: targetSurface
+        )
+        let baseContainerForeground = tintedCapsuleForeground(
+            for: foreground,
+            alpha: containerAlpha,
+            over: targetSurface
+        )
+        let containerForeground = ColorContrast.ensureMinContrast(
+            fg: baseContainerForeground,
+            bg: containerBackground,
+            minRatio: textMinRatio
+        )
+        let containerBorder = ColorContrast.ensureMinContrastAgainstBoth(
+            foreground,
+            bg1: targetSurface,
+            bg2: containerBackground,
+            minRatio: chromeMinRatio
+        )
+        let onSolid = ColorContrast.bestOnColor(
+            container: foreground,
+            preferred: scheme.background,
+            alternate: scheme.onSurface,
+            minRatio: textMinRatio
+        )
+
+        return LinkpointStatusTokens(
+            foreground: foreground,
+            chrome: chrome,
+            containerBackground: containerBackground,
+            containerForeground: containerForeground,
+            containerBorder: containerBorder,
+            onSolid: onSolid
+        )
+    }
+
+    /// Resolved foreground `Color` for status text (>= 4.5:1 AA, >= 7.0:1 AAA in high contrast).
+    func statusColor(
+        _ role: LinkpointStatusRole,
+        colourblindPreset: AccessibilityColourblindPreset = .off,
+        highContrast: Bool? = nil,
+        on surface: LinkpointRGB? = nil
+    ) -> Color {
+        statusTokens(
+            for: role,
+            colourblindPreset: colourblindPreset,
+            highContrast: highContrast,
+            on: surface
+        ).foreground.color
+    }
+
+    /// Resolved non-text `Color` for status icons, dots, and borders (>= 3.0:1 AA, >= 4.5:1 AAA in high contrast).
+    func statusChromeColor(
+        _ role: LinkpointStatusRole,
+        colourblindPreset: AccessibilityColourblindPreset = .off,
+        highContrast: Bool? = nil,
+        on surface: LinkpointRGB? = nil
+    ) -> Color {
+        statusTokens(
+            for: role,
+            colourblindPreset: colourblindPreset,
+            highContrast: highContrast,
+            on: surface
+        ).chrome.color
     }
 
     /// Shared cartographic palette for map canvases (`MinimapView` and

@@ -162,4 +162,169 @@ final class VoiceParityPolicyTests: XCTestCase {
         XCTAssertEqual(P.audioTrackId, "ARDAMSa0")
         XCTAssertEqual(P.audioStreamId, "ARDAMS")
     }
+
+    // Mirror cycle 847: mic recorder typed failures
+    // (Android 6049d9a1). Raw platform errors never surface.
+    func testMicTypedFailuresPassThrough() {
+        XCTAssertEqual(
+            MicRecorderFailurePolicy.captureDisplayMessage(
+                for: MicRecorderLocalizedError.readFailed(code: -3, message: "read -3"),
+                unavailableMessage: "unavailable"
+            ),
+            "read -3"
+        )
+        XCTAssertEqual(
+            MicRecorderFailurePolicy.captureDisplayMessage(
+                for: MicRecorderLocalizedError.emptyCapture(message: "empty"),
+                unavailableMessage: "unavailable"
+            ),
+            "empty"
+        )
+        XCTAssertEqual(
+            MicRecorderFailurePolicy.playbackDisplayMessage(
+                for: MicRecorderLocalizedError.playbackFailed(message: "playback"),
+                playbackFailedMessage: "failed"
+            ),
+            "playback"
+        )
+    }
+
+    func testMicRawFailuresBecomeGeneric() {
+        let raw = NSError(
+            domain: "AVFoundationErrorDomain", code: -50,
+            userInfo: [NSLocalizedDescriptionKey: "raw platform english"]
+        )
+        XCTAssertEqual(
+            MicRecorderFailurePolicy.captureDisplayMessage(
+                for: raw, unavailableMessage: "unavailable"
+            ),
+            "unavailable"
+        )
+        XCTAssertEqual(
+            MicRecorderFailurePolicy.playbackDisplayMessage(
+                for: raw, playbackFailedMessage: "failed"
+            ),
+            "failed"
+        )
+    }
+
+    func testMicEncodeAlwaysGenericAndCancellationSilent() {
+        XCTAssertEqual(
+            MicRecorderFailurePolicy.encodeDisplayMessage(
+                for: MicRecorderLocalizedError.localized(reason: "typed"),
+                encodeFailedMessage: "encode failed"
+            ),
+            "encode failed"
+        )
+        XCTAssertNil(MicRecorderFailurePolicy.captureDisplayMessage(
+            for: CancellationError(), unavailableMessage: "unavailable"
+        ))
+        XCTAssertNil(MicRecorderFailurePolicy.playbackDisplayMessage(
+            for: CancellationError(), playbackFailedMessage: "failed"
+        ))
+        XCTAssertNil(MicRecorderFailurePolicy.encodeDisplayMessage(
+            for: CancellationError(), encodeFailedMessage: "encode failed"
+        ))
+        XCTAssertNil(MicRecorderFailurePolicy.captureDisplayMessage(
+            for: nil, unavailableMessage: "unavailable"
+        ))
+    }
+
+    func testMicBlankTypedReasonFallsBack() {
+        XCTAssertEqual(
+            MicRecorderFailurePolicy.captureDisplayMessage(
+                for: MicRecorderLocalizedError.localized(reason: "  "),
+                unavailableMessage: "unavailable"
+            ),
+            "unavailable"
+        )
+    }
+}
+
+final class MicRecorderShellPolicyTests: XCTestCase {
+    private typealias P = MicRecorderShellPolicy
+
+    func testPermissionPaths() {
+        XCTAssertEqual(P.reduce(P.State(), .startTapped(permissionGranted: nil)).phase,
+                       .requestingPermission)
+        XCTAssertEqual(P.reduce(P.State(phase: .requestingPermission),
+                                .permissionResolved(granted: false)).phase,
+                       .failed(.permissionDenied))
+        XCTAssertEqual(P.reduce(P.State(), .startTapped(permissionGranted: false)).phase,
+                       .failed(.permissionDenied))
+    }
+
+    func testEmptyAndValidStop() {
+        XCTAssertEqual(P.reduce(P.State(phase: .recording, capturedSeconds: 0.2),
+                                .stopTapped).phase, .failed(.emptyCapture))
+        XCTAssertEqual(P.reduce(P.State(phase: .recording, capturedSeconds: 3),
+                                .stopTapped).phase, .reviewing)
+    }
+
+    func testInterruptionAndBackgroundFinalize() {
+        let rec = P.State(phase: .recording, capturedSeconds: 5)
+        XCTAssertEqual(P.reduce(rec, .interruptionBegan).phase, .pausedInterrupted)
+        XCTAssertEqual(P.reduce(rec, .enteredBackground).phase, .reviewing)
+        let paused = P.State(phase: .pausedInterrupted, capturedSeconds: 5)
+        XCTAssertEqual(P.reduce(paused, .interruptionEnded(shouldResume: false)).phase,
+                       .reviewing)
+        XCTAssertEqual(P.reduce(paused, .interruptionEnded(shouldResume: true)).phase,
+                       .recording)
+    }
+
+    func testCapAndUpload() {
+        let near = P.State(phase: .recording, capturedSeconds: 29)
+        let capped = P.reduce(near, .tick(seconds: 10))
+        XCTAssertEqual(capped.phase, .reviewing)
+        XCTAssertEqual(capped.capturedSeconds, P.maximumCaptureSeconds)
+        let review = P.State(phase: .reviewing, capturedSeconds: 5)
+        XCTAssertEqual(P.reduce(review, .uploadTapped).phase, .uploading)
+        XCTAssertEqual(P.reduce(P.State(phase: .uploading, capturedSeconds: 5),
+                                .uploadFinished(success: false)).phase,
+                       .failed(.uploadFailed))
+    }
+
+    func testCancelResetsAndStrayEventsIgnored() {
+        XCTAssertEqual(P.reduce(P.State(phase: .recording, capturedSeconds: 9),
+                                .cancelTapped), P.State())
+        XCTAssertEqual(P.reduce(P.State(), .uploadTapped).phase, .idle)
+    }
+}
+
+final class MicRecorderLabelsTests: XCTestCase {
+    func testEnglishDefaultsAndCapParity() {
+        let labels = MicRecorderLabels.english
+        XCTAssertEqual(labels.dialogTitle, "Record Sound Clip")
+        XCTAssertEqual(labels.elapsed, "%1$.1fs / 30.0s")
+        XCTAssertEqual(labels.elapsedText(capturedSeconds: 3),
+                       "3.0s / 30.0s")
+        XCTAssertEqual(labels.countdownText(remainingSeconds: 2.5),
+                       "-2.5s")
+        XCTAssertEqual(labels.readFailedText(code: 7),
+                       "Microphone read failed (error 7).")
+        // Android hint/elapsed state a 30s SL/OpenSim maximum.
+        XCTAssertEqual(
+            MicRecorderShellPolicy.maximumCaptureSeconds, 30)
+    }
+
+    func testResolveDegradesPerField() {
+        let labels = MicRecorderLabels.resolve { key in
+            switch key.rawValue {
+            case "upload_mic_dialog_title":
+                return "Soundclip aufnehmen"
+            case "upload_mic_elapsed":
+                return "%1$@ / 30.0s"
+            case "upload_mic_read_failed":
+                return "Mikrofon-Lesefehler (Fehler %1$lld)."
+            default:
+                return key.rawValue
+            }
+        }
+        XCTAssertEqual(labels.dialogTitle, "Soundclip aufnehmen")
+        XCTAssertEqual(labels.elapsed, "%1$.1fs / 30.0s")
+        XCTAssertEqual(labels.readFailedText(code: 3),
+                       "Mikrofon-Lesefehler (Fehler 3).")
+        XCTAssertEqual(labels.start, "Start Recording")
+        XCTAssertEqual(labels.stop, "Stop")
+    }
 }

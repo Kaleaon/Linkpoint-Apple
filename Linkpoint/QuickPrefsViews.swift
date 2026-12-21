@@ -341,6 +341,9 @@ enum QuickPrefsMath {
         @Environment(\.dismiss) private var dismiss
         @Environment(\.locale) private var locale
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
+        @Environment(\.linkpointTheme) private var theme
+        @Environment(\.linkpointHighContrast) private var highContrast
+        @Environment(\.linkpointColourblindPreset) private var colourblindPreset
 
         // Movement chips read the 338-staged store directly (the store
         // is the source of truth; the bridge does not mirror it).
@@ -447,6 +450,8 @@ enum QuickPrefsMath {
                     Divider()
                     presenceSection
                     Divider()
+                    commuteReadoutSection
+                    Divider()
                     movementSection
                     Divider()
                     cameraSection
@@ -465,6 +470,58 @@ enum QuickPrefsMath {
             #if canImport(UIKit)
                 .navigationBarTitleDisplayMode(.inline)
             #endif
+        }
+
+        // MARK: Commute Spoken Readout
+
+        private var commuteReadoutSection: some View {
+            let settings = voiceStore.soundAudioSettings
+            let readoutState = voiceStore.spokenReadoutState
+
+            return VStack(alignment: .leading, spacing: 8) {
+                AccessibleSectionHeader(L10n.Shell.QuickPrefs.commuteReadout.localized(in: locale))
+
+                AccessibleSwitchRow(
+                    title: L10n.Shell.QuickPrefs.spokenReadoutToggle.localized(in: locale),
+                    summary: L10n.Shell.Sound.spokenReadoutSummary.localized(in: locale),
+                    isOn: Binding(
+                        get: { settings.spokenReadoutEnabled },
+                        set: { voiceStore.setSpokenReadoutEnabled($0) }
+                    )
+                )
+                .accessibilityIdentifier("quick_prefs_spoken_readout_toggle")
+
+                if settings.spokenReadoutEnabled {
+                    HStack(spacing: 8) {
+                        Button {
+                            voiceStore.skipSpokenReadout()
+                        } label: {
+                            Label(L10n.Shell.Sound.spokenReadoutSkip.key, systemImage: "forward.end.fill")
+                                .linkpointFont(.footnote, weight: .semibold)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(!readoutState.isSpeaking && readoutState.queueDepth == 0)
+                        .accessibilityIdentifier("quick_prefs_spoken_readout_skip")
+
+                        Button {
+                            voiceStore.toggleSpokenReadoutMuted()
+                        } label: {
+                            Label(
+                                readoutState.isMuted
+                                    ? L10n.Shell.Sound.spokenReadoutUnmute.key
+                                    : L10n.Shell.Sound.spokenReadoutMute.key,
+                                systemImage: readoutState.isMuted ? "speaker.wave.2.fill" : "speaker.slash.fill"
+                            )
+                            .linkpointFont(.footnote, weight: .semibold)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(readoutState.isMuted ? .orange : .accentColor)
+                        .accessibilityIdentifier("quick_prefs_spoken_readout_mute")
+                    }
+                }
+            }
         }
 
         // MARK: Quick Routines & Automation Studio
@@ -510,7 +567,7 @@ enum QuickPrefsMath {
                             .buttonStyle(.bordered)
                             .controlSize(.small)
                             .linkpointTouchTarget(minWidth: 48, minHeight: 48)
-                            .tint(isRunningThis ? .red : nil)
+                            .tint(isRunningThis ? theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast) : nil)
                             .disabled(
                                 automationCoordinator.isKillSwitchEngaged
                                     || (automationCoordinator.routineStatus.isRunning && !isRunningThis)
@@ -1013,6 +1070,9 @@ enum QuickPrefsMath {
         @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
         @Environment(\.dismiss) private var dismiss
         @Environment(\.locale) private var locale
+        @Environment(\.linkpointTheme) private var theme
+        @Environment(\.linkpointHighContrast) private var highContrast
+        @Environment(\.linkpointColourblindPreset) private var colourblindPreset
 
         @State private var searchQuery = ""
         @State private var filterMode: AvatarRenderExceptionFilter = .all
@@ -1079,7 +1139,11 @@ enum QuickPrefsMath {
                                     Text(entry.setting.label)
                                         .linkpointFont(.caption)
                                         .foregroundStyle(
-                                            entry.setting == .alwaysRender ? .green : .orange
+                                            theme.statusColor(
+                                                entry.setting == .alwaysRender ? .positive : .warning,
+                                                colourblindPreset: colourblindPreset,
+                                                highContrast: highContrast
+                                            )
                                         )
                                 }
                                 Spacer(minLength: 8)

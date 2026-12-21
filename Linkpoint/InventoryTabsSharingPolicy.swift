@@ -150,10 +150,23 @@ enum InventoryDualPanePolicy {
 }
 
 enum InventoryTabsPolicy {
-    static let ftInbox = 50
+    static let ftInbox = MarketplaceFolderType.inbox
+    static let ftOutbox = MarketplaceFolderType.outbox
+    static let ftMarketplaceListings = MarketplaceFolderType.listings
+    static let ftMarketplaceStock = MarketplaceFolderType.stock
+    static let ftMarketplaceVersion = MarketplaceFolderType.version
 
     static func receivedItemsFolderId(_ state: InventorySnapshot) -> UUID? {
-        state.folders.values.first { $0.typeDefault == ftInbox }?.id
+        state.inboxFolderId() ?? state.folders.values.first { $0.typeDefault == ftInbox }?.id
+    }
+
+    static func outboxFolderId(_ state: InventorySnapshot) -> UUID? {
+        state.outboxFolderId() ?? state.folders.values.first { $0.typeDefault == ftOutbox }?.id
+    }
+
+    static func marketplaceListingsFolderId(_ state: InventorySnapshot) -> UUID? {
+        state.marketplaceListingsFolderId()
+            ?? state.folders.values.first { $0.typeDefault == ftMarketplaceListings }?.id
     }
 
     static func matchesFilters(state: InventorySnapshot,
