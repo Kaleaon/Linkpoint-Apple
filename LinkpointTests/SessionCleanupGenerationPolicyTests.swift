@@ -67,4 +67,63 @@ final class SessionCleanupGenerationPolicyTests: XCTestCase {
         policy.markConnected(generation: new)
         XCTAssertEqual(policy.phase, .connected)
     }
+
+    func testColdStartDisconnectedClearsNothing() {
+        let policy = SessionCleanupGenerationPolicy()
+        XCTAssertFalse(policy.hasSeenNonDisconnectedPhase)
+        XCTAssertEqual(
+            policy.disconnectVoiceClearPlan(
+                capturedGeneration: 0,
+                willAutoReconnect: false
+            ),
+            .none
+        )
+    }
+
+    func testRealDisconnectNoReconnectClearsAll() {
+        var policy = SessionCleanupGenerationPolicy()
+        let token = policy.beginConnect()
+        policy.markConnected(generation: token)
+        policy.markDisconnected(generation: token)
+        let plan = policy.disconnectVoiceClearPlan(
+            capturedGeneration: token,
+            willAutoReconnect: false
+        )
+        XCTAssertTrue(plan.clearVoiceContinuity)
+        XCTAssertTrue(plan.clearParcelAudioContinuity)
+        XCTAssertTrue(plan.clearSilencedIncomingCall)
+        XCTAssertTrue(plan.stopIncomingCallRingtone)
+        XCTAssertTrue(plan.dismissIncomingCallNotification)
+    }
+
+    func testAutoReconnectKeepsContinuityClearsCallSurface() {
+        var policy = SessionCleanupGenerationPolicy()
+        let token = policy.beginConnect()
+        policy.markConnected(generation: token)
+        policy.markDisconnected(generation: token)
+        let plan = policy.disconnectVoiceClearPlan(
+            capturedGeneration: token,
+            willAutoReconnect: true
+        )
+        XCTAssertFalse(plan.clearVoiceContinuity)
+        XCTAssertFalse(plan.clearParcelAudioContinuity)
+        XCTAssertTrue(plan.clearSilencedIncomingCall)
+        XCTAssertTrue(plan.stopIncomingCallRingtone)
+        XCTAssertTrue(plan.dismissIncomingCallNotification)
+    }
+
+    func testStaleGenerationDisconnectClearsNothing() {
+        var policy = SessionCleanupGenerationPolicy()
+        let old = policy.beginConnect()
+        policy.markConnected(generation: old)
+        policy.markDisconnected(generation: old)
+        _ = policy.beginConnect()
+        XCTAssertEqual(
+            policy.disconnectVoiceClearPlan(
+                capturedGeneration: old,
+                willAutoReconnect: false
+            ),
+            .none
+        )
+    }
 }
