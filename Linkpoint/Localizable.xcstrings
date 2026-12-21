@@ -423124,7 +423124,291 @@
         }
       }
     },
-      "world_posture_controls_cd": {
+        "world_object_buy_delivery_contents_default": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "يسلّم مباشرة إلى مجلد \"المحتويات المشتراة\""
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Liefert live in den Ordner \"Gekaufte Inhalte\""
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Delivers live to \"Purchased Contents\" folder"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Entrega en vivo a la carpeta \"Contenido comprado\""
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Livre en direct dans le dossier \"Contenu acheté\""
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Consegna in tempo reale nella cartella \"Contenuti acquistati\""
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "「購入したコンテンツ」フォルダーに直接届けます"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "\"구매한 콘텐츠\" 폴더로 바로 배송합니다"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Entrega ao vivo para a pasta \"Conteúdo comprado\""
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Доставляет напрямую в папку «Купленное содержимое»"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "直接送达“已购内容”文件夹"
+            }
+          }
+        }
+      },
+      "world_object_buy_delivery_contents_named": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "يسلّم مباشرة إلى مجلد \"%1$@\""
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Liefert live in den Ordner \"%1$@\""
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Delivers live to \"%1$@\" folder"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Entrega en vivo a la carpeta \"%1$@\""
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Livre en direct dans le dossier \"%1$@\""
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Consegna in tempo reale nella cartella \"%1$@\""
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "「%1$@」フォルダーに直接届けます"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "\"%1$@\" 폴더로 바로 배송합니다"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Entrega ao vivo para a pasta \"%1$@\""
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Доставляет напрямую в папку «%1$@»"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "直接送达“%1$@”文件夹"
+            }
+          }
+        }
+      },
+      "world_object_buy_delivery_original": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "ينقل الجسم الأصلي داخل العالم"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Überträgt das Originalobjekt in der Welt"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Transfers original object in-world"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Transfiere el objeto original en el mundo"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Transfère l'objet original dans le monde"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Trasferisce l'oggetto originale nel mondo"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "元のオブジェクトをワールド内で譲渡します"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "원본 오브젝트를 월드 내에서 이전합니다"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Transfere o objeto original no mundo"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Передаёт исходный объект в мире"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "在世界内转让原始物体"
+            }
+          }
+        }
+      },
+      "world_object_buy_delivery_received_items": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "يسلّم مباشرة إلى مجلد العناصر المستلمة"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Liefert live in den Ordner \"Empfangene Objekte\""
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Delivers live to Received Items folder"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Entrega en vivo a la carpeta de artículos recibidos"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Livre en direct dans le dossier des objets reçus"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Consegna in tempo reale nella cartella degli oggetti ricevuti"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "受け取ったアイテムフォルダーに直接届けます"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "받은 아이템 폴더로 바로 배송합니다"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Entrega ao vivo para a pasta de itens recebidos"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Доставляет напрямую в папку полученных предметов"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "直接送达已接收物品文件夹"
+            }
+          }
+        }
+      },
+    "world_posture_controls_cd": {
         "extractionState": "manual",
         "localizations": {
           "ar": {

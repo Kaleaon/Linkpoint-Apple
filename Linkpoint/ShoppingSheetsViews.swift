@@ -371,7 +371,9 @@ struct ObjectBuySheetView: View {
             Image(systemName: "archivebox")
                 .foregroundStyle(.secondary)
             Text(ObjectBuySheetLogic.deliverySummary(
-                saleType: saleType, objectName: objectName
+                saleType: saleType, objectName: objectName,
+                labels: ObjectBuyDeliveryLabels
+                    .localized(in: locale)
             ))
             .linkpointFont(.subheadline)
             .foregroundStyle(.secondary)

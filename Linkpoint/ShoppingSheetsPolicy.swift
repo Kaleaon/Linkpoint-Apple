@@ -153,14 +153,22 @@ enum ObjectBuySheetLogic {
             : parts.joined(separator: " · ")
     }
 
-    static func deliverySummary(saleType: Int, objectName: String) -> String {
+    static func deliverySummary(
+        saleType: Int, objectName: String,
+        labels: ObjectBuyDeliveryLabels = .english
+    ) -> String {
         switch saleType {
-        case 1: return "Transfers original object in-world"
+        case 1: return labels.original
         case 3:
-            let name = objectName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                ? "Purchased Contents" : objectName
-            return "Delivers live to \"\(name)\" folder"
-        default: return "Delivers live to Received Items folder"
+            if objectName.trimmingCharacters(
+                in: .whitespacesAndNewlines
+            ).isEmpty {
+                return labels.contentsDefault
+            }
+            return labels.contentsNamedTemplate
+                .replacingOccurrences(
+                    of: "%1$@", with: objectName)
+        default: return labels.receivedItems
         }
     }
 
@@ -821,6 +829,115 @@ struct ObjectBuyNextOwnerPermLabels: Equatable {
               trimmed != key.rawValue,
               trimmed != androidKey,
               !trimmed.contains("%"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        return trimmed
+    }
+}
+
+
+// MARK: - ObjectBuyDeliveryLabels (session 1699)
+
+/// Android dd710e67: localized object-buy delivery
+/// summary. The four world_object_buy_delivery_* catalog
+/// keys are verbatim Android x11 (%1$s -> %1$@); English
+/// defaults reproduce the previous literals byte-for-byte.
+/// Blank, raw-key, control-character, or malformed
+/// placeholder catalog values degrade per-field to
+/// English (cycle-822/830 shape); the named template
+/// must carry exactly one %1$@ and no other %. iOS
+/// parameters: the buy sheet delivery line in the in-app
+/// locale; VoiceOver reads the same rendered text.
+struct ObjectBuyDeliveryLabels: Equatable {
+    var original = "Transfers original object in-world"
+    var contentsDefault =
+        "Delivers live to \"Purchased Contents\" folder"
+    var contentsNamedTemplate =
+        "Delivers live to \"%1$@\" folder"
+    var receivedItems =
+        "Delivers live to Received Items folder"
+
+    static let english = ObjectBuyDeliveryLabels()
+
+    static func localized(
+        in locale: Locale
+    ) -> ObjectBuyDeliveryLabels {
+        resolve { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> ObjectBuyDeliveryLabels {
+        ObjectBuyDeliveryLabels(
+            original: plain(
+                localized(
+                    L10n.World.objectBuyDeliveryOriginal),
+                key: L10n.World.objectBuyDeliveryOriginal,
+                androidKey:
+                    "world_object_buy_delivery_original"
+            ) ?? english.original,
+            contentsDefault: plain(
+                localized(
+                    L10n.World
+                        .objectBuyDeliveryContentsDefault),
+                key: L10n.World
+                    .objectBuyDeliveryContentsDefault,
+                androidKey:
+                    "world_object_buy_delivery_contents_default"
+            ) ?? english.contentsDefault,
+            contentsNamedTemplate: template(
+                localized(
+                    L10n.World
+                        .objectBuyDeliveryContentsNamed),
+                key: L10n.World
+                    .objectBuyDeliveryContentsNamed,
+                androidKey:
+                    "world_object_buy_delivery_contents_named"
+            ) ?? english.contentsNamedTemplate,
+            receivedItems: plain(
+                localized(
+                    L10n.World
+                        .objectBuyDeliveryReceivedItems),
+                key: L10n.World
+                    .objectBuyDeliveryReceivedItems,
+                androidKey:
+                    "world_object_buy_delivery_received_items"
+            ) ?? english.receivedItems
+        )
+    }
+
+    private static func plain(
+        _ value: String, key: L10nKey, androidKey: String
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        guard !trimmed.isEmpty,
+              trimmed != key.rawValue,
+              trimmed != androidKey,
+              !trimmed.contains("%"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        return trimmed
+    }
+
+    private static func template(
+        _ value: String, key: L10nKey, androidKey: String
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        guard !trimmed.isEmpty,
+              trimmed != key.rawValue,
+              trimmed != androidKey,
+              trimmed.components(separatedBy: "%1$@").count == 2,
+              !trimmed.replacingOccurrences(
+                  of: "%1$@", with: ""
+              ).contains("%"),
               !trimmed.unicodeScalars.contains(where: {
                   CharacterSet.controlCharacters.contains($0)
               })

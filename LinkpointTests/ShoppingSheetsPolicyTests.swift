@@ -458,3 +458,88 @@ final class ObjectBuyNextOwnerPermLabelsTests: XCTestCase {
         XCTAssertEqual(labels.noTransfer, "No transfer")
     }
 }
+
+
+final class ObjectBuyDeliveryLabelsTests: XCTestCase {
+    func testEnglishDefaultsMatchPreviousLiterals() {
+        XCTAssertEqual(
+            ObjectBuySheetLogic.deliverySummary(
+                saleType: 1, objectName: "Vase"),
+            "Transfers original object in-world")
+        XCTAssertEqual(
+            ObjectBuySheetLogic.deliverySummary(
+                saleType: 2, objectName: "Jacket"),
+            "Delivers live to Received Items folder")
+        XCTAssertEqual(
+            ObjectBuySheetLogic.deliverySummary(
+                saleType: 3, objectName: "Cyberpunk Vendor"),
+            "Delivers live to \"Cyberpunk Vendor\" folder")
+        XCTAssertEqual(
+            ObjectBuySheetLogic.deliverySummary(
+                saleType: 3, objectName: " "),
+            "Delivers live to \"Purchased Contents\" folder")
+    }
+
+    func testLocalizedLabelsDriveSummary() {
+        let labels = ObjectBuyDeliveryLabels(
+            original: "ORIG",
+            contentsDefault: "DEFAULT",
+            contentsNamedTemplate: "NAMED %1$@ END",
+            receivedItems: "RECEIVED")
+        XCTAssertEqual(
+            ObjectBuySheetLogic.deliverySummary(
+                saleType: 1, objectName: "Vase",
+                labels: labels),
+            "ORIG")
+        XCTAssertEqual(
+            ObjectBuySheetLogic.deliverySummary(
+                saleType: 3, objectName: "Vase",
+                labels: labels),
+            "NAMED Vase END")
+        XCTAssertEqual(
+            ObjectBuySheetLogic.deliverySummary(
+                saleType: 3, objectName: "",
+                labels: labels),
+            "DEFAULT")
+        XCTAssertEqual(
+            ObjectBuySheetLogic.deliverySummary(
+                saleType: 0, objectName: "Vase",
+                labels: labels),
+            "RECEIVED")
+    }
+
+    func testMalformedCatalogDegradesPerField() {
+        let labels = ObjectBuyDeliveryLabels.resolve {
+            key in
+            switch key.rawValue {
+            case "world_object_buy_delivery_original":
+                return "  "
+            case "world_object_buy_delivery_contents_named":
+                return "No placeholder"
+            case "world_object_buy_delivery_received_items":
+                return "world_object_buy_delivery_received_items"
+            default:
+                return "OK default"
+            }
+        }
+        XCTAssertEqual(
+            labels.original,
+            ObjectBuyDeliveryLabels.english.original)
+        XCTAssertEqual(
+            labels.contentsNamedTemplate,
+            ObjectBuyDeliveryLabels.english
+                .contentsNamedTemplate)
+        XCTAssertEqual(
+            labels.receivedItems,
+            ObjectBuyDeliveryLabels.english.receivedItems)
+        XCTAssertEqual(labels.contentsDefault, "OK default")
+    }
+
+    func testDeliveryKeysAreTyped() {
+        XCTAssertEqual(
+            L10n.World.objectBuyDeliveryOriginal.rawValue,
+            "world_object_buy_delivery_original")
+        XCTAssertTrue(L10n.World.allKeys.contains(
+            L10n.World.objectBuyDeliveryContentsNamed))
+    }
+}
