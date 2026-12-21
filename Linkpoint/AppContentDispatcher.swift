@@ -1843,9 +1843,8 @@ struct RadarScreenView: View {
                 .accessibilityIdentifier("radar_action_look_at")
 
                 actionRow(
-                    title: availability.isFollowingTarget
-                        ? L10n.Shell.Radar.stopFollowing.localized(in: locale)
-                        : L10n.Shell.Radar.follow.localized(in: locale),
+                    title: PeoplePresenceAndFollowLabels.localized(in: locale)
+                        .followLabel(isFollowing: availability.isFollowingTarget),
                     systemImage: availability.isFollowingTarget ? "hand.raised.fill" : "figure.walk",
                     action: .follow,
                     identifier: "radar_action_follow"
