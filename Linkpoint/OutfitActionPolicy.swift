@@ -686,3 +686,67 @@ enum LibraryOutfitCopyPolicy {
         return originalFailure
     }
 }
+
+// MARK: - OutfitUpdatingFolderStatusLabels (session 1725)
+
+/// Android 6a13428b: the outfit busy loaders announce
+/// the name-specific localized
+/// outfits_updating_folder_status ("Updating {name}…",
+/// x11) as their polite status instead of hardcoded
+/// English, and the syncing row reuses its localized
+/// syncing string. iOS has no per-folder busy loader
+/// yet -- OutfitsView's toolbar spinner is global
+/// (controller.isBusy, no folder name) and already
+/// announces the localized generic updatingOutfit, and
+/// the syncing outcome already resolves the localized
+/// syncInProgress -- so this seam carries the named
+/// status for the per-folder loader when it lands,
+/// resolved in the in-app locale. Blank, raw-key,
+/// placeholder-less, or control-character catalog
+/// values degrade to English.
+struct OutfitUpdatingFolderStatusLabels: Equatable {
+    var updatingTemplate = "Updating {name}…"
+
+    static let english = OutfitUpdatingFolderStatusLabels()
+
+    static func localized(
+        in locale: Locale
+    ) -> OutfitUpdatingFolderStatusLabels {
+        resolve { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> OutfitUpdatingFolderStatusLabels {
+        OutfitUpdatingFolderStatusLabels(
+            updatingTemplate: template(
+                localized(
+                    L10n.Shell.Outfits.updatingFolderStatus)
+            ) ?? english.updatingTemplate)
+    }
+
+    func status(folderName: String) -> String {
+        updatingTemplate.replacingOccurrences(
+            of: "{name}", with: folderName)
+    }
+
+    private static func template(
+        _ value: String
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              trimmed != L10n.Shell.Outfits
+                  .updatingFolderStatus.rawValue,
+              trimmed != "outfits_updating_folder_status",
+              trimmed.components(
+                  separatedBy: "{name}").count == 2,
+              !trimmed.contains("%"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters
+                      .contains($0)
+              })
+        else { return nil }
+        return trimmed
+    }
+}

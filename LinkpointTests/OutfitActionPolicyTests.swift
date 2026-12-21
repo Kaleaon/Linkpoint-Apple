@@ -420,3 +420,44 @@ final class OutfitActionPolicyTests: XCTestCase {
         }
     }
 }
+
+
+final class OutfitUpdatingFolderStatusLabelsTests: XCTestCase {
+    func testEnglishStatusNamesTheFolder() {
+        XCTAssertEqual(
+            OutfitUpdatingFolderStatusLabels.english
+                .status(folderName: "Evening Look"),
+            "Updating Evening Look…")
+    }
+
+    func testResolveUsesLocalizedTemplate() {
+        let labels = OutfitUpdatingFolderStatusLabels
+            .resolve { _ in "{name} wird aktualisiert…" }
+        XCTAssertEqual(
+            labels.status(folderName: "Abendlook"),
+            "Abendlook wird aktualisiert…")
+    }
+
+    func testResolveDegradesToEnglish() {
+        for bad in ["", "  ",
+                    "shell.outfits.updating_folder_status",
+                    "outfits_updating_folder_status",
+                    "Updating…", "Updating %1$@…",
+                    "Updating {name} {name}…",
+                    "Updating {name}\u{0007}…"] {
+            let labels = OutfitUpdatingFolderStatusLabels
+                .resolve { _ in bad }
+            XCTAssertEqual(labels, .english)
+        }
+    }
+
+    func testTypedKeyAndAllKeys() {
+        XCTAssertEqual(
+            L10n.Shell.Outfits.updatingFolderStatus
+                .rawValue,
+            "shell.outfits.updating_folder_status")
+        XCTAssertTrue(
+            L10n.Shell.Outfits.allKeys.contains(
+                L10n.Shell.Outfits.updatingFolderStatus))
+    }
+}
