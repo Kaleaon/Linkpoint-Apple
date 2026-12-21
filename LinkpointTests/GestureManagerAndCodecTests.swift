@@ -672,3 +672,71 @@ final class GestureLoadedMetadataPolicyTests: XCTestCase {
         )
     }
 }
+
+final class WorldGesturesQuickPlayLabelsTests: XCTestCase {
+    private func templated(_ key: L10nKey) -> String {
+        var value = "L:" + key.rawValue
+        if key.rawValue.hasSuffix("_cd")
+            || key.rawValue.contains("fallback")
+            || key.rawValue.contains("hotkey")
+            || key.rawValue.contains("matches")
+            || key.rawValue.contains("sort_chip")
+            || key.rawValue.contains("trigger_prefix") {
+            value += " %1$@"
+        }
+        if key.rawValue.contains("section") {
+            value += " (%1$lld)"
+        }
+        return value
+    }
+
+    func testResolveUsesLocalizedValues() {
+        let labels = WorldGesturesQuickPlayLabels.resolve {
+            templated($0)
+        }
+        XCTAssertEqual(
+            labels.openManager,
+            "L:world_gestures_open_manager")
+        XCTAssertEqual(labels.title, "L:world_gestures_title")
+    }
+
+    func testResolveDegradesPerFieldToEnglish() {
+        let labels = WorldGesturesQuickPlayLabels.resolve {
+            switch $0.rawValue {
+            case "world_gestures_open_manager":
+                return "  "
+            case "world_gestures_title":
+                return $0.rawValue
+            case "world_gestures_play_cd":
+                return "Play without placeholder"
+            case "world_gestures_active_section":
+                return "Active (%1$lld) (%1$lld)"
+            default:
+                return templated($0)
+            }
+        }
+        let english = WorldGesturesQuickPlayLabels.english
+        XCTAssertEqual(labels.openManager, english.openManager)
+        XCTAssertEqual(labels.title, english.title)
+        XCTAssertEqual(labels.playCd, english.playCd)
+        XCTAssertEqual(
+            labels.activeSection, english.activeSection)
+        XCTAssertEqual(
+            labels.enabledLabel,
+            "L:world_gestures_enabled_label")
+    }
+
+    func testEnglishDefaultsAndRenderHelpers() {
+        let english = WorldGesturesQuickPlayLabels.english
+        XCTAssertEqual(
+            english.openManager, "Open Gestures manager")
+        XCTAssertEqual(
+            english.activeSectionTitle(count: 3),
+            "Active Gestures (3)")
+        XCTAssertEqual(
+            english.inventorySectionTitle(count: 12),
+            "Inventory Gestures (12)")
+        XCTAssertEqual(
+            english.playCdLabel(name: "Wave"), "Play Wave")
+    }
+}
