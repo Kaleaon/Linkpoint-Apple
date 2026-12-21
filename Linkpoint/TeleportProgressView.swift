@@ -168,6 +168,9 @@ enum TeleportProgressLogic {
 struct TeleportProgressView: View {
     @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
+    @Environment(\.linkpointReduceTransparency) private var reduceTransparency
     /// The session to display. The parent passes the bridge's
     /// published `teleportSession`; a nil session never reaches
     /// this view (the sheet presents only while it is non-nil).
@@ -347,7 +350,7 @@ struct TeleportProgressView: View {
         if let error = session.error {
             Text(error)
                 .linkpointFont(.body)
-                .foregroundStyle(.red)
+                .foregroundStyle(theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast))
                 .accessibilityLabel(L10n.Shell.Ui.error.formatted(in: locale, ["v1": "\(error)"]))
                 // Mirror cycle 90 (PR #12): the error
                 // banner is an assertive live region on
@@ -438,7 +441,7 @@ struct TeleportProgressView: View {
             }
             .padding()
         }
-        .background(.bar)
+        .background(theme.translucentBarStyle(reduceTransparency: reduceTransparency))
     }
 }
 
@@ -456,6 +459,9 @@ struct TeleportProgressView: View {
 /// client-offline offers reconnect; Home is absent into a
 /// dead session; dismiss is shell-local.
 struct TeleportRecoveryView: View {
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
     let sheet: TeleportRecoverySheet
     let onRetry: () -> Void
     let onHome: () -> Void
@@ -486,7 +492,7 @@ struct TeleportRecoveryView: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 10) {
                 Image(systemName: sheet.code.iconName)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(theme.statusChromeColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast))
                     .accessibilityHidden(true)
                 Text(titleKey.key)
                     .linkpointFont(.title2)

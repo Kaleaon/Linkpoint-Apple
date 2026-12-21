@@ -14,9 +14,13 @@
 #   8. Swift source-scraping test ratchet (python3 tools/ci/check_source_scraping_tests.py)
 #   9. Xcode project manifest parity (python3 scripts/check-pbxproj-manifest.py)
 #  10. SwiftUI theme & typography guardrail (python3 scripts/check-theme-typography.py)
-#  11. Focus ring usage audit (sh scripts/check-focus-rings.sh)
-#  12. Typed localization, RTL icons, and xcstrings parity (python3 tools/ci/check_l10n_and_rtl_guardrails.py)
-#  13. Localization and RTL guardrail unit tests (python3 -m unittest tools/ci/test_l10n_and_rtl_guardrails.py)
+#  11. Focus ring usage audit & plain-button ratchet (sh scripts/check-focus-rings.sh)
+#  12. Focus ring ratchet unit tests (python3 -m unittest scripts/test_focus_ring_ratchet.py)
+#  13. Typed localization, RTL icons, and xcstrings parity (python3 tools/ci/check_l10n_and_rtl_guardrails.py)
+#  14. Localization and RTL guardrail unit tests (python3 -m unittest tools/ci/test_l10n_and_rtl_guardrails.py)
+#  15. visionOS vtool platform identifiers (python3 scripts/check-vtool-platforms.py)
+#  16. SessionBridge bulk KotlinByteArray bridge guardrail (python3 scripts/check-kotlin-bytearray-bridge.py)
+#  17. KotlinByteArray bridge guardrail unit tests (python3 -m unittest scripts/test_check_kotlin_bytearray_bridge.py)
 #
 # Usage:
 #   sh scripts/run-static-guardrails.sh
@@ -124,8 +128,18 @@ run_guardrail "Verify Xcode project manifest parity" \
 run_guardrail "Verify SwiftUI theme and typography guardrail" \
   python3 scripts/check-theme-typography.py
 
-run_guardrail "Audit focus ring usage" \
-  sh scripts/check-focus-rings.sh "$REPO_ROOT"
+if [ -n "$MERGE_BASE" ] && git cat-file -e "${MERGE_BASE}:scripts/plain-button-ceilings.txt" 2>/dev/null; then
+  PREV_PLAIN_BUTTON_CEILINGS="${TMP_DIR}/previous_plain_button_ceilings.txt"
+  git show "${MERGE_BASE}:scripts/plain-button-ceilings.txt" > "$PREV_PLAIN_BUTTON_CEILINGS"
+  run_guardrail "Audit focus ring usage and plain-button ratchet (base-ref diff)" \
+    sh scripts/check-focus-rings.sh "$REPO_ROOT" --previous-ceilings "$PREV_PLAIN_BUTTON_CEILINGS"
+else
+  run_guardrail "Audit focus ring usage and plain-button ratchet" \
+    sh scripts/check-focus-rings.sh "$REPO_ROOT"
+fi
+
+run_guardrail "Run focus ring ratchet unit tests" \
+  python3 -m unittest scripts/test_focus_ring_ratchet.py
 
 run_guardrail "Verify typed localization, RTL icons, and xcstrings parity" \
   python3 tools/ci/check_l10n_and_rtl_guardrails.py
@@ -133,10 +147,13 @@ run_guardrail "Verify typed localization, RTL icons, and xcstrings parity" \
 run_guardrail "Run localization and RTL guardrail unit tests" \
   python3 -m unittest tools/ci/test_l10n_and_rtl_guardrails.py
 
+run_guardrail "Verify visionOS vtool platform identifiers" \
+  python3 scripts/check-vtool-platforms.py
+
 run_guardrail "Verify SessionBridge uses bulk KotlinByteArray bridge" \
   python3 scripts/check-kotlin-bytearray-bridge.py
 
 run_guardrail "Run KotlinByteArray bridge guardrail unit tests" \
   python3 -m unittest scripts/test_check_kotlin_bytearray_bridge.py
 
-echo "OK: all static guardrails passed."
+echo "OK: all 17 static guardrails passed."

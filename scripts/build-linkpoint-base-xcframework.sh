@@ -510,6 +510,61 @@ if [ -f "$SCRIPT_REVOCATION_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
   fi
 fi
 
+# Apply staged profile pick/classified write verbs patch (PickInfoUpdate Low 185,
+# PickDelete Low 186, ClassifiedInfoUpdate Low 45, ClassifiedDelete Low 46, and
+# ViewerSession.updatePick/deletePick/updateClassified/deleteClassified alongside
+# existing AvatarNotesRequest/AvatarNotesUpdate) if upstream linkpoint-base has
+# not landed them yet (idempotent).
+PROFILE_WRITE_VERBS_PATCH="$REPO_ROOT/docs/linkpoint-base-profile-write-verbs.patch"
+if [ -f "$PROFILE_WRITE_VERBS_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+  if ! grep -q "fun updatePick(" "$VIEWER_SESSION_KT"; then
+    echo "Applying staged profile write verbs patch to $BASE"
+    git -C "$BASE" apply --check "$PROFILE_WRITE_VERBS_PATCH"
+    git -C "$BASE" apply "$PROFILE_WRITE_VERBS_PATCH"
+  fi
+fi
+
+# Apply staged group Land & L$ patch (PlacesQuery DFQ_GROUP_OWNED / PlacesReply,
+# SetGroupContribution, GroupAccountSummary / Details / Transactions requests
+# and replies, plus GroupStore StateFlows) if upstream linkpoint-base has not
+# landed it yet (idempotent).
+GROUP_LAND_MONEY_PATCH="$REPO_ROOT/docs/linkpoint-base-group-land-money.patch"
+if [ -f "$GROUP_LAND_MONEY_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+  if ! grep -q "fun setGroupContribution(" "$VIEWER_SESSION_KT"; then
+    echo "Applying staged group Land & L\$ patch to $BASE"
+    git -C "$BASE" apply --check "$GROUP_LAND_MONEY_PATCH"
+    git -C "$BASE" apply "$GROUP_LAND_MONEY_PATCH"
+  fi
+fi
+
+# Apply staged Build Studio Features tab write verbs & SimObject extra-param
+# hydration patch (updateObjectExtraParams, setObjectMaterial,
+# updateObjectPhysics, ObjectMaterial Low 97, ObjectFlagUpdate ExtraPhysics,
+# plus SimObject.material/flexibleData/lightData/lightImageData/reflectionProbeData)
+# if upstream linkpoint-base has not landed them yet (idempotent).
+BUILD_FEATURES_VERBS_PATCH="$REPO_ROOT/docs/linkpoint-base-build-features-verbs.patch"
+if [ -f "$BUILD_FEATURES_VERBS_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+  if ! grep -q "fun updateObjectExtraParams(" "$VIEWER_SESSION_KT"; then
+    echo "Applying staged build features verbs patch to $BASE"
+    git -C "$BASE" apply --check "$BUILD_FEATURES_VERBS_PATCH"
+    git -C "$BASE" apply "$BUILD_FEATURES_VERBS_PATCH"
+  fi
+fi
+
+# Apply staged Region & Estate tools patch (Msg.RequestRegionInfo Low 141,
+# Msg.RegionInfo Low 142, Msg.EstateOwnerMessage Low 260, Msg.LandStatRequest
+# Low 421, Msg.LandStatReply Low 422, ViewerSession.requestRegionInfo,
+# ViewerSession.sendEstateOwnerMessage, ViewerSession.requestLandStat)
+# if upstream linkpoint-base has not landed them yet (idempotent).
+REGION_ESTATE_TOOLS_PATCH="$REPO_ROOT/docs/linkpoint-base-region-estate-tools.patch"
+if [ -f "$REGION_ESTATE_TOOLS_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+  if ! grep -q "suspend fun requestRegionInfo(" "$VIEWER_SESSION_KT"; then
+    echo "Applying staged Region & Estate tools patch to $BASE"
+    git -C "$BASE" apply --check "$REGION_ESTATE_TOOLS_PATCH"
+    git -C "$BASE" apply "$REGION_ESTATE_TOOLS_PATCH"
+  fi
+fi
+
 # Apply staged appleMain bulk ByteArray <-> NSData bridge helper patch
 # (byteArrayToNSData, nsDataToByteArray) if upstream linkpoint-base has
 # not landed it yet (idempotent).
@@ -537,6 +592,14 @@ synthesize_xros_framework() {
   dst_fw="$2"
   vtool_platform="$3"
   plist_platform="$4"
+
+  case "$vtool_platform" in
+    visionos|visionossim|11|12) ;;
+    *)
+      echo "FAIL: invalid vtool platform '$vtool_platform' (expected visionos, visionossim, 11, or 12)" >&2
+      exit 1
+      ;;
+  esac
 
   rm -rf "$dst_fw"
   mkdir -p "$(dirname "$dst_fw")"
@@ -598,8 +661,10 @@ PYEOF
   rm -rf "$obj_dir"
 
   if [ -f "$dst_fw/Info.plist" ] && [ -x /usr/libexec/PlistBuddy ]; then
-    /usr/libexec/PlistBuddy -c "Set :CFBundleSupportedPlatforms:0 $plist_platform" "$dst_fw/Info.plist" 2>/dev/null \
-      || /usr/libexec/PlistBuddy -c "Add :CFBundleSupportedPlatforms array" "$dst_fw/Info.plist"
+    if ! /usr/libexec/PlistBuddy -c "Set :CFBundleSupportedPlatforms:0 $plist_platform" "$dst_fw/Info.plist" 2>/dev/null; then
+      /usr/libexec/PlistBuddy -c "Add :CFBundleSupportedPlatforms array" "$dst_fw/Info.plist" 2>/dev/null || true
+      /usr/libexec/PlistBuddy -c "Add :CFBundleSupportedPlatforms:0 string $plist_platform" "$dst_fw/Info.plist"
+    fi
     /usr/libexec/PlistBuddy -c "Set :MinimumOSVersion 2.0" "$dst_fw/Info.plist" 2>/dev/null \
       || /usr/libexec/PlistBuddy -c "Add :MinimumOSVersion string 2.0" "$dst_fw/Info.plist"
   fi

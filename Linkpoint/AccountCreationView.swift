@@ -301,7 +301,7 @@ struct ManagedWebSheetView: View {
             }
 
             if let errorLine = state.errorLine {
-                AccessibleErrorBanner(message: errorLine, tint: .orange)
+                AccessibleErrorBanner(message: errorLine, role: .warning)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)

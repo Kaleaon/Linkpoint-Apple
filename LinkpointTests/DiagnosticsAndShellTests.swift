@@ -2015,11 +2015,11 @@ final class DiagnosticsAndShellTests: XCTestCase {
     }
 
     func testRegistryAvailabilityMetadataAndGridConsoleFloatingDefault() {
-        XCTAssertEqual(LpLayoutModel.registry.count, 33)
+        XCTAssertEqual(LpLayoutModel.registry.count, 34)
 
         let wiredDefs = LpLayoutModel.registry.filter { $0.availability.isWired }
         let unavailableDefs = LpLayoutModel.registry.filter { !$0.availability.isWired }
-        XCTAssertEqual(wiredDefs.count, 33)
+        XCTAssertEqual(wiredDefs.count, 34)
         XCTAssertEqual(unavailableDefs.count, 0)
 
         let expectedTier1Wired = [

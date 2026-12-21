@@ -180,6 +180,7 @@ struct MapTabView: View {
 /// Back/Forward buttons, and tap-to-inspect region card.
 struct WorldMapView: View {
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointReduceTransparency) private var reduceTransparency
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(NavigationCoordinator.self) private var navigation
     @Environment(\.scenePhase) private var scenePhase
@@ -475,12 +476,12 @@ struct WorldMapView: View {
         let block = navigation.mapBlocks["\(gx),\(gy)"]
         let mapPalette = theme.mapCartographicPalette
         ZStack(alignment: .bottomLeading) {
-            #if canImport(UIKit)
+            #if canImport(UIKit) || canImport(AppKit)
                 if let server = navigation.mapServerURL,
-                   let uiImage = navigation.tileLoader.cachedImage(
+                   let tileImage = navigation.tileLoader.cachedImage(
                        x: gx, y: gy, mapServerURL: server, zoomLevel: 1
                    ) {
-                    Image(uiImage: uiImage)
+                    Image(platformImage: tileImage)
                         .resizable()
                         .interpolation(.medium)
                         .frame(width: tileSize, height: tileSize)
@@ -560,7 +561,14 @@ struct WorldMapView: View {
                 .linkpointFont(.caption)
                 .foregroundStyle(overlayAccentColor(for: item.category))
                 .padding(3)
-                .background(mapPalette.overlayScrimRGB.color.opacity(MapCartographicPalette.labelScrimAlpha), in: Circle())
+                .background(
+                    theme.scrimSurfaceColor(
+                        mapPalette.overlayScrimRGB,
+                        opacity: MapCartographicPalette.labelScrimAlpha,
+                        reduceTransparency: reduceTransparency
+                    ),
+                    in: Circle()
+                )
                 .overlay {
                     Circle().stroke(
                         isSelected ? theme.scheme.error.color : mapPalette.overlayInk.color.opacity(0.8),
@@ -1079,6 +1087,7 @@ struct MapLandmarksSectionView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(L10n.Shell.WorldMap.noLandmarksSaved.key)
                             .linkpointFont(.headline)
+                            .linkpointHeading(.h2)
                         Text(L10n.Shell.WorldMap.noLandmarksHint.key)
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
@@ -1121,6 +1130,9 @@ struct MapLandmarksSectionView: View {
 /// data proves nothing and must not clutter every row
 /// with a guessed verdict.
 struct TeleportRegionHealthBadge: View {
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
     let health: TeleportRegionHealth
 
     private var labelKey: L10nKey {
@@ -1134,10 +1146,14 @@ struct TeleportRegionHealthBadge: View {
 
     private var tint: Color {
         switch health {
-        case .online: return .green
-        case .full: return .orange
-        case .offline: return .red
-        case .unknown: return .secondary
+        case .online:
+            return theme.statusColor(.positive, colourblindPreset: colourblindPreset, highContrast: highContrast)
+        case .full:
+            return theme.statusColor(.warning, colourblindPreset: colourblindPreset, highContrast: highContrast)
+        case .offline:
+            return theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast)
+        case .unknown:
+            return theme.statusColor(.neutral, colourblindPreset: colourblindPreset, highContrast: highContrast)
         }
     }
 
@@ -1655,6 +1671,7 @@ struct MapTeleportHistorySectionView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(L10n.Shell.WorldMap.noTeleportHistory.key)
                             .linkpointFont(.headline)
+                            .linkpointHeading(.h2)
                         Text(L10n.Shell.WorldMap.noTeleportHistoryHint.key)
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)

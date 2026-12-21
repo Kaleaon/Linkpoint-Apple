@@ -75,6 +75,7 @@ struct AppearanceView: View {
     @State private var tabHapticCount = 0
     @State private var customThemeDraft = CustomThemeDraftState()
     @State private var showingUnsavedThemePrompt = false
+    @State private var appearanceRevision = RevisionCounter()
 
     /// Which preset groups are expanded — empty at first, so all
     /// colour preset groups start minimized and clearly labelled,
@@ -115,6 +116,7 @@ struct AppearanceView: View {
                         palette: theme.palette,
                         crtEffectsEnabled: CrtEffectsPreference.shared.isEnabled
                     )
+                    .id(appearanceRevision.value)
                     switch activeTab {
                     case .customize:
                         CustomThemeStudioView(draftState: $customThemeDraft)
@@ -161,14 +163,16 @@ struct AppearanceView: View {
                 force: customThemeDraft.initializedPaletteKey == nil
             )
         }
-        .onChange(of: renderingSettingsStore.appearancePaletteKey) { _, _ in
+        .onChange(of: renderingSettingsStore.appearancePaletteKey) { oldKey, newKey in
+            appearanceRevision.bumpIfChanged(oldKey != newKey)
             customThemeDraft.syncFromStore(
                 palette: activePalette,
                 persistedCustomTheme: renderingSettingsStore.persistedCustomTheme,
                 force: true
             )
         }
-        .onChange(of: renderingSettingsStore.persistedCustomTheme) { _, next in
+        .onChange(of: renderingSettingsStore.persistedCustomTheme) { previous, next in
+            appearanceRevision.bumpIfChanged(previous != next)
             customThemeDraft.reconcilePersistedChange(next, palette: activePalette)
         }
         .onDisappear {
@@ -193,6 +197,7 @@ struct AppearanceView: View {
         )
         customThemeDraft.markSaved(toSave)
         renderingSettingsStore.saveCustomTheme(toSave)
+        appearanceRevision.observeCompletion(appearanceRevision.value + 1)
         dismiss()
     }
 

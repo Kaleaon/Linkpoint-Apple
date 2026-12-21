@@ -416,3 +416,41 @@ final class ShoppingSheetsPolicyTests: XCTestCase {
         XCTAssertEqual(refreshCalls, 1)
     }
 }
+
+final class ObjectBuyNextOwnerPermLabelsTests: XCTestCase {
+    func testLocalizedLabelsRenderInMaskOrder() {
+        let labels = ObjectBuyNextOwnerPermLabels(
+            copy: "Kopie", modify: "Ändern",
+            transfer: "Übertragung",
+            noTransfer: "Keine Übertragung"
+        )
+        XCTAssertEqual(
+            ObjectBuySheetLogic.formatNextOwnerPerms(
+                mask: 0x0000_E000, labels: labels),
+            "Kopie · Ändern · Übertragung")
+        XCTAssertEqual(
+            ObjectBuySheetLogic.formatNextOwnerPerms(
+                mask: 0, labels: labels),
+            "Keine Übertragung")
+        XCTAssertEqual(
+            ObjectBuySheetLogic.formatNextOwnerPerms(mask: 0),
+            "No transfer")
+    }
+
+    func testResolveDegradesPerField() {
+        let labels = ObjectBuyNextOwnerPermLabels.resolve {
+            key in
+            switch key.rawValue {
+            case "shell.common.copy": return "Kopieren"
+            case "shell.upload.modify": return "  "
+            case "shell.upload.transfer":
+                return "shell.upload.transfer"
+            default: return "Keine %1$@ Übertragung"
+            }
+        }
+        XCTAssertEqual(labels.copy, "Kopieren")
+        XCTAssertEqual(labels.modify, "Modify")
+        XCTAssertEqual(labels.transfer, "Transfer")
+        XCTAssertEqual(labels.noTransfer, "No transfer")
+    }
+}

@@ -14,6 +14,7 @@ import SwiftUI
 // MARK: - Header bell badge button
 
 struct NotificationBellButton: View {
+    @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(VoiceStore.self) private var voiceStore
@@ -60,7 +61,9 @@ struct NotificationBellButton: View {
             NotificationCenterPolicy.bellAccessibilityLabel(
                 unread: unread,
                 hasCaution: hasCaution,
-                doNotDisturb: dnd
+                doNotDisturb: dnd,
+                labels: NotificationBellAndCalendarChooserLabels
+                    .localized(in: locale)
             )
         )
     }
@@ -532,6 +535,30 @@ struct ScriptDebitCautionModalView: View {
 
             Text(NotificationCenterPolicy.cautionBody(questions: prompt.questions))
                 .linkpointFont(.body)
+                .accessibilityLabel(
+                    ScriptCautionAndGroupNoticeLabels
+                        .localized(in: locale)
+                        .announcement(
+                            title: NotificationCenterPolicy
+                                .cautionTitle(
+                                    questions: prompt.questions
+                                ),
+                            object: prompt.objectName.isEmpty
+                                ? L10n.Shell.Notifications
+                                    .scriptedObject
+                                    .localized(in: locale)
+                                : prompt.objectName,
+                            owner: prompt.objectOwner.isEmpty
+                                ? L10n.Shell.Notifications
+                                    .unknownOwner
+                                    .localized(in: locale)
+                                : prompt.objectOwner,
+                            body: NotificationCenterPolicy
+                                .cautionBody(
+                                    questions: prompt.questions
+                                )
+                        )
+                )
 
             VStack(alignment: .leading, spacing: 6) {
                 Text(L10n.Shell.Notifications.objectField.formatted(in: locale, values: [

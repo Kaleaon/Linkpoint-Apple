@@ -329,13 +329,16 @@ final class PresenceAutoReplyPolicy {
 struct PresenceStatusChip: View {
     @Environment(\.locale) private var locale
     @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
     let onTap: () -> Void
 
     private var tint: Color {
         switch socialChatStore.presenceConfig.status {
         case .online: return .accentColor
-        case .away: return .orange
-        case .busy: return .red
+        case .away: return theme.statusColor(.warning, colourblindPreset: colourblindPreset, highContrast: highContrast)
+        case .busy: return theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast)
         }
     }
 

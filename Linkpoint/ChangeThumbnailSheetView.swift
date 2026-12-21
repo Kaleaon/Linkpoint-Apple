@@ -120,6 +120,9 @@ struct ChangeThumbnailSheetView: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
 
     let target: InventoryThumbnailTarget
     let isOutfitFolder: Bool
@@ -199,7 +202,7 @@ struct ChangeThumbnailSheetView: View {
                 Section {
                     Text(errorMessage)
                         .linkpointFont(.footnote)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast))
                         .accessibilityIdentifier("change_thumbnail_error_text")
                 }
             }
@@ -543,7 +546,8 @@ struct ChangeThumbnailSheetView: View {
                     framingMode: .crop
                 )
                 let quote = try await commerceInventoryStore.requestThumbnailUploadQuote(
-                    targetName: target.name
+                    targetName: target.name,
+                    labels: .localized(in: locale)
                 )
                 busyMessage = nil
                 pendingUpload = PendingThumbnailUpload(

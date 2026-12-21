@@ -82,10 +82,10 @@ enum VoiceModerationOperand: String, CaseIterable {
 /// (`llparcelflags.h:62-63`, `roles_constants.h:146` @ cf586871).
 enum VoiceModerationFlags {
     /// `PF_ALLOW_VOICE_CHAT` — residents may use voice on the parcel.
-    static let allowVoiceChat: Int = 1 << 29
+    static let allowVoiceChat: UInt32 = ParcelFlags.allowVoiceChat
     /// `PF_USE_ESTATE_VOICE_CHAN` — the parcel uses the estate
     /// (region) voice channel, not its own.
-    static let useEstateVoiceChan: Int = 1 << 30
+    static let useEstateVoiceChan: UInt32 = ParcelFlags.useEstateVoiceChan
     /// `GP_SESSION_MODERATOR` — "Can mute people's session" (the
     /// 2008 'Moderate Group Chat' ability); in GP_DEFAULT_OFFICER.
     static let sessionModerator: Int64 = 1 << 37
@@ -112,7 +112,7 @@ struct ModerationParcelView: Equatable {
     /// nil flags → nil view. `ownerId` / `groupId` are canonical
     /// UUID strings, or nil when the parcel carries none.
     static func from(
-        parcelFlags: Int?,
+        parcelFlags: UInt32?,
         localId: Int,
         ownerId: String?,
         groupId: String?,
@@ -126,6 +126,23 @@ struct ModerationParcelView: Equatable {
             isGroupOwned: isGroupOwned,
             voiceRestricted: flags & VoiceModerationFlags.useEstateVoiceChan == 0,
             allowsVoice: flags & VoiceModerationFlags.allowVoiceChat != 0
+        )
+    }
+
+    static func from(
+        parcelFlags: Int?,
+        localId: Int,
+        ownerId: String?,
+        groupId: String?,
+        isGroupOwned: Bool
+    ) -> ModerationParcelView? {
+        guard let flags = parcelFlags else { return nil }
+        return from(
+            parcelFlags: ParcelFlags.fromRawInt64(Int64(flags)),
+            localId: localId,
+            ownerId: ownerId,
+            groupId: groupId,
+            isGroupOwned: isGroupOwned
         )
     }
 }
