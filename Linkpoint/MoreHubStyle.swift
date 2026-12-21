@@ -1091,7 +1091,7 @@ struct SettingsSearchItem: Identifiable, Hashable {
 /// Pure, testable search catalog and filter helpers for `MoreHubView`
 /// and `UnifiedSettingsHubView`.
 enum MoreHubSearch {
-    /// Canonical searchable catalog for all 25 `SettingsDestination` entries.
+    /// Canonical searchable catalog for all 26 `SettingsDestination` entries.
     static let allSettingsItems: [SettingsSearchItem] = [
         SettingsSearchItem(
             destinationId: "appearance",
@@ -1290,6 +1290,17 @@ enum MoreHubSearch {
             sectionTitleKey: L10n.Shell.AppShell.sectionAccountSystem,
             systemImage: "person.2.fill",
             keywords: ["alts", "accounts", "login", "profiles", "switch", "credentials"]
+        ),
+        SettingsSearchItem(
+            destinationId: "backupAndRestore",
+            title: "Backup & restore",
+            subtitle: "Export & selectively restore grids, profiles & settings",
+            sectionTitle: "Account & System",
+            titleKey: L10n.Shell.AppShell.backupAndRestore,
+            subtitleKey: L10n.Shell.AppShell.backupAndRestoreSubtitle,
+            sectionTitleKey: L10n.Shell.AppShell.sectionAccountSystem,
+            systemImage: "externaldrive.badge.timemachine",
+            keywords: ["backup", "restore", "export", "import", "migrate", "portable", "json", "settings", "grids", "profiles", "presets"]
         ),
         SettingsSearchItem(
             destinationId: "presence",

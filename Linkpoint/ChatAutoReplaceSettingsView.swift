@@ -540,6 +540,9 @@
 
     private struct NewAutoReplaceListSheet: View {
         @Environment(\.locale) private var locale
+        @Environment(\.linkpointTheme) private var theme
+        @Environment(\.linkpointHighContrast) private var highContrast
+        @Environment(\.linkpointColourblindPreset) private var colourblindPreset
 
         let existingNames: [String]
         let onCreate: (String) -> Void
@@ -562,7 +565,7 @@
                     if let errorMessage {
                         Text(errorMessage)
                             .linkpointFont(.caption)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast))
                             .linkpointAssertiveAlert(errorMessage)
                     }
                 }
@@ -595,6 +598,9 @@
 
     private struct AutoReplaceEntryEditorSheet: View {
         @Environment(\.locale) private var locale
+        @Environment(\.linkpointTheme) private var theme
+        @Environment(\.linkpointHighContrast) private var highContrast
+        @Environment(\.linkpointColourblindPreset) private var colourblindPreset
 
         let request: AutoReplaceEntryEditorRequest
         let onSave: (String, String) -> Void
@@ -636,7 +642,7 @@
                     if let errorMessage {
                         Text(errorMessage)
                             .linkpointFont(.caption)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast))
                             .linkpointAssertiveAlert(errorMessage)
                     }
                 }

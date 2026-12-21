@@ -665,6 +665,8 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
     }
 
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
     @Environment(\.linkpointReduceTransparency) private var reduceTransparency
     @Environment(\.linkpointTextScale) private var textScale
     @State private var measuredWidth: CGFloat = 0
@@ -769,7 +771,11 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
                     } label: {
                         Text(LocalizedStringKey(action.titleKey))
                             .linkpointFont(.caption)
-                            .foregroundStyle(action.isDestructive ? .red : tint)
+                            .foregroundStyle(
+                                action.isDestructive
+                                    ? theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast)
+                                    : tint
+                            )
                             .padding(.horizontal, 8)
                             .frame(minWidth: ReflowOverflowPolicy.minTouchTarget,
                                    minHeight: ReflowOverflowPolicy.minTouchTarget)
@@ -1241,7 +1247,8 @@ struct ThemedHudChipLabel: View {
     var systemImage: String?
     var active: Bool = false
     var accentSlot: LinkpointTheme.LinkpointAccent = .primary
-    var minHeight: CGFloat = 36
+    var minHeight: CGFloat = AccessibleControlsDefaults.minControlRowHeight
+    var minWidth: CGFloat = AccessibleControlsDefaults.minControlRowHeight
     var badgePlan: SplitCockpitHeaderPolicy.BadgePlan?
 
     @Environment(\.linkpointTheme) private var theme
@@ -1312,7 +1319,10 @@ struct ThemedHudChipLabel: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .frame(minHeight: minHeight)
+        .frame(
+            minWidth: AccessibleControlsDefaults.resolvedControlMinHeight(minWidth),
+            minHeight: AccessibleControlsDefaults.resolvedControlMinHeight(minHeight)
+        )
         .background(bg.color, in: shape)
         .overlay {
             if let border {
@@ -1328,11 +1338,11 @@ struct ThemedHudChipLabel: View {
 /// Theme-adapted compact action pill/tile for the 3D HUD
 /// cockpit and toolbars — Android's `ThemedHudChip`.
 ///
-/// The chip itself is 36 pt min height (Android
-/// `defaultMinSize(minHeight = 36.dp)`); the 48 pt floor on
-/// cockpit chips comes from the CALL SITE (Android's
-/// `defaultMinSize(minHeight = 48.dp)` on the chip call), so
-/// call sites that need it add `.frame(minHeight: 48)`.
+/// The chip itself enforces the touch-target floor on both
+/// axes (Android `1318afbb` moved its 48x48dp minimum into
+/// `ThemedHudChip`); iOS parameters are 44x44pt (D90.1 HIG
+/// floor, not 48dp), resolved in `ThemedHudChipLabel` so no
+/// call site can shrink a chip below it.
 /// The label uppercases when the pack does
 /// (`uppercaseHeaders`); the haptic is iOS sensory feedback —
 /// `.selection` for a selected/tab chip, a light impact

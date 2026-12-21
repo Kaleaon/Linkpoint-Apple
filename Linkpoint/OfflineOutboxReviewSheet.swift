@@ -77,6 +77,9 @@ struct OfflineOutboxReviewSheet: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
 
     @State private var items: [OfflineOutboxItem] = []
     @State private var selectedIds: Set<String> = []
@@ -106,7 +109,13 @@ struct OfflineOutboxReviewSheet: View {
             if encryptionUnavailable {
                 Text(L10n.Shell.OfflineOutbox.encryptionUnavailable.key)
                     .linkpointFont(.caption)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(
+                        theme.statusColor(
+                            .error,
+                            colourblindPreset: colourblindPreset,
+                            highContrast: highContrast
+                        )
+                    )
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16)
             }
@@ -114,7 +123,13 @@ struct OfflineOutboxReviewSheet: View {
             if let report = lastReport {
                 Text(verbatim: summaryText(for: report))
                     .linkpointFont(.caption)
-                    .foregroundStyle(report.failedCount > 0 ? .orange : .green)
+                    .foregroundStyle(
+                        theme.statusColor(
+                            report.failedCount > 0 ? .warning : .positive,
+                            colourblindPreset: colourblindPreset,
+                            highContrast: highContrast
+                        )
+                    )
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16)
             }

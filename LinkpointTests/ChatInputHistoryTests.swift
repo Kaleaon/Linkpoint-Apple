@@ -97,4 +97,28 @@ final class ChatInputHistoryTests: XCTestCase {
             text: "two\nlines", isControlPressed: true
         ))
     }
+
+    // Session 1679: Android 86f23a98 idle assist collapse.
+    func testAssistStripCollapsesWhenIdle() {
+        XCTAssertFalse(ChatComposerAssistPolicy.showsHistoryStrip(isRecalling: false))
+        XCTAssertTrue(ChatComposerAssistPolicy.showsHistoryStrip(isRecalling: true))
+    }
+
+    func testInlineRecallTriggerGating() {
+        XCTAssertTrue(ChatComposerAssistPolicy.showsInlineRecallTrigger(
+            hasHistory: true, isRecalling: false, draftIsEmpty: true))
+        XCTAssertFalse(ChatComposerAssistPolicy.showsInlineRecallTrigger(
+            hasHistory: false, isRecalling: false, draftIsEmpty: true))
+        XCTAssertFalse(ChatComposerAssistPolicy.showsInlineRecallTrigger(
+            hasHistory: true, isRecalling: true, draftIsEmpty: true))
+        XCTAssertFalse(ChatComposerAssistPolicy.showsInlineRecallTrigger(
+            hasHistory: true, isRecalling: false, draftIsEmpty: false))
+    }
+
+    func testBufferHasHistory() {
+        var buffer = ChatInputHistoryBuffer()
+        XCTAssertFalse(buffer.hasHistory)
+        buffer.record("hello")
+        XCTAssertTrue(buffer.hasHistory)
+    }
 }

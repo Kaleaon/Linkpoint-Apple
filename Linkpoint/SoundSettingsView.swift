@@ -21,7 +21,10 @@ struct SoundSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
     @State private var showingVoiceMixer = false
+    @State private var showingSoundExplorer = false
     @State private var previousSpatialStatus: HeadTrackedSpatialAudioPolicy.Status?
     @State private var spatialAnnouncementText: String?
     @State private var newAllowedDomainInput = ""
@@ -63,6 +66,19 @@ struct SoundSettingsView: View {
                     }
                 }
                 .accessibilityIdentifier("sound_settings_open_voice_mixer")
+
+                Button {
+                    showingSoundExplorer = true
+                } label: {
+                    HStack {
+                        Label(L10n.Shell.Sound.openSoundExplorer.key, systemImage: "speaker.wave.3.fill")
+                        Spacer()
+                        Text("\(voiceStore.soundExplorerEntries.count)")
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .accessibilityIdentifier("sound_settings_open_sound_explorer")
 
                 HStack {
                     Text(L10n.Shell.Sound.microphone.key)
@@ -401,6 +417,10 @@ struct SoundSettingsView: View {
             VoiceMixerView()
                 .linkpointScreenSurface()
         }
+        .sheet(isPresented: $showingSoundExplorer) {
+            SoundExplorerView()
+                .linkpointScreenSurface()
+        }
     }
 
     // Keyword-alert settings (session 1513; catalog
@@ -541,12 +561,12 @@ struct SoundSettingsView: View {
     }
 
     private var keywordHighlightColor: Color {
-        switch voiceStore.keywordAlertConfig.highlightStyle {
-        case .amber: return .orange
-        case .primary: return .accentColor
-        case .tertiary: return .purple
-        case .error: return .red
-        }
+        KeywordChatHighlightRendering.color(
+            for: voiceStore.keywordAlertConfig.highlightStyle,
+            theme: theme,
+            colourblindPreset: colourblindPreset,
+            highContrast: highContrast
+        )
     }
 
     private var keywordPreviewSegments: [KeywordPreviewSegment] {
@@ -851,17 +871,17 @@ struct SoundSettingsView: View {
 
     private var parcelStreamStatusColor: Color {
         if isParcelAudioPausedForDataSaver {
-            return .orange
+            return theme.statusColor(.warning, colourblindPreset: colourblindPreset, highContrast: highContrast)
         }
         switch parcelAudioPlayer.playbackState {
         case .playing:
-            return .green
+            return theme.statusColor(.positive, colourblindPreset: colourblindPreset, highContrast: highContrast)
         case .ducked, .awaitingConsent:
-            return .orange
+            return theme.statusColor(.warning, colourblindPreset: colourblindPreset, highContrast: highContrast)
         case .blocked, .failed:
-            return .red
+            return theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast)
         case .idle, .stopped, .loading, .pausedByFocus:
-            return .secondary
+            return theme.statusColor(.neutral, colourblindPreset: colourblindPreset, highContrast: highContrast)
         }
     }
 

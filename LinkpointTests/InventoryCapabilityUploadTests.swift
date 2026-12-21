@@ -699,4 +699,42 @@ final class InventoryCapabilityUploadTests: XCTestCase {
             XCTFail("Unexpected error: \(error)")
         }
     }
+
+    func testUploadClientAttachesRedirectDelegateAndMapsEndpointBlockedError() async {
+        let client = InventoryCapabilityUploadClient()
+        XCTAssertEqual((client.sessionDelegate as? EndpointPolicyRedirectDelegate)?.policy, .publicOnly)
+
+        client.updateEndpointSecurityPolicy(.allowLocal)
+        XCTAssertEqual((client.sessionDelegate as? EndpointPolicyRedirectDelegate)?.policy, .allowLocal)
+
+        client.resetEndpointSecurityPolicy(to: .publicOnly)
+        XCTAssertEqual((client.sessionDelegate as? EndpointPolicyRedirectDelegate)?.policy, .publicOnly)
+
+        let blockingTransport = MockCapabilityHTTPTransport { _, _ in
+            throw EndpointBlockedError("Redirect blocked by EndpointSecurityPolicy")
+        }
+        let guardedClient = InventoryCapabilityUploadClient(transport: blockingTransport)
+        let request = NewFileAgentInventoryRequest(
+            folderId: UUID(),
+            name: "Probe.txt",
+            description: "",
+            assetType: "notecard",
+            inventoryType: "notecard",
+            expectedUploadCost: 0
+        )
+
+        do {
+            _ = try await guardedClient.uploadNewFileAgentInventory(
+                capUrl: "https://sim.secondlife.com/cap/newfile",
+                request: request,
+                payload: Data("hello".utf8),
+                endpointPolicy: .publicOnly
+            )
+            XCTFail("Expected blockedBySecurityPolicy error")
+        } catch let error as AssetUploadBridgeError {
+            XCTAssertEqual(error, .blockedBySecurityPolicy("Redirect blocked by EndpointSecurityPolicy"))
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+    }
 }
