@@ -87,7 +87,11 @@ jobs:
     name: SwiftFormat & SwiftLint (strict)
     needs: detect-changes
     if: needs.detect-changes.outputs.should_lint == 'true'
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest moved to 26.04, which dropped libxml2.so.2
+    # (and the libxml2 package) that the pinned SwiftLint binary links.
+    # 24.04 still ships/installs it. Revisit when SwiftLint ships a
+    # binary linked against libxml2.so.16.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - name: Check out Linkpoint-Apple
@@ -137,7 +141,7 @@ jobs:
         run: |
           set -euo pipefail
           # The pinned SwiftLint Linux binary links libxml2.so.2, which
-          # current ubuntu-latest images no longer ship; without it the
+          # the 24.04 runner image no longer preinstalls; without it the
           # version check below dies with exit 127 before any lint runs.
           if ldconfig -p | grep -q 'libxml2\.so\.2'; then
             echo "libxml2.so.2 already present"
