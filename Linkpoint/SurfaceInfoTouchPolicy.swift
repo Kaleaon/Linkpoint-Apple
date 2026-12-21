@@ -562,3 +562,49 @@ enum QuickTouchRlvaFeedbackPolicy {
         }
     }
 }
+
+// Mirror cycle 843 (iOS), staged c842 — dispatch layer over
+// the c841 QuickTouchRlvaFeedbackPolicy (policy-only until
+// now). iOS parameters only: touch, single-window sheet,
+// status section as the banner surface (already polite-
+// announced via linkpointPoliteStatus), VoiceOver via that
+// seam, haptic only after a connected dispatch. No macOS
+// shell/settings copied. Text mode has no RLVa reach
+// pre-check (the world pick path owns the far-touch gate),
+// so its verdict is .allowed and the bridge/store no-op
+// while disconnected becomes silentNoOp here: no dispatch,
+// no haptic, no blame. A future reach verdict feeds
+// .blocked(messageKey:) with a c841 catalog key and the
+// call site presents it without dispatching.
+enum QuickTouchVerdict: Equatable {
+    case allowed
+    case blocked(messageKey: String)
+}
+
+enum QuickTouchDispatchAction: Equatable {
+    /// Dispatch the touch, then fire the success haptic.
+    /// Order matters: haptic only after dispatch, and it
+    /// acknowledges dispatch, not simulator confirmation
+    /// (the iOS touch verb is fire-and-forget).
+    case dispatchThenSuccessHaptic
+    /// Present the localized blocked message; never
+    /// dispatch, never haptic.
+    case presentBlocked(messageKey: String)
+    /// Disconnected: present nothing, dispatch nothing.
+    case silentNoOp
+}
+
+enum QuickTouchDispatchPolicy {
+    static func decide(
+        connected: Bool,
+        verdict: QuickTouchVerdict
+    ) -> QuickTouchDispatchAction {
+        guard connected else { return .silentNoOp }
+        switch verdict {
+        case .allowed:
+            return .dispatchThenSuccessHaptic
+        case .blocked(let messageKey):
+            return .presentBlocked(messageKey: messageKey)
+        }
+    }
+}

@@ -9641,6 +9641,76 @@
         }
       }
     },
+    "commerce_object_buy_perm_no_transfer": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بدون تحويل"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Übertragung"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No transfer"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin transferencia"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pas de transfert"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nessun trasferimento"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "譲渡不可"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "양도 불가"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sem transferência"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Без передачи"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不可转让"
+          }
+        }
+      }
+    },
     "common.accept": {
       "localizations": {
         "ar": {
@@ -328714,13 +328784,13 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "خيار: Modify"
+            "value": "تعديل"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Option: Modify"
+            "value": "Ändern"
           }
         },
         "en": {
@@ -328732,7 +328802,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opción: Modify"
+            "value": "Modificar"
           }
         },
         "fr": {
@@ -328744,37 +328814,37 @@
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opzione: Modify"
+            "value": "Modifica"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "編集"
+            "value": "変更する"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "항목: Modify"
+            "value": "수정하기"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opção: Modify"
+            "value": "Modificar"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Параметр: Modify"
+            "value": "Изменять"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "选项：Modify"
+            "value": "修改"
           }
         }
       }
@@ -330058,13 +330128,13 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "خيار: Transfer"
+            "value": "التحويل"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Option: Transfer"
+            "value": "Übertragung"
           }
         },
         "en": {
@@ -330076,49 +330146,49 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opción: Transfer"
+            "value": "Transferencia"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Transférer"
+            "value": "Transfert"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opzione: Transfer"
+            "value": "Trasferisci"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "譲渡"
+            "value": "トランスファー"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "항목: Transfer"
+            "value": "전송"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opção: Transfer"
+            "value": "Transferência"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Параметр: Transfer"
+            "value": "Передавать"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "选项：Transfer"
+            "value": "转让"
           }
         }
       }
@@ -359122,13 +359192,13 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "خيار: Modify"
+            "value": "تعديل"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Option: Modify"
+            "value": "Ändern"
           }
         },
         "en": {
@@ -359140,7 +359210,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opción: Modify"
+            "value": "Modificar"
           }
         },
         "fr": {
@@ -359152,37 +359222,37 @@
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opzione: Modify"
+            "value": "Modifica"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "変更"
+            "value": "変更する"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "항목: Modify"
+            "value": "수정하기"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opção: Modify"
+            "value": "Modificar"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Параметр: Modify"
+            "value": "Изменять"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "选项：Modify"
+            "value": "修改"
           }
         }
       }
@@ -359192,13 +359262,13 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "خيار: Transfer"
+            "value": "التحويل"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Option: Transfer"
+            "value": "Übertragung"
           }
         },
         "en": {
@@ -359210,49 +359280,49 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opción: Transfer"
+            "value": "Transferencia"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Transférer"
+            "value": "Transfert"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opzione: Transfer"
+            "value": "Trasferisci"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "譲渡"
+            "value": "トランスファー"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "항목: Transfer"
+            "value": "전송"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opção: Transfer"
+            "value": "Transferência"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Параметр: Transfer"
+            "value": "Передавать"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "选项：Transfer"
+            "value": "转让"
           }
         }
       }
