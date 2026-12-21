@@ -3257,6 +3257,17 @@ extension LocalizedStrings.Shell {
         public static let addToOutfit = L10nKey(rawValue: "shell.outfits.add_to_outfit")
         public static let addToOutfitA11y = L10nKey(rawValue: "shell.outfits.add_to_outfit_a11y")
         public static let allCount = L10nKey(rawValue: "shell.outfits.all_count")
+        public static let arcAboveLimit = L10nKey(rawValue: "shell.outfits.arc_above_limit")
+        public static let arcCeilingTris = L10nKey(rawValue: "shell.outfits.arc_ceiling_tris")
+        public static let arcItemBadge = L10nKey(rawValue: "shell.outfits.arc_item_badge")
+        public static let arcOverCeilingTris = L10nKey(rawValue: "shell.outfits.arc_over_ceiling_tris")
+        public static let arcScore = L10nKey(rawValue: "shell.outfits.arc_score")
+        public static let arcSort = L10nKey(rawValue: "shell.outfits.arc_sort")
+        public static let arcSortA11y = L10nKey(rawValue: "shell.outfits.arc_sort_a11y")
+        public static let arcTrisOnly = L10nKey(rawValue: "shell.outfits.arc_tris_only")
+        public static let arcUnavailable = L10nKey(rawValue: "shell.outfits.arc_unavailable")
+        public static let arcUnlimited = L10nKey(rawValue: "shell.outfits.arc_unlimited")
+        public static let arcWithinLimit = L10nKey(rawValue: "shell.outfits.arc_within_limit")
         public static let attachment = L10nKey(rawValue: "shell.outfits.attachment")
         public static let attachmentsCount = L10nKey(rawValue: "shell.outfits.attachments_count")
         public static let bodyShape = L10nKey(rawValue: "shell.outfits.body_shape")
@@ -3286,6 +3297,7 @@ extension LocalizedStrings.Shell {
         public static let inOutfit = L10nKey(rawValue: "shell.outfits.in_outfit")
         public static let itemCountMany = L10nKey(rawValue: "shell.outfits.item_count_many")
         public static let itemCountOne = L10nKey(rawValue: "shell.outfits.item_count_one")
+        public static let itemDetached = L10nKey(rawValue: "shell.outfits.item_detached")
         public static let lookbookThumbnailSection = L10nKey(rawValue: "shell.outfits.lookbook_thumbnail_section")
         public static let manageFolder = L10nKey(rawValue: "shell.outfits.manage_folder")
         public static let moveToTrash = L10nKey(rawValue: "shell.outfits.move_to_trash")
@@ -3360,7 +3372,7 @@ extension LocalizedStrings.Shell {
         public static let noBodyAttachments = L10nKey(rawValue: "shell.outfits.no_body_attachments")
         public static let noWornHuds = L10nKey(rawValue: "shell.outfits.no_worn_huds")
         public static let wornHudsCount = L10nKey(rawValue: "shell.outfits.worn_huds_count")
-        public static let allKeys: [L10nKey] = [addDescription, addItemToOutfit, addItemToOutfitA11y, addToOutfit, addToOutfitA11y, allCount, attachment, attachmentsCount, bodyAttachmentsCount, bodyShape, bodyShapeSaveUnavailable, bom, captureViewportThumbnail, capturedThumbnailPreviewA11y, capturingViewportSnapshot, clearSearchA11y, closeLookbookA11y, currentlyActiveOutfitA11y, currentlyWornCount, deleteFailed, deleteMessage, deleteOutfit, deletePermanently, deletedOutfit, detach, detachAllAttachments, detachAllAttachmentsConfirmMessage, detachAllHuds, detachAllHudsConfirmMessage, dismissNoticeA11y, edit, editBodyShape, editShapeA11y, editWearableA11y, filterByName, findOriginalA11y, folderEmpty, inOutfit, itemCountMany, itemCountOne, lookbookThumbnailSection, manageFolder, move, moveAttachmentTitle, moveToTrash, moveToTrashFailed, movedToTrash, myOutfitsCount, newOutfitNameA11y, newOutfitPlaceholder, noAdditionalAttachments, noBodyAttachments, noItemsInOutfit, noSavedOutfits, noWornHuds, noWornWearables, openActionsA11y, outfitItemsCount, outfitName, overwriteOutfitAction, overwriteOutfitMessage, pinnedCount, refreshOutfits, refreshThumbnail, removeFromSlot, removeItemFromOutfitA11y, rename, renameFailed, renameOutfit, renamePrompt, renamedOutfit, replaceDescription, required, requiredBodyPartNote, saveAs, saveAsLookbookA11y, saveAsNewOutfit, saveCurrentLookHere, saveCurrentOutfit, saveOutfitMessage, saveToActiveOutfit, syncInProgress, takeOff, takeOffOutfit, takeOffOutfitDescription, takeOffSlotA11y, thumbnailForA11y, thumbnailPlaceholderA11y, title, unsavedBadge, unsavedBadgeA11y, updatingOutfit, wear, wearA11y, wearHintA11y, wearReplace, wornHudsCount, noMatchingWearables, noPinnedOutfits, noWearableItemsLoaded, openWorldViewportForThumbnail, pinToLookbookTop, pinToTop, replaceOutfitItemsDetail, switchToListView, switchToLookbookGridView, unpin, unpinFromLookbookTop, updateActiveOutfitDetail]
+        public static let allKeys: [L10nKey] = [addDescription, addItemToOutfit, addItemToOutfitA11y, addToOutfit, addToOutfitA11y, allCount, arcAboveLimit, arcCeilingTris, arcItemBadge, arcOverCeilingTris, arcScore, arcSort, arcSortA11y, arcTrisOnly, arcUnavailable, arcUnlimited, arcWithinLimit, attachment, attachmentsCount, bodyAttachmentsCount, bodyShape, bodyShapeSaveUnavailable, bom, captureViewportThumbnail, capturedThumbnailPreviewA11y, capturingViewportSnapshot, clearSearchA11y, closeLookbookA11y, currentlyActiveOutfitA11y, currentlyWornCount, deleteFailed, deleteMessage, deleteOutfit, deletePermanently, deletedOutfit, detach, detachAllAttachments, detachAllAttachmentsConfirmMessage, detachAllHuds, detachAllHudsConfirmMessage, dismissNoticeA11y, edit, editBodyShape, editShapeA11y, editWearableA11y, filterByName, findOriginalA11y, folderEmpty, inOutfit, itemCountMany, itemCountOne, itemDetached, lookbookThumbnailSection, manageFolder, move, moveAttachmentTitle, moveToTrash, moveToTrashFailed, movedToTrash, myOutfitsCount, newOutfitNameA11y, newOutfitPlaceholder, noAdditionalAttachments, noBodyAttachments, noItemsInOutfit, noSavedOutfits, noWornHuds, noWornWearables, openActionsA11y, outfitItemsCount, outfitName, overwriteOutfitAction, overwriteOutfitMessage, pinnedCount, refreshOutfits, refreshThumbnail, removeFromSlot, removeItemFromOutfitA11y, rename, renameFailed, renameOutfit, renamePrompt, renamedOutfit, replaceDescription, required, requiredBodyPartNote, saveAs, saveAsLookbookA11y, saveAsNewOutfit, saveCurrentLookHere, saveCurrentOutfit, saveOutfitMessage, saveToActiveOutfit, syncInProgress, takeOff, takeOffOutfit, takeOffOutfitDescription, takeOffSlotA11y, thumbnailForA11y, thumbnailPlaceholderA11y, title, unsavedBadge, unsavedBadgeA11y, updatingOutfit, wear, wearA11y, wearHintA11y, wearReplace, wornHudsCount, noMatchingWearables, noPinnedOutfits, noWearableItemsLoaded, openWorldViewportForThumbnail, pinToLookbookTop, pinToTop, replaceOutfitItemsDetail, switchToListView, switchToLookbookGridView, unpin, unpinFromLookbookTop, updateActiveOutfitDetail]
     }
 
     public enum Payment {
@@ -4857,6 +4869,16 @@ extension LocalizedStrings.Shell {
     public enum AvatarHealth {
         public static let animationsAndScriptsHeader = L10nKey(rawValue: "shell.avatar_health.animations_and_scripts_header")
         public static let appearanceAndAttachmentsHeader = L10nKey(rawValue: "shell.avatar_health.appearance_and_attachments_header")
+        public static let complexityDetach = L10nKey(rawValue: "shell.avatar_health.complexity_detach")
+        public static let complexityDetachA11y = L10nKey(rawValue: "shell.avatar_health.complexity_detach_a11y")
+        public static let complexityDetachFailed = L10nKey(rawValue: "shell.avatar_health.complexity_detach_failed")
+        public static let complexityEmpty = L10nKey(rawValue: "shell.avatar_health.complexity_empty")
+        public static let complexityEntryMetrics = L10nKey(rawValue: "shell.avatar_health.complexity_entry_metrics")
+        public static let complexityEntryPointMetrics = L10nKey(rawValue: "shell.avatar_health.complexity_entry_point_metrics")
+        public static let complexityShowAll = L10nKey(rawValue: "shell.avatar_health.complexity_show_all")
+        public static let complexityShowLess = L10nKey(rawValue: "shell.avatar_health.complexity_show_less")
+        public static let complexityTitle = L10nKey(rawValue: "shell.avatar_health.complexity_title")
+        public static let complexityUnavailable = L10nKey(rawValue: "shell.avatar_health.complexity_unavailable")
         public static let fittingPoses = L10nKey(rawValue: "shell.avatar_health.fitting_poses")
         public static let forceAppearanceRebake = L10nKey(rawValue: "shell.avatar_health.force_appearance_rebake")
         public static let offlineBanner = L10nKey(rawValue: "shell.avatar_health.offline_banner")
@@ -4868,7 +4890,7 @@ extension LocalizedStrings.Shell {
         public static let skeletonAndUndeformHeader = L10nKey(rawValue: "shell.avatar_health.skeleton_and_undeform_header")
         public static let skeletonResetSummary = L10nKey(rawValue: "shell.avatar_health.skeleton_reset_summary")
         public static let title = L10nKey(rawValue: "shell.avatar_health.title")
-        public static let allKeys: [L10nKey] = [animationsAndScriptsHeader, appearanceAndAttachmentsHeader, fittingPoses, forceAppearanceRebake, offlineBanner, poseStand, preferencesHeader, refreshAttachments, refreshAttachmentsSubtitle, resetSkeletonAfterStandUp, skeletonAndUndeformHeader, skeletonResetSummary, title]
+        public static let allKeys: [L10nKey] = [animationsAndScriptsHeader, appearanceAndAttachmentsHeader, complexityDetach, complexityDetachA11y, complexityDetachFailed, complexityEmpty, complexityEntryMetrics, complexityEntryPointMetrics, complexityShowAll, complexityShowLess, complexityTitle, complexityUnavailable, fittingPoses, forceAppearanceRebake, offlineBanner, poseStand, preferencesHeader, refreshAttachments, refreshAttachmentsSubtitle, resetSkeletonAfterStandUp, skeletonAndUndeformHeader, skeletonResetSummary, title]
     }
 
     public enum Mcp {

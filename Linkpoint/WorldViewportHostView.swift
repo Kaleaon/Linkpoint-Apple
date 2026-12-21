@@ -410,6 +410,11 @@ final class WorldViewportHostController {
                     renderingStore?.feedAdaptiveFpsSample(fps)
                 }
             }
+            baseEngine.onSelfAvatarComplexityChanged = { [weak renderingStore] report, sceneVersion in
+                DispatchQueue.main.async {
+                    renderingStore?.updateSelfAvatarComplexity(report, sceneVersion: sceneVersion)
+                }
+            }
             baseEngine.onCameraAnnouncement = { announcement in
                 DispatchQueue.main.async {
                     LinkpointAccessibilityAnnouncer.announcePolite(announcement)
@@ -464,6 +469,7 @@ final class WorldViewportHostController {
             renderingStore.onMovementOrbitYaw = nil
             renderingStore.onFocusWorldPoint = nil
             renderingStore.stopMovementDispatch()
+            renderingStore.markRendererComplexityInactive()
         }
         boundRenderingStore = nil
         boundTeleportStore = nil
@@ -490,12 +496,14 @@ final class WorldViewportHostController {
                 videoRecorder.handleScenePhaseChanged(isActive: false)
             #endif
             engine?.pauseForBackground()
+            boundRenderingStore?.markRendererComplexityInactive()
         @unknown default:
             stopSceneSyncTimer()
             #if os(iOS) || os(macOS)
                 videoRecorder.handleScenePhaseChanged(isActive: false)
             #endif
             engine?.pauseForBackground()
+            boundRenderingStore?.markRendererComplexityInactive()
         }
     }
 
