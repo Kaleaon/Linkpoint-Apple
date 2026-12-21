@@ -65,7 +65,20 @@ final class ParcelAudioPlayerController {
     var rawStreamTitle: String? { streamMetadata.rawStreamTitle }
 
     @ObservationIgnored var onParcelAudioStateChanged: ((ParcelAudioState) -> Void)?
+    @ObservationIgnored var onNowPlayingOwnershipChanged: ((Bool) -> Void)?
     @ObservationIgnored var onStreamEnabledChanged: ((Bool) -> Void)?
+    @ObservationIgnored private var isOwningNowPlaying = false
+
+    /// True while parcel audio owns `MPNowPlayingInfoCenter` and `MPRemoteCommandCenter`.
+    var ownsNowPlayingControls: Bool {
+        guard validatedStreamUrl != nil else { return false }
+        switch playbackState {
+        case .playing, .ducked, .loading, .pausedByFocus:
+            return true
+        case .idle, .stopped, .blocked, .failed:
+            return false
+        }
+    }
 
     @ObservationIgnored private let audioSessionCoordinator: AvAudioSessionCoordinator
     @ObservationIgnored private let mediaFilterStore: ParcelMediaFilterStore
@@ -851,6 +864,10 @@ final class ParcelAudioPlayerController {
                 return
             }
 
+            if !isOwningNowPlaying {
+                isOwningNowPlaying = true
+                onNowPlayingOwnershipChanged?(true)
+            }
             registerRemoteCommandsIfNeeded()
 
             let fallbackTitle = currentParcelName ?? "Parcel Audio Stream"
@@ -874,8 +891,15 @@ final class ParcelAudioPlayerController {
 
     private func clearNowPlayingInfo() {
         #if canImport(MediaPlayer)
-            MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+            let wasOwning = isOwningNowPlaying
+            isOwningNowPlaying = false
+            if wasOwning {
+                MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+            }
             unregisterRemoteCommands()
+            if wasOwning {
+                onNowPlayingOwnershipChanged?(false)
+            }
         #endif
     }
 

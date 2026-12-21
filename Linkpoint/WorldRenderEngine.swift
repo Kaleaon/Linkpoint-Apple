@@ -520,6 +520,65 @@ struct WorldAnimeshRecord: Equatable, Identifiable {
     }
 }
 
+/// Composite token capturing all inputs to `SessionBridge.buildLiveSceneSnapshot` so
+/// idle 4 Hz sync ticks can return `.unchanged` before calling `session.scene.snapshot()`.
+struct WorldLiveSceneSyncToken: Equatable {
+    let sessionIdentifier: UInt
+    let sceneVersion: Int64
+    let animeshCount: Int
+    let animeshDigest: Int
+    let waterFogSettings: WaterFogSettings
+    let waterPrimDrawCount: Int
+    let terrainHeights: [Float]
+    let lifecycleState: LoginState
+}
+
+/// Result of polling `SessionBridge` for a live 3D scene snapshot.
+enum WorldLiveSceneSnapshotFetchResult: Equatable {
+    case updated(WorldLiveSceneSnapshot)
+    case unchanged
+    case unavailable
+}
+
+/// Distinguishes scene-sync-driven accessibility invalidations (throttled to <= 1 Hz)
+/// from direct user HUD gestures (which must invalidate VoiceOver immediately).
+enum VirtualNodeInvalidationReason: Equatable {
+    case sceneSync
+    case hudGesture
+}
+
+/// Enforces a minimum interval (default 1.0 s / 1 Hz) for scene-driven virtual-node
+/// invalidations while allowing direct HUD gesture invalidations through immediately.
+struct VirtualNodeInvalidationThrottle {
+    static let defaultSceneMinIntervalSeconds: TimeInterval = 1.0
+
+    let sceneMinIntervalSeconds: TimeInterval
+    private(set) var lastInvalidationTimestamp: TimeInterval?
+
+    init(sceneMinIntervalSeconds: TimeInterval = defaultSceneMinIntervalSeconds) {
+        self.sceneMinIntervalSeconds = sceneMinIntervalSeconds
+    }
+
+    /// Returns `true` if the invalidation should be dispatched now, recording `now`.
+    mutating func shouldInvalidate(reason: VirtualNodeInvalidationReason, now: TimeInterval) -> Bool {
+        switch reason {
+        case .hudGesture:
+            lastInvalidationTimestamp = now
+            return true
+        case .sceneSync:
+            if let last = lastInvalidationTimestamp, now - last < sceneMinIntervalSeconds {
+                return false
+            }
+            lastInvalidationTimestamp = now
+            return true
+        }
+    }
+
+    mutating func reset() {
+        lastInvalidationTimestamp = nil
+    }
+}
+
 /// Complete live scene snapshot synchronized from `SessionBridge` into `WorldRenderEngine`.
 struct WorldLiveSceneSnapshot: Equatable {
     var sceneVersion: Int64
@@ -1362,6 +1421,12 @@ protocol WorldRenderEngine: AnyObject {
     func updateSelfShapePreview(visualParams: [UInt8]?)
     /// Update live Depth of Field / cinematic look state (gated by `ThermalHeadroomPolicy.depthOfFieldAllowed`).
     func updateCinematicLook(_ look: ResolvedCinematicLook)
+    /// Whether the 3D world simulation clock is currently paused for Freeze Frame photography.
+    var isFreezeFrameActive: Bool { get }
+    /// Pause or resume 3D world simulation clocks while keeping camera, lighting, and post-FX live.
+    func setFreezeFrame(_ frozen: Bool)
+    /// Throttled callback invoked when the active DoF focus distance changes (meters).
+    var onLiveDofFocusDistanceChanged: ((Double) -> Void)? { get set }
     /// Update client-only Phototools studio light state (merged into local punctual lights without region edits).
     func updateStudioLight(_ state: StudioLightState)
     /// Ray-pick at a viewport point (top-left origin, points).
@@ -1370,6 +1435,8 @@ protocol WorldRenderEngine: AnyObject {
     var gizmoState: WorldGizmoState { get set }
     /// Ray-pick an interactive 3D gizmo handle at a viewport point.
     func pickGizmoAxis(at point: SIMD2<Float>, viewportSize: SIMD2<Float>) -> WorldGizmoAxis?
+    /// Ray-pick an interactive 3D align handle when `gizmoState.mode == .align`.
+    func pickGizmoAlignHandle(at point: SIMD2<Float>, viewportSize: SIMD2<Float>) -> WorldGizmoAlignHandle?
     /// Apply an optimistic local transform to a scene prim while dragging a 3D gizmo.
     func applyOptimisticPrimTransform(
         localId: Int64,
@@ -1411,6 +1478,12 @@ extension WorldRenderEngine {
 
     func applyLocalFaceTextureOverride(localId: Int64, faceIndex: Int, textureId: UUID) {
         _ = (localId, faceIndex, textureId)
+    }
+
+    func pickGizmoAlignHandle(at point: SIMD2<Float>, viewportSize: SIMD2<Float>) -> WorldGizmoAlignHandle? {
+        _ = point
+        _ = viewportSize
+        return nil
     }
 
     func updateAvatarRenderOverrides(_ overrides: [UUID: AvatarRenderSetting]) {
@@ -3642,6 +3715,19 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     private(set) var selfShapePreviewVisualParams: [UInt8]?
     private(set) var selfAvatarRigRevision: UInt64 = 0
     private(set) var lastSyncedSceneVersion: Int64 = -1
+    private var hasSyncedLiveScene: Bool = false
+    /// Total number of full scene cache rebuilds (`rebuildSceneCaches()`).
+    private(set) var sceneCacheRebuildCount: Int = 0
+    /// Total number of incremental scene cache diff syncs applied without clearing the octree.
+    private(set) var incrementalSceneSyncCount: Int = 0
+    /// Number of prims added or modified during the most recent incremental scene sync.
+    private(set) var lastIncrementalUpsertCount: Int = 0
+    /// Number of vanished prims removed during the most recent incremental scene sync.
+    private(set) var lastIncrementalRemoveCount: Int = 0
+    /// Whether the most recent `syncLiveScene` call modified `scenePrims`.
+    private(set) var lastSyncChangedPrims: Bool = false
+    /// Whether the most recent `syncLiveScene` call modified HUD layout or HUD prims.
+    private(set) var lastSyncChangedHuds: Bool = false
     private(set) var appliedGraphicsSettings: GraphicsQualitySnapshot = GraphicsPreset.recommended.toSnapshot()
     private(set) var highlightTransparentEnabled: Bool = false
     private(set) var beaconSettings: BeaconOverlaySettings = .default
@@ -3649,6 +3735,8 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     private(set) var cinematicLook: ResolvedCinematicLook = CinematicLookState().resolve()
     private(set) var effectiveDepthOfFieldEnabled: Bool = false
     private(set) var isDepthOfFieldThermalCapped: Bool = false
+    private(set) var isFreezeFrameActive: Bool = false
+    var onLiveDofFocusDistanceChanged: ((Double) -> Void)?
     private(set) var studioLightState = StudioLightState()
     var thermalTierOverride: ThermalHeadroomTier?
     var batterySaverOverride: Bool?
@@ -3694,6 +3782,9 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     var onCoupledAvatarYawChanged: ((Float) -> Void)?
     /// Optional callback fired whenever HUD layout or scene targets change (to invalidate a11y nodes).
     var onVirtualNodesInvalidated: (() -> Void)?
+    /// Reason-tagged variant of `onVirtualNodesInvalidated` distinguishing throttled scene-sync
+    /// invalidations from immediate user HUD gesture invalidations.
+    var onVirtualNodesInvalidatedWithReason: ((VirtualNodeInvalidationReason) -> Void)?
     /// Optional callback fired whenever HUD overlay visibility, linksets, or transforms change.
     var onHudOverlayChanged: (() -> Void)?
     /// Optional callback fired whenever `scenePrims` updates (consumed by visionOS RealityKit sync).
@@ -3713,8 +3804,51 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         rebuildSceneCaches()
     }
 
+    private func notifyVirtualNodesInvalidated(reason: VirtualNodeInvalidationReason) {
+        onVirtualNodesInvalidatedWithReason?(reason)
+        onVirtualNodesInvalidated?()
+    }
+
+    private func makeSceneCullObject(for prim: WorldRenderPrim) -> SceneCullObject {
+        let cullSculptKind: SceneSculptKind
+        switch prim.sculptKind {
+        case .mesh:
+            cullSculptKind = .mesh
+        case .other:
+            cullSculptKind = prim.sculptAssetId != nil ? .sculpt : .prim
+        case .none:
+            cullSculptKind = prim.sculptAssetId != nil ? .mesh : .prim
+        }
+        return SceneCullObject(
+            localId: prim.localId,
+            fullId: prim.fullId ?? UUID(),
+            isAvatar: prim.isAvatar,
+            parentId: prim.parentId > 0 ? prim.parentId : nil,
+            attachmentPoint: prim.attachmentPoint > 0 ? prim.attachmentPoint : nil,
+            isHud: !prim.isAvatar && isHudAttachmentPoint(prim.attachmentPoint),
+            position: prim.position,
+            rotation: prim.rotation,
+            scale: prim.scale,
+            sculptKind: cullSculptKind
+        )
+    }
+
+    private func isHudCandidatePrim(_ prim: WorldRenderPrim) -> Bool {
+        if !prim.isAvatar && isHudAttachmentPoint(prim.attachmentPoint) {
+            return true
+        }
+        if hudPrimLocalIds.contains(prim.localId) {
+            return true
+        }
+        if prim.parentId > 0 && hudPrimLocalIds.contains(prim.parentId) {
+            return true
+        }
+        return false
+    }
+
     /// Rebuild cached prim model matrices, lookup maps, and the `SceneStore` index.
     func rebuildSceneCaches() {
+        sceneCacheRebuildCount += 1
         cachedPrimModelMatrices.removeAll(keepingCapacity: true)
         primsByLocalId.removeAll(keepingCapacity: true)
         waterHiddenLocalIds.removeAll(keepingCapacity: true)
@@ -3730,29 +3864,88 @@ class BaseWorldRenderEngine: WorldRenderEngine {
             if prim.isWaterPrim {
                 waterHiddenLocalIds.insert(prim.localId)
             }
-            let cullSculptKind: SceneSculptKind
-            switch prim.sculptKind {
-            case .mesh:
-                cullSculptKind = .mesh
-            case .other:
-                cullSculptKind = prim.sculptAssetId != nil ? .sculpt : .prim
-            case .none:
-                cullSculptKind = prim.sculptAssetId != nil ? .mesh : .prim
-            }
-            sceneCullIndex.upsert(SceneCullObject(
-                localId: prim.localId,
-                fullId: prim.fullId ?? UUID(),
-                isAvatar: prim.isAvatar,
-                parentId: prim.parentId > 0 ? prim.parentId : nil,
-                attachmentPoint: prim.attachmentPoint > 0 ? prim.attachmentPoint : nil,
-                isHud: !prim.isAvatar && isHudAttachmentPoint(prim.attachmentPoint),
-                position: prim.position,
-                rotation: prim.rotation,
-                scale: prim.scale,
-                sculptKind: cullSculptKind
-            ))
+            sceneCullIndex.upsert(makeSceneCullObject(for: prim))
         }
         rebuildHudLinksets()
+    }
+
+    /// Incrementally diff `newPrims` against `primsByLocalId`, updating only added, modified,
+    /// or removed prims without calling `sceneCullIndex.clear()`.
+    private func applyIncrementalSceneDiff(
+        newPrims: [WorldRenderPrim]
+    ) -> (primsChanged: Bool, hudPrimsChanged: Bool) {
+        var seenIds = Set<Int64>()
+        seenIds.reserveCapacity(newPrims.count)
+
+        var upsertedCount = 0
+        var removedCount = 0
+        var hudPrimsChanged = false
+
+        for prim in newPrims {
+            seenIds.insert(prim.localId)
+            if let existing = primsByLocalId[prim.localId] {
+                if existing == prim {
+                    continue
+                }
+                primsByLocalId[prim.localId] = prim
+                if existing.position != prim.position
+                    || existing.rotation != prim.rotation
+                    || existing.scale != prim.scale {
+                    cachedPrimModelMatrices[prim.localId] = WorldCameraMath.modelMatrix(
+                        position: prim.position,
+                        rotation: prim.rotation,
+                        scale: prim.scale
+                    )
+                }
+                if existing.isWaterPrim != prim.isWaterPrim {
+                    if prim.isWaterPrim {
+                        waterHiddenLocalIds.insert(prim.localId)
+                    } else {
+                        waterHiddenLocalIds.remove(prim.localId)
+                    }
+                }
+                sceneCullIndex.upsert(makeSceneCullObject(for: prim))
+                if isHudCandidatePrim(existing) || isHudCandidatePrim(prim) {
+                    hudPrimsChanged = true
+                }
+                upsertedCount += 1
+            } else {
+                primsByLocalId[prim.localId] = prim
+                cachedPrimModelMatrices[prim.localId] = WorldCameraMath.modelMatrix(
+                    position: prim.position,
+                    rotation: prim.rotation,
+                    scale: prim.scale
+                )
+                if prim.isWaterPrim {
+                    waterHiddenLocalIds.insert(prim.localId)
+                }
+                sceneCullIndex.upsert(makeSceneCullObject(for: prim))
+                if isHudCandidatePrim(prim) {
+                    hudPrimsChanged = true
+                }
+                upsertedCount += 1
+            }
+        }
+
+        if seenIds.count < primsByLocalId.count {
+            let vanishedIds = primsByLocalId.keys.filter { !seenIds.contains($0) }
+            for id in vanishedIds {
+                let removed = primsByLocalId.removeValue(forKey: id)
+                cachedPrimModelMatrices.removeValue(forKey: id)
+                waterHiddenLocalIds.remove(id)
+                sceneCullIndex.remove(localId: id)
+                if hudPrimLocalIds.contains(id) || removed.map(isHudCandidatePrim) == true {
+                    hudPrimsChanged = true
+                }
+                removedCount += 1
+            }
+        }
+
+        incrementalSceneSyncCount += 1
+        lastIncrementalUpsertCount = upsertedCount
+        lastIncrementalRemoveCount = removedCount
+        let primsChanged = upsertedCount > 0 || removedCount > 0
+        return (primsChanged, hudPrimsChanged)
     }
 
     private func noteHudOverlayChanged() {
@@ -3913,7 +4106,7 @@ class BaseWorldRenderEngine: WorldRenderEngine {
             hudLayout.selectHud(localId: nil)
         }
         noteHudOverlayChanged()
-        onVirtualNodesInvalidated?()
+        notifyVirtualNodesInvalidated(reason: .hudGesture)
     }
 
     func visibleHudRenderPlans(
@@ -4248,7 +4441,7 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         let token = hudVisibilityState.suppressAllTemporarily()
         hudSuppressionToken = token
         noteHudOverlayChanged()
-        onVirtualNodesInvalidated?()
+        notifyVirtualNodesInvalidated(reason: .hudGesture)
         return token
     }
 
@@ -4264,7 +4457,7 @@ class BaseWorldRenderEngine: WorldRenderEngine {
                 hudLayout.selectHud(localId: Int64(bitPattern: activeEdit))
             }
             noteHudOverlayChanged()
-            onVirtualNodesInvalidated?()
+            notifyVirtualNodesInvalidated(reason: .hudGesture)
         }
         return outcome
     }
@@ -4493,6 +4686,12 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         onCinematicLookDidChange()
     }
 
+    func setFreezeFrame(_ frozen: Bool) {
+        guard isFreezeFrameActive != frozen else { return }
+        isFreezeFrameActive = frozen
+        onFreezeFrameDidChange()
+    }
+
     func updateStudioLight(_ state: StudioLightState) {
         guard studioLightState != state else { return }
         studioLightState = state
@@ -4534,6 +4733,9 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     /// Overridable hook notified whenever cinematic look or thermal DoF gating changes.
     func onCinematicLookDidChange() {}
 
+    /// Overridable hook notified whenever Freeze Frame state changes.
+    func onFreezeFrameDidChange() {}
+
     /// Overridable hook notified whenever local studio light state changes.
     func onStudioLightDidChange() {}
 
@@ -4563,7 +4765,7 @@ class BaseWorldRenderEngine: WorldRenderEngine {
             // Drag pans the displayed HUD (spec S9 / trap T11: invalidate virtual nodes).
             hudLayout.pan(deltaX: deltaX * 0.005, deltaY: deltaY * 0.005)
             noteHudOverlayChanged()
-            onVirtualNodesInvalidated?()
+            notifyVirtualNodesInvalidated(reason: .hudGesture)
             return
         }
         let hadSitOverride = cameraState.sitOverride != nil
@@ -4609,7 +4811,7 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         if hudLayout.displayedHudId != nil {
             hudLayout.multiplyScale(by: scaleFactor)
             noteHudOverlayChanged()
-            onVirtualNodesInvalidated?()
+            notifyVirtualNodesInvalidated(reason: .hudGesture)
         } else {
             let hadSitOverride = cameraState.sitOverride != nil
             let targetDistance = cameraState.distance / scaleFactor
@@ -4772,13 +4974,13 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     func adjustHudScale(delta: Float) {
         hudLayout.adjustScale(delta: delta)
         noteHudOverlayChanged()
-        onVirtualNodesInvalidated?()
+        notifyVirtualNodesInvalidated(reason: .hudGesture)
     }
 
     func resetHudLayout() {
         hudLayout.resetLayout()
         noteHudOverlayChanged()
-        onVirtualNodesInvalidated?()
+        notifyVirtualNodesInvalidated(reason: .hudGesture)
     }
 
     func selectHud(localId: Int64?) {
@@ -4792,7 +4994,7 @@ class BaseWorldRenderEngine: WorldRenderEngine {
             hudVisibilityState.setActiveEdit(nil)
         }
         noteHudOverlayChanged()
-        onVirtualNodesInvalidated?()
+        notifyVirtualNodesInvalidated(reason: .hudGesture)
     }
 
     func bringHudToFront(localId: Int64) {
@@ -4800,33 +5002,33 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         guard hudVisibilityState.bringToFront(uid) else { return }
         hudSuppressionToken = nil
         noteHudOverlayChanged()
-        onVirtualNodesInvalidated?()
+        notifyVirtualNodesInvalidated(reason: .hudGesture)
     }
 
     func setShowAllHuds(_ show: Bool) {
         hudLayout.setShowAllHuds(show)
         noteHudOverlayChanged()
-        onVirtualNodesInvalidated?()
+        notifyVirtualNodesInvalidated(reason: .hudGesture)
     }
 
     func setHudSuppressedForSnapshot(_ suppressed: Bool) {
         hudLayout.suppressedForSnapshot = suppressed
         noteHudOverlayChanged()
-        onVirtualNodesInvalidated?()
+        notifyVirtualNodesInvalidated(reason: .hudGesture)
     }
 
     func setHudSuppressedByRlva(_ suppressed: Bool) {
         guard hudLayout.suppressedByRlva != suppressed else { return }
         hudLayout.suppressedByRlva = suppressed
         noteHudOverlayChanged()
-        onVirtualNodesInvalidated?()
+        notifyVirtualNodesInvalidated(reason: .hudGesture)
     }
 
     func setHudSuppressedByUser(_ suppressed: Bool) {
         guard hudLayout.suppressedByUser != suppressed else { return }
         hudLayout.suppressedByUser = suppressed
         noteHudOverlayChanged()
-        onVirtualNodesInvalidated?()
+        notifyVirtualNodesInvalidated(reason: .hudGesture)
     }
 
     func updateMovementStep(locomotion: MovementLocomotionState, dt: Float) {
@@ -4887,40 +5089,59 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     }
 
     func syncScene(prims: [WorldRenderPrim], wornHuds: [WorldHudRef]) {
+        var primsChanged = false
         if hasLiveSceneSnapshot || !prims.isEmpty {
-            scenePrims = prims
-            rebuildSceneCaches()
+            if scenePrims != prims {
+                scenePrims = prims
+                rebuildSceneCaches()
+                primsChanged = true
+            }
         }
-        hudLayout.wornHuds = wornHuds
+        var hudChanged = false
+        if hudLayout.wornHuds != wornHuds {
+            hudLayout.wornHuds = wornHuds
+            hudChanged = true
+        }
         if let displayed = hudLayout.displayedHudId,
            !wornHuds.contains(where: { $0.localId == displayed }) {
             hudLayout.selectHud(localId: nil)
+            hudChanged = true
         }
-        onVirtualNodesInvalidated?()
-        onScenePrimsUpdated?(scenePrims)
+        if primsChanged || hudChanged {
+            notifyVirtualNodesInvalidated(reason: .sceneSync)
+        }
+        if primsChanged {
+            onScenePrimsUpdated?(scenePrims)
+        }
     }
 
     func syncLiveScene(_ snapshot: WorldLiveSceneSnapshot) {
-        var primsUpdated = false
-        if snapshot.isConnected {
-            hasLiveSceneSnapshot = true
-            scenePrims = snapshot.prims
-            primsUpdated = true
-        } else {
-            hasLiveSceneSnapshot = false
-            if !snapshot.prims.isEmpty {
-                scenePrims = snapshot.prims
-                primsUpdated = true
-            }
+        let connectionChanged = !hasSyncedLiveScene || snapshot.isConnected != hasLiveSceneSnapshot
+        let regionReset = hasSyncedLiveScene && snapshot.sceneVersion < lastSyncedSceneVersion
+        let versionUnchanged = !connectionChanged && !regionReset && snapshot.sceneVersion == lastSyncedSceneVersion
+
+        var primsChanged = false
+        var hudPrimsChanged = false
+        var hudLayoutChanged = false
+
+        if hudLayout.wornHuds != snapshot.wornHuds {
+            hudLayout.wornHuds = snapshot.wornHuds
+            hudLayoutChanged = true
         }
-        lastSyncedSceneVersion = snapshot.sceneVersion
-        hudLayout.wornHuds = snapshot.wornHuds
-        hudPrims = snapshot.hudPrims
-        hudTextureIds = snapshot.hudTextureIds
+        if hudPrims != snapshot.hudPrims {
+            hudPrims = snapshot.hudPrims
+            hudLayoutChanged = true
+        }
+        if hudTextureIds != snapshot.hudTextureIds {
+            hudTextureIds = snapshot.hudTextureIds
+            hudLayoutChanged = true
+        }
         if let displayed = hudLayout.displayedHudId,
            !snapshot.wornHuds.contains(where: { $0.localId == displayed }) {
             hudLayout.selectHud(localId: nil)
+            hudLayoutChanged = true
         }
+
         if !snapshot.terrainHeights.isEmpty {
             terrainHeights = snapshot.terrainHeights
         }
@@ -4932,11 +5153,53 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         if let selfPos = snapshot.selfAvatarPosition {
             avatarPosition = selfPos
         }
-        if primsUpdated {
+
+        if versionUnchanged {
+            lastIncrementalUpsertCount = 0
+            lastIncrementalRemoveCount = 0
+            if hudLayoutChanged {
+                rebuildHudLinksets()
+            }
+        } else if connectionChanged || regionReset {
+            hasSyncedLiveScene = true
+            hasLiveSceneSnapshot = snapshot.isConnected
+            lastSyncedSceneVersion = snapshot.sceneVersion
+            lastIncrementalUpsertCount = 0
+            lastIncrementalRemoveCount = 0
+            scenePrims = snapshot.prims
             rebuildSceneCaches()
+            primsChanged = true
+            hudPrimsChanged = true
+        } else {
+            hasSyncedLiveScene = true
+            hasLiveSceneSnapshot = snapshot.isConnected
+            lastSyncedSceneVersion = snapshot.sceneVersion
+            if snapshot.isConnected || !snapshot.prims.isEmpty {
+                scenePrims = snapshot.prims
+                let diff = applyIncrementalSceneDiff(newPrims: snapshot.prims)
+                primsChanged = diff.primsChanged
+                hudPrimsChanged = diff.hudPrimsChanged
+                if hudPrimsChanged || hudLayoutChanged {
+                    rebuildHudLinksets()
+                }
+            } else {
+                lastIncrementalUpsertCount = 0
+                lastIncrementalRemoveCount = 0
+                if hudLayoutChanged {
+                    rebuildHudLinksets()
+                }
+            }
         }
-        onVirtualNodesInvalidated?()
-        onScenePrimsUpdated?(scenePrims)
+
+        lastSyncChangedPrims = primsChanged
+        lastSyncChangedHuds = hudLayoutChanged || hudPrimsChanged
+
+        if primsChanged || hudLayoutChanged || hudPrimsChanged {
+            notifyVirtualNodesInvalidated(reason: .sceneSync)
+        }
+        if primsChanged {
+            onScenePrimsUpdated?(scenePrims)
+        }
     }
 
     func applyGraphicsSettings(_ snapshot: GraphicsQualitySnapshot) {
@@ -5499,6 +5762,7 @@ enum WorldGizmoMode: String, CaseIterable, Identifiable, Equatable, Sendable {
     case move
     case rotate
     case scale
+    case align
 
     var id: String { rawValue }
 
@@ -5508,6 +5772,7 @@ enum WorldGizmoMode: String, CaseIterable, Identifiable, Equatable, Sendable {
         case .move: return "Move"
         case .rotate: return "Rotate"
         case .scale: return "Stretch"
+        case .align: return "Align"
         }
     }
 
@@ -5517,7 +5782,118 @@ enum WorldGizmoMode: String, CaseIterable, Identifiable, Equatable, Sendable {
         case .move: return "arrow.up.and.down.and.arrow.left.and.right"
         case .rotate: return "rotate.3d"
         case .scale: return "arrow.up.left.and.arrow.down.right"
+        case .align: return "align.horizontal.left"
         }
+    }
+}
+
+/// Coordinate ruler frame used to orient gizmo handles and project drag transforms.
+enum WorldGizmoRulerMode: String, CaseIterable, Identifiable, Equatable, Codable, Sendable {
+    case world
+    case local
+    case reference
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .world: return "World"
+        case .local: return "Local"
+        case .reference: return "Reference"
+        }
+    }
+}
+
+/// Alignment operation supported by the 3D Align gizmo and Build Studio Object tab.
+enum WorldGizmoAlignOperation: String, CaseIterable, Identifiable, Equatable, Sendable {
+    case min
+    case center
+    case max
+    case pack
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .min: return "Min"
+        case .center: return "Center"
+        case .max: return "Max"
+        case .pack: return "Pack"
+        }
+    }
+}
+
+/// Interactive handle on the 3D Align bounding-box gizmo.
+struct WorldGizmoAlignHandle: Equatable, Hashable, Sendable {
+    let axis: WorldGizmoAxis
+    let operation: WorldGizmoAlignOperation
+}
+
+/// World-space axis-aligned bounding box for one prim, linkset, or multi-object selection.
+struct WorldGizmoBounds: Equatable, Sendable {
+    var min: SIMD3<Float>
+    var max: SIMD3<Float>
+
+    var center: SIMD3<Float> {
+        (min + max) * 0.5
+    }
+
+    var extents: SIMD3<Float> {
+        max - min
+    }
+
+    var isValid: Bool {
+        min.x.isFinite && min.y.isFinite && min.z.isFinite
+            && max.x.isFinite && max.y.isFinite && max.z.isFinite
+            && min.x <= max.x && min.y <= max.y && min.z <= max.z
+    }
+
+    func union(_ other: WorldGizmoBounds) -> WorldGizmoBounds {
+        WorldGizmoBounds(
+            min: simd_min(min, other.min),
+            max: simd_max(max, other.max)
+        )
+    }
+}
+
+/// Snapshot of one selectable prim or linkset root used by multi-object alignment math.
+struct WorldGizmoAlignItem: Equatable, Sendable {
+    let localId: Int64
+    let position: SIMD3<Float>
+    let rotation: simd_quatf
+    let scale: SIMD3<Float>
+    let bounds: WorldGizmoBounds
+
+    init(
+        localId: Int64,
+        position: SIMD3<Float>,
+        rotation: simd_quatf = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1),
+        scale: SIMD3<Float> = SIMD3<Float>(0.5, 0.5, 0.5),
+        bounds: WorldGizmoBounds? = nil
+    ) {
+        self.localId = localId
+        self.position = position
+        self.rotation = rotation
+        self.scale = scale
+        self.bounds = bounds ?? Self.worldBounds(position: position, rotation: rotation, scale: scale)
+    }
+
+    /// Computes the world-space axis-aligned bounding box for an oriented box prim.
+    static func worldBounds(
+        position: SIMD3<Float>,
+        rotation: simd_quatf,
+        scale: SIMD3<Float>
+    ) -> WorldGizmoBounds {
+        let half = SIMD3<Float>(abs(scale.x), abs(scale.y), abs(scale.z)) * 0.5
+        let q = simd_normalize(rotation)
+        let ax = q.act(SIMD3<Float>(1, 0, 0))
+        let ay = q.act(SIMD3<Float>(0, 1, 0))
+        let az = q.act(SIMD3<Float>(0, 0, 1))
+        let wx = abs(ax.x) * half.x + abs(ay.x) * half.y + abs(az.x) * half.z
+        let wy = abs(ax.y) * half.x + abs(ay.y) * half.y + abs(az.y) * half.z
+        let wz = abs(ax.z) * half.x + abs(ay.z) * half.y + abs(az.z) * half.z
+        let worldHalf = SIMD3<Float>(wx, wy, wz)
+        return WorldGizmoBounds(min: position - worldHalf, max: position + worldHalf)
     }
 }
 
@@ -5550,12 +5926,99 @@ enum WorldGizmoAxis: String, CaseIterable, Identifiable, Equatable, Sendable {
     static let highlightColor = SIMD4<Float>(1.0, 0.88, 0.20, 1.0)
 }
 
-/// Grid, angle, and scale snapping settings for 3D gizmo drags.
-struct WorldGizmoSnapConfig: Equatable, Sendable {
+/// Grid, angle, scale, and ruler frame settings for 3D gizmo drags.
+struct WorldGizmoSnapConfig: Equatable, Codable, Sendable {
+    static let minGridStepMeters: Float = 0.01
+    static let maxGridStepMeters: Float = 5.0
+    static let minAngleStepDegrees: Float = 0.01
+    static let maxAngleStepDegrees: Float = 359.99
+    static let minScaleStepMeters: Float = 0.01
+    static let maxScaleStepMeters: Float = 5.0
+    static let subUnitDivisor: Float = 2.0
+    static let userDefaultsKey = "linkpoint.build.gizmoSnapConfig.v1"
+
     var enabled: Bool = false
     var gridStepMeters: Float = 0.25
     var angleStepDegrees: Float = 15.0
     var scaleStepMeters: Float = 0.10
+    var rulerMode: WorldGizmoRulerMode = .world
+    var referenceLocalId: Int64?
+    var subUnitSnapping: Bool = false
+    var absoluteWorldGrid: Bool = false
+
+    init(
+        enabled: Bool = false,
+        gridStepMeters: Float = 0.25,
+        angleStepDegrees: Float = 15.0,
+        scaleStepMeters: Float = 0.10,
+        rulerMode: WorldGizmoRulerMode = .world,
+        referenceLocalId: Int64? = nil,
+        subUnitSnapping: Bool = false,
+        absoluteWorldGrid: Bool = false
+    ) {
+        self.enabled = enabled
+        self.gridStepMeters = Self.clamp(gridStepMeters, min: Self.minGridStepMeters, max: Self.maxGridStepMeters, fallback: 0.25)
+        self.angleStepDegrees = Self.clamp(angleStepDegrees, min: Self.minAngleStepDegrees, max: Self.maxAngleStepDegrees, fallback: 15.0)
+        self.scaleStepMeters = Self.clamp(scaleStepMeters, min: Self.minScaleStepMeters, max: Self.maxScaleStepMeters, fallback: 0.10)
+        self.rulerMode = rulerMode
+        self.referenceLocalId = (referenceLocalId ?? 0) > 0 ? referenceLocalId : nil
+        self.subUnitSnapping = subUnitSnapping
+        self.absoluteWorldGrid = absoluteWorldGrid
+    }
+
+    func clamped() -> WorldGizmoSnapConfig {
+        WorldGizmoSnapConfig(
+            enabled: enabled,
+            gridStepMeters: gridStepMeters,
+            angleStepDegrees: angleStepDegrees,
+            scaleStepMeters: scaleStepMeters,
+            rulerMode: rulerMode,
+            referenceLocalId: referenceLocalId,
+            subUnitSnapping: subUnitSnapping,
+            absoluteWorldGrid: absoluteWorldGrid
+        )
+    }
+
+    /// Effective linear grid snap step in meters, halved when `subUnitSnapping` is enabled.
+    var effectiveGridStepMeters: Float {
+        let base = Self.clamp(gridStepMeters, min: Self.minGridStepMeters, max: Self.maxGridStepMeters, fallback: 0.25)
+        return subUnitSnapping ? base / Self.subUnitDivisor : base
+    }
+
+    /// Effective rotation snap step in degrees.
+    var effectiveAngleStepDegrees: Float {
+        Self.clamp(angleStepDegrees, min: Self.minAngleStepDegrees, max: Self.maxAngleStepDegrees, fallback: 15.0)
+    }
+
+    /// Effective scale snap step in meters, halved when `subUnitSnapping` is enabled.
+    var effectiveScaleStepMeters: Float {
+        let base = Self.clamp(scaleStepMeters, min: Self.minScaleStepMeters, max: Self.maxScaleStepMeters, fallback: 0.10)
+        return subUnitSnapping ? base / Self.subUnitDivisor : base
+    }
+
+    /// Loads persisted snap and ruler preferences from `UserDefaults`, clearing transient session `referenceLocalId`.
+    static func loadPersisted(from defaults: UserDefaults = .standard) -> WorldGizmoSnapConfig {
+        guard let data = defaults.data(forKey: userDefaultsKey),
+              var decoded = try? JSONDecoder().decode(WorldGizmoSnapConfig.self, from: data) else {
+            return WorldGizmoSnapConfig()
+        }
+        decoded.referenceLocalId = nil
+        return decoded.clamped()
+    }
+
+    /// Persists snap and ruler preferences to `UserDefaults` (excluding transient session `referenceLocalId`).
+    func savePersisted(to defaults: UserDefaults = .standard) {
+        var storable = clamped()
+        storable.referenceLocalId = nil
+        if let data = try? JSONEncoder().encode(storable) {
+            defaults.set(data, forKey: Self.userDefaultsKey)
+        }
+    }
+
+    private static func clamp(_ value: Float, min lo: Float, max hi: Float, fallback: Float) -> Float {
+        guard value.isFinite else { return fallback }
+        return Swift.min(Swift.max(value, lo), hi)
+    }
 }
 
 /// Pure-Swift state describing the active 3D gizmo rendered in the world viewport.
@@ -5567,11 +6030,27 @@ struct WorldGizmoState: Equatable, Sendable {
     var anchorPosition: SIMD3<Float> = .zero
     var anchorRotation: simd_quatf = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
     var anchorScale: SIMD3<Float> = SIMD3<Float>(0.5, 0.5, 0.5)
+    var referenceRotation: simd_quatf?
+    var selectionBounds: WorldGizmoBounds?
     var activeAxis: WorldGizmoAxis?
+    var activeAlignHandle: WorldGizmoAlignHandle?
     var snap = WorldGizmoSnapConfig()
 
+    /// Resolved world-space rotation quaternion for the active ruler frame.
+    var effectiveRulerRotation: simd_quatf {
+        WorldGizmoMath.rulerRotation(
+            for: snap.rulerMode,
+            objectRotation: anchorRotation,
+            referenceRotation: referenceRotation
+        )
+    }
+
     var isVisible: Bool {
-        mode != .none && (targetLocalId ?? 0) > 0
+        guard mode != .none, (targetLocalId ?? 0) > 0 else { return false }
+        if mode == .align {
+            return selectedLocalIds.count >= 2 && (selectionBounds?.isValid ?? false)
+        }
+        return true
     }
 }
 
@@ -5585,6 +6064,7 @@ enum WorldGizmoGeometryBuilder {
     ) -> (vertices: [WorldLitVertex], indices: [UInt32]) {
         guard state.isVisible else { return ([], []) }
         let handleLength = WorldGizmoMath.gizmoScale(for: state.anchorPosition, cameraEye: cameraEye)
+        let frameRot = state.effectiveRulerRotation
         var vertices: [WorldLitVertex] = []
         var indices: [UInt32] = []
 
@@ -5593,10 +6073,11 @@ enum WorldGizmoGeometryBuilder {
             return ([], [])
         case .move:
             for axis in WorldGizmoAxis.allCases {
+                let axisDir = WorldGizmoMath.axisDirection(for: axis, frameRotation: frameRot)
                 let color = state.activeAxis == axis ? WorldGizmoAxis.highlightColor : axis.baseColor
                 appendArrow(
                     origin: state.anchorPosition,
-                    axis: axis.unitVector,
+                    axis: axisDir,
                     length: handleLength,
                     shaftRadius: handleLength * 0.045,
                     coneRadius: handleLength * 0.13,
@@ -5608,10 +6089,11 @@ enum WorldGizmoGeometryBuilder {
             }
         case .rotate:
             for axis in WorldGizmoAxis.allCases {
+                let axisDir = WorldGizmoMath.axisDirection(for: axis, frameRotation: frameRot)
                 let color = state.activeAxis == axis ? WorldGizmoAxis.highlightColor : axis.baseColor
                 appendRing(
                     center: state.anchorPosition,
-                    normalAxis: axis.unitVector,
+                    normalAxis: axisDir,
                     majorRadius: handleLength * 0.85,
                     tubeRadius: handleLength * 0.04,
                     segments: 36,
@@ -5622,10 +6104,11 @@ enum WorldGizmoGeometryBuilder {
             }
         case .scale:
             for axis in WorldGizmoAxis.allCases {
+                let axisDir = WorldGizmoMath.axisDirection(for: axis, frameRotation: frameRot)
                 let color = state.activeAxis == axis ? WorldGizmoAxis.highlightColor : axis.baseColor
                 appendScaleHandle(
                     origin: state.anchorPosition,
-                    axis: axis.unitVector,
+                    axis: axisDir,
                     length: handleLength,
                     shaftRadius: handleLength * 0.04,
                     cubeHalfExtent: handleLength * 0.11,
@@ -5633,6 +6116,61 @@ enum WorldGizmoGeometryBuilder {
                     vertices: &vertices,
                     indices: &indices
                 )
+            }
+        case .align:
+            guard state.selectedLocalIds.count >= 2,
+                  let bounds = state.selectionBounds,
+                  bounds.isValid else {
+                return ([], [])
+            }
+            let alignHandleLength = WorldGizmoMath.gizmoScale(for: bounds.center, cameraEye: cameraEye)
+            appendBoundsWireframe(
+                bounds: bounds,
+                rodRadius: alignHandleLength * 0.018,
+                color: SIMD4<Float>(0.92, 0.94, 0.98, 0.85),
+                vertices: &vertices,
+                indices: &indices
+            )
+            let handles = WorldGizmoMath.alignHandlePositions(for: bounds, handleLength: alignHandleLength)
+            for item in handles {
+                let color = state.activeAlignHandle == item.handle
+                    ? WorldGizmoAxis.highlightColor
+                    : item.handle.axis.baseColor
+                switch item.handle.operation {
+                case .min:
+                    appendArrow(
+                        origin: item.anchor,
+                        axis: -item.handle.axis.unitVector,
+                        length: alignHandleLength * 0.42,
+                        shaftRadius: alignHandleLength * 0.035,
+                        coneRadius: alignHandleLength * 0.12,
+                        coneLength: alignHandleLength * 0.22,
+                        color: color,
+                        vertices: &vertices,
+                        indices: &indices
+                    )
+                case .max:
+                    appendArrow(
+                        origin: item.anchor,
+                        axis: item.handle.axis.unitVector,
+                        length: alignHandleLength * 0.42,
+                        shaftRadius: alignHandleLength * 0.035,
+                        coneRadius: alignHandleLength * 0.12,
+                        coneLength: alignHandleLength * 0.22,
+                        color: color,
+                        vertices: &vertices,
+                        indices: &indices
+                    )
+                case .center, .pack:
+                    appendCube(
+                        center: item.position,
+                        axis: item.handle.axis.unitVector,
+                        halfExtent: alignHandleLength * 0.10,
+                        color: color,
+                        vertices: &vertices,
+                        indices: &indices
+                    )
+                }
             }
         }
         return (vertices, indices)
@@ -5792,6 +6330,95 @@ enum WorldGizmoGeometryBuilder {
             ])
         }
     }
+
+    private static func appendCube(
+        center: SIMD3<Float>,
+        axis: SIMD3<Float>,
+        halfExtent: Float,
+        color: SIMD4<Float>,
+        vertices: inout [WorldLitVertex],
+        indices: inout [UInt32]
+    ) {
+        let (u, v) = orthonormalBasis(for: axis)
+        let h = halfExtent
+        let corners: [SIMD3<Float>] = [
+            center + (-u - v - axis) * h,
+            center + (u - v - axis) * h,
+            center + (u + v - axis) * h,
+            center + (-u + v - axis) * h,
+            center + (-u - v + axis) * h,
+            center + (u - v + axis) * h,
+            center + (u + v + axis) * h,
+            center + (-u + v + axis) * h,
+        ]
+        let cubeBase = UInt32(vertices.count)
+        for corner in corners {
+            let n = simd_normalize(corner - center)
+            vertices.append(WorldLitVertex(position: corner, normal: n, color: color))
+        }
+        let cubeTris: [UInt32] = [
+            0, 1, 2, 0, 2, 3,
+            4, 6, 5, 4, 7, 6,
+            0, 4, 5, 0, 5, 1,
+            2, 6, 7, 2, 7, 3,
+            0, 3, 7, 0, 7, 4,
+            1, 5, 6, 1, 6, 2,
+        ]
+        for idx in cubeTris {
+            indices.append(cubeBase + idx)
+        }
+    }
+
+    private static func appendBoundsWireframe(
+        bounds: WorldGizmoBounds,
+        rodRadius: Float,
+        color: SIMD4<Float>,
+        vertices: inout [WorldLitVertex],
+        indices: inout [UInt32]
+    ) {
+        let lo = bounds.min
+        let hi = bounds.max
+        let corners: [SIMD3<Float>] = [
+            SIMD3<Float>(lo.x, lo.y, lo.z),
+            SIMD3<Float>(hi.x, lo.y, lo.z),
+            SIMD3<Float>(hi.x, hi.y, lo.z),
+            SIMD3<Float>(lo.x, hi.y, lo.z),
+            SIMD3<Float>(lo.x, lo.y, hi.z),
+            SIMD3<Float>(hi.x, lo.y, hi.z),
+            SIMD3<Float>(hi.x, hi.y, hi.z),
+            SIMD3<Float>(lo.x, hi.y, hi.z),
+        ]
+        let edges: [(Int, Int)] = [
+            (0, 1), (1, 2), (2, 3), (3, 0),
+            (4, 5), (5, 6), (6, 7), (7, 4),
+            (0, 4), (1, 5), (2, 6), (3, 7),
+        ]
+        for (i0, i1) in edges {
+            let p0 = corners[i0]
+            let p1 = corners[i1]
+            let delta = p1 - p0
+            let len = simd_length(delta)
+            guard len > 1e-4 else { continue }
+            let dir = delta / len
+            let (u, v) = orthonormalBasis(for: dir)
+            let sides = 4
+            let baseStart = UInt32(vertices.count)
+            for i in 0 ..< sides {
+                let theta = Float(i) * (2.0 * .pi / Float(sides))
+                let radial = u * cos(theta) + v * sin(theta)
+                vertices.append(WorldLitVertex(position: p0 + radial * rodRadius, normal: radial, color: color))
+                vertices.append(WorldLitVertex(position: p1 + radial * rodRadius, normal: radial, color: color))
+            }
+            for i in 0 ..< sides {
+                let next = (i + 1) % sides
+                let a = baseStart + UInt32(i * 2)
+                let b = a + 1
+                let c = baseStart + UInt32(next * 2)
+                let d = c + 1
+                indices.append(contentsOf: [a, b, c, c, b, d])
+            }
+        }
+    }
 }
 
 /// Pure-Swift 3D gizmo ray-casting, axis drag projection, and grid/angle/scale snapping math.
@@ -5806,6 +6433,189 @@ enum WorldGizmoMath {
     static func snapValue(_ value: Float, step: Float) -> Float {
         guard value.isFinite, step > 0, step.isFinite else { return value }
         return round(value / step) * step
+    }
+
+    /// Resolves the world-space rotation quaternion of the active ruler frame.
+    static func rulerRotation(
+        for mode: WorldGizmoRulerMode,
+        objectRotation: simd_quatf,
+        referenceRotation: simd_quatf?
+    ) -> simd_quatf {
+        switch mode {
+        case .world:
+            return simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
+        case .local:
+            return simd_normalize(objectRotation)
+        case .reference:
+            if let referenceRotation {
+                return simd_normalize(referenceRotation)
+            }
+            return simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
+        }
+    }
+
+    /// Rotates a canonical axis unit vector into the active ruler coordinate frame.
+    static func axisDirection(
+        for axis: WorldGizmoAxis,
+        frameRotation: simd_quatf
+    ) -> SIMD3<Float> {
+        let rotated = simd_normalize(frameRotation).act(axis.unitVector)
+        let len = simd_length(rotated)
+        return len > 1e-5 ? rotated / len : axis.unitVector
+    }
+
+    /// Returns world-space anchor and pick positions for the 3D Align gizmo handles (Min, Center, Max per axis).
+    static func alignHandlePositions(
+        for bounds: WorldGizmoBounds,
+        handleLength: Float
+    ) -> [(handle: WorldGizmoAlignHandle, anchor: SIMD3<Float>, position: SIMD3<Float>)] {
+        guard bounds.isValid else { return [] }
+        let center = bounds.center
+        let extents = bounds.extents
+        var results: [(handle: WorldGizmoAlignHandle, anchor: SIMD3<Float>, position: SIMD3<Float>)] = []
+        for axis in WorldGizmoAxis.allCases {
+            let u = axis.unitVector
+            let halfExtent = max(abs(simd_dot(extents, u)) * 0.5, handleLength * 0.35)
+            let minFace = center - u * halfExtent
+            let maxFace = center + u * halfExtent
+            let minTip = minFace - u * (handleLength * 0.30)
+            let maxTip = maxFace + u * (handleLength * 0.30)
+            let centerPos = center + u * max(halfExtent * 0.45, handleLength * 0.28)
+            results.append((WorldGizmoAlignHandle(axis: axis, operation: .min), minFace, minTip))
+            results.append((WorldGizmoAlignHandle(axis: axis, operation: .center), center, centerPos))
+            results.append((WorldGizmoAlignHandle(axis: axis, operation: .max), maxFace, maxTip))
+        }
+        return results
+    }
+
+    /// Ray-casts a viewport point against the 3D Align bounding-box handles.
+    static func pickAlignHandle(
+        at point: SIMD2<Float>,
+        viewportSize: SIMD2<Float>,
+        pose: WorldEngineCameraPose,
+        gizmoState: WorldGizmoState
+    ) -> WorldGizmoAlignHandle? {
+        guard gizmoState.mode == .align,
+              gizmoState.isVisible,
+              let bounds = gizmoState.selectionBounds,
+              bounds.isValid,
+              let ray = screenRay(at: point, viewportSize: viewportSize, pose: pose) else {
+            return nil
+        }
+        let handleLength = gizmoScale(for: bounds.center, cameraEye: pose.eye)
+        let hitTolerance = handleLength * 0.22
+        let handles = alignHandlePositions(for: bounds, handleLength: handleLength)
+        var bestHandle: WorldGizmoAlignHandle?
+        var bestDistance = Float.greatestFiniteMagnitude
+        for item in handles {
+            let dist = rayToPointDistance(
+                rayOrigin: ray.origin,
+                rayDir: ray.direction,
+                point: item.position
+            )
+            if dist <= hitTolerance && dist < bestDistance {
+                bestDistance = dist
+                bestHandle = item.handle
+            }
+        }
+        return bestHandle
+    }
+
+    /// Computes the union axis-aligned bounding box across all alignment items.
+    static func computeSelectionBounds(items: [WorldGizmoAlignItem]) -> WorldGizmoBounds? {
+        guard var union = items.first?.bounds, union.isValid else { return nil }
+        for item in items.dropFirst() where item.bounds.isValid {
+            union = union.union(item.bounds)
+        }
+        return union
+    }
+
+    /// Computes aligned, clamped target positions for two or more objects along `axis`.
+    static func computeAlignedPositions(
+        items: [WorldGizmoAlignItem],
+        axis: WorldGizmoAxis,
+        operation: WorldGizmoAlignOperation,
+        coordinateSpace: BuildStudioCoordinateSpace = .region
+    ) -> [Int64: SIMD3<Float>] {
+        guard items.count >= 2,
+              let selectionBounds = computeSelectionBounds(items: items) else {
+            return [:]
+        }
+        var updated: [Int64: SIMD3<Float>] = [:]
+        switch operation {
+        case .min:
+            let targetMin = axisComponent(of: selectionBounds.min, axis: axis)
+            for item in items {
+                let delta = targetMin - axisComponent(of: item.bounds.min, axis: axis)
+                let nextPos = BuildStudioObjectTransform.clampPosition(
+                    item.position + axis.unitVector * delta,
+                    coordinateSpace: coordinateSpace
+                )
+                updated[item.localId] = nextPos
+            }
+        case .max:
+            let targetMax = axisComponent(of: selectionBounds.max, axis: axis)
+            for item in items {
+                let delta = targetMax - axisComponent(of: item.bounds.max, axis: axis)
+                let nextPos = BuildStudioObjectTransform.clampPosition(
+                    item.position + axis.unitVector * delta,
+                    coordinateSpace: coordinateSpace
+                )
+                updated[item.localId] = nextPos
+            }
+        case .center:
+            let targetCenter = axisComponent(of: selectionBounds.center, axis: axis)
+            for item in items {
+                let delta = targetCenter - axisComponent(of: item.bounds.center, axis: axis)
+                let nextPos = BuildStudioObjectTransform.clampPosition(
+                    item.position + axis.unitVector * delta,
+                    coordinateSpace: coordinateSpace
+                )
+                updated[item.localId] = nextPos
+            }
+        case .pack:
+            let sorted = items.sorted { lhs, rhs in
+                let lMin = axisComponent(of: lhs.bounds.min, axis: axis)
+                let rMin = axisComponent(of: rhs.bounds.min, axis: axis)
+                if lMin != rMin { return lMin < rMin }
+                return lhs.localId < rhs.localId
+            }
+            var cursor = axisComponent(of: selectionBounds.min, axis: axis)
+            for item in sorted {
+                let itemMin = axisComponent(of: item.bounds.min, axis: axis)
+                let itemExtent = max(axisComponent(of: item.bounds.max, axis: axis) - itemMin, 0)
+                let delta = cursor - itemMin
+                let nextPos = BuildStudioObjectTransform.clampPosition(
+                    item.position + axis.unitVector * delta,
+                    coordinateSpace: coordinateSpace
+                )
+                updated[item.localId] = nextPos
+                cursor += itemExtent
+            }
+        }
+        return updated
+    }
+
+    private static func axisComponent(of vector: SIMD3<Float>, axis: WorldGizmoAxis) -> Float {
+        switch axis {
+        case .x: return vector.x
+        case .y: return vector.y
+        case .z: return vector.z
+        }
+    }
+
+    private static func replacingAxisComponent(
+        of vector: SIMD3<Float>,
+        axis: WorldGizmoAxis,
+        with value: Float
+    ) -> SIMD3<Float> {
+        var result = vector
+        switch axis {
+        case .x: result.x = value
+        case .y: result.y = value
+        case .z: result.z = value
+        }
+        return result
     }
 
     /// Computes a normalized world-space ray `(origin, direction)` from a viewport point (top-left origin).
@@ -5844,17 +6654,19 @@ enum WorldGizmoMath {
         }
 
         let handleLength = gizmoScale(for: gizmoState.anchorPosition, cameraEye: pose.eye)
+        let frameRot = gizmoState.effectiveRulerRotation
         let hitTolerance = handleLength * 0.20
         var bestAxis: WorldGizmoAxis?
         var bestDistance = Float.greatestFiniteMagnitude
 
         switch gizmoState.mode {
-        case .none:
+        case .none, .align:
             return nil
         case .move, .scale:
             for axis in WorldGizmoAxis.allCases {
-                let segStart = gizmoState.anchorPosition + axis.unitVector * (handleLength * 0.12)
-                let segEnd = gizmoState.anchorPosition + axis.unitVector * (handleLength * 1.08)
+                let axisDir = axisDirection(for: axis, frameRotation: frameRot)
+                let segStart = gizmoState.anchorPosition + axisDir * (handleLength * 0.12)
+                let segEnd = gizmoState.anchorPosition + axisDir * (handleLength * 1.08)
                 let dist = rayToSegmentDistance(
                     rayOrigin: ray.origin,
                     rayDir: ray.direction,
@@ -5869,11 +6681,12 @@ enum WorldGizmoMath {
         case .rotate:
             let ringRadius = handleLength * 0.85
             for axis in WorldGizmoAxis.allCases {
+                let axisDir = axisDirection(for: axis, frameRotation: frameRot)
                 guard let hit = intersectRayPlane(
                     rayOrigin: ray.origin,
                     rayDir: ray.direction,
                     planePoint: gizmoState.anchorPosition,
-                    planeNormal: axis.unitVector
+                    planeNormal: axisDir
                 ) else { continue }
                 let radialDist = abs(simd_length(hit - gizmoState.anchorPosition) - ringRadius)
                 if radialDist <= hitTolerance && radialDist < bestDistance {
@@ -5894,28 +6707,45 @@ enum WorldGizmoMath {
         viewportSize: SIMD2<Float>,
         pose: WorldEngineCameraPose,
         initialTransform: BuildStudioObjectTransform,
-        snap: WorldGizmoSnapConfig
+        snap: WorldGizmoSnapConfig,
+        referenceRotation: simd_quatf? = nil
     ) -> BuildStudioObjectTransform {
         guard let startRay = screenRay(at: startPoint, viewportSize: viewportSize, pose: pose),
               let currentRay = screenRay(at: currentPoint, viewportSize: viewportSize, pose: pose) else {
             return initialTransform
         }
 
-        let axisDir = axis.unitVector
+        let frameRot = rulerRotation(
+            for: snap.rulerMode,
+            objectRotation: initialTransform.quaternion,
+            referenceRotation: referenceRotation
+        )
+        let axisDir = axisDirection(for: axis, frameRotation: frameRot)
         let anchor = initialTransform.position
 
         switch mode {
-        case .none:
+        case .none, .align:
             return initialTransform
         case .move:
             let t0 = closestParamOnAxis(rayOrigin: startRay.origin, rayDir: startRay.direction, axisOrigin: anchor, axisDir: axisDir)
             let t1 = closestParamOnAxis(rayOrigin: currentRay.origin, rayDir: currentRay.direction, axisOrigin: anchor, axisDir: axisDir)
             var delta = t1 - t0
+            let rawPos: SIMD3<Float>
             if snap.enabled {
-                delta = snapValue(delta, step: snap.gridStepMeters)
+                let step = snap.effectiveGridStepMeters
+                if snap.absoluteWorldGrid && snap.rulerMode == .world {
+                    let candidate = anchor + axisDir * delta
+                    let snappedAxisValue = snapValue(axisComponent(of: candidate, axis: axis), step: step)
+                    rawPos = replacingAxisComponent(of: candidate, axis: axis, with: snappedAxisValue)
+                } else {
+                    delta = snapValue(delta, step: step)
+                    rawPos = anchor + axisDir * delta
+                }
+            } else {
+                rawPos = anchor + axisDir * delta
             }
             let nextPos = BuildStudioObjectTransform.clampPosition(
-                anchor + axisDir * delta,
+                rawPos,
                 coordinateSpace: initialTransform.coordinateSpace
             )
             return BuildStudioObjectTransform(
@@ -5929,7 +6759,7 @@ enum WorldGizmoMath {
             let t1 = closestParamOnAxis(rayOrigin: currentRay.origin, rayDir: currentRay.direction, axisOrigin: anchor, axisDir: axisDir)
             var delta = (t1 - t0) * 2.0
             if snap.enabled {
-                delta = snapValue(delta, step: snap.scaleStepMeters)
+                delta = snapValue(delta, step: snap.effectiveScaleStepMeters)
             }
             var nextScale = initialTransform.scale
             switch axis {
@@ -5963,16 +6793,12 @@ enum WorldGizmoMath {
             } else {
                 deltaDeg = (currentPoint.x - startPoint.x) * 0.5
             }
-            let effectiveDeg = snap.enabled ? snapValue(deltaDeg, step: snap.angleStepDegrees) : deltaDeg
-            var nextRot = initialTransform.rotationDegrees
-            switch axis {
-            case .x: nextRot.x += effectiveDeg
-            case .y: nextRot.y += effectiveDeg
-            case .z: nextRot.z += effectiveDeg
-            }
+            let effectiveDeg = snap.enabled ? snapValue(deltaDeg, step: snap.effectiveAngleStepDegrees) : deltaDeg
+            let deltaQ = simd_quatf(angle: effectiveDeg * Float.pi / 180.0, axis: axisDir)
+            let nextQ = simd_normalize(deltaQ * initialTransform.quaternion)
             return BuildStudioObjectTransform(
                 position: initialTransform.position,
-                rotationDegrees: BuildStudioObjectTransform.normalizeEulerDegrees(nextRot),
+                rotationDegrees: BuildStudioObjectTransform.eulerDegrees(from: nextQ),
                 scale: initialTransform.scale,
                 coordinateSpace: initialTransform.coordinateSpace
             )
@@ -6057,11 +6883,30 @@ enum WorldGizmoMath {
         let closestOnRay = rayOrigin + rayDir * tRay
         return simd_length(closestOnSeg - closestOnRay)
     }
+
+    private static func rayToPointDistance(
+        rayOrigin: SIMD3<Float>,
+        rayDir: SIMD3<Float>,
+        point: SIMD3<Float>
+    ) -> Float {
+        let t = max(simd_dot(point - rayOrigin, rayDir), 0)
+        let closestOnRay = rayOrigin + rayDir * t
+        return simd_length(point - closestOnRay)
+    }
 }
 
 extension BaseWorldRenderEngine {
     func pickGizmoAxis(at point: SIMD2<Float>, viewportSize: SIMD2<Float>) -> WorldGizmoAxis? {
         WorldGizmoMath.pickAxis(
+            at: point,
+            viewportSize: viewportSize,
+            pose: cameraPose,
+            gizmoState: gizmoState
+        )
+    }
+
+    func pickGizmoAlignHandle(at point: SIMD2<Float>, viewportSize: SIMD2<Float>) -> WorldGizmoAlignHandle? {
+        WorldGizmoMath.pickAlignHandle(
             at: point,
             viewportSize: viewportSize,
             pose: cameraPose,

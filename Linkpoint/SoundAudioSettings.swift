@@ -27,7 +27,7 @@ enum VoiceSpeakerGain {
 /// Master audio toggles and volume levels exposed in `SoundSettingsView`
 /// (`MoreScreen.sound`) and consumed by `SessionBridge` (including
 /// `earsAtCamera` for `VoiceParityPolicy.spatialFrame`).
-struct SoundAudioSettings: Equatable {
+struct SoundAudioSettings: Equatable, Sendable {
     var mainMuted: Bool
     var mainVolume: Float
     var voiceVolume: Float
@@ -42,6 +42,18 @@ struct SoundAudioSettings: Equatable {
     var uiSoundsOn: Bool
     var uiInteractionSoundsOn: Bool
     var headTrackedSpatialAudio: Bool
+    var spokenReadoutEnabled: Bool
+    var spokenReadoutVolume: Float
+    var spokenReadoutRate: Float
+    var spokenReadoutHeadsetOnly: Bool
+    var spokenReadoutLocalChat: Bool
+    var spokenReadoutPrivateIm: Bool
+    var spokenReadoutGroupChat: Bool
+    var spokenReadoutRadarAlerts: Bool
+    var spokenReadoutScriptDialogs: Bool
+
+    static let minSpokenReadoutRate: Float = 0.5
+    static let maxSpokenReadoutRate: Float = 2.0
 
     var headTrackedSpatialAudioEnabled: Bool {
         get { headTrackedSpatialAudio }
@@ -62,7 +74,16 @@ struct SoundAudioSettings: Equatable {
         headTrackedSpatialAudio: Bool = HeadTrackedSpatialAudioPolicy.preferenceDefault,
         ambientVolume: Float = 0.7,
         uiVolume: Float = 0.7,
-        effectsVolume: Float = 0.8
+        effectsVolume: Float = 0.8,
+        spokenReadoutEnabled: Bool = false,
+        spokenReadoutVolume: Float = 0.85,
+        spokenReadoutRate: Float = 1.0,
+        spokenReadoutHeadsetOnly: Bool = true,
+        spokenReadoutLocalChat: Bool = true,
+        spokenReadoutPrivateIm: Bool = true,
+        spokenReadoutGroupChat: Bool = false,
+        spokenReadoutRadarAlerts: Bool = true,
+        spokenReadoutScriptDialogs: Bool = true
     ) {
         self.mainMuted = mainMuted
         self.mainVolume = mainVolume
@@ -78,6 +99,15 @@ struct SoundAudioSettings: Equatable {
         self.uiSoundsOn = uiSoundsOn
         self.uiInteractionSoundsOn = uiInteractionSoundsOn
         self.headTrackedSpatialAudio = headTrackedSpatialAudio
+        self.spokenReadoutEnabled = spokenReadoutEnabled
+        self.spokenReadoutVolume = spokenReadoutVolume
+        self.spokenReadoutRate = spokenReadoutRate
+        self.spokenReadoutHeadsetOnly = spokenReadoutHeadsetOnly
+        self.spokenReadoutLocalChat = spokenReadoutLocalChat
+        self.spokenReadoutPrivateIm = spokenReadoutPrivateIm
+        self.spokenReadoutGroupChat = spokenReadoutGroupChat
+        self.spokenReadoutRadarAlerts = spokenReadoutRadarAlerts
+        self.spokenReadoutScriptDialogs = spokenReadoutScriptDialogs
     }
 
     static let `default` = SoundAudioSettings(
@@ -94,7 +124,16 @@ struct SoundAudioSettings: Equatable {
         headTrackedSpatialAudio: HeadTrackedSpatialAudioPolicy.preferenceDefault,
         ambientVolume: 0.7,
         uiVolume: 0.7,
-        effectsVolume: 0.8
+        effectsVolume: 0.8,
+        spokenReadoutEnabled: false,
+        spokenReadoutVolume: 0.85,
+        spokenReadoutRate: 1.0,
+        spokenReadoutHeadsetOnly: true,
+        spokenReadoutLocalChat: true,
+        spokenReadoutPrivateIm: true,
+        spokenReadoutGroupChat: false,
+        spokenReadoutRadarAlerts: true,
+        spokenReadoutScriptDialogs: true
     )
 
     func clamped() -> SoundAudioSettings {
@@ -112,8 +151,22 @@ struct SoundAudioSettings: Equatable {
             headTrackedSpatialAudio: headTrackedSpatialAudio,
             ambientVolume: Self.clampUnit(ambientVolume, fallback: Self.default.ambientVolume),
             uiVolume: Self.clampUnit(uiVolume, fallback: Self.default.uiVolume),
-            effectsVolume: Self.clampUnit(effectsVolume, fallback: Self.default.effectsVolume)
+            effectsVolume: Self.clampUnit(effectsVolume, fallback: Self.default.effectsVolume),
+            spokenReadoutEnabled: spokenReadoutEnabled,
+            spokenReadoutVolume: Self.clampUnit(spokenReadoutVolume, fallback: Self.default.spokenReadoutVolume),
+            spokenReadoutRate: Self.clampSpokenReadoutRate(spokenReadoutRate),
+            spokenReadoutHeadsetOnly: spokenReadoutHeadsetOnly,
+            spokenReadoutLocalChat: spokenReadoutLocalChat,
+            spokenReadoutPrivateIm: spokenReadoutPrivateIm,
+            spokenReadoutGroupChat: spokenReadoutGroupChat,
+            spokenReadoutRadarAlerts: spokenReadoutRadarAlerts,
+            spokenReadoutScriptDialogs: spokenReadoutScriptDialogs
         )
+    }
+
+    static func clampSpokenReadoutRate(_ value: Float) -> Float {
+        guard value.isFinite else { return Self.default.spokenReadoutRate }
+        return min(max(value, minSpokenReadoutRate), maxSpokenReadoutRate)
     }
 
     static func clampUnit(_ value: Float, fallback: Float) -> Float {
@@ -198,6 +251,47 @@ struct SoundAudioSettings: Equatable {
     var effectiveUiInteractionOn: Bool {
         effectiveUiOn && uiInteractionSoundsOn
     }
+
+    /// Whether spoken readout is effectively enabled.
+    var effectiveSpokenReadoutOn: Bool {
+        spokenReadoutEnabled
+    }
+
+    /// Effective spoken readout volume in `[0.0, 1.0]`.
+    var effectiveSpokenReadoutVolume: Float {
+        let safe = clamped()
+        return safe.effectiveSpokenReadoutOn ? safe.spokenReadoutVolume : 0.0
+    }
+
+    /// Effective spoken readout speech rate in `[0.5, 2.0]`.
+    var effectiveSpokenReadoutRate: Float {
+        Self.clampSpokenReadoutRate(spokenReadoutRate)
+    }
+
+    func isSpokenReadoutChannelEnabled(_ channel: SpokenReadoutChannel) -> Bool {
+        switch channel {
+        case .localChat: return spokenReadoutLocalChat
+        case .privateIm: return spokenReadoutPrivateIm
+        case .groupChat: return spokenReadoutGroupChat
+        case .radarAlerts: return spokenReadoutRadarAlerts
+        case .scriptDialogs: return spokenReadoutScriptDialogs
+        }
+    }
+
+    func withSpokenReadoutChannelEnabled(
+        _ channel: SpokenReadoutChannel,
+        enabled: Bool
+    ) -> SoundAudioSettings {
+        var copy = self
+        switch channel {
+        case .localChat: copy.spokenReadoutLocalChat = enabled
+        case .privateIm: copy.spokenReadoutPrivateIm = enabled
+        case .groupChat: copy.spokenReadoutGroupChat = enabled
+        case .radarAlerts: copy.spokenReadoutRadarAlerts = enabled
+        case .scriptDialogs: copy.spokenReadoutScriptDialogs = enabled
+        }
+        return copy
+    }
 }
 
 /// `UserDefaults` persistence for `SoundAudioSettings`.
@@ -217,6 +311,15 @@ enum SoundAudioSettingsStore {
         static let uiInteractionSoundsOn = "linkpoint.sound.uiInteractionSoundsOn"
         static let headTrackedSpatialAudio = HeadTrackedSpatialAudioPolicy.preferenceKey
         static let effectsVolume = "linkpoint.sound.effectsVolume"
+        static let spokenReadoutEnabled = "linkpoint.sound.spokenReadoutEnabled"
+        static let spokenReadoutVolume = "linkpoint.sound.spokenReadoutVolume"
+        static let spokenReadoutRate = "linkpoint.sound.spokenReadoutRate"
+        static let spokenReadoutHeadsetOnly = "linkpoint.sound.spokenReadoutHeadsetOnly"
+        static let spokenReadoutLocalChat = "linkpoint.sound.spokenReadoutLocalChat"
+        static let spokenReadoutPrivateIm = "linkpoint.sound.spokenReadoutPrivateIm"
+        static let spokenReadoutGroupChat = "linkpoint.sound.spokenReadoutGroupChat"
+        static let spokenReadoutRadarAlerts = "linkpoint.sound.spokenReadoutRadarAlerts"
+        static let spokenReadoutScriptDialogs = "linkpoint.sound.spokenReadoutScriptDialogs"
     }
 
     static func load(defaults: UserDefaults = .standard) -> SoundAudioSettings {
@@ -236,6 +339,24 @@ enum SoundAudioSettingsStore {
         let uiInteractionSoundsOn = defaults.object(forKey: Keys.uiInteractionSoundsOn) as? Bool ?? def.uiInteractionSoundsOn
         let headTrackedSpatialAudio = defaults.object(forKey: Keys.headTrackedSpatialAudio) as? Bool
             ?? def.headTrackedSpatialAudio
+        let spokenReadoutEnabled = defaults.object(forKey: Keys.spokenReadoutEnabled) as? Bool
+            ?? def.spokenReadoutEnabled
+        let spokenReadoutVolume = defaults.object(forKey: Keys.spokenReadoutVolume) as? Float
+            ?? def.spokenReadoutVolume
+        let spokenReadoutRate = defaults.object(forKey: Keys.spokenReadoutRate) as? Float
+            ?? def.spokenReadoutRate
+        let spokenReadoutHeadsetOnly = defaults.object(forKey: Keys.spokenReadoutHeadsetOnly) as? Bool
+            ?? def.spokenReadoutHeadsetOnly
+        let spokenReadoutLocalChat = defaults.object(forKey: Keys.spokenReadoutLocalChat) as? Bool
+            ?? def.spokenReadoutLocalChat
+        let spokenReadoutPrivateIm = defaults.object(forKey: Keys.spokenReadoutPrivateIm) as? Bool
+            ?? def.spokenReadoutPrivateIm
+        let spokenReadoutGroupChat = defaults.object(forKey: Keys.spokenReadoutGroupChat) as? Bool
+            ?? def.spokenReadoutGroupChat
+        let spokenReadoutRadarAlerts = defaults.object(forKey: Keys.spokenReadoutRadarAlerts) as? Bool
+            ?? def.spokenReadoutRadarAlerts
+        let spokenReadoutScriptDialogs = defaults.object(forKey: Keys.spokenReadoutScriptDialogs) as? Bool
+            ?? def.spokenReadoutScriptDialogs
         return SoundAudioSettings(
             mainMuted: mainMuted,
             mainVolume: mainVolume,
@@ -250,7 +371,16 @@ enum SoundAudioSettingsStore {
             headTrackedSpatialAudio: headTrackedSpatialAudio,
             ambientVolume: ambientVolume,
             uiVolume: uiVolume,
-            effectsVolume: effectsVolume
+            effectsVolume: effectsVolume,
+            spokenReadoutEnabled: spokenReadoutEnabled,
+            spokenReadoutVolume: spokenReadoutVolume,
+            spokenReadoutRate: spokenReadoutRate,
+            spokenReadoutHeadsetOnly: spokenReadoutHeadsetOnly,
+            spokenReadoutLocalChat: spokenReadoutLocalChat,
+            spokenReadoutPrivateIm: spokenReadoutPrivateIm,
+            spokenReadoutGroupChat: spokenReadoutGroupChat,
+            spokenReadoutRadarAlerts: spokenReadoutRadarAlerts,
+            spokenReadoutScriptDialogs: spokenReadoutScriptDialogs
         ).clamped()
     }
 
@@ -270,5 +400,14 @@ enum SoundAudioSettingsStore {
         defaults.set(clamped.uiSoundsOn, forKey: Keys.uiSoundsOn)
         defaults.set(clamped.uiInteractionSoundsOn, forKey: Keys.uiInteractionSoundsOn)
         defaults.set(clamped.headTrackedSpatialAudio, forKey: Keys.headTrackedSpatialAudio)
+        defaults.set(clamped.spokenReadoutEnabled, forKey: Keys.spokenReadoutEnabled)
+        defaults.set(clamped.spokenReadoutVolume, forKey: Keys.spokenReadoutVolume)
+        defaults.set(clamped.spokenReadoutRate, forKey: Keys.spokenReadoutRate)
+        defaults.set(clamped.spokenReadoutHeadsetOnly, forKey: Keys.spokenReadoutHeadsetOnly)
+        defaults.set(clamped.spokenReadoutLocalChat, forKey: Keys.spokenReadoutLocalChat)
+        defaults.set(clamped.spokenReadoutPrivateIm, forKey: Keys.spokenReadoutPrivateIm)
+        defaults.set(clamped.spokenReadoutGroupChat, forKey: Keys.spokenReadoutGroupChat)
+        defaults.set(clamped.spokenReadoutRadarAlerts, forKey: Keys.spokenReadoutRadarAlerts)
+        defaults.set(clamped.spokenReadoutScriptDialogs, forKey: Keys.spokenReadoutScriptDialogs)
     }
 }

@@ -160,6 +160,23 @@ enum StudioBackdropMode: String, CaseIterable, Equatable {
     }
 }
 
+/// Focus mode for Depth of Field (Bokeh) camera-target tracking and manual override.
+enum DofFocusMode: String, CaseIterable, Identifiable, Equatable, Sendable {
+    case auto = "AUTO"
+    case locked = "LOCKED"
+    case manual = "MANUAL"
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .auto: return "Auto"
+        case .locked: return "Locked"
+        case .manual: return "Manual"
+        }
+    }
+}
+
 struct CinematicLookState: Equatable {
     var filter: PhotoLookFilter = .neutral
     var toneMapper: ToneMapperCurve = .neutral
@@ -168,6 +185,7 @@ struct CinematicLookState: Equatable {
     var saturation: Double = 1
     var temperature: Double = 0
     var depthOfFieldEnabled: Bool = false
+    var dofFocusMode: DofFocusMode = .auto
     var focusDistanceMeters: Double = 4.0
     var fStop: Double = 2.8
     var isolateSubject: Bool = false
@@ -175,6 +193,13 @@ struct CinematicLookState: Equatable {
 
     /// Deviation above which a grade term counts as active.
     static let activeThreshold = 0.02
+
+    static let minFocusDistanceMeters: Double = 0.5
+    static let maxFocusDistanceMeters: Double = 120.0
+    static let defaultFocusDistanceMeters: Double = 4.0
+    static let dofFocusUpdateThresholdMeters: Double = 0.01
+    static let dofReadoutPublishThresholdMeters: Double = 0.05
+    static let dofReadoutPublishMinIntervalNanos: Int64 = 100_000_000
 
     func resolve() -> ResolvedCinematicLook {
         let exposure = Self.clamp(exposure + filter.exposure,
@@ -185,7 +210,12 @@ struct CinematicLookState: Equatable {
                                     0, 2, fallback: 1)
         let temperature = Self.clamp(temperature + filter.temperature,
                                      -1, 1, fallback: 0)
-        let focus = Self.clamp(focusDistanceMeters, 0.5, 120, fallback: 4.0)
+        let focus = Self.clamp(
+            focusDistanceMeters,
+            Self.minFocusDistanceMeters,
+            Self.maxFocusDistanceMeters,
+            fallback: Self.defaultFocusDistanceMeters
+        )
         let fStop = Self.clamp(self.fStop, 1.4, 16, fallback: 2.8)
         let coc = Self.clamp(2.8 / fStop, 0.18, 2.2, fallback: 1)
         let backdropActive = isolateSubject && backdrop.isolatesSubject
@@ -200,6 +230,7 @@ struct CinematicLookState: Equatable {
             exposure: exposure, contrast: contrast,
             saturation: saturation, temperature: temperature,
             depthOfFieldEnabled: depthOfFieldEnabled,
+            dofFocusMode: dofFocusMode,
             focusDistanceMeters: focus, fStop: fStop,
             circleOfConfusion: coc,
             isolateSubject: isolateSubject,
@@ -208,6 +239,99 @@ struct CinematicLookState: Equatable {
             gradeActive: gradeActive,
             isActive: gradeActive || depthOfFieldEnabled || backdropActive
         )
+    }
+
+    /// Computes the live camera-to-target focus distance in meters from camera eye
+    /// and target center coordinates, clamped to `[0.5, 120.0]`.
+    static func computeAutoFocusDistanceMeters(
+        eyeX: Double,
+        eyeY: Double,
+        eyeZ: Double,
+        centerX: Double,
+        centerY: Double,
+        centerZ: Double,
+        fallbackMeters: Double = defaultFocusDistanceMeters
+    ) -> Double {
+        let safeFallback = clamp(
+            fallbackMeters,
+            minFocusDistanceMeters,
+            maxFocusDistanceMeters,
+            fallback: defaultFocusDistanceMeters
+        )
+        let dx = centerX - eyeX
+        let dy = centerY - eyeY
+        let dz = centerZ - eyeZ
+        let rawDist = (dx * dx + dy * dy + dz * dz).squareRoot()
+        guard rawDist.isFinite, rawDist >= 1e-4 else {
+            return safeFallback
+        }
+        return clamp(
+            rawDist,
+            minFocusDistanceMeters,
+            maxFocusDistanceMeters,
+            fallback: safeFallback
+        )
+    }
+
+    /// Resolves the active Depth of Field focal plane distance in meters for the
+    /// current frame. In `.auto`, tracks `cameraTargetDistanceMeters` when available;
+    /// in `.locked` and `.manual`, holds `look.focusDistanceMeters`.
+    static func resolveLiveFocusDistanceMeters(
+        look: ResolvedCinematicLook,
+        cameraTargetDistanceMeters: Double?
+    ) -> Double {
+        let raw: Double
+        if look.dofFocusMode == .auto,
+           let target = cameraTargetDistanceMeters,
+           target.isFinite {
+            raw = target
+        } else {
+            raw = look.focusDistanceMeters
+        }
+        return clamp(
+            raw,
+            minFocusDistanceMeters,
+            maxFocusDistanceMeters,
+            fallback: defaultFocusDistanceMeters
+        )
+    }
+
+    /// Returns `true` when the live focus distance should be pushed to the renderer
+    /// (first update or change exceeds `thresholdMeters`).
+    static func shouldUpdateLiveFocusDistance(
+        appliedMeters: Double?,
+        targetMeters: Double,
+        thresholdMeters: Double = dofFocusUpdateThresholdMeters
+    ) -> Bool {
+        guard targetMeters.isFinite else { return false }
+        guard let appliedMeters, appliedMeters.isFinite else { return true }
+        let safeThreshold = thresholdMeters.isFinite && thresholdMeters >= 0
+            ? thresholdMeters
+            : dofFocusUpdateThresholdMeters
+        return abs(targetMeters - appliedMeters) > safeThreshold
+    }
+
+    /// Throttles live focus distance readouts published to `CameraDirectorStore` so
+    /// SwiftUI views do not re-render at 60 Hz during smooth camera orbits.
+    static func shouldPublishLiveFocusReadout(
+        publishedMeters: Double?,
+        targetMeters: Double,
+        lastPublishNanos: Int64,
+        nowNanos: Int64,
+        minDeltaMeters: Double = dofReadoutPublishThresholdMeters,
+        minIntervalNanos: Int64 = dofReadoutPublishMinIntervalNanos
+    ) -> Bool {
+        guard targetMeters.isFinite else { return false }
+        guard let publishedMeters, publishedMeters.isFinite else { return true }
+        let delta = abs(targetMeters - publishedMeters)
+        let safeMinDelta = minDeltaMeters.isFinite && minDeltaMeters >= 0
+            ? minDeltaMeters
+            : dofReadoutPublishThresholdMeters
+        guard delta >= safeMinDelta else { return false }
+        if nowNanos < lastPublishNanos {
+            return true
+        }
+        return (nowNanos - lastPublishNanos) >= max(minIntervalNanos, 0)
     }
 
     /// Non-finite input resolves to the neutral fallback rather
@@ -228,6 +352,7 @@ struct ResolvedCinematicLook: Equatable {
     let saturation: Double
     let temperature: Double
     let depthOfFieldEnabled: Bool
+    let dofFocusMode: DofFocusMode
     let focusDistanceMeters: Double
     let fStop: Double
     let circleOfConfusion: Double

@@ -162,4 +162,81 @@ final class VoiceParityPolicyTests: XCTestCase {
         XCTAssertEqual(P.audioTrackId, "ARDAMSa0")
         XCTAssertEqual(P.audioStreamId, "ARDAMS")
     }
+
+    // Mirror cycle 847: mic recorder typed failures
+    // (Android 6049d9a1). Raw platform errors never surface.
+    func testMicTypedFailuresPassThrough() {
+        XCTAssertEqual(
+            MicRecorderFailurePolicy.captureDisplayMessage(
+                for: MicRecorderLocalizedError.readFailed(code: -3, message: "read -3"),
+                unavailableMessage: "unavailable"
+            ),
+            "read -3"
+        )
+        XCTAssertEqual(
+            MicRecorderFailurePolicy.captureDisplayMessage(
+                for: MicRecorderLocalizedError.emptyCapture(message: "empty"),
+                unavailableMessage: "unavailable"
+            ),
+            "empty"
+        )
+        XCTAssertEqual(
+            MicRecorderFailurePolicy.playbackDisplayMessage(
+                for: MicRecorderLocalizedError.playbackFailed(message: "playback"),
+                playbackFailedMessage: "failed"
+            ),
+            "playback"
+        )
+    }
+
+    func testMicRawFailuresBecomeGeneric() {
+        let raw = NSError(
+            domain: "AVFoundationErrorDomain", code: -50,
+            userInfo: [NSLocalizedDescriptionKey: "raw platform english"]
+        )
+        XCTAssertEqual(
+            MicRecorderFailurePolicy.captureDisplayMessage(
+                for: raw, unavailableMessage: "unavailable"
+            ),
+            "unavailable"
+        )
+        XCTAssertEqual(
+            MicRecorderFailurePolicy.playbackDisplayMessage(
+                for: raw, playbackFailedMessage: "failed"
+            ),
+            "failed"
+        )
+    }
+
+    func testMicEncodeAlwaysGenericAndCancellationSilent() {
+        XCTAssertEqual(
+            MicRecorderFailurePolicy.encodeDisplayMessage(
+                for: MicRecorderLocalizedError.localized(reason: "typed"),
+                encodeFailedMessage: "encode failed"
+            ),
+            "encode failed"
+        )
+        XCTAssertNil(MicRecorderFailurePolicy.captureDisplayMessage(
+            for: CancellationError(), unavailableMessage: "unavailable"
+        ))
+        XCTAssertNil(MicRecorderFailurePolicy.playbackDisplayMessage(
+            for: CancellationError(), playbackFailedMessage: "failed"
+        ))
+        XCTAssertNil(MicRecorderFailurePolicy.encodeDisplayMessage(
+            for: CancellationError(), encodeFailedMessage: "encode failed"
+        ))
+        XCTAssertNil(MicRecorderFailurePolicy.captureDisplayMessage(
+            for: nil, unavailableMessage: "unavailable"
+        ))
+    }
+
+    func testMicBlankTypedReasonFallsBack() {
+        XCTAssertEqual(
+            MicRecorderFailurePolicy.captureDisplayMessage(
+                for: MicRecorderLocalizedError.localized(reason: "  "),
+                unavailableMessage: "unavailable"
+            ),
+            "unavailable"
+        )
+    }
 }
