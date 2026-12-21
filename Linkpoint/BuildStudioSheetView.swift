@@ -3631,31 +3631,34 @@ struct BuildStudioSaleAndStatusLabels {
     static func resolve(
         localized: (L10nKey) -> String
     ) -> BuildStudioSaleAndStatusLabels {
-        typealias K = L10n.Shell.BuildStudio
-        return BuildStudioSaleAndStatusLabels(
+        BuildStudioSaleAndStatusLabels(
             blankTextureName: plain(
-                localized(K.blankTextureName),
-                key: K.blankTextureName
+                localized(L10n.Shell.BuildStudio.blankTextureName),
+                key: L10n.Shell.BuildStudio.blankTextureName
             ) ?? english.blankTextureName,
             multiSelectOn: plain(
-                localized(K.statusMultiSelectOn),
-                key: K.statusMultiSelectOn
+                localized(L10n.Shell.BuildStudio.statusMultiSelectOn),
+                key: L10n.Shell.BuildStudio.statusMultiSelectOn
             ) ?? english.multiSelectOn,
             multiSelectOff: plain(
-                localized(K.statusMultiSelectOff),
-                key: K.statusMultiSelectOff
+                localized(L10n.Shell.BuildStudio.statusMultiSelectOff),
+                key: L10n.Shell.BuildStudio.statusMultiSelectOff
             ) ?? english.multiSelectOff,
             saleNone: plain(
-                localized(K.saleNone), key: K.saleNone
+                localized(L10n.Shell.BuildStudio.saleNone),
+                key: L10n.Shell.BuildStudio.saleNone
             ) ?? english.saleNone,
             saleOriginal: plain(
-                localized(K.saleOriginal), key: K.saleOriginal
+                localized(L10n.Shell.BuildStudio.saleOriginal),
+                key: L10n.Shell.BuildStudio.saleOriginal
             ) ?? english.saleOriginal,
             saleCopy: plain(
-                localized(K.saleCopy), key: K.saleCopy
+                localized(L10n.Shell.BuildStudio.saleCopy),
+                key: L10n.Shell.BuildStudio.saleCopy
             ) ?? english.saleCopy,
             saleContents: plain(
-                localized(K.saleContents), key: K.saleContents
+                localized(L10n.Shell.BuildStudio.saleContents),
+                key: L10n.Shell.BuildStudio.saleContents
             ) ?? english.saleContents
         )
     }

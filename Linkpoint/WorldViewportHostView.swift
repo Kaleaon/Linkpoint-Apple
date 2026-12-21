@@ -2738,10 +2738,22 @@ struct WorldViewportHostView: View {
                     if hudGatePlan.restoreChipVisible,
                        !suppressInterfaceUIForSnapshot {
                         Button {
-                            hudShowTopEssentialsBar = true
-                            hudShowMovementPad = true
-                            hudShowActionCluster = true
-                            hudShowBottomChatBar = true
+                            let restored = HudCockpitGatePolicy.applyingRestore(
+                                to: HudClusterVisibilitySettings(
+                                    showTopEssentialsBar: hudShowTopEssentialsBar,
+                                    showMovementPad: hudShowMovementPad,
+                                    showActionCluster: hudShowActionCluster,
+                                    showBottomChatBar: hudShowBottomChatBar,
+                                    showMiniMap: hudShowMiniMap,
+                                    performanceMonitorEnabled: performanceMonitorEnabled,
+                                    showRenderStats: showRenderStats,
+                                    showLagMeter: hudShowLagMeter
+                                )
+                            )
+                            hudShowTopEssentialsBar = restored.showTopEssentialsBar
+                            hudShowMovementPad = restored.showMovementPad
+                            hudShowActionCluster = restored.showActionCluster
+                            hudShowBottomChatBar = restored.showBottomChatBar
                         } label: {
                             Label(
                                 HudClusterVisibilityLabels
@@ -2841,8 +2853,9 @@ struct WorldViewportHostView: View {
                                         systemName:
                                             "arrow.up.left.and.arrow.down.right")
                                         .frame(
-                                            minWidth: 44,
-                                            minHeight: 44)
+                                            minWidth: HudMiniMapMountPolicy.chipMinHeight,
+                                            minHeight: HudMiniMapMountPolicy.chipMinHeight
+                                        )
                                 }
                                 .buttonStyle(.bordered)
                                 .accessibilityLabel(

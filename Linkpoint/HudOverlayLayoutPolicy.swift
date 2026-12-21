@@ -565,63 +565,76 @@ struct HudClusterVisibilityLabels: Equatable {
     static func resolve(
         localized: (L10nKey) -> String
     ) -> HudClusterVisibilityLabels {
-        typealias K = L10n.Shell.QuickPrefs
-        return HudClusterVisibilityLabels(
+        HudClusterVisibilityLabels(
             sectionTitle: plain(
-                localized(K.hudVisibilitySectionTitle),
-                key: K.hudVisibilitySectionTitle)
+                localized(L10n.Shell.QuickPrefs.hudVisibilitySectionTitle),
+                key: L10n.Shell.QuickPrefs.hudVisibilitySectionTitle
+            )
                 ?? english.sectionTitle,
             topBarTitle: plain(
-                localized(K.hudVisibilityTopBarTitle),
-                key: K.hudVisibilityTopBarTitle)
+                localized(L10n.Shell.QuickPrefs.hudVisibilityTopBarTitle),
+                key: L10n.Shell.QuickPrefs.hudVisibilityTopBarTitle
+            )
                 ?? english.topBarTitle,
             topBarSummary: plain(
-                localized(K.hudVisibilityTopBarSummary),
-                key: K.hudVisibilityTopBarSummary)
+                localized(L10n.Shell.QuickPrefs.hudVisibilityTopBarSummary),
+                key: L10n.Shell.QuickPrefs.hudVisibilityTopBarSummary
+            )
                 ?? english.topBarSummary,
             movementPadTitle: plain(
-                localized(K.hudVisibilityMovementPadTitle),
-                key: K.hudVisibilityMovementPadTitle)
+                localized(L10n.Shell.QuickPrefs.hudVisibilityMovementPadTitle),
+                key: L10n.Shell.QuickPrefs.hudVisibilityMovementPadTitle
+            )
                 ?? english.movementPadTitle,
             movementPadSummary: plain(
-                localized(K.hudVisibilityMovementPadSummary),
-                key: K.hudVisibilityMovementPadSummary)
+                localized(L10n.Shell.QuickPrefs.hudVisibilityMovementPadSummary),
+                key: L10n.Shell.QuickPrefs.hudVisibilityMovementPadSummary
+            )
                 ?? english.movementPadSummary,
             actionClusterTitle: plain(
-                localized(K.hudVisibilityActionClusterTitle),
-                key: K.hudVisibilityActionClusterTitle)
+                localized(L10n.Shell.QuickPrefs.hudVisibilityActionClusterTitle),
+                key: L10n.Shell.QuickPrefs.hudVisibilityActionClusterTitle
+            )
                 ?? english.actionClusterTitle,
             actionClusterSummary: plain(
-                localized(K.hudVisibilityActionClusterSummary),
-                key: K.hudVisibilityActionClusterSummary)
+                localized(L10n.Shell.QuickPrefs.hudVisibilityActionClusterSummary),
+                key: L10n.Shell.QuickPrefs.hudVisibilityActionClusterSummary
+            )
                 ?? english.actionClusterSummary,
             bottomChatBarTitle: plain(
-                localized(K.hudVisibilityBottomChatBarTitle),
-                key: K.hudVisibilityBottomChatBarTitle)
+                localized(L10n.Shell.QuickPrefs.hudVisibilityBottomChatBarTitle),
+                key: L10n.Shell.QuickPrefs.hudVisibilityBottomChatBarTitle
+            )
                 ?? english.bottomChatBarTitle,
             bottomChatBarSummary: plain(
-                localized(K.hudVisibilityBottomChatBarSummary),
-                key: K.hudVisibilityBottomChatBarSummary)
+                localized(L10n.Shell.QuickPrefs.hudVisibilityBottomChatBarSummary),
+                key: L10n.Shell.QuickPrefs.hudVisibilityBottomChatBarSummary
+            )
                 ?? english.bottomChatBarSummary,
             miniMapTitle: plain(
-                localized(K.hudVisibilityMinimapTitle),
-                key: K.hudVisibilityMinimapTitle)
+                localized(L10n.Shell.QuickPrefs.hudVisibilityMinimapTitle),
+                key: L10n.Shell.QuickPrefs.hudVisibilityMinimapTitle
+            )
                 ?? english.miniMapTitle,
             miniMapSummary: plain(
-                localized(K.hudVisibilityMinimapSummary),
-                key: K.hudVisibilityMinimapSummary)
+                localized(L10n.Shell.QuickPrefs.hudVisibilityMinimapSummary),
+                key: L10n.Shell.QuickPrefs.hudVisibilityMinimapSummary
+            )
                 ?? english.miniMapSummary,
             performanceTitle: plain(
-                localized(K.hudVisibilityPerformanceTitle),
-                key: K.hudVisibilityPerformanceTitle)
+                localized(L10n.Shell.QuickPrefs.hudVisibilityPerformanceTitle),
+                key: L10n.Shell.QuickPrefs.hudVisibilityPerformanceTitle
+            )
                 ?? english.performanceTitle,
             performanceSummary: plain(
-                localized(K.hudVisibilityPerformanceSummary),
-                key: K.hudVisibilityPerformanceSummary)
+                localized(L10n.Shell.QuickPrefs.hudVisibilityPerformanceSummary),
+                key: L10n.Shell.QuickPrefs.hudVisibilityPerformanceSummary
+            )
                 ?? english.performanceSummary,
             showAll: plain(
-                localized(K.hudVisibilityShowAllButton),
-                key: K.hudVisibilityShowAllButton)
+                localized(L10n.Shell.QuickPrefs.hudVisibilityShowAllButton),
+                key: L10n.Shell.QuickPrefs.hudVisibilityShowAllButton
+            )
                 ?? english.showAll
         )
     }

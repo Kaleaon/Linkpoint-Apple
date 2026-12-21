@@ -698,15 +698,14 @@ struct TeleportDefaultMessageLabels {
     static func resolve(
         localized: (L10nKey) -> String
     ) -> TeleportDefaultMessageLabels {
-        typealias K = L10n.Shell.Contacts
-        return TeleportDefaultMessageLabels(
+        TeleportDefaultMessageLabels(
             offer: plain(
-                localized(K.teleportDefaultOfferMessage),
-                key: K.teleportDefaultOfferMessage
+                localized(L10n.Shell.Contacts.teleportDefaultOfferMessage),
+                key: L10n.Shell.Contacts.teleportDefaultOfferMessage
             ) ?? english.offer,
             request: plain(
-                localized(K.teleportDefaultRequestMessage),
-                key: K.teleportDefaultRequestMessage
+                localized(L10n.Shell.Contacts.teleportDefaultRequestMessage),
+                key: L10n.Shell.Contacts.teleportDefaultRequestMessage
             ) ?? english.request
         )
     }
