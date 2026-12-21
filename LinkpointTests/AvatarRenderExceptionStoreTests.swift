@@ -449,3 +449,46 @@ final class AvatarRenderOverrideLabelsTests: XCTestCase {
             "All")
     }
 }
+
+
+final class ArcLabelPluralTests: XCTestCase {
+    private func label(
+        score: Int, count: Int, jelly: Bool = false,
+        _ locale: String
+    ) -> String {
+        AvatarRenderOverrideLabels.arcLabel(
+            score: score, attachmentCount: count,
+            isJellyDoll: jelly,
+            locale: Locale(identifier: locale))
+    }
+
+    func testEnglishOneVsOtherKeepsScoreFirst() {
+        XCTAssertEqual(
+            label(score: 12345, count: 1, "en"),
+            "ARC 12345 \u{00B7} 1 attachment")
+        XCTAssertEqual(
+            label(score: 12345, count: 2, "en"),
+            "ARC 12345 \u{00B7} 2 attachments")
+        XCTAssertEqual(
+            label(score: 7, count: 1, jelly: true, "en"),
+            "ARC 7 \u{00B7} 1 attachment (JellyDoll)")
+    }
+
+    func testGermanAndRussianQuantities() {
+        XCTAssertTrue(label(score: 9, count: 1, "de")
+            .hasSuffix("1 Anhang"))
+        XCTAssertTrue(label(score: 9, count: 3, "de")
+            .hasSuffix("3 Anh\u{00E4}nge"))
+        XCTAssertTrue(label(score: 9, count: 2, "ru")
+            .hasSuffix("2 \u{0432}\u{043B}\u{043E}\u{0436}\u{0435}\u{043D}\u{0438}\u{044F}"))
+        XCTAssertTrue(label(score: 9, count: 5, "ru")
+            .hasSuffix("5 \u{0432}\u{043B}\u{043E}\u{0436}\u{0435}\u{043D}\u{0438}\u{0439}"))
+    }
+
+    func testArabicOneAndTwo() {
+        XCTAssertTrue(label(score: 9, count: 1, "ar")
+            .contains(": 1"))
+        XCTAssertTrue(label(score: 9, count: 2, "ar")
+            .contains(": 2"))
+    }
+}

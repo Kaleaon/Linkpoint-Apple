@@ -2167,13 +2167,26 @@ enum AvatarRenderOverrideLabels {
         score: Int, attachmentCount: Int,
         isJellyDoll: Bool, locale: Locale
     ) -> String {
-        let template = (isJellyDoll
+        // Android 7036f94b plurals: the catalog forms put
+        // the attachment count at %1$lld (the plural
+        // selector AppLocalization.plural formats first)
+        // and the ARC score at %2$lld, so the rendered
+        // label still prints the score first.
+        let key = isJellyDoll
             ? L10n.World.actionArcLabelJellydoll
-            : L10n.World.actionArcLabel).localized(in: locale)
-        return template
-            .replacingOccurrences(
-                of: "%1$lld", with: String(score))
-            .replacingOccurrences(
-                of: "%2$lld", with: String(attachmentCount))
+            : L10n.World.actionArcLabel
+        let resolved = AppLocalization.plural(
+            key.rawValue, count: attachmentCount,
+            locale: locale,
+            additionalArguments: [Int64(score)])
+        if !resolved.isEmpty, resolved != key.rawValue,
+           !resolved.contains("%") {
+            return resolved
+        }
+        let noun = attachmentCount == 1
+            ? "attachment" : "attachments"
+        let base = "ARC \(score) \u{00B7} "
+            + "\(attachmentCount) \(noun)"
+        return isJellyDoll ? base + " (JellyDoll)" : base
     }
 }

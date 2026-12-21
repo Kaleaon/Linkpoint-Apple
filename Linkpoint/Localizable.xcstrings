@@ -425930,69 +425930,243 @@
         "extractionState": "manual",
         "localizations": {
           "ar": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "ARC %1$lld · %2$lld مرفقًا"
+            "variations": {
+              "plural": {
+                "few": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · %1$lld مرفقات"
+                  }
+                },
+                "many": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · %1$lld مرفقًا"
+                  }
+                },
+                "one": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · مرفق واحد: %1$lld"
+                  }
+                },
+                "other": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · %1$lld مرفق"
+                  }
+                },
+                "two": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · مرفقان: %1$lld"
+                  }
+                },
+                "zero": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · %1$lld مرفق"
+                  }
+                }
+              }
             }
           },
           "de": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "ARC %1$lld · %2$lld Anhänge"
+            "variations": {
+              "plural": {
+                "one": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · %1$lld Anhang"
+                  }
+                },
+                "other": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · %1$lld Anhänge"
+                  }
+                }
+              }
             }
           },
           "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "ARC %1$lld · %2$lld attachments"
+            "variations": {
+              "plural": {
+                "one": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · %1$lld attachment"
+                  }
+                },
+                "other": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · %1$lld attachments"
+                  }
+                }
+              }
             }
           },
           "es": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "ARC %1$lld · %2$lld adjuntos"
+            "variations": {
+              "plural": {
+                "many": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · %1$lld adjuntos"
+                  }
+                },
+                "one": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · %1$lld adjunto"
+                  }
+                },
+                "other": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · %1$lld adjuntos"
+                  }
+                }
+              }
             }
           },
           "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "ARC %1$lld · %2$lld pièces jointes"
+            "variations": {
+              "plural": {
+                "many": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · %1$lld pièces jointes"
+                  }
+                },
+                "one": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · %1$lld pièce jointe"
+                  }
+                },
+                "other": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · %1$lld pièces jointes"
+                  }
+                }
+              }
             }
           },
           "it": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "ARC %1$lld · %2$lld allegati"
+            "variations": {
+              "plural": {
+                "many": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · %1$lld allegati"
+                  }
+                },
+                "one": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · %1$lld allegato"
+                  }
+                },
+                "other": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · %1$lld allegati"
+                  }
+                }
+              }
             }
           },
           "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "ARC %1$lld · 添付 %2$lld 件"
+            "variations": {
+              "plural": {
+                "other": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · 添付 %1$lld 件"
+                  }
+                }
+              }
             }
           },
           "ko": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "ARC %1$lld · 첨부 %2$lld개"
+            "variations": {
+              "plural": {
+                "other": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · 첨부 %1$lld개"
+                  }
+                }
+              }
             }
           },
           "pt-BR": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "ARC %1$lld · %2$lld anexos"
+            "variations": {
+              "plural": {
+                "many": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · %1$lld anexos"
+                  }
+                },
+                "one": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · %1$lld anexo"
+                  }
+                },
+                "other": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · %1$lld anexos"
+                  }
+                }
+              }
             }
           },
           "ru": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "ARC %1$lld · вложений: %2$lld"
+            "variations": {
+              "plural": {
+                "few": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · %1$lld вложения"
+                  }
+                },
+                "many": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · %1$lld вложений"
+                  }
+                },
+                "one": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · %1$lld вложение"
+                  }
+                },
+                "other": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · %1$lld вложения"
+                  }
+                }
+              }
             }
           },
           "zh-Hans": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "ARC %1$lld · %2$lld 个附件"
+            "variations": {
+              "plural": {
+                "other": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · %1$lld 个附件"
+                  }
+                }
+              }
             }
           }
         }
@@ -426001,69 +426175,243 @@
         "extractionState": "manual",
         "localizations": {
           "ar": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "ARC %1$lld · %2$lld مرفقًا (JellyDoll)"
+            "variations": {
+              "plural": {
+                "few": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · %1$lld مرفقات (JellyDoll)"
+                  }
+                },
+                "many": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · %1$lld مرفقًا (JellyDoll)"
+                  }
+                },
+                "one": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · مرفق واحد: %1$lld (JellyDoll)"
+                  }
+                },
+                "other": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · %1$lld مرفق (JellyDoll)"
+                  }
+                },
+                "two": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · مرفقان: %1$lld (JellyDoll)"
+                  }
+                },
+                "zero": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · %1$lld مرفق (JellyDoll)"
+                  }
+                }
+              }
             }
           },
           "de": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "ARC %1$lld · %2$lld Anhänge (JellyDoll)"
+            "variations": {
+              "plural": {
+                "one": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · %1$lld Anhang (JellyDoll)"
+                  }
+                },
+                "other": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · %1$lld Anhänge (JellyDoll)"
+                  }
+                }
+              }
             }
           },
           "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "ARC %1$lld · %2$lld attachments (JellyDoll)"
+            "variations": {
+              "plural": {
+                "one": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · %1$lld attachment (JellyDoll)"
+                  }
+                },
+                "other": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · %1$lld attachments (JellyDoll)"
+                  }
+                }
+              }
             }
           },
           "es": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "ARC %1$lld · %2$lld adjuntos (JellyDoll)"
+            "variations": {
+              "plural": {
+                "many": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · %1$lld adjuntos (JellyDoll)"
+                  }
+                },
+                "one": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · %1$lld adjunto (JellyDoll)"
+                  }
+                },
+                "other": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · %1$lld adjuntos (JellyDoll)"
+                  }
+                }
+              }
             }
           },
           "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "ARC %1$lld · %2$lld pièces jointes (JellyDoll)"
+            "variations": {
+              "plural": {
+                "many": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · %1$lld pièces jointes (JellyDoll)"
+                  }
+                },
+                "one": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · %1$lld pièce jointe (JellyDoll)"
+                  }
+                },
+                "other": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · %1$lld pièces jointes (JellyDoll)"
+                  }
+                }
+              }
             }
           },
           "it": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "ARC %1$lld · %2$lld allegati (JellyDoll)"
+            "variations": {
+              "plural": {
+                "many": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · %1$lld allegati (JellyDoll)"
+                  }
+                },
+                "one": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · %1$lld allegato (JellyDoll)"
+                  }
+                },
+                "other": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · %1$lld allegati (JellyDoll)"
+                  }
+                }
+              }
             }
           },
           "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "ARC %1$lld · 添付 %2$lld 件 (JellyDoll)"
+            "variations": {
+              "plural": {
+                "other": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · 添付 %1$lld 件 (JellyDoll)"
+                  }
+                }
+              }
             }
           },
           "ko": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "ARC %1$lld · 첨부 %2$lld개 (JellyDoll)"
+            "variations": {
+              "plural": {
+                "other": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · 첨부 %1$lld개 (JellyDoll)"
+                  }
+                }
+              }
             }
           },
           "pt-BR": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "ARC %1$lld · %2$lld anexos (JellyDoll)"
+            "variations": {
+              "plural": {
+                "many": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · %1$lld anexos (JellyDoll)"
+                  }
+                },
+                "one": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · %1$lld anexo (JellyDoll)"
+                  }
+                },
+                "other": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · %1$lld anexos (JellyDoll)"
+                  }
+                }
+              }
             }
           },
           "ru": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "ARC %1$lld · вложений: %2$lld (JellyDoll)"
+            "variations": {
+              "plural": {
+                "few": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · %1$lld вложения (JellyDoll)"
+                  }
+                },
+                "many": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · %1$lld вложений (JellyDoll)"
+                  }
+                },
+                "one": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · %1$lld вложение (JellyDoll)"
+                  }
+                },
+                "other": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · %1$lld вложения (JellyDoll)"
+                  }
+                }
+              }
             }
           },
           "zh-Hans": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "ARC %1$lld · %2$lld 个附件 (JellyDoll)"
+            "variations": {
+              "plural": {
+                "other": {
+                  "stringUnit": {
+                    "state": "translated",
+                    "value": "ARC %2$lld · %1$lld 个附件 (JellyDoll)"
+                  }
+                }
+              }
             }
           }
         }
