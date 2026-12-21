@@ -176,6 +176,7 @@ enum MoreScreen: String, CaseIterable {
     case areaSearch
     case objects
     case parcel
+    case regionEstate
     case sound
     case contacts
     case blocked
@@ -198,6 +199,7 @@ enum MoreScreen: String, CaseIterable {
         case .areaSearch: return "Area search"
         case .objects: return "Nearby objects"
         case .parcel: return "Land & parcel admin"
+        case .regionEstate: return "Region & estate"
         case .sound: return "Sound, voice & media"
         case .contacts: return "Contacts"
         case .blocked: return "Blocked & muted"
@@ -234,6 +236,7 @@ enum MoreScreen: String, CaseIterable {
         case .areaSearch: return "Find objects across the region"
         case .objects: return "Inspect, touch, sit or edit prims"
         case .parcel: return "Parcel info, media & access tools"
+        case .regionEstate: return "Debug flags, access lists & top objects"
         case .sound: return "Audio mix, parcel stream & WebRTC"
         case .contacts: return "Saved resident notes & links"
         case .blocked: return "Manage muted residents & objects"
@@ -257,6 +260,7 @@ enum MoreScreen: String, CaseIterable {
         case .areaSearch: return "more_area_search_label"
         case .objects: return "more_objects_label"
         case .parcel: return "more_parcel_label"
+        case .regionEstate: return "more_region_estate_label"
         case .sound: return "more_sound_label"
         case .contacts: return "more_contacts_label"
         case .blocked: return "more_blocked_label"
@@ -290,6 +294,7 @@ enum MoreScreen: String, CaseIterable {
         case .areaSearch: return "more_area_search_subtitle"
         case .objects: return "more_objects_subtitle"
         case .parcel: return "more_parcel_subtitle"
+        case .regionEstate: return "more_region_estate_subtitle"
         case .sound: return "more_sound_subtitle"
         case .contacts: return "more_contacts_subtitle"
         case .blocked: return "more_blocked_subtitle"
@@ -357,6 +362,7 @@ enum MoreScreen: String, CaseIterable {
         case .areaSearch: return "antenna.radiowaves.left.and.right" // Radar
         case .objects: return "cube.fill" // ViewInAr
         case .parcel: return "mountain.2.fill" // Landscape
+        case .regionEstate: return "building.columns.fill" // Region & Estate
         case .sound: return "speaker.wave.2.fill" // VolumeUp
         case .contacts: return "person.text.rectangle" // Contacts
         case .blocked: return "nosign" // Block
@@ -374,7 +380,7 @@ enum MoreScreen: String, CaseIterable {
         switch self {
         case .gestures, .assetUpload, .controls:
             return .avatarCreation
-        case .areaSearch, .objects, .parcel, .sound,
+        case .areaSearch, .objects, .parcel, .regionEstate, .sound,
              .contacts, .blocked, .calendar, .marketplace:
             return .worldSocial
         case .settings, .diagnostics:
@@ -430,6 +436,7 @@ enum MoreScreen: String, CaseIterable {
         case .areaSearch: return .areaSearch
         case .objects: return .objects
         case .parcel: return .parcel
+        case .regionEstate: return .regionEstate
         case .sound: return .sound
         case .contacts: return .contacts
         case .blocked: return .blocked
@@ -454,6 +461,7 @@ enum MoreScreenRoute: Equatable {
     case areaSearch
     case objects
     case parcel
+    case regionEstate
     case sound
     case contacts
     case blocked
@@ -981,7 +989,7 @@ struct MoreSectionTitleView: View {
                                 ? theme.scheme.secondary.color
                                 : theme.scheme.primary.color
                         )
-                        .lineLimit(1)
+                        .accessibleLineLimit(1)
                         .linkpointHeading(.h2)
                 #else
                     Text(theme.header(title))
@@ -992,7 +1000,7 @@ struct MoreSectionTitleView: View {
                                 ? theme.scheme.secondary.color
                                 : theme.scheme.primary.color
                         )
-                        .lineLimit(1)
+                        .accessibleLineLimit(1)
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityHeading(.h2)
                 #endif
@@ -1505,6 +1513,8 @@ struct MoreHubView: View {
     var onOpenMcpAgent: (() -> Void)?
 
     @State private var searchQuery: String = ""
+    @State private var collapsedSections: Set<MoreSection> =
+        MoreHubSectionCollapsePolicy.defaultCollapsedSections
 
     private var isSearching: Bool {
         !MoreHubSearch.normalizedTokens(from: searchQuery, locale: locale).isEmpty
@@ -1620,8 +1630,13 @@ struct MoreHubView: View {
         return Button(action: onOpenProfile) {
             HStack(spacing: MoreHubStyle.rowContentSpacing) {
                 avatarBox(chrome)
-                VStack(alignment: .leading, spacing: 0) {
-                    HStack(spacing: MoreHubStyle.titleStatusSpacing) {
+                VStack(alignment: .leading, spacing: 2) {
+                    AccessibleAdaptiveStack(
+                        horizontalAlignment: .center,
+                        verticalAlignment: .leading,
+                        spacing: MoreHubStyle.titleStatusSpacing,
+                        verticalSpacing: 4
+                    ) {
                         Text(MoreHubStyle.residentTitle(
                             accountLabel: accountLabel, navChrome: chrome
                         ))
@@ -1632,24 +1647,27 @@ struct MoreHubView: View {
                                 ? theme.scheme.primary.color
                                 : theme.scheme.onSurface.color
                         )
-                        .lineLimit(1)
-                        Circle()
-                            .fill(presenceStatus.dotColor(theme.scheme))
-                            .frame(
-                                width: MoreHubStyle.presenceDotSize,
-                                height: MoreHubStyle.presenceDotSize
-                            )
-                        Text(MoreHubStyle.presenceLabel(
-                            presenceStatus,
-                            uppercaseHeaders: layout.uppercaseHeaders
-                        ))
-                        .linkpointFont(.caption)
-                        .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                        .accessibleLineLimit(1)
+                        HStack(spacing: MoreHubStyle.titleStatusSpacing) {
+                            Circle()
+                                .fill(presenceStatus.dotColor(theme.scheme))
+                                .frame(
+                                    width: MoreHubStyle.presenceDotSize,
+                                    height: MoreHubStyle.presenceDotSize
+                                )
+                            Text(MoreHubStyle.presenceLabel(
+                                presenceStatus,
+                                uppercaseHeaders: layout.uppercaseHeaders
+                            ))
+                            .linkpointFont(.caption)
+                            .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                            .accessibleLineLimit(1)
+                        }
                     }
                     Text(L10n.Shell.More.myProfileBioPicksClassifieds.key)
                         .linkpointFont(.subheadline)
                         .foregroundStyle(theme.scheme.onSurfaceVariant.color)
-                        .lineLimit(1)
+                        .accessibleLineLimit(1)
                 }
                 Spacer()
                 DirectionalIcon(.chevronForward)
@@ -1740,7 +1758,11 @@ struct MoreHubView: View {
         let rows = tiles.chunked(into: 2)
         return VStack(spacing: MoreHubStyle.quickTileRowSpacing) {
             ForEach(rows.indices, id: \.self) { rowIndex in
-                HStack(spacing: MoreHubStyle.quickTileRowSpacing) {
+                AccessibleAdaptiveStack(
+                    horizontalAlignment: .center,
+                    verticalAlignment: .leading,
+                    spacing: MoreHubStyle.quickTileRowSpacing
+                ) {
                     ForEach(rows[rowIndex], id: \.self) { tile in
                         quickTile(tile)
                     }
@@ -1780,11 +1802,11 @@ struct MoreHubView: View {
                     Text(theme.header(tile.localizedShortTitle(in: locale)))
                         .linkpointFont(.subheadline)
                         .fontWeight(.semibold)
-                        .lineLimit(1)
+                        .accessibleLineLimit(1)
                     Text(tile.localizedSubtitle(in: locale))
                         .linkpointFont(.caption)
                         .foregroundStyle(theme.scheme.onSurfaceVariant.color)
-                        .lineLimit(1)
+                        .accessibleLineLimit(1)
                 }
                 Spacer()
             }
@@ -1811,30 +1833,76 @@ struct MoreHubView: View {
         let layout = theme.layout
         let chrome = layout.navChrome
         let radius = MoreHubStyle.sectionCornerRadius(layout)
+        let expanded = MoreHubSectionCollapsePolicy.isExpanded(
+            section,
+            collapsedSections: collapsedSections,
+            isSearching: isSearching
+        )
+        let visible = MoreHubSectionCollapsePolicy.visibleItems(
+            section,
+            items: items,
+            collapsedSections: collapsedSections,
+            isSearching: isSearching
+        )
         return VStack(
             alignment: .leading,
             spacing: MoreHubStyle.sectionColumnSpacing
         ) {
-            MoreSectionTitleView(title: section.localizedTitle(in: locale))
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(items.indices, id: \.self) { index in
-                    sectionRow(items[index])
-                    if index < items.count - 1 {
-                        Divider()
-                            .background(theme.scheme.outlineVariant.color
-                                .opacity(MoreHubStyle.dividerAlpha))
-                            .padding(.leading, MoreHubStyle.dividerLeadingInset)
+            Button {
+                guard !isSearching else { return }
+                collapsedSections =
+                    MoreHubSectionCollapsePolicy.toggled(
+                        section, in: collapsedSections)
+            } label: {
+                HStack(spacing: 8) {
+                    MoreSectionTitleView(
+                        title: section.localizedTitle(in: locale))
+                    Spacer()
+                    Image(
+                        systemName: expanded
+                            ? "chevron.up" : "chevron.down"
+                    )
+                    .linkpointFont(MoreHubStyle.chevronSize)
+                    .foregroundStyle(
+                        theme.scheme.onSurfaceVariant.color)
+                    .accessibilityHidden(true)
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.linkpointFocusableRectangle)
+            .accessibilityValue(
+                expanded
+                    ? L10n.Shell.Accessibility.stateExpanded
+                        .localized(in: locale)
+                    : L10n.Shell.Accessibility.stateCollapsed
+                        .localized(in: locale)
+            )
+            .accessibilityIdentifier(
+                "more_section_toggle_"
+                    + MoreHubStyle.snakeCase(section.rawValue)
+            )
+            if !visible.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(visible.indices, id: \.self) { index in
+                        sectionRow(visible[index])
+                        if index < visible.count - 1 {
+                            Divider()
+                                .background(theme.scheme.outlineVariant.color
+                                    .opacity(MoreHubStyle.dividerAlpha))
+                                .padding(.leading, MoreHubStyle.dividerLeadingInset)
+                        }
                     }
                 }
+                .background(
+                    MoreHubStyle.sectionSurface(chrome).color(theme.scheme),
+                    in: RoundedRectangle(cornerRadius: radius)
+                )
+                .overlay {
+                    borderOverlay(layout: layout, radius: radius)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: radius))
             }
-            .background(
-                MoreHubStyle.sectionSurface(chrome).color(theme.scheme),
-                in: RoundedRectangle(cornerRadius: radius)
-            )
-            .overlay {
-                borderOverlay(layout: layout, radius: radius)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: radius))
         }
         .accessibilityIdentifier(
             "section_" + MoreHubStyle.snakeCase(section.rawValue)
@@ -1852,7 +1920,7 @@ struct MoreHubView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(screen.localizedLabel(in: locale, parcelMutationAvailable: parcelMutationAvailable))
                         .linkpointFont(.body)
-                        .lineLimit(1)
+                        .accessibleLineLimit(1)
                     let localizedSub = screen.localizedSubtitle(
                         in: locale,
                         parcelMutationAvailable: parcelMutationAvailable
@@ -1861,7 +1929,7 @@ struct MoreHubView: View {
                         Text(localizedSub)
                             .linkpointFont(.subheadline)
                             .foregroundStyle(theme.scheme.onSurfaceVariant.color)
-                            .lineLimit(1)
+                            .accessibleLineLimit(1)
                     }
                 }
                 Spacer()
@@ -1927,11 +1995,11 @@ struct MoreHubView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(item.localizedTitle(in: locale))
                         .linkpointFont(.body)
-                        .lineLimit(1)
+                        .accessibleLineLimit(1)
                     Text(item.localizedSubtitle(in: locale))
                         .linkpointFont(.subheadline)
                         .foregroundStyle(theme.scheme.onSurfaceVariant.color)
-                        .lineLimit(1)
+                        .accessibleLineLimit(1)
                 }
                 Spacer()
                 DirectionalIcon(.chevronForward)
@@ -1986,5 +2054,62 @@ private struct AnyShape: Shape {
 
     func path(in rect: CGRect) -> Path {
         pathBuilder(rect)
+    }
+}
+
+// MARK: - MoreHubSectionCollapsePolicy (session 1674)
+
+/// Android e2997c0d declutter slice 9: More hub sections
+/// toggle from their headers and the system section starts
+/// collapsed. iOS parameters: the system section is
+/// `viewerSystem` (Settings & appearance, Diagnostics);
+/// Settings stays reachable while collapsed (Android keeps
+/// Settings as a quick tile — iOS quick tiles are Inventory/
+/// Outfits/Groups/Grid search, so the Settings row itself
+/// stays visible instead, disclosed). Searching forces
+/// every section expanded so matches are never hidden
+/// behind a collapsed header. The MCP agent card sits
+/// outside the sections and stays visible, mirroring
+/// Android's always-visible pending-outbox row.
+enum MoreHubSectionCollapsePolicy {
+    static let defaultCollapsedSections: Set<MoreSection> = [
+        .viewerSystem
+    ]
+
+    static func isExpanded(
+        _ section: MoreSection,
+        collapsedSections: Set<MoreSection>,
+        isSearching: Bool
+    ) -> Bool {
+        isSearching || !collapsedSections.contains(section)
+    }
+
+    static func visibleItems(
+        _ section: MoreSection,
+        items: [MoreScreen],
+        collapsedSections: Set<MoreSection>,
+        isSearching: Bool
+    ) -> [MoreScreen] {
+        if isExpanded(
+            section,
+            collapsedSections: collapsedSections,
+            isSearching: isSearching
+        ) {
+            return items
+        }
+        return items.filter { $0 == .settings }
+    }
+
+    static func toggled(
+        _ section: MoreSection,
+        in collapsedSections: Set<MoreSection>
+    ) -> Set<MoreSection> {
+        var next = collapsedSections
+        if next.contains(section) {
+            next.remove(section)
+        } else {
+            next.insert(section)
+        }
+        return next
     }
 }

@@ -438,6 +438,7 @@ struct RoutinesAndRulesView: View {
                 HStack {
                     Text(L10n.Shell.Automation.customRoutinesHeader.key)
                         .linkpointFont(.footnote, weight: .semibold)
+                        .linkpointHeading(.h2)
                     Spacer()
                     #if canImport(UIKit)
                         if !automation.customRoutines.isEmpty {
@@ -455,6 +456,7 @@ struct RoutinesAndRulesView: View {
             } header: {
                 Text(L10n.Shell.Automation.builtInRoutinesHeader.key)
                     .linkpointFont(.footnote, weight: .semibold)
+                    .linkpointHeading(.h2)
             }
         }
         .linkpointFormSurface()
@@ -566,6 +568,7 @@ struct RoutinesAndRulesView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(L10n.Shell.Automation.noAutoRulesTitle.key)
                             .linkpointFont(.headline)
+                            .linkpointHeading(.h2)
                         Text(L10n.Shell.Automation.noAutoRulesMessage.key)
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)

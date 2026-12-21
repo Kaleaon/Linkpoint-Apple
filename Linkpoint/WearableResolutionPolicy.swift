@@ -99,7 +99,7 @@ public enum WearableResolutionPolicy {
         }
     }
 
-    public struct Item: Equatable {
+    public struct Item: Equatable, Sendable {
         public var id: UUID
         public var name: String
         public var assetType: Int
@@ -143,7 +143,7 @@ public enum WearableResolutionPolicy {
     }
 
     // Flattened loaded inventory; order = first-match order.
-    public struct Inventory: Equatable {
+    public struct Inventory: Equatable, Sendable {
         public var items: [Item] {
             didSet {
                 itemsById = Self.buildIndex(for: items)
@@ -155,6 +155,13 @@ public enum WearableResolutionPolicy {
         public init(items: [Item] = []) {
             self.items = items
             itemsById = Self.buildIndex(for: items)
+        }
+
+        /// Direct single-pass initializer for callers that already built
+        /// `items` and its first-match `itemsById` index together.
+        init(items: [Item], preindexedById itemsById: [UUID: Item]) {
+            self.items = items
+            self.itemsById = itemsById
         }
 
         public static func == (lhs: Inventory, rhs: Inventory) -> Bool {

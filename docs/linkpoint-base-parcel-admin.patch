@@ -1,8 +1,8 @@
 diff --git a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
-index 2ca0d30..3a5641d 100644
+index 9a3cb40..b289eec 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
-@@ -694,6 +694,20 @@ class ViewerSession(
+@@ -709,6 +709,20 @@ class ViewerSession(
      @Volatile
      private var rebindProbeBreakSignal: CompletableDeferred<Unit>? = null
  
@@ -23,7 +23,7 @@ index 2ca0d30..3a5641d 100644
      /** The macro engine's view of this session's action surface (D59.8). */
      private val macroActions = object : MacroActions {
          override suspend fun say(text: String, chatType: Int) = sendChat(text, chatType)
-@@ -837,6 +851,7 @@ class ViewerSession(
+@@ -857,6 +871,7 @@ class ViewerSession(
              createItemWaiters.remove(txId)?.cancel()
          }
          _ownAvatarSitStatus.value = OwnAvatarSitStatus(); lastSignaledOwnAnimations = emptySet(); rebindProbeBreakSignal = null
@@ -31,7 +31,7 @@ index 2ca0d30..3a5641d 100644
          _orphanedItems.value = emptyList(); _orphanedFolders.value = emptyList()
          _parcelMedia.value = null; _mediaPlayback.value = MediaPlayback()
          try {
-@@ -1124,6 +1139,7 @@ class ViewerSession(
+@@ -1144,6 +1159,7 @@ class ViewerSession(
          scene.clear(); particleScene.clear(); grassScene.clear(); heightmap.clear(); _nearby.value = emptyList()
          _ownAvatarSitStatus.value = OwnAvatarSitStatus(); lastSignaledOwnAnimations = emptySet()
          _parcel.value = null; _parcelMedia.value = null; _mediaPlayback.value = MediaPlayback() // the old parcel's stream must not follow us
@@ -39,7 +39,46 @@ index 2ca0d30..3a5641d 100644
  
          if (initialPosition != null) {
              _region.update { it?.copy(position = initialPosition) }
-@@ -1904,6 +1920,7 @@ class ViewerSession(
+@@ -1598,16 +1614,36 @@ class ViewerSession(
+             }
+             "ParcelProperties" -> {
+                 val d = e.body["ParcelData"].asLlsdList()?.firstOrNull().asLlsdMap() ?: return
++                val mediaData = e.body["MediaData"].asLlsdList()?.firstOrNull().asLlsdMap()
+                 fun int(k: String) = (d[k] as? Number)?.toInt()
++                fun u32Int(k: String): Int? = when (val raw = d[k]) {
++                    is Number -> (raw.toLong() and 0xFFFFFFFFL).toInt()
++                    is ByteArray -> if (raw.size >= 4) {
++                        ((raw[0].toInt() and 0xFF) shl 24) or
++                            ((raw[1].toInt() and 0xFF) shl 16) or
++                            ((raw[2].toInt() and 0xFF) shl 8) or
++                            (raw[3].toInt() and 0xFF)
++                    } else {
++                        null
++                    }
++                    else -> null
++                }
+                 fun bool(k: String) = when (val v = d[k]) { is Boolean -> v; is Number -> v.toInt() != 0; else -> false }
++                fun mediaBool(k: String) = when (val v = mediaData?.get(k) ?: d[k]) {
++                    is Boolean -> v
++                    is Number -> v.toInt() != 0
++                    else -> false
++                }
+                 _parcel.value = ParcelInfo(
+                     int("LocalID") ?: -1, d["Name"]?.toString() ?: "", d["Desc"]?.toString() ?: "", int("Area") ?: 0,
+                     (d["OwnerID"] as? Uuid)?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
+                     int("MaxPrims"), int("TotalPrims"), d["MusicURL"]?.toString() ?: "", d["MediaURL"]?.toString() ?: "",
+-                    media = parcelMediaOf(d, e.body["MediaData"].asLlsdList()?.firstOrNull().asLlsdMap()),
+-                    parcelFlags = int("ParcelFlags"),
++                    media = parcelMediaOf(d, mediaData),
++                    parcelFlags = u32Int("ParcelFlags"),
+                     groupId = (d["GroupID"] as? Uuid)?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
+                     isGroupOwned = bool("IsGroupOwned"),
++                    obscureMusic = mediaBool("ObscureMusic"),
++                    obscureMedia = mediaBool("ObscureMedia"),
+                 ).also { info ->
+                     val old = _parcelMedia.value
+                     _parcelMedia.value = info.media
+@@ -1933,6 +1969,7 @@ class ViewerSession(
                  _parcelMedia.value = if (m.url.isBlank() && id == null) null else ParcelMedia(m.url, id, m.autoScale, mediaType(m.type), m.description, m.width, m.height, m.loop)
              }
              is Incoming.ParcelMediaCommand -> applyMediaCommand(m)
@@ -47,7 +86,7 @@ index 2ca0d30..3a5641d 100644
              is Incoming.AvatarAppearance -> {
                  appearances.apply(m)
                  attachments.applyAppearance(m.agentId, m.attachments)
-@@ -6433,6 +6450,7 @@ class ViewerSession(
+@@ -6574,6 +6611,7 @@ class ViewerSession(
          inFlightOnDemandTextures.valuesSnapshot().forEach { it.cancel() }; inFlightOnDemandTextures.clear()
          _ownAvatarSitStatus.value = OwnAvatarSitStatus(); lastSignaledOwnAnimations = emptySet()
          rebindProbeBreakSignal?.complete(Unit); rebindProbeBreakSignal = null
@@ -55,7 +94,7 @@ index 2ca0d30..3a5641d 100644
          voice.onDisconnected()
          gameControl.clear(); _gameControlEnabled.value = false; _gameControlActions.value = GameControlActions()
          renderInfoLoop?.stop(); renderInfoLoop = null
-@@ -7684,6 +7702,165 @@ class ViewerSession(
+@@ -7837,6 +7875,274 @@ class ViewerSession(
          }
      }
  
@@ -84,7 +123,8 @@ index 2ca0d30..3a5641d 100644
 +    )
 +
 +    /**
-+     * Send `ParcelPropertiesUpdate` (Low 198) for [localId] including [salePrice] and [authBuyerId].
++     * Send `ParcelPropertiesUpdate` for [localId] including [salePrice] and [authBuyerId],
++     * preserving the current parcel's obscure music/media flags.
 +     * Exported Objective-C selector:
 +     * `updateParcelPropertiesLocalId:name:description:musicUrl:mediaUrl:flags:salePrice:authBuyerId:`.
 +     */
@@ -98,26 +138,134 @@ index 2ca0d30..3a5641d 100644
 +        salePrice: Int,
 +        authBuyerId: Uuid,
 +    ): Boolean {
++        val current = _parcel.value?.takeIf { it.localId == localId }
++        return updateParcelProperties(
++            localId = localId,
++            name = name,
++            description = description,
++            musicUrl = musicUrl,
++            mediaUrl = mediaUrl,
++            flags = flags,
++            salePrice = salePrice,
++            authBuyerId = authBuyerId,
++            obscureMusic = current?.obscureMusic ?: false,
++            obscureMedia = current?.obscureMedia ?: false,
++        )
++    }
++
++    /**
++     * Send `ParcelPropertiesUpdate` over the `ParcelPropertiesUpdate` HTTP capability (LLSD XML)
++     * with `obscure_music`, `obscure_media`, and big-endian 4-byte `parcel_flags` when advertised
++     * by the region, falling back to UDP `ParcelPropertiesUpdate` (Low 198).
++     * Exported Objective-C selector:
++     * `updateParcelPropertiesLocalId:name:description:musicUrl:mediaUrl:flags:salePrice:authBuyerId:obscureMusic:obscureMedia:`.
++     */
++    fun updateParcelProperties(
++        localId: Int,
++        name: String,
++        description: String,
++        musicUrl: String,
++        mediaUrl: String,
++        flags: Int,
++        salePrice: Int,
++        authBuyerId: Uuid,
++        obscureMusic: Boolean,
++        obscureMedia: Boolean,
++    ): Boolean {
 +        if (_state.value != ConnectionState.CONNECTED) return false
 +        val c = circuit ?: return false
 +        val current = _parcel.value?.takeIf { it.localId == localId }
-+        c.send(
-+            Messages.parcelPropertiesUpdate(
-+                agentId = agentId,
-+                sessionId = sessionId,
-+                localId = localId,
-+                name = name,
-+                description = description,
-+                musicUrl = musicUrl,
-+                mediaUrl = mediaUrl,
-+                parcelFlags = flags,
-+                salePrice = salePrice.coerceAtLeast(0),
-+                mediaId = current?.media?.mediaId ?: Uuid.ZERO,
-+                mediaAutoScale = current?.media?.autoScale ?: false,
-+                groupId = current?.groupId ?: Uuid.ZERO,
-+                authBuyerId = authBuyerId,
-+            ),
++        val trimmedName = name.trim()
++        val trimmedDescription = description.trim()
++        val trimmedMusicUrl = musicUrl.trim()
++        val trimmedMediaUrl = mediaUrl.trim()
++        val normalizedSalePrice = salePrice.coerceAtLeast(0)
++        val mediaId = current?.media?.mediaId ?: Uuid.ZERO
++        val mediaAutoScale = current?.media?.autoScale ?: false
++        val groupId = current?.groupId ?: Uuid.ZERO
++        val unsignedParcelFlags = flags.toLong() and 0xFFFFFFFFL
++        val unsignedUpdateFlags = 0x0000103FL
++        val udpMessage = Messages.parcelPropertiesUpdate(
++            agentId = agentId,
++            sessionId = sessionId,
++            localId = localId,
++            name = trimmedName,
++            description = trimmedDescription,
++            musicUrl = trimmedMusicUrl,
++            mediaUrl = trimmedMediaUrl,
++            parcelFlags = flags,
++            updateFlags = unsignedUpdateFlags,
++            salePrice = normalizedSalePrice,
++            mediaId = mediaId,
++            mediaAutoScale = mediaAutoScale,
++            groupId = groupId,
++            authBuyerId = authBuyerId,
 +        )
++        val capUrl = _capabilities.value["ParcelPropertiesUpdate"]?.takeIf { it.isNotBlank() }
++        if (capUrl != null) {
++            fun llsdU32(value: Long): ByteArray = byteArrayOf(
++                ((value ushr 24) and 0xFFL).toByte(),
++                ((value ushr 16) and 0xFFL).toByte(),
++                ((value ushr 8) and 0xFFL).toByte(),
++                (value and 0xFFL).toByte(),
++            )
++            val normalizedMediaType = current?.media?.type?.trim()?.ifBlank { "none/none" }?.take(254) ?: "none/none"
++            val normalizedMediaDescription = current?.media?.description?.trim()?.take(254) ?: ""
++            val normalizedMediaWidth = (current?.media?.width ?: 0).coerceIn(0, 2048)
++            val normalizedMediaHeight = (current?.media?.height ?: 0).coerceIn(0, 2048)
++            val mediaLoop = current?.media?.loop ?: false
++            val payload = linkedMapOf<String, Any>(
++                "local_id" to localId,
++                "flags" to llsdU32(unsignedUpdateFlags),
++                "parcel_flags" to llsdU32(unsignedParcelFlags),
++                "sale_price" to normalizedSalePrice,
++                "name" to trimmedName.take(63),
++                "desc" to trimmedDescription.take(254),
++                "music_url" to trimmedMusicUrl.take(254),
++                "media_url" to trimmedMediaUrl.take(254),
++                "media_id" to mediaId,
++                "auto_scale" to mediaAutoScale,
++                "group_id" to groupId,
++                "pass_price" to 0,
++                "pass_hours" to 0.0,
++                "category" to 0,
++                "auth_buyer_id" to authBuyerId,
++                "snapshot_id" to Uuid.ZERO,
++                "user_location" to listOf(0.0, 0.0, 0.0),
++                "user_look_at" to listOf(1.0, 0.0, 0.0),
++                "landing_type" to 0,
++                "media_desc" to normalizedMediaDescription,
++                "media_type" to normalizedMediaType,
++                "media_width" to normalizedMediaWidth,
++                "media_height" to normalizedMediaHeight,
++                "media_loop" to mediaLoop,
++                "obscure_media" to obscureMedia,
++                "obscure_music" to obscureMusic,
++            )
++            val bodyBytes = Llsd.toXml(payload).encodeToByteArray()
++            scope.launch {
++                var sentOverCap = false
++                try {
++                    val resp = http.post(
++                        capUrl,
++                        bodyBytes,
++                        "application/llsd+xml",
++                        mapOf("Accept" to "application/llsd+xml"),
++                        15_000,
++                    )
++                    sentOverCap = resp.ok
++                } catch (e: CancellationException) {
++                    throw e
++                } catch (_: Throwable) {
++                    sentOverCap = false
++                }
++                if (!sentOverCap) {
++                    c.send(udpMessage)
++                }
++            }
++            return true
++        }
++        c.send(udpMessage)
 +        return true
 +    }
 +
@@ -222,10 +370,21 @@ index 2ca0d30..3a5641d 100644
       * Sends a GameControlData when one is due (U-55): only when connected,
       * only when the region gate ([gameControlEnabled]) is open — the gate
 diff --git a/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt b/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt
-index a9ca361..3670786 100644
+index 77bc2ca..787a4b8 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt
-@@ -583,3 +583,17 @@ data class NearbyAvatarConsentRecord(
+@@ -412,6 +412,10 @@ data class ParcelInfo(
+     val groupId: Uuid? = null,
+     /** The ParcelProperties `IsGroupOwned` flag. */
+     val isGroupOwned: Boolean = false,
++    /** When true, visitors cannot see the parcel's music stream URL (`MediaData.ObscureMusic`). */
++    val obscureMusic: Boolean = false,
++    /** When true, visitors cannot see the parcel's media URL (`MediaData.ObscureMedia`). */
++    val obscureMedia: Boolean = false,
+ )
+ 
+ /** A parcel's media: [url] is a stream or page, [mediaId] is the texture the media replaces on objects that use it. */
+@@ -584,3 +588,17 @@ data class NearbyAvatarConsentRecord(
      val name: String?,
      val recordingConsent: Boolean?,
  )
@@ -243,11 +402,24 @@ index a9ca361..3670786 100644
 +    val allowed: List<ParcelAccessEntryRecord>,
 +    val banned: List<ParcelAccessEntryRecord>,
 +)
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Caps.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Caps.kt
+index f175875..b1a595c 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/net/Caps.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/net/Caps.kt
+@@ -32,7 +32,7 @@ object Caps {
+     // after login / region change / preference change (official viewer's
+     // LLAgentLanguage::update); a region that does not offer it simply
+     // never answers with the key, and the POST is skipped.
+-    val WANTED = listOf("EventQueueGet", "GetTexture", "ViewerAsset", "GetMesh", "GetMesh2", "FetchInventoryDescendents2", "InventoryAPIv3", "UpdateNotecardAgentInventory", "ExtEnvironment", "ParcelVoiceInfoRequest", "ProvisionVoiceAccountRequest", "VoiceSignalingRequest", "SpatialVoiceModerationRequest", "SimulatorFeatures", "ChatSessionRequest", "RenderMaterials", "ModifyMaterialParams", "UpdateAvatarAppearance", "UploadBakedTexture", "GroupMemberData", "GetDisplayNames", "ReadOfflineMsgs", "AcceptFriendship", "AcceptGroupInvite", "DeclineGroupInvite", "AgentProfile", "PersistentChatConversationsRequest", "PersistentChatHistoryRequest", "AvatarRenderInfo", "UpdateAgentLanguage")
++    val WANTED = listOf("EventQueueGet", "GetTexture", "ViewerAsset", "GetMesh", "GetMesh2", "FetchInventoryDescendents2", "InventoryAPIv3", "UpdateNotecardAgentInventory", "ExtEnvironment", "ParcelVoiceInfoRequest", "ProvisionVoiceAccountRequest", "VoiceSignalingRequest", "SpatialVoiceModerationRequest", "SimulatorFeatures", "ChatSessionRequest", "RenderMaterials", "ModifyMaterialParams", "UpdateAvatarAppearance", "UploadBakedTexture", "GroupMemberData", "GetDisplayNames", "ReadOfflineMsgs", "AcceptFriendship", "AcceptGroupInvite", "DeclineGroupInvite", "AgentProfile", "PersistentChatConversationsRequest", "PersistentChatHistoryRequest", "AvatarRenderInfo", "UpdateAgentLanguage", "ParcelPropertiesUpdate")
+ 
+     /** Result of a seed capability POST: string capability URLs plus any inline SimulatorFeatures map. */
+     data class SeedResult(
 diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
-index c4a29c2..cf625c9 100644
+index fd2ea3c..ad76793 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
-@@ -13,6 +13,7 @@ import app.linkpoint.core.model.GroupNoticeSummary
+@@ -16,6 +16,7 @@ import app.linkpoint.core.model.GroupNoticeSummary
  import app.linkpoint.core.model.GroupProfile
  import app.linkpoint.core.model.GroupRole
  import app.linkpoint.core.model.GroupTitleChoice
@@ -255,7 +427,7 @@ index c4a29c2..cf625c9 100644
  import kotlin.math.PI
  
  /**
-@@ -426,6 +427,13 @@ sealed class Incoming {
+@@ -438,6 +439,13 @@ sealed class Incoming {
          val type: String, val description: String, val width: Int, val height: Int, val loop: Boolean,
      ) : Incoming()
      data class ParcelMediaCommand(val flags: Long, val command: Long, val time: Float) : Incoming()
@@ -269,11 +441,7 @@ index c4a29c2..cf625c9 100644
      data class MapBlocks(val blocks: List<MapBlockInfo>) : Incoming()
      data class KickUser(val reason: String) : Incoming()
      data object LogoutReply : Incoming()
-@@ -1115,10 +1123,135 @@ object Messages {
-     fun eventInfoRequest(agentId: Uuid, sessionId: Uuid, eventId: Long) =
-         Outgoing(
-             Msg.EventInfoRequest,
-             agentData(agentId, sessionId).u32(eventId and 0xFFFFFFFFL).toByteArray(),
+@@ -1119,6 +1127,131 @@ object Messages {
              true,
          )
  
@@ -405,7 +573,7 @@ index c4a29c2..cf625c9 100644
      fun moneyBalanceRequest(agentId: Uuid, sessionId: Uuid) =
          Outgoing(Msg.MoneyBalanceRequest, agentData(agentId, sessionId).uuid(NULL_UUID).toByteArray(), true)
  
-@@ -1905,6 +2038,21 @@ object Messages {
+@@ -2031,6 +2164,21 @@ object Messages {
                  else Incoming.ParcelMediaUpdate(url, id, auto, "", "", 0, 0, false)
              }
              Msg.ParcelMediaCommandMessage -> Incoming.ParcelMediaCommand(r.u32(), r.u32(), r.f32())
@@ -428,10 +596,10 @@ index c4a29c2..cf625c9 100644
                  r.uuid(); r.u32()
                  val n = r.u8()
 diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
-index 7c2157a..9261224 100644
+index b64906f..c360ddf 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
-@@ -129,10 +129,14 @@ object Msg {
+@@ -136,10 +136,14 @@ object Msg {
      val ScriptDialogReply = low(191)
      val LoadURL = low(194)
      val ParcelPropertiesUpdate = low(198)

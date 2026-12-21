@@ -146,6 +146,20 @@ final class CommerceInventoryStore {
     /// custom/OpenSim grids unless explicitly configured with a valid HTTPS URL).
     /// Cleared on logout.
     private(set) var marketplaceUrl: URL?
+    /// Merchant account status for the Second Life Marketplace (SLM) API.
+    /// Cleared on disconnect/logout via `clearPaymentState()`.
+    private(set) var marketplaceMerchantStatus: MarketplaceMerchantStatus = .unknown
+    /// Cached SLM listings keyed by listing folder UUID (`FT_MARKETPLACE_LISTINGS` child).
+    /// Cleared on disconnect/logout via `clearPaymentState()`.
+    private(set) var marketplaceListingsByFolderId: [UUID: MarketplaceListingTuple] = [:]
+    /// True while an SLM API sync or mutation is in flight.
+    private(set) var isSyncingMarketplaceListings: Bool = false
+    /// Most recent SLM API error message for UI display.
+    private(set) var marketplaceSyncError: String?
+    /// Most recent pre-activation validation result for UI display.
+    private(set) var lastMarketplaceValidation: MarketplaceValidationResult?
+    /// Optional test transport override for SLM API requests.
+    @ObservationIgnored var onPerformMarketplaceSlmRequest: ((URLRequest) async throws -> (Data, URLResponse))?
     @ObservationIgnored var lindeXQuoteService = LindeXQuoteService()
     /// Maintainer override for Agni/Aditi live L$ transfers. Defaults to
     /// `LindenTransferGridPolicy.defaultMaintainerLiveTransfersEnabled`
@@ -174,6 +188,7 @@ final class CommerceInventoryStore {
     // MARK: - Inventory State (mirror cycle 83 & 140)
 
     private(set) var inventorySnapshot = InventorySnapshot()
+    private(set) var inventoryRevision: UInt64 = 0
     @ObservationIgnored private var folderThumbnailOverlay: [UUID: UUID?] = [:]
     @ObservationIgnored private var itemThumbnailOverlay: [UUID: UUID?] = [:]
     @ObservationIgnored private var hydratedThumbnailFolderIds: Set<UUID> = []
@@ -292,11 +307,14 @@ final class CommerceInventoryStore {
     private enum LastAppearanceSyncRetry {
         case rebake
         case save(
+            slot: WearableResolutionPolicy.Slot,
             editedParams: [Int: Float],
+            editedTextures: [Int: String],
             saveAsNew: Bool,
             newShapeName: String?,
             newShapeDescription: String?,
             existingAsset: SsaParsedWearableAsset?,
+            existingWearable: CanonicalWearable?,
             existingFetchFailed: Bool
         )
     }
@@ -523,6 +541,41 @@ final class CommerceInventoryStore {
         return !url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    /// Validated SLM API capability URL (`DirectDelivery` / `Marketplace` / `SLM`),
+    /// filtered through `EndpointSecurityPolicy`. Returns `nil` on OpenSim and
+    /// non-SLM grids without ever falling back to `secondlife.com`.
+    var marketplaceSlmCapUrl: URL? {
+        guard hasActiveSession else { return nil }
+        return MarketplaceSlmClient.validatedCapabilityURL(
+            from: capabilities,
+            policy: endpointSecurityPolicy
+        )
+    }
+
+    /// True when connected and the current grid advertises a valid SLM capability URL.
+    var isMarketplaceSlmSupported: Bool {
+        marketplaceSlmCapUrl != nil
+    }
+
+    /// Active version folder UUIDs for currently listed Marketplace products.
+    var activeMarketplaceVersionFolderIds: Set<UUID> {
+        Set(
+            marketplaceListingsByFolderId.values.compactMap { listing in
+                listing.isActive ? listing.versionFolderId : nil
+            }
+        )
+    }
+
+    /// Resolved `FT_MARKETPLACE_LISTINGS` (`53`) folder UUID, if present.
+    var marketplaceListingsFolderId: UUID? {
+        InventoryTabsPolicy.marketplaceListingsFolderId(inventorySnapshot)
+    }
+
+    /// Resolved `FT_OUTBOX` (`51`) folder UUID, if present.
+    var marketplaceOutboxFolderId: UUID? {
+        InventoryTabsPolicy.outboxFolderId(inventorySnapshot)
+    }
+
     /// The `InventoryAPIv3` capability URL from the reactive `capabilities` StateFlow.
     var inventoryApiV3CapUrl: String? {
         guard let url = capabilities["InventoryAPIv3"], !url.isEmpty else { return nil }
@@ -673,10 +726,13 @@ final class CommerceInventoryStore {
     @ObservationIgnored var onSetGestureActive: ((UUID, Bool, @escaping (Error?) -> Void) -> Void)?
     @ObservationIgnored var onFetchGestureAsset: ((UUID, URL, URLSession) async throws -> Data)?
     @ObservationIgnored var onCreateGesture: ((UUID, String, String, GestureAsset) async throws -> InventoryItemInfo?)?
+    @ObservationIgnored var onCreateUdpWearable: ((UUID, WearableUdpPersistencePolicy.CreateParameters, UUID, UInt32) async throws -> UUID?)?
+    @ObservationIgnored private var nextUdpCreateCallbackId: UInt32 = 1
     @ObservationIgnored var onRefreshGestureTriggers: (() -> Void)?
     @ObservationIgnored var onCreateInventoryFolderReturningId: ((UUID, String, @escaping (UUID?, Error?) -> Void) -> Void)?
     @ObservationIgnored var onFetchNotecard: ((UUID, String, URLSession, @escaping (NotecardParser.ParsedNotecard?, Error?) -> Void) -> Void)?
     @ObservationIgnored var onFetchNotecardText: ((UUID, String, URLSession, @escaping (String?, Error?) -> Void) -> Void)?
+    @ObservationIgnored var onFetchLandmarkAsset: ((UUID, String, URLSession) async -> ParsedLandmarkAssetData?)?
     @ObservationIgnored var onCopyInventoryFromNotecard: ((UUID, UUID, UUID, UUID, @escaping (Error?) -> Void) -> Void)?
     @ObservationIgnored var onPlayGesture: ((String) -> Bool)?
     @ObservationIgnored var onPlayGestureAsset: ((String) -> Bool)?
@@ -687,7 +743,7 @@ final class CommerceInventoryStore {
     @ObservationIgnored var onCreateLandmark: ((String, String) -> Bool)?
     @ObservationIgnored var onNearbyObjects: (() -> [TextModeObject])?
     @ObservationIgnored var onTouchObject: ((Int64) -> Void)?
-    @ObservationIgnored var onTouchObjectFace: ((Int64, Int, (Float, Float), (Float, Float)) -> Void)?
+    @ObservationIgnored var onTouchObjectFace: ((Int64, Int, (Float, Float), (Float, Float), (Float, Float, Float)?) -> Void)?
     @ObservationIgnored var onGrabObject: ((Int64) -> Void)?
     @ObservationIgnored var onMoveGrabbedObject: ((Int64, [Float], [Float], Int64) -> Bool)?
     @ObservationIgnored var onReleaseGrab: ((Int64) -> Void)?
@@ -724,6 +780,11 @@ final class CommerceInventoryStore {
     @ObservationIgnored var onSetObjectPermissions: ((Int64, Int, Bool, Int64, Bool) -> Bool)?
     @ObservationIgnored var onSetObjectSaleInfo: ((Int64, Int, Int) -> Bool)?
     @ObservationIgnored var onSetObjectClickAction: ((Int64, Int) -> Bool)?
+    // Build Studio Features tab write verbs & session clipboard
+    @ObservationIgnored var onUpdateObjectExtraParams: ((Int64, Int, Bool, [UInt8]) -> Bool)?
+    @ObservationIgnored var onSetObjectMaterial: ((Int64, Int) -> Bool)?
+    @ObservationIgnored var onUpdateObjectPhysics: ((Int64, BuildStudioObjectFlags, BuildStudioPhysicsProperties) -> Bool)?
+    var copiedFeaturesDraft: BuildStudioFeaturesDraft?
     // Slice 1: Objects, Area Search, Task Inventory, Quick Unpacker & Notecard Write callbacks
     @ObservationIgnored var onInspectObjectProperties: ((Int64) async -> WorldObjectMetadata?)?
     @ObservationIgnored var onRequestObjectPropertiesBatch: (([UUID]) async -> [WorldObjectMetadata])?
@@ -731,7 +792,7 @@ final class CommerceInventoryStore {
     @ObservationIgnored var onRemoveTaskInventoryItem: ((Int64, UUID) async -> Bool)?
     @ObservationIgnored var onInsertTaskInventoryItem: ((Int64, UUID) async -> Bool)?
     @ObservationIgnored var onCreateTaskScript: ((Int64, String, String, Bool, Bool) async -> Bool)?
-    @ObservationIgnored var onFetchScriptSource: ((LSLEditorTarget) async throws -> String)?
+    @ObservationIgnored var onFetchScriptSource: ((LSLEditorTarget, URLSession) async throws -> String)?
     @ObservationIgnored var onSaveCompileScript: ((LSLEditorTarget, String, Bool, Bool) async -> LSLCompileResult)?
     @ObservationIgnored var onSetScriptRunning: ((Int64, UUID, Bool) async -> Bool)?
     @ObservationIgnored var onResetScript: ((Int64, UUID) async -> Bool)?
@@ -1053,6 +1114,28 @@ final class CommerceInventoryStore {
         return noticeId
     }
 
+    /// Records an outgoing L$ spend originating outside `submitConfirmedPayment` / `buyObject`
+    /// (such as land purchases and paid group joins) into `persistedSpendLedger` so daily
+    /// spend caps and `todaySpendOutflowLinden()` reflect total daily outflows immediately.
+    func recordExternalOutgoingSpend(
+        amount: Int,
+        targetId: UUID?,
+        targetName: String,
+        isResident: Bool = false,
+        timestampMs: Int64? = nil
+    ) {
+        guard amount > 0 else { return }
+        let resolvedTimestampMs = timestampMs ?? spendLedgerClockMs()
+        recordOutgoingSpend(
+            id: allocateLocalPaymentNoticeId(),
+            amount: amount,
+            targetId: targetId,
+            targetName: targetName,
+            isResident: isResident,
+            timestampMs: resolvedTimestampMs
+        )
+    }
+
     private func recordOutgoingSpend(
         id: Int64,
         amount: Int,
@@ -1113,8 +1196,13 @@ final class CommerceInventoryStore {
         )
     }
 
+    private func commitInventorySnapshot(_ next: InventorySnapshot) {
+        inventorySnapshot = next
+        inventoryRevision &+= 1
+    }
+
     func applyInventorySnapshot(_ snapshot: InventorySnapshot) {
-        inventorySnapshot = applyThumbnailOverlay(to: snapshot)
+        commitInventorySnapshot(applyThumbnailOverlay(to: snapshot))
         if let myOutfitsId = inventorySnapshot.myOutfitsFolderId(),
            inventorySnapshot.loaded.contains(myOutfitsId) {
             let validFolderIds = Set(inventorySnapshot.children(of: myOutfitsId).map(\.id))
@@ -1123,49 +1211,10 @@ final class CommerceInventoryStore {
     }
 
     private func applyThumbnailOverlay(to snapshot: InventorySnapshot) -> InventorySnapshot {
-        guard !folderThumbnailOverlay.isEmpty || !itemThumbnailOverlay.isEmpty else {
-            return snapshot
-        }
-        var updatedFolders = snapshot.folders
-        var foldersChanged = false
-        for (folderId, overlayThumb) in folderThumbnailOverlay {
-            guard var folder = updatedFolders[folderId] else { continue }
-            let normalized = LlsdXmlCodec.normalizeThumbnailId(overlayThumb)
-            if folder.thumbnailId != normalized {
-                folder.thumbnailId = normalized
-                updatedFolders[folderId] = folder
-                foldersChanged = true
-            }
-        }
-        var updatedItems = snapshot.items
-        var itemsChanged = false
-        if !itemThumbnailOverlay.isEmpty {
-            for (parentId, list) in snapshot.items {
-                var newList = list
-                var listChanged = false
-                for index in newList.indices {
-                    let itemId = newList[index].id
-                    if let overlayThumb = itemThumbnailOverlay[itemId] {
-                        let normalized = LlsdXmlCodec.normalizeThumbnailId(overlayThumb)
-                        if newList[index].thumbnailId != normalized {
-                            newList[index].thumbnailId = normalized
-                            listChanged = true
-                        }
-                    }
-                }
-                if listChanged {
-                    updatedItems[parentId] = newList
-                    itemsChanged = true
-                }
-            }
-        }
-        guard foldersChanged || itemsChanged else { return snapshot }
-        return InventorySnapshot(
-            rootId: snapshot.rootId,
-            folders: updatedFolders,
-            items: updatedItems,
-            loaded: snapshot.loaded
-        )
+        snapshot.applyingThumbnailOverlay(
+            folderOverlay: folderThumbnailOverlay,
+            itemOverlay: itemThumbnailOverlay
+        ).snapshot
     }
 
     func requestInventoryReveal(_ request: InventoryRevealRequest) {
@@ -1431,7 +1480,8 @@ final class CommerceInventoryStore {
     }
 
     /// Refreshes both L$ balance and the Received Items inventory folder after
-    /// dismissing the in-app Marketplace Safari sheet.
+    /// dismissing the in-app Marketplace Safari sheet, and refreshes SLM listings
+    /// when merchant mode is active.
     func refreshAfterMarketplaceDismissal() {
         let plan = MarketplacePolicy.returnPlan
         if plan.refreshBalance {
@@ -1444,6 +1494,470 @@ final class CommerceInventoryStore {
                 fetchInventoryFolder(id: folderId) { _ in }
             }
         }
+        if isMarketplaceSlmSupported && marketplaceMerchantStatus.isMerchant {
+            Task { @MainActor [weak self] in
+                _ = try? await self?.fetchMarketplaceListings()
+            }
+        }
+    }
+
+    // MARK: - Marketplace Listings (SLM API)
+
+    /// Returns merged listing tuples for `tab`, combining cached SLM listings with
+    /// local child folders under `FT_MARKETPLACE_LISTINGS` so unassociated folders
+    /// appear in `.all` and `.unassociated`.
+    func marketplaceListings(matching tab: MarketplaceListingFilterTab = .all) -> [MarketplaceListingTuple] {
+        var merged = marketplaceListingsByFolderId
+        for folder in inventorySnapshot.marketplaceListingFolders() {
+            if var existing = merged[folder.id] {
+                if existing.name.isEmpty {
+                    existing.name = folder.name
+                }
+                if existing.versionFolderId == nil {
+                    existing.versionFolderId = inventorySnapshot.marketplaceVersionFolders(in: folder.id).first?.id
+                }
+                merged[folder.id] = existing
+            } else {
+                let versionId = inventorySnapshot.marketplaceVersionFolders(in: folder.id).first?.id
+                let countOnHand = versionId.map {
+                    MarketplaceListingValidator.computeStockCount(versionFolderId: $0, in: inventorySnapshot)
+                } ?? -1
+                merged[folder.id] = MarketplaceListingTuple(
+                    listingFolderId: folder.id,
+                    listingId: 0,
+                    versionFolderId: versionId,
+                    isListed: false,
+                    countOnHand: countOnHand,
+                    name: folder.name,
+                    editUrl: nil
+                )
+            }
+        }
+        return merged.values
+            .filter { $0.matches(tab: tab) }
+            .sorted { lhs, rhs in
+                let left = lhs.name.lowercased()
+                let right = rhs.name.lowercased()
+                if left != right { return left < right }
+                return lhs.listingFolderId.uuidString < rhs.listingFolderId.uuidString
+            }
+    }
+
+    /// Runs local pre-activation validation (matching `LLFloaterMarketplaceValidation`)
+    /// and caches the result in `lastMarketplaceValidation`.
+    @discardableResult
+    func validateMarketplaceListing(
+        folderId: UUID,
+        versionFolderId: UUID? = nil
+    ) -> MarketplaceValidationResult {
+        let resolvedVersionId = versionFolderId
+            ?? marketplaceListingsByFolderId[folderId]?.versionFolderId
+        let result = MarketplaceListingValidator.validate(
+            listingFolderId: folderId,
+            versionFolderId: resolvedVersionId,
+            in: inventorySnapshot
+        )
+        lastMarketplaceValidation = result
+        return result
+    }
+
+    /// Resolves a validated web listing editor URL for `MarketplaceSafariSheetContainer`.
+    func marketplaceListingEditURL(for folderId: UUID) -> URL? {
+        guard let listing = marketplaceListingsByFolderId[folderId] else { return nil }
+        return MarketplaceSlmClient.webEditorURL(
+            for: listing,
+            marketplaceBaseURL: marketplaceUrl
+        )
+    }
+
+    /// Initializes SLM merchant status via `GET <cap>/merchant` (`LLMarketplaceData::initializeSLM`).
+    @discardableResult
+    func initializeMarketplaceSLM() async -> MarketplaceMerchantStatus {
+        guard hasActiveSession else {
+            marketplaceMerchantStatus = .unavailable(
+                reason: MarketplaceSlmError.noActiveSession.localizedDescription
+            )
+            return marketplaceMerchantStatus
+        }
+        guard let capURL = marketplaceSlmCapUrl else {
+            marketplaceMerchantStatus = .unavailable(
+                reason: MarketplaceSlmError.capabilityUnavailable.localizedDescription
+            )
+            return marketplaceMerchantStatus
+        }
+        guard let url = MarketplaceSlmClient.endpointURL(
+            baseCapURL: capURL,
+            route: "merchant",
+            policy: endpointSecurityPolicy
+        ) else {
+            marketplaceMerchantStatus = .unavailable(
+                reason: MarketplaceSlmError.invalidCapabilityURL.localizedDescription
+            )
+            return marketplaceMerchantStatus
+        }
+
+        marketplaceMerchantStatus = .initializing
+        marketplaceSyncError = nil
+        isSyncingMarketplaceListings = true
+        defer { isSyncingMarketplaceListings = false }
+
+        do {
+            let request = MarketplaceSlmClient.makeRequest(url: url, method: "GET")
+            let (data, response) = try await performMarketplaceSlmRequest(request)
+            let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
+            let status = MarketplaceSlmClient.parseMerchantStatus(statusCode: statusCode, data: data)
+            marketplaceMerchantStatus = status
+            if case .unavailable(let reason) = status {
+                marketplaceSyncError = reason
+            }
+            return status
+        } catch {
+            let reason = error.localizedDescription
+            marketplaceMerchantStatus = .unavailable(reason: reason)
+            marketplaceSyncError = reason
+            return marketplaceMerchantStatus
+        }
+    }
+
+    /// Fetches all SLM listings via `GET <cap>/listings` (`LLMarketplaceData::getSLMListings`).
+    @discardableResult
+    func fetchMarketplaceListings() async throws -> [MarketplaceListingTuple] {
+        let capURL = try validatedSlmCapabilityURL()
+        guard let url = MarketplaceSlmClient.endpointURL(
+            baseCapURL: capURL,
+            route: "listings",
+            policy: endpointSecurityPolicy
+        ) else {
+            throw MarketplaceSlmError.invalidCapabilityURL
+        }
+
+        isSyncingMarketplaceListings = true
+        marketplaceSyncError = nil
+        defer { isSyncingMarketplaceListings = false }
+
+        do {
+            let request = MarketplaceSlmClient.makeRequest(url: url, method: "GET")
+            let (data, response) = try await performMarketplaceSlmRequest(request)
+            let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
+            if statusCode == 403 || statusCode == 404 {
+                marketplaceMerchantStatus = .notMerchant
+                throw MarketplaceSlmError.notMerchant
+            }
+            guard (200 ... 299).contains(statusCode) else {
+                throw MarketplaceSlmError.httpStatus(statusCode)
+            }
+            let fetched = try MarketplaceSlmClient.parseListingsResponse(data: data)
+            var nextMap: [UUID: MarketplaceListingTuple] = [:]
+            for var item in fetched {
+                if item.name.isEmpty, let folder = inventorySnapshot.folders[item.listingFolderId] {
+                    item.name = folder.name
+                }
+                nextMap[item.listingFolderId] = item
+            }
+            marketplaceListingsByFolderId = nextMap
+            if marketplaceMerchantStatus == .unknown || marketplaceMerchantStatus == .initializing {
+                marketplaceMerchantStatus = .merchant
+            }
+            return marketplaceListings(matching: .all)
+        } catch let slmError as MarketplaceSlmError {
+            marketplaceSyncError = slmError.localizedDescription
+            throw slmError
+        } catch {
+            let wrapped = MarketplaceSlmError.networkError(error.localizedDescription)
+            marketplaceSyncError = wrapped.localizedDescription
+            throw wrapped
+        }
+    }
+
+    /// Creates a new SLM listing for `folderId` via `POST <cap>/listings` (`LLMarketplaceData::createListing`).
+    @discardableResult
+    func createMarketplaceListing(
+        folderId: UUID,
+        name: String? = nil
+    ) async throws -> MarketplaceListingTuple {
+        let capURL = try validatedSlmCapabilityURL()
+        guard let url = MarketplaceSlmClient.endpointURL(
+            baseCapURL: capURL,
+            route: "listings",
+            policy: endpointSecurityPolicy
+        ) else {
+            throw MarketplaceSlmError.invalidCapabilityURL
+        }
+
+        let resolvedName = name?.trimmingCharacters(in: .whitespacesAndNewlines)
+            ?? inventorySnapshot.folders[folderId]?.name
+            ?? "Marketplace Listing"
+        let versionId = inventorySnapshot.marketplaceVersionFolders(in: folderId).first?.id
+        let countOnHand = versionId.map {
+            MarketplaceListingValidator.computeStockCount(versionFolderId: $0, in: inventorySnapshot)
+        }
+
+        isSyncingMarketplaceListings = true
+        marketplaceSyncError = nil
+        defer { isSyncingMarketplaceListings = false }
+
+        do {
+            let body = try MarketplaceSlmClient.encodeCreateListingBody(
+                folderId: folderId,
+                name: resolvedName,
+                versionFolderId: versionId,
+                countOnHand: countOnHand
+            )
+            let request = MarketplaceSlmClient.makeRequest(url: url, method: "POST", body: body)
+            let (data, response) = try await performMarketplaceSlmRequest(request)
+            let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard (200 ... 299).contains(statusCode) else {
+                throw MarketplaceSlmError.httpStatus(statusCode)
+            }
+            let created = try MarketplaceSlmClient.parseSingleListingResponse(
+                data: data,
+                fallbackFolderId: folderId,
+                fallbackName: resolvedName
+            )
+            marketplaceListingsByFolderId[folderId] = created
+            return created
+        } catch let slmError as MarketplaceSlmError {
+            marketplaceSyncError = slmError.localizedDescription
+            throw slmError
+        } catch {
+            let wrapped = MarketplaceSlmError.networkError(error.localizedDescription)
+            marketplaceSyncError = wrapped.localizedDescription
+            throw wrapped
+        }
+    }
+
+    /// Activates or deactivates an associated SLM listing via `PUT <cap>/listing/<id>`
+    /// (`LLMarketplaceData::activateListing`). Runs local pre-activation validation
+    /// before activating (`isListed == true`).
+    @discardableResult
+    func activateMarketplaceListing(
+        folderId: UUID,
+        isListed: Bool
+    ) async throws -> MarketplaceListingTuple {
+        guard var current = marketplaceListingsByFolderId[folderId], current.isAssociated else {
+            throw MarketplaceSlmError.listingNotAssociated
+        }
+        if isListed {
+            let validation = validateMarketplaceListing(
+                folderId: folderId,
+                versionFolderId: current.versionFolderId
+            )
+            guard validation.isValid else {
+                let err = MarketplaceSlmError.validationFailed(validation.issues)
+                marketplaceSyncError = err.localizedDescription
+                throw err
+            }
+            if current.versionFolderId == nil {
+                current.versionFolderId = validation.versionFolderId
+            }
+        }
+        return try await updateMarketplaceListingOnServer(
+            listingId: current.listingId,
+            folderId: folderId,
+            versionFolderId: current.versionFolderId,
+            isListed: isListed,
+            countOnHand: nil,
+            fallbackName: current.name
+        )
+    }
+
+    /// Assigns the active version folder for a listing via `PUT <cap>/listing/<id>`
+    /// (`LLMarketplaceData::setVersionFolder`).
+    @discardableResult
+    func setMarketplaceVersionFolder(
+        listingFolderId: UUID,
+        versionFolderId: UUID
+    ) async throws -> MarketplaceListingTuple {
+        guard let current = marketplaceListingsByFolderId[listingFolderId], current.isAssociated else {
+            throw MarketplaceSlmError.listingNotAssociated
+        }
+        let stockCount = MarketplaceListingValidator.computeStockCount(
+            versionFolderId: versionFolderId,
+            in: inventorySnapshot
+        )
+        return try await updateMarketplaceListingOnServer(
+            listingId: current.listingId,
+            folderId: listingFolderId,
+            versionFolderId: versionFolderId,
+            isListed: nil,
+            countOnHand: stockCount,
+            fallbackName: current.name
+        )
+    }
+
+    /// Associates a local listing folder with an existing SLM listing ID via
+    /// `PUT <cap>/listing/<id>` (`LLMarketplaceData::associateListing`).
+    @discardableResult
+    func associateMarketplaceListing(
+        folderId: UUID,
+        listingId: Int
+    ) async throws -> MarketplaceListingTuple {
+        guard listingId > 0 else {
+            throw MarketplaceSlmError.invalidListingId
+        }
+        let folderName = inventorySnapshot.folders[folderId]?.name ?? ""
+        let versionId = inventorySnapshot.marketplaceVersionFolders(in: folderId).first?.id
+        return try await updateMarketplaceListingOnServer(
+            listingId: listingId,
+            folderId: folderId,
+            versionFolderId: versionId,
+            isListed: nil,
+            countOnHand: nil,
+            fallbackName: folderName
+        )
+    }
+
+    /// Recalculates stock count from `FT_MARKETPLACE_STOCK` folders inside the active
+    /// version folder and syncs `count_on_hand` via `PUT <cap>/listing/<id>`
+    /// (`LLMarketplaceData::updateCountOnHand`).
+    @discardableResult
+    func syncMarketplaceStockCount(
+        listingFolderId: UUID
+    ) async throws -> MarketplaceListingTuple {
+        guard let current = marketplaceListingsByFolderId[listingFolderId], current.isAssociated else {
+            throw MarketplaceSlmError.listingNotAssociated
+        }
+        let versionId = current.versionFolderId
+            ?? inventorySnapshot.marketplaceVersionFolders(in: listingFolderId).first?.id
+        let countOnHand = versionId.map {
+            MarketplaceListingValidator.computeStockCount(versionFolderId: $0, in: inventorySnapshot)
+        } ?? -1
+        return try await updateMarketplaceListingOnServer(
+            listingId: current.listingId,
+            folderId: listingFolderId,
+            versionFolderId: versionId,
+            isListed: nil,
+            countOnHand: countOnHand,
+            fallbackName: current.name
+        )
+    }
+
+    /// Deletes an SLM listing association via `DELETE <cap>/listing/<id>`
+    /// (`LLMarketplaceData::deleteListing`).
+    func deleteMarketplaceListing(folderId: UUID) async throws {
+        guard let current = marketplaceListingsByFolderId[folderId], current.isAssociated else {
+            throw MarketplaceSlmError.listingNotAssociated
+        }
+        let capURL = try validatedSlmCapabilityURL()
+        guard let url = MarketplaceSlmClient.endpointURL(
+            baseCapURL: capURL,
+            route: "listing/\(current.listingId)",
+            policy: endpointSecurityPolicy
+        ) else {
+            throw MarketplaceSlmError.invalidCapabilityURL
+        }
+
+        isSyncingMarketplaceListings = true
+        marketplaceSyncError = nil
+        defer { isSyncingMarketplaceListings = false }
+
+        do {
+            let request = MarketplaceSlmClient.makeRequest(url: url, method: "DELETE")
+            let (_, response) = try await performMarketplaceSlmRequest(request)
+            let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard (200 ... 299).contains(statusCode) else {
+                throw MarketplaceSlmError.httpStatus(statusCode)
+            }
+            marketplaceListingsByFolderId.removeValue(forKey: folderId)
+        } catch let slmError as MarketplaceSlmError {
+            marketplaceSyncError = slmError.localizedDescription
+            throw slmError
+        } catch {
+            let wrapped = MarketplaceSlmError.networkError(error.localizedDescription)
+            marketplaceSyncError = wrapped.localizedDescription
+            throw wrapped
+        }
+    }
+
+    private func validatedSlmCapabilityURL() throws -> URL {
+        guard hasActiveSession else {
+            throw MarketplaceSlmError.noActiveSession
+        }
+        guard let capURL = marketplaceSlmCapUrl else {
+            throw MarketplaceSlmError.capabilityUnavailable
+        }
+        return capURL
+    }
+
+    private func updateMarketplaceListingOnServer(
+        listingId: Int,
+        folderId: UUID,
+        versionFolderId: UUID?,
+        isListed: Bool?,
+        countOnHand: Int?,
+        fallbackName: String
+    ) async throws -> MarketplaceListingTuple {
+        let capURL = try validatedSlmCapabilityURL()
+        guard let url = MarketplaceSlmClient.endpointURL(
+            baseCapURL: capURL,
+            route: "listing/\(listingId)",
+            policy: endpointSecurityPolicy
+        ) else {
+            throw MarketplaceSlmError.invalidCapabilityURL
+        }
+
+        isSyncingMarketplaceListings = true
+        marketplaceSyncError = nil
+        defer { isSyncingMarketplaceListings = false }
+
+        do {
+            let body = try MarketplaceSlmClient.encodeUpdateListingBody(
+                listingFolderId: folderId,
+                versionFolderId: versionFolderId,
+                isListed: isListed,
+                countOnHand: countOnHand
+            )
+            let request = MarketplaceSlmClient.makeRequest(url: url, method: "PUT", body: body)
+            let (data, response) = try await performMarketplaceSlmRequest(request)
+            let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard (200 ... 299).contains(statusCode) else {
+                throw MarketplaceSlmError.httpStatus(statusCode)
+            }
+            var updated: MarketplaceListingTuple
+            if data.isEmpty {
+                var existing = marketplaceListingsByFolderId[folderId] ?? MarketplaceListingTuple(
+                    listingFolderId: folderId,
+                    listingId: listingId,
+                    name: fallbackName
+                )
+                existing.listingId = listingId
+                if let versionFolderId { existing.versionFolderId = versionFolderId }
+                if let isListed { existing.isListed = isListed }
+                if let countOnHand { existing.countOnHand = countOnHand }
+                updated = existing
+            } else {
+                updated = try MarketplaceSlmClient.parseSingleListingResponse(
+                    data: data,
+                    fallbackFolderId: folderId,
+                    fallbackName: fallbackName
+                )
+                if updated.listingId == 0 {
+                    updated.listingId = listingId
+                }
+                if updated.versionFolderId == nil {
+                    updated.versionFolderId = versionFolderId
+                }
+            }
+            marketplaceListingsByFolderId[folderId] = updated
+            return updated
+        } catch let slmError as MarketplaceSlmError {
+            marketplaceSyncError = slmError.localizedDescription
+            throw slmError
+        } catch {
+            let wrapped = MarketplaceSlmError.networkError(error.localizedDescription)
+            marketplaceSyncError = wrapped.localizedDescription
+            throw wrapped
+        }
+    }
+
+    private func performMarketplaceSlmRequest(_ request: URLRequest) async throws -> (Data, URLResponse) {
+        if let customTransport = onPerformMarketplaceSlmRequest {
+            return try await customTransport(request)
+        }
+        return try await capabilityHttpSessionHolder.boundedData(
+            for: request,
+            maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+        )
     }
 
     func clearPaymentState() {
@@ -1454,6 +1968,11 @@ final class CommerceInventoryStore {
         activeSessionId = nil
         buyCurrencyUrl = nil
         marketplaceUrl = nil
+        marketplaceMerchantStatus = .unknown
+        marketplaceListingsByFolderId = [:]
+        isSyncingMarketplaceListings = false
+        marketplaceSyncError = nil
+        lastMarketplaceValidation = nil
         let quoteService = lindeXQuoteService
         Task { await quoteService.clearCache() }
         objectOwnerIds = [:]
@@ -1774,6 +2293,29 @@ final class CommerceInventoryStore {
         )
     }
 
+    /// Returns all currently cached landmark destinations resolved during this session.
+    var cachedLandmarkDestinations: [UUID: SlurlDestination] {
+        resolvedLandmarkDestinations
+    }
+
+    /// Returns the cached destination for `itemId`, if already resolved during this session.
+    func resolvedLandmarkDestination(for itemId: UUID) -> SlurlDestination? {
+        resolvedLandmarkDestinations[itemId]
+    }
+
+    /// Fetches and parses a Second Life / OpenSim landmark asset over the
+    /// `ViewerAsset` capability when available.
+    func fetchLandmarkAsset(assetId: UUID) async -> ParsedLandmarkAssetData? {
+        guard hasActiveSession,
+              let capUrl = viewerAssetCapUrl,
+              (try? endpointSecurityPolicy.validateUrl(capUrl)) != nil,
+              let handler = onFetchLandmarkAsset
+        else {
+            return nil
+        }
+        return await handler(assetId, capUrl, notecardSessionHolder.currentSession)
+    }
+
     /// Caches the resolved region and coordinates of a landmark during a live
     /// session. If the landmark is already starred, immediately persists it to
     /// `LoginDestinationStore` for the login `Start at` menu.
@@ -1960,12 +2502,14 @@ final class CommerceInventoryStore {
         return parsed
     }
 
-    /// Creates a new `AT_GESTURE` (asset type 21) inventory item in the Gestures
-    /// folder via `NewFileAgentInventory` (or an injected handler) and returns it.
+    /// Creates a new `AT_GESTURE` (asset type 21) inventory item in `folderId`
+    /// (defaulting to the Gestures system folder) via `NewFileAgentInventory`
+    /// (or an injected handler) and returns it.
     func createGesture(
         name: String,
         description: String = "",
-        initialDocument: GestureAsset = .empty
+        initialDocument: GestureAsset = .empty,
+        folderId: UUID? = nil
     ) async throws -> InventoryItemInfo {
         guard hasActiveSession else {
             throw InventoryBridgeError.noSession
@@ -1979,7 +2523,7 @@ final class CommerceInventoryStore {
             description.trimmingCharacters(in: .whitespacesAndNewlines)
                 .prefix(AssetUploadPayloadPreparer.maxDescriptionLength)
         )
-        let folderId = uploadFolderId(forTypeDefault: InventoryActionPolicy.assetGesture)
+        let folderId = folderId ?? uploadFolderId(forTypeDefault: InventoryActionPolicy.assetGesture)
 
         if let handler = onCreateGesture {
             let created = try await handler(folderId, cleanedName, cleanedDescription, initialDocument)
@@ -2388,8 +2932,14 @@ final class CommerceInventoryStore {
         onTouchObject?(localId)
     }
 
-    func touchObject(localId: Int64, face: Int, uv: (Float, Float), st: (Float, Float)) {
-        onTouchObjectFace?(localId, face, uv, st)
+    func touchObject(
+        localId: Int64,
+        face: Int,
+        uv: (Float, Float),
+        st: (Float, Float),
+        position: (Float, Float, Float)? = nil
+    ) {
+        onTouchObjectFace?(localId, face, uv, st, position)
     }
 
     func grabObject(localId: Int64) {
@@ -2529,6 +3079,31 @@ final class CommerceInventoryStore {
         return updateObjectTransform(localId: localId, transform: transform, typeMask: mask)
     }
 
+    /// Commits position-only updates for multiple objects (e.g., Align tool), using
+    /// `MultipleObjectUpdateTypeMask.position` (plus `.linkedSet` when `editLinked` is false).
+    @discardableResult
+    func updateObjectPositions(
+        _ updates: [(localId: Int64, transform: BuildStudioObjectTransform)],
+        editLinked: Bool
+    ) -> (allAccepted: Bool, rejectedLocalIds: [Int64]) {
+        guard !updates.isEmpty else { return (false, []) }
+        let mask = editLinked
+            ? MultipleObjectUpdateTypeMask.position
+            : (MultipleObjectUpdateTypeMask.position | MultipleObjectUpdateTypeMask.linkedSet)
+        var rejected: [Int64] = []
+        for entry in updates {
+            let accepted = updateObjectTransform(
+                localId: entry.localId,
+                transform: entry.transform,
+                typeMask: mask
+            )
+            if !accepted {
+                rejected.append(entry.localId)
+            }
+        }
+        return (rejected.isEmpty, rejected)
+    }
+
     /// Updates a prim's geometric shape parameters (`ObjectShape`, Low 98).
     @discardableResult
     func updateObjectShape(
@@ -2551,6 +3126,92 @@ final class CommerceInventoryStore {
             return false
         }
         return handler(localId, flags)
+    }
+
+    /// Updates an object's extra parameters block (`ObjectExtraParams`, Low 99).
+    @discardableResult
+    func updateObjectExtraParams(
+        localId: Int64,
+        paramType: Int,
+        inUse: Bool,
+        data: [UInt8]
+    ) -> Bool {
+        guard hasActiveSession, localId > 0, let handler = onUpdateObjectExtraParams else {
+            return false
+        }
+        return handler(localId, paramType, inUse, data)
+    }
+
+    /// Updates an object's physical material (`ObjectMaterial`, Low 97).
+    @discardableResult
+    func setObjectMaterial(
+        localId: Int64,
+        material: BuildStudioPhysicalMaterial
+    ) -> Bool {
+        guard hasActiveSession, localId > 0, let handler = onSetObjectMaterial else {
+            return false
+        }
+        return handler(localId, material.rawValue)
+    }
+
+    /// Updates an object's physics shape type and physical properties (`ObjectFlagUpdate` ExtraPhysics, Low 94).
+    @discardableResult
+    func updateObjectPhysics(
+        localId: Int64,
+        flags: BuildStudioObjectFlags,
+        physics: BuildStudioPhysicsProperties
+    ) -> Bool {
+        guard hasActiveSession, localId > 0, let handler = onUpdateObjectPhysics else {
+            return false
+        }
+        return handler(localId, flags, physics.clamped())
+    }
+
+    /// Dispatches all validated Features tab settings for a single object in one pass.
+    @discardableResult
+    func applyObjectFeatures(
+        localId: Int64,
+        flags: BuildStudioObjectFlags,
+        draft: BuildStudioFeaturesDraft
+    ) -> Bool {
+        guard hasActiveSession, localId > 0 else {
+            return false
+        }
+        let clamped = draft.clamped()
+        let animeshOk = updateObjectExtraParams(
+            localId: localId,
+            paramType: BuildStudioExtraParamType.extendedMesh,
+            inUse: clamped.animatedMesh,
+            data: clamped.encodedAnimatedMeshBytes()
+        )
+        let flexOk = updateObjectExtraParams(
+            localId: localId,
+            paramType: BuildStudioExtraParamType.flexible,
+            inUse: clamped.flexibleEnabled,
+            data: clamped.encodedFlexibleBytes()
+        )
+        let lightOk = updateObjectExtraParams(
+            localId: localId,
+            paramType: BuildStudioExtraParamType.light,
+            inUse: clamped.lightEnabled,
+            data: clamped.encodedLightBytes()
+        )
+        let lightImageInUse = clamped.lightEnabled && clamped.lightImage.isSpotlight
+        let lightImageOk = updateObjectExtraParams(
+            localId: localId,
+            paramType: BuildStudioExtraParamType.lightImage,
+            inUse: lightImageInUse,
+            data: clamped.encodedLightImageBytes()
+        )
+        let probeOk = updateObjectExtraParams(
+            localId: localId,
+            paramType: BuildStudioExtraParamType.reflectionProbe,
+            inUse: clamped.reflectionProbeEnabled,
+            data: clamped.encodedReflectionProbeBytes()
+        )
+        let materialOk = setObjectMaterial(localId: localId, material: clamped.physicalMaterial)
+        let physicsOk = updateObjectPhysics(localId: localId, flags: flags, physics: clamped.physics)
+        return animeshOk && flexOk && lightOk && lightImageOk && probeOk && materialOk && physicsOk
     }
 
     /// Links two or more prims into a linkset (`ObjectLink`, Low 115).
@@ -3109,7 +3770,7 @@ final class CommerceInventoryStore {
             throw InventoryBridgeError.noSession
         }
         if let handler = onFetchScriptSource {
-            return try await handler(target)
+            return try await handler(target, notecardSessionHolder.currentSession)
         }
         throw InventoryBridgeError.unsupportedVerb
     }
@@ -3657,6 +4318,374 @@ final class CommerceInventoryStore {
         await refreshFolderBestEffort(folderId)
     }
 
+    // MARK: - Unified Inventory Create New coordinator
+
+    /// Result of creating a new folder or inventory item through
+    /// `createInventoryEntry(kind:in:name:description:)`.
+    enum InventoryCreationResult: Equatable {
+        case folder(UUID)
+        case item(InventoryItemInfo)
+    }
+
+    /// Creates a new LSL script (`assetScript = 10`) inside `folderId` via
+    /// `NewFileAgentInventory` with `LSLEditorRules.defaultNewScriptSource`.
+    func createInventoryScript(
+        folderId: UUID,
+        name: String = LSLEditorRules.defaultNewScriptName,
+        description: String = "",
+        source: String = LSLEditorRules.defaultNewScriptSource
+    ) async throws -> InventoryItemInfo {
+        guard hasActiveSession else {
+            throw InventoryBridgeError.noSession
+        }
+        guard let capUrl = uploadCapabilityUrl, !capUrl.isEmpty else {
+            throw InventoryBridgeError.scriptCreateUnavailable
+        }
+        guard (try? endpointSecurityPolicy.validateUrl(capUrl)) != nil else {
+            throw InventoryBridgeError.badCapUrl
+        }
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanedName = String(
+            (trimmedName.isEmpty ? LSLEditorRules.defaultNewScriptName : trimmedName)
+                .prefix(AssetUploadPayloadPreparer.maxNameLength)
+        )
+        let cleanedDescription = String(
+            description.trimmingCharacters(in: .whitespacesAndNewlines)
+                .prefix(AssetUploadPayloadPreparer.maxDescriptionLength)
+        )
+        let request = NewFileAgentInventoryRequest(
+            folderId: folderId,
+            name: cleanedName,
+            description: cleanedDescription,
+            assetType: "lsltext",
+            inventoryType: "script",
+            expectedUploadCost: 0,
+            nextOwnerMask: AssetUploadLogic.fullPermissionsMask
+        )
+        let completion: CapabilityUploadCompletion
+        do {
+            completion = try await capabilityUploadClient.uploadNewFileAgentInventory(
+                capUrl: capUrl,
+                request: request,
+                payload: Data(source.utf8),
+                endpointPolicy: endpointSecurityPolicy
+            )
+        } catch let error as AssetUploadBridgeError {
+            throw InventoryBridgeError.creationFailed(error.localizedDescription)
+        }
+        guard hasActiveSession else {
+            throw InventoryBridgeError.noSession
+        }
+        if let itemId = completion.inventoryItemId {
+            let created = InventoryItemInfo(
+                id: itemId,
+                parentId: folderId,
+                name: cleanedName,
+                assetType: InventoryActionLogic.assetScript,
+                description: cleanedDescription,
+                assetId: completion.assetId,
+                invType: InventoryActionLogic.assetScript
+            )
+            upsertLocalInventoryItem(created)
+            await refreshFolderBestEffort(folderId)
+            return created
+        }
+        await refreshFolderBestEffort(folderId)
+        if let matched = (inventorySnapshot.items[folderId] ?? []).first(where: {
+            $0.assetType == InventoryActionLogic.assetScript && $0.assetId == completion.assetId
+        }) {
+            return matched
+        }
+        let fallback = InventoryItemInfo(
+            id: UUID(),
+            parentId: folderId,
+            name: cleanedName,
+            assetType: InventoryActionLogic.assetScript,
+            description: cleanedDescription,
+            assetId: completion.assetId,
+            invType: InventoryActionLogic.assetScript
+        )
+        upsertLocalInventoryItem(fallback)
+        return fallback
+    }
+
+    /// Creates a new glTF 2.0 PBR material (`assetMaterial = 57`) inside `folderId`
+    /// via `uploadNewFileAgentInventory` with a valid default glTF JSON payload.
+    func createInventoryMaterial(
+        folderId: UUID,
+        name: String = "New Material",
+        description: String = ""
+    ) async throws -> InventoryItemInfo {
+        guard hasActiveSession else {
+            throw InventoryBridgeError.noSession
+        }
+        guard let capUrl = uploadCapabilityUrl, !capUrl.isEmpty else {
+            throw InventoryBridgeError.materialCreateUnavailable
+        }
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanedName = String(
+            (trimmedName.isEmpty ? "New Material" : trimmedName)
+                .prefix(AssetUploadPayloadPreparer.maxNameLength)
+        )
+        let cleanedDescription = String(
+            description.trimmingCharacters(in: .whitespacesAndNewlines)
+                .prefix(AssetUploadPayloadPreparer.maxDescriptionLength)
+        )
+        let payload = InventoryCreatePayloadBuilder.defaultMaterialGltfPayload(name: cleanedName)
+        let assetId: UUID
+        do {
+            assetId = try await uploadNewFileAgentInventory(
+                name: cleanedName,
+                description: cleanedDescription,
+                assetType: "material",
+                inventoryType: "material",
+                expectedUploadCost: 0,
+                payload: payload,
+                targetFolderId: folderId
+            )
+        } catch AssetUploadBridgeError.noUploadCapability {
+            throw InventoryBridgeError.materialCreateUnavailable
+        } catch let error as AssetUploadBridgeError {
+            throw InventoryBridgeError.creationFailed(error.localizedDescription)
+        }
+        guard hasActiveSession else {
+            throw InventoryBridgeError.noSession
+        }
+        await refreshFolderBestEffort(folderId)
+        if let matched = (inventorySnapshot.items[folderId] ?? []).first(where: {
+            $0.assetType == InventoryActionLogic.assetMaterial && $0.assetId == assetId
+        }) {
+            return matched
+        }
+        let created = InventoryItemInfo(
+            id: UUID(),
+            parentId: folderId,
+            name: cleanedName,
+            assetType: InventoryActionLogic.assetMaterial,
+            description: cleanedDescription,
+            assetId: assetId,
+            invType: InventoryActionLogic.assetMaterial
+        )
+        upsertLocalInventoryItem(created)
+        return created
+    }
+
+    /// Creates a new EEP environment settings asset (`assetSettings = 56`: Sky,
+    /// Water, or Day Cycle) inside `folderId` via `uploadNewFileAgentInventory`.
+    func createInventorySettings(
+        folderId: UUID,
+        kind: EepSettingsKind,
+        name: String? = nil,
+        description: String = ""
+    ) async throws -> InventoryItemInfo {
+        guard hasActiveSession else {
+            throw InventoryBridgeError.noSession
+        }
+        guard let capUrl = uploadCapabilityUrl, !capUrl.isEmpty else {
+            throw InventoryBridgeError.settingsCreateUnavailable
+        }
+        let fallbackName = InventoryCreateItemKind.settings(kind).defaultName
+        let trimmedName = (name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanedName = String(
+            (trimmedName.isEmpty ? fallbackName : trimmedName)
+                .prefix(AssetUploadPayloadPreparer.maxNameLength)
+        )
+        let cleanedDescription = String(
+            description.trimmingCharacters(in: .whitespacesAndNewlines)
+                .prefix(AssetUploadPayloadPreparer.maxDescriptionLength)
+        )
+        let payload = InventoryCreatePayloadBuilder.defaultEepSettingsLlsdPayload(
+            kind: kind,
+            name: cleanedName
+        )
+        let assetId: UUID
+        do {
+            assetId = try await uploadNewFileAgentInventory(
+                name: cleanedName,
+                description: cleanedDescription,
+                assetType: "settings",
+                inventoryType: "settings",
+                expectedUploadCost: 0,
+                payload: payload,
+                targetFolderId: folderId
+            )
+        } catch AssetUploadBridgeError.noUploadCapability {
+            throw InventoryBridgeError.settingsCreateUnavailable
+        } catch let error as AssetUploadBridgeError {
+            throw InventoryBridgeError.creationFailed(error.localizedDescription)
+        }
+        guard hasActiveSession else {
+            throw InventoryBridgeError.noSession
+        }
+        await refreshFolderBestEffort(folderId)
+        if let matched = (inventorySnapshot.items[folderId] ?? []).first(where: {
+            $0.assetType == InventoryActionLogic.assetSettings && $0.assetId == assetId
+        }) {
+            return matched
+        }
+        let created = InventoryItemInfo(
+            id: UUID(),
+            parentId: folderId,
+            name: cleanedName,
+            assetType: InventoryActionLogic.assetSettings,
+            description: cleanedDescription,
+            assetId: assetId,
+            invType: InventoryActionLogic.assetSettings,
+            flags: Int(kind.flagSubtype)
+        )
+        upsertLocalInventoryItem(created)
+        return created
+    }
+
+    /// Creates a new clothing item or body part inside `folderId` via the
+    /// acknowledged UDP `CreateInventoryItem` pipeline (never `NewFileAgentInventory`).
+    /// Never fabricates a synthetic item UUID on timeout or `nullUUID` reply.
+    func createInventoryWearable(
+        folderId: UUID,
+        slot: WearableResolutionPolicy.Slot,
+        name: String? = nil,
+        description: String = ""
+    ) async throws -> InventoryItemInfo {
+        guard hasActiveSession else {
+            throw InventoryBridgeError.noSession
+        }
+        precondition(
+            !WearableUdpPersistencePolicy.usesNewFileAgentInventory(isWearable: true),
+            "Wearables must never route through NewFileAgentInventory"
+        )
+        guard let params = InventoryCreatePayloadBuilder.wearableCreateParameters(
+            slot: slot,
+            name: name,
+            description: description
+        ) else {
+            throw InventoryBridgeError.creationFailed("Invalid wearable creation parameters.")
+        }
+        guard let handler = onCreateUdpWearable else {
+            throw InventoryBridgeError.wearableCreateUnavailable
+        }
+        let transactionId = UUID()
+        let callbackId = nextUdpCreateCallbackId
+        nextUdpCreateCallbackId = nextUdpCreateCallbackId == UInt32.max ? 1 : nextUdpCreateCallbackId + 1
+
+        let deliveredItemId = try await handler(folderId, params, transactionId, callbackId)
+        guard hasActiveSession else {
+            throw InventoryBridgeError.noSession
+        }
+        switch WearableUdpPersistencePolicy.createOutcome(deliveredItemId: deliveredItemId) {
+        case .retryableFailure:
+            throw InventoryBridgeError.wearableCreationTimedOut
+        case .created(let realItemId):
+            if let existing = (inventorySnapshot.items[folderId] ?? []).first(where: { $0.id == realItemId }) {
+                await refreshFolderBestEffort(folderId)
+                return existing
+            }
+            let created = InventoryItemInfo(
+                id: realItemId,
+                parentId: folderId,
+                name: params.name,
+                assetType: params.assetType,
+                description: params.description,
+                assetId: nil,
+                invType: params.invType,
+                flags: params.wearableTypeCode
+            )
+            upsertLocalInventoryItem(created)
+            await refreshFolderBestEffort(folderId)
+            return created
+        }
+    }
+
+    /// Shared creation coordinator routing every `InventoryCreateItemKind` to the
+    /// required Second Life transport while enforcing folder writability guards.
+    @discardableResult
+    func createInventoryEntry(
+        kind: InventoryCreateItemKind,
+        in folderId: UUID,
+        name: String? = nil,
+        description: String = ""
+    ) async throws -> InventoryCreationResult {
+        guard hasActiveSession else {
+            throw InventoryBridgeError.noSession
+        }
+        if let folder = inventorySnapshot.folders[folderId] {
+            let caps = InventoryActionLogic.capabilitiesFor(
+                state: inventorySnapshot,
+                target: .folder(folder),
+                isReadOnly: !hasActiveSession
+            )
+            guard caps.canCreateItems else {
+                throw InventoryBridgeError.folderNotWritable
+            }
+        } else if inventorySnapshot.isInTrashSubtree(folderId)
+            || inventorySnapshot.isCurrentOutfitFolder(folderId) {
+            throw InventoryBridgeError.folderNotWritable
+        }
+
+        let resolvedName = name ?? kind.defaultName
+        switch kind {
+        case .folder:
+            let createdFolderId = try await createInventoryFolder(parentId: folderId, name: resolvedName)
+            return .folder(createdFolderId)
+        case .script:
+            let item = try await createInventoryScript(
+                folderId: folderId,
+                name: resolvedName,
+                description: description,
+                source: LSLEditorRules.defaultNewScriptSource
+            )
+            return .item(item)
+        case .notecard:
+            try await createNotecard(folderId: folderId, name: resolvedName, body: "")
+            let cleanedName = NotecardEditorRules.cleanedNewTitle(resolvedName)
+            if let matched = (inventorySnapshot.items[folderId] ?? []).last(where: {
+                $0.assetType == InventoryActionLogic.assetNotecard && $0.name == cleanedName
+            }) {
+                return .item(matched)
+            }
+            let placeholder = InventoryItemInfo(
+                id: UUID(),
+                parentId: folderId,
+                name: cleanedName,
+                assetType: InventoryActionLogic.assetNotecard,
+                description: description,
+                assetId: nil,
+                invType: InventoryActionLogic.assetNotecard
+            )
+            return .item(placeholder)
+        case .gesture:
+            let item = try await createGesture(
+                name: resolvedName,
+                description: description,
+                initialDocument: .empty,
+                folderId: folderId
+            )
+            return .item(item)
+        case .material:
+            let item = try await createInventoryMaterial(
+                folderId: folderId,
+                name: resolvedName,
+                description: description
+            )
+            return .item(item)
+        case .clothing(let slot), .bodyPart(let slot):
+            let item = try await createInventoryWearable(
+                folderId: folderId,
+                slot: slot,
+                name: resolvedName,
+                description: description
+            )
+            return .item(item)
+        case .settings(let settingsKind):
+            let item = try await createInventorySettings(
+                folderId: folderId,
+                kind: settingsKind,
+                name: resolvedName,
+                description: description
+            )
+            return .item(item)
+        }
+    }
+
     var supportsCopyInventoryFromNotecard: Bool {
         hasActiveSession && onCopyInventoryFromNotecard != nil
     }
@@ -3888,7 +4917,7 @@ final class CommerceInventoryStore {
         }
     }
 
-    private func refreshFolderBestEffort(_ folderId: UUID) async {
+    func refreshFolderBestEffort(_ folderId: UUID) async {
         guard hasActiveSession, let handler = onFetchInventoryFolder else { return }
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             handler(folderId) { _ in
@@ -4032,22 +5061,7 @@ final class CommerceInventoryStore {
     }
 
     private func upsertLocalInventoryItem(_ item: InventoryItemInfo) {
-        var nextItems = inventorySnapshot.items
-        for (folderId, list) in nextItems {
-            let filtered = list.filter { $0.id != item.id }
-            if filtered.count != list.count {
-                nextItems[folderId] = filtered
-            }
-        }
-        var dest = nextItems[item.parentId] ?? []
-        dest.append(item)
-        nextItems[item.parentId] = dest
-        inventorySnapshot = InventorySnapshot(
-            rootId: inventorySnapshot.rootId,
-            folders: inventorySnapshot.folders,
-            items: nextItems,
-            loaded: inventorySnapshot.loaded
-        )
+        commitInventorySnapshot(inventorySnapshot.upsertingItem(item))
     }
 
     private func removeLocalInventoryItem(itemId: UUID) {
@@ -4055,23 +5069,9 @@ final class CommerceInventoryStore {
     }
 
     private func removeLocalInventoryItems(itemIds: Set<UUID>) {
-        guard !itemIds.isEmpty else { return }
-        var nextItems = inventorySnapshot.items
-        var changed = false
-        for (folderId, list) in nextItems {
-            let filtered = list.filter { !itemIds.contains($0.id) }
-            if filtered.count != list.count {
-                nextItems[folderId] = filtered
-                changed = true
-            }
-        }
+        let (next, changed) = inventorySnapshot.removingItems(ids: itemIds)
         if changed {
-            inventorySnapshot = InventorySnapshot(
-                rootId: inventorySnapshot.rootId,
-                folders: inventorySnapshot.folders,
-                items: nextItems,
-                loaded: inventorySnapshot.loaded
-            )
+            commitInventorySnapshot(next)
         }
     }
 
@@ -4649,6 +5649,7 @@ final class CommerceInventoryStore {
         expectedUploadCost: Int,
         targetFolderId: UUID? = nil,
         nextOwnerMask: Int = AssetUploadLogic.fullPermissionsMask,
+        assetResources: MeshAssetResourcesQuote? = nil,
         urlSession: URLSession? = nil
     ) async throws -> NewFileAgentInventoryQuote {
         guard hasActiveSession else {
@@ -4675,7 +5676,8 @@ final class CommerceInventoryStore {
             assetType: assetType,
             inventoryType: inventoryType,
             expectedUploadCost: expectedUploadCost,
-            nextOwnerMask: nextOwnerMask
+            nextOwnerMask: nextOwnerMask,
+            assetResources: assetResources
         )
 
         var httpRequest = NotecardFetchSession.makeRequest(url: capURL)
@@ -4714,7 +5716,8 @@ final class CommerceInventoryStore {
             targetFolderId: resolvedFolderId,
             assetType: assetType,
             inventoryType: inventoryType,
-            expectedUploadCost: expectedUploadCost
+            expectedUploadCost: expectedUploadCost,
+            landImpactWeights: parsed.landImpactWeights
         )
     }
 
@@ -4793,6 +5796,7 @@ final class CommerceInventoryStore {
         payload: Data,
         targetFolderId: UUID? = nil,
         nextOwnerMask: Int = AssetUploadLogic.fullPermissionsMask,
+        assetResources: MeshAssetResourcesQuote? = nil,
         urlSession: URLSession? = nil,
         onServerUploadPrice: (@MainActor (Int) -> Void)? = nil
     ) async throws -> UUID {
@@ -4816,7 +5820,8 @@ final class CommerceInventoryStore {
                 assetType: assetType,
                 inventoryType: inventoryType,
                 expectedUploadCost: expectedUploadCost,
-                nextOwnerMask: nextOwnerMask
+                nextOwnerMask: nextOwnerMask,
+                assetResources: assetResources
             )
             let completion = try await capabilityUploadClient.uploadNewFileAgentInventory(
                 capUrl: capUrl,
@@ -4858,6 +5863,7 @@ final class CommerceInventoryStore {
             expectedUploadCost: expectedUploadCost,
             targetFolderId: targetFolderId,
             nextOwnerMask: nextOwnerMask,
+            assetResources: assetResources,
             urlSession: urlSession
         )
         onServerUploadPrice?(quote.uploadPrice)
@@ -5243,6 +6249,25 @@ final class CommerceInventoryStore {
         }
         let descriptor = AssetUploadLogic.wireDescriptor(for: kind, inspection: inspection)
         let folder = targetFolderId ?? uploadFolderId(forTypeDefault: descriptor.defaultFolderType)
+        let assetResources: MeshAssetResourcesQuote?
+        if kind == .mesh {
+            if case .mesh(let meshInspection) = inspection {
+                assetResources = AssetUploadLogic.buildMeshAssetResourcesQuote(
+                    for: meshInspection,
+                    name: name
+                )
+            } else if let rawBytes, !rawBytes.isEmpty {
+                assetResources = MeshAssetResourcesQuote(
+                    meshName: name,
+                    highLodBytes: rawBytes.count,
+                    meshPayloadBytes: rawBytes
+                )
+            } else {
+                assetResources = nil
+            }
+        } else {
+            assetResources = nil
+        }
         return try await requestNewFileAgentInventoryQuote(
             name: name,
             description: description,
@@ -5251,6 +6276,7 @@ final class CommerceInventoryStore {
             expectedUploadCost: descriptor.expectedUploadCost,
             targetFolderId: folder,
             nextOwnerMask: nextOwnerMask,
+            assetResources: assetResources,
             urlSession: urlSession
         )
     }
@@ -5279,6 +6305,7 @@ final class CommerceInventoryStore {
         inspection: AssetInspection? = nil,
         fileName: String? = nil,
         animationOptions: BvhAnimationOptions = BvhAnimationOptions(),
+        labels: UploadDefaultAndThumbnailAssetLabels = .english,
         urlSession: URLSession? = nil,
         onServerUploadPrice: (@MainActor (Int) -> Void)? = nil
     ) async throws -> UUID {
@@ -5290,7 +6317,8 @@ final class CommerceInventoryStore {
                 bytes: bytes,
                 inspection: inspection,
                 fileName: fileName,
-                animationOptions: animationOptions
+                animationOptions: animationOptions,
+                defaultAssetName: labels.defaultAssetName
             )
             let folder = targetFolderId ?? uploadFolderId(forTypeDefault: kind.defaultFolderType)
             return try await uploadNewFileAgentInventory(
@@ -5302,6 +6330,7 @@ final class CommerceInventoryStore {
                 payload: prepared.payload,
                 targetFolderId: folder,
                 nextOwnerMask: nextOwnerMask,
+                assetResources: prepared.assetResources,
                 onServerUploadPrice: onServerUploadPrice
             )
         }
@@ -5338,6 +6367,23 @@ final class CommerceInventoryStore {
         }
         let descriptor = AssetUploadLogic.wireDescriptor(for: kind, inspection: inspection)
         let folder = targetFolderId ?? uploadFolderId(forTypeDefault: descriptor.defaultFolderType)
+        let assetResources: MeshAssetResourcesQuote?
+        if kind == .mesh {
+            if case .mesh(let meshInspection) = inspection {
+                assetResources = AssetUploadLogic.buildMeshAssetResourcesQuote(
+                    for: meshInspection,
+                    name: name
+                )
+            } else {
+                assetResources = MeshAssetResourcesQuote(
+                    meshName: name,
+                    highLodBytes: payload.count,
+                    meshPayloadBytes: payload
+                )
+            }
+        } else {
+            assetResources = nil
+        }
         return try await uploadNewFileAgentInventory(
             name: name,
             description: description,
@@ -5347,6 +6393,7 @@ final class CommerceInventoryStore {
             payload: payload,
             targetFolderId: folder,
             nextOwnerMask: nextOwnerMask,
+            assetResources: assetResources,
             urlSession: urlSession,
             onServerUploadPrice: onServerUploadPrice
         )
@@ -5604,13 +6651,13 @@ final class CommerceInventoryStore {
         return BodyShapeEditorPolicy.uploadRoute(hasUpdateCap: hasUpdateCap)
     }
 
-    // MARK: - SSA Shape Studio & Manual Rebake
+    // MARK: - SSA Wearable Studio & Manual Rebake
 
-    /// Returns the currently worn Shape entry (`slot == .shape`), falling
-    /// back to any shape link inside the Current Outfit Folder if
-    /// `wornBySlot` has not yet been populated from UDP.
-    func wornShapeEntry() -> WearableResolutionPolicy.Worn? {
-        if let direct = wearablesController.wornBySlot[.shape] {
+    /// Returns the currently worn entry for `slot` (0–16), falling back to any
+    /// matching link inside the Current Outfit Folder if `wornBySlot` has not
+    /// yet been populated from UDP.
+    func wornWearableEntry(for slot: WearableResolutionPolicy.Slot) -> WearableResolutionPolicy.Worn? {
+        if let direct = wearablesController.wornBySlot[slot] {
             return direct
         }
         guard let cofId = inventorySnapshot.currentOutfitFolderId(),
@@ -5620,14 +6667,14 @@ final class CommerceInventoryStore {
         let policyInv = inventorySnapshot.toWearablePolicyInventory()
         for entry in cofItems {
             let resolved = inventorySnapshot.resolveLinkedItem(entry)
-            let slot = WearableResolutionPolicy.resolveWearableSlot(
+            let resolvedSlot = WearableResolutionPolicy.resolveWearableSlot(
                 entry.toWearablePolicyItem(),
                 inventory: policyInv,
                 worn: wearablesController.wornSorted
             )
-            if slot == .shape {
+            if resolvedSlot == slot {
                 return WearableResolutionPolicy.Worn(
-                    slot: .shape,
+                    slot: slot,
                     itemId: resolved.id,
                     assetId: resolved.assetId ?? WearablesController.nullUUID,
                     name: WearableResolutionPolicy.isBlank(resolved.name) ? entry.name : resolved.name
@@ -5637,36 +6684,58 @@ final class CommerceInventoryStore {
         return nil
     }
 
-    /// Resolves the `InventoryItemInfo` for the currently worn Shape, if loaded.
-    func wornShapeInventoryItem() -> InventoryItemInfo? {
-        guard let worn = wornShapeEntry() else { return nil }
+    /// Returns the currently worn Shape entry (`slot == .shape`).
+    func wornShapeEntry() -> WearableResolutionPolicy.Worn? {
+        wornWearableEntry(for: .shape)
+    }
+
+    /// Resolves the `InventoryItemInfo` for the currently worn wearable in `slot`, if loaded.
+    func wornWearableInventoryItem(for slot: WearableResolutionPolicy.Slot) -> InventoryItemInfo? {
+        guard let worn = wornWearableEntry(for: slot) else { return nil }
         return inventorySnapshot.findItem(id: worn.itemId)
     }
 
-    /// True when the worn shape item is loaded in inventory and its
-    /// effective permissions (`ownerMask & baseMask`) allow modification.
-    var canModifyWornShape: Bool {
-        guard let item = wornShapeInventoryItem() else { return false }
-        return SsaShapeSaveBakePolicy.canModify(
-            ownerMask: item.ownerMask,
-            baseMask: item.baseMask
-        )
+    /// Resolves the `InventoryItemInfo` for the currently worn Shape, if loaded.
+    func wornShapeInventoryItem() -> InventoryItemInfo? {
+        wornWearableInventoryItem(for: .shape)
     }
 
-    /// Evaluates the RLVa triple gate for shape editing.
-    var rlvaBlocksShapeEdit: Bool {
+    /// True when the worn wearable item for `slot` is loaded in inventory and its
+    /// effective permissions (`ownerMask & baseMask`) allow modification.
+    func canModifyWornWearable(slot: WearableResolutionPolicy.Slot) -> Bool {
+        guard let item = wornWearableInventoryItem(for: slot) else { return false }
+        let perms = CanonicalWearablePermissions(
+            baseMask: item.baseMask,
+            ownerMask: item.ownerMask
+        )
+        return perms.isModifiable
+            && SsaShapeSaveBakePolicy.canModify(ownerMask: item.ownerMask, baseMask: item.baseMask)
+    }
+
+    /// True when the worn shape item is loaded in inventory and modifiable.
+    var canModifyWornShape: Bool {
+        canModifyWornWearable(slot: .shape)
+    }
+
+    /// Evaluates the RLVa triple gate for editing a wearable in `slot`.
+    func rlvaBlocksWearableEdit(slot: WearableResolutionPolicy.Slot) -> Bool {
         let canAddGlobal = canAddOutfit(layer: nil)
         let canRemoveGlobal = canRemoveOutfit(layer: nil)
         let canModifyOutfit = AgentWearablesFoundationPolicy.canModifyOutfit(
             canAdd: canAddGlobal,
             canRemove: canRemoveGlobal
         )
-        let shapeLayer = WearableResolutionPolicy.Slot.shape.rlvaLayerName
+        let layerName = slot.rlvaLayerName
         return BodyShapeEditorPolicy.rlvaBlocksShape(
             canModifyOutfit: canModifyOutfit,
-            canAddShape: canAddOutfit(layer: shapeLayer),
-            canRemoveShape: canRemoveOutfit(layer: shapeLayer)
+            canAddShape: canAddOutfit(layer: layerName),
+            canRemoveShape: canRemoveOutfit(layer: layerName)
         )
+    }
+
+    /// Evaluates the RLVa triple gate for shape editing.
+    var rlvaBlocksShapeEdit: Bool {
+        rlvaBlocksWearableEdit(slot: .shape)
     }
 
     /// Current COF folder version (used by `UpdateAvatarAppearance`).
@@ -5678,6 +6747,20 @@ final class CommerceInventoryStore {
         return folder.version
     }
 
+    /// Fetches and parses any worn wearable asset via `ViewerAsset`
+    /// (`bodypart_id` for slots 0–3, `clothing_id` for slots 4–16).
+    func fetchWornWearableAsset(
+        slot: WearableResolutionPolicy.Slot,
+        assetId: UUID
+    ) async -> CanonicalWearable? {
+        guard hasActiveSession else { return nil }
+        return await shapeSyncCoordinator.fetchWornWearableAsset(
+            viewerAssetCapUrl: viewerAssetCapUrl,
+            assetId: assetId,
+            slot: slot
+        )
+    }
+
     /// Fetches and parses the currently worn shape asset via `ViewerAsset`
     /// (`bodypart_id=<assetId>`).
     func fetchWornShapeAsset(assetId: UUID) async -> SsaParsedWearableAsset? {
@@ -5686,6 +6769,90 @@ final class CommerceInventoryStore {
             viewerAssetCapUrl: viewerAssetCapUrl,
             assetId: assetId
         )
+    }
+
+    /// Saves edited wearable parameters and textures for any of the 17 slots
+    /// in-place (`UpdateAgentInventory`) or as a new wearable
+    /// (`NewFileAgentInventory` in Body Parts or Clothing + COF link),
+    /// then bakes appearance via `UpdateAvatarAppearance`.
+    @discardableResult
+    func saveEditedWearable(
+        slot: WearableResolutionPolicy.Slot,
+        editedParams: [Int: Float],
+        editedTextures: [Int: String] = [:],
+        saveAsNew: Bool,
+        newName: String? = nil,
+        newDescription: String? = nil,
+        existingAsset: SsaParsedWearableAsset? = nil,
+        existingWearable: CanonicalWearable? = nil,
+        existingFetchFailed: Bool = false
+    ) async -> SsaShapeSaveOutcome {
+        lastAppearanceSyncRetry = .save(
+            slot: slot,
+            editedParams: editedParams,
+            editedTextures: editedTextures,
+            saveAsNew: saveAsNew,
+            newShapeName: newName,
+            newShapeDescription: newDescription,
+            existingAsset: existingAsset,
+            existingWearable: existingWearable,
+            existingFetchFailed: existingFetchFailed
+        )
+
+        let worn = wornWearableEntry(for: slot)
+        let invItem = wornWearableInventoryItem(for: slot)
+        let ownerIdString = (selfId ?? WearablesController.nullUUID).uuidString.lowercased()
+        let creatorIdString = (invItem?.creatorId ?? selfId ?? WearablesController.nullUUID).uuidString.lowercased()
+        let targetFolderId = inventorySnapshot.wearableFolderId(for: slot) ?? inventorySnapshot.rootId
+
+        let itemModifiable: Bool = invItem.map {
+            let perms = CanonicalWearablePermissions(baseMask: $0.baseMask, ownerMask: $0.ownerMask)
+            return perms.isModifiable
+        } ?? false
+        let assetModifiable = existingWearable?.permissions.isModifiable ?? true
+
+        let request = SsaShapeSaveRequest(
+            slot: slot,
+            editedParams: editedParams,
+            editedTextures: editedTextures,
+            saveAsNew: saveAsNew,
+            newShapeName: newName,
+            newShapeDescription: newDescription,
+            existingAsset: existingAsset,
+            canonicalExistingAsset: existingWearable,
+            existingFetchFailed: existingFetchFailed,
+            wornItemId: worn?.itemId,
+            wornItemName: invItem?.name ?? worn?.name,
+            wornItemKnown: invItem != nil,
+            wornItemCanModify: itemModifiable && assetModifiable,
+            bodyPartsFolderId: targetFolderId,
+            cofVersion: currentOutfitFolderVersion,
+            ownerId: ownerIdString,
+            creatorId: creatorIdString,
+            rlvaBlocked: rlvaBlocksWearableEdit(slot: slot)
+        )
+
+        let outcome = await shapeSyncCoordinator.saveShape(
+            request: request,
+            connected: hasActiveSession,
+            capabilities: capabilities,
+            supportsLiveWearablePackets: supportsLiveWearablePackets,
+            onLinkNewShapeToCof: { [weak self] itemId, assetId, name, desc in
+                await self?.wearablesController.linkAndWearSavedWearable(
+                    slot: slot,
+                    itemId: itemId,
+                    assetId: assetId,
+                    name: name,
+                    description: desc
+                )
+            }
+        )
+
+        if outcome.state == SsaShapeSaveBakePolicy.bakeAfterUploadFailed {
+            // Upload succeeded; tapping Retry should only re-request the bake.
+            lastAppearanceSyncRetry = .rebake
+        }
+        return outcome
     }
 
     /// Saves edited shape parameters in-place (`UpdateAgentInventory`) or
@@ -5700,61 +6867,15 @@ final class CommerceInventoryStore {
         existingAsset: SsaParsedWearableAsset? = nil,
         existingFetchFailed: Bool = false
     ) async -> SsaShapeSaveOutcome {
-        lastAppearanceSyncRetry = .save(
+        await saveEditedWearable(
+            slot: .shape,
             editedParams: editedParams,
             saveAsNew: saveAsNew,
-            newShapeName: newShapeName,
-            newShapeDescription: newShapeDescription,
+            newName: newShapeName,
+            newDescription: newShapeDescription,
             existingAsset: existingAsset,
             existingFetchFailed: existingFetchFailed
         )
-
-        let worn = wornShapeEntry()
-        let invItem = wornShapeInventoryItem()
-        let ownerIdString = (selfId ?? WearablesController.nullUUID).uuidString.lowercased()
-        let creatorIdString = (invItem?.creatorId ?? selfId ?? WearablesController.nullUUID).uuidString.lowercased()
-        let bodyPartsFolderId = inventorySnapshot.bodyPartsFolderId() ?? inventorySnapshot.rootId
-
-        let request = SsaShapeSaveRequest(
-            editedParams: editedParams,
-            saveAsNew: saveAsNew,
-            newShapeName: newShapeName,
-            newShapeDescription: newShapeDescription,
-            existingAsset: existingAsset,
-            existingFetchFailed: existingFetchFailed,
-            wornItemId: worn?.itemId,
-            wornItemName: invItem?.name ?? worn?.name,
-            wornItemKnown: invItem != nil,
-            wornItemCanModify: invItem.map {
-                SsaShapeSaveBakePolicy.canModify(ownerMask: $0.ownerMask, baseMask: $0.baseMask)
-            } ?? false,
-            bodyPartsFolderId: bodyPartsFolderId,
-            cofVersion: currentOutfitFolderVersion,
-            ownerId: ownerIdString,
-            creatorId: creatorIdString,
-            rlvaBlocked: rlvaBlocksShapeEdit
-        )
-
-        let outcome = await shapeSyncCoordinator.saveShape(
-            request: request,
-            connected: hasActiveSession,
-            capabilities: capabilities,
-            supportsLiveWearablePackets: supportsLiveWearablePackets,
-            onLinkNewShapeToCof: { [weak self] itemId, assetId, name, desc in
-                await self?.wearablesController.linkAndWearSavedShape(
-                    itemId: itemId,
-                    assetId: assetId,
-                    name: name,
-                    description: desc
-                )
-            }
-        )
-
-        if outcome.state == SsaShapeSaveBakePolicy.bakeAfterUploadFailed {
-            // Upload succeeded; tapping Retry should only re-request the bake.
-            lastAppearanceSyncRetry = .rebake
-        }
-        return outcome
     }
 
     /// Triggers a manual Server-Side Appearance rebake via `UpdateAvatarAppearance`.
@@ -5774,19 +6895,25 @@ final class CommerceInventoryStore {
         case .rebake, .none:
             _ = await requestManualRebake()
         case .save(
+            let slot,
             let editedParams,
+            let editedTextures,
             let saveAsNew,
             let newShapeName,
             let newShapeDescription,
             let existingAsset,
+            let existingWearable,
             let existingFetchFailed
         ):
-            _ = await saveEditedShape(
+            _ = await saveEditedWearable(
+                slot: slot,
                 editedParams: editedParams,
+                editedTextures: editedTextures,
                 saveAsNew: saveAsNew,
-                newShapeName: newShapeName,
-                newShapeDescription: newShapeDescription,
+                newName: newShapeName,
+                newDescription: newShapeDescription,
                 existingAsset: existingAsset,
+                existingWearable: existingWearable,
                 existingFetchFailed: existingFetchFailed
             )
         }
@@ -5827,7 +6954,7 @@ final class CommerceInventoryStore {
         sessionLoginEpochSec = nil
         capabilities = [:]
         clearPaymentState()
-        inventorySnapshot = InventorySnapshot()
+        commitInventorySnapshot(InventorySnapshot())
         folderThumbnailOverlay = [:]
         itemThumbnailOverlay = [:]
         hydratedThumbnailFolderIds = []
@@ -6247,7 +7374,13 @@ extension CommerceInventoryStore: WearablesTransport {
                 itemThumbnailOverlay[itemId] = thumb
             }
             hydratedThumbnailFolderIds.insert(folderId)
-            inventorySnapshot = applyThumbnailOverlay(to: inventorySnapshot)
+            let overlaid = inventorySnapshot.applyingThumbnailOverlay(
+                folderOverlay: folderThumbnailOverlay,
+                itemOverlay: itemThumbnailOverlay
+            )
+            if overlaid.changed {
+                commitInventorySnapshot(overlaid.snapshot)
+            }
 
             if folderId == inventorySnapshot.myOutfitsFolderId() {
                 await syncOutfitLookbookThumbnails(for: inventorySnapshot.children(of: folderId))
@@ -6339,7 +7472,13 @@ extension CommerceInventoryStore: WearablesTransport {
         }
 
         folderThumbnailOverlay[folderId] = effectiveThumb
-        inventorySnapshot = applyThumbnailOverlay(to: inventorySnapshot)
+        let overlaid = inventorySnapshot.applyingThumbnailOverlay(
+            folderOverlay: folderThumbnailOverlay,
+            itemOverlay: itemThumbnailOverlay
+        )
+        if overlaid.changed {
+            commitInventorySnapshot(overlaid.snapshot)
+        }
         if effectiveThumb == nil {
             outfitLookbookStore.removeThumbnail(for: folderId)
         }
@@ -6389,7 +7528,13 @@ extension CommerceInventoryStore: WearablesTransport {
         }
 
         itemThumbnailOverlay[itemId] = effectiveThumb
-        inventorySnapshot = applyThumbnailOverlay(to: inventorySnapshot)
+        let overlaid = inventorySnapshot.applyingThumbnailOverlay(
+            folderOverlay: folderThumbnailOverlay,
+            itemOverlay: itemThumbnailOverlay
+        )
+        if overlaid.changed {
+            commitInventorySnapshot(overlaid.snapshot)
+        }
         return true
     }
 
@@ -6400,12 +7545,17 @@ extension CommerceInventoryStore: WearablesTransport {
     func requestThumbnailUploadQuote(
         targetName: String,
         expectedUploadCost: Int = 10,
+        labels: UploadDefaultAndThumbnailAssetLabels = .english,
         urlSession: URLSession? = nil
     ) async throws -> NewFileAgentInventoryQuote {
         let texturesFolderId = uploadFolderId(forTypeDefault: 0)
         return try await requestNewFileAgentInventoryQuote(
-            name: InventoryThumbnailLogic.uploadTextureName(for: targetName),
-            description: "",
+            name: InventoryThumbnailLogic.uploadTextureName(
+                for: targetName, labels: labels
+            ),
+            description: labels.thumbnailDescription(
+                targetName: targetName
+            ),
             assetType: "texture",
             inventoryType: "texture",
             expectedUploadCost: expectedUploadCost,
