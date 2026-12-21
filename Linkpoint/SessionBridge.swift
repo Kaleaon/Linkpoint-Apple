@@ -781,6 +781,7 @@ final class SessionBridge {
 
     private let directoryGateway: any DirectorySearchGateway
     private let parcelAdminGateway: any ParcelAdminGateway
+    private let regionEstateGateway: any RegionEstateGateway
     private let gatewayAnchor: SessionGatewayAnchor
 
     private final class SessionGatewayAnchor {
@@ -798,6 +799,7 @@ final class SessionBridge {
         streamingGateway: (any AssetStreamingGateway)? = nil,
         directoryGateway: (any DirectorySearchGateway)? = nil,
         parcelAdminGateway: (any ParcelAdminGateway)? = nil,
+        regionEstateGateway: (any RegionEstateGateway)? = nil,
         residentProfileGateway: (any ResidentProfileGateway)? = nil,
         objectPropertiesGateway: (any ObjectPropertiesGateway)? = nil,
         objectCommerceGateway: (any ObjectCommerceGateway)? = nil,
@@ -969,6 +971,10 @@ final class SessionBridge {
             ?? LinkpointBaseParcelAdminGateway(
                 sessionProvider: { anchor.bridge?.session }
             )
+        let resolvedRegionEstate: any RegionEstateGateway = regionEstateGateway
+            ?? LinkpointBaseRegionEstateGateway(
+                sessionProvider: { anchor.bridge?.session }
+            )
         let httpProfileGateway = LiveAgentProfileGateway(
             capabilityUrlProvider: { anchor.bridge?.lifecycleStore.sessionCapabilities["AgentProfile"] },
             endpointPolicyProvider: { anchor.bridge?.lifecycleStore.endpointSecurityPolicy ?? .publicOnly },
@@ -981,6 +987,7 @@ final class SessionBridge {
 
         self.directoryGateway = resolvedDirectory
         self.parcelAdminGateway = resolvedParcelAdmin
+        self.regionEstateGateway = resolvedRegionEstate
         self.lifecycleStore = lifecycle
         self.teleportStore = teleport
         self.voiceStore = VoiceStore(recordingConsentGateway: resolvedRecordingConsent)
@@ -1746,6 +1753,40 @@ final class SessionBridge {
             guard let self else { return .failed("Session unavailable.") }
             return self.parcelAdminGateway.abandonParcel(
                 request,
+                authority: authority,
+                hasSession: self.session != nil
+            )
+        }
+        teleportStore.requestRegionInfoHandler = { [weak self] in
+            guard let self else { return .failed("Session unavailable.") }
+            return await self.regionEstateGateway.requestRegionInfo(
+                hasSession: self.session != nil
+            )
+        }
+        teleportStore.sendEstateOwnerMessageHandler = { [weak self] method, params, authority, requiredAction in
+            guard let self else { return .failed("Session unavailable.") }
+            return self.regionEstateGateway.sendEstateOwnerMessage(
+                method: method,
+                params: params,
+                authority: authority,
+                requiredAction: requiredAction,
+                hasSession: self.session != nil
+            )
+        }
+        teleportStore.requestTopObjectsHandler = { [weak self] kind, filter, authority in
+            guard let self else { return .failed("Session unavailable.") }
+            return await self.regionEstateGateway.requestTopObjects(
+                kind: kind,
+                filter: filter,
+                authority: authority,
+                hasSession: self.session != nil
+            )
+        }
+        teleportStore.returnTopObjectsHandler = { [weak self] taskIds, ownerId, authority in
+            guard let self else { return .failed("Session unavailable.") }
+            return self.regionEstateGateway.returnTopObjects(
+                taskIds: taskIds,
+                ownerId: ownerId,
                 authority: authority,
                 hasSession: self.session != nil
             )
@@ -3411,6 +3452,36 @@ final class SessionBridge {
         commerceInventoryStore.onSetObjectClickAction = { [weak self] localId, clickAction in
             guard let session = self?.session, localId > 0 else { return false }
             return session.setObjectClickAction(localId: localId, clickAction: Int32(clickAction))
+        }
+        commerceInventoryStore.onUpdateObjectExtraParams = { [weak self] localId, paramType, inUse, bytes in
+            guard let session = self?.session, localId > 0 else { return false }
+            let payload = Self.kotlinByteArray(from: Data(bytes))
+            return session.updateObjectExtraParams(
+                localId: localId,
+                paramType: Int32(paramType),
+                paramInUse: inUse,
+                paramData: payload
+            )
+        }
+        commerceInventoryStore.onSetObjectMaterial = { [weak self] localId, material in
+            guard let session = self?.session, localId > 0 else { return false }
+            return session.setObjectMaterial(localId: localId, material: Int32(material))
+        }
+        commerceInventoryStore.onUpdateObjectPhysics = { [weak self] localId, flags, physics in
+            guard let session = self?.session, localId > 0 else { return false }
+            let clamped = physics.clamped()
+            return session.updateObjectPhysics(
+                localId: localId,
+                usePhysics: flags.physical,
+                isTemporary: flags.temporary,
+                isPhantom: flags.phantom,
+                castsShadows: flags.castsShadows,
+                physicsShapeType: Int32(clamped.shapeType.rawValue),
+                density: clamped.density,
+                friction: clamped.friction,
+                restitution: clamped.restitution,
+                gravityMultiplier: clamped.gravityMultiplier
+            )
         }
         commerceInventoryStore.onRlvaRestrictionsChanged = { [weak self] store in
             self?.rlvaRuntimeCoordinator.handleRestrictionsChanged(store)
@@ -12673,6 +12744,34 @@ final class SessionBridge {
                 primHasParticles = true
             }
 
+            let primFlexibleParams: FlexibleParams? = obj.flexibleData.flatMap { raw in
+                FlexibleParams.parse(bytes: Array(Self.data(from: raw)))
+            }
+            let primLightParams: LightParams? = obj.lightData.flatMap { raw in
+                LightParams.parse(data: Self.data(from: raw))
+            }
+            let primLightImageParams: LightImageParams? = obj.lightImageData.flatMap { raw in
+                LightImageParams.parse(data: Self.data(from: raw))
+            }
+            let primReflectionProbeParams: ReflectionProbeParams? = obj.reflectionProbeData.flatMap { raw in
+                ReflectionProbeParams.parse(bytes: Array(Self.data(from: raw)))
+            }
+            if !isHud, let primLightParams {
+                renderingSettingsStore.updateLight(
+                    localId: localId,
+                    position: [Double(resolvedPos.x), Double(resolvedPos.y), Double(resolvedPos.z)],
+                    params: primLightParams,
+                    image: primLightImageParams,
+                    scale: [Double(scale.x), Double(scale.y), Double(scale.z)],
+                    rotation: CameraQuat(
+                        x: resolvedRot.imag.x,
+                        y: resolvedRot.imag.y,
+                        z: resolvedRot.imag.z,
+                        w: resolvedRot.real
+                    )
+                )
+            }
+
             let beaconFlags = resolveBeaconFlags(for: obj, clickAction: primClickAction)
             let activeSoundIds = inWorldAudioEngine.activeSoundObjectIds
             let primHasSound = beaconFlags.hasSound
@@ -12734,6 +12833,11 @@ final class SessionBridge {
                 hasSkin: primHasSkin,
                 isFlying: primIsFlying,
                 velocity: primVelocity,
+                flexibleParams: primFlexibleParams,
+                lightParams: primLightParams,
+                lightImageParams: primLightImageParams,
+                reflectionProbeParams: primReflectionProbeParams,
+                physicalMaterial: Int(obj.material),
                 clickAction: primClickAction,
                 isPhysical: beaconFlags.isPhysical,
                 isTouchScripted: beaconFlags.isTouchScripted,

@@ -1,8 +1,8 @@
 diff --git a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
-index 171e206..924f732 100644
+index e87d652..85f7db0 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
-@@ -724,6 +724,21 @@ class ViewerSession(
+@@ -736,6 +736,21 @@ class ViewerSession(
      @Volatile
      private var lastSignaledOwnAnimations: Set<Uuid> = emptySet()
  
@@ -24,7 +24,7 @@ index 171e206..924f732 100644
      @Volatile
      private var rebindProbeBreakSignal: CompletableDeferred<Unit>? = null
  
-@@ -899,7 +914,7 @@ class ViewerSession(
+@@ -925,7 +940,7 @@ class ViewerSession(
          for ((txId, deferred) in createItemWaiters.entriesSnapshot()) {
              createItemWaiters.remove(txId)?.cancel()
          }
@@ -32,8 +32,8 @@ index 171e206..924f732 100644
 +        _ownAvatarSitStatus.value = OwnAvatarSitStatus(); lastSignaledOwnAnimations = emptySet(); _recentSelfAnimations.value = emptyList(); rebindProbeBreakSignal = null
          parcelAccessListWaits.valuesSnapshot().forEach { it.cancel() }; parcelAccessListWaits.clear()
          estateCovenantWaits.valuesSnapshot().forEach { it.cancel() }; estateCovenantWaits.clear()
-         _orphanedItems.value = emptyList(); _orphanedFolders.value = emptyList()
-@@ -1187,7 +1202,7 @@ class ViewerSession(
+         regionInfoWaits.valuesSnapshot().forEach { it.cancel() }; regionInfoWaits.clear()
+@@ -1215,7 +1230,7 @@ class ViewerSession(
          previousJobs.forEach { it.cancel() }
          cancelComplexityWorker()
          scene.clear(); particleScene.clear(); grassScene.clear(); heightmap.clear(); _nearby.value = emptyList()
@@ -42,7 +42,7 @@ index 171e206..924f732 100644
          _parcel.value = null; _parcelMedia.value = null; _mediaPlayback.value = MediaPlayback() // the old parcel's stream must not follow us
          parcelAccessListWaits.valuesSnapshot().forEach { it.cancel() }; parcelAccessListWaits.clear()
          estateCovenantWaits.valuesSnapshot().forEach { it.cancel() }; estateCovenantWaits.clear()
-@@ -3461,6 +3476,7 @@ class ViewerSession(
+@@ -3531,6 +3546,7 @@ class ViewerSession(
      fun stopAnimation(animId: Uuid) {
          requireConnected()
          ownAnimations.remove(animId)
@@ -50,7 +50,7 @@ index 171e206..924f732 100644
          sendOwnAnimations(listOf(AoToggle(animId, false)))
      }
  
-@@ -3478,19 +3494,69 @@ class ViewerSession(
+@@ -3548,19 +3564,69 @@ class ViewerSession(
          if (ids.isEmpty()) return
          sendOwnAnimations(ids.map { AoToggle(it, false) })
          ownAnimations.clear()
@@ -122,7 +122,7 @@ index 171e206..924f732 100644
      /**
       * Forces release of script-captured avatar controls
       * (`ForceScriptControlRelease`, Low 192, `0xFFFF00C0`) when connected.
-@@ -3619,6 +3685,7 @@ class ViewerSession(
+@@ -3689,6 +3755,7 @@ class ViewerSession(
              AoSignaled(ref.animId, ref.sequenceId, m.sourceObjects.getOrNull(i))
          }
          lastSignaledOwnAnimations = m.animations.map { it.animId }.toSet()
@@ -130,7 +130,7 @@ index 171e206..924f732 100644
          val (foreign, onPrim) = foreignAnimationsFor(signaled)
          animationOverride.foreignAnimations = foreign
          animationOverride.sittingOnPrim = onPrim
-@@ -3627,6 +3694,69 @@ class ViewerSession(
+@@ -3697,6 +3764,69 @@ class ViewerSession(
          refreshOwnAvatarSitStatus()
      }
  
@@ -200,8 +200,8 @@ index 171e206..924f732 100644
      /**
       * The seat is the root of the self avatar's parent chain in the scene; a
       * signaled animation is foreign when its source is not self, not an
-@@ -6968,7 +7098,7 @@ class ViewerSession(
-         joinGroupWaits.valuesSnapshot().forEach { it.cancel() }; joinGroupWaits.clear()
+@@ -7267,7 +7397,7 @@ class ViewerSession(
+         groupAccountTransactionsWaits.valuesSnapshot().forEach { it.cancel() }; groupAccountTransactionsWaits.clear()
          recordingConsentFlag = true; lastMotionTickMs = 0L
          inFlightOnDemandTextures.valuesSnapshot().forEach { it.cancel() }; inFlightOnDemandTextures.clear()
 -        _ownAvatarSitStatus.value = OwnAvatarSitStatus(); lastSignaledOwnAnimations = emptySet()
@@ -209,7 +209,7 @@ index 171e206..924f732 100644
          rebindProbeBreakSignal?.complete(Unit); rebindProbeBreakSignal = null
          parcelAccessListWaits.valuesSnapshot().forEach { it.cancel() }; parcelAccessListWaits.clear()
          estateCovenantWaits.valuesSnapshot().forEach { it.cancel() }; estateCovenantWaits.clear()
-@@ -9053,3 +9183,17 @@ data class ActiveGestureTrigger(
+@@ -9616,3 +9746,17 @@ data class ActiveGestureTrigger(
      val trigger: String,
      val replaceWith: String,
  )

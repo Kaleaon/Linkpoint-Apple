@@ -1,0 +1,404 @@
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+index 171e206..01d863b 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+@@ -746,6 +746,16 @@ class ViewerSession(
+     @Volatile
+     private var estateCovenantSequence: Int = 1
+ 
++    private val regionInfoWaits = SynchronizedMap<Int, CompletableDeferred<RegionEstateInfo>>()
++
++    @Volatile
++    private var regionInfoSequence: Int = 1
++
++    private val landStatWaits = SynchronizedMap<Int, CompletableDeferred<List<LandStatEntry>>>()
++
++    @Volatile
++    private var landStatSequence: Int = 1
++
+     /** The macro engine's view of this session's action surface (D59.8). */
+     private val macroActions = object : MacroActions {
+         override suspend fun say(text: String, chatType: Int) = sendChat(text, chatType)
+@@ -902,6 +912,8 @@ class ViewerSession(
+         _ownAvatarSitStatus.value = OwnAvatarSitStatus(); lastSignaledOwnAnimations = emptySet(); rebindProbeBreakSignal = null
+         parcelAccessListWaits.valuesSnapshot().forEach { it.cancel() }; parcelAccessListWaits.clear()
+         estateCovenantWaits.valuesSnapshot().forEach { it.cancel() }; estateCovenantWaits.clear()
++        regionInfoWaits.valuesSnapshot().forEach { it.cancel() }; regionInfoWaits.clear()
++        landStatWaits.valuesSnapshot().forEach { it.cancel() }; landStatWaits.clear()
+         _orphanedItems.value = emptyList(); _orphanedFolders.value = emptyList()
+         _parcelMedia.value = null; _mediaPlayback.value = MediaPlayback()
+         try {
+@@ -1191,6 +1203,8 @@ class ViewerSession(
+         _parcel.value = null; _parcelMedia.value = null; _mediaPlayback.value = MediaPlayback() // the old parcel's stream must not follow us
+         parcelAccessListWaits.valuesSnapshot().forEach { it.cancel() }; parcelAccessListWaits.clear()
+         estateCovenantWaits.valuesSnapshot().forEach { it.cancel() }; estateCovenantWaits.clear()
++        regionInfoWaits.valuesSnapshot().forEach { it.cancel() }; regionInfoWaits.clear()
++        landStatWaits.valuesSnapshot().forEach { it.cancel() }; landStatWaits.clear()
+ 
+         if (initialPosition != null) {
+             _region.update { it?.copy(position = initialPosition) }
+@@ -2013,6 +2027,8 @@ class ViewerSession(
+             is Incoming.ParcelMediaCommand -> applyMediaCommand(m)
+             is Incoming.ParcelAccessListReply -> onParcelAccessListReply(m)
+             is Incoming.EstateCovenantReply -> onEstateCovenantReply(m)
++            is Incoming.RegionInfoReply -> onRegionInfoReply(m)
++            is Incoming.LandStatReply -> onLandStatReply(m)
+             is Incoming.AvatarAppearance -> {
+                 appearances.apply(m)
+                 attachments.applyAppearance(m.agentId, m.attachments)
+@@ -6972,6 +6988,8 @@ class ViewerSession(
+         rebindProbeBreakSignal?.complete(Unit); rebindProbeBreakSignal = null
+         parcelAccessListWaits.valuesSnapshot().forEach { it.cancel() }; parcelAccessListWaits.clear()
+         estateCovenantWaits.valuesSnapshot().forEach { it.cancel() }; estateCovenantWaits.clear()
++        regionInfoWaits.valuesSnapshot().forEach { it.cancel() }; regionInfoWaits.clear()
++        landStatWaits.valuesSnapshot().forEach { it.cancel() }; landStatWaits.clear()
+         voice.onDisconnected()
+         gameControl.clear(); _gameControlEnabled.value = false; _gameControlActions.value = GameControlActions()
+         renderInfoLoop?.stop(); renderInfoLoop = null
+@@ -8947,6 +8965,89 @@ class ViewerSession(
+         }
+     }
+ 
++    /**
++     * Request the active region's full settings and debug flags via `RequestRegionInfo` (Low 141)
++     * and await `RegionInfo` (Low 142) up to [timeoutMs].
++     * Exported Objective-C selector: `requestRegionInfoTimeoutMs:completionHandler:`.
++     */
++    suspend fun requestRegionInfo(
++        timeoutMs: Long = 8_000L,
++    ): RegionEstateInfo? {
++        if (_state.value != ConnectionState.CONNECTED) return null
++        val c = circuit ?: return null
++        val seq = regionInfoSequence++
++        val waiter = CompletableDeferred<RegionEstateInfo>()
++        regionInfoWaits[seq] = waiter
++        c.send(Messages.requestRegionInfo(agentId, sessionId))
++        return try {
++            withTimeoutOrNull(timeoutMs.coerceAtLeast(1L)) { waiter.await() }
++        } catch (ce: CancellationException) {
++            if (!currentCoroutineContext().isActive) throw ce
++            null
++        } finally {
++            if (regionInfoWaits[seq] === waiter) {
++                regionInfoWaits.remove(seq)
++            }
++        }
++    }
++
++    private fun onRegionInfoReply(reply: Incoming.RegionInfoReply) {
++        for ((seq, _) in regionInfoWaits.entriesSnapshot()) {
++            regionInfoWaits.remove(seq)?.complete(reply.info)
++        }
++    }
++
++    /**
++     * Send an estate/region administration command via `EstateOwnerMessage` (Low 260).
++     * Exported Objective-C selector: `sendEstateOwnerMessageMethod:invoice:params:`.
++     */
++    fun sendEstateOwnerMessage(
++        method: String,
++        invoice: Uuid,
++        params: List<String>,
++    ): Boolean {
++        if (_state.value != ConnectionState.CONNECTED) return false
++        val c = circuit ?: return false
++        val trimmed = method.trim()
++        if (trimmed.isEmpty()) return false
++        c.send(Messages.estateOwnerMessage(agentId, sessionId, trimmed, invoice, params))
++        return true
++    }
++
++    /**
++     * Request Top Colliders (reportType = 0) or Top Scripts (reportType = 1) via `LandStatRequest`
++     * (Low 421) and await `LandStatReply` (Low 422) up to [timeoutMs].
++     * Exported Objective-C selector: `requestLandStatReportType:filter:timeoutMs:completionHandler:`.
++     */
++    suspend fun requestLandStat(
++        reportType: Int,
++        filter: String = "",
++        timeoutMs: Long = 8_000L,
++    ): List<LandStatEntry> {
++        if (_state.value != ConnectionState.CONNECTED) return emptyList()
++        val c = circuit ?: return emptyList()
++        val seq = landStatSequence++
++        val waiter = CompletableDeferred<List<LandStatEntry>>()
++        landStatWaits[seq] = waiter
++        c.send(Messages.landStatRequest(agentId, sessionId, reportType, filter))
++        return try {
++            withTimeoutOrNull(timeoutMs.coerceAtLeast(1L)) { waiter.await() } ?: emptyList()
++        } catch (ce: CancellationException) {
++            if (!currentCoroutineContext().isActive) throw ce
++            emptyList()
++        } finally {
++            if (landStatWaits[seq] === waiter) {
++                landStatWaits.remove(seq)
++            }
++        }
++    }
++
++    private fun onLandStatReply(reply: Incoming.LandStatReply) {
++        for ((seq, _) in landStatWaits.entriesSnapshot()) {
++            landStatWaits.remove(seq)?.complete(reply.entries)
++        }
++    }
++
+     /**
+      * Sends a GameControlData when one is due (U-55): only when connected,
+      * only when the region gate ([gameControlEnabled]) is open — the gate
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt b/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt
+index 7f99b1f..fd3ed18 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt
+@@ -617,3 +617,32 @@ data class EstateCovenantInfo(
+     val covenantText: String = "",
+     val estateOwnerName: String? = null,
+ )
++
++/** Region & estate settings snapshot returned by [app.linkpoint.core.ViewerSession.requestRegionInfo] (`RegionInfo`, Low 142). */
++data class RegionEstateInfo(
++    val simName: String,
++    val estateName: String = "",
++    val estateId: Long,
++    val parentEstateId: Long = 0L,
++    val regionFlags: Long,
++    val simAccess: Int,
++    val maxAgents: Int,
++    val billableFactor: Float,
++    val objectBonusFactor: Float,
++    val waterHeight: Float,
++)
++
++/** One Top Scripts / Top Colliders row returned by [app.linkpoint.core.ViewerSession.requestLandStat] (`LandStatReply`, Low 422). */
++data class LandStatEntry(
++    val taskLocalId: Long,
++    val taskId: Uuid,
++    val locationX: Float,
++    val locationY: Float,
++    val locationZ: Float,
++    val score: Float,
++    val taskName: String,
++    val ownerName: String,
++    val timestamp: Long = 0L,
++    val monoScore: Float = 0f,
++    val publicUrls: Int = 0,
++)
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
+index 3eb894d..46562d8 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
+@@ -18,7 +18,9 @@ import app.linkpoint.core.model.GroupNoticeSummary
+ import app.linkpoint.core.model.GroupProfile
+ import app.linkpoint.core.model.GroupRole
+ import app.linkpoint.core.model.GroupTitleChoice
++import app.linkpoint.core.model.LandStatEntry
+ import app.linkpoint.core.model.ParcelAccessEntryRecord
++import app.linkpoint.core.model.RegionEstateInfo
+ import kotlin.math.PI
+ 
+ /**
+@@ -461,6 +463,17 @@ sealed class Incoming {
+         val estateName: String,
+         val estateOwnerId: Uuid,
+     ) : Incoming()
++    /** Reply to RequestRegionInfo (RegionInfo, Low 142). */
++    data class RegionInfoReply(
++        val info: RegionEstateInfo,
++    ) : Incoming()
++    /** Reply to LandStatRequest (LandStatReply, Low 422). */
++    data class LandStatReply(
++        val reportType: Int,
++        val requestFlags: Long,
++        val totalObjectCount: Long,
++        val entries: List<LandStatEntry>,
++    ) : Incoming()
+     data class MapBlocks(val blocks: List<MapBlockInfo>) : Incoming()
+     /** Reply to MapItemRequest (MapItemReply, Low 411). */
+     data class MapItemReply(val flags: Long, val itemType: Int, val items: List<MapItemInfo>) : Incoming()
+@@ -1676,6 +1689,55 @@ object Messages {
+         sessionId: Uuid,
+     ): Outgoing = Outgoing(Msg.EstateCovenantRequest, agentData(agentId, sessionId).toByteArray(), true)
+ 
++    /**
++     * Request the current region's full settings and debug flags (`RequestRegionInfo`, Low 141).
++     */
++    fun requestRegionInfo(
++        agentId: Uuid,
++        sessionId: Uuid,
++    ): Outgoing = Outgoing(Msg.RequestRegionInfo, agentData(agentId, sessionId).toByteArray(), true)
++
++    /**
++     * Send an estate/region owner command (`EstateOwnerMessage`, Low 260).
++     */
++    fun estateOwnerMessage(
++        agentId: Uuid,
++        sessionId: Uuid,
++        method: String,
++        invoice: Uuid,
++        params: List<String>,
++    ): Outgoing {
++        val capped = params.take(255)
++        val w = agentData(agentId, sessionId)
++            .uuid(NULL_UUID) // TransactionID
++            .str1(method)
++            .uuid(invoice)
++            .u8(capped.size)
++        for (p in capped) {
++            w.str1(p)
++        }
++        return Outgoing(Msg.EstateOwnerMessage, w.toByteArray(), true)
++    }
++
++    /**
++     * Request Top Colliders (reportType = 0) or Top Scripts (reportType = 1) (`LandStatRequest`, Low 421).
++     */
++    fun landStatRequest(
++        agentId: Uuid,
++        sessionId: Uuid,
++        reportType: Int,
++        filter: String,
++        requestFlags: Long = 0L,
++        parcelLocalId: Int = 0,
++    ): Outgoing {
++        val w = agentData(agentId, sessionId)
++            .u32(reportType.toLong() and 0xFFFFFFFFL)
++            .u32(requestFlags)
++            .str1(filter)
++            .s32(parcelLocalId)
++        return Outgoing(Msg.LandStatRequest, w.toByteArray(), true)
++    }
++
+     fun moneyBalanceRequest(agentId: Uuid, sessionId: Uuid) =
+         Outgoing(Msg.MoneyBalanceRequest, agentData(agentId, sessionId).uuid(NULL_UUID).toByteArray(), true)
+ 
+@@ -2757,6 +2819,96 @@ object Messages {
+                     estateOwnerId = estateOwnerId,
+                 )
+             }
++            Msg.RegionInfo -> {
++                r.uuid() // AgentID
++                r.uuid() // SessionID
++                val simName = r.str1()
++                val estateId = r.u32()
++                val parentEstateId = r.u32()
++                var regionFlags = r.u32()
++                val simAccess = r.u8()
++                var maxAgents = r.u8()
++                val billableFactor = r.f32()
++                val objectBonusFactor = r.f32()
++                val waterHeight = r.f32()
++                r.f32() // TerrainRaiseLimit
++                r.f32() // TerrainLowerLimit
++                r.s32() // PricePerMeter
++                r.s32() // RedirectGridX
++                r.s32() // RedirectGridY
++                r.bool() // UseEstateSun
++                r.f32() // SunHour
++                if (r.remaining > 0) {
++                    r.str1() // ProductSKU
++                    r.str1() // ProductName
++                    val maxAgents32 = r.u32().toInt()
++                    if (maxAgents32 > 0) maxAgents = maxAgents32
++                    if (r.remaining >= 8) {
++                        r.u32() // HardMaxAgents
++                        r.u32() // HardMaxObjects
++                    }
++                }
++                if (r.remaining > 0) {
++                    val info3Count = r.u8()
++                    if (info3Count > 0 && r.remaining >= 8) {
++                        regionFlags = r.u64()
++                    }
++                }
++                Incoming.RegionInfoReply(
++                    RegionEstateInfo(
++                        simName = simName,
++                        estateName = "",
++                        estateId = estateId,
++                        parentEstateId = parentEstateId,
++                        regionFlags = regionFlags,
++                        simAccess = simAccess,
++                        maxAgents = maxAgents,
++                        billableFactor = billableFactor,
++                        objectBonusFactor = objectBonusFactor,
++                        waterHeight = waterHeight,
++                    ),
++                )
++            }
++            Msg.LandStatReply -> {
++                val reportType = r.u32().toInt()
++                val requestFlags = r.u32()
++                val totalObjectCount = r.u32()
++                val count = if (r.remaining > 0) r.u8() else 0
++                val baseEntries = List(count) {
++                    LandStatEntry(
++                        taskLocalId = r.u32(),
++                        taskId = r.uuid(),
++                        locationX = r.f32(),
++                        locationY = r.f32(),
++                        locationZ = r.f32(),
++                        score = r.f32(),
++                        taskName = r.str1(),
++                        ownerName = r.str1(),
++                    )
++                }
++                val entries = if (r.remaining > 0) {
++                    val extCount = r.u8()
++                    val extRows = List(extCount) {
++                        Triple(r.u32(), r.f32(), r.s32())
++                    }
++                    baseEntries.mapIndexed { idx, row ->
++                        val ext = extRows.getOrNull(idx)
++                        if (ext != null) {
++                            row.copy(timestamp = ext.first, monoScore = ext.second, publicUrls = ext.third)
++                        } else {
++                            row
++                        }
++                    }
++                } else {
++                    baseEntries
++                }
++                Incoming.LandStatReply(
++                    reportType = reportType,
++                    requestFlags = requestFlags,
++                    totalObjectCount = totalObjectCount,
++                    entries = entries,
++                )
++            }
+             Msg.MapBlockReply -> {
+                 r.uuid(); r.u32()
+                 val n = r.u8()
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
+index bdd3529..b7dd02c 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
+@@ -132,6 +132,10 @@ object Msg {
+     /** Submit an in-world abuse or bug report (UserReport, Low 133, NotTrusted, Zerocoded). */
+     val UserReport = low(133)
+     val ChatFromSimulator = low(139)
++    /** Request full region & estate settings from the simulator (RequestRegionInfo, Low 141). */
++    val RequestRegionInfo = low(141)
++    /** Simulator reply with region & estate settings and debug flags (RegionInfo, Low 142). */
++    val RegionInfo = low(142)
+     val RegionHandshake = low(148)
+     val RequestXfer = low(156)
+     val AbortXfer = low(157)
+@@ -182,6 +186,8 @@ object Msg {
+     val LogoutReply = low(253)
+     val ImprovedInstantMessage = low(254)
+     val RetrieveInstantMessages = low(255)
++    /** Send an estate/region owner administration command (EstateOwnerMessage, Low 260). */
++    val EstateOwnerMessage = low(260)
+     val GenericMessage = low(261)
+     val MuteListRequest = low(262)
+     val UpdateMuteListEntry = low(263)
+@@ -267,6 +273,10 @@ object Msg {
+     val MapItemReply = low(411)
+     val ParcelMediaCommandMessage = low(419)
+     val ParcelMediaUpdate = low(420)
++    /** Request Top Colliders or Top Scripts diagnostics for the region (LandStatRequest, Low 421). */
++    val LandStatRequest = low(421)
++    /** Simulator reply with Top Colliders or Top Scripts entries (LandStatReply, Low 422). */
++    val LandStatReply = low(422)
+     val LinkInventoryItem = low(426)
+ }
+ 

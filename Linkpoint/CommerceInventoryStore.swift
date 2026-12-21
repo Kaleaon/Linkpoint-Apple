@@ -301,11 +301,14 @@ final class CommerceInventoryStore {
     private enum LastAppearanceSyncRetry {
         case rebake
         case save(
+            slot: WearableResolutionPolicy.Slot,
             editedParams: [Int: Float],
+            editedTextures: [Int: String],
             saveAsNew: Bool,
             newShapeName: String?,
             newShapeDescription: String?,
             existingAsset: SsaParsedWearableAsset?,
+            existingWearable: CanonicalWearable?,
             existingFetchFailed: Bool
         )
     }
@@ -743,6 +746,11 @@ final class CommerceInventoryStore {
     @ObservationIgnored var onSetObjectPermissions: ((Int64, Int, Bool, Int64, Bool) -> Bool)?
     @ObservationIgnored var onSetObjectSaleInfo: ((Int64, Int, Int) -> Bool)?
     @ObservationIgnored var onSetObjectClickAction: ((Int64, Int) -> Bool)?
+    // Build Studio Features tab write verbs & session clipboard
+    @ObservationIgnored var onUpdateObjectExtraParams: ((Int64, Int, Bool, [UInt8]) -> Bool)?
+    @ObservationIgnored var onSetObjectMaterial: ((Int64, Int) -> Bool)?
+    @ObservationIgnored var onUpdateObjectPhysics: ((Int64, BuildStudioObjectFlags, BuildStudioPhysicsProperties) -> Bool)?
+    var copiedFeaturesDraft: BuildStudioFeaturesDraft?
     // Slice 1: Objects, Area Search, Task Inventory, Quick Unpacker & Notecard Write callbacks
     @ObservationIgnored var onInspectObjectProperties: ((Int64) async -> WorldObjectMetadata?)?
     @ObservationIgnored var onRequestObjectPropertiesBatch: (([UUID]) async -> [WorldObjectMetadata])?
@@ -2773,6 +2781,92 @@ final class CommerceInventoryStore {
             return false
         }
         return handler(localId, flags)
+    }
+
+    /// Updates an object's extra parameters block (`ObjectExtraParams`, Low 99).
+    @discardableResult
+    func updateObjectExtraParams(
+        localId: Int64,
+        paramType: Int,
+        inUse: Bool,
+        data: [UInt8]
+    ) -> Bool {
+        guard hasActiveSession, localId > 0, let handler = onUpdateObjectExtraParams else {
+            return false
+        }
+        return handler(localId, paramType, inUse, data)
+    }
+
+    /// Updates an object's physical material (`ObjectMaterial`, Low 97).
+    @discardableResult
+    func setObjectMaterial(
+        localId: Int64,
+        material: BuildStudioPhysicalMaterial
+    ) -> Bool {
+        guard hasActiveSession, localId > 0, let handler = onSetObjectMaterial else {
+            return false
+        }
+        return handler(localId, material.rawValue)
+    }
+
+    /// Updates an object's physics shape type and physical properties (`ObjectFlagUpdate` ExtraPhysics, Low 94).
+    @discardableResult
+    func updateObjectPhysics(
+        localId: Int64,
+        flags: BuildStudioObjectFlags,
+        physics: BuildStudioPhysicsProperties
+    ) -> Bool {
+        guard hasActiveSession, localId > 0, let handler = onUpdateObjectPhysics else {
+            return false
+        }
+        return handler(localId, flags, physics.clamped())
+    }
+
+    /// Dispatches all validated Features tab settings for a single object in one pass.
+    @discardableResult
+    func applyObjectFeatures(
+        localId: Int64,
+        flags: BuildStudioObjectFlags,
+        draft: BuildStudioFeaturesDraft
+    ) -> Bool {
+        guard hasActiveSession, localId > 0 else {
+            return false
+        }
+        let clamped = draft.clamped()
+        let animeshOk = updateObjectExtraParams(
+            localId: localId,
+            paramType: BuildStudioExtraParamType.extendedMesh,
+            inUse: clamped.animatedMesh,
+            data: clamped.encodedAnimatedMeshBytes()
+        )
+        let flexOk = updateObjectExtraParams(
+            localId: localId,
+            paramType: BuildStudioExtraParamType.flexible,
+            inUse: clamped.flexibleEnabled,
+            data: clamped.encodedFlexibleBytes()
+        )
+        let lightOk = updateObjectExtraParams(
+            localId: localId,
+            paramType: BuildStudioExtraParamType.light,
+            inUse: clamped.lightEnabled,
+            data: clamped.encodedLightBytes()
+        )
+        let lightImageInUse = clamped.lightEnabled && clamped.lightImage.isSpotlight
+        let lightImageOk = updateObjectExtraParams(
+            localId: localId,
+            paramType: BuildStudioExtraParamType.lightImage,
+            inUse: lightImageInUse,
+            data: clamped.encodedLightImageBytes()
+        )
+        let probeOk = updateObjectExtraParams(
+            localId: localId,
+            paramType: BuildStudioExtraParamType.reflectionProbe,
+            inUse: clamped.reflectionProbeEnabled,
+            data: clamped.encodedReflectionProbeBytes()
+        )
+        let materialOk = setObjectMaterial(localId: localId, material: clamped.physicalMaterial)
+        let physicsOk = updateObjectPhysics(localId: localId, flags: flags, physics: clamped.physics)
+        return animeshOk && flexOk && lightOk && lightImageOk && probeOk && materialOk && physicsOk
     }
 
     /// Links two or more prims into a linkset (`ObjectLink`, Low 115).
@@ -6212,13 +6306,13 @@ final class CommerceInventoryStore {
         return BodyShapeEditorPolicy.uploadRoute(hasUpdateCap: hasUpdateCap)
     }
 
-    // MARK: - SSA Shape Studio & Manual Rebake
+    // MARK: - SSA Wearable Studio & Manual Rebake
 
-    /// Returns the currently worn Shape entry (`slot == .shape`), falling
-    /// back to any shape link inside the Current Outfit Folder if
-    /// `wornBySlot` has not yet been populated from UDP.
-    func wornShapeEntry() -> WearableResolutionPolicy.Worn? {
-        if let direct = wearablesController.wornBySlot[.shape] {
+    /// Returns the currently worn entry for `slot` (0–16), falling back to any
+    /// matching link inside the Current Outfit Folder if `wornBySlot` has not
+    /// yet been populated from UDP.
+    func wornWearableEntry(for slot: WearableResolutionPolicy.Slot) -> WearableResolutionPolicy.Worn? {
+        if let direct = wearablesController.wornBySlot[slot] {
             return direct
         }
         guard let cofId = inventorySnapshot.currentOutfitFolderId(),
@@ -6228,14 +6322,14 @@ final class CommerceInventoryStore {
         let policyInv = inventorySnapshot.toWearablePolicyInventory()
         for entry in cofItems {
             let resolved = inventorySnapshot.resolveLinkedItem(entry)
-            let slot = WearableResolutionPolicy.resolveWearableSlot(
+            let resolvedSlot = WearableResolutionPolicy.resolveWearableSlot(
                 entry.toWearablePolicyItem(),
                 inventory: policyInv,
                 worn: wearablesController.wornSorted
             )
-            if slot == .shape {
+            if resolvedSlot == slot {
                 return WearableResolutionPolicy.Worn(
-                    slot: .shape,
+                    slot: slot,
                     itemId: resolved.id,
                     assetId: resolved.assetId ?? WearablesController.nullUUID,
                     name: WearableResolutionPolicy.isBlank(resolved.name) ? entry.name : resolved.name
@@ -6245,36 +6339,58 @@ final class CommerceInventoryStore {
         return nil
     }
 
-    /// Resolves the `InventoryItemInfo` for the currently worn Shape, if loaded.
-    func wornShapeInventoryItem() -> InventoryItemInfo? {
-        guard let worn = wornShapeEntry() else { return nil }
+    /// Returns the currently worn Shape entry (`slot == .shape`).
+    func wornShapeEntry() -> WearableResolutionPolicy.Worn? {
+        wornWearableEntry(for: .shape)
+    }
+
+    /// Resolves the `InventoryItemInfo` for the currently worn wearable in `slot`, if loaded.
+    func wornWearableInventoryItem(for slot: WearableResolutionPolicy.Slot) -> InventoryItemInfo? {
+        guard let worn = wornWearableEntry(for: slot) else { return nil }
         return inventorySnapshot.findItem(id: worn.itemId)
     }
 
-    /// True when the worn shape item is loaded in inventory and its
-    /// effective permissions (`ownerMask & baseMask`) allow modification.
-    var canModifyWornShape: Bool {
-        guard let item = wornShapeInventoryItem() else { return false }
-        return SsaShapeSaveBakePolicy.canModify(
-            ownerMask: item.ownerMask,
-            baseMask: item.baseMask
-        )
+    /// Resolves the `InventoryItemInfo` for the currently worn Shape, if loaded.
+    func wornShapeInventoryItem() -> InventoryItemInfo? {
+        wornWearableInventoryItem(for: .shape)
     }
 
-    /// Evaluates the RLVa triple gate for shape editing.
-    var rlvaBlocksShapeEdit: Bool {
+    /// True when the worn wearable item for `slot` is loaded in inventory and its
+    /// effective permissions (`ownerMask & baseMask`) allow modification.
+    func canModifyWornWearable(slot: WearableResolutionPolicy.Slot) -> Bool {
+        guard let item = wornWearableInventoryItem(for: slot) else { return false }
+        let perms = CanonicalWearablePermissions(
+            baseMask: item.baseMask,
+            ownerMask: item.ownerMask
+        )
+        return perms.isModifiable
+            && SsaShapeSaveBakePolicy.canModify(ownerMask: item.ownerMask, baseMask: item.baseMask)
+    }
+
+    /// True when the worn shape item is loaded in inventory and modifiable.
+    var canModifyWornShape: Bool {
+        canModifyWornWearable(slot: .shape)
+    }
+
+    /// Evaluates the RLVa triple gate for editing a wearable in `slot`.
+    func rlvaBlocksWearableEdit(slot: WearableResolutionPolicy.Slot) -> Bool {
         let canAddGlobal = canAddOutfit(layer: nil)
         let canRemoveGlobal = canRemoveOutfit(layer: nil)
         let canModifyOutfit = AgentWearablesFoundationPolicy.canModifyOutfit(
             canAdd: canAddGlobal,
             canRemove: canRemoveGlobal
         )
-        let shapeLayer = WearableResolutionPolicy.Slot.shape.rlvaLayerName
+        let layerName = slot.rlvaLayerName
         return BodyShapeEditorPolicy.rlvaBlocksShape(
             canModifyOutfit: canModifyOutfit,
-            canAddShape: canAddOutfit(layer: shapeLayer),
-            canRemoveShape: canRemoveOutfit(layer: shapeLayer)
+            canAddShape: canAddOutfit(layer: layerName),
+            canRemoveShape: canRemoveOutfit(layer: layerName)
         )
+    }
+
+    /// Evaluates the RLVa triple gate for shape editing.
+    var rlvaBlocksShapeEdit: Bool {
+        rlvaBlocksWearableEdit(slot: .shape)
     }
 
     /// Current COF folder version (used by `UpdateAvatarAppearance`).
@@ -6286,6 +6402,20 @@ final class CommerceInventoryStore {
         return folder.version
     }
 
+    /// Fetches and parses any worn wearable asset via `ViewerAsset`
+    /// (`bodypart_id` for slots 0–3, `clothing_id` for slots 4–16).
+    func fetchWornWearableAsset(
+        slot: WearableResolutionPolicy.Slot,
+        assetId: UUID
+    ) async -> CanonicalWearable? {
+        guard hasActiveSession else { return nil }
+        return await shapeSyncCoordinator.fetchWornWearableAsset(
+            viewerAssetCapUrl: viewerAssetCapUrl,
+            assetId: assetId,
+            slot: slot
+        )
+    }
+
     /// Fetches and parses the currently worn shape asset via `ViewerAsset`
     /// (`bodypart_id=<assetId>`).
     func fetchWornShapeAsset(assetId: UUID) async -> SsaParsedWearableAsset? {
@@ -6294,6 +6424,90 @@ final class CommerceInventoryStore {
             viewerAssetCapUrl: viewerAssetCapUrl,
             assetId: assetId
         )
+    }
+
+    /// Saves edited wearable parameters and textures for any of the 17 slots
+    /// in-place (`UpdateAgentInventory`) or as a new wearable
+    /// (`NewFileAgentInventory` in Body Parts or Clothing + COF link),
+    /// then bakes appearance via `UpdateAvatarAppearance`.
+    @discardableResult
+    func saveEditedWearable(
+        slot: WearableResolutionPolicy.Slot,
+        editedParams: [Int: Float],
+        editedTextures: [Int: String] = [:],
+        saveAsNew: Bool,
+        newName: String? = nil,
+        newDescription: String? = nil,
+        existingAsset: SsaParsedWearableAsset? = nil,
+        existingWearable: CanonicalWearable? = nil,
+        existingFetchFailed: Bool = false
+    ) async -> SsaShapeSaveOutcome {
+        lastAppearanceSyncRetry = .save(
+            slot: slot,
+            editedParams: editedParams,
+            editedTextures: editedTextures,
+            saveAsNew: saveAsNew,
+            newShapeName: newName,
+            newShapeDescription: newDescription,
+            existingAsset: existingAsset,
+            existingWearable: existingWearable,
+            existingFetchFailed: existingFetchFailed
+        )
+
+        let worn = wornWearableEntry(for: slot)
+        let invItem = wornWearableInventoryItem(for: slot)
+        let ownerIdString = (selfId ?? WearablesController.nullUUID).uuidString.lowercased()
+        let creatorIdString = (invItem?.creatorId ?? selfId ?? WearablesController.nullUUID).uuidString.lowercased()
+        let targetFolderId = inventorySnapshot.wearableFolderId(for: slot) ?? inventorySnapshot.rootId
+
+        let itemModifiable: Bool = invItem.map {
+            let perms = CanonicalWearablePermissions(baseMask: $0.baseMask, ownerMask: $0.ownerMask)
+            return perms.isModifiable
+        } ?? false
+        let assetModifiable = existingWearable?.permissions.isModifiable ?? true
+
+        let request = SsaShapeSaveRequest(
+            slot: slot,
+            editedParams: editedParams,
+            editedTextures: editedTextures,
+            saveAsNew: saveAsNew,
+            newShapeName: newName,
+            newShapeDescription: newDescription,
+            existingAsset: existingAsset,
+            canonicalExistingAsset: existingWearable,
+            existingFetchFailed: existingFetchFailed,
+            wornItemId: worn?.itemId,
+            wornItemName: invItem?.name ?? worn?.name,
+            wornItemKnown: invItem != nil,
+            wornItemCanModify: itemModifiable && assetModifiable,
+            bodyPartsFolderId: targetFolderId,
+            cofVersion: currentOutfitFolderVersion,
+            ownerId: ownerIdString,
+            creatorId: creatorIdString,
+            rlvaBlocked: rlvaBlocksWearableEdit(slot: slot)
+        )
+
+        let outcome = await shapeSyncCoordinator.saveShape(
+            request: request,
+            connected: hasActiveSession,
+            capabilities: capabilities,
+            supportsLiveWearablePackets: supportsLiveWearablePackets,
+            onLinkNewShapeToCof: { [weak self] itemId, assetId, name, desc in
+                await self?.wearablesController.linkAndWearSavedWearable(
+                    slot: slot,
+                    itemId: itemId,
+                    assetId: assetId,
+                    name: name,
+                    description: desc
+                )
+            }
+        )
+
+        if outcome.state == SsaShapeSaveBakePolicy.bakeAfterUploadFailed {
+            // Upload succeeded; tapping Retry should only re-request the bake.
+            lastAppearanceSyncRetry = .rebake
+        }
+        return outcome
     }
 
     /// Saves edited shape parameters in-place (`UpdateAgentInventory`) or
@@ -6308,61 +6522,15 @@ final class CommerceInventoryStore {
         existingAsset: SsaParsedWearableAsset? = nil,
         existingFetchFailed: Bool = false
     ) async -> SsaShapeSaveOutcome {
-        lastAppearanceSyncRetry = .save(
+        await saveEditedWearable(
+            slot: .shape,
             editedParams: editedParams,
             saveAsNew: saveAsNew,
-            newShapeName: newShapeName,
-            newShapeDescription: newShapeDescription,
+            newName: newShapeName,
+            newDescription: newShapeDescription,
             existingAsset: existingAsset,
             existingFetchFailed: existingFetchFailed
         )
-
-        let worn = wornShapeEntry()
-        let invItem = wornShapeInventoryItem()
-        let ownerIdString = (selfId ?? WearablesController.nullUUID).uuidString.lowercased()
-        let creatorIdString = (invItem?.creatorId ?? selfId ?? WearablesController.nullUUID).uuidString.lowercased()
-        let bodyPartsFolderId = inventorySnapshot.bodyPartsFolderId() ?? inventorySnapshot.rootId
-
-        let request = SsaShapeSaveRequest(
-            editedParams: editedParams,
-            saveAsNew: saveAsNew,
-            newShapeName: newShapeName,
-            newShapeDescription: newShapeDescription,
-            existingAsset: existingAsset,
-            existingFetchFailed: existingFetchFailed,
-            wornItemId: worn?.itemId,
-            wornItemName: invItem?.name ?? worn?.name,
-            wornItemKnown: invItem != nil,
-            wornItemCanModify: invItem.map {
-                SsaShapeSaveBakePolicy.canModify(ownerMask: $0.ownerMask, baseMask: $0.baseMask)
-            } ?? false,
-            bodyPartsFolderId: bodyPartsFolderId,
-            cofVersion: currentOutfitFolderVersion,
-            ownerId: ownerIdString,
-            creatorId: creatorIdString,
-            rlvaBlocked: rlvaBlocksShapeEdit
-        )
-
-        let outcome = await shapeSyncCoordinator.saveShape(
-            request: request,
-            connected: hasActiveSession,
-            capabilities: capabilities,
-            supportsLiveWearablePackets: supportsLiveWearablePackets,
-            onLinkNewShapeToCof: { [weak self] itemId, assetId, name, desc in
-                await self?.wearablesController.linkAndWearSavedShape(
-                    itemId: itemId,
-                    assetId: assetId,
-                    name: name,
-                    description: desc
-                )
-            }
-        )
-
-        if outcome.state == SsaShapeSaveBakePolicy.bakeAfterUploadFailed {
-            // Upload succeeded; tapping Retry should only re-request the bake.
-            lastAppearanceSyncRetry = .rebake
-        }
-        return outcome
     }
 
     /// Triggers a manual Server-Side Appearance rebake via `UpdateAvatarAppearance`.
@@ -6382,19 +6550,25 @@ final class CommerceInventoryStore {
         case .rebake, .none:
             _ = await requestManualRebake()
         case .save(
+            let slot,
             let editedParams,
+            let editedTextures,
             let saveAsNew,
             let newShapeName,
             let newShapeDescription,
             let existingAsset,
+            let existingWearable,
             let existingFetchFailed
         ):
-            _ = await saveEditedShape(
+            _ = await saveEditedWearable(
+                slot: slot,
                 editedParams: editedParams,
+                editedTextures: editedTextures,
                 saveAsNew: saveAsNew,
-                newShapeName: newShapeName,
-                newShapeDescription: newShapeDescription,
+                newName: newShapeName,
+                newDescription: newShapeDescription,
                 existingAsset: existingAsset,
+                existingWearable: existingWearable,
                 existingFetchFailed: existingFetchFailed
             )
         }

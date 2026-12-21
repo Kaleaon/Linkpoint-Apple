@@ -510,18 +510,6 @@ if [ -f "$SCRIPT_REVOCATION_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
   fi
 fi
 
-# Apply staged Animation Explorer patch (per-object revokePermissions,
-# bounded self-avatar animation history, requestAnimationSourceMetadata,
-# and decoded .anim basePriority lookup) if upstream has not landed it yet.
-ANIMATION_EXPLORER_PATCH="$REPO_ROOT/docs/linkpoint-base-animation-explorer.patch"
-if [ -f "$ANIMATION_EXPLORER_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
-  if ! grep -q "fun requestAnimationSourceMetadata(" "$VIEWER_SESSION_KT"; then
-    echo "Applying staged Animation Explorer patch to $BASE"
-    git -C "$BASE" apply --check "$ANIMATION_EXPLORER_PATCH"
-    git -C "$BASE" apply "$ANIMATION_EXPLORER_PATCH"
-  fi
-fi
-
 # Apply staged profile pick/classified write verbs patch (PickInfoUpdate Low 185,
 # PickDelete Low 186, ClassifiedInfoUpdate Low 45, ClassifiedDelete Low 46, and
 # ViewerSession.updatePick/deletePick/updateClassified/deleteClassified alongside
@@ -546,6 +534,46 @@ if [ -f "$GROUP_LAND_MONEY_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
     echo "Applying staged group Land & L\$ patch to $BASE"
     git -C "$BASE" apply --check "$GROUP_LAND_MONEY_PATCH"
     git -C "$BASE" apply "$GROUP_LAND_MONEY_PATCH"
+  fi
+fi
+
+# Apply staged Build Studio Features tab write verbs & SimObject extra-param
+# hydration patch (updateObjectExtraParams, setObjectMaterial,
+# updateObjectPhysics, ObjectMaterial Low 97, ObjectFlagUpdate ExtraPhysics,
+# plus SimObject.material/flexibleData/lightData/lightImageData/reflectionProbeData)
+# if upstream linkpoint-base has not landed them yet (idempotent).
+BUILD_FEATURES_VERBS_PATCH="$REPO_ROOT/docs/linkpoint-base-build-features-verbs.patch"
+if [ -f "$BUILD_FEATURES_VERBS_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+  if ! grep -q "fun updateObjectExtraParams(" "$VIEWER_SESSION_KT"; then
+    echo "Applying staged build features verbs patch to $BASE"
+    git -C "$BASE" apply --check "$BUILD_FEATURES_VERBS_PATCH"
+    git -C "$BASE" apply "$BUILD_FEATURES_VERBS_PATCH"
+  fi
+fi
+
+# Apply staged Region & Estate tools patch (Msg.RequestRegionInfo Low 141,
+# Msg.RegionInfo Low 142, Msg.EstateOwnerMessage Low 260, Msg.LandStatRequest
+# Low 421, Msg.LandStatReply Low 422, ViewerSession.requestRegionInfo,
+# ViewerSession.sendEstateOwnerMessage, ViewerSession.requestLandStat)
+# if upstream linkpoint-base has not landed them yet (idempotent).
+REGION_ESTATE_TOOLS_PATCH="$REPO_ROOT/docs/linkpoint-base-region-estate-tools.patch"
+if [ -f "$REGION_ESTATE_TOOLS_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+  if ! grep -q "suspend fun requestRegionInfo(" "$VIEWER_SESSION_KT"; then
+    echo "Applying staged Region & Estate tools patch to $BASE"
+    git -C "$BASE" apply --check "$REGION_ESTATE_TOOLS_PATCH"
+    git -C "$BASE" apply "$REGION_ESTATE_TOOLS_PATCH"
+  fi
+fi
+
+# Apply staged Animation Explorer patch (per-object revokePermissions,
+# bounded self-avatar animation history, requestAnimationSourceMetadata,
+# and decoded .anim basePriority lookup) if upstream has not landed it yet.
+ANIMATION_EXPLORER_PATCH="$REPO_ROOT/docs/linkpoint-base-animation-explorer.patch"
+if [ -f "$ANIMATION_EXPLORER_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+  if ! grep -q "fun requestAnimationSourceMetadata(" "$VIEWER_SESSION_KT"; then
+    echo "Applying staged Animation Explorer patch to $BASE"
+    git -C "$BASE" apply --check "$ANIMATION_EXPLORER_PATCH"
+    git -C "$BASE" apply "$ANIMATION_EXPLORER_PATCH"
   fi
 fi
 

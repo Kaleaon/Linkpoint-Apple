@@ -1,0 +1,305 @@
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+index 171e206..7711b39 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+@@ -7569,6 +7569,76 @@ class ViewerSession(
+         return true
+     }
+ 
++    // ---- Build Studio Features Tab Verbs ----------------------------------------------------------
++
++    /**
++     * Update an object's extra parameters block (`ObjectExtraParams`, Low 99).
++     * Supported param types include `0x10` (PARAMS_FLEXIBLE), `0x20` (PARAMS_LIGHT),
++     * `0x40` (PARAMS_LIGHT_IMAGE), `0x70` (PARAMS_EXTENDED_MESH), and `0x90` (PARAMS_REFLECTION_PROBE).
++     */
++    fun updateObjectExtraParams(
++        localId: Long,
++        paramType: Int,
++        paramInUse: Boolean,
++        paramData: ByteArray,
++    ): Boolean {
++        val c = circuit ?: return false
++        if (localId <= 0L) return false
++        c.send(
++            Messages.objectExtraParams(
++                agentId = agentId,
++                sessionId = sessionId,
++                objectLocalId = localId,
++                paramType = paramType,
++                paramInUse = paramInUse,
++                paramData = paramData,
++            ),
++        )
++        return true
++    }
++
++    /** Update an object's physical material (`ObjectMaterial`, Low 97). */
++    fun setObjectMaterial(localId: Long, material: Int): Boolean {
++        val c = circuit ?: return false
++        if (localId <= 0L) return false
++        c.send(Messages.objectMaterial(agentId, sessionId, localId, material))
++        return true
++    }
++
++    /** Update an object's physics shape type and physical properties (`ObjectFlagUpdate` ExtraPhysics, Low 94). */
++    fun updateObjectPhysics(
++        localId: Long,
++        usePhysics: Boolean,
++        isTemporary: Boolean,
++        isPhantom: Boolean,
++        castsShadows: Boolean = false,
++        physicsShapeType: Int = 0,
++        density: Float = 1000f,
++        friction: Float = 0.6f,
++        restitution: Float = 0.5f,
++        gravityMultiplier: Float = 1f,
++    ): Boolean {
++        val c = circuit ?: return false
++        if (localId <= 0L) return false
++        c.send(
++            Messages.objectPhysicsUpdate(
++                agentId = agentId,
++                sessionId = sessionId,
++                localId = localId,
++                usePhysics = usePhysics,
++                isTemporary = isTemporary,
++                isPhantom = isPhantom,
++                castsShadows = castsShadows,
++                physicsShapeType = physicsShapeType,
++                density = density,
++                friction = friction,
++                restitution = restitution,
++                gravityMultiplier = gravityMultiplier,
++            ),
++        )
++        return true
++    }
++
+     // ---- Trust & Safety: Abuse Report (UserReport, Low 133) ----------------------------------------
+ 
+     /**
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
+index 3eb894d..01377a0 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
+@@ -1011,6 +1011,61 @@ object Messages {
+         true,
+     )
+ 
++    /**
++     * Update an object's physical material (`ObjectMaterial`, Low 97).
++     * Material: 0=Stone, 1=Metal, 2=Glass, 3=Wood, 4=Flesh, 5=Plastic, 6=Rubber, 7=Light.
++     */
++    fun objectMaterial(
++        agentId: Uuid,
++        sessionId: Uuid,
++        localId: Long,
++        material: Int,
++    ): Outgoing = Outgoing(
++        Msg.ObjectMaterial,
++        agentData(agentId, sessionId)
++            .u8(1)
++            .u32(localId)
++            .u8(material and 0xFF)
++            .toByteArray(),
++        true,
++    )
++
++    /**
++     * Update an object's physics shape type and physical properties via the `ExtraPhysics`
++     * variable block of `ObjectFlagUpdate` (Low 94).
++     * PhysicsShapeType: 0=Prim, 1=None, 2=ConvexHull.
++     */
++    fun objectPhysicsUpdate(
++        agentId: Uuid,
++        sessionId: Uuid,
++        localId: Long,
++        usePhysics: Boolean,
++        isTemporary: Boolean,
++        isPhantom: Boolean,
++        castsShadows: Boolean = false,
++        physicsShapeType: Int = 0,
++        density: Float = 1000f,
++        friction: Float = 0.6f,
++        restitution: Float = 0.5f,
++        gravityMultiplier: Float = 1f,
++    ): Outgoing = Outgoing(
++        Msg.ObjectFlagUpdate,
++        agentData(agentId, sessionId)
++            .u32(localId)
++            .bool(usePhysics)
++            .bool(isTemporary)
++            .bool(isPhantom)
++            .bool(castsShadows)
++            .u8(1)
++            .u8(physicsShapeType.coerceIn(0, 2))
++            .f32(density.coerceIn(1f, 22587f))
++            .f32(friction.coerceIn(0f, 255f))
++            .f32(restitution.coerceIn(0f, 1f))
++            .f32(gravityMultiplier.coerceIn(-1f, 28f))
++            .toByteArray(),
++        true,
++    )
++
+     /** Link two or more prims into a linkset (ObjectLink, Low 115). */
+     fun objectLink(agentId: Uuid, sessionId: Uuid, localIds: List<Long>): Outgoing {
+         val w = agentData(agentId, sessionId).u8(localIds.size)
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
+index bdd3529..5bf7308 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
+@@ -102,6 +102,8 @@ object Msg {
+     val ObjectClickAction = low(95)
+     /** Update an object's legacy TextureEntry block (ObjectImage, Low 96): AgentData + ObjectData (ObjectLocalID, MediaURL, TextureEntry). */
+     val ObjectImage = low(96)
++    /** Update an object's physical material byte (ObjectMaterial, Low 97). */
++    val ObjectMaterial = low(97)
+     val ObjectShape = low(98)
+     /** Reset an LSL script inside an object (ScriptReset, Low 246). */
+     val ScriptReset = low(246)
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/scene/ObjectDecoder.kt b/src/commonMain/kotlin/app/linkpoint/core/scene/ObjectDecoder.kt
+index 7859e9f..b3b23ff 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/scene/ObjectDecoder.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/scene/ObjectDecoder.kt
+@@ -49,7 +49,7 @@ object ObjectDecoder {
+         repeat(n) {
+             val localId = r.u32(); val state = r.u8()
+             val fullId = r.uuid(); r.u32()
+-            val pcode = r.u8(); r.u8(); val clickAction = r.u8()
++            val pcode = r.u8(); val material = r.u8(); val clickAction = r.u8()
+             val scale = Vec3(r.f32(), r.f32(), r.f32())
+             val motionLen = r.u8(); val motionStart = r.sliceStart(motionLen)
+             val parent = r.u32()
+@@ -105,6 +105,11 @@ object ObjectDecoder {
+                     updateFlags = flags,
+                     sound = sound(soundId, soundGain, soundFlags, soundRadius, soundOwner),
+                     clickAction = clickAction,
++                    material = material,
++                    flexibleData = ex.flexibleData,
++                    lightData = ex.lightData,
++                    lightImageData = ex.lightImageData,
++                    reflectionProbeData = ex.reflectionProbeData,
+                 ),
+             )
+         }
+@@ -151,7 +156,7 @@ object ObjectDecoder {
+             val fullId = c.uuid()
+             val localId = c.u32()
+             val pcode = c.u8()
+-            val state = c.u8(); c.skip(4); c.u8(); val clickAction = c.u8() // crc, material, click action
++            val state = c.u8(); c.skip(4); val material = c.u8(); val clickAction = c.u8() // crc, material, click action
+             val scale = Vec3(c.f32(), c.f32(), c.f32())
+             val pos = Vec3(c.f32(), c.f32(), c.f32())
+             val rot = Quat.fromPacked(c.f32(), c.f32(), c.f32())
+@@ -215,6 +220,8 @@ object ObjectDecoder {
+                 textures = te, materialIds = ex.materialIds, sculpt = ex.sculpt, hasFlexible = ex.flexible, text = text?.ifEmpty { null },
+                 hasLight = ex.hasLight, extendedMeshFlags = ex.extendedMeshFlags,
+                 particles = particles, updateFlags = updateFlags, sound = sound, clickAction = clickAction,
++                material = material, flexibleData = ex.flexibleData, lightData = ex.lightData,
++                lightImageData = ex.lightImageData, reflectionProbeData = ex.reflectionProbeData,
+             )
+         } catch (_: IndexOutOfBoundsException) {
+             return null
+@@ -234,6 +241,10 @@ object ObjectDecoder {
+         val hasLight: Boolean = false,
+         /** The object's extended-mesh flags (ExtraParams 0x70, U-58); 0 when no 0x70 block arrived. */
+         val extendedMeshFlags: Long = 0,
++        val flexibleData: ByteArray? = null,
++        val lightData: ByteArray? = null,
++        val lightImageData: ByteArray? = null,
++        val reflectionProbeData: ByteArray? = null,
+     )
+ 
+     private val EMPTY_EXTRA = Extra(null, false)
+@@ -244,19 +255,34 @@ object ObjectDecoder {
+         var hasLight = false
+         var extendedMeshFlags = 0L
+         var materialIds: Map<Int, Uuid> = emptyMap()
++        var flexibleData: ByteArray? = null
++        var lightData: ByteArray? = null
++        var lightImageData: ByteArray? = null
++        var reflectionProbeData: ByteArray? = null
+         val count = c.u8()
+         repeat(count) {
+             val type = c.u16()
+             val len = c.u32().toInt()
+             val remaining = c.end - c.pos
+             when (type) {
+-                0x10 -> flexible = true
++                0x10 -> {
++                    flexible = true
++                    if (len >= 16 && len <= remaining) {
++                        flexibleData = c.d.copyOfRange(c.pos, c.pos + len)
++                    }
++                }
+                 // ExtraParamType.Light (LibreMetaverse EnumsPrimitive.cs):
+-                // a light block is present; its contents are not decoded
+-                // (the light's parameters live in the block), only the
+-                // presence, which is what the render-cost path needs.
+-                0x20 -> hasLight = true
++                // record presence for render-cost path and preserve raw payload for Build Studio & renderer.
++                0x20 -> {
++                    hasLight = true
++                    if (len >= 16 && len <= remaining) {
++                        lightData = c.d.copyOfRange(c.pos, c.pos + len)
++                    }
++                }
+                 0x30, 0x60 -> if (len >= 17 && len <= remaining) { val at = c.pos; sculpt = SculptInfo(c.uuidAt(at), c.byteAt(at + 16)) }
++                0x40 -> if (len >= 28 && len <= remaining) {
++                    lightImageData = c.d.copyOfRange(c.pos, c.pos + len)
++                }
+                 // Extended-mesh params (U-58, `LLExtendedMeshParams`,
+                 // llprimitive.cpp @ cf586871:2273-2285): a single U32
+                 // "flags", packed little-endian (`htolememcpy`,
+@@ -269,6 +295,10 @@ object ObjectDecoder {
+                 0x80 -> if (len >= 1 && len <= remaining) {
+                     materialIds = runCatching { parseRenderMaterialParams(c.d.copyOfRange(c.pos, c.pos + len)) }.getOrElse { emptyMap() }
+                 }
++                // Reflection probe params (LLReflectionProbeParams, 9 bytes LE).
++                0x90 -> if (len >= 9 && len <= remaining) {
++                    reflectionProbeData = c.d.copyOfRange(c.pos, c.pos + len)
++                }
+             }
+             // A lying length must drop the block, not the object:
+             // clamp the skip to the section's remaining bytes (a
+@@ -276,7 +306,17 @@ object ObjectDecoder {
+             // negative one abandons the rest of the section).
+             c.skip(if (len < 0 || len > remaining) remaining else len)
+         }
+-        return Extra(sculpt, flexible, materialIds, hasLight, extendedMeshFlags)
++        return Extra(
++            sculpt = sculpt,
++            flexible = flexible,
++            materialIds = materialIds,
++            hasLight = hasLight,
++            extendedMeshFlags = extendedMeshFlags,
++            flexibleData = flexibleData,
++            lightData = lightData,
++            lightImageData = lightImageData,
++            reflectionProbeData = reflectionProbeData,
++        )
+     }
+ 
+     /** Little-endian cursor over a bounded slice `[start, end)` of a byte array. */
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/scene/Objects.kt b/src/commonMain/kotlin/app/linkpoint/core/scene/Objects.kt
+index 86cb0d3..657f6f6 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/scene/Objects.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/scene/Objects.kt
+@@ -84,6 +84,16 @@ data class SimObject(
+     val updateFlags: Long = 0,
+     val sound: ObjectSound? = null,
+     val clickAction: Int = 0,
++    /** Physical material byte (`ObjectMaterial` / `ObjectUpdate`: 0=Stone..7=Light; default 3=Wood). */
++    val material: Int = 3,
++    /** Raw `PARAMS_FLEXIBLE` (`0x10`, 16 bytes) extra-param payload when present. */
++    val flexibleData: ByteArray? = null,
++    /** Raw `PARAMS_LIGHT` (`0x20`, 16 bytes) extra-param payload when present. */
++    val lightData: ByteArray? = null,
++    /** Raw `PARAMS_LIGHT_IMAGE` (`0x40`, 28 bytes) extra-param payload when present. */
++    val lightImageData: ByteArray? = null,
++    /** Raw `PARAMS_REFLECTION_PROBE` (`0x90`, 9 bytes) extra-param payload when present. */
++    val reflectionProbeData: ByteArray? = null,
+ ) {
+     val isAvatar get() = pcode == PCode.AVATAR
+     /**
