@@ -192,7 +192,10 @@ struct AppearanceView: View {
         let toSave = CustomTheme(
             version: CustomThemeCodec.schemaVersion,
             active: true,
-            name: CustomThemeCodec.normalizeThemeName(customThemeDraft.draftTheme.name),
+            name: CustomThemeCodec.normalizeThemeName(
+                customThemeDraft.draftTheme.name,
+                localizedDefaultName: L10n.Shell.Appearance
+                    .themeNamePlaceholder.localized(in: locale)),
             colors: customThemeDraft.draftTheme.colors
         )
         customThemeDraft.markSaved(toSave)

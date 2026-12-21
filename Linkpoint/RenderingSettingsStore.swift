@@ -874,7 +874,9 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             layoutKey: appearance.layoutKey,
             paletteKey: appearance.paletteKey,
             glassEffectsEnabled: appearance.glassEffectsEnabled,
-            persistedCustomTheme: CustomThemeCodec.parsePersistedOrNull(appearance.customThemeJson),
+            persistedCustomTheme: CustomThemeCodec.parsePersistedOrNull(
+                appearance.customThemeJson,
+                localizedDefaultName: localizedThemeDefaultName),
             previewCustomTheme: nil
         )
         #if !SWIFT_PACKAGE
@@ -1841,7 +1843,9 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
                 layoutKey: pending.layoutKey,
                 paletteKey: pending.paletteKey,
                 glassEffectsEnabled: pending.glassEffectsEnabled,
-                persistedCustomTheme: CustomThemeCodec.parsePersistedOrNull(pending.customThemeJson),
+                persistedCustomTheme: CustomThemeCodec.parsePersistedOrNull(
+                pending.customThemeJson,
+                localizedDefaultName: localizedThemeDefaultName),
                 previewCustomTheme: nil
             )
             return
@@ -1853,7 +1857,9 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             layoutKey: parsed.layoutKey,
             paletteKey: parsed.paletteKey,
             glassEffectsEnabled: parsed.glassEffectsEnabled,
-            persistedCustomTheme: CustomThemeCodec.parsePersistedOrNull(parsed.customThemeJson),
+            persistedCustomTheme: CustomThemeCodec.parsePersistedOrNull(
+                parsed.customThemeJson,
+                localizedDefaultName: localizedThemeDefaultName),
             previewCustomTheme: nil
         )
     }
@@ -1906,12 +1912,21 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         setCustomThemePreview(nil)
     }
 
+    /// Localized blank-name fallback for custom themes, resolved in
+    /// the in-app locale (Android ea79fa70 placeholder contract).
+    private var localizedThemeDefaultName: String {
+        L10n.Shell.Appearance.themeNamePlaceholder
+            .localized(in: appLocale)
+    }
+
     /// Persists `theme` to per-account storage under `custom_theme_v1` and activates it immediately.
     func saveCustomTheme(_ theme: CustomTheme) {
         let normalized = CustomTheme(
             version: CustomThemeCodec.schemaVersion,
             active: true,
-            name: CustomThemeCodec.normalizeThemeName(theme.name),
+            name: CustomThemeCodec.normalizeThemeName(
+                theme.name,
+                localizedDefaultName: localizedThemeDefaultName),
             colors: theme.colors
         )
         applyAppearance(
@@ -1928,7 +1943,8 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     /// Fails closed on invalid/oversized/unsupported payloads, leaving the active theme intact.
     @discardableResult
     func importCustomThemeJson(_ json: String) -> ThemeValidationResult {
-        let validation = CustomThemeCodec.validateThemeJson(json)
+        let validation = CustomThemeCodec.validateThemeJson(
+            json, localizedDefaultName: localizedThemeDefaultName)
         if validation.valid, let imported = validation.theme {
             saveCustomTheme(imported)
         }
@@ -2202,7 +2218,11 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     }
 
     private func saveAppearance() {
-        let customJson = persistedCustomTheme.map { CustomThemeCodec.toJsonString($0, pretty: false) }
+        let customJson = persistedCustomTheme.map {
+            CustomThemeCodec.toJsonString(
+                $0, pretty: false,
+                localizedDefaultName: localizedThemeDefaultName)
+        }
         let value = AppearanceValue(
             layoutKey: appearanceLayoutKey,
             paletteKey: appearancePaletteKey,

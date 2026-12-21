@@ -614,3 +614,64 @@ final class CustomThemeStudioTests: XCTestCase {
         XCTAssertEqual(state.draftTheme.colors["pri"], originalPrimary)
     }
 }
+
+
+final class CustomThemeLocalizedDefaultNameTests: XCTestCase {
+    private let colors: [String: String] = [
+        "pri": "#6CFF9A", "sec": "#8AD0B0", "sec2": "#F2A65A",
+        "bg": "#0A1112", "surf": "#101A1C", "surf2": "#1B2A2D",
+        "ink": "#D7F5E6", "ink2": "#A7C8BC", "ok": "#6CFF9A",
+        "warn": "#FFC98A", "err": "#FF8093",
+    ]
+
+    func testBlankNameFallsBackToLocalizedDefault() {
+        let localized = "Mein Linkpoint-Theme"
+        XCTAssertEqual(
+            CustomThemeCodec.normalizeThemeName(
+                nil, localizedDefaultName: localized),
+            localized)
+        XCTAssertEqual(
+            CustomThemeCodec.normalizeThemeName(
+                "   ", localizedDefaultName: localized),
+            localized)
+    }
+
+    func testNonBlankNameWinsAndBlankLocalizedFallsToEnglish() {
+        XCTAssertEqual(
+            CustomThemeCodec.normalizeThemeName(
+                "  Neon  ", localizedDefaultName: "Mein"),
+            "Neon")
+        XCTAssertEqual(
+            CustomThemeCodec.normalizeThemeName(
+                nil, localizedDefaultName: "   "),
+            CustomThemeCodec.defaultThemeName)
+        XCTAssertEqual(
+            CustomThemeCodec.normalizeThemeName(nil),
+            CustomThemeCodec.defaultThemeName)
+    }
+
+    func testLocalizedDefaultIsTrimmedAndCapped() {
+        let long = "  " + String(repeating: "x", count: 60)
+        XCTAssertEqual(
+            CustomThemeCodec.normalizeThemeName(
+                nil, localizedDefaultName: long),
+            String(repeating: "x",
+                   count: CustomThemeCodec.maxThemeNameLength))
+    }
+
+    func testCodecRoundTripKeepsLocalizedBlankName() {
+        let localized = "Mon theme Linkpoint"
+        let theme = CustomTheme(name: "  ", colors: colors)
+        let json = CustomThemeCodec.toJsonString(
+            theme, pretty: false, localizedDefaultName: localized)
+        XCTAssertTrue(json.contains(localized))
+        let parsed = CustomThemeCodec.parsePersistedOrNull(
+            json, localizedDefaultName: localized)
+        XCTAssertEqual(parsed?.name, localized)
+        let encoded = CustomThemeCodec.encodeSharedTheme(
+            theme, localizedDefaultName: localized)
+        let decoded = CustomThemeCodec.decodeSharedTheme(
+            encoded, localizedDefaultName: localized)
+        XCTAssertEqual(decoded?.name, localized)
+    }
+}

@@ -459,7 +459,12 @@ struct CustomThemeStudioView: View {
                 Button {
                     actionHapticCount += 1
                     exportDocument = CustomThemeJSONDocument(
-                        jsonText: CustomThemeCodec.toJsonString(draftTheme, pretty: true)
+                        jsonText: CustomThemeCodec.toJsonString(
+                            draftTheme, pretty: true,
+                            localizedDefaultName:
+                                L10n.Shell.Appearance
+                                    .themeNamePlaceholder
+                                    .localized(in: locale))
                     )
                     isExportingJSON = true
                 } label: {
@@ -531,7 +536,10 @@ struct CustomThemeStudioView: View {
         let toSave = CustomTheme(
             version: CustomThemeCodec.schemaVersion,
             active: true,
-            name: CustomThemeCodec.normalizeThemeName(draftTheme.name),
+            name: CustomThemeCodec.normalizeThemeName(
+                draftTheme.name,
+                localizedDefaultName: L10n.Shell.Appearance
+                    .themeNamePlaceholder.localized(in: locale)),
             colors: draftTheme.colors
         )
         draftState.markSaved(toSave)

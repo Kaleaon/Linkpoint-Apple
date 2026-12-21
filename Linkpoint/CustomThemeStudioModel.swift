@@ -342,12 +342,24 @@ enum CustomThemeCodec {
     }
 
     /// Trims and caps a custom theme name to `maxThemeNameLength` characters,
-    /// falling back to `defaultThemeName` when blank.
-    static func normalizeThemeName(_ raw: String?) -> String {
-        guard let raw else { return defaultThemeName }
+    /// falling back to `localizedDefaultName` when blank. The English
+    /// `defaultThemeName` default keeps tests and previews stable; hosts
+    /// pass the localized theme-studio placeholder so a blank name is
+    /// saved and displayed in the user's language (Android ea79fa70).
+    static func normalizeThemeName(
+        _ raw: String?,
+        localizedDefaultName: String = defaultThemeName
+    ) -> String {
+        let fallbackTrimmed = localizedDefaultName
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let fallbackCapped = String(
+            fallbackTrimmed.prefix(maxThemeNameLength))
+        let fallback = fallbackCapped.isEmpty
+            ? defaultThemeName : fallbackCapped
+        guard let raw else { return fallback }
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         let capped = String(trimmed.prefix(maxThemeNameLength))
-        return capped.isEmpty ? defaultThemeName : capped
+        return capped.isEmpty ? fallback : capped
     }
 
     // MARK: - JSON Validation & Serialization
@@ -365,7 +377,8 @@ enum CustomThemeCodec {
     /// `linkpoint-design` `validateThemeJson`.
     static func validateThemeJson(
         _ jsonInput: String?,
-        maxBytes: Int = maxThemeFileSize
+        maxBytes: Int = maxThemeFileSize,
+        localizedDefaultName: String = defaultThemeName
     ) -> ThemeValidationResult {
         guard let jsonInput, !jsonInput.isEmpty else {
             return .failure([.emptyPayload])
@@ -456,7 +469,8 @@ enum CustomThemeCodec {
         } else {
             rawName = nil
         }
-        let themeName = normalizeThemeName(rawName)
+        let themeName = normalizeThemeName(
+            rawName, localizedDefaultName: localizedDefaultName)
 
         return .success(
             CustomTheme(
@@ -469,7 +483,11 @@ enum CustomThemeCodec {
     }
 
     /// Serializes `theme` into version 1 JSON compatible with upstream `validateThemeJson`.
-    static func toJsonString(_ theme: CustomTheme, pretty: Bool = true) -> String {
+    static func toJsonString(
+        _ theme: CustomTheme,
+        pretty: Bool = true,
+        localizedDefaultName: String = defaultThemeName
+    ) -> String {
         var colorsDict: [String: String] = [:]
         for token in editableThemeTokens {
             guard let hex = theme.colors[token.key], isValidHexColor(hex) else { continue }
@@ -478,7 +496,9 @@ enum CustomThemeCodec {
         let payload: [String: Any] = [
             "version": schemaVersion,
             "active": theme.active,
-            "name": normalizeThemeName(theme.name),
+            "name": normalizeThemeName(
+                theme.name,
+                localizedDefaultName: localizedDefaultName),
             "colors": colorsDict,
         ]
         var options: JSONSerialization.WritingOptions = [.sortedKeys]
@@ -494,19 +514,28 @@ enum CustomThemeCodec {
     }
 
     /// Safely parses persisted v1 JSON, returning nil if absent or invalid.
-    static func parsePersistedOrNull(_ rawJson: String?) -> CustomTheme? {
+    static func parsePersistedOrNull(
+        _ rawJson: String?,
+        localizedDefaultName: String = defaultThemeName
+    ) -> CustomTheme? {
         guard let rawJson else { return nil }
         let trimmed = rawJson.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
-        let result = validateThemeJson(trimmed)
+        let result = validateThemeJson(
+            trimmed, localizedDefaultName: localizedDefaultName)
         return result.valid ? result.theme : nil
     }
 
     // MARK: - Unpadded Base64url Share Codec
 
     /// Encodes `theme` as an unpadded base64url string matching upstream `encodeSharedTheme`.
-    static func encodeSharedTheme(_ theme: CustomTheme) -> String {
-        let compactJson = toJsonString(theme, pretty: false)
+    static func encodeSharedTheme(
+        _ theme: CustomTheme,
+        localizedDefaultName: String = defaultThemeName
+    ) -> String {
+        let compactJson = toJsonString(
+            theme, pretty: false,
+            localizedDefaultName: localizedDefaultName)
         let base64 = Data(compactJson.utf8).base64EncodedString()
         return base64
             .replacingOccurrences(of: "+", with: "-")
@@ -515,13 +544,19 @@ enum CustomThemeCodec {
     }
 
     /// Formats a shareable URL containing the unpadded base64url theme payload.
-    static func encodeShareLink(_ theme: CustomTheme) -> String {
-        "\(shareLinkPrefix)\(encodeSharedTheme(theme))"
+    static func encodeShareLink(
+        _ theme: CustomTheme,
+        localizedDefaultName: String = defaultThemeName
+    ) -> String {
+        "\(shareLinkPrefix)\(encodeSharedTheme(theme, localizedDefaultName: localizedDefaultName))"
     }
 
     /// Decodes a raw base64url payload or a share link (`?theme=...` / `#theme=...`)
     /// into a validated `CustomTheme`, or returns nil on any error.
-    static func decodeSharedTheme(_ value: String?) -> CustomTheme? {
+    static func decodeSharedTheme(
+        _ value: String?,
+        localizedDefaultName: String = defaultThemeName
+    ) -> CustomTheme? {
         guard let value else { return nil }
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
@@ -547,7 +582,8 @@ enum CustomThemeCodec {
         else {
             return nil
         }
-        let result = validateThemeJson(json)
+        let result = validateThemeJson(
+            json, localizedDefaultName: localizedDefaultName)
         return result.valid ? result.theme : nil
     }
 
