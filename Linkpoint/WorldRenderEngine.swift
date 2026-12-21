@@ -629,6 +629,11 @@ struct WorldRenderPrim: Equatable, Identifiable {
     var isFlying: Bool
     var velocity: SIMD3<Float>
     var flexibleParams: FlexibleParams?
+    var lightParams: LightParams?
+    var lightImageParams: LightImageParams?
+    var reflectionProbeParams: ReflectionProbeParams?
+    var physicalMaterial: Int
+    var physicsProperties: BuildStudioPhysicsProperties?
     var clickAction: Int
     var isPhysical: Bool
     var isTouchScripted: Bool
@@ -677,6 +682,11 @@ struct WorldRenderPrim: Equatable, Identifiable {
         isFlying: Bool = false,
         velocity: SIMD3<Float> = SIMD3<Float>(0, 0, 0),
         flexibleParams: FlexibleParams? = nil,
+        lightParams: LightParams? = nil,
+        lightImageParams: LightImageParams? = nil,
+        reflectionProbeParams: ReflectionProbeParams? = nil,
+        physicalMaterial: Int = BuildStudioPhysicalMaterial.wood.rawValue,
+        physicsProperties: BuildStudioPhysicsProperties? = nil,
         clickAction: Int = 0,
         isPhysical: Bool = false,
         isTouchScripted: Bool = false,
@@ -719,6 +729,11 @@ struct WorldRenderPrim: Equatable, Identifiable {
         self.isFlying = isFlying
         self.velocity = velocity
         self.flexibleParams = flexibleParams
+        self.lightParams = lightParams
+        self.lightImageParams = lightImageParams
+        self.reflectionProbeParams = reflectionProbeParams
+        self.physicalMaterial = physicalMaterial
+        self.physicsProperties = physicsProperties
         self.clickAction = clickAction
         self.isPhysical = isPhysical
         self.isTouchScripted = isTouchScripted
@@ -841,6 +856,7 @@ struct WorldPickResult: Equatable {
 /// Pure-Swift worn HUD layout state matching `WorldHudLayoutLimits`
 /// (scale clamped [0.4, 1.9], offset clamped ±1.5, reset on HUD selection change).
 struct WorldHudLayoutState: Equatable {
+    static let userHudHiddenDefaultsKey = "linkpoint.world.hideWornHuds"
     static let scaleMin: Float = 0.4
     static let scaleMax: Float = 1.9
     static let offsetMax: Float = 1.5
@@ -854,6 +870,10 @@ struct WorldHudLayoutState: Equatable {
     /// displayed/show-all/scale state, so lifting the restriction
     /// restores exactly what was shown.
     var suppressedByRlva: Bool = false
+    /// Resident-driven live HUD hide toggle (`Hide HUDs` / `Option+Shift+H`):
+    /// hides worn HUDs non-destructively without mutating `displayedHudId`,
+    /// `showAllHuds`, or layout scale/pan, independent of snapshot and RLVa suppression.
+    var suppressedByUser: Bool = false
     var scale: Float = 1.0
     var offsetX: Float = 0.0
     var offsetY: Float = 0.0
@@ -864,10 +884,10 @@ struct WorldHudLayoutState: Equatable {
     }
 
     /// Root local IDs of all currently visible worn HUDs, honoring single-HUD focus,
-    /// Firestorm-style Show All HUDs mode, snapshot capture
-    /// suppression, and RLVa `@showhud=n` suppression.
+    /// Firestorm-style Show All HUDs mode, snapshot capture suppression,
+    /// RLVa `@showhud=n` suppression, and user live hide toggle.
     var visibleHudRootIds: Set<Int64> {
-        guard !suppressedForSnapshot, !suppressedByRlva else { return [] }
+        guard !suppressedForSnapshot, !suppressedByRlva, !suppressedByUser else { return [] }
         if let displayedHudId, wornHuds.contains(where: { $0.localId == displayedHudId }) {
             return [displayedHudId]
         }
@@ -1313,6 +1333,10 @@ protocol WorldRenderEngine: AnyObject {
     /// `@showhud=n` holds, without mutating durable HUD
     /// visibility/layout state.
     func setHudSuppressedByRlva(_ suppressed: Bool)
+    /// Suppress worn-HUD rendering and picking while the resident's
+    /// live Hide HUDs toggle is active, without mutating durable HUD
+    /// visibility/layout state.
+    func setHudSuppressedByUser(_ suppressed: Bool)
 
     /// Advance avatar position/heading from the movement locomotion snapshot.
     func updateMovementStep(locomotion: MovementLocomotionState, dt: Float)
@@ -3559,7 +3583,10 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     var stereoPreviewEnabled: Bool = false
     private(set) var hudOverlayRevision: UInt64 = 0
     var hasVisibleHuds: Bool {
-        !visibleHudLinksets().isEmpty
+        !hudLayout.suppressedForSnapshot
+            && !hudLayout.suppressedByRlva
+            && !hudLayout.suppressedByUser
+            && !visibleHudLinksets().isEmpty
     }
 
     /// Shared decoded CPU texture & geometry pool reused by Filament, Reduced Metal, and the HUD overlay.
@@ -3860,7 +3887,8 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         elapsedSeconds: Double = 0
     ) -> [WorldHudRenderLinksetPlan] {
         guard !hudLayout.suppressedForSnapshot,
-              !hudLayout.suppressedByRlva else { return [] }
+              !hudLayout.suppressedByRlva,
+              !hudLayout.suppressedByUser else { return [] }
         let vpW = Double(max(viewportSize.x, 1))
         let vpH = Double(max(viewportSize.y, 1))
         let aspect = max(vpW / vpH, 0.1)
@@ -4746,6 +4774,13 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     func setHudSuppressedByRlva(_ suppressed: Bool) {
         guard hudLayout.suppressedByRlva != suppressed else { return }
         hudLayout.suppressedByRlva = suppressed
+        noteHudOverlayChanged()
+        onVirtualNodesInvalidated?()
+    }
+
+    func setHudSuppressedByUser(_ suppressed: Bool) {
+        guard hudLayout.suppressedByUser != suppressed else { return }
+        hudLayout.suppressedByUser = suppressed
         noteHudOverlayChanged()
         onVirtualNodesInvalidated?()
     }

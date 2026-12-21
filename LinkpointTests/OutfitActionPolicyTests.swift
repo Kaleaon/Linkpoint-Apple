@@ -214,6 +214,12 @@ final class OutfitActionPolicyTests: XCTestCase {
         XCTAssertEqual(picker.encoded(pointId: 6), 6 | 0x80)
     }
 
+    func testClassifyWornAttachmentPlacesHudInHudAndBodyOrUnresolvedInBody() {
+        XCTAssertEqual(P.classifyWornAttachment(isHud: true), .hud)
+        XCTAssertEqual(P.classifyWornAttachment(isHud: false), .body)
+        XCTAssertEqual(P.classifyWornAttachment(isHud: nil), .body)
+    }
+
     func testSavedOutfitItemActionsWearableLayering() {
         func worn(_ slot: Int, _ id: UUID) -> WornWearableInfo {
             WornWearableInfo(

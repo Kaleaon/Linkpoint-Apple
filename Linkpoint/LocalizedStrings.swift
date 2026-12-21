@@ -365,6 +365,11 @@ public enum LocalizedStrings {
     }
 
     public enum Parcel {
+        public static let accessGatesDenyAgeSummary = L10nKey(rawValue: "parcel.access_gates.deny_age_summary")
+        public static let accessGatesDenyAgeTitle = L10nKey(rawValue: "parcel.access_gates.deny_age_title")
+        public static let accessGatesDenyAnonymousSummary = L10nKey(rawValue: "parcel.access_gates.deny_anonymous_summary")
+        public static let accessGatesDenyAnonymousTitle = L10nKey(rawValue: "parcel.access_gates.deny_anonymous_title")
+        public static let accessGatesSectionTitle = L10nKey(rawValue: "parcel.access_gates.section_title")
         public static let addEntry = L10nKey(rawValue: "parcel.add_entry")
         public static let createLandmark = L10nKey(rawValue: "parcel.create_landmark")
         public static let description = L10nKey(rawValue: "parcel.description")
@@ -379,6 +384,17 @@ public enum LocalizedStrings {
         public static let parcelOwner = L10nKey(rawValue: "parcel.parcel_owner")
         public static let permissions = L10nKey(rawValue: "parcel.permissions")
         public static let primCapacity = L10nKey(rawValue: "parcel.prim_capacity")
+        public static let privacyObscureCapUnsupported = L10nKey(rawValue: "parcel.privacy.obscure_cap_unsupported")
+        public static let privacyObscureMediaSummary = L10nKey(rawValue: "parcel.privacy.obscure_media_summary")
+        public static let privacyObscureMediaTitle = L10nKey(rawValue: "parcel.privacy.obscure_media_title")
+        public static let privacyObscureMusicSummary = L10nKey(rawValue: "parcel.privacy.obscure_music_summary")
+        public static let privacyObscureMusicTitle = L10nKey(rawValue: "parcel.privacy.obscure_music_title")
+        public static let privacySectionTitle = L10nKey(rawValue: "parcel.privacy.section_title")
+        public static let privacySoundLocalSummary = L10nKey(rawValue: "parcel.privacy.sound_local_summary")
+        public static let privacySoundLocalTitle = L10nKey(rawValue: "parcel.privacy.sound_local_title")
+        public static let privacyVoiceRequiresAllow = L10nKey(rawValue: "parcel.privacy.voice_requires_allow")
+        public static let privacyVoiceRestrictSummary = L10nKey(rawValue: "parcel.privacy.voice_restrict_summary")
+        public static let privacyVoiceRestrictTitle = L10nKey(rawValue: "parcel.privacy.voice_restrict_title")
         public static let regionInfo = L10nKey(rawValue: "parcel.region_info")
         public static let reloadMedia = L10nKey(rawValue: "parcel.reload_media")
         public static let returnPrims = L10nKey(rawValue: "parcel.return_prims")
@@ -428,7 +444,7 @@ public enum LocalizedStrings {
         public static let experiencesTab = L10nKey(rawValue: "parcel.experiences.tab")
         public static let experiencesUnsupportedBody = L10nKey(rawValue: "parcel.experiences.unsupported_body")
         public static let experiencesUnsupportedTitle = L10nKey(rawValue: "parcel.experiences.unsupported_title")
-        public static let allKeys: [L10nKey] = [addEntry, cancelSale, cancelSaleUnavailable, createLandmark, description, editDiscardAndLoadNewParcel, editKeepEditing, editKeepMyEdits, editLandSale, editReloadServerValues, editServerChanged, editUnsavedEdits, parcelCapacity, parcelFlags, parcelOwner, permissions, primCapacity, regionInfo, reloadMedia, returnPrims, sectionFlags, sellLand, sellLandBackToEdit, sellLandBuyerAnyone, sellLandBuyerLabel, sellLandBuyerPlaceholder, sellLandCancelConfirmed, sellLandCancelTitle, sellLandCancelWarning, sellLandConfirmButton, sellLandConfirmCancelButton, sellLandConfirmWarning, sellLandConfirmed, sellLandDismissBlocked, sellLandIncludeObjects, sellLandInvalidBuyer, sellLandInvalidPrice, sellLandObjectsNo, sellLandObjectsYes, sellLandPriceLabel, sellLandReviewButton, sellLandSubmitting, sellLandTitle, sellLandUnavailable, teleportHere, experiencesAlreadyInList, experiencesChipAllowed, experiencesChipBlocked, experiencesChipKey, experiencesEmptyAllowed, experiencesEmptyBlocked, experiencesEmptyKey, experiencesEstateHelperAllowed, experiencesEstateHelperBlocked, experiencesEstateHelperKey, experiencesInvalidUuid, experiencesLoading, experiencesParcelHelperAllowed, experiencesParcelHelperBlocked, experiencesReadOnlyNotice, experiencesTab, experiencesUnsupportedBody, experiencesUnsupportedTitle]
+        public static let allKeys: [L10nKey] = [accessGatesDenyAgeSummary, accessGatesDenyAgeTitle, accessGatesDenyAnonymousSummary, accessGatesDenyAnonymousTitle, accessGatesSectionTitle, addEntry, cancelSale, cancelSaleUnavailable, createLandmark, description, editDiscardAndLoadNewParcel, editKeepEditing, editKeepMyEdits, editLandSale, editReloadServerValues, editServerChanged, editUnsavedEdits, parcelCapacity, parcelFlags, parcelOwner, permissions, primCapacity, privacyObscureCapUnsupported, privacyObscureMediaSummary, privacyObscureMediaTitle, privacyObscureMusicSummary, privacyObscureMusicTitle, privacySectionTitle, privacySoundLocalSummary, privacySoundLocalTitle, privacyVoiceRequiresAllow, privacyVoiceRestrictSummary, privacyVoiceRestrictTitle, regionInfo, reloadMedia, returnPrims, sectionFlags, sellLand, sellLandBackToEdit, sellLandBuyerAnyone, sellLandBuyerLabel, sellLandBuyerPlaceholder, sellLandCancelConfirmed, sellLandCancelTitle, sellLandCancelWarning, sellLandConfirmButton, sellLandConfirmCancelButton, sellLandConfirmWarning, sellLandConfirmed, sellLandDismissBlocked, sellLandIncludeObjects, sellLandInvalidBuyer, sellLandInvalidPrice, sellLandObjectsNo, sellLandObjectsYes, sellLandPriceLabel, sellLandReviewButton, sellLandSubmitting, sellLandTitle, sellLandUnavailable, teleportHere, experiencesAlreadyInList, experiencesChipAllowed, experiencesChipBlocked, experiencesChipKey, experiencesEmptyAllowed, experiencesEmptyBlocked, experiencesEmptyKey, experiencesEstateHelperAllowed, experiencesEstateHelperBlocked, experiencesEstateHelperKey, experiencesInvalidUuid, experiencesLoading, experiencesParcelHelperAllowed, experiencesParcelHelperBlocked, experiencesReadOnlyNotice, experiencesTab, experiencesUnsupportedBody, experiencesUnsupportedTitle]
     }
 
     public enum Profile {
@@ -878,6 +894,7 @@ extension LocalizedStrings.Shell {
         public static let markAllRead = L10nKey(rawValue: "shell.app_shell.mark_all_read")
         public static let markRead = L10nKey(rawValue: "shell.app_shell.mark_read")
         public static let menuHideShowHud = L10nKey(rawValue: "shell.app_shell.menu_hide_show_hud")
+        public static let menuHideShowWornHuds = L10nKey(rawValue: "shell.app_shell.menu_hide_show_worn_huds")
         public static let menuLocalChat = L10nKey(rawValue: "shell.app_shell.menu_local_chat")
         public static let menuToggleVoiceMute = L10nKey(rawValue: "shell.app_shell.menu_toggle_voice_mute")
         public static let menuWorld = L10nKey(rawValue: "shell.app_shell.menu_world")
@@ -959,7 +976,7 @@ extension LocalizedStrings.Shell {
         public static let menuTakeSnapshot = L10nKey(rawValue: "shell.app_shell.menu_take_snapshot")
         public static let menuThemeAndLayout = L10nKey(rawValue: "shell.app_shell.menu_theme_and_layout")
         public static let quickTouchOnPinch = L10nKey(rawValue: "shell.app_shell.quick_touch_on_pinch")
-        public static let allKeys: [L10nKey] = [accessibility, animationOverrider, appearance, assetStreaming, authenticatorCodePlaceholder, bugReports, cache, chatLogs, controls, crossGridTeleportBlocked, crossGridTeleportMessage, crossGridTeleportTitle, diagnostics, director, doNotDisturb, dockedLayout, externalTeleportConfirmBody, externalTeleportGridHost, gestures, glowBloom, graphics, language, lindenBalanceUnknown, lindenBalanceValue, localRegion, lod, logOut, markAllRead, markRead, menuHideShowHud, menuLocalChat, menuToggleVoiceMute, menuWorld, messageRules, motionSmoothing, notAvailableYetTitle, notificationsCountHeader, notificationsFilter, notificationsLiveProtocolsNotice, notificationsTitle, passwordPlaceholder, privacy, quickPrefs, savedAccounts, sectionAccountCommerce, sectionAccountSystem, sectionAppearanceInterface, sectionChatPrivacy, sectionCommunicationPrivacy, sectionConnectionBackground, sectionControlsVoicePrivacy, sectionControlsWorld, sectionGraphicsRendering, sectionLayoutSession, sectionSystemDiagnostics, sectionToolsAutomation, sectionWorldAvatar, settingsAndToolsTitle, shadowDetail, switchGridAndLogOutAction, teleportAction, teleportHome, teleportToSlurlTitle, updates, chooseObject, desktopWindowSignInPrompt, eepPresetLabel, menuBuildStudio, menuCameraPan, menuCycleCameraMode, menuFollowMode, menuFreeOrbit, menuFriendsAndPeople, menuMouselook, menuParcelInfo, menuSnapCamera, menuStandUp, menuTakeSnapshot, menuThemeAndLayout, quickTouchOnPinch, soundVoiceMedia, voiceModeration, paymentSecurity, spendGuardrails, presenceAutoReply, helpAndAbout, developerSettings, appearanceSubtitle, dockedLayoutSubtitle, languageSubtitle, accessibilitySubtitle, notificationsSubtitle, connectionBackgroundSubtitle, graphicsSubtitle, quickPrefsSubtitle, assetStreamingSubtitle, controlsSubtitle, soundSubtitle, voiceModerationSubtitle, privacySubtitle, paymentSecuritySubtitle, spendGuardrailsSubtitle, messageRulesSubtitle, savedAccountsSubtitle, presenceAutoReplySubtitle, cacheSubtitle, diagnosticsSubtitle, bugReportsSubtitle, helpAndAboutSubtitle, updatesSubtitle, developerSettingsSubtitle]
+        public static let allKeys: [L10nKey] = [accessibility, animationOverrider, appearance, assetStreaming, authenticatorCodePlaceholder, bugReports, cache, chatLogs, controls, crossGridTeleportBlocked, crossGridTeleportMessage, crossGridTeleportTitle, diagnostics, director, doNotDisturb, dockedLayout, externalTeleportConfirmBody, externalTeleportGridHost, gestures, glowBloom, graphics, language, lindenBalanceUnknown, lindenBalanceValue, localRegion, lod, logOut, markAllRead, markRead, menuHideShowHud, menuHideShowWornHuds, menuLocalChat, menuToggleVoiceMute, menuWorld, messageRules, motionSmoothing, notAvailableYetTitle, notificationsCountHeader, notificationsFilter, notificationsLiveProtocolsNotice, notificationsTitle, passwordPlaceholder, privacy, quickPrefs, savedAccounts, sectionAccountCommerce, sectionAccountSystem, sectionAppearanceInterface, sectionChatPrivacy, sectionCommunicationPrivacy, sectionConnectionBackground, sectionControlsVoicePrivacy, sectionControlsWorld, sectionGraphicsRendering, sectionLayoutSession, sectionSystemDiagnostics, sectionToolsAutomation, sectionWorldAvatar, settingsAndToolsTitle, shadowDetail, switchGridAndLogOutAction, teleportAction, teleportHome, teleportToSlurlTitle, updates, chooseObject, desktopWindowSignInPrompt, eepPresetLabel, menuBuildStudio, menuCameraPan, menuCycleCameraMode, menuFollowMode, menuFreeOrbit, menuFriendsAndPeople, menuMouselook, menuParcelInfo, menuSnapCamera, menuStandUp, menuTakeSnapshot, menuThemeAndLayout, quickTouchOnPinch, soundVoiceMedia, voiceModeration, paymentSecurity, spendGuardrails, presenceAutoReply, helpAndAbout, developerSettings, appearanceSubtitle, dockedLayoutSubtitle, languageSubtitle, accessibilitySubtitle, notificationsSubtitle, connectionBackgroundSubtitle, graphicsSubtitle, quickPrefsSubtitle, assetStreamingSubtitle, controlsSubtitle, soundSubtitle, voiceModerationSubtitle, privacySubtitle, paymentSecuritySubtitle, spendGuardrailsSubtitle, messageRulesSubtitle, savedAccountsSubtitle, presenceAutoReplySubtitle, cacheSubtitle, diagnosticsSubtitle, bugReportsSubtitle, helpAndAboutSubtitle, updatesSubtitle, developerSettingsSubtitle]
     }
 
     public enum Appearance {
@@ -1147,27 +1164,48 @@ extension LocalizedStrings.Shell {
     }
 
     public enum BuildStudio {
+        public static let ambiance = L10nKey(rawValue: "shell.build_studio.ambiance")
+        public static let animatedMesh = L10nKey(rawValue: "shell.build_studio.animated_mesh")
+        public static let applyFeatures = L10nKey(rawValue: "shell.build_studio.apply_features")
         public static let applyFlags = L10nKey(rawValue: "shell.build_studio.apply_flags")
         public static let applyGeneral = L10nKey(rawValue: "shell.build_studio.apply_general")
         public static let applyShape = L10nKey(rawValue: "shell.build_studio.apply_shape")
         public static let applyTransform = L10nKey(rawValue: "shell.build_studio.apply_transform")
         public static let buildingBlockType = L10nKey(rawValue: "shell.build_studio.building_block_type")
         public static let bumpiness = L10nKey(rawValue: "shell.build_studio.bumpiness")
+        public static let clearProjection = L10nKey(rawValue: "shell.build_studio.clear_projection")
         public static let clickAction = L10nKey(rawValue: "shell.build_studio.click_action")
+        public static let clipDistance = L10nKey(rawValue: "shell.build_studio.clip_distance")
+        public static let copyFeatures = L10nKey(rawValue: "shell.build_studio.copy_features")
         public static let copyToInventory = L10nKey(rawValue: "shell.build_studio.copy_to_inventory")
         public static let createNewPrim = L10nKey(rawValue: "shell.build_studio.create_new_prim")
         public static let createPrim = L10nKey(rawValue: "shell.build_studio.create_prim")
         public static let customPrimType = L10nKey(rawValue: "shell.build_studio.custom_prim_type")
+        public static let cutoff = L10nKey(rawValue: "shell.build_studio.cutoff")
+        public static let density = L10nKey(rawValue: "shell.build_studio.density")
+        public static let drag = L10nKey(rawValue: "shell.build_studio.drag")
         public static let duplicate = L10nKey(rawValue: "shell.build_studio.duplicate")
         public static let editLinked = L10nKey(rawValue: "shell.build_studio.edit_linked")
         public static let editLinkedParts = L10nKey(rawValue: "shell.build_studio.edit_linked_parts")
         public static let everyoneCopy = L10nKey(rawValue: "shell.build_studio.everyone_copy")
         public static let everyoneMove = L10nKey(rawValue: "shell.build_studio.everyone_move")
         public static let faceColorTint = L10nKey(rawValue: "shell.build_studio.face_color_tint")
+        public static let falloff = L10nKey(rawValue: "shell.build_studio.falloff")
+        public static let featuresTitle = L10nKey(rawValue: "shell.build_studio.features_title")
+        public static let flexiblePath = L10nKey(rawValue: "shell.build_studio.flexible_path")
+        public static let focus = L10nKey(rawValue: "shell.build_studio.focus")
+        public static let forceX = L10nKey(rawValue: "shell.build_studio.force_x")
+        public static let forceY = L10nKey(rawValue: "shell.build_studio.force_y")
+        public static let forceZ = L10nKey(rawValue: "shell.build_studio.force_z")
+        public static let fov = L10nKey(rawValue: "shell.build_studio.fov")
+        public static let friction = L10nKey(rawValue: "shell.build_studio.friction")
         public static let generalProperties = L10nKey(rawValue: "shell.build_studio.general_properties")
         public static let gizmoModeA11y = L10nKey(rawValue: "shell.build_studio.gizmo_mode_a11y")
         public static let goToCreateTab = L10nKey(rawValue: "shell.build_studio.go_to_create_tab")
+        public static let gravity = L10nKey(rawValue: "shell.build_studio.gravity")
         public static let hollowShape = L10nKey(rawValue: "shell.build_studio.hollow_shape")
+        public static let intensity = L10nKey(rawValue: "shell.build_studio.intensity")
+        public static let lightColor = L10nKey(rawValue: "shell.build_studio.light_color")
         public static let linkCount = L10nKey(rawValue: "shell.build_studio.link_count")
         public static let locked = L10nKey(rawValue: "shell.build_studio.locked")
         public static let mapping = L10nKey(rawValue: "shell.build_studio.mapping")
@@ -1184,12 +1222,23 @@ extension LocalizedStrings.Shell {
         public static let objectNamePrompt = L10nKey(rawValue: "shell.build_studio.object_name_prompt")
         public static let objectVerbs = L10nKey(rawValue: "shell.build_studio.object_verbs")
         public static let paste = L10nKey(rawValue: "shell.build_studio.paste")
+        public static let pasteFeatures = L10nKey(rawValue: "shell.build_studio.paste_features")
         public static let permissionsSection = L10nKey(rawValue: "shell.build_studio.permissions_section")
         public static let phantom = L10nKey(rawValue: "shell.build_studio.phantom")
         public static let physical = L10nKey(rawValue: "shell.build_studio.physical")
+        public static let physicalMaterial = L10nKey(rawValue: "shell.build_studio.physical_material")
+        public static let physicsProperties = L10nKey(rawValue: "shell.build_studio.physics_properties")
+        public static let physicsShapeType = L10nKey(rawValue: "shell.build_studio.physics_shape_type")
+        public static let pointLight = L10nKey(rawValue: "shell.build_studio.point_light")
         public static let primShapeA11y = L10nKey(rawValue: "shell.build_studio.prim_shape_a11y")
         public static let primShapeParameters = L10nKey(rawValue: "shell.build_studio.prim_shape_parameters")
+        public static let probeDynamic = L10nKey(rawValue: "shell.build_studio.probe_dynamic")
+        public static let probeMirror = L10nKey(rawValue: "shell.build_studio.probe_mirror")
+        public static let probeVolumeType = L10nKey(rawValue: "shell.build_studio.probe_volume_type")
         public static let propertiesAndFlags = L10nKey(rawValue: "shell.build_studio.properties_and_flags")
+        public static let radius = L10nKey(rawValue: "shell.build_studio.radius")
+        public static let reflectionProbe = L10nKey(rawValue: "shell.build_studio.reflection_probe")
+        public static let restitution = L10nKey(rawValue: "shell.build_studio.restitution")
         public static let rezHere = L10nKey(rawValue: "shell.build_studio.rez_here")
         public static let saleAndClickAction = L10nKey(rawValue: "shell.build_studio.sale_and_click_action")
         public static let salePrice = L10nKey(rawValue: "shell.build_studio.sale_price")
@@ -1197,19 +1246,22 @@ extension LocalizedStrings.Shell {
         public static let shareWithGroup = L10nKey(rawValue: "shell.build_studio.share_with_group")
         public static let shininess = L10nKey(rawValue: "shell.build_studio.shininess")
         public static let snap = L10nKey(rawValue: "shell.build_studio.snap")
+        public static let softness = L10nKey(rawValue: "shell.build_studio.softness")
         public static let tabA11y = L10nKey(rawValue: "shell.build_studio.tab_a11y")
         public static let take = L10nKey(rawValue: "shell.build_studio.take")
         public static let takeCopy = L10nKey(rawValue: "shell.build_studio.take_copy")
         public static let tapGround = L10nKey(rawValue: "shell.build_studio.tap_ground")
         public static let tapGroundToRez = L10nKey(rawValue: "shell.build_studio.tap_ground_to_rez")
         public static let temporary = L10nKey(rawValue: "shell.build_studio.temporary")
+        public static let tension = L10nKey(rawValue: "shell.build_studio.tension")
         public static let toggleEditLinkedA11y = L10nKey(rawValue: "shell.build_studio.toggle_edit_linked_a11y")
         public static let toggleGridSnapA11y = L10nKey(rawValue: "shell.build_studio.toggle_grid_snap_a11y")
         public static let toggleMultiselectA11y = L10nKey(rawValue: "shell.build_studio.toggle_multiselect_a11y")
         public static let transform = L10nKey(rawValue: "shell.build_studio.transform")
         public static let transparency = L10nKey(rawValue: "shell.build_studio.transparency")
         public static let unlink = L10nKey(rawValue: "shell.build_studio.unlink")
-        public static let allKeys: [L10nKey] = [applyFlags, applyGeneral, applyShape, applyTransform, buildingBlockType, bumpiness, clickAction, copyToInventory, createNewPrim, createPrim, customPrimType, duplicate, editLinked, editLinkedParts, everyoneCopy, everyoneMove, faceColorTint, generalProperties, gizmoModeA11y, goToCreateTab, hollowShape, linkCount, locked, mapping, nextOwnerCopy, nextOwnerModify, nextOwnerTransfer, noContentsLoaded, noObjectSelected, noObjectSelectedHint, objectContents, objectDescription, objectDescriptionPrompt, objectName, objectNamePrompt, objectVerbs, paste, permissionsSection, phantom, physical, primShapeA11y, primShapeParameters, propertiesAndFlags, rezHere, saleAndClickAction, salePrice, saleType, shareWithGroup, shininess, snap, tabA11y, take, takeCopy, tapGround, tapGroundToRez, temporary, toggleEditLinkedA11y, toggleGridSnapA11y, toggleMultiselectA11y, transform, transparency, unlink]
+        public static let wind = L10nKey(rawValue: "shell.build_studio.wind")
+        public static let allKeys: [L10nKey] = [ambiance, animatedMesh, applyFeatures, applyFlags, applyGeneral, applyShape, applyTransform, buildingBlockType, bumpiness, clearProjection, clickAction, clipDistance, copyFeatures, copyToInventory, createNewPrim, createPrim, customPrimType, cutoff, density, drag, duplicate, editLinked, editLinkedParts, everyoneCopy, everyoneMove, faceColorTint, falloff, featuresTitle, flexiblePath, focus, forceX, forceY, forceZ, fov, friction, generalProperties, gizmoModeA11y, goToCreateTab, gravity, hollowShape, intensity, lightColor, linkCount, locked, mapping, nextOwnerCopy, nextOwnerModify, nextOwnerTransfer, noContentsLoaded, noObjectSelected, noObjectSelectedHint, objectContents, objectDescription, objectDescriptionPrompt, objectName, objectNamePrompt, objectVerbs, paste, pasteFeatures, permissionsSection, phantom, physical, physicalMaterial, physicsProperties, physicsShapeType, pointLight, primShapeA11y, primShapeParameters, probeDynamic, probeMirror, probeVolumeType, propertiesAndFlags, radius, reflectionProbe, restitution, rezHere, saleAndClickAction, salePrice, saleType, shareWithGroup, shininess, snap, softness, tabA11y, take, takeCopy, tapGround, tapGroundToRez, temporary, tension, toggleEditLinkedA11y, toggleGridSnapA11y, toggleMultiselectA11y, transform, transparency, unlink, wind]
     }
 
     public enum BuyLandValidation {
@@ -3104,7 +3156,17 @@ extension LocalizedStrings.Shell {
         public static let unpin = L10nKey(rawValue: "shell.outfits.unpin")
         public static let unpinFromLookbookTop = L10nKey(rawValue: "shell.outfits.unpin_from_lookbook_top")
         public static let updateActiveOutfitDetail = L10nKey(rawValue: "shell.outfits.update_active_outfit_detail")
-        public static let allKeys: [L10nKey] = [addDescription, addItemToOutfit, addItemToOutfitA11y, addToOutfit, addToOutfitA11y, allCount, attachment, attachmentsCount, bodyShape, bodyShapeSaveUnavailable, bom, captureViewportThumbnail, capturedThumbnailPreviewA11y, capturingViewportSnapshot, clearSearchA11y, closeLookbookA11y, currentlyActiveOutfitA11y, currentlyWornCount, deleteFailed, deleteMessage, deleteOutfit, deletePermanently, deletedOutfit, detach, dismissNoticeA11y, edit, editBodyShape, editShapeA11y, filterByName, findOriginalA11y, folderEmpty, inOutfit, itemCountMany, itemCountOne, lookbookThumbnailSection, manageFolder, moveToTrash, moveToTrashFailed, movedToTrash, myOutfitsCount, newOutfitNameA11y, newOutfitPlaceholder, noAdditionalAttachments, noItemsInOutfit, noSavedOutfits, noWornWearables, openActionsA11y, outfitItemsCount, outfitName, overwriteOutfitAction, overwriteOutfitMessage, pinnedCount, refreshOutfits, refreshThumbnail, removeFromSlot, removeItemFromOutfitA11y, rename, renameFailed, renameOutfit, renamePrompt, renamedOutfit, replaceDescription, required, requiredBodyPartNote, saveAs, saveAsLookbookA11y, saveAsNewOutfit, saveCurrentLookHere, saveCurrentOutfit, saveOutfitMessage, saveToActiveOutfit, syncInProgress, takeOff, takeOffOutfit, takeOffOutfitDescription, takeOffSlotA11y, thumbnailForA11y, thumbnailPlaceholderA11y, title, unsavedBadge, unsavedBadgeA11y, updatingOutfit, wear, wearA11y, wearHintA11y, wearReplace, noMatchingWearables, noPinnedOutfits, noWearableItemsLoaded, openWorldViewportForThumbnail, pinToLookbookTop, pinToTop, replaceOutfitItemsDetail, switchToListView, switchToLookbookGridView, unpin, unpinFromLookbookTop, updateActiveOutfitDetail]
+        public static let bodyAttachmentsCount = L10nKey(rawValue: "shell.outfits.body_attachments_count")
+        public static let detachAllAttachments = L10nKey(rawValue: "shell.outfits.detach_all_attachments")
+        public static let detachAllAttachmentsConfirmMessage = L10nKey(rawValue: "shell.outfits.detach_all_attachments_confirm_message")
+        public static let detachAllHuds = L10nKey(rawValue: "shell.outfits.detach_all_huds")
+        public static let detachAllHudsConfirmMessage = L10nKey(rawValue: "shell.outfits.detach_all_huds_confirm_message")
+        public static let move = L10nKey(rawValue: "shell.outfits.move")
+        public static let moveAttachmentTitle = L10nKey(rawValue: "shell.outfits.move_attachment_title")
+        public static let noBodyAttachments = L10nKey(rawValue: "shell.outfits.no_body_attachments")
+        public static let noWornHuds = L10nKey(rawValue: "shell.outfits.no_worn_huds")
+        public static let wornHudsCount = L10nKey(rawValue: "shell.outfits.worn_huds_count")
+        public static let allKeys: [L10nKey] = [addDescription, addItemToOutfit, addItemToOutfitA11y, addToOutfit, addToOutfitA11y, allCount, attachment, attachmentsCount, bodyAttachmentsCount, bodyShape, bodyShapeSaveUnavailable, bom, captureViewportThumbnail, capturedThumbnailPreviewA11y, capturingViewportSnapshot, clearSearchA11y, closeLookbookA11y, currentlyActiveOutfitA11y, currentlyWornCount, deleteFailed, deleteMessage, deleteOutfit, deletePermanently, deletedOutfit, detach, detachAllAttachments, detachAllAttachmentsConfirmMessage, detachAllHuds, detachAllHudsConfirmMessage, dismissNoticeA11y, edit, editBodyShape, editShapeA11y, filterByName, findOriginalA11y, folderEmpty, inOutfit, itemCountMany, itemCountOne, lookbookThumbnailSection, manageFolder, move, moveAttachmentTitle, moveToTrash, moveToTrashFailed, movedToTrash, myOutfitsCount, newOutfitNameA11y, newOutfitPlaceholder, noAdditionalAttachments, noBodyAttachments, noItemsInOutfit, noSavedOutfits, noWornHuds, noWornWearables, openActionsA11y, outfitItemsCount, outfitName, overwriteOutfitAction, overwriteOutfitMessage, pinnedCount, refreshOutfits, refreshThumbnail, removeFromSlot, removeItemFromOutfitA11y, rename, renameFailed, renameOutfit, renamePrompt, renamedOutfit, replaceDescription, required, requiredBodyPartNote, saveAs, saveAsLookbookA11y, saveAsNewOutfit, saveCurrentLookHere, saveCurrentOutfit, saveOutfitMessage, saveToActiveOutfit, syncInProgress, takeOff, takeOffOutfit, takeOffOutfitDescription, takeOffSlotA11y, thumbnailForA11y, thumbnailPlaceholderA11y, title, unsavedBadge, unsavedBadgeA11y, updatingOutfit, wear, wearA11y, wearHintA11y, wearReplace, wornHudsCount, noMatchingWearables, noPinnedOutfits, noWearableItemsLoaded, openWorldViewportForThumbnail, pinToLookbookTop, pinToTop, replaceOutfitItemsDetail, switchToListView, switchToLookbookGridView, unpin, unpinFromLookbookTop, updateActiveOutfitDetail]
     }
 
     public enum Payment {
@@ -3373,6 +3435,12 @@ extension LocalizedStrings.Shell {
     public enum ScriptDialog {
         public static let yourReply = L10nKey(rawValue: "shell.script_dialog.your_reply")
         public static let allKeys: [L10nKey] = [yourReply]
+    }
+
+    public enum SidePane {
+        public static let hide = L10nKey(rawValue: "shell.side_pane_hide")
+        public static let show = L10nKey(rawValue: "shell.side_pane_show")
+        public static let allKeys: [L10nKey] = [hide, show]
     }
 
     public enum ShapeStudio {
@@ -3694,14 +3762,16 @@ extension LocalizedStrings.Shell {
     public enum World {
         public static let cam = L10nKey(rawValue: "shell.world.cam")
         public static let fly = L10nKey(rawValue: "shell.world.fly")
+        public static let hideHuds = L10nKey(rawValue: "shell.world.hide_huds")
         public static let planetViewportContentDescription = L10nKey(rawValue: "shell.world.planet_viewport_content_description")
         public static let planetViewportContentDescriptionNamed = L10nKey(rawValue: "shell.world.planet_viewport_content_description_named")
+        public static let showHuds = L10nKey(rawValue: "shell.world.show_huds")
         public static let travellerFallbackName = L10nKey(rawValue: "shell.world.traveller_fallback_name")
         public static let unpackCopyDeliveryUnverified = L10nKey(rawValue: "shell.world.unpack_copy_delivery_unverified")
         public static let unpackCopyNoCopyPermission = L10nKey(rawValue: "shell.world.unpack_copy_no_copy_permission")
         public static let unpackCopyNoPermission = L10nKey(rawValue: "shell.world.unpack_copy_no_permission")
         public static let unpackCopyNotArrivedTimeout = L10nKey(rawValue: "shell.world.unpack_copy_not_arrived_timeout")
-        public static let allKeys: [L10nKey] = [cam, fly, planetViewportContentDescription, planetViewportContentDescriptionNamed, travellerFallbackName, unpackCopyDeliveryUnverified, unpackCopyNoCopyPermission, unpackCopyNoPermission, unpackCopyNotArrivedTimeout]
+        public static let allKeys: [L10nKey] = [cam, fly, hideHuds, planetViewportContentDescription, planetViewportContentDescriptionNamed, showHuds, travellerFallbackName, unpackCopyDeliveryUnverified, unpackCopyNoCopyPermission, unpackCopyNoPermission, unpackCopyNotArrivedTimeout]
     }
 
     public enum WorldControls {
@@ -4576,43 +4646,81 @@ extension LocalizedStrings.Shell {
     }
 
     public enum Places {
+        public static let aboutLandmark = L10nKey(rawValue: "shell.places.about_landmark")
         public static let areaSqmLabel = L10nKey(rawValue: "shell.places.area_sqm_label")
         public static let clearHistoryConfirm = L10nKey(rawValue: "shell.places.clear_history_confirm")
         public static let clearHistoryMessage = L10nKey(rawValue: "shell.places.clear_history_message")
         public static let clearHistoryTitle = L10nKey(rawValue: "shell.places.clear_history_title")
+        public static let clearLandmarksSearchA11y = L10nKey(rawValue: "shell.places.clear_landmarks_search_a11y")
         public static let clearPlacesSearchA11y = L10nKey(rawValue: "shell.places.clear_places_search_a11y")
         public static let clearSlurlInputA11y = L10nKey(rawValue: "shell.places.clear_slurl_input_a11y")
+        public static let copySlurl = L10nKey(rawValue: "shell.places.copy_slurl")
         public static let deleteLandmarkPermanentlyMessage = L10nKey(rawValue: "shell.places.delete_landmark_permanently_message")
         public static let deleteLandmarkPermanentlyTitle = L10nKey(rawValue: "shell.places.delete_landmark_permanently_title")
         public static let destinationsCategoryA11y = L10nKey(rawValue: "shell.places.destinations_category_a11y")
+        public static let emptyFolder = L10nKey(rawValue: "shell.places.empty_folder")
+        public static let historyActionsA11y = L10nKey(rawValue: "shell.places.history_actions_a11y")
+        public static let historyEarlier = L10nKey(rawValue: "shell.places.history_earlier")
+        public static let historyToday = L10nKey(rawValue: "shell.places.history_today")
+        public static let historyYesterday = L10nKey(rawValue: "shell.places.history_yesterday")
         public static let landingLabel = L10nKey(rawValue: "shell.places.landing_label")
+        public static let landmarkCoordinatesLabel = L10nKey(rawValue: "shell.places.landmark_coordinates_label")
+        public static let landmarkResolving = L10nKey(rawValue: "shell.places.landmark_resolving")
+        public static let landmarkSlurlLabel = L10nKey(rawValue: "shell.places.landmark_slurl_label")
+        public static let landmarkUnresolved = L10nKey(rawValue: "shell.places.landmark_unresolved")
+        public static let loadingFolder = L10nKey(rawValue: "shell.places.loading_folder")
         public static let manageLandmarkA11y = L10nKey(rawValue: "shell.places.manage_landmark_a11y")
         public static let moveEarlierInFavoritesA11y = L10nKey(rawValue: "shell.places.move_earlier_in_favorites_a11y")
         public static let moveLandmarkToFolderA11y = L10nKey(rawValue: "shell.places.move_landmark_to_folder_a11y")
         public static let moveLaterInFavoritesA11y = L10nKey(rawValue: "shell.places.move_later_in_favorites_a11y")
         public static let moveToFolder = L10nKey(rawValue: "shell.places.move_to_folder")
+        public static let newFolder = L10nKey(rawValue: "shell.places.new_folder")
+        public static let newFolderCreatedFeedback = L10nKey(rawValue: "shell.places.new_folder_created_feedback")
+        public static let newFolderFailedFeedback = L10nKey(rawValue: "shell.places.new_folder_failed_feedback")
+        public static let newFolderMessage = L10nKey(rawValue: "shell.places.new_folder_message")
+        public static let newFolderNamePlaceholder = L10nKey(rawValue: "shell.places.new_folder_name_placeholder")
+        public static let newFolderTitle = L10nKey(rawValue: "shell.places.new_folder_title")
         public static let noInventoryFoldersLoaded = L10nKey(rawValue: "shell.places.no_inventory_folders_loaded")
+        public static let noMatchingLandmarks = L10nKey(rawValue: "shell.places.no_matching_landmarks")
         public static let noPlacesFound = L10nKey(rawValue: "shell.places.no_places_found")
         public static let openPlacesDrawerToPinA11y = L10nKey(rawValue: "shell.places.open_places_drawer_to_pin_a11y")
+        public static let otherFolders = L10nKey(rawValue: "shell.places.other_folders")
+        public static let pinToFavorites = L10nKey(rawValue: "shell.places.pin_to_favorites")
+        public static let pinnedFavoriteFeedback = L10nKey(rawValue: "shell.places.pinned_favorite_feedback")
         public static let pinnedFavoritesCount = L10nKey(rawValue: "shell.places.pinned_favorites_count")
         public static let ratingLabel = L10nKey(rawValue: "shell.places.rating_label")
         public static let regionLabel = L10nKey(rawValue: "shell.places.region_label")
         public static let renameLandmarkMessage = L10nKey(rawValue: "shell.places.rename_landmark_message")
         public static let renameLandmarkTitle = L10nKey(rawValue: "shell.places.rename_landmark_title")
+        public static let saveAsLandmark = L10nKey(rawValue: "shell.places.save_as_landmark")
+        public static let saveHistoryLandmarkFailed = L10nKey(rawValue: "shell.places.save_history_landmark_failed")
         public static let saveLandmark = L10nKey(rawValue: "shell.places.save_landmark")
         public static let saveLandmarkAtCurrentA11y = L10nKey(rawValue: "shell.places.save_landmark_at_current_a11y")
+        public static let savedHistoryLandmarkFeedback = L10nKey(rawValue: "shell.places.saved_history_landmark_feedback")
         public static let savedLandmarksCount = L10nKey(rawValue: "shell.places.saved_landmarks_count")
         public static let searchGridPlacesA11y = L10nKey(rawValue: "shell.places.search_grid_places_a11y")
+        public static let searchLandmarksA11y = L10nKey(rawValue: "shell.places.search_landmarks_a11y")
+        public static let searchLandmarksPlaceholder = L10nKey(rawValue: "shell.places.search_landmarks_placeholder")
         public static let searchPlacesA11y = L10nKey(rawValue: "shell.places.search_places_a11y")
         public static let segmentTabA11y = L10nKey(rawValue: "shell.places.segment_tab_a11y")
+        public static let shareQr = L10nKey(rawValue: "shell.places.share_qr")
+        public static let shareQrHint = L10nKey(rawValue: "shell.places.share_qr_hint")
+        public static let shareQrTitle = L10nKey(rawValue: "shell.places.share_qr_title")
+        public static let shareQrUnavailable = L10nKey(rawValue: "shell.places.share_qr_unavailable")
         public static let showAllRecentTeleportsA11y = L10nKey(rawValue: "shell.places.show_all_recent_teleports_a11y")
+        public static let showOnMap = L10nKey(rawValue: "shell.places.show_on_map")
+        public static let showOnMapUnavailable = L10nKey(rawValue: "shell.places.show_on_map_unavailable")
+        public static let slurlCopied = L10nKey(rawValue: "shell.places.slurl_copied")
+        public static let slurlCopiedFeedback = L10nKey(rawValue: "shell.places.slurl_copied_feedback")
         public static let slurlDestinationA11y = L10nKey(rawValue: "shell.places.slurl_destination_a11y")
         public static let teleportBackA11y = L10nKey(rawValue: "shell.places.teleport_back_a11y")
         public static let teleportForwardA11y = L10nKey(rawValue: "shell.places.teleport_forward_a11y")
         public static let teleportToFavoriteA11y = L10nKey(rawValue: "shell.places.teleport_to_favorite_a11y")
         public static let teleportToNameA11y = L10nKey(rawValue: "shell.places.teleport_to_name_a11y")
         public static let teleportToSlurlA11y = L10nKey(rawValue: "shell.places.teleport_to_slurl_a11y")
-        public static let allKeys: [L10nKey] = [areaSqmLabel, clearHistoryConfirm, clearHistoryMessage, clearHistoryTitle, clearPlacesSearchA11y, clearSlurlInputA11y, deleteLandmarkPermanentlyMessage, deleteLandmarkPermanentlyTitle, destinationsCategoryA11y, landingLabel, manageLandmarkA11y, moveEarlierInFavoritesA11y, moveLandmarkToFolderA11y, moveLaterInFavoritesA11y, moveToFolder, noInventoryFoldersLoaded, noPlacesFound, openPlacesDrawerToPinA11y, pinnedFavoritesCount, ratingLabel, regionLabel, renameLandmarkMessage, renameLandmarkTitle, saveLandmark, saveLandmarkAtCurrentA11y, savedLandmarksCount, searchGridPlacesA11y, searchPlacesA11y, segmentTabA11y, showAllRecentTeleportsA11y, slurlDestinationA11y, teleportBackA11y, teleportForwardA11y, teleportToFavoriteA11y, teleportToNameA11y, teleportToSlurlA11y]
+        public static let unpinFromFavorites = L10nKey(rawValue: "shell.places.unpin_from_favorites")
+        public static let unpinnedFavoriteFeedback = L10nKey(rawValue: "shell.places.unpinned_favorite_feedback")
+        public static let allKeys: [L10nKey] = [aboutLandmark, areaSqmLabel, clearHistoryConfirm, clearHistoryMessage, clearHistoryTitle, clearLandmarksSearchA11y, clearPlacesSearchA11y, clearSlurlInputA11y, copySlurl, deleteLandmarkPermanentlyMessage, deleteLandmarkPermanentlyTitle, destinationsCategoryA11y, emptyFolder, historyActionsA11y, historyEarlier, historyToday, historyYesterday, landingLabel, landmarkCoordinatesLabel, landmarkResolving, landmarkSlurlLabel, landmarkUnresolved, loadingFolder, manageLandmarkA11y, moveEarlierInFavoritesA11y, moveLandmarkToFolderA11y, moveLaterInFavoritesA11y, moveToFolder, newFolder, newFolderCreatedFeedback, newFolderFailedFeedback, newFolderMessage, newFolderNamePlaceholder, newFolderTitle, noInventoryFoldersLoaded, noMatchingLandmarks, noPlacesFound, openPlacesDrawerToPinA11y, otherFolders, pinToFavorites, pinnedFavoriteFeedback, pinnedFavoritesCount, ratingLabel, regionLabel, renameLandmarkMessage, renameLandmarkTitle, saveAsLandmark, saveHistoryLandmarkFailed, saveLandmark, saveLandmarkAtCurrentA11y, savedHistoryLandmarkFeedback, savedLandmarksCount, searchGridPlacesA11y, searchLandmarksA11y, searchLandmarksPlaceholder, searchPlacesA11y, segmentTabA11y, shareQr, shareQrHint, shareQrTitle, shareQrUnavailable, showAllRecentTeleportsA11y, showOnMap, showOnMapUnavailable, slurlCopied, slurlCopiedFeedback, slurlDestinationA11y, teleportBackA11y, teleportForwardA11y, teleportToFavoriteA11y, teleportToNameA11y, teleportToSlurlA11y, unpinFromFavorites, unpinnedFavoriteFeedback]
     }
 
     public enum AutoReplace {
@@ -4896,7 +5004,7 @@ extension LocalizedStrings.Shell {
         public static let allKeys: [L10nKey] = [accountLabel, addOutfitMode, bannerReviewAction, bannerTitle, composeImAction, composeNotecardAction, composeOutfitAction, deleteAction, editAction, emptyChat, emptyLookbook, emptyOutbox, encryptionUnavailable, errorEmptyContent, errorNotecardTooLarge, errorQueueFull, hubButton, hubButtonWithCount, hubTitle, imBodyLabel, imNoPeers, imPeerLabel, imReplyTitle, notecardBodyLabel, notecardDescriptionLabel, notecardTitleLabel, outfitFolderIdLabel, outfitModeAdd, outfitModeReplace, outfitPinnedBadge, outfitTitleLabel, queueAction, replaceOutfitMode, reviewApprovalNotice, reviewSendAction, reviewSendingStatus, reviewSummary, reviewTitle, saveAction, staleBadge, statusFailed, statusPending, statusSyncing, tabChat, tabLookbook, tabOutbox]
     }
 
-    public static var allKeys: [L10nKey] { [Accessibility.allKeys, AutoReplace.allKeys, Beacons.allKeys, Places.allKeys, LinkManager.allKeys, RegionRestart.allKeys, Mcp.allKeys, People.allKeys, AvatarHealth.allKeys, AbuseReport.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, BugReport.allKeys, BuildStudio.allKeys, BuyLandValidation.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, Groups.allKeys, Help.allKeys, Inventory.allKeys, InventoryExt.allKeys, Language.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Logo.allKeys, MediaFilter.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, Notifications.allKeys, OfflineOutbox.allKeys, Omnifilter.allKeys, Onboarding.allKeys, Outfits.allKeys, Payment.allKeys, Pip.allKeys, PrivacyShield.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDialog.allKeys, ShapeStudio.allKeys, SharedMedia.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Thumbnail.allKeys, Typed.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
+    public static var allKeys: [L10nKey] { [Accessibility.allKeys, AutoReplace.allKeys, Beacons.allKeys, Places.allKeys, LinkManager.allKeys, RegionRestart.allKeys, Mcp.allKeys, People.allKeys, AvatarHealth.allKeys, AbuseReport.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, BugReport.allKeys, BuildStudio.allKeys, BuyLandValidation.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, Groups.allKeys, Help.allKeys, Inventory.allKeys, InventoryExt.allKeys, Language.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Logo.allKeys, MediaFilter.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, Notifications.allKeys, OfflineOutbox.allKeys, Omnifilter.allKeys, Onboarding.allKeys, Outfits.allKeys, Payment.allKeys, Pip.allKeys, PrivacyShield.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDialog.allKeys, SidePane.allKeys, ShapeStudio.allKeys, SharedMedia.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Thumbnail.allKeys, Typed.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
 }
 
 public extension String {
