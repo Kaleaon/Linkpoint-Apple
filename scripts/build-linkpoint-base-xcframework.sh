@@ -537,6 +537,20 @@ if [ -f "$GROUP_LAND_MONEY_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
   fi
 fi
 
+# Apply staged Build Studio Features tab write verbs & SimObject extra-param
+# hydration patch (updateObjectExtraParams, setObjectMaterial,
+# updateObjectPhysics, ObjectMaterial Low 97, ObjectFlagUpdate ExtraPhysics,
+# plus SimObject.material/flexibleData/lightData/lightImageData/reflectionProbeData)
+# if upstream linkpoint-base has not landed them yet (idempotent).
+BUILD_FEATURES_VERBS_PATCH="$REPO_ROOT/docs/linkpoint-base-build-features-verbs.patch"
+if [ -f "$BUILD_FEATURES_VERBS_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+  if ! grep -q "fun updateObjectExtraParams(" "$VIEWER_SESSION_KT"; then
+    echo "Applying staged build features verbs patch to $BASE"
+    git -C "$BASE" apply --check "$BUILD_FEATURES_VERBS_PATCH"
+    git -C "$BASE" apply "$BUILD_FEATURES_VERBS_PATCH"
+  fi
+fi
+
 # Apply staged script debug console & script info patch
 # (CHAT_TYPE_DEBUG_MSG / llOwnerSay capture into scriptDebugMessages StateFlow,
 # LandResources and AttachmentResources capability queries) if upstream

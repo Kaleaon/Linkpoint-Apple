@@ -474,6 +474,7 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
                 "estateOwnerId",
             ]),
             updateParcelProperties: hasAny([
+                "updateParcelPropertiesLocalId:name:description:musicUrl:mediaUrl:flags:salePrice:authBuyerId:obscureMusic:obscureMedia:",
                 "updateParcelPropertiesLocalId:name:description:musicUrl:mediaUrl:flags:",
                 "updateParcelPropertiesLocalId:name:description:musicUrl:mediaUrl:flags:salePrice:authBuyerId:",
                 "updateParcelPropertiesParcelId:name:description:musicUrl:mediaUrl:flags:",
@@ -509,6 +510,7 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
                 "abandonLandLocalId:",
             ]),
             sellParcel: hasAny([
+                "updateParcelPropertiesLocalId:name:description:musicUrl:mediaUrl:flags:salePrice:authBuyerId:obscureMusic:obscureMedia:",
                 "updateParcelPropertiesLocalId:name:description:musicUrl:mediaUrl:flags:salePrice:authBuyerId:",
             ]),
             muteListSync: hasAny([
@@ -1006,7 +1008,9 @@ public struct ParcelPropertyUpdateDraft: Equatable, Sendable {
     public var descriptionText: String
     public var musicUrl: String
     public var mediaUrl: String
-    public var flags: Int
+    public var obscureMusic: Bool
+    public var obscureMedia: Bool
+    public var flags: UInt32
     public var salePrice: Int?
     public var authorizedBuyerId: UUID?
     public var updatesSaleInfo: Bool
@@ -1016,7 +1020,9 @@ public struct ParcelPropertyUpdateDraft: Equatable, Sendable {
         descriptionText: String,
         musicUrl: String,
         mediaUrl: String,
-        flags: Int,
+        obscureMusic: Bool = false,
+        obscureMedia: Bool = false,
+        flags: UInt32,
         salePrice: Int? = nil,
         authorizedBuyerId: UUID? = nil,
         updatesSaleInfo: Bool = false
@@ -1025,6 +1031,8 @@ public struct ParcelPropertyUpdateDraft: Equatable, Sendable {
         self.descriptionText = descriptionText
         self.musicUrl = musicUrl
         self.mediaUrl = mediaUrl
+        self.obscureMusic = obscureMusic
+        self.obscureMedia = obscureMedia
         self.flags = flags
         self.salePrice = salePrice
         self.authorizedBuyerId = authorizedBuyerId
