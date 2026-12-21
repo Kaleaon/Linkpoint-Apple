@@ -12561,7 +12561,7 @@ final class SessionBridge {
             } else if !cullObjects.isEmpty {
                 renderingSettingsStore.ingestSceneObjects(cullObjects)
             }
-            renderingSettingsStore.sceneStore.replaceSelfAttachments(selfAttachments)
+            renderingSettingsStore.replaceSelfAttachments(selfAttachments)
             let killedIds = lastIngestedSceneLocalIds.subtracting(incomingSceneLocalIds)
             for killedId in killedIds {
                 renderingSettingsStore.removeSceneObject(localId: killedId)

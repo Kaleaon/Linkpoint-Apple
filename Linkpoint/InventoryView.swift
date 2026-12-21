@@ -552,9 +552,13 @@ struct InventoryView: View {
                 .presentationDetents([.medium, .large])
             }
             .sheet(item: $attachmentPickerItem) { item in
-                InventoryAttachmentPickerSheet(
-                    item: item,
+                AttachmentPointPickerSheet(
+                    title: L10n.Shell.InventoryExt.attachItemTitle.formatted(
+                        in: locale,
+                        ["item": attachmentPickerModel.itemName]
+                    ),
                     picker: $attachmentPickerModel,
+                    accessibilityPrefix: "inventory_attach",
                     onSelectPoint: { pointId in
                         let addMode = attachmentPickerModel.addMode
                         attachmentPickerItem = nil
@@ -3816,102 +3820,6 @@ private struct InventoryNotecardReaderView: View {
             dismissLabel: L10n.Common.close,
             dismissPlacement: .cancellationAction,
             onDismiss: onClose
-        )
-    }
-}
-
-// MARK: - Attachment point picker sheet
-
-private struct InventoryAttachmentPickerSheet: View {
-    @Environment(\.locale) private var locale
-    let item: InventoryItemInfo
-    @Binding var picker: OutfitActionPolicy.AttachmentPicker
-    let onSelectPoint: (Int) -> Void
-    let onCancel: () -> Void
-
-    var body: some View {
-        List {
-            Section {
-                Picker(L10n.Shell.InventoryExt.attachModePicker.key, selection: $picker.addMode) {
-                    Text(L10n.Shell.InventoryExt.addAction.key).tag(true)
-                    Text(L10n.Shell.InventoryExt.replaceAction.key).tag(false)
-                }
-                .pickerStyle(.segmented)
-                .frame(minHeight: 44)
-                .accessibilityIdentifier("inventory_attach_mode_picker")
-
-                Text(picker.helperFallback)
-                    .linkpointFont(.caption)
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("inventory_attach_mode_helper")
-            } header: {
-                Text(L10n.Shell.InventoryExt.modeHeader.key)
-            }
-
-            Section(L10n.Shell.InventoryExt.bodyPointsSection.key) {
-                ForEach(OutfitActionPolicy.bodyAttachmentPoints) { point in
-                    Button {
-                        onSelectPoint(point.id)
-                    } label: {
-                        HStack {
-                            Text(point.label)
-                                .linkpointFont(.body)
-                                .foregroundStyle(.primary)
-                            Spacer()
-                            if let encoded = picker.encoded(pointId: point.id) {
-                                Text(
-                                    picker.addMode
-                                        ? L10n.Shell.InventoryExt.addAction.key
-                                        : L10n.Shell.InventoryExt.replaceAction.key
-                                )
-                                .linkpointFont(.caption)
-                                .foregroundStyle(.secondary)
-                                .accessibilityHidden(true)
-                                .accessibilityValue("\(encoded)")
-                            }
-                        }
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("inventory_attach_point_\(point.id)")
-                }
-            }
-
-            Section(L10n.Shell.InventoryExt.hudPointsSection.key) {
-                ForEach(OutfitActionPolicy.hudAttachmentPoints) { point in
-                    Button {
-                        onSelectPoint(point.id)
-                    } label: {
-                        HStack {
-                            Text(point.label)
-                                .linkpointFont(.body)
-                                .foregroundStyle(.primary)
-                            Spacer()
-                            Text(
-                                picker.addMode
-                                    ? L10n.Shell.InventoryExt.addAction.key
-                                    : L10n.Shell.InventoryExt.replaceAction.key
-                            )
-                            .linkpointFont(.caption)
-                            .foregroundStyle(.secondary)
-                            .accessibilityHidden(true)
-                        }
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("inventory_attach_point_\(point.id)")
-                }
-            }
-        }
-        .linkpointFormSurface()
-        .linkpointFont(.body)
-        .linkpointSheetChrome(
-            title: L10n.Shell.InventoryExt.attachItemTitle.formatted(in: locale, ["item": picker.itemName]),
-            dismissLabel: L10n.Common.cancel,
-            dismissPlacement: .cancellationAction,
-            onDismiss: onCancel
         )
     }
 }
