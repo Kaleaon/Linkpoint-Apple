@@ -677,6 +677,8 @@ final class CommerceInventoryStore {
     @ObservationIgnored var onSetGestureActive: ((UUID, Bool, @escaping (Error?) -> Void) -> Void)?
     @ObservationIgnored var onFetchGestureAsset: ((UUID, URL, URLSession) async throws -> Data)?
     @ObservationIgnored var onCreateGesture: ((UUID, String, String, GestureAsset) async throws -> InventoryItemInfo?)?
+    @ObservationIgnored var onCreateUdpWearable: ((UUID, WearableUdpPersistencePolicy.CreateParameters, UUID, UInt32) async throws -> UUID?)?
+    @ObservationIgnored private var nextUdpCreateCallbackId: UInt32 = 1
     @ObservationIgnored var onRefreshGestureTriggers: (() -> Void)?
     @ObservationIgnored var onCreateInventoryFolderReturningId: ((UUID, String, @escaping (UUID?, Error?) -> Void) -> Void)?
     @ObservationIgnored var onFetchNotecard: ((UUID, String, URLSession, @escaping (NotecardParser.ParsedNotecard?, Error?) -> Void) -> Void)?
@@ -735,7 +737,7 @@ final class CommerceInventoryStore {
     @ObservationIgnored var onRemoveTaskInventoryItem: ((Int64, UUID) async -> Bool)?
     @ObservationIgnored var onInsertTaskInventoryItem: ((Int64, UUID) async -> Bool)?
     @ObservationIgnored var onCreateTaskScript: ((Int64, String, String, Bool, Bool) async -> Bool)?
-    @ObservationIgnored var onFetchScriptSource: ((LSLEditorTarget) async throws -> String)?
+    @ObservationIgnored var onFetchScriptSource: ((LSLEditorTarget, URLSession) async throws -> String)?
     @ObservationIgnored var onSaveCompileScript: ((LSLEditorTarget, String, Bool, Bool) async -> LSLCompileResult)?
     @ObservationIgnored var onSetScriptRunning: ((Int64, UUID, Bool) async -> Bool)?
     @ObservationIgnored var onResetScript: ((Int64, UUID) async -> Bool)?
@@ -1952,12 +1954,14 @@ final class CommerceInventoryStore {
         return parsed
     }
 
-    /// Creates a new `AT_GESTURE` (asset type 21) inventory item in the Gestures
-    /// folder via `NewFileAgentInventory` (or an injected handler) and returns it.
+    /// Creates a new `AT_GESTURE` (asset type 21) inventory item in `folderId`
+    /// (defaulting to the Gestures system folder) via `NewFileAgentInventory`
+    /// (or an injected handler) and returns it.
     func createGesture(
         name: String,
         description: String = "",
-        initialDocument: GestureAsset = .empty
+        initialDocument: GestureAsset = .empty,
+        folderId: UUID? = nil
     ) async throws -> InventoryItemInfo {
         guard hasActiveSession else {
             throw InventoryBridgeError.noSession
@@ -1971,7 +1975,7 @@ final class CommerceInventoryStore {
             description.trimmingCharacters(in: .whitespacesAndNewlines)
                 .prefix(AssetUploadPayloadPreparer.maxDescriptionLength)
         )
-        let folderId = uploadFolderId(forTypeDefault: InventoryActionPolicy.assetGesture)
+        let folderId = folderId ?? uploadFolderId(forTypeDefault: InventoryActionPolicy.assetGesture)
 
         if let handler = onCreateGesture {
             let created = try await handler(folderId, cleanedName, cleanedDescription, initialDocument)
@@ -3107,7 +3111,7 @@ final class CommerceInventoryStore {
             throw InventoryBridgeError.noSession
         }
         if let handler = onFetchScriptSource {
-            return try await handler(target)
+            return try await handler(target, notecardSessionHolder.currentSession)
         }
         throw InventoryBridgeError.unsupportedVerb
     }
@@ -3655,6 +3659,374 @@ final class CommerceInventoryStore {
         await refreshFolderBestEffort(folderId)
     }
 
+    // MARK: - Unified Inventory Create New coordinator
+
+    /// Result of creating a new folder or inventory item through
+    /// `createInventoryEntry(kind:in:name:description:)`.
+    enum InventoryCreationResult: Equatable {
+        case folder(UUID)
+        case item(InventoryItemInfo)
+    }
+
+    /// Creates a new LSL script (`assetScript = 10`) inside `folderId` via
+    /// `NewFileAgentInventory` with `LSLEditorRules.defaultNewScriptSource`.
+    func createInventoryScript(
+        folderId: UUID,
+        name: String = LSLEditorRules.defaultNewScriptName,
+        description: String = "",
+        source: String = LSLEditorRules.defaultNewScriptSource
+    ) async throws -> InventoryItemInfo {
+        guard hasActiveSession else {
+            throw InventoryBridgeError.noSession
+        }
+        guard let capUrl = uploadCapabilityUrl, !capUrl.isEmpty else {
+            throw InventoryBridgeError.scriptCreateUnavailable
+        }
+        guard (try? endpointSecurityPolicy.validateUrl(capUrl)) != nil else {
+            throw InventoryBridgeError.badCapUrl
+        }
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanedName = String(
+            (trimmedName.isEmpty ? LSLEditorRules.defaultNewScriptName : trimmedName)
+                .prefix(AssetUploadPayloadPreparer.maxNameLength)
+        )
+        let cleanedDescription = String(
+            description.trimmingCharacters(in: .whitespacesAndNewlines)
+                .prefix(AssetUploadPayloadPreparer.maxDescriptionLength)
+        )
+        let request = NewFileAgentInventoryRequest(
+            folderId: folderId,
+            name: cleanedName,
+            description: cleanedDescription,
+            assetType: "lsltext",
+            inventoryType: "script",
+            expectedUploadCost: 0,
+            nextOwnerMask: AssetUploadLogic.fullPermissionsMask
+        )
+        let completion: CapabilityUploadCompletion
+        do {
+            completion = try await capabilityUploadClient.uploadNewFileAgentInventory(
+                capUrl: capUrl,
+                request: request,
+                payload: Data(source.utf8),
+                endpointPolicy: endpointSecurityPolicy
+            )
+        } catch let error as AssetUploadBridgeError {
+            throw InventoryBridgeError.creationFailed(error.localizedDescription)
+        }
+        guard hasActiveSession else {
+            throw InventoryBridgeError.noSession
+        }
+        if let itemId = completion.inventoryItemId {
+            let created = InventoryItemInfo(
+                id: itemId,
+                parentId: folderId,
+                name: cleanedName,
+                assetType: InventoryActionLogic.assetScript,
+                description: cleanedDescription,
+                assetId: completion.assetId,
+                invType: InventoryActionLogic.assetScript
+            )
+            upsertLocalInventoryItem(created)
+            await refreshFolderBestEffort(folderId)
+            return created
+        }
+        await refreshFolderBestEffort(folderId)
+        if let matched = (inventorySnapshot.items[folderId] ?? []).first(where: {
+            $0.assetType == InventoryActionLogic.assetScript && $0.assetId == completion.assetId
+        }) {
+            return matched
+        }
+        let fallback = InventoryItemInfo(
+            id: UUID(),
+            parentId: folderId,
+            name: cleanedName,
+            assetType: InventoryActionLogic.assetScript,
+            description: cleanedDescription,
+            assetId: completion.assetId,
+            invType: InventoryActionLogic.assetScript
+        )
+        upsertLocalInventoryItem(fallback)
+        return fallback
+    }
+
+    /// Creates a new glTF 2.0 PBR material (`assetMaterial = 57`) inside `folderId`
+    /// via `uploadNewFileAgentInventory` with a valid default glTF JSON payload.
+    func createInventoryMaterial(
+        folderId: UUID,
+        name: String = "New Material",
+        description: String = ""
+    ) async throws -> InventoryItemInfo {
+        guard hasActiveSession else {
+            throw InventoryBridgeError.noSession
+        }
+        guard let capUrl = uploadCapabilityUrl, !capUrl.isEmpty else {
+            throw InventoryBridgeError.materialCreateUnavailable
+        }
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanedName = String(
+            (trimmedName.isEmpty ? "New Material" : trimmedName)
+                .prefix(AssetUploadPayloadPreparer.maxNameLength)
+        )
+        let cleanedDescription = String(
+            description.trimmingCharacters(in: .whitespacesAndNewlines)
+                .prefix(AssetUploadPayloadPreparer.maxDescriptionLength)
+        )
+        let payload = InventoryCreatePayloadBuilder.defaultMaterialGltfPayload(name: cleanedName)
+        let assetId: UUID
+        do {
+            assetId = try await uploadNewFileAgentInventory(
+                name: cleanedName,
+                description: cleanedDescription,
+                assetType: "material",
+                inventoryType: "material",
+                expectedUploadCost: 0,
+                payload: payload,
+                targetFolderId: folderId
+            )
+        } catch AssetUploadBridgeError.noUploadCapability {
+            throw InventoryBridgeError.materialCreateUnavailable
+        } catch let error as AssetUploadBridgeError {
+            throw InventoryBridgeError.creationFailed(error.localizedDescription)
+        }
+        guard hasActiveSession else {
+            throw InventoryBridgeError.noSession
+        }
+        await refreshFolderBestEffort(folderId)
+        if let matched = (inventorySnapshot.items[folderId] ?? []).first(where: {
+            $0.assetType == InventoryActionLogic.assetMaterial && $0.assetId == assetId
+        }) {
+            return matched
+        }
+        let created = InventoryItemInfo(
+            id: UUID(),
+            parentId: folderId,
+            name: cleanedName,
+            assetType: InventoryActionLogic.assetMaterial,
+            description: cleanedDescription,
+            assetId: assetId,
+            invType: InventoryActionLogic.assetMaterial
+        )
+        upsertLocalInventoryItem(created)
+        return created
+    }
+
+    /// Creates a new EEP environment settings asset (`assetSettings = 56`: Sky,
+    /// Water, or Day Cycle) inside `folderId` via `uploadNewFileAgentInventory`.
+    func createInventorySettings(
+        folderId: UUID,
+        kind: EepSettingsKind,
+        name: String? = nil,
+        description: String = ""
+    ) async throws -> InventoryItemInfo {
+        guard hasActiveSession else {
+            throw InventoryBridgeError.noSession
+        }
+        guard let capUrl = uploadCapabilityUrl, !capUrl.isEmpty else {
+            throw InventoryBridgeError.settingsCreateUnavailable
+        }
+        let fallbackName = InventoryCreateItemKind.settings(kind).defaultName
+        let trimmedName = (name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanedName = String(
+            (trimmedName.isEmpty ? fallbackName : trimmedName)
+                .prefix(AssetUploadPayloadPreparer.maxNameLength)
+        )
+        let cleanedDescription = String(
+            description.trimmingCharacters(in: .whitespacesAndNewlines)
+                .prefix(AssetUploadPayloadPreparer.maxDescriptionLength)
+        )
+        let payload = InventoryCreatePayloadBuilder.defaultEepSettingsLlsdPayload(
+            kind: kind,
+            name: cleanedName
+        )
+        let assetId: UUID
+        do {
+            assetId = try await uploadNewFileAgentInventory(
+                name: cleanedName,
+                description: cleanedDescription,
+                assetType: "settings",
+                inventoryType: "settings",
+                expectedUploadCost: 0,
+                payload: payload,
+                targetFolderId: folderId
+            )
+        } catch AssetUploadBridgeError.noUploadCapability {
+            throw InventoryBridgeError.settingsCreateUnavailable
+        } catch let error as AssetUploadBridgeError {
+            throw InventoryBridgeError.creationFailed(error.localizedDescription)
+        }
+        guard hasActiveSession else {
+            throw InventoryBridgeError.noSession
+        }
+        await refreshFolderBestEffort(folderId)
+        if let matched = (inventorySnapshot.items[folderId] ?? []).first(where: {
+            $0.assetType == InventoryActionLogic.assetSettings && $0.assetId == assetId
+        }) {
+            return matched
+        }
+        let created = InventoryItemInfo(
+            id: UUID(),
+            parentId: folderId,
+            name: cleanedName,
+            assetType: InventoryActionLogic.assetSettings,
+            description: cleanedDescription,
+            assetId: assetId,
+            invType: InventoryActionLogic.assetSettings,
+            flags: Int(kind.flagSubtype)
+        )
+        upsertLocalInventoryItem(created)
+        return created
+    }
+
+    /// Creates a new clothing item or body part inside `folderId` via the
+    /// acknowledged UDP `CreateInventoryItem` pipeline (never `NewFileAgentInventory`).
+    /// Never fabricates a synthetic item UUID on timeout or `nullUUID` reply.
+    func createInventoryWearable(
+        folderId: UUID,
+        slot: WearableResolutionPolicy.Slot,
+        name: String? = nil,
+        description: String = ""
+    ) async throws -> InventoryItemInfo {
+        guard hasActiveSession else {
+            throw InventoryBridgeError.noSession
+        }
+        precondition(
+            !WearableUdpPersistencePolicy.usesNewFileAgentInventory(isWearable: true),
+            "Wearables must never route through NewFileAgentInventory"
+        )
+        guard let params = InventoryCreatePayloadBuilder.wearableCreateParameters(
+            slot: slot,
+            name: name,
+            description: description
+        ) else {
+            throw InventoryBridgeError.creationFailed("Invalid wearable creation parameters.")
+        }
+        guard let handler = onCreateUdpWearable else {
+            throw InventoryBridgeError.wearableCreateUnavailable
+        }
+        let transactionId = UUID()
+        let callbackId = nextUdpCreateCallbackId
+        nextUdpCreateCallbackId = nextUdpCreateCallbackId == UInt32.max ? 1 : nextUdpCreateCallbackId + 1
+
+        let deliveredItemId = try await handler(folderId, params, transactionId, callbackId)
+        guard hasActiveSession else {
+            throw InventoryBridgeError.noSession
+        }
+        switch WearableUdpPersistencePolicy.createOutcome(deliveredItemId: deliveredItemId) {
+        case .retryableFailure:
+            throw InventoryBridgeError.wearableCreationTimedOut
+        case .created(let realItemId):
+            if let existing = (inventorySnapshot.items[folderId] ?? []).first(where: { $0.id == realItemId }) {
+                await refreshFolderBestEffort(folderId)
+                return existing
+            }
+            let created = InventoryItemInfo(
+                id: realItemId,
+                parentId: folderId,
+                name: params.name,
+                assetType: params.assetType,
+                description: params.description,
+                assetId: nil,
+                invType: params.invType,
+                flags: params.wearableTypeCode
+            )
+            upsertLocalInventoryItem(created)
+            await refreshFolderBestEffort(folderId)
+            return created
+        }
+    }
+
+    /// Shared creation coordinator routing every `InventoryCreateItemKind` to the
+    /// required Second Life transport while enforcing folder writability guards.
+    @discardableResult
+    func createInventoryEntry(
+        kind: InventoryCreateItemKind,
+        in folderId: UUID,
+        name: String? = nil,
+        description: String = ""
+    ) async throws -> InventoryCreationResult {
+        guard hasActiveSession else {
+            throw InventoryBridgeError.noSession
+        }
+        if let folder = inventorySnapshot.folders[folderId] {
+            let caps = InventoryActionLogic.capabilitiesFor(
+                state: inventorySnapshot,
+                target: .folder(folder),
+                isReadOnly: !hasActiveSession
+            )
+            guard caps.canCreateItems else {
+                throw InventoryBridgeError.folderNotWritable
+            }
+        } else if inventorySnapshot.isInTrashSubtree(folderId)
+            || inventorySnapshot.isCurrentOutfitFolder(folderId) {
+            throw InventoryBridgeError.folderNotWritable
+        }
+
+        let resolvedName = name ?? kind.defaultName
+        switch kind {
+        case .folder:
+            let createdFolderId = try await createInventoryFolder(parentId: folderId, name: resolvedName)
+            return .folder(createdFolderId)
+        case .script:
+            let item = try await createInventoryScript(
+                folderId: folderId,
+                name: resolvedName,
+                description: description,
+                source: LSLEditorRules.defaultNewScriptSource
+            )
+            return .item(item)
+        case .notecard:
+            try await createNotecard(folderId: folderId, name: resolvedName, body: "")
+            let cleanedName = NotecardEditorRules.cleanedNewTitle(resolvedName)
+            if let matched = (inventorySnapshot.items[folderId] ?? []).last(where: {
+                $0.assetType == InventoryActionLogic.assetNotecard && $0.name == cleanedName
+            }) {
+                return .item(matched)
+            }
+            let placeholder = InventoryItemInfo(
+                id: UUID(),
+                parentId: folderId,
+                name: cleanedName,
+                assetType: InventoryActionLogic.assetNotecard,
+                description: description,
+                assetId: nil,
+                invType: InventoryActionLogic.assetNotecard
+            )
+            return .item(placeholder)
+        case .gesture:
+            let item = try await createGesture(
+                name: resolvedName,
+                description: description,
+                initialDocument: .empty,
+                folderId: folderId
+            )
+            return .item(item)
+        case .material:
+            let item = try await createInventoryMaterial(
+                folderId: folderId,
+                name: resolvedName,
+                description: description
+            )
+            return .item(item)
+        case .clothing(let slot), .bodyPart(let slot):
+            let item = try await createInventoryWearable(
+                folderId: folderId,
+                slot: slot,
+                name: resolvedName,
+                description: description
+            )
+            return .item(item)
+        case .settings(let settingsKind):
+            let item = try await createInventorySettings(
+                folderId: folderId,
+                kind: settingsKind,
+                name: resolvedName,
+                description: description
+            )
+            return .item(item)
+        }
+    }
+
     var supportsCopyInventoryFromNotecard: Bool {
         hasActiveSession && onCopyInventoryFromNotecard != nil
     }
@@ -3886,7 +4258,7 @@ final class CommerceInventoryStore {
         }
     }
 
-    private func refreshFolderBestEffort(_ folderId: UUID) async {
+    func refreshFolderBestEffort(_ folderId: UUID) async {
         guard hasActiveSession, let handler = onFetchInventoryFolder else { return }
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             handler(folderId) { _ in
