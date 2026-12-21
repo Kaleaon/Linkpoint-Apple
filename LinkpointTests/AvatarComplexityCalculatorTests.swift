@@ -161,7 +161,7 @@ final class AvatarComplexityCalculatorTests: XCTestCase {
         XCTAssertEqual(report.score, 1_500 + 1_957)
     }
 
-    func testLinksetRootGroupingAccumulatesChildPrimsUpTo16Hops() {
+    func testLinksetRootGroupingAccumulatesChildPrimsUpTo16Hops() throws {
         let avatar = makeAvatar(localId: 100, isSelf: true)
         let rootItem = UUID()
         let root = makeAttachment(
@@ -203,7 +203,7 @@ final class AvatarComplexityCalculatorTests: XCTestCase {
         // Root: 220, Child1 (mesh): 2650, Child2: 360 -> combined 3230 under root 400
         XCTAssertEqual(report.attachmentCount, 3)
         XCTAssertEqual(report.attachments.count, 1)
-        let entry = try! XCTUnwrap(report.attachments.first)
+        let entry = try XCTUnwrap(report.attachments.first)
         XCTAssertEqual(entry.localId, 400)
         XCTAssertEqual(entry.attachItemId, rootItem)
         XCTAssertEqual(entry.displayName, "Hair Root")
