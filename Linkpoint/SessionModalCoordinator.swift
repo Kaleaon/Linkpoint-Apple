@@ -64,6 +64,7 @@ enum SessionToolSheet: String, Identifiable, Equatable, Hashable {
     case areaSearch
     case blocked
     case mcpAgent
+    case marketplaceListings
 
     var id: String { rawValue }
 }

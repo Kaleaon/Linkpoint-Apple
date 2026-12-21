@@ -980,6 +980,14 @@ static TextureSampler lpSamplerForMode(LPFilamentSamplerMode mode) {
     camera.native->setExposure(exposure);
 }
 
+- (void)setFocusDistance:(float)focusDistance onCamera:(LPFilamentCamera *)camera {
+    if (!_engine || _destroyed || !camera || !camera.native) {
+        return;
+    }
+    const float clamped = fmaxf(0.5f, fminf(focusDistance, 120.0f));
+    camera.native->setFocusDistance(clamped);
+}
+
 // MARK: Materials & MaterialInstances
 
 - (nullable LPFilamentMaterial *)createMaterialWithPackageData:(NSData *)packageData error:(NSError * _Nullable * _Nullable)error {

@@ -106,6 +106,7 @@
 		A1B2C3D4E5F60334 /* RenderStatsHudPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60335 /* RenderStatsHudPolicy.swift */; };
 		A1B2C3D4E5F6FA20 /* LagMeterPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6FA21 /* LagMeterPolicy.swift */; };
 		A1B2C3D4E5F60338 /* CinematicLookPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60339 /* CinematicLookPolicy.swift */; };
+		A1B2C3D4E5F6FB40 /* FreezeFrameClock.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6FB41 /* FreezeFrameClock.swift */; };
 		A1B2C3D4E5F6033C /* MfaHardeningPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6033D /* MfaHardeningPolicy.swift */; };
 		A1B2C3D4E5F66530 /* ConnectResultRetention653.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F66531 /* ConnectResultRetention653.swift */; };
 		A1B2C3D4E5F66550 /* ReconnectAttemptToken655.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F66551 /* ReconnectAttemptToken655.swift */; };
@@ -400,6 +401,7 @@
 		A1B2C3D4E5F60336 /* RenderStatsHudPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60337 /* RenderStatsHudPolicyTests.swift */; };
 		A1B2C3D4E5F6FA22 /* LagMeterPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6FA23 /* LagMeterPolicyTests.swift */; };
 		A1B2C3D4E5F6033A /* CinematicLookPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6033B /* CinematicLookPolicyTests.swift */; };
+		A1B2C3D4E5F6FB42 /* FreezeFrameClockTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6FB43 /* FreezeFrameClockTests.swift */; };
 		A1B2C3D4E5F6033E /* MfaHardeningPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6033F /* MfaHardeningPolicyTests.swift */; };
 		A1B2C3D4E5F66532 /* ConnectResultRetention653Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F66533 /* ConnectResultRetention653Tests.swift */; };
 		A1B2C3D4E5F66552 /* ReconnectAttemptToken655Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F66553 /* ReconnectAttemptToken655Tests.swift */; };
@@ -514,6 +516,8 @@
 		C518518518518460 /* PresenceWidgetPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C518518518518461 /* PresenceWidgetPolicy.swift */; };
 		C519519519519460 /* LitBlendMaterialPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C519519519519461 /* LitBlendMaterialPolicy.swift */; };
 		C520520520520460 /* AudioFocusPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C520520520520461 /* AudioFocusPolicy.swift */; };
+		5904E4AD0000000000000001 /* SpokenReadoutPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5904E4AD0000000000000002 /* SpokenReadoutPolicy.swift */; };
+		5904E4AD0000000000000003 /* SpokenReadoutCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5904E4AD0000000000000004 /* SpokenReadoutCoordinator.swift */; };
 		A1B2C3D4E5F6E900 /* ParcelAudioPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6E901 /* ParcelAudioPolicy.swift */; };
 		C757A10000000001 /* ParcelAudioStreamReopenPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C757A10000000002 /* ParcelAudioStreamReopenPolicy.swift */; };
 		B7C8D9E0F1A20001 /* ParcelAudioHudControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7C8D9E0F1A20002 /* ParcelAudioHudControl.swift */; };
@@ -579,6 +583,8 @@
 		C586586586586460 /* LocalePackCatalogPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C586586586586461 /* LocalePackCatalogPolicy.swift */; };
 		C587587587587460 /* BuyLindenShortfallPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C587587587587461 /* BuyLindenShortfallPolicy.swift */; };
 		D9A1B2C3D4E5F60718293A01 /* MarketplacePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9A1B2C3D4E5F60718293A02 /* MarketplacePolicy.swift */; };
+		D9A1B2C3D4E5F60718293B01 /* MarketplaceListings.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9A1B2C3D4E5F60718293B02 /* MarketplaceListings.swift */; };
+		D9A1B2C3D4E5F60718293B03 /* MarketplaceListingsSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9A1B2C3D4E5F60718293B04 /* MarketplaceListingsSheetView.swift */; };
 		D9A1B2C3D4E5F60718293A03 /* LindeXQuoteService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9A1B2C3D4E5F60718293A04 /* LindeXQuoteService.swift */; };
 		C681681681681460 /* LindenSpendGuardrailPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C681681681681461 /* LindenSpendGuardrailPolicy.swift */; };
 		A981681681681460 /* LindenPaymentHistoryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A981681681681461 /* LindenPaymentHistoryStore.swift */; };
@@ -614,6 +620,7 @@
 		C518518518518462 /* PresenceWidgetPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C518518518518463 /* PresenceWidgetPolicyTests.swift */; };
 		C519519519519462 /* LitBlendMaterialPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C519519519519463 /* LitBlendMaterialPolicyTests.swift */; };
 		C520520520520462 /* AudioFocusPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C520520520520463 /* AudioFocusPolicyTests.swift */; };
+		5904E4AD0000000000000005 /* SpokenReadoutPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5904E4AD0000000000000006 /* SpokenReadoutPolicyTests.swift */; };
 		A1B2C3D4E5F6E904 /* ParcelAudioPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6E905 /* ParcelAudioPolicyTests.swift */; };
 		C757A10000000003 /* ParcelAudioStreamReopenPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C757A10000000004 /* ParcelAudioStreamReopenPolicyTests.swift */; };
 		A1B2C3D4E5F6FA14 /* ParcelVideoPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6FA15 /* ParcelVideoPolicyTests.swift */; };
@@ -681,6 +688,7 @@
 		C586586586586462 /* LocalePackCatalogPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C586586586586463 /* LocalePackCatalogPolicyTests.swift */; };
 		C587587587587462 /* BuyLindenShortfallPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C587587587587463 /* BuyLindenShortfallPolicyTests.swift */; };
 		D9A1B2C3D4E5F60718293A05 /* MarketplacePolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9A1B2C3D4E5F60718293A06 /* MarketplacePolicyTests.swift */; };
+		D9A1B2C3D4E5F60718293B05 /* MarketplaceListingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9A1B2C3D4E5F60718293B06 /* MarketplaceListingsTests.swift */; };
 		D9A1B2C3D4E5F60718293A07 /* LindeXQuoteServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9A1B2C3D4E5F60718293A08 /* LindeXQuoteServiceTests.swift */; };
 		C681681681681462 /* LindenSpendGuardrailPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C681681681681463 /* LindenSpendGuardrailPolicyTests.swift */; };
 		A981681681681462 /* LindenPaymentHistoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A981681681681463 /* LindenPaymentHistoryTests.swift */; };
@@ -1208,6 +1216,7 @@
 		A1B2C3D4E5F60335 /* RenderStatsHudPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderStatsHudPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6FA21 /* LagMeterPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LagMeterPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60339 /* CinematicLookPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CinematicLookPolicy.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6FB41 /* FreezeFrameClock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FreezeFrameClock.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6033D /* MfaHardeningPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MfaHardeningPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F66531 /* ConnectResultRetention653.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectResultRetention653.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F66551 /* ReconnectAttemptToken655.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReconnectAttemptToken655.swift; sourceTree = "<group>"; };
@@ -1502,6 +1511,7 @@
 		A1B2C3D4E5F60337 /* RenderStatsHudPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderStatsHudPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6FA23 /* LagMeterPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LagMeterPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6033B /* CinematicLookPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CinematicLookPolicyTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6FB43 /* FreezeFrameClockTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FreezeFrameClockTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6033F /* MfaHardeningPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MfaHardeningPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F66533 /* ConnectResultRetention653Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectResultRetention653Tests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F66553 /* ReconnectAttemptToken655Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReconnectAttemptToken655Tests.swift; sourceTree = "<group>"; };
@@ -1616,6 +1626,8 @@
 		C518518518518461 /* PresenceWidgetPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresenceWidgetPolicy.swift; sourceTree = "<group>"; };
 		C519519519519461 /* LitBlendMaterialPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LitBlendMaterialPolicy.swift; sourceTree = "<group>"; };
 		C520520520520461 /* AudioFocusPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioFocusPolicy.swift; sourceTree = "<group>"; };
+		5904E4AD0000000000000002 /* SpokenReadoutPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpokenReadoutPolicy.swift; sourceTree = "<group>"; };
+		5904E4AD0000000000000004 /* SpokenReadoutCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpokenReadoutCoordinator.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6E901 /* ParcelAudioPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelAudioPolicy.swift; sourceTree = "<group>"; };
 		C757A10000000002 /* ParcelAudioStreamReopenPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelAudioStreamReopenPolicy.swift; sourceTree = "<group>"; };
 		B7C8D9E0F1A20002 /* ParcelAudioHudControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelAudioHudControl.swift; sourceTree = "<group>"; };
@@ -1681,6 +1693,8 @@
 		C586586586586461 /* LocalePackCatalogPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalePackCatalogPolicy.swift; sourceTree = "<group>"; };
 		C587587587587461 /* BuyLindenShortfallPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuyLindenShortfallPolicy.swift; sourceTree = "<group>"; };
 		D9A1B2C3D4E5F60718293A02 /* MarketplacePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketplacePolicy.swift; sourceTree = "<group>"; };
+		D9A1B2C3D4E5F60718293B02 /* MarketplaceListings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketplaceListings.swift; sourceTree = "<group>"; };
+		D9A1B2C3D4E5F60718293B04 /* MarketplaceListingsSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketplaceListingsSheetView.swift; sourceTree = "<group>"; };
 		D9A1B2C3D4E5F60718293A04 /* LindeXQuoteService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LindeXQuoteService.swift; sourceTree = "<group>"; };
 		C681681681681461 /* LindenSpendGuardrailPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LindenSpendGuardrailPolicy.swift; sourceTree = "<group>"; };
 		A981681681681461 /* LindenPaymentHistoryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LindenPaymentHistoryStore.swift; sourceTree = "<group>"; };
@@ -1716,6 +1730,7 @@
 		C518518518518463 /* PresenceWidgetPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresenceWidgetPolicyTests.swift; sourceTree = "<group>"; };
 		C519519519519463 /* LitBlendMaterialPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LitBlendMaterialPolicyTests.swift; sourceTree = "<group>"; };
 		C520520520520463 /* AudioFocusPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioFocusPolicyTests.swift; sourceTree = "<group>"; };
+		5904E4AD0000000000000006 /* SpokenReadoutPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpokenReadoutPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6E905 /* ParcelAudioPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelAudioPolicyTests.swift; sourceTree = "<group>"; };
 		C757A10000000004 /* ParcelAudioStreamReopenPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelAudioStreamReopenPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6FA15 /* ParcelVideoPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelVideoPolicyTests.swift; sourceTree = "<group>"; };
@@ -1783,6 +1798,7 @@
 		C586586586586463 /* LocalePackCatalogPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalePackCatalogPolicyTests.swift; sourceTree = "<group>"; };
 		C587587587587463 /* BuyLindenShortfallPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuyLindenShortfallPolicyTests.swift; sourceTree = "<group>"; };
 		D9A1B2C3D4E5F60718293A06 /* MarketplacePolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketplacePolicyTests.swift; sourceTree = "<group>"; };
+		D9A1B2C3D4E5F60718293B06 /* MarketplaceListingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketplaceListingsTests.swift; sourceTree = "<group>"; };
 		D9A1B2C3D4E5F60718293A08 /* LindeXQuoteServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LindeXQuoteServiceTests.swift; sourceTree = "<group>"; };
 		C681681681681463 /* LindenSpendGuardrailPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LindenSpendGuardrailPolicyTests.swift; sourceTree = "<group>"; };
 		A981681681681463 /* LindenPaymentHistoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LindenPaymentHistoryTests.swift; sourceTree = "<group>"; };
@@ -2316,6 +2332,7 @@
 				A1B2C3D4E5F60335 /* RenderStatsHudPolicy.swift */,
 				A1B2C3D4E5F6FA21 /* LagMeterPolicy.swift */,
 				A1B2C3D4E5F60339 /* CinematicLookPolicy.swift */,
+				A1B2C3D4E5F6FB41 /* FreezeFrameClock.swift */,
 				A1B2C3D4E5F6033D /* MfaHardeningPolicy.swift */,
 				A1B2C3D4E5F66531 /* ConnectResultRetention653.swift */,
 				A1B2C3D4E5F66551 /* ReconnectAttemptToken655.swift */,
@@ -2436,6 +2453,8 @@
 				C518518518518461 /* PresenceWidgetPolicy.swift */,
 				C519519519519461 /* LitBlendMaterialPolicy.swift */,
 				C520520520520461 /* AudioFocusPolicy.swift */,
+				5904E4AD0000000000000002 /* SpokenReadoutPolicy.swift */,
+				5904E4AD0000000000000004 /* SpokenReadoutCoordinator.swift */,
 				A1B2C3D4E5F6E901 /* ParcelAudioPolicy.swift */,
 				C757A10000000002 /* ParcelAudioStreamReopenPolicy.swift */,
 				B7C8D9E0F1A20002 /* ParcelAudioHudControl.swift */,
@@ -2500,6 +2519,8 @@
 				C586586586586461 /* LocalePackCatalogPolicy.swift */,
 				C587587587587461 /* BuyLindenShortfallPolicy.swift */,
 				D9A1B2C3D4E5F60718293A02 /* MarketplacePolicy.swift */,
+				D9A1B2C3D4E5F60718293B02 /* MarketplaceListings.swift */,
+				D9A1B2C3D4E5F60718293B04 /* MarketplaceListingsSheetView.swift */,
 				D9A1B2C3D4E5F60718293A04 /* LindeXQuoteService.swift */,
 				C681681681681461 /* LindenSpendGuardrailPolicy.swift */,
 				A981681681681461 /* LindenPaymentHistoryStore.swift */,
@@ -2941,6 +2962,7 @@
 				A1B2C3D4E5F60337 /* RenderStatsHudPolicyTests.swift */,
 				A1B2C3D4E5F6FA23 /* LagMeterPolicyTests.swift */,
 				A1B2C3D4E5F6033B /* CinematicLookPolicyTests.swift */,
+				A1B2C3D4E5F6FB43 /* FreezeFrameClockTests.swift */,
 				A1B2C3D4E5F6033F /* MfaHardeningPolicyTests.swift */,
 				A1B2C3D4E5F66533 /* ConnectResultRetention653Tests.swift */,
 				A1B2C3D4E5F66553 /* ReconnectAttemptToken655Tests.swift */,
@@ -3055,6 +3077,7 @@
 				C518518518518463 /* PresenceWidgetPolicyTests.swift */,
 				C519519519519463 /* LitBlendMaterialPolicyTests.swift */,
 				C520520520520463 /* AudioFocusPolicyTests.swift */,
+				5904E4AD0000000000000006 /* SpokenReadoutPolicyTests.swift */,
 				A1B2C3D4E5F6E905 /* ParcelAudioPolicyTests.swift */,
 				C757A10000000004 /* ParcelAudioStreamReopenPolicyTests.swift */,
 				A1B2C3D4E5F6FA15 /* ParcelVideoPolicyTests.swift */,
@@ -3122,6 +3145,7 @@
 				C586586586586463 /* LocalePackCatalogPolicyTests.swift */,
 				C587587587587463 /* BuyLindenShortfallPolicyTests.swift */,
 				D9A1B2C3D4E5F60718293A06 /* MarketplacePolicyTests.swift */,
+				D9A1B2C3D4E5F60718293B06 /* MarketplaceListingsTests.swift */,
 				D9A1B2C3D4E5F60718293A08 /* LindeXQuoteServiceTests.swift */,
 				C681681681681463 /* LindenSpendGuardrailPolicyTests.swift */,
 				A981681681681463 /* LindenPaymentHistoryTests.swift */,
@@ -3518,6 +3542,7 @@
 				A1B2C3D4E5F60334 /* RenderStatsHudPolicy.swift in Sources */,
 				A1B2C3D4E5F6FA20 /* LagMeterPolicy.swift in Sources */,
 				A1B2C3D4E5F60338 /* CinematicLookPolicy.swift in Sources */,
+				A1B2C3D4E5F6FB40 /* FreezeFrameClock.swift in Sources */,
 				A1B2C3D4E5F6033C /* MfaHardeningPolicy.swift in Sources */,
 				A1B2C3D4E5F66530 /* ConnectResultRetention653.swift in Sources */,
 				A1B2C3D4E5F66550 /* ReconnectAttemptToken655.swift in Sources */,
@@ -3638,6 +3663,8 @@
 				C518518518518460 /* PresenceWidgetPolicy.swift in Sources */,
 				C519519519519460 /* LitBlendMaterialPolicy.swift in Sources */,
 				C520520520520460 /* AudioFocusPolicy.swift in Sources */,
+				5904E4AD0000000000000001 /* SpokenReadoutPolicy.swift in Sources */,
+				5904E4AD0000000000000003 /* SpokenReadoutCoordinator.swift in Sources */,
 				A1B2C3D4E5F6E900 /* ParcelAudioPolicy.swift in Sources */,
 				C757A10000000001 /* ParcelAudioStreamReopenPolicy.swift in Sources */,
 				B7C8D9E0F1A20001 /* ParcelAudioHudControl.swift in Sources */,
@@ -3702,6 +3729,8 @@
 				C586586586586460 /* LocalePackCatalogPolicy.swift in Sources */,
 				C587587587587460 /* BuyLindenShortfallPolicy.swift in Sources */,
 				D9A1B2C3D4E5F60718293A01 /* MarketplacePolicy.swift in Sources */,
+				D9A1B2C3D4E5F60718293B01 /* MarketplaceListings.swift in Sources */,
+				D9A1B2C3D4E5F60718293B03 /* MarketplaceListingsSheetView.swift in Sources */,
 				D9A1B2C3D4E5F60718293A03 /* LindeXQuoteService.swift in Sources */,
 				C681681681681460 /* LindenSpendGuardrailPolicy.swift in Sources */,
 				A981681681681460 /* LindenPaymentHistoryStore.swift in Sources */,
@@ -4118,6 +4147,7 @@
 				A1B2C3D4E5F60336 /* RenderStatsHudPolicyTests.swift in Sources */,
 				A1B2C3D4E5F6FA22 /* LagMeterPolicyTests.swift in Sources */,
 				A1B2C3D4E5F6033A /* CinematicLookPolicyTests.swift in Sources */,
+				A1B2C3D4E5F6FB42 /* FreezeFrameClockTests.swift in Sources */,
 				A1B2C3D4E5F6033E /* MfaHardeningPolicyTests.swift in Sources */,
 				A1B2C3D4E5F66532 /* ConnectResultRetention653Tests.swift in Sources */,
 				A1B2C3D4E5F66552 /* ReconnectAttemptToken655Tests.swift in Sources */,
@@ -4231,6 +4261,7 @@
 				C518518518518462 /* PresenceWidgetPolicyTests.swift in Sources */,
 				C519519519519462 /* LitBlendMaterialPolicyTests.swift in Sources */,
 				C520520520520462 /* AudioFocusPolicyTests.swift in Sources */,
+				5904E4AD0000000000000005 /* SpokenReadoutPolicyTests.swift in Sources */,
 				A1B2C3D4E5F6E904 /* ParcelAudioPolicyTests.swift in Sources */,
 				C757A10000000003 /* ParcelAudioStreamReopenPolicyTests.swift in Sources */,
 				A1B2C3D4E5F6FA14 /* ParcelVideoPolicyTests.swift in Sources */,
@@ -4298,6 +4329,7 @@
 				C586586586586462 /* LocalePackCatalogPolicyTests.swift in Sources */,
 				C587587587587462 /* BuyLindenShortfallPolicyTests.swift in Sources */,
 				D9A1B2C3D4E5F60718293A05 /* MarketplacePolicyTests.swift in Sources */,
+				D9A1B2C3D4E5F60718293B05 /* MarketplaceListingsTests.swift in Sources */,
 				D9A1B2C3D4E5F60718293A07 /* LindeXQuoteServiceTests.swift in Sources */,
 				C681681681681462 /* LindenSpendGuardrailPolicyTests.swift in Sources */,
 				A981681681681462 /* LindenPaymentHistoryTests.swift in Sources */,

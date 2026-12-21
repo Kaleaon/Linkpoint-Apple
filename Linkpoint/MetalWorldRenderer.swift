@@ -2548,6 +2548,7 @@
             var onPickResult: (WorldPickResult?) -> Void
             var onActivateHudPrim: (WorldPickResult) -> Void
             var onGizmoTransformChanged: ((_ localId: Int64, _ transform: BuildStudioObjectTransform, _ isFinal: Bool) -> Void)?
+            var onGizmoAlignHandleTapped: ((WorldGizmoAlignHandle) -> Void)?
             var onTerrainTap: ((_ worldPosition: SIMD3<Float>) -> Bool)?
             var onSurfaceDoubleTap: ((_ pick: WorldPickResult?, _ terrainPoint: SIMD3<Float>) -> Bool)?
 
@@ -2592,6 +2593,7 @@
                 }
                 surface.onWorldDragBegan = { [weak engine, weak surface] point in
                     guard let engine, let surface, engine.gizmoState.isVisible,
+                          engine.gizmoState.mode != .align,
                           let targetId = engine.gizmoState.targetLocalId else {
                         return false
                     }
@@ -2629,7 +2631,8 @@
                         viewportSize: size,
                         pose: engine.cameraPose,
                         initialTransform: initial,
-                        snap: engine.gizmoState.snap
+                        snap: engine.gizmoState.snap,
+                        referenceRotation: engine.gizmoState.referenceRotation
                     )
                     dragSession.latestTransform = next
                     engine.applyOptimisticPrimTransform(
@@ -2661,6 +2664,12 @@
                     guard let engine, let surface else { return false }
                     let size = SIMD2<Float>(Float(surface.bounds.width), Float(surface.bounds.height))
                     let pt = SIMD2<Float>(Float(point.x), Float(point.y))
+                    if engine.gizmoState.mode == .align,
+                       engine.gizmoState.isVisible,
+                       let handle = engine.pickGizmoAlignHandle(at: pt, viewportSize: size) {
+                        onGizmoAlignHandleTapped?(handle)
+                        return true
+                    }
                     if let onTerrainTap {
                         let worldPos = engine.pickTerrainPoint(at: pt, viewportSize: size)
                         if onTerrainTap(worldPos) {
@@ -2872,6 +2881,7 @@
             var onPickResult: (WorldPickResult?) -> Void
             var onActivateHudPrim: (WorldPickResult) -> Void
             var onGizmoTransformChanged: ((_ localId: Int64, _ transform: BuildStudioObjectTransform, _ isFinal: Bool) -> Void)?
+            var onGizmoAlignHandleTapped: ((WorldGizmoAlignHandle) -> Void)?
             var onTerrainTap: ((_ worldPosition: SIMD3<Float>) -> Bool)?
             var onSurfaceDoubleTap: ((_ pick: WorldPickResult?, _ terrainPoint: SIMD3<Float>) -> Bool)?
             var onSecondaryPick: ((_ pick: WorldPickResult, _ point: CGPoint, _ sourceView: NSView) -> Void)?
@@ -2917,6 +2927,7 @@
                 }
                 surface.onWorldDragBegan = { [weak engine, weak surface] point in
                     guard let engine, let surface, engine.gizmoState.isVisible,
+                          engine.gizmoState.mode != .align,
                           let targetId = engine.gizmoState.targetLocalId else {
                         return false
                     }
@@ -2954,7 +2965,8 @@
                         viewportSize: size,
                         pose: engine.cameraPose,
                         initialTransform: initial,
-                        snap: engine.gizmoState.snap
+                        snap: engine.gizmoState.snap,
+                        referenceRotation: engine.gizmoState.referenceRotation
                     )
                     dragSession.latestTransform = next
                     engine.applyOptimisticPrimTransform(
@@ -2992,6 +3004,12 @@
                     guard let engine, let surface else { return false }
                     let size = SIMD2<Float>(Float(surface.bounds.width), Float(surface.bounds.height))
                     let pt = SIMD2<Float>(Float(point.x), Float(point.y))
+                    if engine.gizmoState.mode == .align,
+                       engine.gizmoState.isVisible,
+                       let handle = engine.pickGizmoAlignHandle(at: pt, viewportSize: size) {
+                        onGizmoAlignHandleTapped?(handle)
+                        return true
+                    }
                     if let onTerrainTap {
                         let worldPos = engine.pickTerrainPoint(at: pt, viewportSize: size)
                         if onTerrainTap(worldPos) {

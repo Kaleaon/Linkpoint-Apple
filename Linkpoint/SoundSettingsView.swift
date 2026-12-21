@@ -318,6 +318,9 @@ struct SoundSettingsView: View {
                 )
             }
 
+            // Native spoken readout (TTS) settings & hands-free controls
+            spokenReadoutSection
+
             // Keyword alerts (session 1513): matcher,
             // persistence and chat-router cue landed in
             // sessions 1510-1512; this section is the
@@ -859,6 +862,163 @@ struct SoundSettingsView: View {
             return .red
         case .idle, .stopped, .loading, .pausedByFocus:
             return .secondary
+        }
+    }
+
+    private var spokenReadoutSection: some View {
+        let settings = voiceStore.soundAudioSettings
+        let readoutState = voiceStore.spokenReadoutState
+        let controlsEnabled = !settings.mainMuted && settings.spokenReadoutEnabled
+
+        return Section(L10n.Shell.Sound.spokenReadoutSection.key) {
+            AccessibleSwitchRow(
+                title: L10n.Shell.Sound.spokenReadoutEnable.localized(in: locale),
+                summary: L10n.Shell.Sound.spokenReadoutSummary.localized(in: locale),
+                isOn: Binding(
+                    get: { settings.spokenReadoutEnabled },
+                    set: { voiceStore.setSpokenReadoutEnabled($0) }
+                )
+            )
+            .accessibilityIdentifier("sound_settings_spoken_readout_toggle")
+
+            if readoutState.isEngineDegraded {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .linkpointFont(.subheadline)
+                        .foregroundStyle(.orange)
+                        .accessibilityHidden(true)
+                    Text(
+                        readoutState.engineStatus == .languageMissing
+                            ? L10n.Shell.Sound.spokenReadoutLanguageMissing.localized(in: locale)
+                            : L10n.Shell.Sound.spokenReadoutEngineUnavailable.localized(in: locale)
+                    )
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.vertical, 4)
+                .accessibilityIdentifier("sound_settings_spoken_readout_voice_warning")
+            }
+
+            AccessibleLabeledSlider(
+                label: L10n.Shell.Sound.spokenReadoutVolume.localized(in: locale),
+                value: Binding(
+                    get: { settings.spokenReadoutVolume },
+                    set: { voiceStore.setSpokenReadoutVolume($0) }
+                ),
+                range: 0.0 ... 1.0,
+                step: 0.05,
+                unit: .percent,
+                enabled: controlsEnabled
+            )
+            .accessibilityIdentifier("sound_settings_spoken_readout_volume")
+
+            AccessibleLabeledSlider(
+                label: L10n.Shell.Sound.spokenReadoutRate.localized(in: locale),
+                value: Binding(
+                    get: { settings.spokenReadoutRate },
+                    set: { voiceStore.setSpokenReadoutRate($0) }
+                ),
+                range: SoundAudioSettings.spokenReadoutRateRange,
+                step: 0.05,
+                enabled: controlsEnabled,
+                formatValue: { rate in
+                    String(format: "%.2fx", locale: Locale(identifier: "en_US_POSIX"), rate)
+                }
+            )
+            .accessibilityIdentifier("sound_settings_spoken_readout_rate")
+
+            AccessibleSwitchRow(
+                title: L10n.Shell.Sound.spokenReadoutHeadsetOnly.localized(in: locale),
+                isOn: Binding(
+                    get: { settings.spokenReadoutHeadsetOnly },
+                    set: { voiceStore.setSpokenReadoutHeadsetOnly($0) }
+                ),
+                enabled: settings.spokenReadoutEnabled
+            )
+            .accessibilityIdentifier("sound_settings_spoken_readout_headset_only")
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text(L10n.Shell.Sound.spokenReadoutChannels.key)
+                    .linkpointFont(.footnote, weight: .semibold)
+                    .foregroundStyle(.secondary)
+
+                LazyVGrid(
+                    columns: [GridItem(.adaptive(minimum: 120), spacing: 8)],
+                    alignment: .leading,
+                    spacing: 8
+                ) {
+                    ForEach(SpokenReadoutChannel.allCases, id: \.self) { channel in
+                        let isChannelOn = settings.isSpokenReadoutChannelEnabled(channel)
+                        Button {
+                            voiceStore.setSpokenReadoutChannelEnabled(channel, enabled: !isChannelOn)
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: isChannelOn ? "checkmark.circle.fill" : "circle")
+                                    .linkpointFont(.footnote)
+                                    .accessibilityHidden(true)
+                                Text(spokenReadoutChannelLabel(channel))
+                                    .linkpointFont(.footnote, weight: .medium)
+                                    .lineLimit(1)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .padding(.horizontal, 8)
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(isChannelOn ? .accentColor : .secondary)
+                        .disabled(!settings.spokenReadoutEnabled)
+                        .accessibilityAddTraits(isChannelOn ? .isSelected : [])
+                        .accessibilityIdentifier("sound_settings_spoken_readout_channel_\(channel.rawValue)")
+                    }
+                }
+            }
+            .padding(.vertical, 4)
+
+            HStack(spacing: 12) {
+                Button {
+                    voiceStore.skipSpokenReadout()
+                } label: {
+                    Label(L10n.Shell.Sound.spokenReadoutSkip.key, systemImage: "forward.end.fill")
+                        .linkpointFont(.footnote, weight: .semibold)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+                .disabled(!settings.spokenReadoutEnabled || (!readoutState.isSpeaking && readoutState.queueDepth == 0))
+                .accessibilityIdentifier("sound_settings_spoken_readout_skip")
+
+                Button {
+                    voiceStore.toggleSpokenReadoutMuted()
+                } label: {
+                    Label(
+                        readoutState.isMuted
+                            ? L10n.Shell.Sound.spokenReadoutUnmute.key
+                            : L10n.Shell.Sound.spokenReadoutMute.key,
+                        systemImage: readoutState.isMuted ? "speaker.wave.2.fill" : "speaker.slash.fill"
+                    )
+                    .linkpointFont(.footnote, weight: .semibold)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+                .tint(readoutState.isMuted ? .orange : .accentColor)
+                .disabled(!settings.spokenReadoutEnabled)
+                .accessibilityIdentifier("sound_settings_spoken_readout_mute")
+            }
+            .padding(.vertical, 2)
+        }
+    }
+
+    private func spokenReadoutChannelLabel(_ channel: SpokenReadoutChannel) -> String {
+        switch channel {
+        case .localChat:
+            return L10n.Shell.Sound.spokenReadoutChannelLocalChat.localized(in: locale)
+        case .privateIm:
+            return L10n.Shell.Sound.spokenReadoutChannelPrivateIm.localized(in: locale)
+        case .groupChat:
+            return L10n.Shell.Sound.spokenReadoutChannelGroupChat.localized(in: locale)
+        case .radarAlerts:
+            return L10n.Shell.Sound.spokenReadoutChannelRadarAlerts.localized(in: locale)
+        case .scriptDialogs:
+            return L10n.Shell.Sound.spokenReadoutChannelScriptDialogs.localized(in: locale)
         }
     }
 

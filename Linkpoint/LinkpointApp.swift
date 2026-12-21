@@ -4102,6 +4102,8 @@ private struct SessionToolSheetDestinationView: View {
             MuteAndBlacklistView(initialTab: .muted, showsDoneButton: true)
         case .mcpAgent:
             McpControlCenterView(embeddedInNavigationStack: embeddedInNavigationStack)
+        case .marketplaceListings:
+            MarketplaceListingsSheetView(embeddedInNavigationStack: embeddedInNavigationStack)
         }
     }
 }
