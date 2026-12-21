@@ -23,8 +23,8 @@ final class MoreHubStyleTests: XCTestCase {
 
     // MARK: Inventory
 
-    func testEnumHasEighteenEntriesInTrunkOrder() {
-        XCTAssertEqual(MoreScreen.allCases.count, 19)
+    func testEnumHasTwentyEntriesInTrunkOrder() {
+        XCTAssertEqual(MoreScreen.allCases.count, 20)
         XCTAssertEqual(MoreScreen.allCases.prefix(4).map { $0.rawValue },
                        ["inventory", "outfits", "groups", "gridSearch"])
         XCTAssertEqual(MoreScreen.allCases.last, .developerSettings)
@@ -35,9 +35,9 @@ final class MoreHubStyleTests: XCTestCase {
                        [.inventory, .outfits, .groups, .gridSearch])
     }
 
-    func testSectionCountsAreThreeEightTwo() {
+    func testSectionCountsAreThreeTenTwo() {
         XCTAssertEqual(MoreSection.avatarCreation.items.count, 3)
-        XCTAssertEqual(MoreSection.worldSocial.items.count, 9)
+        XCTAssertEqual(MoreSection.worldSocial.items.count, 10)
         XCTAssertEqual(MoreSection.viewerSystem.items.count, 2)
     }
 
@@ -45,7 +45,7 @@ final class MoreHubStyleTests: XCTestCase {
         XCTAssertEqual(MoreSection.avatarCreation.items,
                        [.gestures, .assetUpload, .controls])
         XCTAssertEqual(MoreSection.worldSocial.items,
-                       [.areaSearch, .objects, .parcel, .regionEstate, .sound,
+                       [.areaSearch, .objects, .parcel, .experiences, .regionEstate, .sound,
                         .contacts, .blocked, .calendar, .marketplace])
         XCTAssertEqual(MoreSection.viewerSystem.items,
                        [.settings, .diagnostics])
@@ -55,7 +55,7 @@ final class MoreHubStyleTests: XCTestCase {
         XCTAssertNil(MoreScreen.developerSettings.section)
         XCTAssertFalse(MoreScreen.developerSettings.isQuickTile)
         XCTAssertFalse(MoreScreen.listedScreens.contains(.developerSettings))
-        XCTAssertEqual(MoreScreen.listedScreens.count, 18)
+        XCTAssertEqual(MoreScreen.listedScreens.count, 19)
     }
 
     func testMarketplaceHiddenWhenGridHasNoMarketplaceURL() {
@@ -354,6 +354,7 @@ final class MoreHubStyleTests: XCTestCase {
         XCTAssertEqual(MoreScreen.areaSearch.route, .areaSearch)
         XCTAssertEqual(MoreScreen.objects.route, .objects)
         XCTAssertEqual(MoreScreen.parcel.route, .parcel)
+        XCTAssertEqual(MoreScreen.experiences.route, .experiences)
         XCTAssertEqual(MoreScreen.regionEstate.route, .regionEstate)
         XCTAssertEqual(MoreScreen.sound.route, .sound)
         XCTAssertEqual(MoreScreen.contacts.route, .contacts)

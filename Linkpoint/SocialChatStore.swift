@@ -4859,7 +4859,8 @@ final class SocialChatStore {
         objectName: String,
         objectOwner: String,
         questions: Int,
-        receivedAtMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
+        receivedAtMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000),
+        experienceId: UUID? = nil
     ) {
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
         let prompt = ScriptPermissionPrompt(
@@ -4868,7 +4869,8 @@ final class SocialChatStore {
             objectName: objectName,
             objectOwner: objectOwner,
             questions: questions,
-            receivedAtMs: receivedAtMs
+            receivedAtMs: receivedAtMs,
+            experienceId: experienceId
         )
         if !pendingScriptPermissions.contains(where: { $0.id == prompt.id }) {
             pendingScriptPermissions.append(prompt)
@@ -4909,7 +4911,8 @@ final class SocialChatStore {
                 objectName: offer.objectName,
                 objectOwner: offer.objectOwner,
                 questions: offer.questions,
-                receivedAtMs: nowMs
+                receivedAtMs: nowMs,
+                experienceId: offer.experienceId
             )
         }
 

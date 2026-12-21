@@ -123,11 +123,18 @@ enum ViewerUri: Equatable, Hashable, Sendable {
         case inspect
     }
 
+    enum ExperienceAction: String, Equatable, Hashable, Sendable {
+        case profile
+        case about
+        case inspect
+    }
+
     case teleport(SlurlDestination)
     case worldmap(SlurlDestination)
     case agent(id: UUID, action: AgentAction)
     case group(id: UUID, action: GroupAction)
     case parcel(id: UUID, action: ParcelAction)
+    case experience(id: UUID, action: ExperienceAction)
     case chat(channel: Int32, message: String)
     case objectIm(
         id: UUID,
@@ -280,6 +287,9 @@ enum SlurlParser {
         case "parcel":
             return parseParcelViewerUri(remainder)
 
+        case "experience":
+            return parseExperienceViewerUri(remainder)
+
         case "chat":
             return parseChatViewerUri(remainder)
 
@@ -334,6 +344,21 @@ enum SlurlParser {
             return nil
         }
         return .parcel(id: id, action: action)
+    }
+
+    private static func parseExperienceViewerUri(_ remainder: String) -> ViewerUri? {
+        let clean = remainder.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        if clean.isEmpty { return nil }
+        let segments = clean.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        guard segments.count == 1 || segments.count == 2,
+              let id = parseStrictUuid(segments[0]) else { return nil }
+        if segments.count == 1 {
+            return .experience(id: id, action: .profile)
+        }
+        guard let action = ViewerUri.ExperienceAction(rawValue: segments[1].lowercased()) else {
+            return nil
+        }
+        return .experience(id: id, action: action)
     }
 
     private static func parseChatViewerUri(_ remainder: String) -> ViewerUri? {

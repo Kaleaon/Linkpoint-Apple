@@ -1057,6 +1057,10 @@ struct SharedLinkListView: View {
                 if let cached { return cached }
                 let shortId = String(id.uuidString.prefix(8))
                 return "Parcel (\(shortId))"
+            case .experience(let id, _):
+                if let cached { return cached }
+                let shortId = String(id.uuidString.prefix(8))
+                return "Experience (\(shortId))"
             case .chat(let channel, let message):
                 return "/\(channel) \(message)"
             case .objectIm(let id, let name, _, _, _):
@@ -1086,6 +1090,8 @@ struct SharedLinkListView: View {
                 return "person.3.fill"
             case .parcel:
                 return "mappin.and.ellipse"
+            case .experience:
+                return "sparkles"
             case .chat:
                 return "text.bubble.fill"
             case .objectIm:

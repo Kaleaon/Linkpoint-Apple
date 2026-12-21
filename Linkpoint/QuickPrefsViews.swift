@@ -576,7 +576,15 @@ enum QuickPrefsMath {
                             .frame(maxWidth: .infinity, minHeight: 44)
                         }
                         .buttonStyle(.bordered)
-                        .tint(readoutState.isMuted ? theme.statusColor(.warning) : .accentColor)
+                        .tint(
+                            readoutState.isMuted
+                                ? theme.statusColor(
+                                    .warning,
+                                    colourblindPreset: colourblindPreset,
+                                    highContrast: highContrast
+                                )
+                                : .accentColor
+                        )
                         .accessibilityIdentifier("quick_prefs_spoken_readout_mute")
                     }
                 }
@@ -1104,9 +1112,9 @@ enum QuickPrefsMath {
                 isOn: Binding(
                     get: { isOn },
                     set: { onChange($0) }
-                ),
-                accessibilityIdentifier: identifier
+                )
             )
+            .accessibilityIdentifier(identifier)
         }
 
         private func hudPresetLabel(_ preset: HudOverlayPaddingPreset) -> String {

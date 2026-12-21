@@ -40,6 +40,8 @@
     "shell.minimap.waypoint_row_sender",
     "shell.omnifilter.cmdline",
     "shell.omnifilter.omnifilter",
+    "shell.outfits.arc_item_badge",
+    "shell.outfits.arc_score",
     "shell.outfits.bom",
     "shell.shared_media.open_in_safari_short",
     "shell.ui.label",

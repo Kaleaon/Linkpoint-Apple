@@ -111,6 +111,12 @@ struct MinimapView: View {
     /// the zoom — the pc keeps it a panel field, not session
     /// state, and so does this strip.
     @State private var showRangeRings = true
+    /// Whether 4-meter parcel property lines and restricted/ban-line highlights draw.
+    @State private var showPropertyLines = false
+    /// Whether for-sale and auction parcel overlays draw.
+    @State private var showParcelsForSale = false
+    /// Per-revision cache so the 1 s minimap refresh never re-parses 4,096 cells.
+    @State private var parcelOverlayCache = MinimapParcelOverlayCache()
     /// The selected marker's id — its name + distance show on the
     /// canvas. Set by tapping a marker row.
     @State private var selectedMarkerId: String?
@@ -340,6 +346,16 @@ struct MinimapView: View {
                 isOn: $showRangeRings,
                 accessibilityLabelOverride: L10n.Shell.Minimap.rangeRingsA11y.localized(in: locale)
             )
+            AccessibleSwitchRow(
+                title: L10n.Shell.Minimap.propertyLines.localized(in: locale),
+                isOn: $showPropertyLines,
+                accessibilityLabelOverride: L10n.Shell.Minimap.propertyLinesA11y.localized(in: locale)
+            )
+            AccessibleSwitchRow(
+                title: L10n.Shell.Minimap.parcelsForSale.localized(in: locale),
+                isOn: $showParcelsForSale,
+                accessibilityLabelOverride: L10n.Shell.Minimap.parcelsForSaleA11y.localized(in: locale)
+            )
         }
     }
 
@@ -378,6 +394,16 @@ struct MinimapView: View {
                         .frame(width: size, height: size)
                         .clipShape(RoundedRectangle(cornerRadius: 8))
                         .accessibilityHidden(true)
+                }
+                if showPropertyLines || showParcelsForSale,
+                   let parcelGeometry = parcelOverlayCache.geometry(for: snapshot.parcelOverlay),
+                   !parcelGeometry.isEmpty {
+                    parcelOverlayLayer(
+                        geometry: parcelGeometry,
+                        snapshot: snapshot,
+                        headingDegrees: heading,
+                        size: size
+                    )
                 }
                 RoundedRectangle(cornerRadius: 8)
                     .stroke(theme.scheme.outlineVariant.color, lineWidth: 1)
@@ -466,6 +492,140 @@ struct MinimapView: View {
         }
         .aspectRatio(1, contentMode: .fit)
         .frame(maxWidth: 480)
+    }
+
+    /// Draws the cached 4-meter parcel overlay layer aligned with the region
+    /// tile (same zoom span, self-centered offset, and rotation angle) using
+    /// cartographic palette tokens and non-color-only hatch cues.
+    private func parcelOverlayLayer(
+        geometry: MinimapParcelOverlayGeometry,
+        snapshot: MinimapSnapshot,
+        headingDegrees: Double,
+        size: Double
+    ) -> some View {
+        let mapPalette = theme.mapCartographicPalette
+        let forSaleFill = theme.extra.warn.color.opacity(0.26)
+        let forSaleHatch = mapPalette.waterChromeAccent(theme.extra.warn).color.opacity(0.72)
+        let auctionFill = theme.scheme.tertiary.color.opacity(0.28)
+        let auctionHatch = mapPalette.waterChromeAccent(theme.scheme.tertiary).color.opacity(0.75)
+        let restrictedFill = theme.scheme.error.color.opacity(0.24)
+        let restrictedHatch = mapPalette.waterChromeAccent(theme.scheme.error).color.opacity(0.78)
+        let borderScrim = mapPalette.overlayScrimRGB.color.opacity(0.55)
+        let borderInk = mapPalette.overlayInk.color.opacity(0.88)
+        let pxPerMetre = size / zoom.spanMetres
+        let regionWidthPx = geometry.regionWidthMetres * pxPerMetre
+        let regionHeightPx = geometry.regionHeightMetres * pxPerMetre
+        let halfRegionWidth = geometry.regionWidthMetres / 2.0
+        let halfRegionHeight = geometry.regionHeightMetres / 2.0
+        let selfOffsetX = snapshot.selfPosition.map { (halfRegionWidth - $0.x) * pxPerMetre } ?? 0
+        let selfOffsetY = snapshot.selfPosition.map { ($0.y - halfRegionHeight) * pxPerMetre } ?? 0
+        let drawPropertyLines = showPropertyLines
+        let drawParcelsForSale = showParcelsForSale
+
+        return Canvas { context, _ in
+            context.translateBy(x: size / 2.0, y: size / 2.0)
+            if headingDegrees != 0 {
+                context.rotate(by: .degrees(-headingDegrees))
+            }
+            context.translateBy(
+                x: selfOffsetX - regionWidthPx / 2.0,
+                y: selfOffsetY - regionHeightPx / 2.0
+            )
+
+            func rectInCanvas(_ cellRect: MinimapParcelCellRect) -> CGRect {
+                let x = cellRect.minX * pxPerMetre
+                let y = (geometry.regionHeightMetres - cellRect.maxY) * pxPerMetre
+                let w = (cellRect.maxX - cellRect.minX) * pxPerMetre
+                let h = (cellRect.maxY - cellRect.minY) * pxPerMetre
+                return CGRect(x: x, y: y, width: w, height: h)
+            }
+
+            func hatchPath(in rect: CGRect, spacing: Double, forward: Bool) -> Path {
+                var path = Path()
+                let step = max(spacing, 4.0)
+                let height = Double(rect.height)
+                var offset = -height
+                while offset < Double(rect.width) + height {
+                    if forward {
+                        path.move(to: CGPoint(x: Double(rect.minX) + offset, y: Double(rect.maxY)))
+                        path.addLine(to: CGPoint(x: Double(rect.minX) + offset + height, y: Double(rect.minY)))
+                    } else {
+                        path.move(to: CGPoint(x: Double(rect.minX) + offset, y: Double(rect.minY)))
+                        path.addLine(to: CGPoint(x: Double(rect.minX) + offset + height, y: Double(rect.maxY)))
+                    }
+                    offset += step
+                }
+                return path
+            }
+
+            if drawParcelsForSale {
+                for cellRect in geometry.forSaleCells {
+                    let rect = rectInCanvas(cellRect)
+                    context.fill(Path(rect), with: .color(forSaleFill))
+                    context.drawLayer { layer in
+                        layer.clip(to: Path(rect))
+                        layer.stroke(
+                            hatchPath(in: rect, spacing: 6.0, forward: true),
+                            with: .color(forSaleHatch),
+                            lineWidth: 1.0
+                        )
+                    }
+                }
+                for cellRect in geometry.auctionCells {
+                    let rect = rectInCanvas(cellRect)
+                    context.fill(Path(rect), with: .color(auctionFill))
+                    context.drawLayer { layer in
+                        layer.clip(to: Path(rect))
+                        layer.stroke(
+                            hatchPath(in: rect, spacing: 6.0, forward: true),
+                            with: .color(auctionHatch),
+                            lineWidth: 1.0
+                        )
+                        layer.stroke(
+                            hatchPath(in: rect, spacing: 6.0, forward: false),
+                            with: .color(auctionHatch),
+                            lineWidth: 1.0
+                        )
+                    }
+                }
+            }
+
+            if drawPropertyLines {
+                for cellRect in geometry.restrictedCells {
+                    let rect = rectInCanvas(cellRect)
+                    context.fill(Path(rect), with: .color(restrictedFill))
+                    context.drawLayer { layer in
+                        layer.clip(to: Path(rect))
+                        layer.stroke(
+                            hatchPath(in: rect, spacing: 6.0, forward: false),
+                            with: .color(restrictedHatch),
+                            style: StrokeStyle(lineWidth: 1.0, dash: [3, 2])
+                        )
+                    }
+                }
+
+                if !geometry.borderSegments.isEmpty {
+                    var borderPath = Path()
+                    for segment in geometry.borderSegments {
+                        let start = CGPoint(
+                            x: segment.startX * pxPerMetre,
+                            y: (geometry.regionHeightMetres - segment.startY) * pxPerMetre
+                        )
+                        let end = CGPoint(
+                            x: segment.endX * pxPerMetre,
+                            y: (geometry.regionHeightMetres - segment.endY) * pxPerMetre
+                        )
+                        borderPath.move(to: start)
+                        borderPath.addLine(to: end)
+                    }
+                    context.stroke(borderPath, with: .color(borderScrim), lineWidth: 2.5)
+                    context.stroke(borderPath, with: .color(borderInk), lineWidth: 1.25)
+                }
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .accessibilityHidden(true)
     }
 
     /// The visible range rings for this zoom + canvas size (pc
@@ -852,6 +1012,12 @@ struct MinimapView: View {
             : L10n.Shell.Minimap.orientationNorthUpA11y.localized(in: locale)
         parts.append(L10n.Shell.Minimap.canvasSpanA11y.formatted(in: locale, values: ["span": "\(Int(zoom.spanMetres))", "orientation": orientation]))
         parts.append(showRangeRings ? L10n.Shell.Minimap.rangeRingsShownA11y.localized(in: locale) : L10n.Shell.Minimap.rangeRingsHiddenA11y.localized(in: locale))
+        if showPropertyLines {
+            parts.append(L10n.Shell.Minimap.propertyLinesShownA11y.localized(in: locale))
+        }
+        if showParcelsForSale {
+            parts.append(L10n.Shell.Minimap.parcelsForSaleShownA11y.localized(in: locale))
+        }
         if let yaw = snapshot.cameraYawRadians {
             let bearing = MinimapGeometry.cameraBearingDegrees(yawRadians: yaw)
             parts.append(L10n.Shell.Minimap.cameraLookingA11y.formatted(in: locale, values: ["bearing": "\(Int(bearing.rounded()))", "direction": MinimapGeometry.directionWord(bearingDegrees: bearing)]))

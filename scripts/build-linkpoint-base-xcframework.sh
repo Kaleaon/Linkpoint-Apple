@@ -578,6 +578,18 @@ if [ -f "$BYTEARRAY_BRIDGE_PATCH" ]; then
   fi
 fi
 
+# Apply staged ParcelOverlay patch (Msg.ParcelOverlay Low 196,
+# ParcelOverlayGrid, ViewerSession.parcelOverlay chunk reassembly)
+# if upstream linkpoint-base has not landed it yet (idempotent).
+PARCEL_OVERLAY_PATCH="$REPO_ROOT/docs/linkpoint-base-parcel-overlay.patch"
+if [ -f "$PARCEL_OVERLAY_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+  if ! grep -q "val parcelOverlay:" "$VIEWER_SESSION_KT"; then
+    echo "Applying staged ParcelOverlay patch to $BASE"
+    git -C "$BASE" apply --check "$PARCEL_OVERLAY_PATCH"
+    git -C "$BASE" apply "$PARCEL_OVERLAY_PATCH"
+  fi
+fi
+
 # Stock Kotlin/Native 2.4.21 does not ship xrosArm64()/xrosSimulatorArm64()
 # Gradle DSL targets (see docs/MIRROR-CYCLE-634.md). Because linkpoint-base's
 # appleMain uses only Foundation/CoreFoundation/CFNetwork/POSIX, we can

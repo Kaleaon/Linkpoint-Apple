@@ -368,6 +368,8 @@ enum InlineChatLinkParser {
             return "Group profile link for \(nonEmptyLabel ?? id.uuidString)"
         case .parcel(let id, _):
             return "Parcel link for \(nonEmptyLabel ?? id.uuidString)"
+        case .experience(let id, _):
+            return "Experience profile link for \(nonEmptyLabel ?? id.uuidString)"
         case .chat(let channel, let message):
             return "Chat command link on channel \(channel): \(message)"
         case .objectIm(let id, let name, _, _, _):

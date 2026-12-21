@@ -933,3 +933,30 @@ final class SlashBareTriggerUsagePolicyTests: XCTestCase {
         XCTAssertNil(message("/7x"))
     }
 }
+
+
+final class ChatChromeOverflowPolicyTests: XCTestCase {
+    func testLocalWithTranslationHasLogsAndTranslate() {
+        XCTAssertEqual(
+            ChatChromeOverflowPolicy.overflowItems(
+                segment: .local, translationAvailable: true),
+            [.logs, .translate])
+    }
+
+    func testLocalWithoutTranslationHasLogsOnly() {
+        XCTAssertEqual(
+            ChatChromeOverflowPolicy.overflowItems(
+                segment: .local, translationAvailable: false),
+            [.logs])
+    }
+
+    func testMessagesAndGroupsHaveLogsOnly() {
+        for segment in [ChatScreenSegment.messages, .groups] {
+            XCTAssertEqual(
+                ChatChromeOverflowPolicy.overflowItems(
+                    segment: segment,
+                    translationAvailable: true),
+                [.logs])
+        }
+    }
+}

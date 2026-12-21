@@ -100,22 +100,79 @@ struct ChatScreenView: View {
         }
     }
 
+    private var translationAvailable: Bool {
+        #if canImport(Translation)
+            if #available(iOS 17.4, macOS 14.4, visionOS 2.0, *) {
+                return true
+            }
+        #endif
+        return false
+    }
+
     private var headerBar: some View {
         HStack(spacing: 8) {
             PresenceStatusChip { showingPresenceSettings = true }
             Spacer()
-            Button {
-                chatLogInitialChannel = nil
-                chatLogInitialQuery = nil
-                showingChatLogs = true
+            // Declutter slice 3 (#2444): logs + local
+            // translate collapse into one overflow menu;
+            // presence + notifications stay visible.
+            Menu {
+                ForEach(
+                    ChatChromeOverflowPolicy.overflowItems(
+                        segment: selectedSegment,
+                        translationAvailable:
+                            translationAvailable),
+                    id: \.self
+                ) { item in
+                    switch item {
+                    case .logs:
+                        Button {
+                            chatLogInitialChannel = nil
+                            chatLogInitialQuery = nil
+                            showingChatLogs = true
+                        } label: {
+                            Label(
+                                L10n.Shell.Chat.logsButton.key,
+                                systemImage:
+                                    "doc.text.magnifyingglass")
+                        }
+                        .accessibilityIdentifier(
+                            "chat_screen_logs_button")
+                        .accessibilityLabel(
+                            L10n.Shell.Chat.logsA11y.key)
+                    case .translate:
+                        Button {
+                            socialChatStore
+                                .toggleTranslateIncomingChat()
+                        } label: {
+                            Label(
+                                L10n.Settings.translateChat.key,
+                                systemImage: socialChatStore
+                                    .translateIncomingChat
+                                    ? "checkmark"
+                                    : "character.bubble")
+                        }
+                        .accessibilityIdentifier(
+                            "local_chat_translate_toggle")
+                        .accessibilityLabel(
+                            L10n.Settings.translateChat.key)
+                        .accessibilityAddTraits(
+                            socialChatStore
+                                .translateIncomingChat
+                                ? .isSelected : [])
+                    }
+                }
             } label: {
-                Label(L10n.Shell.Chat.logsButton.key, systemImage: "doc.text.magnifyingglass")
+                Image(systemName: "ellipsis.circle")
                     .linkpointFont(.subheadline)
+                    .frame(minWidth: 48, minHeight: 48)
             }
             .buttonStyle(.bordered)
             .frame(minHeight: 48)
-            .accessibilityIdentifier("chat_screen_logs_button")
-            .accessibilityLabel(L10n.Shell.Chat.logsA11y.key)
+            .accessibilityIdentifier(
+                "chat_screen_chrome_overflow")
+            .accessibilityLabel(
+                L10n.Shell.Ui.moreActions.key)
 
             NotificationBellButton()
         }
@@ -380,28 +437,6 @@ private struct LocalChatPaneView: View {
                         .accessibilityLabel(L10n.Shell.Chat.recentLinesA11y.key)
                     }
 
-                    #if canImport(Translation)
-                        if #available(iOS 17.4, macOS 14.4, visionOS 2.0, *) {
-                            Button {
-                                socialChatStore.toggleTranslateIncomingChat()
-                            } label: {
-                                Label(
-                                    L10n.Settings.translateChat.key,
-                                    systemImage: socialChatStore.translateIncomingChat
-                                        ? "character.bubble.fill"
-                                        : "character.bubble"
-                                )
-                                .linkpointFont(.subheadline)
-                                .fontWeight(socialChatStore.translateIncomingChat ? .semibold : .regular)
-                            }
-                            .buttonStyle(.bordered)
-                            .tint(socialChatStore.translateIncomingChat ? Color.accentColor : nil)
-                            .frame(minHeight: 48)
-                            .accessibilityIdentifier("local_chat_translate_toggle")
-                            .accessibilityLabel(L10n.Settings.translateChat.key)
-                            .accessibilityAddTraits(socialChatStore.translateIncomingChat ? .isSelected : [])
-                        }
-                    #endif
                 }
                 .padding(.horizontal, 12)
             }
@@ -1258,5 +1293,32 @@ private struct LocalChatRowView: View {
         Text(Date(timeIntervalSince1970: TimeInterval(line.timestampMs) / 1000), format: .dateTime.hour().minute())
             .linkpointFont(.caption)
             .foregroundStyle(.secondary)
+    }
+}
+
+
+/// Declutter slice 3 (#2444, Android 2f648f67): the
+/// chat header keeps presence + notifications visible;
+/// logs and the local auto-translate toggle collapse
+/// into one overflow menu instead of permanent chips
+/// stacking chrome above the transcript. Translate is
+/// local-segment only (Android local subview; iOS it
+/// lived in the local mode row) and only where the
+/// Translation framework is available.
+enum ChatChromeOverflowItem: Equatable {
+    case logs
+    case translate
+}
+
+enum ChatChromeOverflowPolicy {
+    static func overflowItems(
+        segment: ChatScreenSegment,
+        translationAvailable: Bool
+    ) -> [ChatChromeOverflowItem] {
+        var items: [ChatChromeOverflowItem] = [.logs]
+        if segment == .local && translationAvailable {
+            items.append(.translate)
+        }
+        return items
     }
 }

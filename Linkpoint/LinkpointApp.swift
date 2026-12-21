@@ -134,6 +134,7 @@ struct LinkpointApp: App {
                 .environment(bridge.cameraDirectorStore)
                 .environment(bridge.commerceInventoryStore)
                 .environment(bridge.renderingSettingsStore)
+                .environment(bridge.experienceStore)
                 .environment(bridge.eventReminderStore)
                 .environment(bridge.eventReminderNotificationCoordinator)
                 .environment(bridge.mcpBridgeCoordinator)
@@ -2466,6 +2467,7 @@ struct SessionShellContainer<Content: View>: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+    @Environment(ExperienceCacheStore.self) private var experienceStore
     @Environment(NavigationCoordinator.self) private var navigationCoordinator
     @Environment(ClientAoStore.self) private var clientAoStore
     @Environment(ClientAoSessionAdapter.self) private var clientAoAdapter
@@ -2722,6 +2724,16 @@ struct SessionShellContainer<Content: View>: View {
                     }
                 }
             }
+            .onChange(of: viewerUriRouter.presentedExperienceProfile, initial: true) { _, presentation in
+                if let presentation {
+                    modalCoordinator.transition(to: .viewerUriExperienceProfile(presentation))
+                } else {
+                    modalCoordinator.dismissIfActive {
+                        if case .viewerUriExperienceProfile = $0 { return true }
+                        return false
+                    }
+                }
+            }
             .onChange(of: viewerUriRouter.presentedDetail, initial: true) { _, detail in
                 if let detail {
                     modalCoordinator.transition(to: .viewerUriDetail(detail))
@@ -2750,6 +2762,7 @@ struct SessionShellContainer<Content: View>: View {
                     .environment(socialChatStore)
                     .environment(commerceInventoryStore)
                     .environment(renderingSettingsStore)
+                    .environment(experienceStore)
                     .environment(modalCoordinator)
                     .environment(navigationCoordinator)
                     .environment(viewerUriRouter)
@@ -2824,6 +2837,10 @@ struct SessionShellContainer<Content: View>: View {
         case .viewerUriGroupProfile(let presentation):
             if viewerUriRouter.presentedGroupProfile?.id == presentation.id {
                 viewerUriRouter.dismissPresentedGroupProfile()
+            }
+        case .viewerUriExperienceProfile(let presentation):
+            if viewerUriRouter.presentedExperienceProfile?.id == presentation.id {
+                viewerUriRouter.dismissPresentedExperienceProfile()
             }
         case .viewerUriDetail(let detail):
             if viewerUriRouter.presentedDetail?.id == detail.id {
@@ -2921,6 +2938,14 @@ struct SessionShellContainer<Content: View>: View {
         case .viewerUriGroupProfile(let presentation):
             ViewerUriGroupProfileSheet(initialPresentation: presentation)
                 .linkpointScreenSurface()
+        case .viewerUriExperienceProfile(let presentation):
+            ExperienceProfileSheetView(
+                experienceId: presentation.experienceId,
+                onDismissOverride: {
+                    viewerUriRouter.dismissPresentedExperienceProfile()
+                }
+            )
+            .linkpointScreenSurface()
         case .viewerUriDetail(let detail):
             ViewerUriDetailSheet(initialDetail: detail)
                 .linkpointScreenSurface()
@@ -4151,6 +4176,8 @@ private struct SessionToolSheetDestinationView: View {
             ContactsView()
         case .parcelInfo:
             ParcelInfoView()
+        case .experiences:
+            ExperiencesHubView()
         case .regionEstate:
             RegionEstateView()
         case .areaSearch:
@@ -4475,6 +4502,8 @@ struct SessionShellHost: View {
             modalCoordinator.present(.tool(.objects))
         case .parcel:
             modalCoordinator.present(.tool(.parcelInfo))
+        case .experiences:
+            modalCoordinator.present(.tool(.experiences))
         case .regionEstate:
             modalCoordinator.present(.tool(.regionEstate))
         case .sound:
