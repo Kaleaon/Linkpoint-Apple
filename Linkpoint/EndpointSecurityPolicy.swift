@@ -83,7 +83,11 @@ public struct EndpointSecurityPolicy: Equatable, Sendable {
     /// cannot wildcard them; every non-media load stays under
     /// strict ATS. Scoped in code by `isParcelMediaUrlAllowed`.
     public static let atsAllowsArbitraryLoadsForMedia = true
-    public static let atsAllowsLocalNetworking = true
+    #if DEBUG
+        public static let atsAllowsLocalNetworking = true
+    #else
+        public static let atsAllowsLocalNetworking = false
+    #endif
 
     // MARK: - Host literals
 
@@ -665,7 +669,10 @@ public struct EndpointSecurityPolicy: Equatable, Sendable {
 /// - Strips `Authorization`, `Cookie`, and `Proxy-Authorization` on cross-host hops.
 /// - Rewrites 303 (and 301/302 on POST) to GET and drops the request body.
 public final class EndpointPolicyRedirectDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    public typealias TargetUrlValidator = @Sendable (URL) -> Bool
+
     public let policy: EndpointSecurityPolicy
+    public let targetUrlValidator: TargetUrlValidator?
     private let lock = NSLock()
     private var redirectCounts: [Int: Int] = [:]
 
@@ -681,8 +688,12 @@ public final class EndpointPolicyRedirectDelegate: NSObject, URLSessionTaskDeleg
         "transfer-encoding",
     ]
 
-    public init(policy: EndpointSecurityPolicy = .publicOnly) {
+    public init(
+        policy: EndpointSecurityPolicy = .publicOnly,
+        targetUrlValidator: TargetUrlValidator? = nil
+    ) {
         self.policy = policy
+        self.targetUrlValidator = targetUrlValidator
         super.init()
     }
 
@@ -712,6 +723,11 @@ public final class EndpointPolicyRedirectDelegate: NSObject, URLSessionTaskDeleg
             location: location,
             redirectsSoFar: redirectsSoFar
         ) else {
+            clearRedirectCount(for: taskIdentifier)
+            return nil
+        }
+
+        if let targetUrlValidator, !targetUrlValidator(decision.nextUrl) {
             clearRedirectCount(for: taskIdentifier)
             return nil
         }
@@ -809,21 +825,31 @@ public enum EndpointPolicySessionFactory {
         policy: EndpointSecurityPolicy = .publicOnly,
         timeoutIntervalForRequest: TimeInterval? = nil,
         timeoutIntervalForResource: TimeInterval? = nil,
-        delegateQueue: OperationQueue? = nil
+        delegateQueue: OperationQueue? = nil,
+        targetUrlValidator: EndpointPolicyRedirectDelegate.TargetUrlValidator? = nil
     ) -> URLSession {
         let config = makeEphemeralConfiguration(
             timeoutIntervalForRequest: timeoutIntervalForRequest,
             timeoutIntervalForResource: timeoutIntervalForResource
         )
-        return makeSession(configuration: config, policy: policy, delegateQueue: delegateQueue)
+        return makeSession(
+            configuration: config,
+            policy: policy,
+            delegateQueue: delegateQueue,
+            targetUrlValidator: targetUrlValidator
+        )
     }
 
     public static func makeSession(
         configuration: URLSessionConfiguration,
         policy: EndpointSecurityPolicy = .publicOnly,
-        delegateQueue: OperationQueue? = nil
+        delegateQueue: OperationQueue? = nil,
+        targetUrlValidator: EndpointPolicyRedirectDelegate.TargetUrlValidator? = nil
     ) -> URLSession {
-        let delegate = EndpointPolicyRedirectDelegate(policy: policy)
+        let delegate = EndpointPolicyRedirectDelegate(
+            policy: policy,
+            targetUrlValidator: targetUrlValidator
+        )
         return URLSession(configuration: configuration, delegate: delegate, delegateQueue: delegateQueue)
     }
 }
@@ -837,6 +863,8 @@ public final class EndpointPolicySessionHolder: @unchecked Sendable {
     private let timeoutIntervalForRequest: TimeInterval?
     private let timeoutIntervalForResource: TimeInterval?
     private let transportFactory: (EndpointSecurityPolicy, TimeInterval) -> PinnedHttpTransport
+    private let targetUrlValidator: EndpointPolicyRedirectDelegate.TargetUrlValidator?
+    private let protocolClasses: [AnyClass]?
     private var policy: EndpointSecurityPolicy
     private var session: URLSession
     private var pinnedTransport: PinnedHttpTransport
@@ -845,12 +873,16 @@ public final class EndpointPolicySessionHolder: @unchecked Sendable {
         policy: EndpointSecurityPolicy = .publicOnly,
         timeoutIntervalForRequest: TimeInterval? = nil,
         timeoutIntervalForResource: TimeInterval? = nil,
+        targetUrlValidator: EndpointPolicyRedirectDelegate.TargetUrlValidator? = nil,
+        protocolClasses: [AnyClass]? = nil,
         resolver: @escaping (String) throws -> [PinnedAddress] = PinnedDnsResolver.resolve
     ) {
         self.init(
             policy: policy,
             timeoutIntervalForRequest: timeoutIntervalForRequest,
             timeoutIntervalForResource: timeoutIntervalForResource,
+            targetUrlValidator: targetUrlValidator,
+            protocolClasses: protocolClasses,
             transportFactory: { activePolicy, timeout in
                 PinnedHttpTransport(
                     endpointPolicy: activePolicy,
@@ -865,26 +897,53 @@ public final class EndpointPolicySessionHolder: @unchecked Sendable {
         policy: EndpointSecurityPolicy = .publicOnly,
         timeoutIntervalForRequest: TimeInterval? = nil,
         timeoutIntervalForResource: TimeInterval? = nil,
+        targetUrlValidator: EndpointPolicyRedirectDelegate.TargetUrlValidator? = nil,
+        protocolClasses: [AnyClass]? = nil,
         transportFactory: @escaping (EndpointSecurityPolicy, TimeInterval) -> PinnedHttpTransport
     ) {
         self.policy = policy
         self.timeoutIntervalForRequest = timeoutIntervalForRequest
         self.timeoutIntervalForResource = timeoutIntervalForResource
+        self.targetUrlValidator = targetUrlValidator
+        self.protocolClasses = protocolClasses
         self.transportFactory = transportFactory
         let effectiveTimeout = timeoutIntervalForResource
             ?? timeoutIntervalForRequest
             ?? PinnedHttpTransport.defaultTimeoutSeconds
         self.pinnedTransport = transportFactory(policy, effectiveTimeout)
-        self.session = EndpointPolicySessionFactory.makeSession(
+        self.session = Self.makeSession(
             policy: policy,
             timeoutIntervalForRequest: timeoutIntervalForRequest,
-            timeoutIntervalForResource: timeoutIntervalForResource
+            timeoutIntervalForResource: timeoutIntervalForResource,
+            targetUrlValidator: targetUrlValidator,
+            protocolClasses: protocolClasses
         )
     }
 
     deinit {
         pinnedTransport.cancelAll()
         session.invalidateAndCancel()
+    }
+
+    private static func makeSession(
+        policy: EndpointSecurityPolicy,
+        timeoutIntervalForRequest: TimeInterval?,
+        timeoutIntervalForResource: TimeInterval?,
+        targetUrlValidator: EndpointPolicyRedirectDelegate.TargetUrlValidator?,
+        protocolClasses: [AnyClass]?
+    ) -> URLSession {
+        let config = EndpointPolicySessionFactory.makeEphemeralConfiguration(
+            timeoutIntervalForRequest: timeoutIntervalForRequest,
+            timeoutIntervalForResource: timeoutIntervalForResource
+        )
+        if let protocolClasses {
+            config.protocolClasses = protocolClasses
+        }
+        return EndpointPolicySessionFactory.makeSession(
+            configuration: config,
+            policy: policy,
+            targetUrlValidator: targetUrlValidator
+        )
     }
 
     public var currentPolicy: EndpointSecurityPolicy {
@@ -922,10 +981,12 @@ public final class EndpointPolicySessionHolder: @unchecked Sendable {
         let previousTransport = pinnedTransport
         policy = newPolicy
         pinnedTransport = transportFactory(newPolicy, defaultTimeoutInterval)
-        session = EndpointPolicySessionFactory.makeSession(
+        session = Self.makeSession(
             policy: newPolicy,
             timeoutIntervalForRequest: timeoutIntervalForRequest,
-            timeoutIntervalForResource: timeoutIntervalForResource
+            timeoutIntervalForResource: timeoutIntervalForResource,
+            targetUrlValidator: targetUrlValidator,
+            protocolClasses: protocolClasses
         )
         lock.unlock()
         previousTransport.cancelAll()
@@ -941,10 +1002,12 @@ public final class EndpointPolicySessionHolder: @unchecked Sendable {
         let previousTransport = pinnedTransport
         policy = newPolicy
         pinnedTransport = transportFactory(newPolicy, defaultTimeoutInterval)
-        session = EndpointPolicySessionFactory.makeSession(
+        session = Self.makeSession(
             policy: newPolicy,
             timeoutIntervalForRequest: timeoutIntervalForRequest,
-            timeoutIntervalForResource: timeoutIntervalForResource
+            timeoutIntervalForResource: timeoutIntervalForResource,
+            targetUrlValidator: targetUrlValidator,
+            protocolClasses: protocolClasses
         )
         lock.unlock()
         previousTransport.cancelAll()
@@ -973,12 +1036,20 @@ public final class EndpointPolicySessionHolder: @unchecked Sendable {
 
     /// Defense-in-depth GET request validating `url` against the active policy
     /// and enforcing DNS pinning plus `HttpResponseCapPolicy` streaming caps.
+    /// When custom `protocolClasses` are injected for `URLProtocol`-stubbed
+    /// unit tests, dispatches through the redirect-guarded `URLSession`.
     func boundedData(
         from url: URL,
         maxResponseBytes: Int = HttpResponseCapPolicy.defaultMaxResponseBytes
     ) async throws -> (Data, URLResponse) {
-        let (activePolicy, activeTransport) = snapshotTransport()
+        let (activePolicy, activeSession, activeTransport) = snapshotState()
         try activePolicy.validateUrl(url.absoluteString)
+        if protocolClasses != nil {
+            return try await activeSession.boundedData(
+                from: url,
+                maxResponseBytes: maxResponseBytes
+            )
+        }
         let (data, response) = try await activeTransport.execute(
             url: url,
             method: "GET",
@@ -989,15 +1060,23 @@ public final class EndpointPolicySessionHolder: @unchecked Sendable {
 
     /// Defense-in-depth request validating `request.url` against the active policy
     /// and enforcing DNS pinning plus `HttpResponseCapPolicy` streaming caps.
+    /// When custom `protocolClasses` are injected for `URLProtocol`-stubbed
+    /// unit tests, dispatches through the redirect-guarded `URLSession`.
     func boundedData(
         for request: URLRequest,
         maxResponseBytes: Int = HttpResponseCapPolicy.defaultMaxResponseBytes
     ) async throws -> (Data, URLResponse) {
-        let (activePolicy, activeTransport) = snapshotTransport()
+        let (activePolicy, activeSession, activeTransport) = snapshotState()
         guard let url = request.url else {
             throw EndpointBlockedError("Request is missing a URL")
         }
         try activePolicy.validateUrl(url.absoluteString)
+        if protocolClasses != nil {
+            return try await activeSession.boundedData(
+                for: request,
+                maxResponseBytes: maxResponseBytes
+            )
+        }
         let (data, response) = try await activeTransport.execute(
             request: request,
             maxResponseBytes: maxResponseBytes
@@ -1005,9 +1084,9 @@ public final class EndpointPolicySessionHolder: @unchecked Sendable {
         return (data, response)
     }
 
-    private func snapshotTransport() -> (EndpointSecurityPolicy, PinnedHttpTransport) {
+    private func snapshotState() -> (EndpointSecurityPolicy, URLSession, PinnedHttpTransport) {
         lock.lock()
         defer { lock.unlock() }
-        return (policy, pinnedTransport)
+        return (policy, session, pinnedTransport)
     }
 }

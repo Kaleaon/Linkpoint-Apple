@@ -91,7 +91,7 @@ struct VoiceMixerView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 10) {
                         DirectionalIcon(.incomingCall)
-                            .foregroundStyle(.green)
+                            .foregroundStyle(theme.statusChromeColor(.positive, colourblindPreset: colourblindPreset, highContrast: highContrast))
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(incoming.label)
@@ -111,7 +111,7 @@ struct VoiceMixerView: View {
                                 .frame(maxWidth: .infinity, minHeight: 44)
                         }
                         .buttonStyle(.borderedProminent)
-                        .tint(.green)
+                        .tint(theme.statusColor(.positive, colourblindPreset: colourblindPreset, highContrast: highContrast))
                         .accessibilityIdentifier("voice_mixer_accept_call_button")
 
                         Button(role: .destructive) {

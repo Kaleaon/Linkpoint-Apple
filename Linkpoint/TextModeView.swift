@@ -31,6 +31,9 @@
 // while the bridge reports a connected session.
 
 import SwiftUI
+#if canImport(UIKit)
+    import UIKit
+#endif
 
 struct TextModeView: View {
     @Environment(TeleportStore.self) private var teleportStore
@@ -40,6 +43,9 @@ struct TextModeView: View {
     @Environment(NavigationCoordinator.self) private var navigation
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
 
     @State private var objects: [TextModeObject] = []
     @State private var landmarks: [TextModeLandmark] = []
@@ -62,7 +68,7 @@ struct TextModeView: View {
                     HStack(alignment: .top, spacing: 12) {
                         Text(textModeError.message)
                             .linkpointFont(.footnote)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast))
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer()
                         Button(LocalizedStringKey("common.dismiss")) {
@@ -276,8 +282,27 @@ struct TextModeView: View {
     }
 
     private func touchObject(_ object: TextModeObject) {
-        commerceInventoryStore.touchObject(localId: object.localId)
-        status = "Touched object \(object.localId)."
+        // Mirror c843: QuickTouch dispatch (staged c842).
+        // Text mode has no RLVa reach pre-check, so the
+        // verdict is .allowed; disconnected stays silent.
+        switch QuickTouchDispatchPolicy.decide(
+            connected: commerceInventoryStore.isConnected,
+            verdict: .allowed
+        ) {
+        case .dispatchThenSuccessHaptic:
+            commerceInventoryStore.touchObject(
+                localId: object.localId)
+            #if canImport(UIKit)
+                UINotificationFeedbackGenerator()
+                    .notificationOccurred(.success)
+            #endif
+            status = "Touched object \(object.localId)."
+        case .presentBlocked(let messageKey):
+            status = L10nKey(rawValue: messageKey)
+                .localized(in: locale)
+        case .silentNoOp:
+            break
+        }
     }
 
     private func grabObject(_ object: TextModeObject) {

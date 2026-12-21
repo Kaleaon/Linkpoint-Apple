@@ -381,6 +381,7 @@ import os
             let channelId: Int
             let soundId: UUID
             let objectId: UUID
+            let ownerId: UUID?
             let channel: InWorldAudioChannel
             var position: BinauralHrtfMixerPolicy.Vec3
             var baseGain: Float
@@ -397,6 +398,7 @@ import os
         private let isAssetFetchAllowed: () -> Bool
         private let blacklistedSoundIdsProvider: () -> Set<UUID>
         private let objectPositionProvider: (UUID) -> BinauralHrtfMixerPolicy.Vec3?
+        private let soundMetadataProvider: (UUID, UUID?) -> (ownerName: String?, objectName: String?, isAvatar: Bool)
         private let customUrlSession: URLSession?
         private let soundSessionHolder: EndpointPolicySessionHolder
 
@@ -413,9 +415,14 @@ import os
         let pcmCache = DecodedPcmLruCache()
         private var stagedClearTracker = StagedSoundClearPolicy.Tracker()
         private var soundRadarTracker = SoundRadarTracker()
+        private var soundHistory = SoundExplorerHistoryBuffer(capacity: SoundExplorerHistoryBuffer.defaultCapacity)
+        private var pendingHistoryPublishTask: Task<Void, Never>?
+        private var previewingSoundId: UUID?
 
         /// Published whenever the six-gate `HeadTrackedSpatialAudioPolicy.Status` changes.
         var onSpatialStatusChanged: (@MainActor (HeadTrackedSpatialAudioPolicy.Status) -> Void)?
+        /// Published on a 0.25s coalesced cadence when active or recent sound history changes.
+        var onSoundHistoryChanged: (@MainActor ([SoundExplorerEntry]) -> Void)?
 
         private let engine = AVAudioEngine()
         private let environmentNode = AVAudioEnvironmentNode()
@@ -486,6 +493,11 @@ import os
         /// channel sounds are avatar sounds (own-avatar triggers
         /// route there); labels stay empty until object names are
         /// plumbed, the ring's summary uses kind + direction.
+        /// Object UUIDs currently emitting spatial sound in the region (used by Sound beacons).
+        var activeSoundObjectIds: Set<UUID> {
+            Set(voicesByChannel.values.filter { $0.channel.isSpatial }.map(\.objectId))
+        }
+
         func soundRadarBlips(
             nowMs: Int64,
             mutedIds: Set<UUID>,
@@ -513,7 +525,7 @@ import os
                 sources.append(SoundRadarSource(
                     soundId: voice.soundId,
                     objectId: voice.objectId,
-                    ownerId: nil,
+                    ownerId: voice.ownerId,
                     isAvatar: voice.channel == .gesture,
                     nonSpatial: false,
                     looping: voice.looping,
@@ -572,6 +584,7 @@ import os
             isAssetFetchAllowed: @escaping () -> Bool = { true },
             blacklistedSoundIdsProvider: @escaping () -> Set<UUID> = { [] },
             objectPositionProvider: @escaping (UUID) -> BinauralHrtfMixerPolicy.Vec3? = { _ in nil },
+            soundMetadataProvider: @escaping (UUID, UUID?) -> (ownerName: String?, objectName: String?, isAvatar: Bool) = { _, _ in (nil, nil, false) },
             urlSession: URLSession? = nil
         ) {
             self.audioSessionCoordinator = audioSessionCoordinator
@@ -581,6 +594,7 @@ import os
             self.isAssetFetchAllowed = isAssetFetchAllowed
             self.blacklistedSoundIdsProvider = blacklistedSoundIdsProvider
             self.objectPositionProvider = objectPositionProvider
+            self.soundMetadataProvider = soundMetadataProvider
             self.customUrlSession = urlSession
             self.soundSessionHolder = EndpointPolicySessionHolder(
                 policy: endpointPolicyProvider(),
@@ -602,6 +616,7 @@ import os
 
         deinit {
             crossfadeTask?.cancel()
+            pendingHistoryPublishTask?.cancel()
             engine.stop()
             renderContextStorage.deinitialize(count: 1)
             renderContextStorage.deallocate()
@@ -725,6 +740,9 @@ import os
         func stopAllAndReset() {
             crossfadeTask?.cancel()
             crossfadeTask = nil
+            pendingHistoryPublishTask?.cancel()
+            pendingHistoryPublishTask = nil
+            previewingSoundId = nil
             stopHeadMotionUpdates()
             soundSessionHolder.resetAndInvalidate(policy: .publicOnly)
 
@@ -748,6 +766,8 @@ import os
             clearCache()
             pinnedBuffersBySoundId.removeAll()
             retiredBuffers.removeAll()
+            soundHistory.markAllStopped(atMs: currentTimestampMs())
+            publishSoundHistoryImmediately()
 
             if engine.isRunning {
                 engine.pause()
@@ -839,9 +859,19 @@ import os
                     ensureSoundLoaded(id, onReady: nil)
                 }
 
-            case .trigger(let soundId, let objectId, _, let position, let gain, let channel):
+            case .trigger(let soundId, let objectId, let ownerId, let position, let gain, let channel):
                 guard gain.isFinite, gain > 0, !isSoundBlacklisted(soundId) else { return }
                 if !channel.isSpatial {
+                    recordSoundHistoryEntry(
+                        soundId: soundId,
+                        objectId: objectId,
+                        ownerId: ownerId,
+                        position: position,
+                        channel: channel,
+                        playbackKind: .triggered,
+                        isPlaying: false,
+                        activeChannelId: nil
+                    )
                     ensureSoundLoaded(soundId) { [weak self] pinned in
                         self?.playNonSpatialUiCue(gain: gain, pinnedBuffer: pinned)
                     }
@@ -851,15 +881,17 @@ import os
                     self?.startVoice(
                         soundId: soundId,
                         objectId: objectId,
+                        ownerId: ownerId,
                         channel: channel,
                         position: position,
                         gain: gain,
                         looping: false,
+                        playbackKind: .triggered,
                         pinnedBuffer: pinned
                     )
                 }
 
-            case .attached(let soundId, let objectId, let gain, let flags, let explicitPos):
+            case .attached(let soundId, let objectId, let ownerId, let gain, let flags, let explicitPos):
                 if flags.contains(.stop) || gain <= 0 {
                     stopAttachedSound(objectId: objectId)
                     return
@@ -868,14 +900,17 @@ import os
                 let position = explicitPos ?? objectPositionProvider(objectId) ?? listenerPosition
                 let looping = flags.contains(.loop)
                 let channel: InWorldAudioChannel = looping ? .ambient : .sfx
+                let playbackKind: SoundExplorerPlaybackKind = looping ? .looping : .attached
                 ensureSoundLoaded(soundId) { [weak self] pinned in
                     self?.startVoice(
                         soundId: soundId,
                         objectId: objectId,
+                        ownerId: ownerId,
                         channel: channel,
                         position: position,
                         gain: gain,
                         looping: looping,
+                        playbackKind: playbackKind,
                         pinnedBuffer: pinned
                     )
                 }
@@ -900,6 +935,100 @@ import os
                     self?.playNonSpatialUiCue(gain: gain, pinnedBuffer: pinned)
                 }
             }
+        }
+
+        // MARK: - Sound Explorer Control Path (Preview, Stop, Blacklist, History)
+
+        func soundHistorySnapshot() -> [SoundExplorerEntry] {
+            soundHistory.snapshot
+        }
+
+        func previewSoundLocally(_ soundId: UUID, gain: Float = 1.0) {
+            previewingSoundId = soundId
+            ensureSoundLoaded(soundId, allowBlacklisted: true) { [weak self] pinned in
+                guard let self, self.previewingSoundId == soundId else { return }
+                self.playNonSpatialUiCue(gain: gain, pinnedBuffer: pinned)
+            }
+        }
+
+        func stopLocalPreview() {
+            previewingSoundId = nil
+            if uiPlayerNode.isPlaying {
+                uiPlayerNode.stop()
+            }
+        }
+
+        func stopSounds(matching soundIds: Set<UUID>) {
+            guard !soundIds.isEmpty else { return }
+            let matchingChannels = voicesByChannel.values
+                .filter { soundIds.contains($0.soundId) }
+                .map(\.channelId)
+            for channelId in matchingChannels {
+                stopVoice(channelId: channelId)
+            }
+            if let previewId = previewingSoundId, soundIds.contains(previewId) {
+                stopLocalPreview()
+            }
+            soundHistory.markStopped(soundIds: soundIds, atMs: currentTimestampMs())
+            scheduleSoundHistoryPublish()
+        }
+
+        func clearSoundHistory() {
+            soundHistory.clear()
+            publishSoundHistoryImmediately()
+        }
+
+        private func currentTimestampMs() -> Int64 {
+            Int64(Date().timeIntervalSince1970 * 1000)
+        }
+
+        private func recordSoundHistoryEntry(
+            soundId: UUID,
+            objectId: UUID,
+            ownerId: UUID?,
+            position: BinauralHrtfMixerPolicy.Vec3?,
+            channel: InWorldAudioChannel,
+            playbackKind: SoundExplorerPlaybackKind,
+            isPlaying: Bool,
+            activeChannelId: Int?
+        ) {
+            let metadata = soundMetadataProvider(objectId, ownerId)
+            let isAvatarSource = metadata.isAvatar
+                || channel == .gesture
+                || (ownerId != nil && objectId == ownerId)
+            let sourceKind: SoundExplorerSourceKind = isAvatarSource ? .avatar : .object
+            soundHistory.recordStart(
+                soundId: soundId,
+                objectId: objectId,
+                ownerId: ownerId,
+                ownerName: metadata.ownerName,
+                objectName: metadata.objectName,
+                position: position,
+                channel: channel,
+                sourceKind: sourceKind,
+                playbackKind: playbackKind,
+                isPlaying: isPlaying,
+                activeChannelId: activeChannelId,
+                atMs: currentTimestampMs()
+            )
+            scheduleSoundHistoryPublish()
+        }
+
+        private func scheduleSoundHistoryPublish() {
+            guard onSoundHistoryChanged != nil else { return }
+            guard pendingHistoryPublishTask == nil else { return }
+            pendingHistoryPublishTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(SoundExplorerHistoryBuffer.publishIntervalSeconds))
+                guard let self, !Task.isCancelled else { return }
+                self.pendingHistoryPublishTask = nil
+                self.onSoundHistoryChanged?(self.soundHistory.snapshot)
+            }
+        }
+
+        private func publishSoundHistoryImmediately() {
+            pendingHistoryPublishTask?.cancel()
+            pendingHistoryPublishTask = nil
+            onSoundHistoryChanged?(soundHistory.snapshot)
         }
 
         private func playNonSpatialUiCue(gain: Float, pinnedBuffer: PinnedPcmBuffer) {
@@ -1049,9 +1178,10 @@ import os
 
         private func ensureSoundLoaded(
             _ soundId: UUID,
+            allowBlacklisted: Bool = false,
             onReady: (@MainActor (PinnedPcmBuffer) -> Void)?
         ) {
-            guard !isSoundBlacklisted(soundId) else { return }
+            guard allowBlacklisted || !isSoundBlacklisted(soundId) else { return }
 
             if let pinned = pinnedBuffersBySoundId[soundId] {
                 _ = pcmCache.get(soundId)
@@ -1184,13 +1314,16 @@ import os
         private func startVoice(
             soundId: UUID,
             objectId: UUID,
+            ownerId: UUID?,
             channel: InWorldAudioChannel,
             position: BinauralHrtfMixerPolicy.Vec3,
             gain: Float,
             looping: Bool,
+            playbackKind: SoundExplorerPlaybackKind,
             pinnedBuffer: PinnedPcmBuffer
         ) {
             guard isForeground, !isInterrupted, mediaAudioState != .paused else { return }
+            guard !isSoundBlacklisted(soundId) else { return }
 
             if looping, let existingChannel = channelByObjectId[objectId] {
                 stopVoice(channelId: existingChannel)
@@ -1236,6 +1369,7 @@ import os
                 channelId: channelId,
                 soundId: soundId,
                 objectId: objectId,
+                ownerId: ownerId,
                 channel: channel,
                 position: position,
                 baseGain: BinauralHrtfMixerPolicy.clamped01(gain),
@@ -1248,6 +1382,17 @@ import os
             if looping {
                 channelByObjectId[objectId] = channelId
             }
+
+            recordSoundHistoryEntry(
+                soundId: soundId,
+                objectId: objectId,
+                ownerId: ownerId,
+                position: position,
+                channel: channel,
+                playbackKind: playbackKind,
+                isPlaying: true,
+                activeChannelId: channelId
+            )
 
             audioSessionCoordinator.setInWorldAudioWanted(true)
             resumeEngineIfNeeded()
@@ -1300,7 +1445,7 @@ import os
             }
         }
 
-        private func stopVoice(channelId: Int) {
+        func stopVoice(channelId: Int) {
             guard let removed = voicesByChannel.removeValue(forKey: channelId) else { return }
             if channelByObjectId[removed.objectId] == channelId {
                 channelByObjectId.removeValue(forKey: removed.objectId)
@@ -1314,12 +1459,26 @@ import os
                 renderContext.slots[slotIdx].pcmPointer = nil
                 os_unfair_lock_unlock(renderContext.lockPtr)
             }
+            soundHistory.markStopped(channelId: channelId, atMs: currentTimestampMs())
+            scheduleSoundHistoryPublish()
             if voicesByChannel.isEmpty {
                 audioSessionCoordinator.setInWorldAudioWanted(false)
             }
         }
 
         private func refreshAllVoiceGainsAndPoses() {
+            // Reap finished non-looping software slots so Sound Explorer marks them recent.
+            var finishedChannels: [Int] = []
+            os_unfair_lock_lock(renderContext.lockPtr)
+            for (channelId, voice) in voicesByChannel where !voice.looping {
+                if let slotIdx = voice.softwareSlotIndex, !renderContext.slots[slotIdx].active {
+                    finishedChannels.append(channelId)
+                }
+            }
+            os_unfair_lock_unlock(renderContext.lockPtr)
+            for channelId in finishedChannels {
+                stopVoice(channelId: channelId)
+            }
             let duckScale = Float(mediaAudioState.volumeScale)
             let maySpatial = HeadTrackedSpatialAudioPolicy.mayRenderSpatial(
                 status: spatialStatus,

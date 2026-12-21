@@ -9,6 +9,8 @@ struct LanguagePickerSheet: View {
     let onSelect: (String) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointReduceTransparency) private var reduceTransparency
     @Environment(\.locale) private var locale
     @State private var searchQuery = ""
 
@@ -99,7 +101,10 @@ struct LanguagePickerSheet: View {
         }
         .padding(.horizontal, 12)
         .frame(minHeight: 44)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .background(
+            theme.translucentSurfaceStyle(.ultraThinMaterial, reduceTransparency: reduceTransparency),
+            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+        )
     }
 
     private var emptyStateView: some View {

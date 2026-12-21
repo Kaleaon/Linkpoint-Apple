@@ -20,7 +20,7 @@
 #
 # Format: <repo-relative-path> <max_plain_buttons>
 Linkpoint/AccessibleControls.swift 4
-Linkpoint/AdaptiveSplitCockpit.swift 3
+Linkpoint/AdaptiveSplitCockpit.swift 1
 Linkpoint/AppContentDispatcher.swift 3
 Linkpoint/AppearanceViews.swift 3
 Linkpoint/AssetUploadViews.swift 1
@@ -40,7 +40,7 @@ Linkpoint/GyroCameraController.swift 1
 Linkpoint/HelpAndAboutView.swift 5
 Linkpoint/InventoryAssetPickerSheetView.swift 5
 Linkpoint/InventoryShoppingToolsViews.swift 1
-Linkpoint/InventoryView.swift 11
+Linkpoint/InventoryView.swift 9
 Linkpoint/LSLEditorSheetView.swift 1
 Linkpoint/LanguageSettingsView.swift 1
 Linkpoint/LindenPaymentModal.swift 1
