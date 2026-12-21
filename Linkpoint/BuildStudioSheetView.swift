@@ -218,6 +218,7 @@ struct BuildStudioSheetView: View {
 
     // Content tab state
     @State private var contentItems: [ShoppingTaskItem] = []
+    @State private var contentRefreshToken = 0
 
     // Legacy Texture state
     @State private var legacyTextureUuidText: String
@@ -2106,6 +2107,23 @@ struct BuildStudioSheetView: View {
 
     // MARK: - Shape Tab
 
+    private var primTypeBinding: Binding<BuildStudioPrimType?> {
+        Binding(
+            get: { shapeDraft.primType },
+            set: { newType in
+                guard let newType else { return }
+                shapeDraft.applyPrimType(newType)
+            }
+        )
+    }
+
+    private var hollowShapeBinding: Binding<BuildStudioHollowShape> {
+        Binding(
+            get: { shapeDraft.hollowShape },
+            set: { shapeDraft.applyHollowShape($0) }
+        )
+    }
+
     private var shapeTabSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             if target.localId <= 0 {
@@ -2115,17 +2133,75 @@ struct BuildStudioSheetView: View {
                     .linkpointFont(.headline)
                     .linkpointHeading(.h2)
 
-                sliderRow(title: "Path Cut Begin", value: $shapeDraft.pathBegin, range: 0 ... 0.98, format: "%.2f")
-                sliderRow(title: "Path Cut End", value: $shapeDraft.pathEnd, range: 0.02 ... 1.0, format: "%.2f")
+                Picker(L10n.Shell.BuildStudio.buildingBlockType.key, selection: primTypeBinding) {
+                    if shapeDraft.primType == nil {
+                        Text(L10n.Shell.BuildStudio.customPrimType.key)
+                            .tag(BuildStudioPrimType?.none)
+                    }
+                    ForEach(BuildStudioPrimType.allCases) { primType in
+                        Text(primType.label).tag(Optional(primType))
+                    }
+                }
+                .pickerStyle(.menu)
+                .frame(minHeight: minTouchTarget)
+                .accessibilityIdentifier("build_shape_prim_type")
+
+                if shapeDraft.usesLinearSliceSemantics {
+                    sliderRow(title: "Path Cut Begin", value: $shapeDraft.profileBegin, range: 0 ... 0.98, format: "%.2f")
+                    sliderRow(title: "Path Cut End", value: $shapeDraft.profileEnd, range: 0.02 ... 1.0, format: "%.2f")
+                } else {
+                    sliderRow(title: "Path Cut Begin", value: $shapeDraft.pathBegin, range: 0 ... 0.98, format: "%.2f")
+                    sliderRow(title: "Path Cut End", value: $shapeDraft.pathEnd, range: 0.02 ... 1.0, format: "%.2f")
+                }
+
                 sliderRow(title: "Hollow", value: $shapeDraft.profileHollow, range: 0 ... 0.95, format: "%.2f")
+
+                Picker(L10n.Shell.BuildStudio.hollowShape.key, selection: hollowShapeBinding) {
+                    ForEach(BuildStudioHollowShape.allCases) { shape in
+                        Text(shape.label).tag(shape)
+                    }
+                }
+                .pickerStyle(.menu)
+                .frame(minHeight: minTouchTarget)
+                .accessibilityIdentifier("build_shape_hollow_shape")
+
                 sliderRow(title: "Twist Begin (°)", value: $shapeDraft.twistBeginDegrees, range: -180 ... 180, format: "%.0f°")
                 sliderRow(title: "Twist End (°)", value: $shapeDraft.twistEndDegrees, range: -180 ... 180, format: "%.0f°")
-                sliderRow(title: "Taper X", value: $shapeDraft.taperX, range: -1 ... 1, format: "%.2f")
-                sliderRow(title: "Taper Y", value: $shapeDraft.taperY, range: -1 ... 1, format: "%.2f")
-                sliderRow(title: "Top Shear X", value: $shapeDraft.shearX, range: -0.5 ... 0.5, format: "%.2f")
-                sliderRow(title: "Top Shear Y", value: $shapeDraft.shearY, range: -0.5 ... 0.5, format: "%.2f")
-                sliderRow(title: "Revolutions", value: $shapeDraft.revolutions, range: 1 ... 4, format: "%.2f")
-                sliderRow(title: "Skew", value: $shapeDraft.skew, range: -0.95 ... 0.95, format: "%.2f")
+
+                if shapeDraft.supportsHoleSize {
+                    sliderRow(title: "Hole Size X", value: $shapeDraft.holeSizeX, range: 0.05 ... 1.0, format: "%.2f")
+                    sliderRow(title: "Hole Size Y", value: $shapeDraft.holeSizeY, range: 0.05 ... 0.50, format: "%.2f")
+                }
+
+                if shapeDraft.supportsTaper {
+                    sliderRow(title: "Taper X", value: $shapeDraft.taperX, range: -1 ... 1, format: "%.2f")
+                    sliderRow(title: "Taper Y", value: $shapeDraft.taperY, range: -1 ... 1, format: "%.2f")
+                }
+
+                if shapeDraft.supportsTopShear {
+                    sliderRow(title: "Top Shear X", value: $shapeDraft.shearX, range: -0.5 ... 0.5, format: "%.2f")
+                    sliderRow(title: "Top Shear Y", value: $shapeDraft.shearY, range: -0.5 ... 0.5, format: "%.2f")
+                }
+
+                if shapeDraft.usesLinearSliceSemantics {
+                    sliderRow(title: shapeDraft.secondaryCutBeginTitle, value: $shapeDraft.pathBegin, range: 0 ... 0.98, format: "%.2f")
+                    sliderRow(title: shapeDraft.secondaryCutEndTitle, value: $shapeDraft.pathEnd, range: 0.02 ... 1.0, format: "%.2f")
+                } else {
+                    sliderRow(title: shapeDraft.secondaryCutBeginTitle, value: $shapeDraft.profileBegin, range: 0 ... 0.98, format: "%.2f")
+                    sliderRow(title: shapeDraft.secondaryCutEndTitle, value: $shapeDraft.profileEnd, range: 0.02 ... 1.0, format: "%.2f")
+                }
+
+                if shapeDraft.supportsRevolutions {
+                    sliderRow(title: "Revolutions", value: $shapeDraft.revolutions, range: 1 ... 4, format: "%.2f")
+                }
+
+                if shapeDraft.supportsRadiusOffset {
+                    sliderRow(title: "Radius Offset", value: $shapeDraft.radiusOffset, range: -1 ... 1, format: "%.2f")
+                }
+
+                if shapeDraft.supportsSkew {
+                    sliderRow(title: "Skew", value: $shapeDraft.skew, range: -0.95 ... 0.95, format: "%.2f")
+                }
 
                 Button {
                     let clamped = shapeDraft.clamped()
@@ -2824,57 +2900,40 @@ struct BuildStudioSheetView: View {
                     .accessibilityIdentifier("build_content_refresh")
                 }
 
-                if contentItems.isEmpty {
-                    Text(L10n.Shell.BuildStudio.noContentsLoaded.key)
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(contentItems) { item in
-                        HStack(spacing: 8) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(item.name)
-                                    .linkpointFont(.body, weight: .semibold)
-                                    .lineLimit(1)
-                                Text(item.typeLabel)
-                                    .linkpointFont(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            if item.assetType == 10 || item.typeLabel.lowercased().contains("script") {
-                                Button(L10n.Shell.Common.reset.key) {
-                                    guard let objectId = target.objectId else {
-                                        status = BuildStudioStatus(
-                                            message: "Could not reset script \(item.name).",
-                                            isError: true
-                                        )
-                                        return
-                                    }
-                                    let accepted = commerceInventoryStore.resetObjectScript(
-                                        objectId: objectId,
-                                        itemId: item.itemId
-                                    )
-                                    status = accepted
-                                        ? BuildStudioStatus(message: "Reset script \(item.name).", isError: false)
-                                        : BuildStudioStatus(message: "Could not reset script \(item.name).", isError: true)
-                                }
-                                .buttonStyle(.bordered)
-                                .frame(minHeight: minTouchTarget)
-                                .accessibilityIdentifier("build_content_reset_\(item.itemId.uuidString.lowercased())")
-                            }
-                        }
-                        .padding(.vertical, 4)
+                ObjectContentsWorkspaceView(
+                    localId: target.localId,
+                    objectId: target.objectId,
+                    objectTitle: target.label,
+                    canModifyObject: target.permissions.canModify,
+                    objectLocked: objectFlags.locked || target.permissions.isLocked,
+                    showsCopyAndWear: true,
+                    showsInlineStatusMessage: false,
+                    emptyStateMessage: L10n.Shell.BuildStudio.noContentsLoaded.localized(in: locale),
+                    refreshToken: contentRefreshToken,
+                    onItemsLoaded: { loaded in
+                        contentItems = loaded
+                    },
+                    onStatusChanged: { message, isError in
+                        status = BuildStudioStatus(message: message, isError: isError)
                     }
-                }
+                )
+
+                let contentGate = ContentsActionsPolicy.CapabilitiesGate.evaluate(
+                    hasActiveSession: commerceInventoryStore.hasActiveSession,
+                    canModifyObject: target.permissions.canModify,
+                    objectLocked: objectFlags.locked || target.permissions.isLocked,
+                    capabilities: commerceInventoryStore.baseCapabilities
+                )
 
                 HStack(spacing: 8) {
                     Button {
-                        _ = commerceInventoryStore.copyTaskInventoryToInventory(localId: target.localId)
-                        status = BuildStudioStatus(message: "Requested copy of object contents to inventory.", isError: false)
+                        copyAllContentsToInventory()
                     } label: {
                         Label(L10n.Shell.BuildStudio.copyToInventory.key, systemImage: "tray.and.arrow.down")
                             .frame(maxWidth: .infinity, minHeight: minTouchTarget)
                     }
                     .buttonStyle(.bordered)
+                    .disabled(!contentGate.canCopy)
                     .accessibilityIdentifier("build_content_copy_all")
 
                     Button {
@@ -2891,14 +2950,64 @@ struct BuildStudioSheetView: View {
     }
 
     private func refreshContentItems() {
-        _ = commerceInventoryStore.requestTaskInventory(localId: target.localId)
-        contentItems = commerceInventoryStore.taskInventoryContents(localId: target.localId) ?? []
+        guard target.localId > 0 else {
+            contentItems = []
+            return
+        }
+        contentRefreshToken += 1
+    }
+
+    private func copyAllContentsToInventory() {
+        let caps = commerceInventoryStore.baseCapabilities
+        guard commerceInventoryStore.hasActiveSession else {
+            status = BuildStudioStatus(
+                message: "Connect to a simulator session to copy object contents.",
+                isError: true
+            )
+            return
+        }
+        guard caps.taskInventoryCopy || caps.taskInventory else {
+            status = BuildStudioStatus(
+                message: "Copying object contents to Inventory is not available in this build yet.",
+                isError: true
+            )
+            return
+        }
+        if let rootId = commerceInventoryStore.inventorySnapshot.rootId, !contentItems.isEmpty {
+            let itemIds = contentItems.map(\.itemId)
+            Task { @MainActor in
+                let copied = await commerceInventoryStore.copyTaskInventory(
+                    localId: target.localId,
+                    destinationFolderId: rootId,
+                    itemIds: itemIds
+                )
+                status = copied
+                    ? BuildStudioStatus(
+                        message: "Copied \(itemIds.count) \(itemIds.count == 1 ? "item" : "items") to Inventory.",
+                        isError: false
+                    )
+                    : BuildStudioStatus(
+                        message: "Could not copy contents from \(target.label).",
+                        isError: true
+                    )
+            }
+            return
+        }
+        switch commerceInventoryStore.copyTaskInventoryToInventory(localId: target.localId) {
+        case .succeeded(let message):
+            status = BuildStudioStatus(message: message, isError: false)
+        case .pendingBase(let message), .failed(let message):
+            status = BuildStudioStatus(message: message, isError: true)
+        case .noSession:
+            status = BuildStudioStatus(message: "Not connected to grid.", isError: true)
+        }
     }
 
     private var noObjectSelectedCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(L10n.Shell.BuildStudio.noObjectSelected.key)
                 .linkpointFont(.headline)
+                .linkpointHeading(.h2)
             Text(L10n.Shell.BuildStudio.noObjectSelectedHint.key)
                 .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)

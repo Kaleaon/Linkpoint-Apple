@@ -50,6 +50,7 @@ struct PlacesDrawerView: View {
         case slurl
         case landmarkName
         case landmarkDescription
+        case landmarkSearch
         case historySearch
         case directorySearch
     }
@@ -58,6 +59,7 @@ struct PlacesDrawerView: View {
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(ShellCommandRouter.self) private var shellCommandRouter
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.locale) private var locale
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -76,6 +78,15 @@ struct PlacesDrawerView: View {
     @State private var newLandmarkName = ""
     @State private var newLandmarkDescription = ""
     @State private var landmarkStatusMessage: String?
+    @State private var landmarkSearchQuery = ""
+    @State private var expandedFolderIds: Set<UUID> = []
+    @State private var loadingFolderIds: Set<UUID> = []
+    @State private var otherFoldersExpanded = false
+    @State private var showingNewFolderAlert = false
+    @State private var newFolderName = ""
+    @State private var newFolderParentId: UUID?
+    @State private var inspectingLandmark: InventoryItemInfo?
+    @State private var qrSharePayload: LandmarkQRSharePayload?
     @State private var renamingLandmark: TextModeLandmark?
     @State private var renameDraft = ""
     @State private var movingLandmark: TextModeLandmark?
@@ -83,6 +94,7 @@ struct PlacesDrawerView: View {
 
     // History state
     @State private var historyQuery = ""
+    @State private var historyStatusMessage: String?
     @State private var showingClearHistoryConfirmation = false
 
     // Destinations state
@@ -130,6 +142,27 @@ struct PlacesDrawerView: View {
 
     private var allLandmarks: [TextModeLandmark] {
         commerceInventoryStore.landmarks()
+    }
+
+    private var landmarkTree: LandmarkFolderTree {
+        LandmarkOrganizationPolicy.extractLandmarkFolderTree(
+            from: commerceInventoryStore.inventorySnapshot
+        )
+    }
+
+    private var filteredTreeLandmarks: [InventoryItemInfo] {
+        LandmarkOrganizationPolicy.filterLandmarks(landmarkTree, query: landmarkSearchQuery)
+    }
+
+    private var activeGridHost: String? {
+        let customUrl = lifecycleStore.lastCustomGridUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !customUrl.isEmpty,
+              let host = URL(string: customUrl)?.host,
+              !host.isEmpty
+        else {
+            return nil
+        }
+        return host
     }
 
     private var pinnedLandmarks: [TextModeLandmark] {
@@ -274,6 +307,42 @@ struct PlacesDrawerView: View {
         .sheet(item: $movingLandmark) { landmark in
             moveLandmarkFolderSheet(for: landmark)
         }
+        .sheet(item: $inspectingLandmark) { landmark in
+            InventoryLandmarkInspectorSheet(
+                landmark: landmark,
+                onDismiss: { inspectingLandmark = nil },
+                onNotice: { message in landmarkStatusMessage = message }
+            )
+            .linkpointScreenSurface()
+        }
+        .sheet(item: $qrSharePayload) { payload in
+            LandmarkQRCodeShareSheet(payload: payload) {
+                qrSharePayload = nil
+            }
+            .linkpointScreenSurface()
+        }
+        .alert(
+            L10n.Shell.Places.newFolderTitle.key,
+            isPresented: $showingNewFolderAlert
+        ) {
+            TextField(L10n.Shell.Places.newFolderNamePlaceholder.key, text: $newFolderName)
+                .accessibilityIdentifier("places_new_folder_name_input")
+            Button(L10n.Common.cancel.key, role: .cancel) {
+                newFolderName = ""
+                newFolderParentId = nil
+            }
+            Button(L10n.Shell.Common.create.key) {
+                commitNewFolder()
+            }
+            .accessibilityIdentifier("places_new_folder_confirm")
+        } message: {
+            Text(
+                L10n.Shell.Places.newFolderMessage.formatted(
+                    in: locale,
+                    values: ["parent": landmarkTree.rootName]
+                )
+            )
+        }
     }
 
     // MARK: - Header Actions & SLurl Bar
@@ -299,7 +368,7 @@ struct PlacesDrawerView: View {
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.linkpointFocusable)
         .accessibilityLabel(L10n.Shell.AppShell.teleportHome.key)
         .accessibilityIdentifier("places_teleport_home_button")
     }
@@ -331,7 +400,7 @@ struct PlacesDrawerView: View {
                             .linkpointFont(.subheadline)
                             .frame(minWidth: 44, minHeight: 44)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.linkpointFocusableCircle)
                     .accessibilityLabel(L10n.Shell.Places.clearSlurlInputA11y.key)
                     .accessibilityIdentifier("places_slurl_clear_button")
                 }
@@ -406,7 +475,10 @@ struct PlacesDrawerView: View {
     // MARK: - Segment 1: Landmarks CRUD & Favorites
 
     private var landmarksSegmentView: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let tree = landmarkTree
+        let trimmedSearch = landmarkSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Button {
                     showingCreateLandmarkForm.toggle()
@@ -425,6 +497,20 @@ struct PlacesDrawerView: View {
                         : "Show create landmark form"
                 )
                 .accessibilityIdentifier("places_create_landmark_toggle")
+
+                Button {
+                    newFolderName = ""
+                    newFolderParentId = tree.rootFolderId ?? commerceInventoryStore.inventorySnapshot.rootId
+                    showingNewFolderAlert = true
+                } label: {
+                    Label(L10n.Shell.Places.newFolder.key, systemImage: "folder.badge.plus")
+                        .linkpointFont(.subheadline, weight: .semibold)
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+                .disabled((tree.rootFolderId ?? commerceInventoryStore.inventorySnapshot.rootId) == nil)
+                .accessibilityLabel(L10n.Shell.Places.newFolder.key)
+                .accessibilityIdentifier("places_new_folder_button")
             }
 
             if showingCreateLandmarkForm {
@@ -466,6 +552,36 @@ struct PlacesDrawerView: View {
                 .background(theme.scheme.surfaceVariant.color.opacity(0.35), in: RoundedRectangle(cornerRadius: 10))
             }
 
+            HStack(spacing: 6) {
+                AccessibleLabeledField(L10n.Shell.Places.searchLandmarksA11y.key) {
+                    TextField(L10n.Shell.Places.searchLandmarksPlaceholder.key, text: $landmarkSearchQuery)
+                    #if canImport(UIKit)
+                        .textInputAutocapitalization(.never)
+                    #endif
+                        .autocorrectionDisabled()
+                        .focused($focusedField, equals: .landmarkSearch)
+                        .linkpointFont(.subheadline)
+                        .padding(.horizontal, 10)
+                        .frame(minHeight: 44)
+                        .background(theme.scheme.surfaceVariant.color.opacity(0.65), in: RoundedRectangle(cornerRadius: 8))
+                        .accessibilityLabel(L10n.Shell.Places.searchLandmarksA11y.key)
+                        .accessibilityIdentifier("places_landmarks_search_input")
+                }
+
+                if !landmarkSearchQuery.isEmpty {
+                    Button {
+                        landmarkSearchQuery = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .linkpointFont(.subheadline)
+                            .frame(minWidth: 44, minHeight: 44)
+                    }
+                    .buttonStyle(.linkpointFocusableCircle)
+                    .accessibilityLabel(L10n.Shell.Places.clearLandmarksSearchA11y.key)
+                    .accessibilityIdentifier("places_landmarks_search_clear")
+                }
+            }
+
             if let landmarkStatusMessage {
                 Text(landmarkStatusMessage)
                     .linkpointFont(.caption)
@@ -473,7 +589,7 @@ struct PlacesDrawerView: View {
                     .accessibilityIdentifier("places_landmark_status")
             }
 
-            if !pinnedLandmarks.isEmpty {
+            if trimmedSearch.isEmpty, !pinnedLandmarks.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(
                         L10n.Shell.Places.pinnedFavoritesCount.formatted(
@@ -487,6 +603,7 @@ struct PlacesDrawerView: View {
                     ForEach(Array(pinnedLandmarks.enumerated()), id: \.element.id) { index, landmark in
                         landmarkRow(
                             landmark,
+                            folderPath: nil,
                             isPinned: true,
                             pinnedIndex: index,
                             pinnedCount: pinnedLandmarks.count
@@ -496,16 +613,42 @@ struct PlacesDrawerView: View {
             }
 
             VStack(alignment: .leading, spacing: 6) {
+                let totalCount = trimmedSearch.isEmpty ? tree.allLandmarks.count : filteredTreeLandmarks.count
                 Text(
                     L10n.Shell.Places.savedLandmarksCount.formatted(
                         in: locale,
-                        values: ["count": "\(allLandmarks.count)"]
+                        values: ["count": "\(totalCount)"]
                     )
                 )
                 .linkpointFont(.caption, weight: .semibold)
                 .foregroundStyle(.secondary)
 
-                if allLandmarks.isEmpty {
+                if !trimmedSearch.isEmpty {
+                    if filteredTreeLandmarks.isEmpty {
+                        Text(
+                            L10n.Shell.Places.noMatchingLandmarks.formatted(
+                                in: locale,
+                                values: ["query": trimmedSearch]
+                            )
+                        )
+                        .linkpointFont(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .padding(.vertical, 8)
+                        .accessibilityIdentifier("places_landmarks_no_matches")
+                    } else {
+                        ForEach(filteredTreeLandmarks) { item in
+                            let tmLandmark = TextModeLandmark(id: item.id.uuidString, name: item.name)
+                            landmarkRow(
+                                tmLandmark,
+                                itemInfo: item,
+                                folderPath: tree.folderPathByItemId[item.id],
+                                isPinned: favoritesStore.isPinned(tmLandmark.id),
+                                pinnedIndex: nil,
+                                pinnedCount: pinnedLandmarks.count
+                            )
+                        }
+                    }
+                } else if tree.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(L10n.Shell.WorldMap.noLandmarksSaved.key)
                             .linkpointFont(.subheadline, weight: .semibold)
@@ -515,26 +658,143 @@ struct PlacesDrawerView: View {
                     }
                     .padding(.vertical, 8)
                 } else {
-                    ForEach(allLandmarks) { landmark in
+                    ForEach(tree.rootLandmarks) { item in
+                        let tmLandmark = TextModeLandmark(id: item.id.uuidString, name: item.name)
                         landmarkRow(
-                            landmark,
-                            isPinned: favoritesStore.isPinned(landmark.id),
+                            tmLandmark,
+                            itemInfo: item,
+                            folderPath: nil,
+                            isPinned: favoritesStore.isPinned(tmLandmark.id),
                             pinnedIndex: nil,
                             pinnedCount: pinnedLandmarks.count
                         )
+                    }
+
+                    ForEach(tree.subfolders) { folder in
+                        AnyView(landmarkFolderDisclosure(folder, tree: tree))
+                    }
+
+                    if let otherNode = tree.otherFoldersNode {
+                        DisclosureGroup(isExpanded: $otherFoldersExpanded) {
+                            VStack(alignment: .leading, spacing: 6) {
+                                ForEach(otherNode.directLandmarks) { item in
+                                    let tmLandmark = TextModeLandmark(id: item.id.uuidString, name: item.name)
+                                    landmarkRow(
+                                        tmLandmark,
+                                        itemInfo: item,
+                                        folderPath: tree.folderPathByItemId[item.id],
+                                        isPinned: favoritesStore.isPinned(tmLandmark.id),
+                                        pinnedIndex: nil,
+                                        pinnedCount: pinnedLandmarks.count
+                                    )
+                                }
+                            }
+                            .padding(.top, 4)
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "folder.badge.questionmark")
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityHidden(true)
+                                Text(L10n.Shell.Places.otherFolders.key)
+                                    .linkpointFont(.subheadline, weight: .semibold)
+                                    .foregroundStyle(theme.scheme.onSurface.color)
+                                Spacer()
+                                Text("\(otherNode.totalLandmarkCount)")
+                                    .linkpointFont(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .frame(minHeight: 44)
+                        }
+                        .accessibilityIdentifier("places_landmark_other_folders")
                     }
                 }
             }
         }
     }
 
+    private func landmarkFolderDisclosure(
+        _ node: LandmarkFolderNode,
+        tree: LandmarkFolderTree
+    ) -> some View {
+        let isExpandedBinding = Binding<Bool>(
+            get: {
+                guard let folderId = node.folderId else { return false }
+                return expandedFolderIds.contains(folderId)
+            },
+            set: { expanded in
+                guard let folderId = node.folderId else { return }
+                if expanded {
+                    expandedFolderIds.insert(folderId)
+                    fetchLandmarkSubfolderIfNeeded(node)
+                } else {
+                    expandedFolderIds.remove(folderId)
+                }
+            }
+        )
+
+        return DisclosureGroup(isExpanded: isExpandedBinding) {
+            VStack(alignment: .leading, spacing: 6) {
+                if let folderId = node.folderId, loadingFolderIds.contains(folderId) {
+                    Text(L10n.Shell.Places.loadingFolder.key)
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                        .padding(.vertical, 4)
+                        .accessibilityIdentifier("places_folder_loading_\(folderId.uuidString)")
+                } else if node.directLandmarks.isEmpty && node.subfolders.isEmpty {
+                    Text(L10n.Shell.Places.emptyFolder.key)
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                        .padding(.vertical, 4)
+                } else {
+                    ForEach(node.directLandmarks) { item in
+                        let tmLandmark = TextModeLandmark(id: item.id.uuidString, name: item.name)
+                        landmarkRow(
+                            tmLandmark,
+                            itemInfo: item,
+                            folderPath: nil,
+                            isPinned: favoritesStore.isPinned(tmLandmark.id),
+                            pinnedIndex: nil,
+                            pinnedCount: pinnedLandmarks.count
+                        )
+                    }
+                    ForEach(node.subfolders) { child in
+                        AnyView(landmarkFolderDisclosure(child, tree: tree))
+                    }
+                }
+            }
+            .padding(.top, 4)
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "folder.fill")
+                    .foregroundStyle(theme.scheme.primary.color)
+                    .accessibilityHidden(true)
+                Text(node.name)
+                    .linkpointFont(.subheadline, weight: .semibold)
+                    .foregroundStyle(theme.scheme.onSurface.color)
+                    .lineLimit(1)
+                Spacer()
+                if node.isLoaded {
+                    Text("\(node.totalLandmarkCount)")
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(minHeight: 44)
+        }
+        .accessibilityIdentifier("places_landmark_folder_\(node.id)")
+    }
+
     private func landmarkRow(
         _ landmark: TextModeLandmark,
+        itemInfo: InventoryItemInfo? = nil,
+        folderPath: String? = nil,
         isPinned: Bool,
         pinnedIndex: Int?,
         pinnedCount: Int
     ) -> some View {
-        HStack(spacing: 6) {
+        let resolvedItemInfo = itemInfo ?? resolveInventoryItem(for: landmark)
+
+        return HStack(spacing: 6) {
             Button {
                 focusedField = nil
                 navigation.teleportToLandmark(id: landmark.id, name: landmark.name)
@@ -543,16 +803,24 @@ struct PlacesDrawerView: View {
                     Image(systemName: isPinned ? "star.fill" : "mappin.circle.fill")
                         .foregroundStyle(isPinned ? theme.scheme.primary.color : .secondary)
                         .accessibilityHidden(true)
-                    Text(landmark.name)
-                        .linkpointFont(.subheadline)
-                        .foregroundStyle(theme.scheme.onSurface.color)
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(landmark.name)
+                            .linkpointFont(.subheadline)
+                            .foregroundStyle(theme.scheme.onSurface.color)
+                            .lineLimit(1)
+                        if let folderPath, !folderPath.isEmpty {
+                            Text(folderPath)
+                                .linkpointFont(.caption2)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.linkpointFocusable)
             .accessibilityLabel(
                 L10n.Shell.Places.teleportToNameA11y.formatted(
                     in: locale,
@@ -569,7 +837,7 @@ struct PlacesDrawerView: View {
                         .linkpointFont(.caption)
                         .frame(minWidth: 44, minHeight: 44)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.linkpointFocusable)
                 .disabled(pinnedIndex == 0)
                 .accessibilityLabel(
                     L10n.Shell.Places.moveEarlierInFavoritesA11y.formatted(
@@ -586,7 +854,7 @@ struct PlacesDrawerView: View {
                         .linkpointFont(.caption)
                         .frame(minWidth: 44, minHeight: 44)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.linkpointFocusable)
                 .disabled(pinnedIndex + 1 >= pinnedCount)
                 .accessibilityLabel(
                     L10n.Shell.Places.moveLaterInFavoritesA11y.formatted(
@@ -605,7 +873,7 @@ struct PlacesDrawerView: View {
                     .foregroundStyle(isPinned ? theme.scheme.primary.color : .secondary)
                     .frame(minWidth: 44, minHeight: 44)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.linkpointFocusable)
             .accessibilityLabel(
                 isPinned
                     ? "Unpin \(landmark.name) from favorites"
@@ -614,6 +882,34 @@ struct PlacesDrawerView: View {
             .accessibilityIdentifier("places_landmark_pin_\(landmark.id)")
 
             Menu {
+                if let resolvedItemInfo {
+                    Button {
+                        inspectingLandmark = resolvedItemInfo
+                    } label: {
+                        Label(L10n.Shell.Places.aboutLandmark.key, systemImage: "info.circle")
+                    }
+
+                    Button {
+                        copySlurlForLandmark(resolvedItemInfo)
+                    } label: {
+                        Label(L10n.Shell.Places.copySlurl.key, systemImage: "doc.on.doc")
+                    }
+
+                    Button {
+                        showLandmarkOnMap(resolvedItemInfo)
+                    } label: {
+                        Label(L10n.Shell.Places.showOnMap.key, systemImage: "map")
+                    }
+
+                    Button {
+                        shareQrForLandmark(resolvedItemInfo)
+                    } label: {
+                        Label(L10n.Shell.Places.shareQr.key, systemImage: "qrcode")
+                    }
+
+                    Divider()
+                }
+
                 Button {
                     renameDraft = landmark.name
                     renamingLandmark = landmark
@@ -656,9 +952,52 @@ struct PlacesDrawerView: View {
     }
 
     private func moveLandmarkFolderSheet(for landmark: TextModeLandmark) -> some View {
-        ScrollView {
+        let destinations = landmarkTree.destinationFolders
+
+        return ScrollView {
             VStack(alignment: .leading, spacing: 8) {
-                if availableMoveFolders.isEmpty {
+                if !destinations.isEmpty {
+                    ForEach(destinations) { dest in
+                        Button {
+                            commitMove(landmark, toFolderId: dest.folderId, folderName: dest.name)
+                        } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: dest.depth == 0 ? "mappin.and.ellipse" : "folder")
+                                    .foregroundStyle(theme.scheme.primary.color)
+                                    .accessibilityHidden(true)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(dest.name)
+                                        .linkpointFont(.body)
+                                        .foregroundStyle(theme.scheme.onSurface.color)
+                                    if dest.depth > 0 {
+                                        Text(dest.path)
+                                            .linkpointFont(.caption2)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .padding(.leading, CGFloat(dest.depth) * 14 + 12)
+                            .padding(.trailing, 12)
+                            .frame(minHeight: 44)
+                            .background(
+                                theme.scheme.surfaceVariant.color.opacity(0.45),
+                                in: RoundedRectangle(cornerRadius: 8)
+                            )
+                        }
+                        .buttonStyle(.linkpointFocusable)
+                        .accessibilityLabel(
+                            L10n.Shell.Places.moveLandmarkToFolderA11y.formatted(
+                                in: locale,
+                                values: [
+                                    "name": landmark.name,
+                                    "folder": dest.path,
+                                ]
+                            )
+                        )
+                        .accessibilityIdentifier("places_move_folder_\(dest.folderId.uuidString)")
+                    }
+                } else if availableMoveFolders.isEmpty {
                     Text(L10n.Shell.Places.noInventoryFoldersLoaded.key)
                         .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
@@ -666,7 +1005,7 @@ struct PlacesDrawerView: View {
                 } else {
                     ForEach(availableMoveFolders) { folder in
                         Button {
-                            commitMove(landmark, to: folder)
+                            commitMove(landmark, toFolderId: folder.id, folderName: folder.name)
                         } label: {
                             HStack(spacing: 10) {
                                 Image(systemName: folder.typeDefault == 3 ? "mappin.and.ellipse" : "folder")
@@ -683,7 +1022,7 @@ struct PlacesDrawerView: View {
                                 in: RoundedRectangle(cornerRadius: 8)
                             )
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.linkpointFocusable)
                         .accessibilityLabel(
                             L10n.Shell.Places.moveLandmarkToFolderA11y.formatted(
                                 in: locale,
@@ -711,6 +1050,10 @@ struct PlacesDrawerView: View {
 
     private var historySegmentView: some View {
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        let sections = LandmarkOrganizationPolicy.groupHistoryByDate(
+            filteredHistoryEntries,
+            nowMs: nowMs
+        )
 
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
@@ -776,7 +1119,7 @@ struct PlacesDrawerView: View {
                             .linkpointFont(.subheadline)
                             .frame(minWidth: 44, minHeight: 44)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.linkpointFocusableCircle)
                     .accessibilityLabel(TeleportHistoryDropdownPolicy.clearSearchLabel)
                     .accessibilityIdentifier(
                         TeleportHistoryDropdownPolicy.searchClearTag(
@@ -784,6 +1127,13 @@ struct PlacesDrawerView: View {
                         )
                     )
                 }
+            }
+
+            if let historyStatusMessage {
+                Text(historyStatusMessage)
+                    .linkpointFont(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("places_history_status")
             }
 
             if allHistoryEntries.isEmpty {
@@ -795,7 +1145,7 @@ struct PlacesDrawerView: View {
                         .foregroundStyle(.secondary)
                 }
                 .padding(.vertical, 8)
-            } else if filteredHistoryEntries.isEmpty {
+            } else if sections.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(TeleportHistoryDropdownPolicy.noMatchText(query: historyQuery))
                         .linkpointFont(.subheadline)
@@ -810,48 +1160,128 @@ struct PlacesDrawerView: View {
                 }
                 .padding(.vertical, 6)
             } else {
-                ForEach(Array(filteredHistoryEntries.enumerated()), id: \.offset) { index, entry in
-                    Button {
-                        focusedField = nil
-                        teleportToHistoryEntry(entry)
-                    } label: {
-                        HStack(spacing: 8) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(entry.regionName)
-                                    .linkpointFont(.subheadline, weight: .semibold)
-                                    .foregroundStyle(theme.scheme.onSurface.color)
-                                    .lineLimit(1)
-                                Text(TeleportHistoryDropdownPolicy.itemSubtitle(entry, nowMs: nowMs))
-                                    .linkpointFont(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                ForEach(sections) { section in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(historyBucketLabel(section.bucket))
+                            .linkpointFont(.caption, weight: .semibold)
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("places_history_section_\(section.bucket.rawValue)")
 
-                            TeleportRegionHealthBadge(
-                                health: teleportStore.regionHealth(forRegion: entry.regionName)
-                            )
-
-                            Image(systemName: "arrow.right.circle.fill")
-                                .foregroundStyle(theme.scheme.primary.color)
-                                .accessibilityHidden(true)
+                        ForEach(Array(section.entries.enumerated()), id: \.offset) { index, entry in
+                            historyRow(entry, index: index, nowMs: nowMs)
                         }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .frame(minHeight: 44)
-                        .background(theme.scheme.surfaceVariant.color.opacity(0.35), in: RoundedRectangle(cornerRadius: 8))
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(TeleportHistoryDropdownPolicy.itemAccessibilityLabel(entry))
-                    .accessibilityIdentifier(
-                        TeleportHistoryDropdownPolicy.itemTag(
-                            prefix: TeleportHistoryDropdownPolicy.defaultItemTagPrefix,
-                            index: index
-                        )
-                    )
                 }
             }
         }
+    }
+
+    private func historyBucketLabel(_ bucket: LandmarkHistoryDateBucket) -> LocalizedStringKey {
+        switch bucket {
+        case .today:
+            return L10n.Shell.Places.historyToday.key
+        case .yesterday:
+            return L10n.Shell.Places.historyYesterday.key
+        case .earlier:
+            return L10n.Shell.Places.historyEarlier.key
+        }
+    }
+
+    private func historyRow(
+        _ entry: TeleportHistoryEntry,
+        index: Int,
+        nowMs: Int64
+    ) -> some View {
+        HStack(spacing: 6) {
+            Button {
+                focusedField = nil
+                teleportToHistoryEntry(entry)
+            } label: {
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(entry.regionName)
+                            .linkpointFont(.subheadline, weight: .semibold)
+                            .foregroundStyle(theme.scheme.onSurface.color)
+                            .lineLimit(1)
+                        Text(TeleportHistoryDropdownPolicy.itemSubtitle(entry, nowMs: nowMs))
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                    TeleportRegionHealthBadge(
+                        health: teleportStore.regionHealth(forRegion: entry.regionName)
+                    )
+
+                    Image(systemName: "arrow.right.circle.fill")
+                        .foregroundStyle(theme.scheme.primary.color)
+                        .accessibilityHidden(true)
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.linkpointFocusable)
+            .accessibilityLabel(TeleportHistoryDropdownPolicy.itemAccessibilityLabel(entry))
+            .accessibilityIdentifier(
+                TeleportHistoryDropdownPolicy.itemTag(
+                    prefix: TeleportHistoryDropdownPolicy.defaultItemTagPrefix,
+                    index: index
+                )
+            )
+
+            Menu {
+                Button {
+                    let slurl = LandmarkOrganizationPolicy.formatSlurl(
+                        for: entry,
+                        gridHost: activeGridHost
+                    )
+                    PlatformBridge.copyToClipboard(slurl)
+                    historyStatusMessage = L10n.Shell.Places.slurlCopiedFeedback.localized(in: locale)
+                } label: {
+                    Label(L10n.Shell.Places.copySlurl.key, systemImage: "doc.on.doc")
+                }
+
+                Button {
+                    saveHistoryEntryAsLandmark(entry)
+                } label: {
+                    Label(L10n.Shell.Places.saveAsLandmark.key, systemImage: "mappin.and.ellipse")
+                }
+
+                Button {
+                    showHistoryEntryOnMap(entry)
+                } label: {
+                    Label(L10n.Shell.Places.showOnMap.key, systemImage: "map")
+                }
+
+                Button {
+                    let slurl = LandmarkOrganizationPolicy.formatSlurl(
+                        for: entry,
+                        gridHost: activeGridHost
+                    )
+                    qrSharePayload = LandmarkQRSharePayload(
+                        title: entry.regionName,
+                        slurl: slurl
+                    )
+                } label: {
+                    Label(L10n.Shell.Places.shareQr.key, systemImage: "qrcode")
+                }
+            } label: {
+                Image(systemName: "ellipsis.circle")
+                    .linkpointFont(.subheadline)
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+            .accessibilityLabel(
+                L10n.Shell.Places.historyActionsA11y.formatted(
+                    in: locale,
+                    values: ["region": entry.regionName]
+                )
+            )
+            .accessibilityIdentifier("places_history_actions_\(index)")
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 4)
+        .background(theme.scheme.surfaceVariant.color.opacity(0.35), in: RoundedRectangle(cornerRadius: 8))
     }
 
     // MARK: - Segment 3: Grid-Aware Destinations
@@ -987,7 +1417,7 @@ struct PlacesDrawerView: View {
                             .linkpointFont(.subheadline)
                             .frame(minWidth: 44, minHeight: 44)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.linkpointFocusableCircle)
                     .accessibilityLabel(L10n.Shell.Places.clearPlacesSearchA11y.key)
                     .accessibilityIdentifier("places_search_clear_button")
                 }
@@ -1055,7 +1485,7 @@ struct PlacesDrawerView: View {
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.linkpointFocusable)
                 .accessibilityLabel(
                     isExpanded
                         ? "Collapse details for \(resolved.name)"
@@ -1209,20 +1639,144 @@ struct PlacesDrawerView: View {
         }
     }
 
-    private func commitMove(_ landmark: TextModeLandmark, to folder: InventoryFolderInfo) {
+    private func commitMove(_ landmark: TextModeLandmark, toFolderId folderId: UUID, folderName: String) {
         movingLandmark = nil
         guard let uuid = UUID(uuidString: landmark.id) else {
             landmarkStatusMessage = "Invalid landmark identifier."
             return
         }
-        commerceInventoryStore.moveInventoryItem(itemId: uuid, newFolderId: folder.id, newName: "") { error in
+        commerceInventoryStore.moveInventoryItem(itemId: uuid, newFolderId: folderId, newName: "") { error in
             Task { @MainActor in
                 if let error {
                     landmarkStatusMessage = "Move failed: \(error.localizedDescription)"
                 } else {
-                    landmarkStatusMessage = "Moved \"\(landmark.name)\" to \"\(folder.name)\"."
+                    landmarkStatusMessage = "Moved \"\(landmark.name)\" to \"\(folderName)\"."
                 }
             }
+        }
+    }
+
+    private func fetchLandmarkSubfolderIfNeeded(_ node: LandmarkFolderNode) {
+        guard !node.isLoaded,
+              let folderId = node.folderId,
+              !loadingFolderIds.contains(folderId)
+        else {
+            return
+        }
+        loadingFolderIds.insert(folderId)
+        commerceInventoryStore.fetchInventoryFolder(id: folderId) { _ in
+            Task { @MainActor in
+                loadingFolderIds.remove(folderId)
+            }
+        }
+    }
+
+    private func commitNewFolder() {
+        let trimmed = newFolderName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let parentId = newFolderParentId else {
+            newFolderName = ""
+            newFolderParentId = nil
+            return
+        }
+        newFolderName = ""
+        newFolderParentId = nil
+        commerceInventoryStore.createInventoryFolder(parentId: parentId, name: trimmed) { error in
+            Task { @MainActor in
+                if let error {
+                    landmarkStatusMessage = L10n.Shell.Places.newFolderFailedFeedback.formatted(
+                        in: locale,
+                        values: ["error": error.localizedDescription]
+                    )
+                } else {
+                    landmarkStatusMessage = L10n.Shell.Places.newFolderCreatedFeedback.formatted(
+                        in: locale,
+                        values: ["name": trimmed]
+                    )
+                }
+            }
+        }
+    }
+
+    private func resolveInventoryItem(for landmark: TextModeLandmark) -> InventoryItemInfo? {
+        guard let uuid = UUID(uuidString: landmark.id) else { return nil }
+        return commerceInventoryStore.inventorySnapshot.findItem(id: uuid)
+    }
+
+    private func copySlurlForLandmark(_ item: InventoryItemInfo) {
+        if let resolved = LandmarkOrganizationPolicy.resolveCachedOrHintDestination(
+            item: item,
+            snapshot: commerceInventoryStore.inventorySnapshot,
+            cachedDestinations: commerceInventoryStore.cachedLandmarkDestinations,
+            gridHost: activeGridHost
+        ) {
+            PlatformBridge.copyToClipboard(resolved.slurl)
+            landmarkStatusMessage = L10n.Shell.Places.slurlCopiedFeedback.localized(in: locale)
+        } else {
+            inspectingLandmark = item
+        }
+    }
+
+    private func showLandmarkOnMap(_ item: InventoryItemInfo) {
+        if let resolved = LandmarkOrganizationPolicy.resolveCachedOrHintDestination(
+               item: item,
+               snapshot: commerceInventoryStore.inventorySnapshot,
+               cachedDestinations: commerceInventoryStore.cachedLandmarkDestinations,
+               gridHost: activeGridHost
+           ),
+           navigation.focusWorldMap(
+               destination: resolved.destination,
+               label: item.name,
+               regionHandle: resolved.regionHandle
+           ) {
+            focusedField = nil
+            onClose()
+            shellCommandRouter.send(.openWorldMap)
+        } else {
+            inspectingLandmark = item
+        }
+    }
+
+    private func shareQrForLandmark(_ item: InventoryItemInfo) {
+        if let resolved = LandmarkOrganizationPolicy.resolveCachedOrHintDestination(
+            item: item,
+            snapshot: commerceInventoryStore.inventorySnapshot,
+            cachedDestinations: commerceInventoryStore.cachedLandmarkDestinations,
+            gridHost: activeGridHost
+        ) {
+            qrSharePayload = LandmarkQRSharePayload(title: item.name, slurl: resolved.slurl)
+        } else {
+            inspectingLandmark = item
+        }
+    }
+
+    private func saveHistoryEntryAsLandmark(_ entry: TeleportHistoryEntry) {
+        let slurl = LandmarkOrganizationPolicy.formatSlurl(for: entry, gridHost: activeGridHost)
+        let saved = commerceInventoryStore.createLandmark(name: entry.regionName, description: slurl)
+        if saved {
+            historyStatusMessage = L10n.Shell.Places.savedHistoryLandmarkFeedback.formatted(
+                in: locale,
+                values: ["region": entry.regionName]
+            )
+        } else {
+            historyStatusMessage = L10n.Shell.Places.saveHistoryLandmarkFailed.localized(in: locale)
+        }
+    }
+
+    private func showHistoryEntryOnMap(_ entry: TeleportHistoryEntry) {
+        let dest = SlurlDestination(
+            region: entry.regionName,
+            x: Int(entry.x),
+            y: Int(entry.y),
+            z: Int(entry.z),
+            gridHost: activeGridHost
+        )
+        let handle = entry.regionHandle != 0 ? UInt64(bitPattern: entry.regionHandle) : nil
+        if navigation.focusWorldMap(destination: dest, label: entry.regionName, regionHandle: handle) {
+            focusedField = nil
+            onClose()
+            shellCommandRouter.send(.openWorldMap)
+        } else {
+            historyStatusMessage = L10n.Shell.Places.showOnMapUnavailable.localized(in: locale)
         }
     }
 

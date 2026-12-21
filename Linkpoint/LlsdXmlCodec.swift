@@ -12,6 +12,78 @@ import Foundation
     import FoundationXML
 #endif
 
+/// Mesh resource metadata attached as `asset_resources` in Step 1 of
+/// `NewFileAgentInventory` so Second Life / OpenSim computes live upload fees
+/// and Land Impact weights before any L$ are charged.
+struct MeshAssetResourcesQuote: Equatable, Sendable {
+    let meshName: String
+    let scaleX: Double
+    let scaleY: Double
+    let scaleZ: Double
+    let highLodBytes: Int
+    let mediumLodBytes: Int
+    let lowLodBytes: Int
+    let lowestLodBytes: Int
+    let physicsShapeBytes: Int
+    let physicsConvexBytes: Int
+    let skinBytes: Int
+    let submeshCount: Int
+    let hasSkin: Bool
+    let meshPayloadBytes: Data?
+    let metric: String
+
+    init(
+        meshName: String,
+        scaleX: Double = 1.0,
+        scaleY: Double = 1.0,
+        scaleZ: Double = 1.0,
+        highLodBytes: Int,
+        mediumLodBytes: Int = 0,
+        lowLodBytes: Int = 0,
+        lowestLodBytes: Int = 0,
+        physicsShapeBytes: Int = 0,
+        physicsConvexBytes: Int = 0,
+        skinBytes: Int = 0,
+        submeshCount: Int = 1,
+        hasSkin: Bool = false,
+        meshPayloadBytes: Data? = nil,
+        metric: String = "v2_streaming"
+    ) {
+        self.meshName = meshName
+        self.scaleX = scaleX.isFinite && scaleX > 0 ? scaleX : 1.0
+        self.scaleY = scaleY.isFinite && scaleY > 0 ? scaleY : 1.0
+        self.scaleZ = scaleZ.isFinite && scaleZ > 0 ? scaleZ : 1.0
+        self.highLodBytes = max(highLodBytes, 0)
+        self.mediumLodBytes = max(mediumLodBytes, 0)
+        self.lowLodBytes = max(lowLodBytes, 0)
+        self.lowestLodBytes = max(lowestLodBytes, 0)
+        self.physicsShapeBytes = max(physicsShapeBytes, 0)
+        self.physicsConvexBytes = max(physicsConvexBytes, 0)
+        self.skinBytes = max(skinBytes, 0)
+        self.submeshCount = max(submeshCount, 1)
+        self.hasSkin = hasSkin
+        self.meshPayloadBytes = meshPayloadBytes
+        self.metric = metric
+    }
+}
+
+/// Server-returned Land Impact weight breakdown from Step 1 of
+/// `NewFileAgentInventory` for 3D mesh uploads.
+struct MeshLandImpactWeights: Equatable, Sendable {
+    let downloadWeight: Double?
+    let physicsWeight: Double?
+    let serverWeight: Double?
+
+    var hasAnyWeight: Bool {
+        downloadWeight != nil || physicsWeight != nil || serverWeight != nil
+    }
+
+    /// Second Life Land Impact is the maximum of Download, Physics, and Server weights.
+    var landImpact: Double {
+        max(downloadWeight ?? 0, max(physicsWeight ?? 0, serverWeight ?? 0))
+    }
+}
+
 /// Shared pure-Foundation LLSD XML encoding, escaping, integer parsing, and
 /// top-level map parsing helpers.
 enum LlsdXmlCodec {
@@ -81,6 +153,36 @@ enum LlsdXmlCodec {
         return nil
     }
 
+    static func parseDoubleValue(_ raw: String?) -> Double? {
+        guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
+            return nil
+        }
+        guard let value = Double(raw), value.isFinite else { return nil }
+        return value
+    }
+
+    /// Extracts Second Life / OpenSim mesh Land Impact weights from a parsed
+    /// Step 1 `NewFileAgentInventory` LLSD response map.
+    static func parseLandImpactWeights(from map: [String: String]) -> MeshLandImpactWeights? {
+        let download = parseDoubleValue(map["mesh_streaming_cost"])
+            ?? parseDoubleValue(map["streaming_cost"])
+            ?? parseDoubleValue(map["download_weight"])
+            ?? parseDoubleValue(map["resource_cost"])
+        let physics = parseDoubleValue(map["mesh_physics_cost"])
+            ?? parseDoubleValue(map["physics_cost"])
+            ?? parseDoubleValue(map["physics_weight"])
+        let server = parseDoubleValue(map["mesh_simulation_cost"])
+            ?? parseDoubleValue(map["simulation_cost"])
+            ?? parseDoubleValue(map["server_weight"])
+            ?? parseDoubleValue(map["mesh_server_cost"])
+        let weights = MeshLandImpactWeights(
+            downloadWeight: download.map { max($0, 0) },
+            physicsWeight: physics.map { max($0, 0) },
+            serverWeight: server.map { max($0, 0) }
+        )
+        return weights.hasAnyWeight ? weights : nil
+    }
+
     static func encodeNewFileAgentInventoryQuote(
         folderId: UUID,
         name: String,
@@ -90,15 +192,52 @@ enum LlsdXmlCodec {
         expectedUploadCost: Int,
         nextOwnerMask: Int,
         everyoneMask: Int = 0,
-        groupMask: Int = 0
+        groupMask: Int = 0,
+        assetResources: MeshAssetResourcesQuote? = nil
     ) -> Data {
         let escapedName = xmlEscape(name)
         let escapedDescription = xmlEscape(description)
         let escapedAssetType = xmlEscape(assetType)
         let escapedInventoryType = xmlEscape(inventoryType)
+        let assetResourcesXml: String
+        if let resources = assetResources {
+            let escapedMeshName = xmlEscape(resources.meshName)
+            let escapedMetric = xmlEscape(resources.metric)
+            let meshListEntries: String
+            if let payload = resources.meshPayloadBytes, !payload.isEmpty {
+                meshListEntries = "<binary encoding=\"base64\">\(payload.base64EncodedString())</binary>"
+            } else {
+                meshListEntries = ""
+            }
+            let hasSkinTag = resources.hasSkin ? "<boolean>1</boolean>" : "<boolean>0</boolean>"
+            assetResourcesXml = "<key>asset_resources</key><map>"
+                + "<key>instance_list</key><array><map>"
+                + "<key>mesh</key><integer>0</integer>"
+                + "<key>mesh_name</key><string>\(escapedMeshName)</string>"
+                + "<key>scale</key><array><real>\(resources.scaleX)</real><real>\(resources.scaleY)</real><real>\(resources.scaleZ)</real></array>"
+                + "</map></array>"
+                + "<key>lod_byte_counts</key><map>"
+                + "<key>high_lod</key><integer>\(resources.highLodBytes)</integer>"
+                + "<key>medium_lod</key><integer>\(resources.mediumLodBytes)</integer>"
+                + "<key>low_lod</key><integer>\(resources.lowLodBytes)</integer>"
+                + "<key>lowest_lod</key><integer>\(resources.lowestLodBytes)</integer>"
+                + "<key>physics_shape</key><integer>\(resources.physicsShapeBytes)</integer>"
+                + "<key>physics_convex</key><integer>\(resources.physicsConvexBytes)</integer>"
+                + "<key>skin</key><integer>\(resources.skinBytes)</integer>"
+                + "<key>submesh_count</key><integer>\(resources.submeshCount)</integer>"
+                + "<key>has_skin</key>\(hasSkinTag)"
+                + "</map>"
+                + "<key>mesh_list</key><array>\(meshListEntries)</array>"
+                + "<key>metric</key><string>\(escapedMetric)</string>"
+                + "<key>texture_list</key><array></array>"
+                + "</map>"
+        } else {
+            assetResourcesXml = ""
+        }
         let xml = """
         <?xml version="1.0" encoding="UTF-8"?>
         <llsd><map>\
+        \(assetResourcesXml)\
         <key>asset_type</key><string>\(escapedAssetType)</string>\
         <key>description</key><string>\(escapedDescription)</string>\
         <key>everyone_mask</key><integer>\(everyoneMask)</integer>\
@@ -181,6 +320,60 @@ enum LlsdXmlCodec {
         return Data(xml.utf8)
     }
 
+    /// Encodes a Second Life `ChatSessionRequest` group/conference moderation
+    /// request as LLSD XML:
+    /// - Single-participant actions (`muteText`, `allowText`, `muteVoice`,
+    ///   `allowVoice`) emit `method = "mute update"` with `params.agent_id`
+    ///   and `params.mute_info.{text|voice}`. Returns `nil` if `targetAgentId`
+    ///   is missing.
+    /// - Session-wide actions (`muteAllText`, `allowAllText`, `muteAllVoice`,
+    ///   `allowAllVoice`) emit `method = "session update"` with
+    ///   `params.update_info.moderated_mode.{text|voice}`.
+    static func encodeChatSessionModeration(
+        sessionId: UUID,
+        action: GroupChatModerationAction,
+        targetAgentId: UUID? = nil
+    ) -> Data? {
+        let sessionUuid = sessionId.uuidString.lowercased()
+        let method = xmlEscape(action.wireMethod)
+        let channel = xmlEscape(action.wireChannel)
+        let flag = action.isMute ? "true" : "false"
+        let xml: String
+        if action.isSessionWide {
+            xml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <llsd><map>\
+            <key>method</key><string>\(method)</string>\
+            <key>params</key><map>\
+            <key>update_info</key><map>\
+            <key>moderated_mode</key><map>\
+            <key>\(channel)</key><boolean>\(flag)</boolean>\
+            </map>\
+            </map>\
+            </map>\
+            <key>session-id</key><uuid>\(sessionUuid)</uuid>\
+            </map></llsd>
+            """
+        } else {
+            guard let targetAgentId else { return nil }
+            let targetUuid = targetAgentId.uuidString.lowercased()
+            xml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <llsd><map>\
+            <key>method</key><string>\(method)</string>\
+            <key>params</key><map>\
+            <key>agent_id</key><uuid>\(targetUuid)</uuid>\
+            <key>mute_info</key><map>\
+            <key>\(channel)</key><boolean>\(flag)</boolean>\
+            </map>\
+            </map>\
+            <key>session-id</key><uuid>\(sessionUuid)</uuid>\
+            </map></llsd>
+            """
+        }
+        return Data(xml.utf8)
+    }
+
     /// Parses an AISv3 `GET /category/{folderId}` LLSD XML or LLSD JSON
     /// response, extracting `thumbnail.asset_id` metadata for the category,
     /// its child categories, and its items.
@@ -194,7 +387,7 @@ enum LlsdXmlCodec {
         return nil
     }
 
-    private static func parseLlsdXmlRootMap(_ data: Data) -> [String: Any]? {
+    static func parseLlsdXmlRootMap(_ data: Data) -> [String: Any]? {
         let delegate = LlsdTreeParserDelegate()
         let parser = XMLParser(data: data)
         parser.shouldResolveExternalEntities = false

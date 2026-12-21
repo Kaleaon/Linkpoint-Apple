@@ -296,39 +296,45 @@ enum ThemedToolChromeGeometry {
     /// (surfaceContainerLow α0.95); LIQUID_GLASS
     /// (surfaceContainerHigh α0.85); M3_EXPRESSIVE
     /// (surfaceContainerHigh α0.96).
-    static func panelContainerFill(navChrome: NavChrome, scheme: LinkpointScheme) -> ChromeFill {
+    static func panelContainerFill(
+        navChrome: NavChrome,
+        scheme: LinkpointScheme,
+        reduceTransparency: Bool = false
+    ) -> ChromeFill {
+        let base: ChromeFill
         switch navChrome {
         case .lcarsSplitFrame:
-            return ChromeFill(rgb: .black, alpha: 0.94)
+            base = ChromeFill(rgb: .black, alpha: 0.94)
         case .bottomTerminal, .pipBoy:
-            return ChromeFill(rgb: scheme.background, alpha: 0.95)
+            base = ChromeFill(rgb: scheme.background, alpha: 0.95)
         case .stargateCommand:
-            return ChromeFill(rgb: scheme.surfaceContainerLow, alpha: 0.95)
+            base = ChromeFill(rgb: scheme.surfaceContainerLow, alpha: 0.95)
         case .topPivot:
-            return ChromeFill(rgb: scheme.surface, alpha: 0.97)
+            base = ChromeFill(rgb: scheme.surface, alpha: 0.97)
         case .orbitalHud:
-            return ChromeFill(rgb: scheme.surfaceContainerHigh, alpha: 0.89)
+            base = ChromeFill(rgb: scheme.surfaceContainerHigh, alpha: 0.89)
         case .liquidGlass:
-            return ChromeFill(rgb: scheme.surfaceContainerHigh, alpha: 0.85)
+            base = ChromeFill(rgb: scheme.surfaceContainerHigh, alpha: 0.85)
         case .m3Expressive:
-            return ChromeFill(rgb: scheme.surfaceContainerHigh, alpha: 0.96)
+            base = ChromeFill(rgb: scheme.surfaceContainerHigh, alpha: 0.96)
         case .compactDock:
-            return ChromeFill(rgb: scheme.surfaceContainer, alpha: 0.94)
+            base = ChromeFill(rgb: scheme.surfaceContainer, alpha: 0.94)
         case .bottomDock:
-            return ChromeFill(rgb: scheme.surfaceContainerHigh, alpha: 0.92)
+            base = ChromeFill(rgb: scheme.surfaceContainerHigh, alpha: 0.92)
         case .leftRail, .bottomEditorial:
-            return ChromeFill(rgb: scheme.surfaceContainer, alpha: 0.96)
+            base = ChromeFill(rgb: scheme.surfaceContainer, alpha: 0.96)
         case .winampClassic:
-            return ChromeFill(rgb: scheme.surfaceContainerHighest, alpha: 0.96)
+            base = ChromeFill(rgb: scheme.surfaceContainerHighest, alpha: 0.96)
         case .win95Classic:
-            return ChromeFill(rgb: scheme.surface, alpha: 0.98)
+            base = ChromeFill(rgb: scheme.surface, alpha: 0.98)
         case .frutigerAero:
-            return ChromeFill(rgb: scheme.surfaceContainerHigh, alpha: 0.86)
+            base = ChromeFill(rgb: scheme.surfaceContainerHigh, alpha: 0.86)
         case .pspXmb:
-            return ChromeFill(rgb: scheme.surfaceContainerHigh, alpha: 0.82)
+            base = ChromeFill(rgb: scheme.surfaceContainerHigh, alpha: 0.82)
         case .macAqua:
-            return ChromeFill(rgb: scheme.surfaceContainerHigh, alpha: 0.96)
+            base = ChromeFill(rgb: scheme.surfaceContainerHigh, alpha: 0.96)
         }
+        return reduceTransparency ? ChromeFill(rgb: base.rgb, alpha: 1.0) : base
     }
 
     /// Android `ThemedToolPanel` `border` `when`
@@ -455,23 +461,26 @@ enum ThemedToolChromeGeometry {
         active: Bool,
         navChrome: NavChrome,
         scheme: LinkpointScheme,
-        baseBackground: LinkpointRGB
+        baseBackground: LinkpointRGB,
+        reduceTransparency: Bool = false
     ) -> ChromeFill {
         if active { return ChromeFill(rgb: baseBackground, alpha: 1.0) }
+        let base: ChromeFill
         switch navChrome {
         case .lcarsSplitFrame:
-            return ChromeFill(rgb: .black, alpha: 0.85)
+            base = ChromeFill(rgb: .black, alpha: 0.85)
         case .bottomTerminal, .pipBoy:
-            return ChromeFill(rgb: scheme.background, alpha: 0.88)
+            base = ChromeFill(rgb: scheme.background, alpha: 0.88)
         case .stargateCommand:
-            return ChromeFill(rgb: scheme.surfaceContainerLow, alpha: 0.88)
+            base = ChromeFill(rgb: scheme.surfaceContainerLow, alpha: 0.88)
         case .liquidGlass:
-            return ChromeFill(rgb: scheme.surfaceContainerHigh, alpha: 0.78)
+            base = ChromeFill(rgb: scheme.surfaceContainerHigh, alpha: 0.78)
         case .orbitalHud:
-            return ChromeFill(rgb: scheme.surfaceContainerHigh, alpha: 0.82)
+            base = ChromeFill(rgb: scheme.surfaceContainerHigh, alpha: 0.82)
         default:
-            return ChromeFill(rgb: scheme.surfaceContainerHigh, alpha: 0.86)
+            base = ChromeFill(rgb: scheme.surfaceContainerHigh, alpha: 0.86)
         }
+        return reduceTransparency ? ChromeFill(rgb: base.rgb, alpha: 1.0) : base
     }
 
     /// Android `ThemedHudChip` border `when`
@@ -545,13 +554,15 @@ enum ThemedToolChromeGeometry {
         active: Bool,
         navChrome: NavChrome,
         scheme: LinkpointScheme,
-        baseBackground: LinkpointRGB
+        baseBackground: LinkpointRGB,
+        reduceTransparency: Bool = false
     ) -> ChromeFill {
         hudChipBackground(
             active: active,
             navChrome: navChrome,
             scheme: scheme,
-            baseBackground: baseBackground
+            baseBackground: baseBackground,
+            reduceTransparency: reduceTransparency
         )
     }
 
@@ -654,6 +665,7 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
     }
 
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointReduceTransparency) private var reduceTransparency
     @Environment(\.linkpointTextScale) private var textScale
     @State private var measuredWidth: CGFloat = 0
     @FocusState private var isHeaderFocused: Bool
@@ -671,7 +683,11 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
     }
 
     private var fill: ChromeFill {
-        ThemedToolChromeGeometry.panelContainerFill(navChrome: pack.navChrome, scheme: scheme)
+        ThemedToolChromeGeometry.panelContainerFill(
+            navChrome: pack.navChrome,
+            scheme: scheme,
+            reduceTransparency: reduceTransparency || !theme.glassEffectsEnabled
+        )
     }
 
     private var border: ChromeBorder? {
@@ -1229,6 +1245,7 @@ struct ThemedHudChipLabel: View {
     var badgePlan: SplitCockpitHeaderPolicy.BadgePlan?
 
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointReduceTransparency) private var reduceTransparency
 
     private var pack: LayoutPack { theme.layout }
     private var scheme: LinkpointScheme { theme.scheme }
@@ -1241,7 +1258,8 @@ struct ThemedHudChipLabel: View {
         )
         let bg = ThemedToolChromeGeometry.hudChipBackground(
             active: active, navChrome: pack.navChrome, scheme: scheme,
-            baseBackground: colors.background
+            baseBackground: colors.background,
+            reduceTransparency: reduceTransparency || !theme.glassEffectsEnabled
         )
         let radii = ThemedToolChromeGeometry.hudChipCornerRadii(navChrome: pack.navChrome, pack: pack)
         let shape = radii.shape()
@@ -1334,6 +1352,7 @@ struct ThemedHudChip: View {
     /// `SplitCockpitHeaderPolicy.badgePlan`.
     var badgePlan: SplitCockpitHeaderPolicy.BadgePlan?
     var accessibilityId: String
+    var accessibilityValue: String?
     var onTap: () -> Void
 
     @Environment(\.linkpointTheme) private var theme
@@ -1361,7 +1380,7 @@ struct ThemedHudChip: View {
         }
         .buttonStyle(LinkpointFocusableButtonStyle(shape: shape))
         .accessibilityIdentifier(accessibilityId)
-        .accessibilityValue(badgePlan?.accessibilityValue ?? "")
+        .accessibilityValue(accessibilityValue ?? badgePlan?.accessibilityValue ?? "")
         .accessibilityAddTraits(selected == nil ? [] : (isActive ? [.isSelected] : []))
         .gatedSensoryFeedback(
             selected == nil ? .impact(weight: .light) : .selection,
@@ -1380,6 +1399,7 @@ struct ThemedHudIconButton: View {
     var systemImage: String
     var accessibilityLabel: String
     var accessibilityId: String
+    var accessibilityValue: String?
     var active: Bool = false
     var accentSlot: LinkpointTheme.LinkpointAccent = .primary
     var selected: Bool?
@@ -1388,6 +1408,7 @@ struct ThemedHudIconButton: View {
     var onTap: () -> Void
 
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointReduceTransparency) private var reduceTransparency
     @State private var tapCount = 0
 
     private var pack: LayoutPack { theme.layout }
@@ -1402,7 +1423,8 @@ struct ThemedHudIconButton: View {
         )
         let bg = ThemedToolChromeGeometry.hudIconButtonBackground(
             active: isActive, navChrome: pack.navChrome, scheme: scheme,
-            baseBackground: colors.background
+            baseBackground: colors.background,
+            reduceTransparency: reduceTransparency || !theme.glassEffectsEnabled
         )
         let radii = ThemedToolChromeGeometry.hudIconButtonCornerRadii(navChrome: pack.navChrome, pack: pack)
         let shape = radii.shape()
@@ -1427,6 +1449,7 @@ struct ThemedHudIconButton: View {
         }
         .buttonStyle(LinkpointFocusableButtonStyle(shape: shape))
         .accessibilityLabel(accessibilityLabel)
+        .accessibilityValue(accessibilityValue ?? "")
         .accessibilityIdentifier(accessibilityId)
         .accessibilityAddTraits(selected == nil ? [] : (isActive ? [.isSelected] : []))
         .gatedSensoryFeedback(
