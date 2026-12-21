@@ -392376,6 +392376,77 @@
         }
       }
     },
+      "shell_biometric_launch_failed": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "تعذر تشغيل مطالبة القياسات الحيوية."
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Biometrische Eingabeaufforderung kann nicht gestartet werden."
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Unable to launch biometric prompt."
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "No se pudo iniciar la solicitud biométrica."
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Impossible de lancer l’invite biométrique."
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Impossibile avviare la richiesta biometrica."
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "生体認証プロンプトを起動できません。"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "생체 인증 프롬프트를 실행할 수 없습니다."
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Não foi possível iniciar a solicitação biométrica."
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Не удалось запустить биометрический запрос."
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "无法启动生物识别提示。"
+            }
+          }
+        }
+      },
     "shell_connecting_simulator_notice": {
       "extractionState": "manual",
       "localizations": {

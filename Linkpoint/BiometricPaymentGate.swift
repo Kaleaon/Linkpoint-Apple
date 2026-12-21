@@ -147,6 +147,24 @@ enum BiometricPaymentGatePolicy {
         }
         return .requirePrompt
     }
+
+    /// Prompt-launch failure message (Android db35c43c):
+    /// a system message wins verbatim; a missing or blank
+    /// one falls back to the localized launch-failure
+    /// string instead of an empty banner (or hardcoded
+    /// English) in the payment sheet.
+    static func failureMessage(
+        systemMessage: String?,
+        launchFailedFallback: String
+    ) -> String {
+        if let systemMessage,
+           !systemMessage.trimmingCharacters(
+               in: .whitespacesAndNewlines
+           ).isEmpty {
+            return systemMessage
+        }
+        return launchFailedFallback
+    }
 }
 
 /// Generation guard for one payment sheet's biometric prompt
@@ -240,7 +258,8 @@ enum BiometricPaymentGate {
     }
 
     static func authenticate(
-        reason: String
+        reason: String,
+        locale: Locale = .current
     ) async -> BiometricPaymentAuthResult {
         let current = capability()
         guard current.isAvailable else {
@@ -262,10 +281,20 @@ enum BiometricPaymentGate {
                      .passcodeNotSet:
                     return .notAvailable(capability())
                 default:
-                    return .failed(error.localizedDescription)
+                    return .failed(
+                        BiometricPaymentGatePolicy.failureMessage(
+                            systemMessage: error.localizedDescription,
+                            launchFailedFallback: L10n.Shell.Payment
+                                .biometricLaunchFailed
+                                .localized(in: locale)))
                 }
             } catch {
-                return .failed(error.localizedDescription)
+                return .failed(
+                        BiometricPaymentGatePolicy.failureMessage(
+                            systemMessage: error.localizedDescription,
+                            launchFailedFallback: L10n.Shell.Payment
+                                .biometricLaunchFailed
+                                .localized(in: locale)))
             }
         #else
             return .notAvailable(.unavailable)
