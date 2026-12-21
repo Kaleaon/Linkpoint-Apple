@@ -139,6 +139,8 @@ final class TeleportStore {
     private(set) var parcelAccessList: [ParcelAccessEntry] = []
     /// Parcel ban-list entries for the active parcel.
     private(set) var parcelBanList: [ParcelAccessEntry] = []
+    /// Shared async load state for parcel allow/ban access lists.
+    private(set) var parcelAccessListsLoadState: AsyncLoadState<ParcelAccessListsPayload> = .idle
     /// Per-owner parcel object counts returned by `ParcelObjectOwnersReply`.
     private(set) var parcelObjectOwners: [ParcelObjectOwnerEntry] = []
     /// Whether an object-owners refresh request is currently in flight.
@@ -266,7 +268,7 @@ final class TeleportStore {
     @ObservationIgnored var requestTopObjectsHandler: ((TopObjectsKind, String, RegionEstateAuthorityContext) async -> TopObjectsGatewayOutcome)?
     @ObservationIgnored var returnTopObjectsHandler: (([UUID], UUID?, RegionEstateAuthorityContext) -> RegionEstateGatewayOutcome)?
     // Slice 2: Parcel access-list read handler (wired by SessionBridge)
-    @ObservationIgnored var onRequestParcelAccessLists: ((Int) async -> (allowed: [ParcelAccessEntry], banned: [ParcelAccessEntry])?)?
+    @ObservationIgnored var onRequestParcelAccessLists: ((Int) async -> Result<ParcelAccessListsPayload, Error>)?
     @ObservationIgnored var parcelSaveWaitPollIntervalNs: UInt64 = 150_000_000
     @ObservationIgnored var parcelSaveWaitTimeoutSeconds: Double = ParcelSaveSyncWait.timeoutSeconds
     @ObservationIgnored var onParcelChanged: ((ParcelSnapshot?) -> Void)?
@@ -2952,15 +2954,38 @@ final class TeleportStore {
     func applyParcelAccessLists(allowed: [ParcelAccessEntry], banned: [ParcelAccessEntry]) {
         parcelAccessList = allowed
         parcelBanList = banned
+        let payload = ParcelAccessListsPayload(allowed: allowed, banned: banned)
+        parcelAccessListsLoadState = (allowed.isEmpty && banned.isEmpty)
+            ? .empty(message: nil)
+            : .loaded(payload)
     }
 
     /// Refreshes parcel allow and ban lists when `parcelCapabilities.updateParcelAccessList` is available.
     func refreshParcelAccessLists() async {
         guard hasActiveSession, let parcel = currentParcel,
               let handler = onRequestParcelAccessLists else { return }
-        if let lists = await handler(parcel.localId) {
-            parcelAccessList = lists.allowed
-            parcelBanList = lists.banned
+        let previousState = parcelAccessListsLoadState
+        parcelAccessListsLoadState = .loading(label: "Loading parcel access lists…")
+        let result = await handler(parcel.localId)
+        if Task.isCancelled {
+            parcelAccessListsLoadState = previousState.kind == .loading ? .idle : previousState
+            return
+        }
+        switch result {
+        case .success(let payload):
+            parcelAccessList = payload.allowed
+            parcelBanList = payload.banned
+            parcelAccessListsLoadState = (payload.allowed.isEmpty && payload.banned.isEmpty)
+                ? .empty(message: nil)
+                : .loaded(payload)
+        case .failure(let error):
+            if error is CancellationError {
+                parcelAccessListsLoadState = previousState.kind == .loading ? .idle : previousState
+                return
+            }
+            parcelAccessListsLoadState = .error(
+                message: "Could not load parcel access lists. Check your connection and try again."
+            )
         }
     }
 
@@ -3887,6 +3912,7 @@ final class TeleportStore {
         isGodlike = false
         parcelAccessList = []
         parcelBanList = []
+        parcelAccessListsLoadState = .idle
         parcelObjectOwners = []
         parcelObjectOwnersLoading = false
         parcelObjectOwnersStatusMessage = nil

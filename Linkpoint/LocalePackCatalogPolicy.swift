@@ -182,6 +182,43 @@ enum LocalePackCatalogPolicy {
         entry(forCanonicalTag: tag)?.nativeName
     }
 
+    /// Resolves a canonical BCP-47 VoiceOver speech language tag from a raw
+    /// locale identifier, canonical tag, or Apple bundle localisation
+    /// (`zh-Hans` -> `zh-CN`, `pt` / `pt_BR` -> `pt-BR`, stripping any ICU
+    /// `@...` extension). Valid unsupported BCP-47 tags (such as `nl-NL` or
+    /// `zh-Hant`) are normalized to hyphenated BCP-47 so system-default rows
+    /// keep an accurate synthesizer tag; blank or malformed input returns `nil`.
+    static func speechLanguageTag(for rawTag: String?) -> String? {
+        let stripped = (rawTag ?? "")
+            .split(separator: "@", maxSplits: 1, omittingEmptySubsequences: false)
+            .first
+            .map(String.init) ?? ""
+        let trimmed = stripped.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        switch normalize(trimmed) {
+        case .systemDefault:
+            return nil
+        case .canonical(let canonical):
+            return canonical
+        case .unsupported(let raw):
+            let hyphenated = raw.replacingOccurrences(of: "_", with: "-")
+            let parts = hyphenated.split(separator: "-").map(String.init)
+            guard let first = parts.first,
+                  (2 ... 3).contains(first.count),
+                  first.allSatisfy({ $0.isLetter && $0.isASCII }),
+                  parts.dropFirst().allSatisfy({ subtag in
+                      !subtag.isEmpty && subtag.allSatisfy { ($0.isLetter || $0.isNumber) && $0.isASCII }
+                  })
+            else { return nil }
+            return hyphenated
+        }
+    }
+
+    /// Convenience overload resolving the BCP-47 speech language tag from a `Locale`.
+    static func speechLanguageTag(for locale: Locale) -> String? {
+        speechLanguageTag(for: locale.identifier)
+    }
+
     /// Normalise a raw BCP-47 / iOS locale identifier.
     /// Legacy pt and zh-Hans forms migrate to pt-BR and
     /// zh-CN; regional variants of a supported language

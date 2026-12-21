@@ -29,7 +29,9 @@
 //
 // What is NOT here (honest gaps, see docs/MINIMAP-IOS.md):
 // - The M3 3D-view corner overlay (D-U79-2, 256×256 over the 3D
-//   view) — specified-not-built; no placeholder claims it.
+//   view) — landed mirror c857 as `cornerOverlay` mode:
+//   canvas only, same 1 s foreground poll, tap sets the
+//   waypoint exactly as in the strip.
 // - ROTATE (§4.3) — the toggle is shown disabled with the honest
 //   line; the minimap stays north-up and no heading is guessed.
 // - Camera wedge feed (mirror cycle 141): the wedge geometry +
@@ -77,6 +79,13 @@ struct MinimapView: View {
     /// When true, renders without its own `NavigationStack` (used when embedded
     /// inside `WorldMapView`'s mode toggle).
     var embedded: Bool = false
+
+    /// Mirror c857 (D-U79-2): canvas-only corner overlay
+    /// over the 3D view — no zoom/waypoint/marker rows,
+    /// no NavigationStack; the host sizes it (256 pt
+    /// square, HudMiniMapMountPolicy) and owns the
+    /// expand-to-sheet button.
+    var cornerOverlay: Bool = false
 
     /// `@shownames=n` / `@showloc=n` live values (session
     /// 1485); MapTabView (the minimap's host) already reads
@@ -152,6 +161,52 @@ struct MinimapView: View {
     @State private var pollTimer: Timer?
 
     var body: some View {
+        Group {
+            if cornerOverlay {
+                cornerOverlayBody
+            } else {
+                stripBody
+            }
+        }
+    }
+
+    private var cornerOverlayBody: some View {
+        Group {
+            if let snapshot =
+                teleportStore.minimapSnapshot {
+                minimapCanvas(
+                    snapshot: snapshot,
+                    tileImage: currentTileImage(
+                        for: snapshot))
+            } else {
+                Text(L10n.Shell.Minimap.notConnected.key)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                    .padding(8)
+            }
+        }
+        .onAppear {
+            startForegroundPolling()
+        }
+        .onDisappear {
+            stopForegroundPolling()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                startForegroundPolling()
+            } else {
+                stopForegroundPolling()
+            }
+        }
+        .onChange(
+            of: teleportStore.minimapSnapshot?
+                .regionHandle
+        ) { _, _ in
+            requestCurrentRegionTile()
+        }
+    }
+
+    private var stripBody: some View {
         let content = ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 if let snapshot = teleportStore.minimapSnapshot {

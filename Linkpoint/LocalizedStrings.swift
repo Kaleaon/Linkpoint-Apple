@@ -700,6 +700,57 @@ public enum LocalizedStrings {
         public static let screenBannerTouchedFace = L10nKey(rawValue: "world_screen_banner_touched_face")
         public static let screenBannerUnableToSitOn = L10nKey(rawValue: "world_screen_banner_unable_to_sit_on")
         public static let screenBannerUnableToTouch = L10nKey(rawValue: "world_screen_banner_unable_to_touch")
+        public static let chatChannelLabel = L10nKey(rawValue: "world_chat_channel_label")
+        public static let chatInputDescriptionCd = L10nKey(rawValue: "world_chat_input_description_cd")
+        public static let chatErrorInvalidExpression = L10nKey(rawValue: "world_chat_error_invalid_expression")
+        public static let chatErrorInvalidSlashCommand = L10nKey(rawValue: "world_chat_error_invalid_slash_command")
+        public static let chatErrorUsageCalc = L10nKey(rawValue: "world_chat_error_usage_calc")
+        public static let chatErrorUsageCao = L10nKey(rawValue: "world_chat_error_usage_cao")
+        public static let chatErrorUsageClrchat = L10nKey(rawValue: "world_chat_error_usage_clrchat")
+        public static let chatErrorUsageDd = L10nKey(rawValue: "world_chat_error_usage_dd")
+        public static let chatErrorUsageFlr = L10nKey(rawValue: "world_chat_error_usage_flr")
+        public static let chatErrorUsageFollow = L10nKey(rawValue: "world_chat_error_usage_follow")
+        public static let chatErrorUsageGth = L10nKey(rawValue: "world_chat_error_usage_gth")
+        public static let chatErrorUsageGtp = L10nKey(rawValue: "world_chat_error_usage_gtp")
+        public static let chatErrorUsageLookat = L10nKey(rawValue: "world_chat_error_usage_lookat")
+        public static let chatErrorUsageMapto = L10nKey(rawValue: "world_chat_error_usage_mapto")
+        public static let chatErrorUsageMessageAfterChannel = L10nKey(rawValue: "world_chat_error_usage_message_after_channel")
+        public static let chatErrorUsageMessageCommand = L10nKey(rawValue: "world_chat_error_usage_message_command")
+        public static let chatErrorUsageTp = L10nKey(rawValue: "world_chat_error_usage_tp")
+        public static let chatErrorUsageTp2 = L10nKey(rawValue: "world_chat_error_usage_tp2")
+        public static let chatErrorUsageTp2cam = L10nKey(rawValue: "world_chat_error_usage_tp2cam")
+        public static let chatErrorUsageTph = L10nKey(rawValue: "world_chat_error_usage_tph")
+        public static let gesturesActivateCd = L10nKey(rawValue: "world_gestures_activate_cd")
+        public static let gesturesActiveSection = L10nKey(rawValue: "world_gestures_active_section")
+        public static let gesturesBulkActivate = L10nKey(rawValue: "world_gestures_bulk_activate")
+        public static let gesturesBulkDeactivate = L10nKey(rawValue: "world_gestures_bulk_deactivate")
+        public static let gesturesBulkDeselectAll = L10nKey(rawValue: "world_gestures_bulk_deselect_all")
+        public static let gesturesBulkSelectAll = L10nKey(rawValue: "world_gestures_bulk_select_all")
+        public static let gesturesClearSearchCd = L10nKey(rawValue: "world_gestures_clear_search_cd")
+        public static let gesturesDeactivateCd = L10nKey(rawValue: "world_gestures_deactivate_cd")
+        public static let gesturesDisabledBanner = L10nKey(rawValue: "world_gestures_disabled_banner")
+        public static let gesturesDoneSelecting = L10nKey(rawValue: "world_gestures_done_selecting")
+        public static let gesturesEnabledLabel = L10nKey(rawValue: "world_gestures_enabled_label")
+        public static let gesturesFallbackName = L10nKey(rawValue: "world_gestures_fallback_name")
+        public static let gesturesFilterActiveOnly = L10nKey(rawValue: "world_gestures_filter_active_only")
+        public static let gesturesFilterAll = L10nKey(rawValue: "world_gestures_filter_all")
+        public static let gesturesHotkeyBadgeCd = L10nKey(rawValue: "world_gestures_hotkey_badge_cd")
+        public static let gesturesInactiveGesture = L10nKey(rawValue: "world_gestures_inactive_gesture")
+        public static let gesturesInventorySection = L10nKey(rawValue: "world_gestures_inventory_section")
+        public static let gesturesLoadingAsset = L10nKey(rawValue: "world_gestures_loading_asset")
+        public static let gesturesNoActiveGesturesYetActivate = L10nKey(rawValue: "world_gestures_no_active_gestures_yet_activate")
+        public static let gesturesNoSearchMatches = L10nKey(rawValue: "world_gestures_no_search_matches")
+        public static let gesturesOpenManager = L10nKey(rawValue: "world_gestures_open_manager")
+        public static let gesturesOpenYourGesturesFolderIn = L10nKey(rawValue: "world_gestures_open_your_gestures_folder_in")
+        public static let gesturesPlayCd = L10nKey(rawValue: "world_gestures_play_cd")
+        public static let gesturesSearchPlaceholder = L10nKey(rawValue: "world_gestures_search_placeholder")
+        public static let gesturesSelectAction = L10nKey(rawValue: "world_gestures_select_action")
+        public static let gesturesSelectItemCd = L10nKey(rawValue: "world_gestures_select_item_cd")
+        public static let gesturesSortActiveFirst = L10nKey(rawValue: "world_gestures_sort_active_first")
+        public static let gesturesSortAz = L10nKey(rawValue: "world_gestures_sort_az")
+        public static let gesturesSortChip = L10nKey(rawValue: "world_gestures_sort_chip")
+        public static let gesturesTitle = L10nKey(rawValue: "world_gestures_title")
+        public static let gesturesTriggerPrefix = L10nKey(rawValue: "world_gestures_trigger_prefix")
         public static let clearTarget = L10nKey(rawValue: "world.clear_target")
         public static let closeHud = L10nKey(rawValue: "world.close_hud")
         public static let closeNavMenu = L10nKey(rawValue: "world.close_nav_menu")
@@ -733,7 +784,7 @@ public enum LocalizedStrings {
         public static let toggleRun = L10nKey(rawValue: "world.toggle_run")
         public static let viewportIosOnly = L10nKey(rawValue: "world.viewport_ios_only")
         public static let viewportUnavailable = L10nKey(rawValue: "world.viewport.unavailable")
-        public static let allKeys: [L10nKey] = [actionSitBlockedRlva, actionSitBlockedRlvaMax, actionStandBlockedRlva, screenBannerSittingOn, screenBannerTouchBlockedRlva, screenBannerTouchBlockedRlvaSimple, screenBannerTouchedFace, screenBannerUnableToSitOn, screenBannerUnableToTouch, clearTarget, closeHud, closeNavMenu, closePanel, closeTargetPicker, donePickingHuds, flyDown, flyUp, hideTouchControls, hudBringToFront, hudBringToFrontNamed, hudFrontBadge, moveBackward, moveForward, moveLeft, moveRight, openHudPicker, openNavMenu, openTargetPicker, orbitDown, orbitLeft, orbitRight, orbitUp, payAmount, pieMenuHint, resetView, showTouchControls, takeSnapshot, toggleCameraHud, toggleMode, toggleRun, viewportIosOnly, viewportUnavailable]
+        public static let allKeys: [L10nKey] = [actionSitBlockedRlva, actionSitBlockedRlvaMax, actionStandBlockedRlva, screenBannerSittingOn, screenBannerTouchBlockedRlva, screenBannerTouchBlockedRlvaSimple, screenBannerTouchedFace, screenBannerUnableToSitOn, screenBannerUnableToTouch, chatChannelLabel, chatInputDescriptionCd, chatErrorInvalidExpression, chatErrorInvalidSlashCommand, chatErrorUsageCalc, chatErrorUsageCao, chatErrorUsageClrchat, chatErrorUsageDd, chatErrorUsageFlr, chatErrorUsageFollow, chatErrorUsageGth, chatErrorUsageGtp, chatErrorUsageLookat, chatErrorUsageMapto, chatErrorUsageMessageAfterChannel, chatErrorUsageMessageCommand, chatErrorUsageTp, chatErrorUsageTp2, chatErrorUsageTp2cam, chatErrorUsageTph, gesturesActivateCd, gesturesActiveSection, gesturesBulkActivate, gesturesBulkDeactivate, gesturesBulkDeselectAll, gesturesBulkSelectAll, gesturesClearSearchCd, gesturesDeactivateCd, gesturesDisabledBanner, gesturesDoneSelecting, gesturesEnabledLabel, gesturesFallbackName, gesturesFilterActiveOnly, gesturesFilterAll, gesturesHotkeyBadgeCd, gesturesInactiveGesture, gesturesInventorySection, gesturesLoadingAsset, gesturesNoActiveGesturesYetActivate, gesturesNoSearchMatches, gesturesOpenManager, gesturesOpenYourGesturesFolderIn, gesturesPlayCd, gesturesSearchPlaceholder, gesturesSelectAction, gesturesSelectItemCd, gesturesSortActiveFirst, gesturesSortAz, gesturesSortChip, gesturesTitle, gesturesTriggerPrefix, clearTarget, closeHud, closeNavMenu, closePanel, closeTargetPicker, donePickingHuds, flyDown, flyUp, hideTouchControls, hudBringToFront, hudBringToFrontNamed, hudFrontBadge, moveBackward, moveForward, moveLeft, moveRight, openHudPicker, openNavMenu, openTargetPicker, orbitDown, orbitLeft, orbitRight, orbitUp, payAmount, pieMenuHint, resetView, showTouchControls, takeSnapshot, toggleCameraHud, toggleMode, toggleRun, viewportIosOnly, viewportUnavailable]
     }
 
     public enum Shell {}
@@ -1225,11 +1276,15 @@ extension LocalizedStrings.Shell {
         public static let intensity = L10nKey(rawValue: "shell.build_studio.intensity")
         public static let lightColor = L10nKey(rawValue: "shell.build_studio.light_color")
         public static let linkCount = L10nKey(rawValue: "shell.build_studio.link_count")
+        public static let linkedPartCounter = L10nKey(rawValue: "shell.build_studio.linked_part_counter")
+        public static let linkedPartPicker = L10nKey(rawValue: "shell.build_studio.linked_part_picker")
+        public static let linkedPartRoot = L10nKey(rawValue: "shell.build_studio.linked_part_root")
         public static let locked = L10nKey(rawValue: "shell.build_studio.locked")
         public static let mapping = L10nKey(rawValue: "shell.build_studio.mapping")
         public static let nextOwnerCopy = L10nKey(rawValue: "shell.build_studio.next_owner_copy")
         public static let nextOwnerModify = L10nKey(rawValue: "shell.build_studio.next_owner_modify")
         public static let nextOwnerTransfer = L10nKey(rawValue: "shell.build_studio.next_owner_transfer")
+        public static let nextPart = L10nKey(rawValue: "shell.build_studio.next_part")
         public static let noContentsLoaded = L10nKey(rawValue: "shell.build_studio.no_contents_loaded")
         public static let noObjectSelected = L10nKey(rawValue: "shell.build_studio.no_object_selected")
         public static let noObjectSelectedHint = L10nKey(rawValue: "shell.build_studio.no_object_selected_hint")
@@ -1248,6 +1303,7 @@ extension LocalizedStrings.Shell {
         public static let physicsProperties = L10nKey(rawValue: "shell.build_studio.physics_properties")
         public static let physicsShapeType = L10nKey(rawValue: "shell.build_studio.physics_shape_type")
         public static let pointLight = L10nKey(rawValue: "shell.build_studio.point_light")
+        public static let previousPart = L10nKey(rawValue: "shell.build_studio.previous_part")
         public static let primShapeA11y = L10nKey(rawValue: "shell.build_studio.prim_shape_a11y")
         public static let primShapeParameters = L10nKey(rawValue: "shell.build_studio.prim_shape_parameters")
         public static let probeDynamic = L10nKey(rawValue: "shell.build_studio.probe_dynamic")
@@ -1292,7 +1348,14 @@ extension LocalizedStrings.Shell {
         public static let unlink = L10nKey(rawValue: "shell.build_studio.unlink")
         public static let useSelectedAsReference = L10nKey(rawValue: "shell.build_studio.use_selected_as_reference")
         public static let wind = L10nKey(rawValue: "shell.build_studio.wind")
-        public static let allKeys: [L10nKey] = [absoluteWorldGrid, alignAxisA11y, alignCenter, alignMax, alignMin, alignObjects, alignPack, alignPackMode, alignSelectTwoHint, ambiance, animatedMesh, applyFeatures, applyFlags, applyGeneral, applyShape, applyTransform, buildingBlockType, bumpiness, clearProjection, clearReference, clickAction, clipDistance, copyFeatures, copyToInventory, createNewPrim, createPrim, customPrimType, cutoff, density, drag, duplicate, editLinked, editLinkedParts, everyoneCopy, everyoneMove, faceColorTint, falloff, featuresTitle, flexiblePath, focus, forceX, forceY, forceZ, fov, friction, generalProperties, gizmoModeA11y, goToCreateTab, gravity, gridOptions, gridOptionsA11y, gridResolution, hollowShape, intensity, lightColor, linkCount, locked, mapping, nextOwnerCopy, nextOwnerModify, nextOwnerTransfer, noContentsLoaded, noObjectSelected, noObjectSelectedHint, objectContents, objectDescription, objectDescriptionPrompt, objectName, objectNamePrompt, objectVerbs, paste, pasteFeatures, permissionsSection, phantom, physical, physicalMaterial, physicsProperties, physicsShapeType, pointLight, primShapeA11y, primShapeParameters, probeDynamic, probeMirror, probeVolumeType, propertiesAndFlags, radius, referenceObjectNone, referenceObjectValue, reflectionProbe, resetGridDefaults, restitution, rezHere, rotationStep, rulerAndGrid, rulerLocal, rulerMode, rulerReference, rulerWorld, saleAndClickAction, salePrice, saleType, scaleStep, shareWithGroup, shininess, snap, snapToGrid, softness, subUnitSnapping, tabA11y, take, takeCopy, tapGround, tapGroundToRez, temporary, tension, toggleEditLinkedA11y, toggleGridSnapA11y, toggleMultiselectA11y, transform, transparency, unlink, useSelectedAsReference, wind]
+        public static let blankTextureName = L10nKey(rawValue: "world_build_studio_blank_texture_name")
+        public static let statusMultiSelectOn = L10nKey(rawValue: "world_build_studio_status_multi_select_on")
+        public static let statusMultiSelectOff = L10nKey(rawValue: "world_build_studio_status_multi_select_off")
+        public static let saleNone = L10nKey(rawValue: "inventory_properties_sale_none")
+        public static let saleOriginal = L10nKey(rawValue: "inventory_properties_sale_original")
+        public static let saleCopy = L10nKey(rawValue: "inventory_properties_sale_copy")
+        public static let saleContents = L10nKey(rawValue: "inventory_properties_sale_contents")
+        public static let allKeys: [L10nKey] = [absoluteWorldGrid, alignAxisA11y, alignCenter, alignMax, alignMin, alignObjects, alignPack, alignPackMode, alignSelectTwoHint, ambiance, animatedMesh, applyFeatures, applyFlags, applyGeneral, applyShape, applyTransform, buildingBlockType, bumpiness, clearProjection, clearReference, clickAction, clipDistance, copyFeatures, copyToInventory, createNewPrim, createPrim, customPrimType, cutoff, density, drag, duplicate, editLinked, editLinkedParts, everyoneCopy, everyoneMove, faceColorTint, falloff, featuresTitle, flexiblePath, focus, forceX, forceY, forceZ, fov, friction, generalProperties, gizmoModeA11y, goToCreateTab, gravity, gridOptions, gridOptionsA11y, gridResolution, hollowShape, intensity, lightColor, linkCount, linkedPartCounter, linkedPartPicker, linkedPartRoot, locked, mapping, nextOwnerCopy, nextOwnerModify, nextOwnerTransfer, nextPart, noContentsLoaded, noObjectSelected, noObjectSelectedHint, objectContents, objectDescription, objectDescriptionPrompt, objectName, objectNamePrompt, objectVerbs, paste, pasteFeatures, permissionsSection, phantom, physical, physicalMaterial, physicsProperties, physicsShapeType, pointLight, previousPart, primShapeA11y, primShapeParameters, probeDynamic, probeMirror, probeVolumeType, propertiesAndFlags, radius, referenceObjectNone, referenceObjectValue, reflectionProbe, resetGridDefaults, restitution, rezHere, rotationStep, rulerAndGrid, rulerLocal, rulerMode, rulerReference, rulerWorld, saleAndClickAction, salePrice, saleType, scaleStep, shareWithGroup, shininess, snap, snapToGrid, softness, subUnitSnapping, tabA11y, take, takeCopy, tapGround, tapGroundToRez, temporary, tension, toggleEditLinkedA11y, toggleGridSnapA11y, toggleMultiselectA11y, transform, transparency, unlink, useSelectedAsReference, wind, blankTextureName, statusMultiSelectOn, statusMultiSelectOff, saleNone, saleOriginal, saleCopy, saleContents]
     }
 
     public enum BuyLandValidation {
@@ -1633,6 +1696,8 @@ extension LocalizedStrings.Shell {
         public static let residentUuidOptionalA11y = L10nKey(rawValue: "shell.contacts.resident_uuid_optional_a11y")
         public static let searchPrompt = L10nKey(rawValue: "shell.contacts.search_prompt")
         public static let sendTeleportOffersCount = L10nKey(rawValue: "shell.contacts.send_teleport_offers_count")
+        public static let teleportDefaultOfferMessage = L10nKey(rawValue: "social_teleport_default_offer_message")
+        public static let teleportDefaultRequestMessage = L10nKey(rawValue: "social_teleport_default_request_message")
         public static let setsLabel = L10nKey(rawValue: "shell.contacts.sets_label")
         public static let slurlLinkOptional = L10nKey(rawValue: "shell.contacts.slurl_link_optional")
         public static let slurlLinkOptionalA11y = L10nKey(rawValue: "shell.contacts.slurl_link_optional_a11y")
@@ -1675,6 +1740,8 @@ extension LocalizedStrings.Shell {
             residentUuidOptionalA11y,
             searchPrompt,
             sendTeleportOffersCount,
+            teleportDefaultOfferMessage,
+            teleportDefaultRequestMessage,
             setsLabel,
             slurlLinkOptional,
             slurlLinkOptionalA11y,
@@ -3434,7 +3501,21 @@ extension LocalizedStrings.Shell {
         public static let avatarRenderClearAllMessage = L10nKey(rawValue: "shell.quick_prefs.avatar_render_clear_all_message")
         public static let commuteReadout = L10nKey(rawValue: "shell.quick_prefs.commute_readout")
         public static let spokenReadoutToggle = L10nKey(rawValue: "shell.quick_prefs.spoken_readout_toggle")
-        public static let allKeys: [L10nKey] = [alwaysRun, batterySaver30Fps, cameraPresets, flightMode, glowBloom, maxAvatarComplexity, movementControls, presence, reset000m, skyChoiceIsSavedFor, skyLighting, statusOnlyAutoReplyTexts, thisPresetIsRecordedFor, customBadge, disableCameraConstraints, gyroSensitivity, handheldGyroLook, hudEdgePadding, hudScale, avatarRender, avatarRenderExceptions, avatarRenderOverridesComplexity, avatarRenderJellydollNote, avatarRenderFilterMode, avatarRenderEmptyHint, avatarRenderNormally, avatarRenderSavedOverrides, avatarRenderClearAll, avatarRenderClearAllTitle, avatarRenderResetAllAction, avatarRenderClearAllMessage, commuteReadout, spokenReadoutToggle]
+        public static let hudVisibilitySectionTitle = L10nKey(rawValue: "hud_visibility_section_title")
+        public static let hudVisibilityTopBarTitle = L10nKey(rawValue: "hud_visibility_top_bar_title")
+        public static let hudVisibilityTopBarSummary = L10nKey(rawValue: "hud_visibility_top_bar_summary")
+        public static let hudVisibilityMovementPadTitle = L10nKey(rawValue: "hud_visibility_movement_pad_title")
+        public static let hudVisibilityMovementPadSummary = L10nKey(rawValue: "hud_visibility_movement_pad_summary")
+        public static let hudVisibilityActionClusterTitle = L10nKey(rawValue: "hud_visibility_action_cluster_title")
+        public static let hudVisibilityActionClusterSummary = L10nKey(rawValue: "hud_visibility_action_cluster_summary")
+        public static let hudVisibilityBottomChatBarTitle = L10nKey(rawValue: "hud_visibility_bottom_chat_bar_title")
+        public static let hudVisibilityBottomChatBarSummary = L10nKey(rawValue: "hud_visibility_bottom_chat_bar_summary")
+        public static let hudVisibilityMinimapTitle = L10nKey(rawValue: "hud_visibility_minimap_title")
+        public static let hudVisibilityMinimapSummary = L10nKey(rawValue: "hud_visibility_minimap_summary")
+        public static let hudVisibilityPerformanceTitle = L10nKey(rawValue: "hud_visibility_performance_title")
+        public static let hudVisibilityPerformanceSummary = L10nKey(rawValue: "hud_visibility_performance_summary")
+        public static let hudVisibilityShowAllButton = L10nKey(rawValue: "hud_visibility_show_all_button")
+        public static let allKeys: [L10nKey] = [alwaysRun, batterySaver30Fps, cameraPresets, flightMode, glowBloom, maxAvatarComplexity, movementControls, presence, reset000m, skyChoiceIsSavedFor, skyLighting, statusOnlyAutoReplyTexts, thisPresetIsRecordedFor, customBadge, disableCameraConstraints, gyroSensitivity, handheldGyroLook, hudEdgePadding, hudScale, avatarRender, avatarRenderExceptions, avatarRenderOverridesComplexity, avatarRenderJellydollNote, avatarRenderFilterMode, avatarRenderEmptyHint, avatarRenderNormally, avatarRenderSavedOverrides, avatarRenderClearAll, avatarRenderClearAllTitle, avatarRenderResetAllAction, avatarRenderClearAllMessage, commuteReadout, spokenReadoutToggle, hudVisibilitySectionTitle, hudVisibilityTopBarTitle, hudVisibilityTopBarSummary, hudVisibilityMovementPadTitle, hudVisibilityMovementPadSummary, hudVisibilityActionClusterTitle, hudVisibilityActionClusterSummary, hudVisibilityBottomChatBarTitle, hudVisibilityBottomChatBarSummary, hudVisibilityMinimapTitle, hudVisibilityMinimapSummary, hudVisibilityPerformanceTitle, hudVisibilityPerformanceSummary, hudVisibilityShowAllButton]
     }
 
     public enum Radar {

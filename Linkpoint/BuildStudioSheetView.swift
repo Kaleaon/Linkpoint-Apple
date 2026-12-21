@@ -27,6 +27,7 @@ struct BuildStudioTarget: Identifiable, Equatable {
     let initialFeatures: BuildStudioFeaturesDraft
     let selectedLocalIds: [Int64]
     let editLinked: Bool
+    let linksetParts: [WorldLinksetPart]
     let permissions: BuildStudioPermissions
     let initialGeneral: BuildStudioGeneralDraft?
     let coordinateSpace: BuildStudioCoordinateSpace
@@ -51,6 +52,7 @@ struct BuildStudioTarget: Identifiable, Equatable {
         initialFeatures: BuildStudioFeaturesDraft = BuildStudioFeaturesDraft(),
         selectedLocalIds: [Int64] = [],
         editLinked: Bool = false,
+        linksetParts: [WorldLinksetPart] = [],
         permissions: BuildStudioPermissions = BuildStudioPermissions(),
         initialGeneral: BuildStudioGeneralDraft? = nil,
         coordinateSpace: BuildStudioCoordinateSpace? = nil,
@@ -76,6 +78,7 @@ struct BuildStudioTarget: Identifiable, Equatable {
         self.initialFeatures = initialFeatures.clamped()
         self.selectedLocalIds = selectedLocalIds.isEmpty && localId > 0 ? [localId] : selectedLocalIds
         self.editLinked = editLinked
+        self.linksetParts = linksetParts
         self.permissions = permissions
         self.initialGeneral = initialGeneral
         self.coordinateSpace = resolvedSpace
@@ -93,6 +96,7 @@ struct BuildStudioTarget: Identifiable, Equatable {
             && lhs.initialFeatures == rhs.initialFeatures
             && lhs.selectedLocalIds == rhs.selectedLocalIds
             && lhs.editLinked == rhs.editLinked
+            && lhs.linksetParts == rhs.linksetParts
             && lhs.coordinateSpace == rhs.coordinateSpace
             && lhs.attachmentPointName == rhs.attachmentPointName
     }
@@ -332,6 +336,7 @@ struct BuildStudioSheetView: View {
     var onCommitPbrBatch: ((_ objectId: UUID?, _ sides: [Int], _ nextState: BuildStudioPbrEditorState) async throws -> Bool)?
     var onRequestTapToRez: ((_ preset: PrimCreationPreset) -> Void)?
     var onObjectTransformCommitted: ((_ localId: Int64, _ transform: BuildStudioObjectTransform) -> Void)?
+    var onSelectLinkedPart: ((_ localId: Int64) -> Void)?
     var onApplyGeneralUpdate: (
         (_ localId: Int64, _ objectId: UUID?, _ update: BuildStudioValidatedGeneralUpdate) async
             -> (dispatched: Bool, refreshedDraft: BuildStudioGeneralDraft?)
@@ -428,6 +433,7 @@ struct BuildStudioSheetView: View {
         onCommitPbrBatch: ((_ objectId: UUID?, _ sides: [Int], _ nextState: BuildStudioPbrEditorState) async throws -> Bool)? = nil,
         onRequestTapToRez: ((_ preset: PrimCreationPreset) -> Void)? = nil,
         onObjectTransformCommitted: ((_ localId: Int64, _ transform: BuildStudioObjectTransform) -> Void)? = nil,
+        onSelectLinkedPart: ((_ localId: Int64) -> Void)? = nil,
         onApplyGeneralUpdate: (
             (_ localId: Int64, _ objectId: UUID?, _ update: BuildStudioValidatedGeneralUpdate) async
                 -> (dispatched: Bool, refreshedDraft: BuildStudioGeneralDraft?)
@@ -444,6 +450,7 @@ struct BuildStudioSheetView: View {
         self.onCommitPbrBatch = onCommitPbrBatch
         self.onRequestTapToRez = onRequestTapToRez
         self.onObjectTransformCommitted = onObjectTransformCommitted
+        self.onSelectLinkedPart = onSelectLinkedPart
         self.onApplyGeneralUpdate = onApplyGeneralUpdate
         self.onUpdateGizmoSnap = onUpdateGizmoSnap
         self.onAlignSelection = onAlignSelection
@@ -831,7 +838,10 @@ struct BuildStudioSheetView: View {
 
                 Button(L10n.Shell.Ui.blank.key) {
                     legacyTextureUuidText = TextureEntry.blankId.uuidString.lowercased()
-                    pickedLegacyTextureName = "Blank Texture"
+                    pickedLegacyTextureName =
+                        BuildStudioSaleAndStatusLabels
+                            .localized(in: locale)
+                            .blankTextureName
                     legacyTextureUuidError = nil
                 }
                 .buttonStyle(.bordered)
@@ -1924,7 +1934,11 @@ struct BuildStudioSheetView: View {
                 if generalDraft.forSale {
                     Picker(L10n.Shell.BuildStudio.saleType.key, selection: $generalDraft.saleType) {
                         ForEach(BuildStudioSaleType.forSaleOptions) { option in
-                            Text(option.label).tag(option)
+                            Text(
+                                BuildStudioSaleAndStatusLabels
+                                    .localized(in: locale)
+                                    .saleLabel(for: option)
+                            ).tag(option)
                         }
                     }
                     .pickerStyle(.segmented)
@@ -2176,6 +2190,103 @@ struct BuildStudioSheetView: View {
                     isOn: $editLinked,
                     accessibilityIdentifier: "build_obj_edit_linked"
                 )
+                if editLinked && target.linksetParts.count > 1 {
+                    let currentPart = target.linksetParts.first(where: { $0.localId == target.localId })
+                        ?? target.linksetParts[0]
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 8) {
+                            Button {
+                                if let previous = WorldBuildSelectionState.stepLinkedPart(
+                                    in: target.linksetParts,
+                                    currentLocalId: target.localId,
+                                    delta: -1
+                                ) {
+                                    onSelectLinkedPart?(previous.localId)
+                                }
+                            } label: {
+                                Label(L10n.Shell.BuildStudio.previousPart.key, systemImage: "chevron.backward")
+                                    .linkpointFont(.caption, weight: .semibold)
+                                    .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                            }
+                            .buttonStyle(.bordered)
+                            .disabled(onSelectLinkedPart == nil)
+                            .accessibilityIdentifier("build_obj_prev_part")
+
+                            Text(
+                                L10n.Shell.BuildStudio.linkedPartCounter.formatted(
+                                    in: locale,
+                                    values: [
+                                        "index": "\(currentPart.linkNumber)",
+                                        "total": "\(target.linksetParts.count)",
+                                    ]
+                                )
+                            )
+                            .linkpointFont(.caption, weight: .semibold)
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                            .frame(minWidth: 72)
+                            .accessibilityIdentifier("build_obj_part_counter")
+
+                            Button {
+                                if let next = WorldBuildSelectionState.stepLinkedPart(
+                                    in: target.linksetParts,
+                                    currentLocalId: target.localId,
+                                    delta: 1
+                                ) {
+                                    onSelectLinkedPart?(next.localId)
+                                }
+                            } label: {
+                                Label(L10n.Shell.BuildStudio.nextPart.key, systemImage: "chevron.forward")
+                                    .linkpointFont(.caption, weight: .semibold)
+                                    .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                            }
+                            .buttonStyle(.bordered)
+                            .disabled(onSelectLinkedPart == nil)
+                            .accessibilityIdentifier("build_obj_next_part")
+                        }
+
+                        Menu {
+                            ForEach(target.linksetParts) { part in
+                                let rootSuffix = part.isRoot
+                                    ? " (\(L10n.Shell.BuildStudio.linkedPartRoot.localized(in: locale)))"
+                                    : ""
+                                Button {
+                                    onSelectLinkedPart?(part.localId)
+                                } label: {
+                                    if part.localId == target.localId {
+                                        Label(
+                                            "#\(part.linkNumber) \(part.name)\(rootSuffix)",
+                                            systemImage: "checkmark"
+                                        )
+                                    } else {
+                                        Text("#\(part.linkNumber) \(part.name)\(rootSuffix)")
+                                    }
+                                }
+                            }
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "list.bullet.indent")
+                                    .accessibilityHidden(true)
+                                Text(L10n.Shell.BuildStudio.linkedPartPicker.key)
+                                    .linkpointFont(.subheadline, weight: .medium)
+                                Spacer(minLength: 4)
+                                Text("#\(currentPart.linkNumber) \(currentPart.name)")
+                                    .linkpointFont(.subheadline)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                                Image(systemName: "chevron.up.chevron.down")
+                                    .linkpointFont(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityHidden(true)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                            .padding(.horizontal, 12)
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(onSelectLinkedPart == nil)
+                        .accessibilityIdentifier("build_obj_part_picker")
+                    }
+                }
                 AccessibleSwitchRow(
                     title: L10n.Shell.BuildStudio.locked.localized(in: locale),
                     isOn: $objectFlags.locked,
@@ -3493,5 +3604,88 @@ struct BuildStudioSheetView: View {
         }
         .padding(12)
         .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+    }
+}
+
+/// Build Studio multi-select status, sale-type chips, and
+/// blank texture name (Android 1436e802; catalog x11 s1687).
+/// Per-field degradation as in MicRecorderLabels.
+struct BuildStudioSaleAndStatusLabels {
+    var blankTextureName = "Blank Texture"
+    var multiSelectOn =
+        "Multi-select on: tap prims in viewport (last tapped is root)"
+    var multiSelectOff = "Multi-select off"
+    var saleNone = "Not for sale"
+    var saleOriginal = "Original"
+    var saleCopy = "Copy"
+    var saleContents = "Contents"
+
+    static let english = BuildStudioSaleAndStatusLabels()
+
+    static func localized(in locale: Locale)
+        -> BuildStudioSaleAndStatusLabels
+    {
+        resolve { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> BuildStudioSaleAndStatusLabels {
+        typealias K = L10n.Shell.BuildStudio
+        return BuildStudioSaleAndStatusLabels(
+            blankTextureName: plain(
+                localized(K.blankTextureName),
+                key: K.blankTextureName
+            ) ?? english.blankTextureName,
+            multiSelectOn: plain(
+                localized(K.statusMultiSelectOn),
+                key: K.statusMultiSelectOn
+            ) ?? english.multiSelectOn,
+            multiSelectOff: plain(
+                localized(K.statusMultiSelectOff),
+                key: K.statusMultiSelectOff
+            ) ?? english.multiSelectOff,
+            saleNone: plain(
+                localized(K.saleNone), key: K.saleNone
+            ) ?? english.saleNone,
+            saleOriginal: plain(
+                localized(K.saleOriginal), key: K.saleOriginal
+            ) ?? english.saleOriginal,
+            saleCopy: plain(
+                localized(K.saleCopy), key: K.saleCopy
+            ) ?? english.saleCopy,
+            saleContents: plain(
+                localized(K.saleContents), key: K.saleContents
+            ) ?? english.saleContents
+        )
+    }
+
+    func multiSelectStatus(enabled: Bool) -> String {
+        enabled ? multiSelectOn : multiSelectOff
+    }
+
+    func saleLabel(for saleType: BuildStudioSaleType) -> String {
+        switch saleType {
+        case .notForSale: return saleNone
+        case .original: return saleOriginal
+        case .copy: return saleCopy
+        case .contents: return saleContents
+        }
+    }
+
+    private static func plain(
+        _ value: String, key: L10nKey
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              trimmed != key.rawValue,
+              !trimmed.contains("%"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters
+                      .contains($0)
+              })
+        else { return nil }
+        return trimmed
     }
 }

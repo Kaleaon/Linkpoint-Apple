@@ -565,6 +565,19 @@ if [ -f "$REGION_ESTATE_TOOLS_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
   fi
 fi
 
+# Apply staged appleMain bulk ByteArray <-> NSData bridge helper patch
+# (byteArrayToNSData, nsDataToByteArray) if upstream linkpoint-base has
+# not landed it yet (idempotent).
+BYTEARRAY_BRIDGE_KT="$BASE/src/appleMain/kotlin/app/linkpoint/core/AppleByteArrayBridge.kt"
+BYTEARRAY_BRIDGE_PATCH="$REPO_ROOT/docs/linkpoint-base-bytearray-bridge.patch"
+if [ -f "$BYTEARRAY_BRIDGE_PATCH" ]; then
+  if [ ! -f "$BYTEARRAY_BRIDGE_KT" ] || ! grep -q "fun byteArrayToNSData(" "$BYTEARRAY_BRIDGE_KT"; then
+    echo "Applying staged appleMain ByteArray/NSData bridge patch to $BASE"
+    git -C "$BASE" apply --check "$BYTEARRAY_BRIDGE_PATCH"
+    git -C "$BASE" apply "$BYTEARRAY_BRIDGE_PATCH"
+  fi
+fi
+
 # Apply staged ParcelOverlay patch (Msg.ParcelOverlay Low 196,
 # ParcelOverlayGrid, ViewerSession.parcelOverlay chunk reassembly)
 # if upstream linkpoint-base has not landed it yet (idempotent).

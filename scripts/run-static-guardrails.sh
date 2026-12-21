@@ -19,6 +19,8 @@
 #  13. Typed localization, RTL icons, and xcstrings parity (python3 tools/ci/check_l10n_and_rtl_guardrails.py)
 #  14. Localization and RTL guardrail unit tests (python3 -m unittest tools/ci/test_l10n_and_rtl_guardrails.py)
 #  15. visionOS vtool platform identifiers (python3 scripts/check-vtool-platforms.py)
+#  16. SessionBridge bulk KotlinByteArray bridge guardrail (python3 scripts/check-kotlin-bytearray-bridge.py)
+#  17. KotlinByteArray bridge guardrail unit tests (python3 -m unittest scripts/test_check_kotlin_bytearray_bridge.py)
 #
 # Usage:
 #   sh scripts/run-static-guardrails.sh
@@ -148,4 +150,10 @@ run_guardrail "Run localization and RTL guardrail unit tests" \
 run_guardrail "Verify visionOS vtool platform identifiers" \
   python3 scripts/check-vtool-platforms.py
 
-echo "OK: all 15 static guardrails passed."
+run_guardrail "Verify SessionBridge uses bulk KotlinByteArray bridge" \
+  python3 scripts/check-kotlin-bytearray-bridge.py
+
+run_guardrail "Run KotlinByteArray bridge guardrail unit tests" \
+  python3 -m unittest scripts/test_check_kotlin_bytearray_bridge.py
+
+echo "OK: all 17 static guardrails passed."

@@ -241,6 +241,66 @@ final class SocialViewsTests: XCTestCase {
         XCTAssertEqual(candidates, ["Alice Resident", "Bob Resident", "Cara Resident"])
     }
 
+    // MARK: - RadarFriendRights coupling & confirmation rules
+
+    func testRadarFriendRightsOnlineBeforeMapCoupling() {
+        // Enabling map from 0 automatically enables online as well.
+        XCTAssertEqual(
+            RadarFriendRights.toggling(RadarFriendRights.map, enabled: true, in: 0),
+            RadarFriendRights.online | RadarFriendRights.map
+        )
+
+        // Enabling map while modify is already granted preserves modify and enables online.
+        XCTAssertEqual(
+            RadarFriendRights.toggling(RadarFriendRights.map, enabled: true, in: RadarFriendRights.modify),
+            RadarFriendRights.all
+        )
+
+        // Disabling online clears both online and map while preserving modify.
+        XCTAssertEqual(
+            RadarFriendRights.toggling(RadarFriendRights.online, enabled: false, in: RadarFriendRights.all),
+            RadarFriendRights.modify
+        )
+
+        // Disabling map keeps online intact.
+        XCTAssertEqual(
+            RadarFriendRights.toggling(
+                RadarFriendRights.map,
+                enabled: false,
+                in: RadarFriendRights.online | RadarFriendRights.map
+            ),
+            RadarFriendRights.online
+        )
+
+        // Enabling online alone does not enable map.
+        XCTAssertEqual(
+            RadarFriendRights.toggling(RadarFriendRights.online, enabled: true, in: 0),
+            RadarFriendRights.online
+        )
+
+        // Toggling modify does not affect online or map bits, and clamps out-of-range bits.
+        XCTAssertEqual(
+            RadarFriendRights.toggling(RadarFriendRights.modify, enabled: true, in: 0xF0),
+            RadarFriendRights.modify
+        )
+        XCTAssertEqual(
+            RadarFriendRights.toggling(RadarFriendRights.modify, enabled: false, in: RadarFriendRights.all),
+            RadarFriendRights.online | RadarFriendRights.map
+        )
+
+        // Bit presence helper respects clamping.
+        XCTAssertTrue(RadarFriendRights.has(RadarFriendRights.map, in: RadarFriendRights.online | RadarFriendRights.map))
+        XCTAssertFalse(RadarFriendRights.has(RadarFriendRights.modify, in: RadarFriendRights.online | RadarFriendRights.map))
+        XCTAssertFalse(RadarFriendRights.has(0, in: RadarFriendRights.all))
+    }
+
+    func testRadarFriendRightsModifyGrantConfirmationRule() {
+        XCTAssertTrue(RadarFriendRights.requiresConfirmation(toggling: RadarFriendRights.modify, enabled: true))
+        XCTAssertFalse(RadarFriendRights.requiresConfirmation(toggling: RadarFriendRights.modify, enabled: false))
+        XCTAssertFalse(RadarFriendRights.requiresConfirmation(toggling: RadarFriendRights.online, enabled: true))
+        XCTAssertFalse(RadarFriendRights.requiresConfirmation(toggling: RadarFriendRights.map, enabled: true))
+    }
+
     // MARK: - Group & IM Conversation Indexes
 
     func testImThreadGrouperComputesHasIncomingMentionForIncomingOutgoingAndEmptyTarget() {
