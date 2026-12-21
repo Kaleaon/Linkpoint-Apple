@@ -397,3 +397,248 @@ enum HudOverlayLayoutPolicy {
         )
     }
 }
+
+
+// Mirror cycle 850 (iOS): per-cluster 2D HUD visibility.
+//
+// Android 2679861b ("Persist Zen mode and add
+// per-cluster 2D HUD visibility toggles", in the
+// 382c0ad3..8cdf35fa sweep): HudClusterVisibilitySettings
+// unifies six clusters -- Top Essentials Bar, Movement
+// Pad, Action Cluster, Bottom Chat Bar (all default
+// visible), Mini-Map and Performance overlays
+// (performance monitor / render stats / lag meter, all
+// default hidden, legacy keys minimap_visible /
+// performance_monitor_enabled / show_render_stats /
+// show_lag_meter preserved). New keys
+// hud_show_top_essentials_bar / hud_show_movement_pad /
+// hud_show_action_cluster / hud_show_bottom_chat_bar.
+// Show All restores only the four primary clusters and
+// preserves opt-in Mini-Map/Performance flags; the
+// Performance toggle enables render stats when no
+// performance overlay is on, and disabling clears all
+// three. Zen persistence itself already exists on iOS
+// (layout-pack zen); this slice is the visibility model
+// plus Quick-Prefs toggles. Gating the live cockpit
+// clusters on these flags and the hud_visibility_*
+// catalog x11 remain queued -- labels below are the
+// Android English strings verbatim, policy-ready.
+//
+// iOS parameters: single-window SwiftUI sheet toggles,
+// 44 pt row floor, UserDefaults persistence matching
+// the HUD layout keys above; hidden clusters never
+// shrink the safe area (notch/home indicator unchanged).
+
+struct HudClusterVisibilitySettings: Equatable {
+    var showTopEssentialsBar: Bool = true
+    var showMovementPad: Bool = true
+    var showActionCluster: Bool = true
+    var showBottomChatBar: Bool = true
+    var showMiniMap: Bool = false
+    var performanceMonitorEnabled: Bool = false
+    var showRenderStats: Bool = false
+    var showLagMeter: Bool = false
+
+    static let `default` = HudClusterVisibilitySettings()
+
+    var showPerformanceOverlays: Bool {
+        performanceMonitorEnabled || showRenderStats
+            || showLagMeter
+    }
+
+    var allPrimaryClustersVisible: Bool {
+        showTopEssentialsBar && showMovementPad
+            && showActionCluster && showBottomChatBar
+    }
+
+    var hasHiddenPrimaryClusters: Bool {
+        !allPrimaryClustersVisible
+    }
+
+    var isDefault: Bool { self == .default }
+
+    /// Show All: primary clusters back, opt-in flags kept.
+    func withAllPrimaryClustersShown()
+        -> HudClusterVisibilitySettings
+    {
+        var next = self
+        next.showTopEssentialsBar = true
+        next.showMovementPad = true
+        next.showActionCluster = true
+        next.showBottomChatBar = true
+        return next
+    }
+
+    /// Android setPerformanceOverlaysVisible semantics.
+    func withPerformanceOverlays(
+        _ enabled: Bool
+    ) -> HudClusterVisibilitySettings {
+        var next = self
+        if enabled {
+            if !showPerformanceOverlays {
+                next.showRenderStats = true
+            }
+        } else {
+            next.performanceMonitorEnabled = false
+            next.showRenderStats = false
+            next.showLagMeter = false
+        }
+        return next
+    }
+}
+
+enum HudClusterVisibilityPolicy {
+    static let topEssentialsBarKey =
+        "hud_show_top_essentials_bar"
+    static let movementPadKey = "hud_show_movement_pad"
+    static let actionClusterKey =
+        "hud_show_action_cluster"
+    static let bottomChatBarKey =
+        "hud_show_bottom_chat_bar"
+    static let miniMapKey = "minimap_visible"
+    static let performanceMonitorKey =
+        "performance_monitor_enabled"
+    static let renderStatsKey = "show_render_stats"
+    static let lagMeterKey = "show_lag_meter"
+
+    /// Missing keys fall back to first-launch defaults;
+    /// a stored false for a primary cluster is honoured.
+    static func decode(
+        _ stored: (String) -> Bool?
+    ) -> HudClusterVisibilitySettings {
+        let d = HudClusterVisibilitySettings.default
+        return HudClusterVisibilitySettings(
+            showTopEssentialsBar: stored(topEssentialsBarKey)
+                ?? d.showTopEssentialsBar,
+            showMovementPad: stored(movementPadKey)
+                ?? d.showMovementPad,
+            showActionCluster: stored(actionClusterKey)
+                ?? d.showActionCluster,
+            showBottomChatBar: stored(bottomChatBarKey)
+                ?? d.showBottomChatBar,
+            showMiniMap: stored(miniMapKey)
+                ?? d.showMiniMap,
+            performanceMonitorEnabled:
+                stored(performanceMonitorKey)
+                ?? d.performanceMonitorEnabled,
+            showRenderStats: stored(renderStatsKey)
+                ?? d.showRenderStats,
+            showLagMeter: stored(lagMeterKey)
+                ?? d.showLagMeter
+        )
+    }
+}
+
+/// Android hud_visibility_* verbatim (2679861b), catalog
+/// x11 landed s1682; per-field degradation as in
+/// MicRecorderLabels.
+struct HudClusterVisibilityLabels: Equatable {
+    var sectionTitle = "2D HUD Visibility"
+    var topBarTitle = "Top Essentials Bar"
+    var topBarSummary =
+        "Audio, Voice, Quick Prefs, and Tools pills"
+    var movementPadTitle = "Movement Pad"
+    var movementPadSummary =
+        "On-screen joystick or directional buttons"
+    var actionClusterTitle = "Action Cluster"
+    var actionClusterSummary =
+        "Fly, Camera, and worn HUD controls"
+    var bottomChatBarTitle = "Bottom Chat Bar"
+    var bottomChatBarSummary =
+        "Local chat composer and quick history"
+    var miniMapTitle = "Mini-Map"
+    var miniMapSummary =
+        "Floating 3D region mini-map overlay"
+    var performanceTitle = "Performance Overlays"
+    var performanceSummary =
+        "Render stats, FPS monitor, and lag meter"
+    var showAll = "Show All HUD"
+
+    static let english = HudClusterVisibilityLabels()
+
+    static func localized(in locale: Locale)
+        -> HudClusterVisibilityLabels
+    {
+        resolve { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> HudClusterVisibilityLabels {
+        typealias K = L10n.Shell.QuickPrefs
+        return HudClusterVisibilityLabels(
+            sectionTitle: plain(
+                localized(K.hudVisibilitySectionTitle),
+                key: K.hudVisibilitySectionTitle)
+                ?? english.sectionTitle,
+            topBarTitle: plain(
+                localized(K.hudVisibilityTopBarTitle),
+                key: K.hudVisibilityTopBarTitle)
+                ?? english.topBarTitle,
+            topBarSummary: plain(
+                localized(K.hudVisibilityTopBarSummary),
+                key: K.hudVisibilityTopBarSummary)
+                ?? english.topBarSummary,
+            movementPadTitle: plain(
+                localized(K.hudVisibilityMovementPadTitle),
+                key: K.hudVisibilityMovementPadTitle)
+                ?? english.movementPadTitle,
+            movementPadSummary: plain(
+                localized(K.hudVisibilityMovementPadSummary),
+                key: K.hudVisibilityMovementPadSummary)
+                ?? english.movementPadSummary,
+            actionClusterTitle: plain(
+                localized(K.hudVisibilityActionClusterTitle),
+                key: K.hudVisibilityActionClusterTitle)
+                ?? english.actionClusterTitle,
+            actionClusterSummary: plain(
+                localized(K.hudVisibilityActionClusterSummary),
+                key: K.hudVisibilityActionClusterSummary)
+                ?? english.actionClusterSummary,
+            bottomChatBarTitle: plain(
+                localized(K.hudVisibilityBottomChatBarTitle),
+                key: K.hudVisibilityBottomChatBarTitle)
+                ?? english.bottomChatBarTitle,
+            bottomChatBarSummary: plain(
+                localized(K.hudVisibilityBottomChatBarSummary),
+                key: K.hudVisibilityBottomChatBarSummary)
+                ?? english.bottomChatBarSummary,
+            miniMapTitle: plain(
+                localized(K.hudVisibilityMinimapTitle),
+                key: K.hudVisibilityMinimapTitle)
+                ?? english.miniMapTitle,
+            miniMapSummary: plain(
+                localized(K.hudVisibilityMinimapSummary),
+                key: K.hudVisibilityMinimapSummary)
+                ?? english.miniMapSummary,
+            performanceTitle: plain(
+                localized(K.hudVisibilityPerformanceTitle),
+                key: K.hudVisibilityPerformanceTitle)
+                ?? english.performanceTitle,
+            performanceSummary: plain(
+                localized(K.hudVisibilityPerformanceSummary),
+                key: K.hudVisibilityPerformanceSummary)
+                ?? english.performanceSummary,
+            showAll: plain(
+                localized(K.hudVisibilityShowAllButton),
+                key: K.hudVisibilityShowAllButton)
+                ?? english.showAll
+        )
+    }
+
+    private static func plain(
+        _ value: String, key: L10nKey
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              trimmed != key.rawValue,
+              !trimmed.contains("%"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters
+                      .contains($0)
+              })
+        else { return nil }
+        return trimmed
+    }
+}
