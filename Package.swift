@@ -104,6 +104,7 @@ let package = Package(
                 "AvAudioSessionCoordinator.swift",
                 "AvatarHealthSheetView.swift",
                 "BackgroundSessionSettingsView.swift",
+                "BeaconsPanelView.swift",
                 "BuildStudioSheetView.swift",
                 "CalendarEventComposerView.swift",
                 "ChangeThumbnailSheetView.swift",

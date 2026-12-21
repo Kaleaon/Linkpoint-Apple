@@ -534,6 +534,7 @@ struct WorldLiveSceneSnapshot: Equatable {
     var waterPrims: [WorldWaterPrimSurface]
     var animeshRecords: [WorldAnimeshRecord]
     var particleEmitters: [WorldParticleEmitterSpec]
+    var activeSoundObjectIds: Set<UUID>
     var selfAvatarPosition: SIMD3<Float>?
     var selfAvatarLocalId: Int64?
 
@@ -550,6 +551,7 @@ struct WorldLiveSceneSnapshot: Equatable {
         waterPrims: [WorldWaterPrimSurface] = [],
         animeshRecords: [WorldAnimeshRecord] = [],
         particleEmitters: [WorldParticleEmitterSpec] = [],
+        activeSoundObjectIds: Set<UUID> = [],
         selfAvatarPosition: SIMD3<Float>? = nil,
         selfAvatarLocalId: Int64? = nil
     ) {
@@ -565,6 +567,7 @@ struct WorldLiveSceneSnapshot: Equatable {
         self.waterPrims = waterPrims
         self.animeshRecords = animeshRecords
         self.particleEmitters = particleEmitters
+        self.activeSoundObjectIds = activeSoundObjectIds
         self.selfAvatarPosition = selfAvatarPosition
         self.selfAvatarLocalId = selfAvatarLocalId
     }
@@ -627,6 +630,12 @@ struct WorldRenderPrim: Equatable, Identifiable {
     var velocity: SIMD3<Float>
     var flexibleParams: FlexibleParams?
     var clickAction: Int
+    var isPhysical: Bool
+    var isTouchScripted: Bool
+    var hasSound: Bool
+    var hasMedia: Bool
+    var hasParticles: Bool
+    var isMirror: Bool
     var pcode: Int
     var treeSpecies: Int?
 
@@ -669,6 +678,12 @@ struct WorldRenderPrim: Equatable, Identifiable {
         velocity: SIMD3<Float> = SIMD3<Float>(0, 0, 0),
         flexibleParams: FlexibleParams? = nil,
         clickAction: Int = 0,
+        isPhysical: Bool = false,
+        isTouchScripted: Bool = false,
+        hasSound: Bool = false,
+        hasMedia: Bool = false,
+        hasParticles: Bool = false,
+        isMirror: Bool = false,
         pcode: Int = PCode.prim,
         treeSpecies: Int? = nil
     ) {
@@ -705,6 +720,12 @@ struct WorldRenderPrim: Equatable, Identifiable {
         self.velocity = velocity
         self.flexibleParams = flexibleParams
         self.clickAction = clickAction
+        self.isPhysical = isPhysical
+        self.isTouchScripted = isTouchScripted
+        self.hasSound = hasSound
+        self.hasMedia = hasMedia
+        self.hasParticles = hasParticles
+        self.isMirror = isMirror
         self.pcode = isAvatar && pcode == PCode.prim ? PCode.avatar : pcode
         self.treeSpecies = treeSpecies
     }
@@ -1311,6 +1332,11 @@ protocol WorldRenderEngine: AnyObject {
     /// Apply live graphics quality settings (SSAO, SSR, anti-aliasing, shadows, glow, draw distance)
     /// to the active renderer without recreating the engine.
     func applyGraphicsSettings(_ snapshot: GraphicsQualitySnapshot)
+    /// Update live Highlight Transparent and six-category Beacons overlay state without rebuilding the scene.
+    func updateInspectionOverlays(
+        highlightTransparent: Bool,
+        beacons: BeaconOverlaySettings
+    )
     /// Update local self-avatar bone rotation overrides (never applied to remote avatars or Animesh).
     func updateSelfPoserOverrides(_ overrides: [String: PoserQuat])
     /// Update per-avatar JellyDoll render overrides (`Always Render` / `Do Not Render`).
@@ -3560,6 +3586,9 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     private(set) var selfAvatarRigRevision: UInt64 = 0
     private(set) var lastSyncedSceneVersion: Int64 = -1
     private(set) var appliedGraphicsSettings: GraphicsQualitySnapshot = GraphicsPreset.recommended.toSnapshot()
+    private(set) var highlightTransparentEnabled: Bool = false
+    private(set) var beaconSettings: BeaconOverlaySettings = .default
+    private(set) var activeSoundObjectIds: Set<UUID> = []
     private(set) var cinematicLook: ResolvedCinematicLook = CinematicLookState().resolve()
     private(set) var effectiveDepthOfFieldEnabled: Bool = false
     private(set) var isDepthOfFieldThermalCapped: Bool = false
@@ -4822,6 +4851,7 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         waterState = snapshot.waterState
         waterPrims = snapshot.waterPrims
         animeshRecords = snapshot.animeshRecords
+        activeSoundObjectIds = snapshot.activeSoundObjectIds
         selfAvatarLocalId = snapshot.selfAvatarLocalId
         if let selfPos = snapshot.selfAvatarPosition {
             avatarPosition = selfPos
@@ -4837,6 +4867,14 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         appliedGraphicsSettings = snapshot.clamped()
         avatarPoseCoordinator.maxAvatarComplexity = appliedGraphicsSettings.maxAvatarComplexity
         recomputeEffectiveDepthOfField()
+    }
+
+    func updateInspectionOverlays(
+        highlightTransparent: Bool,
+        beacons: BeaconOverlaySettings
+    ) {
+        highlightTransparentEnabled = highlightTransparent
+        beaconSettings = beacons
     }
 
     func pickObject(at point: SIMD2<Float>, viewportSize: SIMD2<Float>) -> WorldPickResult? {

@@ -227,6 +227,71 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     var lodFactor: Float = LodPreferences.defaultLodFactor
     var drawDistance: Int = LodPreferences.defaultDrawDistance
     var showLodDebug: Bool = false
+
+    // MARK: - Highlight Transparent & Six-Category Beacons (session-only, default OFF on launch)
+
+    /// In-memory Highlight Transparent diagnostic overlay toggle (defaults to false on launch).
+    var highlightTransparentEnabled: Bool = false
+    /// In-memory six-category Beacons overlay settings (defaults to all off on launch).
+    var beaconSettings: BeaconOverlaySettings = .default
+
+    /// True when at least one beacon category and display mode is active.
+    var hasActiveBeacon: Bool {
+        beaconSettings.hasActiveBeacon
+    }
+
+    /// True when any visual inspection override (Highlight Transparent or Beacons) is active.
+    var hasActiveRenderFilterOverrides: Bool {
+        highlightTransparentEnabled || hasActiveBeacon
+    }
+
+    func setHighlightTransparentEnabled(_ enabled: Bool) {
+        if highlightTransparentEnabled != enabled {
+            highlightTransparentEnabled = enabled
+        }
+    }
+
+    func toggleHighlightTransparent() {
+        highlightTransparentEnabled.toggle()
+    }
+
+    func setBeaconSettings(_ settings: BeaconOverlaySettings) {
+        var normalized = settings
+        normalized.setLineWidth(settings.lineWidth)
+        if beaconSettings != normalized {
+            beaconSettings = normalized
+        }
+    }
+
+    func setBeaconCategory(_ category: BeaconCategory, enabled: Bool) {
+        var next = beaconSettings
+        next.setCategory(category, enabled: enabled)
+        setBeaconSettings(next)
+    }
+
+    func setBeaconShowLines(_ show: Bool) {
+        var next = beaconSettings
+        next.showBeaconLines = show
+        setBeaconSettings(next)
+    }
+
+    func setBeaconShowHighlights(_ show: Bool) {
+        var next = beaconSettings
+        next.showHighlights = show
+        setBeaconSettings(next)
+    }
+
+    func setBeaconLineWidth(_ width: Int) {
+        var next = beaconSettings
+        next.setLineWidth(width)
+        setBeaconSettings(next)
+    }
+
+    func clearAllBeacons() {
+        var next = beaconSettings
+        next.clearAll()
+        setBeaconSettings(next)
+    }
     #if !SWIFT_PACKAGE
         // LodDebugSnapshot lives in LodDebugOverlay.swift, excluded from
         // the SwiftPM LinkpointCore target (Package.swift); the Xcode app
