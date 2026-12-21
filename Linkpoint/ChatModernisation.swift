@@ -450,6 +450,10 @@ extension ChatTranscriptView {
         keywordMatcher: KeywordAlertMatcher? = nil,
         keywordScope: KeywordAlertScope? = nil,
         keywordHighlightStyle: KeywordHighlightStyle = .amber,
+        searchQuery: String = "",
+        isSearchOpen: Bool = false,
+        activeSearchMatch: TranscriptSearchMatch? = nil,
+        searchNavigationRevision: Int = 0,
         translateIncoming: Bool = false,
         translationAccessibilityIdentifierPrefix: String? = nil
     ) {
@@ -470,6 +474,10 @@ extension ChatTranscriptView {
             keywordMatcher: keywordMatcher,
             keywordScope: keywordScope,
             keywordHighlightStyle: keywordHighlightStyle,
+            searchQuery: searchQuery,
+            isSearchOpen: isSearchOpen,
+            activeSearchMatch: activeSearchMatch,
+            searchNavigationRevision: searchNavigationRevision,
             translateIncoming: translateIncoming,
             translationAccessibilityIdentifierPrefix: translationAccessibilityIdentifierPrefix
         )
@@ -547,6 +555,8 @@ extension MentionCompletion {
         var composerSendButtonAccessibilityId: String?
         var showsComposerDivider: Bool = false
         var translationAccessibilityIdentifierPrefix: String?
+        @Binding var searchState: TranscriptSearchState
+        var searchAccessibilityIdentifierPrefix: String = "im_thread"
 
         /// Resolves the RLVa-safe display name for an IM partner under
         /// `@shownames=n`, shared by host headers, thread switchers, and
@@ -561,8 +571,30 @@ extension MentionCompletion {
             ) ?? "Resident"
         }
 
+        @State private var searchMatches: [TranscriptSearchMatch] = []
+        @State private var showingOlderLogs = false
+
         private var lines: [ImChatEntry] {
             socialChatStore.imChatEntries.filter { $0.partnerId == partnerId }
+        }
+
+        private func recomputeSearchMatches() {
+            guard searchState.hasActiveQuery else {
+                searchMatches = []
+                searchState.syncMatches([])
+                return
+            }
+            let items = TranscriptSearchEngine.searchableItems(
+                from: lines,
+                fallbackSenderName: displayPartnerName,
+                hideResidentNames: hideResidentNames
+            )
+            let computed = TranscriptSearchEngine.computeTranscriptSearchMatches(
+                items: items,
+                query: searchState.query
+            )
+            searchMatches = computed
+            searchState.syncMatches(computed)
         }
 
         private var imThreadKey: String {
@@ -656,6 +688,31 @@ extension MentionCompletion {
 
         var body: some View {
             VStack(spacing: 0) {
+                InlineTranscriptSearchBar(
+                    isOpen: searchState.isOpen,
+                    query: searchState.query,
+                    activeMatchIndex: searchState.activeMatchIndex,
+                    totalMatches: searchMatches.count,
+                    accessibilityIdentifierPrefix: searchAccessibilityIdentifierPrefix,
+                    onQueryChange: { newQuery in
+                        searchState.updateQuery(newQuery)
+                        recomputeSearchMatches()
+                    },
+                    onPrevious: {
+                        searchState.previousMatch(totalMatches: searchMatches.count)
+                    },
+                    onNext: {
+                        searchState.nextMatch(totalMatches: searchMatches.count)
+                    },
+                    onClose: {
+                        searchState.close()
+                        searchMatches = []
+                    },
+                    onSearchOlderLogs: {
+                        showingOlderLogs = true
+                    }
+                )
+
                 if let digestState = chatIntelligence.digestStates[imThreadKey] {
                     ChatCatchUpDigestCard(
                         state: digestState,
@@ -673,7 +730,6 @@ extension MentionCompletion {
                         accessibilityPrefix: "im_chat_digest_card"
                     )
                 }
-
                 ChatTranscriptView(
                     lines: lines,
                     emptyMessage: AppLocalization.string(
@@ -701,6 +757,10 @@ extension MentionCompletion {
                     ),
                     keywordScope: .privateIm,
                     keywordHighlightStyle: voiceStore.keywordAlertConfig.highlightStyle,
+                    searchQuery: searchState.query,
+                    isSearchOpen: searchState.isOpen,
+                    activeSearchMatch: searchState.activeMatch(in: searchMatches),
+                    searchNavigationRevision: searchState.navigationRevision,
                     translateIncoming: socialChatStore.translateIncomingChat,
                     translationAccessibilityIdentifierPrefix: translationAccessibilityIdentifierPrefix
                 )
@@ -777,9 +837,18 @@ extension MentionCompletion {
                 )
                 socialChatStore.noteImConversationVisible(oldPartnerId, visible: false)
                 socialChatStore.sendImTyping(partnerId: oldPartnerId, typing: false)
+                searchState.close()
+                searchMatches = []
                 captureUnreadAndRefreshReplies(for: newPartnerId, title: displayPartnerName)
                 socialChatStore.markImRead(sessionId: newPartnerId)
                 socialChatStore.noteImConversationVisible(newPartnerId, visible: true)
+            }
+            .onChange(of: searchState.isOpen) { _, isOpen in
+                if isOpen {
+                    recomputeSearchMatches()
+                } else {
+                    searchMatches = []
+                }
             }
             .onChange(of: lines.count) { _, _ in
                 chatIntelligence.requestSmartReplies(
@@ -787,6 +856,27 @@ extension MentionCompletion {
                     recentMessages: digestMessages(for: partnerId),
                     isPeerMuted: isPeerMuted
                 )
+                if searchState.isOpen {
+                    recomputeSearchMatches()
+                }
+            }
+            .onChange(of: hideResidentNames) { _, _ in
+                if searchState.isOpen {
+                    recomputeSearchMatches()
+                }
+            }
+            .onKeyPress(.escape) {
+                guard searchState.isOpen else { return .ignored }
+                searchState.close()
+                searchMatches = []
+                return .handled
+            }
+            .sheet(isPresented: $showingOlderLogs) {
+                ChatLogHistoryView(
+                    initialChannelKey: TranscriptSearchEngine.imChannelKey(partnerId: partnerId),
+                    initialQuery: searchState.trimmedQuery
+                )
+                .environment(socialChatStore)
             }
             .onDisappear {
                 chatIntelligence.cancelThreadJobs(threadKey: imThreadKey)
@@ -814,6 +904,8 @@ extension MentionCompletion {
         let partnerName: String
         var onOpenProfile: ((UUID, String) -> Void)?
 
+        @State private var searchState = TranscriptSearchState()
+
         private var displayPartnerName: String {
             ImConversationBodyView.displayPartnerName(
                 partnerName,
@@ -829,7 +921,9 @@ extension MentionCompletion {
                 typingIndicatorAccessibilityId: "detached_im_typing_indicator",
                 receiveImBlockedBannerAccessibilityId: "detached_im_recvim_blocked_banner",
                 showsComposerDivider: false,
-                translationAccessibilityIdentifierPrefix: "detached_im"
+                translationAccessibilityIdentifierPrefix: "detached_im",
+                searchState: $searchState,
+                searchAccessibilityIdentifierPrefix: "detached_im"
             )
             .linkpointScreenSurface()
             .linkpointFont(.body)
@@ -843,6 +937,12 @@ extension MentionCompletion {
                     .accessibilityIdentifier("detached_conversation_reattach_button")
                 }
                 ToolbarItemGroup(placement: .primaryAction) {
+                    TranscriptSearchHeaderButton(
+                        isOpen: searchState.isOpen,
+                        accessibilityIdentifierPrefix: "detached_im"
+                    ) {
+                        searchState.toggle()
+                    }
                     #if canImport(Translation)
                         if #available(iOS 17.4, macOS 14.4, visionOS 2.0, *) {
                             Button {

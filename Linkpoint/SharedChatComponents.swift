@@ -36,13 +36,20 @@ import SwiftUI
 /// link text).
 enum KeywordChatHighlightRendering {
     static func color(
-        for style: KeywordHighlightStyle
+        for style: KeywordHighlightStyle,
+        theme: LinkpointTheme = .default,
+        colourblindPreset: AccessibilityColourblindPreset = .off,
+        highContrast: Bool = false
     ) -> Color {
         switch style {
-        case .amber: return .orange
-        case .primary: return .accentColor
-        case .tertiary: return .purple
-        case .error: return .red
+        case .amber:
+            return theme.statusColor(.warning, colourblindPreset: colourblindPreset, highContrast: highContrast)
+        case .primary:
+            return theme.scheme.primary.color
+        case .tertiary:
+            return theme.scheme.tertiary.color
+        case .error:
+            return theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast)
         }
     }
 
@@ -117,6 +124,7 @@ struct KeywordAlertBadgeView: View {
 
 struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
     @Environment(\.linkpointReduceMotion) private var linkpointReduceMotion
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
 
@@ -150,6 +158,10 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
     var keywordMatcher: KeywordAlertMatcher?
     var keywordScope: KeywordAlertScope?
     var keywordHighlightStyle: KeywordHighlightStyle = .amber
+    var searchQuery: String = ""
+    var isSearchOpen: Bool = false
+    var activeSearchMatch: TranscriptSearchMatch?
+    var searchNavigationRevision: Int = 0
     /// On-device Apple Translation toggle threaded as a value by hosts
     /// that own `SocialChatStore`, keeping this shared component
     /// store-free (matching `hideResidentNames` and `keywordMatcher`).
@@ -245,12 +257,20 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
         }
     }
 
+    private var activeSearchQuery: String {
+        isSearchOpen ? searchQuery.trimmingCharacters(in: .whitespacesAndNewlines) : ""
+    }
+
+    private var searchHighlightColors: TranscriptSearchHighlightColors {
+        TranscriptSearchEngine.highlightColors(for: theme.scheme)
+    }
+
     var body: some View {
         ScrollViewReader { proxy in
             transcriptScrollView
                 .onAppear {
                     bindAnnouncer()
-                    if let last = lines.last {
+                    if !isSearchOpen, let last = lines.last {
                         proxy.scrollTo(last.id, anchor: .bottom)
                     }
                 }
@@ -262,12 +282,30 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
                 }
                 .onChange(of: lines.last?.id) { _, lastId in
                     ingestAndScheduleAnnouncement()
-                    guard let lastId else { return }
+                    guard !isSearchOpen, let lastId else { return }
                     AccessibilityMotion.withMotionSafeAnimation(
                         inApp: linkpointReduceMotion,
                         system: systemReduceMotion
                     ) {
                         proxy.scrollTo(lastId, anchor: .bottom)
+                    }
+                }
+                .onChange(of: isSearchOpen) { wasOpen, nowOpen in
+                    guard wasOpen, !nowOpen, let lastId = lines.last?.id else { return }
+                    AccessibilityMotion.withMotionSafeAnimation(
+                        inApp: linkpointReduceMotion,
+                        system: systemReduceMotion
+                    ) {
+                        proxy.scrollTo(lastId, anchor: .bottom)
+                    }
+                }
+                .onChange(of: searchNavigationRevision) { _, _ in
+                    guard isSearchOpen, let match = activeSearchMatch else { return }
+                    AccessibilityMotion.withMotionSafeAnimation(
+                        inApp: linkpointReduceMotion,
+                        system: systemReduceMotion
+                    ) {
+                        proxy.scrollTo(match.messageId, anchor: .center)
                     }
                 }
         }
@@ -343,29 +381,39 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
                                 .foregroundStyle(.secondary)
                             }
                             Text(
-                                Self.keywordHighlighted(
-                                    ChatInlineLinkFormatting
-                                        .attributedMessage(
-                                            line.text,
-                                            spans: links,
-                                            resolveLabel: { span in
-                                                SharedLinkListView
-                                                    .displayLabel(
-                                                        for: span,
-                                                        resolvedName:
-                                                        linkLabelProvider?(
-                                                            span
-                                                        ),
-                                                        isLoading:
-                                                        isLinkLoadingProvider?(
-                                                            span
-                                                        ) ?? false
-                                                    )
-                                            }
-                                        ),
-                                    spans: keywordSpans,
+                                TranscriptSearchEngine.highlighted(
+                                    Self.keywordHighlighted(
+                                        ChatInlineLinkFormatting
+                                            .attributedMessage(
+                                                line.text,
+                                                spans: links,
+                                                resolveLabel: { span in
+                                                    SharedLinkListView
+                                                        .displayLabel(
+                                                            for: span,
+                                                            resolvedName:
+                                                            linkLabelProvider?(
+                                                                span
+                                                            ),
+                                                            isLoading:
+                                                            isLinkLoadingProvider?(
+                                                                span
+                                                            ) ?? false
+                                                        )
+                                                }
+                                            ),
+                                        spans: keywordSpans,
+                                        rawText: line.text,
+                                        color: keywordHighlightColor
+                                    ),
                                     rawText: line.text,
-                                    color: keywordHighlightColor
+                                    query: activeSearchQuery,
+                                    activeOccurrenceIndex: TranscriptSearchEngine.activeOccurrenceIndex(
+                                        activeMatch: activeSearchMatch,
+                                        messageId: line.id,
+                                        field: .body
+                                    ),
+                                    colors: searchHighlightColors
                                 )
                             )
                             .linkpointFont(.body)
@@ -454,7 +502,17 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
     @ViewBuilder
     private func senderHeader(for line: Entry) -> some View {
         let senderName = displaySenderName(for: line)
-        let senderText = Text(senderName)
+        let senderAttributed = TranscriptSearchEngine.highlightedPlainText(
+            senderName,
+            query: activeSearchQuery,
+            activeOccurrenceIndex: TranscriptSearchEngine.activeOccurrenceIndex(
+                activeMatch: activeSearchMatch,
+                messageId: line.id,
+                field: .sender
+            ),
+            colors: searchHighlightColors
+        )
+        let senderText = Text(senderAttributed)
             .linkpointFont(.subheadline)
             .fontWeight(.bold)
             .foregroundStyle(line.outgoing || line.isMention ? Color.accentColor : Color.secondary)
@@ -729,13 +787,13 @@ struct ChatMessageComposerView: View {
                     }
                 }
             #endif
-            if history.canRecallPrevious || history.canRecallNext {
+            if ChatComposerAssistPolicy.showsHistoryStrip(
+                isRecalling: history.isRecalling
+            ) {
                 HStack(spacing: 8) {
-                    if history.isRecalling {
-                        Text(verbatim: L10n.Shell.Chat.historyRecalling.localized(in: locale))
-                            .linkpointFont(.caption)
-                            .foregroundStyle(.secondary)
-                    }
+                    Text(verbatim: L10n.Shell.Chat.historyRecalling.localized(in: locale))
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
                     Spacer()
                     Button {
                         recallPrevious()
@@ -764,6 +822,24 @@ struct ChatMessageComposerView: View {
             }
             HStack(spacing: 8) {
                 composerTextField
+                if ChatComposerAssistPolicy.showsInlineRecallTrigger(
+                    hasHistory: history.hasHistory,
+                    isRecalling: history.isRecalling,
+                    draftIsEmpty: text.isEmpty
+                ) {
+                    Button {
+                        recallPrevious()
+                    } label: {
+                        Image(systemName: "chevron.up")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .accessibilityIdentifier("chat_composer_history_recall")
+                    .accessibilityLabel(
+                        L10n.Shell.Chat.historyPreviousA11y.localized(in: locale)
+                    )
+                }
                 sendButton
             }
         }

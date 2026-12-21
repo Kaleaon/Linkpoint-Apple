@@ -181,6 +181,10 @@ struct WorldCockpitState: Equatable {
     /// Defaults to false so at-rest cockpit tests stay unchanged;
     /// `WorldViewportHostController` enables it when attached.
     var avatarHealthAvailable: Bool = false
+    /// Sound Explorer modal sheet availability for WorldToolsMenu.
+    /// Defaults to false so at-rest cockpit tests stay unchanged;
+    /// `WorldViewportHostController` enables it when attached.
+    var soundExplorerAvailable: Bool = false
     /// MCP Agent control center availability for WorldToolsMenu.
     /// Defaults to false so at-rest cockpit tests stay unchanged.
     var mcpAgentAvailable: Bool = false

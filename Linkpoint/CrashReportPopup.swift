@@ -505,6 +505,9 @@ extension GitHubIssuePayload: Identifiable {
         @Environment(SessionLifecycleStore.self) private var lifecycleStore
         @Environment(\.openURL) private var openURL
         @Environment(\.locale) private var locale
+        @Environment(\.linkpointTheme) private var theme
+        @Environment(\.linkpointHighContrast) private var highContrast
+        @Environment(\.linkpointColourblindPreset) private var colourblindPreset
 
         init(report: BugReport, onClose: @escaping () -> Void = {}) {
             self.report = report
@@ -605,7 +608,7 @@ extension GitHubIssuePayload: Identifiable {
                                 .frame(maxWidth: .infinity, minHeight: 44)
                         }
                         .buttonStyle(.borderedProminent)
-                        .tint(.red)
+                        .tint(theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast))
                         .accessibilityLabel(L10n.Shell.Ui.sendBugReportToGithub.key)
                         .accessibilityIdentifier("crash_dialog_send_github")
                         HStack(spacing: 8) {

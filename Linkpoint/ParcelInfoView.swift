@@ -12,6 +12,10 @@ import SwiftUI
 struct ParcelInfoView: View {
     @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
+    @Environment(\.linkpointDifferentiateWithoutColor) private var differentiateWithoutColor
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(SocialChatStore.self) private var socialChatStore
@@ -1208,10 +1212,18 @@ struct ParcelInfoView: View {
                 Text(LocalizedStringKey("parcel.audio_stream"))
                     .foregroundStyle(.secondary)
                 Spacer()
-                Text(audioStatusLabel(for: state))
-                    .linkpointFont(.caption, weight: .semibold)
-                    .foregroundStyle(audioStatusColor(for: state))
-                    .accessibilityIdentifier("parcel_audio_status_label")
+                HStack(spacing: 4) {
+                    if differentiateWithoutColor {
+                        Image(systemName: audioStatusIconName(for: state))
+                            .linkpointFont(.caption, weight: .semibold)
+                            .foregroundStyle(audioStatusColor(for: state))
+                            .accessibilityHidden(true)
+                    }
+                    Text(audioStatusLabel(for: state))
+                        .linkpointFont(.caption, weight: .semibold)
+                        .foregroundStyle(audioStatusColor(for: state))
+                        .accessibilityIdentifier("parcel_audio_status_label")
+                }
             }
 
             if streamMetadata.hasTrackInfo {
@@ -1264,12 +1276,12 @@ struct ParcelInfoView: View {
             } else if case .blocked(let reason) = state {
                 Text(reason)
                     .linkpointFont(.footnote)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(theme.statusColor(.warning, colourblindPreset: colourblindPreset, highContrast: highContrast))
                     .accessibilityIdentifier("parcel_audio_blocked_notice")
             } else if case .failed(let message) = state {
                 Text(message)
                     .linkpointFont(.footnote)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast))
                     .accessibilityIdentifier("parcel_audio_failed_notice")
             }
 
@@ -1374,7 +1386,7 @@ struct ParcelInfoView: View {
             if let mediaErrorMessage {
                 Text(mediaErrorMessage)
                     .linkpointFont(.footnote)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast))
                     .accessibilityIdentifier("parcel_media_error_notice")
             }
 
@@ -1573,19 +1585,35 @@ struct ParcelInfoView: View {
         return state.statusLabel
     }
 
-    private func audioStatusColor(for state: ParcelAudioPlaybackState) -> Color {
+    private func audioStatusIconName(for state: ParcelAudioPlaybackState) -> String {
         if parcelAudioPlayer.isPausedByDataSaver {
-            return .orange
+            return "exclamationmark.triangle.fill"
         }
         switch state {
         case .playing:
-            return .green
+            return "speaker.wave.2.fill"
         case .ducked, .awaitingConsent:
-            return .orange
+            return "speaker.wave.1.fill"
         case .blocked, .failed:
-            return .red
+            return "xmark.octagon.fill"
         case .idle, .stopped, .loading, .pausedByFocus:
-            return .secondary
+            return "speaker.slash"
+        }
+    }
+
+    private func audioStatusColor(for state: ParcelAudioPlaybackState) -> Color {
+        if parcelAudioPlayer.isPausedByDataSaver {
+            return theme.statusColor(.warning, colourblindPreset: colourblindPreset, highContrast: highContrast)
+        }
+        switch state {
+        case .playing:
+            return theme.statusColor(.positive, colourblindPreset: colourblindPreset, highContrast: highContrast)
+        case .ducked, .awaitingConsent:
+            return theme.statusColor(.warning, colourblindPreset: colourblindPreset, highContrast: highContrast)
+        case .blocked, .failed:
+            return theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast)
+        case .idle, .stopped, .loading, .pausedByFocus:
+            return theme.statusColor(.neutral, colourblindPreset: colourblindPreset, highContrast: highContrast)
         }
     }
 
@@ -2680,6 +2708,8 @@ private struct BuyLandSheetView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
     @Environment(\.linkpointReduceTransparency) private var reduceTransparency
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
@@ -2878,11 +2908,11 @@ private struct BuyLandSheetView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(alignment: .top, spacing: 8) {
                             Image(systemName: "exclamationmark.circle.fill")
-                                .foregroundStyle(.red)
+                                .foregroundStyle(theme.statusChromeColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast))
                                 .accessibilityHidden(true)
                             Text(LandCommerceCopy.shortfallMessage(shortfallAmount))
                                 .linkpointFont(.subheadline)
-                                .foregroundStyle(.red)
+                                .foregroundStyle(theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast))
                         }
                         .accessibilityElement(children: .combine)
                         .accessibilityIdentifier("buy_land_shortfall_notice")
@@ -3114,7 +3144,7 @@ private struct BuyLandSheetView: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(theme.statusChromeColor(.warning, colourblindPreset: colourblindPreset, highContrast: highContrast))
                         .accessibilityHidden(true)
                     Text(localizedPolicyMessage(key: messageKey, detail: detail))
                         .linkpointFont(.subheadline)
@@ -3144,12 +3174,19 @@ private struct BuyLandSheetView: View {
     private var bottomActionArea: some View {
         VStack(spacing: 0) {
             if !validationSummary.isEmpty {
+                let warnTokens = theme.statusTokens(
+                    for: .warning,
+                    colourblindPreset: colourblindPreset,
+                    highContrast: highContrast,
+                    containerAlpha: 0.12
+                )
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: "info.circle.fill")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(warnTokens.containerForeground.color)
                         .accessibilityHidden(true)
                     Text(validationSummary)
                         .linkpointFont(.footnote, weight: .semibold)
+                        .foregroundStyle(warnTokens.containerForeground.color)
                         .frame(
                             maxWidth: .infinity,
                             alignment: .leading
@@ -3157,7 +3194,7 @@ private struct BuyLandSheetView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
-                .background(theme.scheme.tertiary.color.opacity(0.12))
+                .background(warnTokens.containerBackground.color)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier(
                     "buy_land_validation_banner"
@@ -3166,18 +3203,24 @@ private struct BuyLandSheetView: View {
             }
 
             if let submissionErrorBanner {
+                let errorTokens = theme.statusTokens(
+                    for: .error,
+                    colourblindPreset: colourblindPreset,
+                    highContrast: highContrast,
+                    containerAlpha: 0.12
+                )
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.red)
+                        .foregroundStyle(errorTokens.containerForeground.color)
                         .accessibilityHidden(true)
                     Text(submissionErrorBanner)
                         .linkpointFont(.footnote, weight: .semibold)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(errorTokens.containerForeground.color)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
-                .background(theme.scheme.error.color.opacity(0.12))
+                .background(errorTokens.containerBackground.color)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier(BuyLandCovenantPurchaseErrorPolicy.submissionErrorAccessibilityIdentifier)
                 .linkpointPoliteStatus(submissionErrorBanner)
@@ -3417,6 +3460,9 @@ private struct DeedParcelSheetView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
 
     @State private var selectedGroupId: UUID?
     @State private var contributeWithDeed: Bool
@@ -3498,7 +3544,7 @@ private struct DeedParcelSheetView: View {
                 Section {
                     Text(errorMessage)
                         .linkpointFont(.footnote)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast))
                         .linkpointPoliteStatus(errorMessage)
                 }
             }

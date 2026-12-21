@@ -92,10 +92,13 @@ final class TouchTargetPolicyTests: XCTestCase {
 
     /// Returns true if a single line establishes a >= 44pt touch-target floor.
     private static func lineEstablishesTouchTargetFloor(_ line: String) -> Bool {
-        if line.contains(".linkpointTouchTarget(")
-            || line.contains("AccessibleControlsDefaults.minControlRowHeight")
-            || line.contains("minimumTouchTarget")
-            || line.contains("minTouchTarget") {
+        let floorMarkers = [
+            ".linkpointTouchTarget(",
+            "AccessibleControlsDefaults.minControlRowHeight",
+            "minimumTouchTarget",
+            "minTouchTarget",
+        ]
+        if floorMarkers.contains(where: { line.contains($0) }) {
             return true
         }
         if let literal = extractMinHeightLiteral(from: line), literal >= minimumTouchTargetPoints {
@@ -438,19 +441,20 @@ final class TouchTargetPolicyTests: XCTestCase {
     // axes to the 44pt floor and resolve callers against it.
     func testHudChipLabelEnforcesBothAxisFloor() throws {
         let chrome = try readLinkpointFile("ThemedToolChrome.swift")
-        XCTAssertTrue(chrome.contains(
-            "var minHeight: CGFloat = AccessibleControlsDefaults.minControlRowHeight"
-        ))
-        XCTAssertTrue(chrome.contains(
-            "var minWidth: CGFloat = AccessibleControlsDefaults.minControlRowHeight"
-        ))
-        XCTAssertTrue(chrome.contains(
-            "AccessibleControlsDefaults.resolvedControlMinHeight(minWidth)"
-        ))
-        XCTAssertFalse(chrome.contains("var minHeight: CGFloat = 36"))
         let controls = try readLinkpointFile("AccessibleControls.swift")
-        XCTAssertTrue(controls.contains(
-            "minWidth: AccessibleControlsDefaults.minControlRowHeight,"
-        ))
+        let expectations: [(file: String, source: String, needle: String, expected: Bool)] = [
+            ("ThemedToolChrome.swift", chrome, "var minHeight: CGFloat = AccessibleControlsDefaults.minControlRowHeight", true),
+            ("ThemedToolChrome.swift", chrome, "var minWidth: CGFloat = AccessibleControlsDefaults.minControlRowHeight", true),
+            ("ThemedToolChrome.swift", chrome, "AccessibleControlsDefaults.resolvedControlMinHeight(minWidth)", true),
+            ("ThemedToolChrome.swift", chrome, "var minHeight: CGFloat = 36", false),
+            ("AccessibleControls.swift", controls, "minWidth: AccessibleControlsDefaults.minControlRowHeight,", true),
+        ]
+        for check in expectations {
+            XCTAssertEqual(
+                check.source.contains(check.needle),
+                check.expected,
+                "\(check.file) expectation failed for \(check.needle)"
+            )
+        }
     }
 }

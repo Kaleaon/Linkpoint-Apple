@@ -13,6 +13,8 @@ struct LSLEditorSheetView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
 
     let target: LSLEditorTarget
     let onDismiss: () -> Void
@@ -174,8 +176,11 @@ struct LSLEditorSheetView: View {
             headerSubtitle
 
             if let banner = connectionBanner {
-                noticeBanner(banner.fallbackText, tint: .orange)
-                    .accessibilityIdentifier("lsl_editor_connection_banner")
+                noticeBanner(
+                    banner.fallbackText,
+                    tint: theme.statusColor(.warning, colourblindPreset: colourblindPreset, highContrast: highContrast)
+                )
+                .accessibilityIdentifier("lsl_editor_connection_banner")
             }
 
             if !target.isModifiable {
@@ -327,7 +332,7 @@ struct LSLEditorSheetView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text(loadError)
                     .linkpointFont(.subheadline)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast))
                     .linkpointPoliteStatus(loadError)
                 Button(L10n.Common.retry.key) {
                     reloadNonce += 1

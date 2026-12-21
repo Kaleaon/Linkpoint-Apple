@@ -64,12 +64,26 @@ struct ChatLogHistoryView: View {
     @State private var cachedFilteredNewestFirst: [ChatLogRecord] = []
     @State private var loading = true
     @State private var clearing = false
-    @State private var searchQuery = ""
-    @State private var selectedChannel = ChatLogStore.channelAll
+    @State private var searchQuery: String
+    @State private var selectedChannel: String
     @State private var statusMessage: String?
     @State private var confirmClear = false
     @State private var showingSaveExporter = false
     @State private var pendingExportDocument: ChatLogTextDocument?
+
+    init(
+        embeddedInNavigationStack: Bool = false,
+        initialChannelKey: String? = nil,
+        initialQuery: String? = nil
+    ) {
+        self.embeddedInNavigationStack = embeddedInNavigationStack
+        let trimmedQuery = initialQuery?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let trimmedChannel = initialChannelKey?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        _searchQuery = State(initialValue: trimmedQuery)
+        _selectedChannel = State(
+            initialValue: trimmedChannel.isEmpty ? ChatLogStore.channelAll : trimmedChannel
+        )
+    }
 
     /// Recompute distinct channels ("All" first) from `allRecords`.
     private func recomputeChannels() {

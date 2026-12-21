@@ -510,12 +510,15 @@ final class InventoryCapabilityUploadClient: Sendable {
     private let transport: any CapabilityHTTPTransport
     private let ephemeralTransport: EphemeralCapabilityHTTPTransport?
 
-    init(transport: (any CapabilityHTTPTransport)? = nil) {
+    init(
+        transport: (any CapabilityHTTPTransport)? = nil,
+        endpointSecurityPolicy: EndpointSecurityPolicy = .publicOnly
+    ) {
         if let transport {
             self.transport = transport
             self.ephemeralTransport = transport as? EphemeralCapabilityHTTPTransport
         } else {
-            let ephemeral = EphemeralCapabilityHTTPTransport()
+            let ephemeral = EphemeralCapabilityHTTPTransport(policy: endpointSecurityPolicy)
             self.transport = ephemeral
             self.ephemeralTransport = ephemeral
         }
@@ -524,6 +527,23 @@ final class InventoryCapabilityUploadClient: Sendable {
     /// Exposes the ephemeral `URLSessionConfiguration` for unit tests.
     var sessionConfiguration: URLSessionConfiguration? {
         ephemeralTransport?.configuration
+    }
+
+    /// Exposes the ephemeral `URLSessionDelegate` for unit tests.
+    var sessionDelegate: URLSessionDelegate? {
+        ephemeralTransport?.sessionDelegate
+    }
+
+    /// Updates the active grid `EndpointSecurityPolicy` on the underlying
+    /// ephemeral transport if the policy changed.
+    func updateEndpointSecurityPolicy(_ policy: EndpointSecurityPolicy) {
+        ephemeralTransport?.updatePolicy(policy)
+    }
+
+    /// Invalidates the current session and resets the underlying transport
+    /// policy on grid switch or logout.
+    func resetEndpointSecurityPolicy(to policy: EndpointSecurityPolicy = .publicOnly) {
+        ephemeralTransport?.resetAndInvalidate(policy: policy)
     }
 
     /// Step 1: requests a fee quote and one-time uploader URL from `NewFileAgentInventory`.
@@ -681,6 +701,8 @@ final class InventoryCapabilityUploadClient: Sendable {
             (data, response) = try await transport.send(req)
         } catch let error as AssetUploadBridgeError {
             throw error
+        } catch let error as EndpointBlockedError {
+            throw AssetUploadBridgeError.blockedBySecurityPolicy(error.message)
         } catch {
             throw AssetUploadBridgeError.transportError(error.localizedDescription)
         }
@@ -711,6 +733,8 @@ final class InventoryCapabilityUploadClient: Sendable {
             (data, response) = try await transport.send(req)
         } catch let error as AssetUploadBridgeError {
             throw error
+        } catch let error as EndpointBlockedError {
+            throw AssetUploadBridgeError.blockedBySecurityPolicy(error.message)
         } catch {
             throw AssetUploadBridgeError.transportError(error.localizedDescription)
         }
