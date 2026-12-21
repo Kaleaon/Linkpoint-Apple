@@ -919,7 +919,7 @@ private struct PresetGroupHeaderStrip: View {
                             .background(theme.scheme.primary.color.opacity(0.15), in: Capsule())
                     }
                 }
-                Text(group.tagline)
+                Text(group.localizedTagline(locale: locale))
                     .linkpointFont(.caption)
                     .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                     .lineLimit(3)
@@ -962,7 +962,8 @@ private struct PresetGroupHeaderStrip: View {
     private var accessibilitySummary: String {
         let presetCount = AppLocalization.plural(
             "appearance.preset_count", count: count, locale: locale)
-        var parts = ["\(group.label), \(presetCount)", group.tagline]
+        var parts = ["\(group.label), \(presetCount)",
+            group.localizedTagline(locale: locale)]
         if let name = activePresetName {
             parts.append("active preset \(name)")
         }

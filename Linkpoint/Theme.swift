@@ -689,6 +689,32 @@ enum PaletteFamily: String, CaseIterable {
         }
     }
 
+    /// The catalogued tagline key — Android 007b91f0
+    /// `presetGroupTaglineRes`, mirror cycle 875.
+    var taglineKey: L10nKey {
+        switch self {
+        case .all: return L10n.Shell.Appearance.paletteTaglineAll
+        case .terminalNeon:
+            return L10n.Shell.Appearance.paletteTaglineTerminalNeon
+        case .consoleAmber:
+            return L10n.Shell.Appearance.paletteTaglineConsoleAmber
+        case .metalJewel:
+            return L10n.Shell.Appearance.paletteTaglineMetalJewel
+        case .daylight:
+            return L10n.Shell.Appearance.paletteTaglineDaylight
+        }
+    }
+
+    /// Tagline in the in-app locale, English degradation
+    /// when the catalog lookup misses (empty/raw key).
+    func localizedTagline(locale: Locale) -> String {
+        let resolved = taglineKey.localized(in: locale)
+        if resolved.isEmpty || resolved == taglineKey.rawValue {
+            return tagline
+        }
+        return resolved
+    }
+
     /// The preset-group render order — the trunk
     /// `PRESET_GROUP_ORDER`: Terminal & Neon, Console & Amber,
     /// Metal & Jewel, Daylight (`.all` is the filter, never a

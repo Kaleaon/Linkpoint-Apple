@@ -708,3 +708,38 @@ final class ThemeContrastAuditTests: XCTestCase {
         }
     }
 }
+
+
+final class PaletteTaglineLocalizationTests: XCTestCase {
+    func testEnglishTaglinesMatchAndroid() {
+        let en = Locale(identifier: "en")
+        for family in PaletteFamily.allCases {
+            XCTAssertEqual(family.localizedTagline(locale: en), family.tagline)
+            XCTAssertFalse(family.localizedTagline(locale: en).isEmpty)
+        }
+        XCTAssertEqual(
+            PaletteFamily.all.localizedTagline(locale: en),
+            "All curated colour packs across every preset group")
+        XCTAssertEqual(
+            PaletteFamily.daylight.localizedTagline(locale: en),
+            "High-legibility paper, aero, civic & glacial light themes")
+    }
+
+    func testTaglineKeysAreCataloguedAndDistinct() {
+        let keys = [
+            L10n.Shell.Appearance.paletteTaglineAll,
+            L10n.Shell.Appearance.paletteTaglineTerminalNeon,
+            L10n.Shell.Appearance.paletteTaglineConsoleAmber,
+            L10n.Shell.Appearance.paletteTaglineMetalJewel,
+            L10n.Shell.Appearance.paletteTaglineDaylight,
+        ]
+        XCTAssertEqual(Set(keys.map(\.rawValue)).count, 5)
+        for key in keys {
+            XCTAssertTrue(key.rawValue.hasPrefix(
+                "settings_settings_theme_style_tagline_"))
+            XCTAssertTrue(L10n.Shell.Appearance.allKeys.contains(key))
+        }
+        XCTAssertEqual(
+            Set(PaletteFamily.allCases.map(\.tagline)).count, 5)
+    }
+}

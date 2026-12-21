@@ -435348,6 +435348,361 @@
             }
           }
         }
+      },
+      "settings_settings_theme_style_tagline_all": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "كل حزم الألوان المختارة عبر كل مجموعات الإعدادات"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Alle kuratierten Farbpakete aus allen Preset-Gruppen"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "All curated colour packs across every preset group"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Todos los paquetes de color seleccionados de cada grupo de ajustes"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Tous les packs de couleurs sélectionnés de chaque groupe de préréglages"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Tutti i pacchetti colore selezionati di ogni gruppo di preset"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "すべてのプリセットグループの厳選カラーパック"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "모든 프리셋 그룹의 엄선된 색상 팩"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Todos os pacotes de cores selecionados de cada grupo de predefinições"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Все отобранные цветовые пакеты из каждой группы пресетов"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "所有预设组中的精选色彩包"
+            }
+          }
+        }
+      },
+      "settings_settings_theme_style_tagline_terminal_neon": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "سمات داكنة عالية التباين بأسلوب القياس والفوسفور والنيون"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Kontrastreiche Telemetrie-, Phosphor- und Neon-Dunkelthemen"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "High-contrast telemetry, phosphor & neon dark themes"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Temas oscuros de alto contraste: telemetría, fósforo y neón"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Thèmes sombres très contrastés : télémétrie, phosphore et néon"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Temi scuri ad alto contrasto: telemetria, fosforo e neon"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "高コントラストのテレメトリ、蛍光体、ネオンのダークテーマ"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "고대비 텔레메트리, 형광체 및 네온 다크 테마"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Temas escuros de alto contraste: telemetria, fósforo e néon"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Контрастные тёмные темы: телеметрия, фосфор и неон"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "高对比度遥测、荧光与霓虹深色主题"
+            }
+          }
+        }
+      },
+      "settings_settings_theme_style_tagline_console_amber": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "لوحات LCARS والكهرماني الدافئ والقرمزي والقيادة التكتيكية"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "LCARS, warmes Bernstein, Purpur und taktische Kommandopaletten"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "LCARS, warm amber, crimson & tactical command palettes"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Paletas LCARS, ámbar cálido, carmesí y mando táctico"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Palettes LCARS, ambre chaud, cramoisi et commandement tactique"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Palette LCARS, ambra calda, cremisi e comando tattico"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "LCARS、ウォームアンバー、クリムゾン、戦術コマンドのパレット"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "LCARS, 따뜻한 앰버, 크림슨 및 전술 지휘 팔레트"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Paletas LCARS, âmbar quente, carmesim e comando tático"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Палитры LCARS, тёплый янтарь, алый и тактическое командование"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "LCARS、暖琥珀、绯红与战术指挥调色板"
+            }
+          }
+        }
+      },
+      "settings_settings_theme_style_tagline_metal_jewel": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "درجات جواهر عميقة مع الذهبي والفضي والبرونزي والبلاتيني"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Tiefe Juwelentöne mit Gold, Silber, Bronze und Platin"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Deep jewel tones paired with gold, silver, bronze & platinum"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Tonos joya profundos con dorado, plateado, bronce y platino"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Tons bijoux profonds associés à l'or, l'argent, le bronze et le platine"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Toni gioiello profondi con oro, argento, bronzo e platino"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "ゴールド、シルバー、ブロンズ、プラチナと深いジュエルトーン"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "골드, 실버, 브론즈, 플래티넘과 어우러진 깊은 보석 톤"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Tons de joia profundos com dourado, prateado, bronze e platina"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Глубокие драгоценные тона с золотом, серебром, бронзой и платиной"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "深邃宝石色调配金、银、铜与铂金"
+            }
+          }
+        }
+      },
+      "settings_settings_theme_style_tagline_daylight": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "سمات فاتحة عالية الوضوح: ورقية وهوائية ومدنية وجليدية"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Gut lesbare Papier-, Aero-, Civic- und Gletscher-Hellthemen"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "High-legibility paper, aero, civic & glacial light themes"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Temas claros muy legibles: papel, aero, cívico y glacial"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Thèmes clairs très lisibles : papier, aéro, civique et glacial"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Temi chiari molto leggibili: carta, aero, civico e glaciale"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "読みやすいペーパー、エアロ、シビック、グレイシャルのライトテーマ"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "가독성 높은 페이퍼, 에어로, 시빅 및 빙하 라이트 테마"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Temas claros muito legíveis: papel, aero, cívico e glacial"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Хорошо читаемые светлые темы: бумага, аэро, гражданская и ледниковая"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "高可读性的纸张、航空、市政与冰川浅色主题"
+            }
+          }
+        }
       }
   },
   "version": "1.0"

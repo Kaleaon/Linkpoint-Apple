@@ -1122,7 +1122,12 @@ extension LocalizedStrings.Shell {
         public static let themeStudioTitle = L10nKey(rawValue: "shell.appearance.theme_studio_title")
         public static let unsavedChangesMessage = L10nKey(rawValue: "shell.appearance.unsaved_changes_message")
         public static let unsavedChangesTitle = L10nKey(rawValue: "shell.appearance.unsaved_changes_title")
-        public static let allKeys: [L10nKey] = [actionExportJson, actionImportJson, actionReset, actionSave, actionShareLink, canonicalBadge, colorSwatchA11yLabel, colorSwatchHint, colorTokensSection, colorTokensSubtitle, discardChanges, dismissErrorLabel, errorExportFailed, errorImportFailed, errorImportTooLarge, errorImportUnreadable, lowContrastPairItem, lowContrastSubtitle, lowContrastTitle, optionalBadge, statusExported, statusImported, statusReset, statusSaved, structuralGeometryAndNavigationChrome, tabCustomize, tabLayouts, tabPalettes, theLayoutPackChangesGeometry, themeNameCounter, themeNameHint, themeNameLabel, themeNamePlaceholder, themeStudioTitle, unsavedChangesMessage, unsavedChangesTitle]
+        public static let paletteTaglineAll = L10nKey(rawValue: "settings_settings_theme_style_tagline_all")
+        public static let paletteTaglineTerminalNeon = L10nKey(rawValue: "settings_settings_theme_style_tagline_terminal_neon")
+        public static let paletteTaglineConsoleAmber = L10nKey(rawValue: "settings_settings_theme_style_tagline_console_amber")
+        public static let paletteTaglineMetalJewel = L10nKey(rawValue: "settings_settings_theme_style_tagline_metal_jewel")
+        public static let paletteTaglineDaylight = L10nKey(rawValue: "settings_settings_theme_style_tagline_daylight")
+        public static let allKeys: [L10nKey] = [actionExportJson, actionImportJson, actionReset, actionSave, actionShareLink, canonicalBadge, colorSwatchA11yLabel, colorSwatchHint, colorTokensSection, colorTokensSubtitle, discardChanges, dismissErrorLabel, errorExportFailed, errorImportFailed, errorImportTooLarge, errorImportUnreadable, lowContrastPairItem, lowContrastSubtitle, lowContrastTitle, optionalBadge, statusExported, statusImported, statusReset, statusSaved, structuralGeometryAndNavigationChrome, tabCustomize, tabLayouts, tabPalettes, theLayoutPackChangesGeometry, themeNameCounter, themeNameHint, themeNameLabel, themeNamePlaceholder, themeStudioTitle, unsavedChangesMessage, unsavedChangesTitle, paletteTaglineAll, paletteTaglineTerminalNeon, paletteTaglineConsoleAmber, paletteTaglineMetalJewel, paletteTaglineDaylight]
     }
 
     public enum AssetBlacklist {
