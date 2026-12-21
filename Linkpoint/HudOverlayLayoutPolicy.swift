@@ -739,25 +739,48 @@ enum HudCockpitGatePolicy {
 // gate plan AND the slot architecture AND not capturing
 // a snapshot. iOS parameters: single window, safe-area
 // top-trailing chip at the 44 pt touch floor opening
-// the minimap sheet; the 256 pt corner canvas overlay
-// (D-U79-2) stays owed, never faked by the chip.
+// the minimap sheet; mirror c857 replaced the chip
+// with the 256 pt corner canvas overlay (D-U79-2),
+// expand button keeping the sheet one tap away.
 struct HudMiniMapMountPlan: Equatable {
     var mounted: Bool
     var chipMinHeight: Double
+    var canvasSide: Double
 }
 
 enum HudMiniMapMountPolicy {
     static let chipMinHeight: Double = 44
+    /// D-U79-2 corner canvas side (256 pt design
+    /// square over the 3D view).
+    static let canvasSide: Double = 256
+
+    /// iOS parameters: the 256 pt square never
+    /// exceeds the safe-area width minus the
+    /// host's 8 pt horizontal padding each side;
+    /// non-finite width means unconstrained.
+    static func canvasSide(
+        availableWidth: Double
+    ) -> Double {
+        guard availableWidth.isFinite else {
+            return canvasSide
+        }
+        return min(
+            canvasSide,
+            max(0, availableWidth - 16))
+    }
 
     static func plan(
         gateShowMiniMap: Bool,
         slotOverlayAllowed: Bool,
-        suppressForSnapshotCapture: Bool
+        suppressForSnapshotCapture: Bool,
+        availableWidth: Double = .infinity
     ) -> HudMiniMapMountPlan {
         HudMiniMapMountPlan(
             mounted: gateShowMiniMap
                 && slotOverlayAllowed
                 && !suppressForSnapshotCapture,
-            chipMinHeight: chipMinHeight)
+            chipMinHeight: chipMinHeight,
+            canvasSide: canvasSide(
+                availableWidth: availableWidth))
     }
 }

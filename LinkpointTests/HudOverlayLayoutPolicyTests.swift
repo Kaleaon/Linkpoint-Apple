@@ -604,4 +604,36 @@ final class HudMiniMapMountPolicyTests: XCTestCase {
             suppressForSnapshotCapture: false)
         XCTAssertFalse(plan.mounted)
     }
+
+    func testCanvasSideDesignSquareAndClamp() {
+        XCTAssertEqual(
+            HudMiniMapMountPolicy.canvasSide, 256)
+        let plan = HudMiniMapMountPolicy.plan(
+            gateShowMiniMap: true,
+            slotOverlayAllowed: true,
+            suppressForSnapshotCapture: false)
+        XCTAssertTrue(plan.mounted)
+        XCTAssertEqual(plan.canvasSide, 256)
+        XCTAssertEqual(
+            HudMiniMapMountPolicy.canvasSide(
+                availableWidth: 390), 256)
+        XCTAssertEqual(
+            HudMiniMapMountPolicy.canvasSide(
+                availableWidth: 200), 184)
+        XCTAssertEqual(
+            HudMiniMapMountPolicy.canvasSide(
+                availableWidth: 16), 0)
+        XCTAssertEqual(
+            HudMiniMapMountPolicy.canvasSide(
+                availableWidth: -50), 0)
+        XCTAssertEqual(
+            HudMiniMapMountPolicy.canvasSide(
+                availableWidth: .nan), 256)
+        let narrow = HudMiniMapMountPolicy.plan(
+            gateShowMiniMap: true,
+            slotOverlayAllowed: true,
+            suppressForSnapshotCapture: false,
+            availableWidth: 200)
+        XCTAssertEqual(narrow.canvasSide, 184)
+    }
 }

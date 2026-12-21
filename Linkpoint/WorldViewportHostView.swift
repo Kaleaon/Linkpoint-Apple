@@ -2600,26 +2600,47 @@ struct WorldViewportHostView: View {
                 .padding(.top, 8)
                 .padding(.horizontal, 8)
 
-                if HudMiniMapMountPolicy.plan(
-                    gateShowMiniMap: hudGatePlan.showMiniMap,
-                    slotOverlayAllowed:
-                        controller.showMinimapOverlay,
-                    suppressForSnapshotCapture:
-                        suppressInterfaceUIForSnapshot
-                ).mounted {
+                let miniMapMount =
+                    HudMiniMapMountPolicy.plan(
+                        gateShowMiniMap:
+                            hudGatePlan.showMiniMap,
+                        slotOverlayAllowed:
+                            controller.showMinimapOverlay,
+                        suppressForSnapshotCapture:
+                            suppressInterfaceUIForSnapshot)
+                if miniMapMount.mounted {
                     HStack {
                         Spacer(minLength: 0)
-                        Button {
-                            showingMiniMapSheet = true
-                        } label: {
-                            Label(
-                                L10n.Shell.Connected.minimap.key,
-                                systemImage: "map")
-                                .frame(minHeight: 44)
-                        }
-                        .buttonStyle(.bordered)
-                        .accessibilityIdentifier(
-                            "world_minimap_mount_chip")
+                        MinimapView(
+                            isStandaloneSheet: false,
+                            cornerOverlay: true)
+                            .frame(
+                                width:
+                                    miniMapMount.canvasSide,
+                                height:
+                                    miniMapMount.canvasSide)
+                            .overlay(
+                                alignment: .topTrailing
+                            ) {
+                                Button {
+                                    showingMiniMapSheet = true
+                                } label: {
+                                    Image(
+                                        systemName:
+                                            "arrow.up.left.and.arrow.down.right")
+                                        .frame(
+                                            minWidth: 44,
+                                            minHeight: 44)
+                                }
+                                .buttonStyle(.bordered)
+                                .accessibilityLabel(
+                                    L10n.Shell.Connected
+                                        .minimap.key)
+                                .accessibilityIdentifier(
+                                    "world_minimap_expand_button")
+                            }
+                            .accessibilityIdentifier(
+                                "world_minimap_corner_canvas")
                     }
                     .padding(.horizontal, 8)
                 }
