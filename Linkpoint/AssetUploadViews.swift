@@ -1925,7 +1925,11 @@ struct ColladaToGltfPipelineCard: View {
             .foregroundStyle(active ? theme.scheme.onPrimaryContainer.color : theme.scheme.onSurface.color)
             .clipShape(Capsule())
             .accessibilityLabel(L10n.Shell.Ui.step.formatted(in: locale, ["v1": "\(n)", "v2": "\(label)"]))
-            .accessibilityValue(active ? "Ready" : "Pending")
+            .accessibilityValue(
+                UploadPipelineStateLabels
+                    .localized(in: locale)
+                    .pillValue(active: active)
+            )
     }
 
     private func telemetryRows(_ result: ColladaConversionResult) -> some View {

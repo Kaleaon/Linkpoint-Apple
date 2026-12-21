@@ -1557,3 +1557,73 @@ final class OarImportOpenFailureLabelsTests: XCTestCase {
         ))
     }
 }
+
+// MARK: - UploadPipelineStateLabels (session 1724)
+
+final class UploadPipelineStateLabelsTests: XCTestCase {
+    func testEnglishDefaultsAndStateOrder() {
+        let labels = UploadPipelineStateLabels.english
+        XCTAssertEqual(labels.completed, "Completed")
+        XCTAssertEqual(labels.inProgress, "In progress")
+        XCTAssertEqual(labels.pending, "Pending")
+        // Android when-order: done wins over active.
+        XCTAssertEqual(
+            labels.state(done: true, active: true),
+            "Completed")
+        XCTAssertEqual(
+            labels.state(done: true, active: false),
+            "Completed")
+        XCTAssertEqual(
+            labels.state(done: false, active: true),
+            "In progress")
+        XCTAssertEqual(
+            labels.state(done: false, active: false),
+            "Pending")
+        XCTAssertEqual(labels.pillValue(active: true),
+                       "Completed")
+        XCTAssertEqual(labels.pillValue(active: false),
+                       "Pending")
+    }
+
+    func testResolveLocalizesAndDegradesPerField() {
+        let de = UploadPipelineStateLabels.resolve { key in
+            switch key {
+            case L10n.Shell.Upload.pipelineStateCompleted:
+                return "Abgeschlossen"
+            case L10n.Shell.Upload.pipelineStatePending:
+                return "Ausstehend"
+            default:
+                return key.rawValue
+            }
+        }
+        XCTAssertEqual(de.completed, "Abgeschlossen")
+        XCTAssertEqual(de.pending, "Ausstehend")
+        // Unresolved in-progress degrades to English only.
+        XCTAssertEqual(de.inProgress, "In progress")
+        for bad in ["", "shell.upload.pipeline_state_pending",
+                    "upload_pipeline_state_pending",
+                    "Bad %1$@", "Bad\u{0007}State"] {
+            let degraded =
+                UploadPipelineStateLabels.resolve { _ in bad }
+            XCTAssertEqual(degraded, .english)
+        }
+    }
+
+    func testTypedKeysAndAllKeys() {
+        XCTAssertEqual(
+            L10n.Shell.Upload.pipelineStateCompleted.rawValue,
+            "shell.upload.pipeline_state_completed")
+        XCTAssertEqual(
+            L10n.Shell.Upload.pipelineStateInProgress.rawValue,
+            "shell.upload.pipeline_state_in_progress")
+        XCTAssertEqual(
+            L10n.Shell.Upload.pipelineStatePending.rawValue,
+            "shell.upload.pipeline_state_pending")
+        for key in [L10n.Shell.Upload.pipelineStateCompleted,
+                    L10n.Shell.Upload.pipelineStateInProgress,
+                    L10n.Shell.Upload.pipelineStatePending] {
+            XCTAssertTrue(
+                L10n.Shell.Upload.allKeys.contains(key))
+        }
+    }
+}

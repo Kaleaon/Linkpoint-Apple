@@ -2324,3 +2324,91 @@ struct OarImportOpenFailureLabels: Equatable {
         return trimmed
     }
 }
+
+// MARK: - UploadPipelineStateLabels (session 1724)
+
+/// Upload pipeline step states (Android 9fa5864b,
+/// upload_pipeline_state_* x11). Android's
+/// PipelineStepPill announces done / active / pending
+/// as its TalkBack state; the iOS mesh step pill has
+/// only reached / not-reached, so its VoiceOver value
+/// maps active -> completed, inactive -> pending
+/// (English "Ready" becomes "Completed", matching
+/// Android's milestone wording). The three-state
+/// `state(done:active:)` keeps Android's when-order
+/// (done wins) for any future in-progress surface.
+/// Per-field English degradation on blank / raw-key /
+/// Android-key / %-template / control-character
+/// values, like the neighbouring label seams.
+struct UploadPipelineStateLabels: Equatable {
+    var completed = "Completed"
+    var inProgress = "In progress"
+    var pending = "Pending"
+
+    static let english = UploadPipelineStateLabels()
+
+    static func localized(
+        in locale: Locale
+    ) -> UploadPipelineStateLabels {
+        resolve { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> UploadPipelineStateLabels {
+        UploadPipelineStateLabels(
+            completed: plain(
+                localized(
+                    L10n.Shell.Upload.pipelineStateCompleted
+                ),
+                key: L10n.Shell.Upload.pipelineStateCompleted,
+                androidKey: "upload_pipeline_state_completed"
+            ) ?? english.completed,
+            inProgress: plain(
+                localized(
+                    L10n.Shell.Upload.pipelineStateInProgress
+                ),
+                key: L10n.Shell.Upload.pipelineStateInProgress,
+                androidKey: "upload_pipeline_state_in_progress"
+            ) ?? english.inProgress,
+            pending: plain(
+                localized(
+                    L10n.Shell.Upload.pipelineStatePending
+                ),
+                key: L10n.Shell.Upload.pipelineStatePending,
+                androidKey: "upload_pipeline_state_pending"
+            ) ?? english.pending
+        )
+    }
+
+    /// Android PipelineStepPill when-order: done wins
+    /// over active, active over pending.
+    func state(done: Bool, active: Bool) -> String {
+        if done { return completed }
+        if active { return inProgress }
+        return pending
+    }
+
+    /// iOS mesh step pill is two-state: a reached step
+    /// is completed, an unreached step is pending.
+    func pillValue(active: Bool) -> String {
+        active ? completed : pending
+    }
+
+    private static func plain(
+        _ value: String, key: L10nKey, androidKey: String
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        guard !trimmed.isEmpty,
+              trimmed != key.rawValue,
+              trimmed != androidKey,
+              !trimmed.contains("%"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        return trimmed
+    }
+}
