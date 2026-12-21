@@ -539,4 +539,28 @@ final class InventoryMultiSelectBulkPolicyTests: XCTestCase {
         XCTAssertFalse(completed.isMultiSelectMode)
         XCTAssertEqual(completed.selectedCount, 0)
     }
+
+    func testRetainingValidInSnapshotMatchesSetOverloadAndSkipsWhenEmpty() {
+        let snap = snapshot()
+        let missingId = uuid(999)
+
+        // Empty selection returns unchanged without allocating a valid-ID set.
+        let idle = InventoryMultiSelectState()
+        XCTAssertEqual(idle.retainingValid(in: snap), idle)
+        let activeEmpty = InventoryMultiSelectState().entered()
+        XCTAssertEqual(activeEmpty.retainingValid(in: snap), activeEmpty)
+
+        // Active selection prunes deleted folder/item IDs identically to retainingValid(_:).
+        let mixed = InventoryMultiSelectState()
+            .entered(initialId: uuid(2))
+            .toggled(uuid(11))
+            .toggled(missingId)
+        var validIds = Set(snap.folders.keys)
+        for list in snap.items.values {
+            for item in list { validIds.insert(item.id) }
+        }
+        XCTAssertEqual(mixed.retainingValid(in: snap), mixed.retainingValid(validIds))
+        XCTAssertEqual(mixed.retainingValid(in: snap).selectedIds, [uuid(2), uuid(11)])
+        XCTAssertTrue(mixed.retainingValid(in: snap).isMultiSelectMode)
+    }
 }

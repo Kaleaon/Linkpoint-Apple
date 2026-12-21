@@ -1,0 +1,682 @@
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+index 171e206..0207d3d 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+@@ -352,6 +352,18 @@ class ViewerSession(
+     /** Group join requests in flight, by group UUID. */
+     private val joinGroupWaits = SynchronizedMap<Uuid, CompletableDeferred<Boolean>>()
+ 
++    /** Group-owned parcel queries (PlacesQuery DFQ_GROUP_OWNED) in flight, by query UUID. */
++    private val groupOwnedParcelsWaits = SynchronizedMap<Uuid, CompletableDeferred<List<GroupOwnedParcel>>>()
++
++    /** Group L$ planning summary requests in flight, by request UUID. */
++    private val groupAccountSummaryWaits = SynchronizedMap<Uuid, CompletableDeferred<GroupAccountSummary>>()
++
++    /** Group L$ details requests in flight, by request UUID. */
++    private val groupAccountDetailsWaits = SynchronizedMap<Uuid, CompletableDeferred<GroupAccountDetails>>()
++
++    /** Group L$ transactions/sales requests in flight, by request UUID. */
++    private val groupAccountTransactionsWaits = SynchronizedMap<Uuid, CompletableDeferred<GroupAccountTransactions>>()
++
+     /**
+      * Per-conversation unread counts and typing state (U-18), keyed by
+      * the IM session id the chat entries carry; see
+@@ -893,6 +905,10 @@ class ViewerSession(
+         eventInfoWaits.valuesSnapshot().forEach { it.cancel() }; eventInfoWaits.clear()
+         groupProfileWaits.valuesSnapshot().forEach { it.cancel() }; groupProfileWaits.clear()
+         joinGroupWaits.valuesSnapshot().forEach { it.cancel() }; joinGroupWaits.clear()
++        groupOwnedParcelsWaits.valuesSnapshot().forEach { it.cancel() }; groupOwnedParcelsWaits.clear()
++        groupAccountSummaryWaits.valuesSnapshot().forEach { it.cancel() }; groupAccountSummaryWaits.clear()
++        groupAccountDetailsWaits.valuesSnapshot().forEach { it.cancel() }; groupAccountDetailsWaits.clear()
++        groupAccountTransactionsWaits.valuesSnapshot().forEach { it.cancel() }; groupAccountTransactionsWaits.clear()
+         recordingConsentFlag = true; lastMotionTickMs = 0L
+         inFlightOnDemandTextures.valuesSnapshot().forEach { it.cancel() }; inFlightOnDemandTextures.clear()
+         _taskInventories.value = emptyMap(); _objectProperties.value = emptyMap()
+@@ -2047,6 +2063,24 @@ class ViewerSession(
+                 groupStore.applyProfile(m.profile)
+                 groupProfileWaits.remove(m.profile.id)?.complete(m.profile)
+             }
++            is Incoming.PlacesReply -> {
++                if (m.transactionId.mostSignificantBits != 0L || m.transactionId.leastSignificantBits != 0L) {
++                    groupStore.applyOwnedParcels(m.transactionId, m.parcels)
++                }
++                groupOwnedParcelsWaits.remove(m.queryId)?.complete(m.parcels)
++            }
++            is Incoming.GroupAccountSummaryReply -> {
++                groupStore.applyAccountSummary(m.summary)
++                groupAccountSummaryWaits.remove(m.summary.requestId)?.complete(m.summary)
++            }
++            is Incoming.GroupAccountDetailsReply -> {
++                groupStore.applyAccountDetails(m.details)
++                groupAccountDetailsWaits.remove(m.details.requestId)?.complete(m.details)
++            }
++            is Incoming.GroupAccountTransactionsReply -> {
++                groupStore.applyAccountTransactions(m.transactions)
++                groupAccountTransactionsWaits.remove(m.transactions.requestId)?.complete(m.transactions)
++            }
+             is Incoming.GroupCreated -> system(
+                 if (m.success) (m.message.ifBlank { "Group created" })
+                 else "Group creation failed: ${m.message.ifBlank { "the grid refused" }}",
+@@ -5199,6 +5233,138 @@ class ViewerSession(
+         circuit!!.send(Messages.groupTitlesRequest(agentId, sessionId, groupId, Uuid.random()))
+     }
+ 
++    /**
++     * Queries parcels owned by [groupId] via `PlacesQuery` (`Low 29`, `DFQ_GROUP_OWNED`)
++     * and awaits `PlacesReply` (`Low 30`) up to [timeoutMs]. Returns null on timeout.
++     */
++    suspend fun requestGroupOwnedParcels(groupId: Uuid, timeoutMs: Long = 8_000L): List<GroupOwnedParcel>? {
++        requireConnected()
++        val queryId = Uuid.random()
++        val waiter = CompletableDeferred<List<GroupOwnedParcel>>()
++        groupOwnedParcelsWaits[queryId] = waiter
++        circuit!!.send(
++            Messages.placesQuery(
++                agentId = agentId,
++                sessionId = sessionId,
++                queryId = queryId,
++                transactionId = groupId,
++                queryText = "",
++                flags = app.linkpoint.core.names.DirFindFlags.GROUP_OWNED,
++                category = app.linkpoint.core.directory.ParcelCategory.ANY,
++                simName = "",
++            ),
++        )
++        return try {
++            withTimeoutOrNull(timeoutMs) { waiter.await() }
++        } finally {
++            if (groupOwnedParcelsWaits[queryId] === waiter) groupOwnedParcelsWaits.remove(queryId)
++        }
++    }
++
++    /**
++     * Updates the resident's personal land tier contribution for [groupId]
++     * (`SetGroupContribution`, `Low 369`).
++     */
++    fun setGroupContribution(groupId: Uuid, contribution: Int) {
++        requireConnected()
++        require(contribution >= 0) { "Group land contribution cannot be negative" }
++        circuit!!.send(Messages.setGroupContribution(agentId, sessionId, groupId, contribution))
++    }
++
++    /**
++     * Requests the L$ planning summary for [groupId] (`GroupAccountSummaryRequest`, `Low 353`)
++     * and awaits `GroupAccountSummaryReply` (`Low 354`) up to [timeoutMs].
++     */
++    suspend fun requestGroupAccountSummary(
++        groupId: Uuid,
++        intervalDays: Int = 7,
++        currentInterval: Int = 0,
++        timeoutMs: Long = 8_000L,
++    ): GroupAccountSummary? {
++        requireConnected()
++        val requestId = Uuid.random()
++        val waiter = CompletableDeferred<GroupAccountSummary>()
++        groupAccountSummaryWaits[requestId] = waiter
++        circuit!!.send(
++            Messages.groupAccountSummaryRequest(
++                agentId = agentId,
++                sessionId = sessionId,
++                groupId = groupId,
++                requestId = requestId,
++                intervalDays = intervalDays,
++                currentInterval = currentInterval,
++            ),
++        )
++        return try {
++            withTimeoutOrNull(timeoutMs) { waiter.await() }
++        } finally {
++            if (groupAccountSummaryWaits[requestId] === waiter) groupAccountSummaryWaits.remove(requestId)
++        }
++    }
++
++    /**
++     * Requests the L$ period details for [groupId] (`GroupAccountDetailsRequest`, `Low 355`)
++     * and awaits `GroupAccountDetailsReply` (`Low 356`) up to [timeoutMs].
++     */
++    suspend fun requestGroupAccountDetails(
++        groupId: Uuid,
++        intervalDays: Int = 7,
++        currentInterval: Int = 0,
++        timeoutMs: Long = 8_000L,
++    ): GroupAccountDetails? {
++        requireConnected()
++        val requestId = Uuid.random()
++        val waiter = CompletableDeferred<GroupAccountDetails>()
++        groupAccountDetailsWaits[requestId] = waiter
++        circuit!!.send(
++            Messages.groupAccountDetailsRequest(
++                agentId = agentId,
++                sessionId = sessionId,
++                groupId = groupId,
++                requestId = requestId,
++                intervalDays = intervalDays,
++                currentInterval = currentInterval,
++            ),
++        )
++        return try {
++            withTimeoutOrNull(timeoutMs) { waiter.await() }
++        } finally {
++            if (groupAccountDetailsWaits[requestId] === waiter) groupAccountDetailsWaits.remove(requestId)
++        }
++    }
++
++    /**
++     * Requests the L$ sales/transactions history for [groupId]
++     * (`GroupAccountTransactionsRequest`, `Low 357`) and awaits
++     * `GroupAccountTransactionsReply` (`Low 358`) up to [timeoutMs].
++     */
++    suspend fun requestGroupAccountTransactions(
++        groupId: Uuid,
++        intervalDays: Int = 7,
++        currentInterval: Int = 0,
++        timeoutMs: Long = 8_000L,
++    ): GroupAccountTransactions? {
++        requireConnected()
++        val requestId = Uuid.random()
++        val waiter = CompletableDeferred<GroupAccountTransactions>()
++        groupAccountTransactionsWaits[requestId] = waiter
++        circuit!!.send(
++            Messages.groupAccountTransactionsRequest(
++                agentId = agentId,
++                sessionId = sessionId,
++                groupId = groupId,
++                requestId = requestId,
++                intervalDays = intervalDays,
++                currentInterval = currentInterval,
++            ),
++        )
++        return try {
++            withTimeoutOrNull(timeoutMs) { waiter.await() }
++        } finally {
++            if (groupAccountTransactionsWaits[requestId] === waiter) groupAccountTransactionsWaits.remove(requestId)
++        }
++    }
++
+     /**
+      * Fetch a group's members: through the GroupMemberData capability when
+      * the region offers it (the large-group path), else the UDP request.
+@@ -6966,6 +7132,10 @@ class ViewerSession(
+         eventInfoWaits.valuesSnapshot().forEach { it.cancel() }; eventInfoWaits.clear()
+         groupProfileWaits.valuesSnapshot().forEach { it.cancel() }; groupProfileWaits.clear()
+         joinGroupWaits.valuesSnapshot().forEach { it.cancel() }; joinGroupWaits.clear()
++        groupOwnedParcelsWaits.valuesSnapshot().forEach { it.cancel() }; groupOwnedParcelsWaits.clear()
++        groupAccountSummaryWaits.valuesSnapshot().forEach { it.cancel() }; groupAccountSummaryWaits.clear()
++        groupAccountDetailsWaits.valuesSnapshot().forEach { it.cancel() }; groupAccountDetailsWaits.clear()
++        groupAccountTransactionsWaits.valuesSnapshot().forEach { it.cancel() }; groupAccountTransactionsWaits.clear()
+         recordingConsentFlag = true; lastMotionTickMs = 0L
+         inFlightOnDemandTextures.valuesSnapshot().forEach { it.cancel() }; inFlightOnDemandTextures.clear()
+         _ownAvatarSitStatus.value = OwnAvatarSitStatus(); lastSignaledOwnAnimations = emptySet()
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/groups/GroupStore.kt b/src/commonMain/kotlin/app/linkpoint/core/groups/GroupStore.kt
+index b18ae65..dad1a4c 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/groups/GroupStore.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/groups/GroupStore.kt
+@@ -3,6 +3,9 @@ package app.linkpoint.core.groups
+ import app.linkpoint.base.Uuid
+ import app.linkpoint.core.llsd.asLlsdList
+ import app.linkpoint.core.llsd.asLlsdMap
++import app.linkpoint.core.model.GroupAccountDetails
++import app.linkpoint.core.model.GroupAccountSummary
++import app.linkpoint.core.model.GroupAccountTransactions
+ import app.linkpoint.core.model.GroupChatInvite
+ import app.linkpoint.core.model.GroupChatSession
+ import app.linkpoint.core.model.GroupInfo
+@@ -10,6 +13,7 @@ import app.linkpoint.core.model.GroupMember
+ import app.linkpoint.core.model.GroupNotice
+ import app.linkpoint.core.model.GroupNoticeAttachment
+ import app.linkpoint.core.model.GroupNoticeSummary
++import app.linkpoint.core.model.GroupOwnedParcel
+ import app.linkpoint.core.model.GroupProfile
+ import app.linkpoint.core.model.GroupRole
+ import app.linkpoint.core.model.GroupTitleChoice
+@@ -53,6 +57,18 @@ class GroupStore {
+     private val _invites = MutableStateFlow<List<GroupChatInvite>>(emptyList())
+     /** Chat-session invitations we have not answered yet. */
+     val invites: StateFlow<List<GroupChatInvite>> = _invites
++    private val _ownedParcels = MutableStateFlow<Map<Uuid, List<GroupOwnedParcel>>>(emptyMap())
++    /** Group-owned parcels keyed by group id, from PlacesReply (DFQ_GROUP_OWNED). */
++    val ownedParcels: StateFlow<Map<Uuid, List<GroupOwnedParcel>>> = _ownedParcels
++    private val _accountSummaries = MutableStateFlow<Map<Uuid, GroupAccountSummary>>(emptyMap())
++    /** Latest group L$ planning summary per group id. */
++    val accountSummaries: StateFlow<Map<Uuid, GroupAccountSummary>> = _accountSummaries
++    private val _accountDetails = MutableStateFlow<Map<Uuid, GroupAccountDetails>>(emptyMap())
++    /** Latest group L$ account details per group id. */
++    val accountDetails: StateFlow<Map<Uuid, GroupAccountDetails>> = _accountDetails
++    private val _accountTransactions = MutableStateFlow<Map<Uuid, GroupAccountTransactions>>(emptyMap())
++    /** Latest group L$ sales/transactions per group id. */
++    val accountTransactions: StateFlow<Map<Uuid, GroupAccountTransactions>> = _accountTransactions
+ 
+     fun applyNoticesList(groupId: Uuid, entries: List<GroupNoticeSummary>) {
+         _noticeLists.update { it + (groupId to entries) }
+@@ -157,11 +173,29 @@ class GroupStore {
+         _invites.update { list -> list.filterNot { it.sessionId == sessionId } }
+     }
+ 
++    fun applyOwnedParcels(groupId: Uuid, parcels: List<GroupOwnedParcel>) {
++        _ownedParcels.update { it + (groupId to parcels) }
++    }
++
++    fun applyAccountSummary(summary: GroupAccountSummary) {
++        _accountSummaries.update { it + (summary.groupId to summary) }
++    }
++
++    fun applyAccountDetails(details: GroupAccountDetails) {
++        _accountDetails.update { it + (details.groupId to details) }
++    }
++
++    fun applyAccountTransactions(transactions: GroupAccountTransactions) {
++        _accountTransactions.update { it + (transactions.groupId to transactions) }
++    }
++
+     fun clear() {
+         _notices.value = emptyMap(); _noticeLists.value = emptyMap()
+         _profiles.value = emptyMap(); _roles.value = emptyMap(); _members.value = emptyMap()
+         _titleChoices.value = emptyMap(); _ownTitles.value = emptyMap()
+         _chats.value = emptyMap(); _invites.value = emptyList()
++        _ownedParcels.value = emptyMap(); _accountSummaries.value = emptyMap()
++        _accountDetails.value = emptyMap(); _accountTransactions.value = emptyMap()
+     }
+ }
+ 
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt b/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt
+index 7f99b1f..aa8b06d 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt
+@@ -368,6 +368,83 @@ data class GroupNoticeSummary(
+     val hasAttachment: Boolean, val assetType: Int,
+ )
+ 
++/** One group-owned parcel row returned by PlacesReply (Low 30) for a DFQ_GROUP_OWNED PlacesQuery. */
++data class GroupOwnedParcel(
++    val ownerId: Uuid,
++    val name: String,
++    val description: String,
++    val actualArea: Int,
++    val billableArea: Int,
++    val flags: Int,
++    val globalX: Float,
++    val globalY: Float,
++    val globalZ: Float,
++    val simName: String,
++    val snapshotId: Uuid?,
++    val dwell: Float,
++    val price: Int,
++)
++
++/** Group L$ planning summary returned by GroupAccountSummaryReply (Low 354). */
++data class GroupAccountSummary(
++    val groupId: Uuid,
++    val requestId: Uuid,
++    val intervalDays: Int,
++    val currentInterval: Int,
++    val startDate: String,
++    val balance: Int,
++    val totalCredits: Int,
++    val totalDebits: Int,
++    val objectTaxCurrent: Int,
++    val lightTaxCurrent: Int,
++    val landTaxCurrent: Int,
++    val groupTaxCurrent: Int,
++    val parcelDirFeeCurrent: Int,
++    val objectTaxEstimate: Int,
++    val lightTaxEstimate: Int,
++    val landTaxEstimate: Int,
++    val groupTaxEstimate: Int,
++    val parcelDirFeeEstimate: Int,
++    val nonExemptMembers: Int,
++    val lastTaxDate: String,
++    val taxDate: String,
++)
++
++/** One line item from GroupAccountDetailsReply (Low 356). */
++data class GroupAccountDetailItem(
++    val description: String,
++    val amount: Int,
++)
++
++/** Group L$ period details returned by GroupAccountDetailsReply (Low 356). */
++data class GroupAccountDetails(
++    val groupId: Uuid,
++    val requestId: Uuid,
++    val intervalDays: Int,
++    val currentInterval: Int,
++    val startDate: String,
++    val items: List<GroupAccountDetailItem>,
++)
++
++/** One sale/transaction row from GroupAccountTransactionsReply (Low 358). */
++data class GroupAccountTransactionItem(
++    val time: String,
++    val user: String,
++    val type: Int,
++    val item: String,
++    val amount: Int,
++)
++
++/** Group L$ sales/transactions returned by GroupAccountTransactionsReply (Low 358). */
++data class GroupAccountTransactions(
++    val groupId: Uuid,
++    val requestId: Uuid,
++    val intervalDays: Int,
++    val currentInterval: Int,
++    val startDate: String,
++    val items: List<GroupAccountTransactionItem>,
++)
++
+ /** The attachment a group notice carries, as the notice IM's binary bucket describes it. */
+ data class GroupNoticeAttachment(val assetType: Int, val name: String)
+ 
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
+index 3eb894d..2873664 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
+@@ -1,7 +1,13 @@
+ package app.linkpoint.core.net
+ 
+ import app.linkpoint.base.Uuid
++import app.linkpoint.core.model.GroupAccountDetailItem
++import app.linkpoint.core.model.GroupAccountDetails
++import app.linkpoint.core.model.GroupAccountSummary
++import app.linkpoint.core.model.GroupAccountTransactionItem
++import app.linkpoint.core.model.GroupAccountTransactions
+ import app.linkpoint.core.model.GroupInfo
++import app.linkpoint.core.model.GroupOwnedParcel
+ import app.linkpoint.core.model.InventoryFolder
+ import app.linkpoint.core.model.InventoryItem
+ import app.linkpoint.core.money.MoneyTransaction
+@@ -250,6 +256,19 @@ sealed class Incoming {
+     data class GroupNoticesList(val groupId: Uuid, val entries: List<GroupNoticeSummary>) : Incoming()
+     /** A group's profile (GroupProfileReply, Low 352). */
+     data class GroupProfileReply(val profile: GroupProfile) : Incoming()
++    /** Group-owned parcel rows returned by PlacesReply (Low 30). */
++    data class PlacesReply(
++        val agentId: Uuid,
++        val queryId: Uuid,
++        val transactionId: Uuid,
++        val parcels: List<GroupOwnedParcel>,
++    ) : Incoming()
++    /** Group L$ planning summary (GroupAccountSummaryReply, Low 354). */
++    data class GroupAccountSummaryReply(val summary: GroupAccountSummary) : Incoming()
++    /** Group L$ account details (GroupAccountDetailsReply, Low 356). */
++    data class GroupAccountDetailsReply(val details: GroupAccountDetails) : Incoming()
++    /** Group L$ account transactions/sales (GroupAccountTransactionsReply, Low 358). */
++    data class GroupAccountTransactionsReply(val transactions: GroupAccountTransactions) : Incoming()
+     /** The dataserver's answer to a group creation (CreateGroupReply, Low 340). */
+     data class GroupCreated(val groupId: Uuid, val success: Boolean, val message: String) : Incoming()
+     /** The dataserver's answer to a join (JoinGroupReply, Low 344). */
+@@ -1952,6 +1971,97 @@ object Messages {
+     fun groupProfileRequest(agentId: Uuid, sessionId: Uuid, groupId: Uuid) =
+         Outgoing(Msg.GroupProfileRequest, agentData(agentId, sessionId).uuid(groupId).toByteArray(), true)
+ 
++    /**
++     * Query parcels owned by a group or agent (PlacesQuery, Low 29, zerocoded).
++     * For group-owned parcels pass [transactionId] = groupId and [flags] = DirFindFlags.GROUP_OWNED.
++     */
++    fun placesQuery(
++        agentId: Uuid,
++        sessionId: Uuid,
++        queryId: Uuid,
++        transactionId: Uuid,
++        queryText: String = "",
++        flags: Int = app.linkpoint.core.names.DirFindFlags.GROUP_OWNED,
++        category: Int = app.linkpoint.core.directory.ParcelCategory.ANY,
++        simName: String = "",
++    ) = Outgoing(
++        Msg.PlacesQuery,
++        agentData(agentId, sessionId)
++            .uuid(queryId)
++            .uuid(transactionId)
++            .str1(queryText)
++            .u32(flags.toLong() and 0xFFFFFFFFL)
++            .u8(category)
++            .str1(simName)
++            .toByteArray(),
++        true,
++    )
++
++    /** Update personal land tier contribution to a group (SetGroupContribution, Low 369). */
++    fun setGroupContribution(agentId: Uuid, sessionId: Uuid, groupId: Uuid, contribution: Int) =
++        Outgoing(
++            Msg.SetGroupContribution,
++            agentData(agentId, sessionId).uuid(groupId).s32(contribution).toByteArray(),
++            true,
++        )
++
++    /** Request group L$ planning summary (GroupAccountSummaryRequest, Low 353). */
++    fun groupAccountSummaryRequest(
++        agentId: Uuid,
++        sessionId: Uuid,
++        groupId: Uuid,
++        requestId: Uuid,
++        intervalDays: Int,
++        currentInterval: Int,
++    ) = Outgoing(
++        Msg.GroupAccountSummaryRequest,
++        agentData(agentId, sessionId)
++            .uuid(groupId)
++            .uuid(requestId)
++            .s32(intervalDays)
++            .s32(currentInterval)
++            .toByteArray(),
++        true,
++    )
++
++    /** Request group L$ account details (GroupAccountDetailsRequest, Low 355). */
++    fun groupAccountDetailsRequest(
++        agentId: Uuid,
++        sessionId: Uuid,
++        groupId: Uuid,
++        requestId: Uuid,
++        intervalDays: Int,
++        currentInterval: Int,
++    ) = Outgoing(
++        Msg.GroupAccountDetailsRequest,
++        agentData(agentId, sessionId)
++            .uuid(groupId)
++            .uuid(requestId)
++            .s32(intervalDays)
++            .s32(currentInterval)
++            .toByteArray(),
++        true,
++    )
++
++    /** Request group L$ account transactions/sales (GroupAccountTransactionsRequest, Low 357). */
++    fun groupAccountTransactionsRequest(
++        agentId: Uuid,
++        sessionId: Uuid,
++        groupId: Uuid,
++        requestId: Uuid,
++        intervalDays: Int,
++        currentInterval: Int,
++    ) = Outgoing(
++        Msg.GroupAccountTransactionsRequest,
++        agentData(agentId, sessionId)
++            .uuid(groupId)
++            .uuid(requestId)
++            .s32(intervalDays)
++            .s32(currentInterval)
++            .toByteArray(),
++        true,
++    )
++
+     /** Ask for a group's members over UDP (GroupMembersRequest, Low 366); the capability path is preferred when offered. */
+     fun groupMembersRequest(agentId: Uuid, sessionId: Uuid, groupId: Uuid, requestId: Uuid) =
+         Outgoing(Msg.GroupMembersRequest, agentData(agentId, sessionId).uuid(groupId).uuid(requestId).toByteArray(), true)
+@@ -2904,6 +3014,43 @@ object Messages {
+                 val fee = r.s32(); val limit = r.s32()
+                 Incoming.GroupInviteResponse(agent, invitee, group, role, fee, limit)
+             }
++            Msg.PlacesReply -> {
++                val agentId = r.uuid()
++                val queryId = r.uuid()
++                val transactionId = r.uuid()
++                val count = r.u8()
++                val parcels = List(count) {
++                    val ownerId = r.uuid()
++                    val name = r.str1()
++                    val desc = r.str1()
++                    val actualArea = r.s32()
++                    val billableArea = r.s32()
++                    val flags = r.u8()
++                    val globalX = r.f32()
++                    val globalY = r.f32()
++                    val globalZ = r.f32()
++                    val simName = r.str1()
++                    val snapshotId = r.uuid().takeIf { u -> u.mostSignificantBits != 0L || u.leastSignificantBits != 0L }
++                    val dwell = r.f32()
++                    val price = r.s32()
++                    GroupOwnedParcel(
++                        ownerId = ownerId,
++                        name = name,
++                        description = desc,
++                        actualArea = actualArea,
++                        billableArea = billableArea,
++                        flags = flags,
++                        globalX = globalX,
++                        globalY = globalY,
++                        globalZ = globalZ,
++                        simName = simName,
++                        snapshotId = snapshotId,
++                        dwell = dwell,
++                        price = price,
++                    )
++                }.filterNot { it.ownerId.mostSignificantBits == 0L && it.ownerId.leastSignificantBits == 0L && it.name.isEmpty() }
++                Incoming.PlacesReply(agentId, queryId, transactionId, parcels)
++            }
+             Msg.GroupProfileReply -> {
+                 r.uuid() // AgentData
+                 val id = r.uuid(); val name = r.str1(); val charter = r.str2(); val show = r.bool()
+@@ -2916,6 +3063,103 @@ object Messages {
+                     GroupProfile(id, name, charter, show, title, powers, insignia, founder, fee, open, money, members, roles, publish, mature, ownerRole),
+                 )
+             }
++            Msg.GroupAccountSummaryReply -> {
++                r.uuid() // AgentData: AgentID
++                val groupId = r.uuid()
++                val requestId = r.uuid()
++                val intervalDays = r.s32()
++                val currentInterval = r.s32()
++                val startDate = r.str1()
++                val balance = r.s32()
++                val totalCredits = r.s32()
++                val totalDebits = r.s32()
++                val objectTaxCurrent = r.s32()
++                val lightTaxCurrent = r.s32()
++                val landTaxCurrent = r.s32()
++                val groupTaxCurrent = r.s32()
++                val parcelDirFeeCurrent = r.s32()
++                val objectTaxEstimate = r.s32()
++                val lightTaxEstimate = r.s32()
++                val landTaxEstimate = r.s32()
++                val groupTaxEstimate = r.s32()
++                val parcelDirFeeEstimate = r.s32()
++                val nonExemptMembers = r.s32()
++                val lastTaxDate = r.str1()
++                val taxDate = r.str1()
++                Incoming.GroupAccountSummaryReply(
++                    GroupAccountSummary(
++                        groupId = groupId,
++                        requestId = requestId,
++                        intervalDays = intervalDays,
++                        currentInterval = currentInterval,
++                        startDate = startDate,
++                        balance = balance,
++                        totalCredits = totalCredits,
++                        totalDebits = totalDebits,
++                        objectTaxCurrent = objectTaxCurrent,
++                        lightTaxCurrent = lightTaxCurrent,
++                        landTaxCurrent = landTaxCurrent,
++                        groupTaxCurrent = groupTaxCurrent,
++                        parcelDirFeeCurrent = parcelDirFeeCurrent,
++                        objectTaxEstimate = objectTaxEstimate,
++                        lightTaxEstimate = lightTaxEstimate,
++                        landTaxEstimate = landTaxEstimate,
++                        groupTaxEstimate = groupTaxEstimate,
++                        parcelDirFeeEstimate = parcelDirFeeEstimate,
++                        nonExemptMembers = nonExemptMembers,
++                        lastTaxDate = lastTaxDate,
++                        taxDate = taxDate,
++                    ),
++                )
++            }
++            Msg.GroupAccountDetailsReply -> {
++                r.uuid() // AgentData: AgentID
++                val groupId = r.uuid()
++                val requestId = r.uuid()
++                val intervalDays = r.s32()
++                val currentInterval = r.s32()
++                val startDate = r.str1()
++                val items = List(r.u8()) {
++                    GroupAccountDetailItem(description = r.str1(), amount = r.s32())
++                }
++                Incoming.GroupAccountDetailsReply(
++                    GroupAccountDetails(
++                        groupId = groupId,
++                        requestId = requestId,
++                        intervalDays = intervalDays,
++                        currentInterval = currentInterval,
++                        startDate = startDate,
++                        items = items,
++                    ),
++                )
++            }
++            Msg.GroupAccountTransactionsReply -> {
++                r.uuid() // AgentData: AgentID
++                val groupId = r.uuid()
++                val requestId = r.uuid()
++                val intervalDays = r.s32()
++                val currentInterval = r.s32()
++                val startDate = r.str1()
++                val items = List(r.u8()) {
++                    GroupAccountTransactionItem(
++                        time = r.str1(),
++                        user = r.str1(),
++                        type = r.s32(),
++                        item = r.str1(),
++                        amount = r.s32(),
++                    )
++                }
++                Incoming.GroupAccountTransactionsReply(
++                    GroupAccountTransactions(
++                        groupId = groupId,
++                        requestId = requestId,
++                        intervalDays = intervalDays,
++                        currentInterval = currentInterval,
++                        startDate = startDate,
++                        items = items,
++                    ),
++                )
++            }
+             Msg.GroupMembersReply -> {
+                 r.uuid() // AgentData
+                 val group = r.uuid(); val request = r.uuid(); val count = r.s32()
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
+index bdd3529..61fa3b8 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
+@@ -62,6 +62,8 @@ object Msg {
+     val AttachedSoundGainChange = medium(14)
+     val PreloadSound = medium(15)
+     val UseCircuitCode = low(3)
++    val PlacesQuery = low(29)
++    val PlacesReply = low(30)
+     val DirFindQuery = low(31)
+     val DirPlacesQuery = low(33)
+     val DirPlacesReply = low(35)
+@@ -237,9 +239,16 @@ object Msg {
+     val InviteGroupResponse = low(350)
+     val GroupProfileRequest = low(351)
+     val GroupProfileReply = low(352)
++    val GroupAccountSummaryRequest = low(353)
++    val GroupAccountSummaryReply = low(354)
++    val GroupAccountDetailsRequest = low(355)
++    val GroupAccountDetailsReply = low(356)
++    val GroupAccountTransactionsRequest = low(357)
++    val GroupAccountTransactionsReply = low(358)
+     val GroupMembersRequest = low(366)
+     val GroupMembersReply = low(367)
+     val ActivateGroup = low(368)
++    val SetGroupContribution = low(369)
+     val SetGroupAcceptNotices = low(370)
+     val GroupRoleDataRequest = low(371)
+     val GroupRoleDataReply = low(372)

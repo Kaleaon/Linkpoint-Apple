@@ -227,6 +227,29 @@ enum WorldDrawerGeometry {
                             restoreTargetPresent: !cockpit.zenMode,
                             onFocusAction: onFocusAction
                         )
+                    case .beacons:
+                        BeaconsPanelView(
+                            onClose: {
+                                for cue in UiInteractionCuePolicy
+                                    .drawerCloseCues(owner: .drawer) {
+                                    UiInteractionCuePlayer.shared.play(
+                                        cue,
+                                        settings: voiceStore
+                                            .soundAudioSettings
+                                    )
+                                }
+                                cockpit.closeTool()
+                            }
+                        )
+                        .frame(maxWidth: WorldDrawerGeometry.toolsMaxWidth)
+                        .linkpointOverlayPane(.toolsMenu)
+                        .linkpointNonModalPanelFocus(
+                            panelId: "world_drawer_beacons",
+                            focusKey: "beacons",
+                            restoreElementId: "world_beacons_chip",
+                            restoreTargetPresent: !cockpit.zenMode,
+                            onFocusAction: onFocusAction
+                        )
                     case .eepEditor, .none:
                         EmptyView()
                     }

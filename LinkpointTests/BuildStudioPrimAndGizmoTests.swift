@@ -100,6 +100,188 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
         XCTAssertGreaterThan(wire.profileHollow, 0)
     }
 
+    func testPrimTypeAndHollowShapeBitpackingAndRoundTrip() {
+        var draft = BuildStudioPrimShapeDraft()
+        XCTAssertEqual(draft.primType, .box)
+        XCTAssertEqual(draft.hollowShape, .defaultShape)
+        XCTAssertEqual(draft.pathCurve, 0x10)
+        XCTAssertEqual(draft.profileCurve, 0x01)
+
+        draft.applyHollowShape(.square)
+        XCTAssertEqual(draft.primType, .box)
+        XCTAssertEqual(draft.hollowShape, .square)
+        XCTAssertEqual(draft.profileCurve, 0x21)
+
+        // Switching prim type preserves hollow shape high nibble
+        draft.applyPrimType(.torus)
+        XCTAssertEqual(draft.primType, .torus)
+        XCTAssertEqual(draft.hollowShape, .square)
+        XCTAssertEqual(draft.pathCurve, 0x20)
+        XCTAssertEqual(draft.profileCurve, 0x20)
+        // Switching from linear prim to circular-path prim applies default hole size
+        XCTAssertEqual(draft.holeSizeX, 1.0, accuracy: 0.0001)
+        XCTAssertEqual(draft.holeSizeY, 0.25, accuracy: 0.0001)
+
+        // Switching between circular prims preserves custom hole size
+        draft.holeSizeX = 0.75
+        draft.holeSizeY = 0.40
+        draft.applyPrimType(.tube)
+        XCTAssertEqual(draft.primType, .tube)
+        XCTAssertEqual(draft.pathCurve, 0x20)
+        XCTAssertEqual(draft.profileCurve, 0x21)
+        XCTAssertEqual(draft.holeSizeX, 0.75, accuracy: 0.0001)
+        XCTAssertEqual(draft.holeSizeY, 0.40, accuracy: 0.0001)
+
+        draft.applyHollowShape(.triangle)
+        XCTAssertEqual(draft.profileCurve, 0x31)
+        XCTAssertEqual(draft.hollowShape, .triangle)
+        XCTAssertEqual(draft.primType, .tube)
+
+        // Verify all 7 standard prim types round-trip cleanly
+        let expectedCurves: [(BuildStudioPrimType, Int, Int)] = [
+            (.box, 0x10, 1),
+            (.cylinder, 0x10, 0),
+            (.prism, 0x10, 3),
+            (.sphere, 0x20, 5),
+            (.torus, 0x20, 0),
+            (.tube, 0x20, 1),
+            (.ring, 0x20, 3),
+        ]
+        for (type, expectedPath, expectedProfile) in expectedCurves {
+            var candidate = BuildStudioPrimShapeDraft()
+            candidate.applyPrimType(type)
+            XCTAssertEqual(candidate.pathCurve, expectedPath)
+            XCTAssertEqual(candidate.profileCurve & 0x0F, expectedProfile)
+            XCTAssertEqual(candidate.primType, type)
+        }
+    }
+
+    func testPrimShapePreservesUnknownPathAndProfileCurves() {
+        // Circle2 (0x30) and non-standard profile low nibble (e.g. 2 = iso triangle)
+        var circle2Draft = BuildStudioPrimShapeDraft(pathCurve: 0x30, profileCurve: 0x12)
+        XCTAssertNil(circle2Draft.primType)
+        XCTAssertEqual(circle2Draft.hollowShape, .circle)
+        XCTAssertEqual(circle2Draft.wireFields.pathCurve, 0x30)
+        XCTAssertEqual(circle2Draft.wireFields.profileCurve, 0x12)
+
+        // Clamping must not overwrite unknown curves
+        let clamped = circle2Draft.clamped()
+        XCTAssertEqual(clamped.pathCurve, 0x30)
+        XCTAssertEqual(clamped.profileCurve, 0x12)
+
+        // Picking a standard type explicitly replaces them while keeping hollow shape
+        circle2Draft.applyPrimType(.ring)
+        XCTAssertEqual(circle2Draft.primType, .ring)
+        XCTAssertEqual(circle2Draft.pathCurve, 0x20)
+        XCTAssertEqual(circle2Draft.profileCurve, 0x13)
+    }
+
+    func testPrimShapeProfileCutRadiusOffsetAndHoleSizeClamping() {
+        let draft = BuildStudioPrimShapeDraft(
+            pathCurve: 0x20,
+            profileCurve: 0x00,
+            radiusOffset: 3.5,
+            profileBegin: 0.95,
+            profileEnd: 0.40,
+            holeSizeX: 0.01,
+            holeSizeY: 0.99
+        )
+        XCTAssertEqual(draft.radiusOffset, 1.0, accuracy: 0.0001)
+        XCTAssertEqual(draft.profileBegin, 0.95, accuracy: 0.0001)
+        XCTAssertEqual(draft.profileEnd, 0.97, accuracy: 0.0001)
+        XCTAssertGreaterThanOrEqual(draft.profileEnd - draft.profileBegin, 0.0199)
+        XCTAssertEqual(draft.holeSizeX, 0.05, accuracy: 0.0001)
+        XCTAssertEqual(draft.holeSizeY, 0.50, accuracy: 0.0001)
+
+        let negativeRadius = BuildStudioPrimShapeDraft(radiusOffset: -5.0)
+        XCTAssertEqual(negativeRadius.radiusOffset, -1.0, accuracy: 0.0001)
+    }
+
+    func testPrimShapeWireEncodingLinearVsCircularPathScale() {
+        // Linear prim (Box): pathScaleX/Y derive from taperX/Y
+        let box = BuildStudioPrimShapeDraft(
+            pathCurve: 0x10,
+            profileCurve: 0x01,
+            taperX: 0.25,
+            taperY: -0.50,
+            holeSizeX: 0.40,
+            holeSizeY: 0.20
+        )
+        let boxWire = box.wireFields
+        XCTAssertEqual(boxWire.pathScaleX, 75)
+        XCTAssertEqual(boxWire.pathScaleY, 150)
+
+        // Circular-path prim (Torus): pathScaleX/Y derive from holeSizeX/Y
+        let torus = BuildStudioPrimShapeDraft(
+            pathCurve: 0x20,
+            profileCurve: 0x00,
+            taperX: 0.25,
+            taperY: -0.50,
+            radiusOffset: 0.50,
+            profileBegin: 0.10,
+            profileEnd: 0.80,
+            holeSizeX: 0.80,
+            holeSizeY: 0.25
+        )
+        let torusWire = torus.wireFields
+        XCTAssertEqual(torusWire.pathScaleX, 80)
+        XCTAssertEqual(torusWire.pathScaleY, 25)
+        XCTAssertEqual(torusWire.pathTaperX, 25)
+        XCTAssertEqual(torusWire.pathTaperY, -50 & 0xFF)
+        XCTAssertEqual(torusWire.pathRadiusOffset, 50)
+        XCTAssertEqual(torusWire.profileBegin, 5000)
+        XCTAssertEqual(torusWire.profileEnd, 10000)
+
+        // Initializer from PrimParams populates holeSizeX and holeSizeY from pathScaleX/Y
+        var params = PrimParams()
+        params.pathCurve = 0x20
+        params.profileCurve = 0x10
+        params.pathScaleX = 0.65
+        params.pathScaleY = 0.35
+        let fromParams = BuildStudioPrimShapeDraft(from: params)
+        XCTAssertEqual(fromParams.primType, .torus)
+        XCTAssertEqual(fromParams.hollowShape, .circle)
+        XCTAssertEqual(fromParams.holeSizeX, 0.65, accuracy: 0.0001)
+        XCTAssertEqual(fromParams.holeSizeY, 0.35, accuracy: 0.0001)
+        XCTAssertEqual(fromParams.wireFields.pathScaleX, 65)
+        XCTAssertEqual(fromParams.wireFields.pathScaleY, 35)
+    }
+
+    func testPrimShapeContextualControlsByPrimType() {
+        let box = BuildStudioPrimShapeDraft(pathCurve: 0x10, profileCurve: 0x01)
+        XCTAssertTrue(box.usesLinearSliceSemantics)
+        XCTAssertEqual(box.secondaryCutBeginTitle, "Slice Begin")
+        XCTAssertEqual(box.secondaryCutEndTitle, "Slice End")
+        XCTAssertTrue(box.supportsTaper)
+        XCTAssertTrue(box.supportsTopShear)
+        XCTAssertFalse(box.supportsHoleSize)
+        XCTAssertFalse(box.supportsRevolutions)
+        XCTAssertFalse(box.supportsRadiusOffset)
+        XCTAssertFalse(box.supportsSkew)
+
+        let sphere = BuildStudioPrimShapeDraft(pathCurve: 0x20, profileCurve: 0x05)
+        XCTAssertFalse(sphere.usesLinearSliceSemantics)
+        XCTAssertEqual(sphere.secondaryCutBeginTitle, "Dimple Begin")
+        XCTAssertEqual(sphere.secondaryCutEndTitle, "Dimple End")
+        XCTAssertFalse(sphere.supportsTaper)
+        XCTAssertFalse(sphere.supportsTopShear)
+        XCTAssertFalse(sphere.supportsHoleSize)
+        XCTAssertFalse(sphere.supportsRevolutions)
+        XCTAssertFalse(sphere.supportsRadiusOffset)
+        XCTAssertFalse(sphere.supportsSkew)
+
+        let torus = BuildStudioPrimShapeDraft(pathCurve: 0x20, profileCurve: 0x00)
+        XCTAssertFalse(torus.usesLinearSliceSemantics)
+        XCTAssertEqual(torus.secondaryCutBeginTitle, "Profile Cut Begin")
+        XCTAssertEqual(torus.secondaryCutEndTitle, "Profile Cut End")
+        XCTAssertTrue(torus.supportsTaper)
+        XCTAssertTrue(torus.supportsTopShear)
+        XCTAssertTrue(torus.supportsHoleSize)
+        XCTAssertTrue(torus.supportsRevolutions)
+        XCTAssertTrue(torus.supportsRadiusOffset)
+        XCTAssertTrue(torus.supportsSkew)
+    }
+
     // MARK: - Object Flags & Permissions
 
     func testObjectFlagsDefaultsAndValues() {

@@ -114,6 +114,7 @@ final class SessionBridge {
     }
 
     private let flowSubscriptions = FlowSubscriptionBag()
+    private let inventorySnapshotBridge = InventorySnapshotBridge()
     /// Mirror cycle 653: retained initial-connect result
     /// (attempt token, supersede-at-dispatch, MFA
     /// single-owner). A late/duplicate login callback for
@@ -139,6 +140,8 @@ final class SessionBridge {
     private var reconnectToken655 = ReconnectAttemptToken655()
     /// Shared `AVAudioSession` coordinator owned by the app shell.
     private let audioSessionCoordinator = AvAudioSessionCoordinator()
+    /// Dedicated Media Filter store for parcel audio and parcel media hosts.
+    let parcelMediaFilterStore: ParcelMediaFilterStore
     /// Native `AVPlayer` parcel audio controller observing `TeleportStore.currentParcel`.
     let parcelAudioPlayer: ParcelAudioPlayerController
     /// Dual-path `AVAudioEngine` in-world 3D spatial audio engine (`.HRTFHQ` +
@@ -389,14 +392,12 @@ final class SessionBridge {
     /// never overwrites the last known state, and a
     /// friend absent from this map has no known state
     /// yet, so first sight stays silent.
-    private struct CachedAgentIdentity {
-        var displayName: String?
-        var username: String?
-    }
-
     private var lastKnownFriendOnline: [UUID: Bool] = [:]
+    /// Cached resolved agent display names and usernames from `session.nameStore.names`
+    /// for 3D avatar name tag projection.
+    private var cachedAgentNameDetails: [UUID: (displayName: String, username: String?)] = [:]
+    /// Cached friend UUIDs from `session.friends` for 3D avatar name tag friend color coding.
     private var cachedFriendIds: Set<UUID> = []
-    private var cachedAgentIdentities: [UUID: CachedAgentIdentity] = [:]
     /// Whether the previous teleport-session emission
     /// was already completed (session 1504); nil before
     /// the first emission and after a nil emission, so
@@ -801,6 +802,7 @@ final class SessionBridge {
         objectPropertiesGateway: (any ObjectPropertiesGateway)? = nil,
         objectCommerceGateway: (any ObjectCommerceGateway)? = nil,
         taskInventoryGateway: (any TaskInventoryGateway)? = nil,
+        groupChatModerationGateway: (any GroupChatModerationGateway)? = nil,
         localRegionRuntime: LocalRegionRuntime? = nil
     ) {
         self.localRegionRuntime = localRegionRuntime ?? LocalRegionRuntime()
@@ -989,18 +991,31 @@ final class SessionBridge {
             motionGateway: resolvedMotion,
             streamingGateway: resolvedStreaming
         )
+        let mediaFilter = ParcelMediaFilterStore()
+        self.parcelMediaFilterStore = mediaFilter
         self.parcelAudioPlayer = ParcelAudioPlayerController(
-            audioSessionCoordinator: audioSessionCoordinator
+            audioSessionCoordinator: audioSessionCoordinator,
+            mediaFilterStore: mediaFilter
         )
 
         anchor.bridge = self
         self.socialChatStore.residentProfileGateway = residentProfileGateway
             ?? LiveResidentProfileGateway(bridge: self, agentProfileFallback: httpProfileGateway)
+        self.socialChatStore.groupChatModerationGateway = groupChatModerationGateway
+            ?? LiveGroupChatModerationGateway(
+                capabilityUrlProvider: { anchor.bridge?.lifecycleStore.sessionCapabilities["ChatSessionRequest"] },
+                endpointPolicyProvider: { anchor.bridge?.lifecycleStore.endpointSecurityPolicy ?? .publicOnly },
+                hasSessionProvider: { anchor.bridge?.session != nil }
+            )
 
         wireStoreCallbacks()
         wireMcpBridgeHostActions()
         self.parcelAudioPlayer.onParcelAudioStateChanged = { [weak self] state in
             self?.voiceStore.applyParcelAudioState(state)
+        }
+        self.parcelAudioPlayer.onStreamEnabledChanged = { [weak self] enabled in
+            guard let self, self.voiceStore.soundAudioSettings.parcelStreamEnabled != enabled else { return }
+            self.voiceStore.setParcelStreamEnabled(enabled)
         }
         self.parcelAudioPlayer.attach(
             teleportStore: teleportStore,
@@ -1270,6 +1285,10 @@ final class SessionBridge {
             self?.commerceInventoryStore.outfitLookbookStore.clearAccountData(
                 gridKey: profile.gridKey,
                 name: profile.name
+            )
+            OfflineOutboxStore.shared.clearAccount(
+                gridKey: profile.gridKey,
+                accountName: profile.name
             )
         }
         lifecycleStore.onPlayAlertFeedback = { [weak self] in
@@ -1669,6 +1688,36 @@ final class SessionBridge {
                 authority: authority,
                 hasSession: self.session != nil
             )
+        }
+        teleportStore.requestParcelObjectOwnersHandler = { [weak self] parcelLocalId in
+            guard let self else { return .failed("Session unavailable.") }
+            return await self.parcelAdminGateway.requestParcelObjectOwners(
+                parcelLocalId: parcelLocalId,
+                hasSession: self.session != nil
+            )
+        }
+        teleportStore.resolveParcelObjectOwnerNamesHandler = { [weak self] entries in
+            guard let self else { return entries }
+            if let session = self.session {
+                let residentIds: [UUID?] = entries.compactMap { $0.isGroupOwned ? nil : $0.ownerId }
+                if !residentIds.isEmpty {
+                    await self.resolveMissingAgentNames(for: residentIds, in: session)
+                }
+            }
+            let knownAgentNames = self.commerceInventoryStore.knownAgentNames
+            return entries.map { entry in
+                var updated = entry
+                if entry.isGroupOwned {
+                    let groupName = self.socialChatStore.resolveGroupName(for: entry.ownerId)
+                    if !groupName.isEmpty, groupName != "Invited group" {
+                        updated.displayName = groupName
+                    }
+                } else if let resolved = knownAgentNames[entry.ownerId],
+                          !resolved.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    updated.displayName = resolved
+                }
+                return updated
+            }
         }
         teleportStore.requestEstateCovenantHandler = { [weak self] parcelLocalId in
             guard let self else { return .failed("Session unavailable.") }
@@ -2416,6 +2465,56 @@ final class SessionBridge {
                 Task { @MainActor in completion(createdUUID, error) }
             }
         }
+        commerceInventoryStore.onCreateUdpWearable = { [weak self] folderId, params, transactionId, callbackId in
+            guard let self, let session = self.session, let agentId = self.commerceInventoryStore.selfId else {
+                throw InventoryBridgeError.noSession
+            }
+            let beforeIds = Set(
+                (self.commerceInventoryStore.inventorySnapshot.items[folderId] ?? []).map(\.id)
+            )
+            let packet = RadarWire.createInventoryItem(
+                agentId: agentId,
+                sessionId: InventoryStreaming.nullUuid,
+                folderId: folderId,
+                transactionId: transactionId,
+                callbackId: callbackId,
+                nextOwnerMask: UInt32(AssetUploadLogic.fullPermissionsMask),
+                assetType: params.assetType,
+                invType: params.invType,
+                wearableType: params.wearableTypeCode,
+                name: params.name,
+                description: params.description
+            )
+            let sent = Self.sendRawUdpPacket(on: session, messageId: packet.id, body: packet.body)
+            guard sent else {
+                throw InventoryBridgeError.wearableCreateUnavailable
+            }
+            let timing = WearableUdpPersistencePolicy.Timing.standard
+            for attempt in 0 ..< timing.fallbackPollAttempts {
+                guard let delayMs = timing.fallbackDelayMs(attempt: attempt) else { break }
+                try? await Task.sleep(for: .milliseconds(delayMs))
+                guard self.session != nil else {
+                    throw InventoryBridgeError.noSession
+                }
+                await self.commerceInventoryStore.refreshFolderBestEffort(folderId)
+                let folderItems = (self.commerceInventoryStore.inventorySnapshot.items[folderId] ?? []).map {
+                    WearableUdpPersistencePolicy.FolderItem(itemId: $0.id, assetType: $0.assetType)
+                }
+                switch WearableUdpPersistencePolicy.fallbackCandidate(
+                    folderItems: folderItems,
+                    beforeIds: beforeIds,
+                    assetType: params.assetType
+                ) {
+                case .accepted(let realItemId):
+                    return realItemId
+                case .ambiguous:
+                    return nil
+                case .keepPolling:
+                    continue
+                }
+            }
+            return nil
+        }
         let fetchParsedNotecard: (
             UUID,
             String,
@@ -2459,6 +2558,38 @@ final class SessionBridge {
         commerceInventoryStore.onFetchNotecardText = { assetId, capUrl, notecardSession, completion in
             fetchParsedNotecard(assetId, capUrl, notecardSession) { parsed, error in
                 completion(parsed?.bodyText, error)
+            }
+        }
+        commerceInventoryStore.onFetchLandmarkAsset = { [weak self] assetId, capUrl, assetSession in
+            let policy = self?.lifecycleStore.endpointSecurityPolicy ?? .publicOnly
+            guard (try? policy.validateUrl(capUrl)) != nil,
+                  var components = URLComponents(string: capUrl)
+            else {
+                return nil
+            }
+            var items = components.queryItems ?? []
+            items.append(URLQueryItem(name: "landmark_id", value: assetId.uuidString.lowercased()))
+            components.queryItems = items
+            guard let url = components.url,
+                  (try? policy.validateUrl(url.absoluteString)) != nil
+            else {
+                return nil
+            }
+            let request = NotecardFetchSession.makeRequest(url: url)
+            do {
+                let (data, response) = try await assetSession.boundedData(
+                    for: request,
+                    maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+                )
+                let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                guard (200 ..< 300).contains(status),
+                      let text = String(data: data, encoding: .utf8)
+                else {
+                    return nil
+                }
+                return LandmarkOrganizationPolicy.parseLandmarkAsset(text)
+            } catch {
+                return nil
             }
         }
         commerceInventoryStore.onCopyInventoryFromNotecard = { [weak self] notecardItemId, objectId, itemId, targetFolderId, completion in
@@ -2804,9 +2935,12 @@ final class SessionBridge {
                 mono: mono
             )
         }
-        commerceInventoryStore.onFetchScriptSource = { [weak self] target in
+        commerceInventoryStore.onFetchScriptSource = { [weak self] target, notecardSession in
             guard let self else { throw InventoryBridgeError.noSession }
-            return try await self.fetchScriptSourceFromBridge(target: target)
+            return try await self.fetchScriptSourceFromBridge(
+                target: target,
+                notecardSession: notecardSession
+            )
         }
         commerceInventoryStore.onSaveCompileScript = { [weak self] target, source, running, mono in
             guard let session = self?.session else {
@@ -2954,17 +3088,23 @@ final class SessionBridge {
         commerceInventoryStore.onTouchObject = { [weak self] localId in
             self?.session?.touchObject(localId: Int64(localId), surface: nil)
         }
-        commerceInventoryStore.onTouchObjectFace = { [weak self] localId, face, uv, st in
+        commerceInventoryStore.onTouchObjectFace = { [weak self] localId, face, uv, st, position in
             guard let session = self?.session else { return }
             let safeUv0 = uv.0.isFinite ? uv.0 : 0.5
             let safeUv1 = uv.1.isFinite ? uv.1 : 0.5
             let safeSt0 = st.0.isFinite ? st.0 : 0.5
             let safeSt1 = st.1.isFinite ? st.1 : 0.5
+            let safePosition: [Float]
+            if let position, position.0.isFinite, position.1.isFinite, position.2.isFinite {
+                safePosition = [position.0, position.1, position.2]
+            } else {
+                safePosition = [0, 0, 0]
+            }
             let surface = linkpoint_base.Messages.GrabSurfaceInfo(
                 uvCoord: Self.kotlinFloatArray(from: [safeUv0, safeUv1, 0]),
                 stCoord: Self.kotlinFloatArray(from: [safeSt0, safeSt1, 0]),
                 faceIndex: Int32(face),
-                position: Self.kotlinFloatArray(from: [0, 0, 0]),
+                position: Self.kotlinFloatArray(from: safePosition),
                 normal: Self.kotlinFloatArray(from: [0, 0, 0]),
                 binormal: Self.kotlinFloatArray(from: [0, 0, 0])
             )
@@ -3824,6 +3964,235 @@ final class SessionBridge {
                 completion(.failure(DirectoryBridgeError(
                     message: "Managing group bans is not supported on this grid or base build."
                 )))
+            }
+        }
+        socialChatStore.onRequestGroupOwnedParcels = { [weak self] groupId, completion in
+            guard let self, let session = self.session else {
+                completion(.failure(DirectoryBridgeError(message: "Not connected to grid.")))
+                return
+            }
+            guard let coreGroupId = Uuid.companion.parse(text: groupId.uuidString) else {
+                completion(.failure(DirectoryBridgeError(message: "Invalid group identifier.")))
+                return
+            }
+            let selector = NSSelectorFromString("requestGroupOwnedParcelsGroupId:timeoutMs:completionHandler:")
+            guard (session as NSObject).responds(to: selector) else {
+                completion(.failure(DirectoryBridgeError(
+                    message: "Group land parcel queries are not supported on this grid or base build."
+                )))
+                return
+            }
+            Task { @MainActor in
+                do {
+                    guard let parcels = try await session.requestGroupOwnedParcels(
+                        groupId: coreGroupId,
+                        timeoutMs: 8_000
+                    ) else {
+                        completion(.failure(DirectoryBridgeError(
+                            message: "Group land parcel query timed out. The grid may not support this request."
+                        )))
+                        return
+                    }
+                    let mapped: [GroupOwnedParcelRow] = parcels.map { parcel in
+                        let ownerId = UUID(uuidString: "\(parcel.ownerId)") ?? groupId
+                        let snapshotId = parcel.snapshotId.flatMap { UUID(uuidString: "\($0)") }
+                        return GroupOwnedParcelRow(
+                            ownerId: ownerId,
+                            name: parcel.name,
+                            description: parcel.description_,
+                            actualArea: Int(parcel.actualArea),
+                            billableArea: Int(parcel.billableArea),
+                            flags: Int(parcel.flags),
+                            globalX: Double(parcel.globalX),
+                            globalY: Double(parcel.globalY),
+                            globalZ: Double(parcel.globalZ),
+                            simName: parcel.simName,
+                            snapshotId: snapshotId,
+                            dwell: parcel.dwell,
+                            price: Int(parcel.price)
+                        )
+                    }
+                    completion(.success(mapped))
+                } catch {
+                    completion(.failure(error))
+                }
+            }
+        }
+        socialChatStore.onSetGroupContribution = { [weak self] groupId, contribution, completion in
+            guard let self, let session = self.session else {
+                completion(.failure(DirectoryBridgeError(message: "Not connected to grid.")))
+                return
+            }
+            guard let coreGroupId = Uuid.companion.parse(text: groupId.uuidString) else {
+                completion(.failure(DirectoryBridgeError(message: "Invalid group identifier.")))
+                return
+            }
+            let selector = NSSelectorFromString("setGroupContributionGroupId:contribution:")
+            guard (session as NSObject).responds(to: selector) else {
+                completion(.failure(DirectoryBridgeError(
+                    message: "Updating group land contributions is not supported on this grid or base build."
+                )))
+                return
+            }
+            session.setGroupContribution(groupId: coreGroupId, contribution: Int32(contribution))
+            completion(.success(()))
+        }
+        socialChatStore.onRequestGroupAccountSummary = { [weak self] groupId, intervalDays, currentInterval, completion in
+            guard let self, let session = self.session else {
+                completion(.failure(DirectoryBridgeError(message: "Not connected to grid.")))
+                return
+            }
+            guard let coreGroupId = Uuid.companion.parse(text: groupId.uuidString) else {
+                completion(.failure(DirectoryBridgeError(message: "Invalid group identifier.")))
+                return
+            }
+            let selector = NSSelectorFromString("requestGroupAccountSummaryGroupId:intervalDays:currentInterval:timeoutMs:completionHandler:")
+            guard (session as NSObject).responds(to: selector) else {
+                completion(.failure(DirectoryBridgeError(
+                    message: "Group L$ accounting is not supported on this grid or base build."
+                )))
+                return
+            }
+            Task { @MainActor in
+                do {
+                    guard let summary = try await session.requestGroupAccountSummary(
+                        groupId: coreGroupId,
+                        intervalDays: Int32(intervalDays),
+                        currentInterval: Int32(currentInterval),
+                        timeoutMs: 8_000
+                    ) else {
+                        completion(.failure(DirectoryBridgeError(
+                            message: "Group L$ summary request timed out."
+                        )))
+                        return
+                    }
+                    let resolvedGroupId = UUID(uuidString: "\(summary.groupId)") ?? groupId
+                    completion(.success(GroupAccountSummarySnapshot(
+                        groupId: resolvedGroupId,
+                        intervalDays: Int(summary.intervalDays),
+                        currentInterval: Int(summary.currentInterval),
+                        startDate: summary.startDate,
+                        balance: Int(summary.balance),
+                        totalCredits: Int(summary.totalCredits),
+                        totalDebits: Int(summary.totalDebits),
+                        objectTaxCurrent: Int(summary.objectTaxCurrent),
+                        lightTaxCurrent: Int(summary.lightTaxCurrent),
+                        landTaxCurrent: Int(summary.landTaxCurrent),
+                        groupTaxCurrent: Int(summary.groupTaxCurrent),
+                        parcelDirFeeCurrent: Int(summary.parcelDirFeeCurrent),
+                        objectTaxEstimate: Int(summary.objectTaxEstimate),
+                        lightTaxEstimate: Int(summary.lightTaxEstimate),
+                        landTaxEstimate: Int(summary.landTaxEstimate),
+                        groupTaxEstimate: Int(summary.groupTaxEstimate),
+                        parcelDirFeeEstimate: Int(summary.parcelDirFeeEstimate),
+                        nonExemptMembers: Int(summary.nonExemptMembers),
+                        lastTaxDate: summary.lastTaxDate,
+                        taxDate: summary.taxDate
+                    )))
+                } catch {
+                    completion(.failure(error))
+                }
+            }
+        }
+        socialChatStore.onRequestGroupAccountDetails = { [weak self] groupId, intervalDays, currentInterval, completion in
+            guard let self, let session = self.session else {
+                completion(.failure(DirectoryBridgeError(message: "Not connected to grid.")))
+                return
+            }
+            guard let coreGroupId = Uuid.companion.parse(text: groupId.uuidString) else {
+                completion(.failure(DirectoryBridgeError(message: "Invalid group identifier.")))
+                return
+            }
+            let selector = NSSelectorFromString("requestGroupAccountDetailsGroupId:intervalDays:currentInterval:timeoutMs:completionHandler:")
+            guard (session as NSObject).responds(to: selector) else {
+                completion(.failure(DirectoryBridgeError(
+                    message: "Group L$ accounting details are not supported on this grid or base build."
+                )))
+                return
+            }
+            Task { @MainActor in
+                do {
+                    guard let details = try await session.requestGroupAccountDetails(
+                        groupId: coreGroupId,
+                        intervalDays: Int32(intervalDays),
+                        currentInterval: Int32(currentInterval),
+                        timeoutMs: 8_000
+                    ) else {
+                        completion(.failure(DirectoryBridgeError(
+                            message: "Group L$ details request timed out."
+                        )))
+                        return
+                    }
+                    let resolvedGroupId = UUID(uuidString: "\(details.groupId)") ?? groupId
+                    let rows = details.items.enumerated().map { idx, item in
+                        GroupAccountDetailRow(
+                            id: "\(idx)|\(item.description_)|\(item.amount)",
+                            description: item.description_,
+                            amount: Int(item.amount)
+                        )
+                    }
+                    completion(.success(GroupAccountDetailsSnapshot(
+                        groupId: resolvedGroupId,
+                        intervalDays: Int(details.intervalDays),
+                        currentInterval: Int(details.currentInterval),
+                        startDate: details.startDate,
+                        items: rows
+                    )))
+                } catch {
+                    completion(.failure(error))
+                }
+            }
+        }
+        socialChatStore.onRequestGroupAccountTransactions = { [weak self] groupId, intervalDays, currentInterval, completion in
+            guard let self, let session = self.session else {
+                completion(.failure(DirectoryBridgeError(message: "Not connected to grid.")))
+                return
+            }
+            guard let coreGroupId = Uuid.companion.parse(text: groupId.uuidString) else {
+                completion(.failure(DirectoryBridgeError(message: "Invalid group identifier.")))
+                return
+            }
+            let selector = NSSelectorFromString("requestGroupAccountTransactionsGroupId:intervalDays:currentInterval:timeoutMs:completionHandler:")
+            guard (session as NSObject).responds(to: selector) else {
+                completion(.failure(DirectoryBridgeError(
+                    message: "Group L$ sales history is not supported on this grid or base build."
+                )))
+                return
+            }
+            Task { @MainActor in
+                do {
+                    guard let transactions = try await session.requestGroupAccountTransactions(
+                        groupId: coreGroupId,
+                        intervalDays: Int32(intervalDays),
+                        currentInterval: Int32(currentInterval),
+                        timeoutMs: 8_000
+                    ) else {
+                        completion(.failure(DirectoryBridgeError(
+                            message: "Group L$ sales request timed out."
+                        )))
+                        return
+                    }
+                    let resolvedGroupId = UUID(uuidString: "\(transactions.groupId)") ?? groupId
+                    let rows = transactions.items.enumerated().map { idx, item in
+                        GroupAccountTransactionRow(
+                            id: "\(idx)|\(item.time)|\(item.user)|\(item.amount)",
+                            time: item.time,
+                            user: item.user,
+                            typeCode: Int(item.type),
+                            item: item.item,
+                            amount: Int(item.amount)
+                        )
+                    }
+                    completion(.success(GroupAccountTransactionsSnapshot(
+                        groupId: resolvedGroupId,
+                        intervalDays: Int(transactions.intervalDays),
+                        currentInterval: Int(transactions.currentInterval),
+                        startDate: transactions.startDate,
+                        items: rows
+                    )))
+                } catch {
+                    completion(.failure(error))
+                }
             }
         }
         socialChatStore.onAcceptPendingOffer = { [weak self] offer in
@@ -5147,7 +5516,11 @@ final class SessionBridge {
                         password: credentialPlan.retainedSecret
                     )
                     let agentUuid = UUID(uuidString: result.agentId)
-                    self.renderingSettingsStore.bindSession(gridKey: grid.key, name: name)
+                    self.renderingSettingsStore.bindSession(
+                        gridKey: grid.key,
+                        name: name,
+                        selfAvatarId: agentUuid
+                    )
                     session.setAlwaysRun(enabled: self.renderingSettingsStore.quickPrefsAlwaysRun)
                     self.cameraDirectorStore.bindSession(gridKey: grid.key, name: name)
                     self.voiceStore.bindSession(gridKey: grid.key, name: name)
@@ -5326,6 +5699,7 @@ final class SessionBridge {
         DiagnosticsReporter.shared.clearContext()
         resetAllStoresForLogout()
         networkDataSaverMonitor.resetSessionOverridesForDisconnect()
+        parcelMediaFilterStore.clearSessionDecisions()
         parcelAudioPlayer.stopAndResetForLogout()
         syncDataSaverPolicyToRuntime()
         audioSessionCoordinator.releaseAllAudioFocus()
@@ -5382,13 +5756,14 @@ final class SessionBridge {
         cachedKeywordMatcher = nil
         cachedKeywordAvatarName = nil
         lastKnownFriendOnline.removeAll()
+        cachedAgentNameDetails.removeAll()
         cachedFriendIds.removeAll()
-        cachedAgentIdentities.removeAll()
         previousTeleportWasCompleted = nil
         seenPaymentCueKeys.removeAll()
         hasSeededPaymentCueKeys = false
         seenGroupNoticeCueIds.removeAll()
         hasSeededGroupNoticeCueIds = false
+        inventorySnapshotBridge.reset()
     }
 
     // MARK: - Thin Teleport & MapItem Transport (driven by SessionBridgeNavigationDriver)
@@ -7955,6 +8330,7 @@ final class SessionBridge {
     // MARK: - Reactive Kotlin StateFlow / SharedFlow Collectors (Zero `.value_` Polls)
 
     private func startFlowCollectors(for session: ViewerSession) {
+        inventorySnapshotBridge.reset()
         // Probe runtime linkpoint_base capabilities so older XCFrameworks
         // cleanly fall back to read-only / pending states (Requirement 7).
         let baseCaps = Self.probeBaseCapabilities(for: session)
@@ -8351,6 +8727,8 @@ final class SessionBridge {
                 var friendUuidSet: Set<UUID> = []
                 friendUuidSet.reserveCapacity(list.count)
                 var cued = false
+                var friendUuidSet: Set<UUID> = []
+                friendUuidSet.reserveCapacity(list.count)
                 for friend in list {
                     guard let id = UUID(uuidString: "\(friend.id)") else { continue }
                     friendUuidSet.insert(id)
@@ -8438,7 +8816,8 @@ final class SessionBridge {
                     name: info.name,
                     acceptNotices: info.acceptNotices,
                     powers: powers,
-                    listInProfile: info.listInProfile?.boolValue ?? false
+                    listInProfile: info.listInProfile?.boolValue ?? false,
+                    contribution: Int(info.contribution)
                 )
             }
             socialChatStore?.applyGroupMemberships(rows)
@@ -9183,27 +9562,32 @@ final class SessionBridge {
         ) { [weak self, weak commerceInventoryStore] names in
             let rawMap: [linkpoint_base.Uuid: linkpoint_base.AgentName] = names ?? [:]
             var resolved: [UUID: String] = [:]
-            var identities: [UUID: CachedAgentIdentity] = [:]
+            var detailed: [UUID: (displayName: String, username: String?)] = [:]
             resolved.reserveCapacity(rawMap.count)
-            identities.reserveCapacity(rawMap.count)
+            detailed.reserveCapacity(rawMap.count)
             for (key, agentName) in rawMap {
                 guard let uuid = UUID(uuidString: "\(key)") else { continue }
                 let display = agentName.displayName?.trimmingCharacters(in: .whitespacesAndNewlines)
                 let full = agentName.fullName.trimmingCharacters(in: .whitespacesAndNewlines)
-                let cleanDisplay = display?.isEmpty == false ? display : nil
-                let cleanFull = full.isEmpty ? nil : full
-                let preferred = cleanDisplay ?? full
+                let dynamicUsername = Self.dynamicStringProperty(
+                    agentName as NSObject,
+                    keys: ["username", "userName"]
+                )?.trimmingCharacters(in: .whitespacesAndNewlines)
+                let preferred = (display?.isEmpty == false ? display : nil) ?? full
+                let resolvedUsername: String?
+                if let dynamicUsername, !dynamicUsername.isEmpty {
+                    resolvedUsername = dynamicUsername
+                } else if !full.isEmpty {
+                    resolvedUsername = full
+                } else {
+                    resolvedUsername = nil
+                }
                 if !preferred.isEmpty {
                     resolved[uuid] = preferred
-                }
-                if cleanDisplay != nil || cleanFull != nil {
-                    identities[uuid] = CachedAgentIdentity(
-                        displayName: cleanDisplay ?? cleanFull,
-                        username: cleanFull
-                    )
+                    detailed[uuid] = (displayName: preferred, username: resolvedUsername)
                 }
             }
-            self?.cachedAgentIdentities = identities
+            self?.cachedAgentNameDetails = detailed
             commerceInventoryStore?.applyKnownAgentNames(resolved)
         }
 
@@ -9211,9 +9595,9 @@ final class SessionBridge {
             session.inventory,
             as: linkpoint_base.InventoryState.self,
             in: flowSubscriptions
-        ) { [weak commerceInventoryStore, weak socialChatStore, weak session] inv in
-            if let inv {
-                commerceInventoryStore?.applyInventorySnapshot(InventorySnapshot(inv))
+        ) { [weak self, weak commerceInventoryStore, weak socialChatStore, weak session] inv in
+            if let inv, let self {
+                commerceInventoryStore?.applyInventorySnapshot(self.inventorySnapshotBridge.convert(inv))
                 if socialChatStore?.textModePreferences.noAssetFetch == false {
                     session?.refreshActiveGestureTriggers()
                 }
@@ -9466,7 +9850,16 @@ final class SessionBridge {
             return nil
         }
 
-        let parcelFlags = intProperty(["flags", "parcelFlags"])
+        func uint32Property(_ keys: [String]) -> UInt32? {
+            for key in keys where obj.responds(to: NSSelectorFromString(key)) {
+                if let number = obj.value(forKey: key) as? NSNumber {
+                    return ParcelFlags.fromRawInt64(number.int64Value)
+                }
+            }
+            return nil
+        }
+
+        let parcelFlags = uint32Property(["flags", "parcelFlags"])
         return ParcelSnapshot(
             localId: Int(parcel.localId),
             name: stringProperty(["name"]) ?? "",
@@ -9478,6 +9871,8 @@ final class SessionBridge {
             flags: parcelFlags,
             musicUrl: stringProperty(["musicUrl", "musicURL"]),
             mediaUrl: stringProperty(["mediaUrl", "mediaURL"]),
+            obscureMusic: boolProperty(["obscureMusic"]),
+            obscureMedia: boolProperty(["obscureMedia"]),
             maxPrims: intProperty(["maxPrims", "simWideMaxPrims"]),
             totalPrims: intProperty(["totalPrims", "simWideTotalPrims"]),
             salePrice: intProperty(["salePrice"]),
@@ -9488,7 +9883,7 @@ final class SessionBridge {
             estateName: stringProperty(["estateName", "estate"]),
             authorizedBuyerId: uuidProperty(["authorizedBuyerId", "authBuyerId", "saleBuyerId", "authorizedBuyerID"]),
             saleIncludesObjects: boolProperty(["saleIncludesObjects", "forSaleObjects", "sellWithObjects"])
-                || (((parcelFlags ?? 0) & (1 << 16)) != 0)
+                || (((parcelFlags ?? 0) & ParcelFlags.forSaleObjects) != 0)
         )
     }
 
@@ -10338,6 +10733,31 @@ final class SessionBridge {
         return false
     }
 
+    private static func sendRawUdpPacket(
+        on session: ViewerSession,
+        messageId: UInt32,
+        body: Data
+    ) -> Bool {
+        let obj = session as NSObject
+        let rawUdpSelector = NSSelectorFromString("sendRawUdpMessageId:body:reliable:zerocoded:")
+        guard obj.responds(to: rawUdpSelector) else {
+            return false
+        }
+        let imp = obj.method(for: rawUdpSelector)
+        typealias SendRawUdpIMP = @convention(c) (
+            AnyObject, Selector, UInt32, NSData, ObjCBool, ObjCBool
+        ) -> ObjCBool
+        let function = unsafeBitCast(imp, to: SendRawUdpIMP.self)
+        return function(
+            obj,
+            rawUdpSelector,
+            messageId,
+            body as NSData,
+            ObjCBool(true),
+            ObjCBool(true)
+        ).boolValue
+    }
+
     private static func invokeCreateTaskScript(
         on session: ViewerSession,
         localId: Int64,
@@ -10421,7 +10841,10 @@ final class SessionBridge {
         return false
     }
 
-    private func fetchScriptSourceFromBridge(target: LSLEditorTarget) async throws -> String {
+    private func fetchScriptSourceFromBridge(
+        target: LSLEditorTarget,
+        notecardSession: URLSession
+    ) async throws -> String {
         guard session != nil else {
             throw InventoryBridgeError.noSession
         }
@@ -10432,29 +10855,12 @@ final class SessionBridge {
             throw InventoryBridgeError.noViewerAssetCap
         }
         let policy = lifecycleStore.endpointSecurityPolicy
-        guard (try? policy.validateUrl(capUrl)) != nil,
-              var components = URLComponents(string: capUrl) else {
-            throw InventoryBridgeError.badCapUrl
-        }
-        var items = components.queryItems ?? []
-        items.append(URLQueryItem(name: "lsltext_id", value: assetId.uuidString.lowercased()))
-        components.queryItems = items
-        guard let url = components.url,
-              (try? policy.validateUrl(url.absoluteString)) != nil else {
-            throw InventoryBridgeError.badCapUrl
-        }
-        let request = NotecardFetchSession.makeRequest(url: url)
-        let urlSession = URLSession(configuration: commerceInventoryStore.notecardSessionConfiguration)
-        defer { urlSession.finishTasksAndInvalidate() }
-        let (data, response) = try await urlSession.boundedData(
-            for: request,
-            maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+        return try await NotecardFetchSession.fetchScriptSource(
+            assetId: assetId,
+            viewerAssetCapUrl: capUrl,
+            policy: policy,
+            session: notecardSession
         )
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200 ..< 300).contains(status) else {
-            throw InventoryBridgeError.notecardFetchFailed(status)
-        }
-        return String(decoding: data, as: UTF8.self)
     }
 
     private static func invokeSaveCompileScript(
@@ -11168,6 +11574,7 @@ final class SessionBridge {
                         let onlineStatus = Self.dynamicStringProperty(obj, keys: ["onlineStatus", "status"]) ?? ""
                         let isOnline = Self.dynamicBoolProperty(obj, keys: ["isOnline", "online"])
                             || onlineStatus.caseInsensitiveCompare("Online") == .orderedSame
+                        let contribution = Self.dynamicIntProperty(obj, keys: ["contribution"]) ?? 0
                         let powers = Self.dynamicUInt64Property(obj, keys: ["agentPowers", "powers"]) ?? 0
                         let isOwner = Self.dynamicBoolProperty(obj, keys: ["isOwner"])
                         return GroupMemberRow(
@@ -11177,6 +11584,7 @@ final class SessionBridge {
                             title: title,
                             onlineStatus: onlineStatus,
                             isOnline: isOnline,
+                            contribution: contribution,
                             agentPowers: powers,
                             isOwner: isOwner
                         )
@@ -11300,6 +11708,51 @@ final class SessionBridge {
                         )
                     }
                     socialChatStore?.applyGroupBans(bans, for: groupId)
+                }
+            }
+        }
+        let participantsFlowKey: String? = [
+            "sessionParticipants",
+            "chatParticipants",
+            "participants",
+            "agentListUpdates",
+        ].first {
+            groupStoreObj.responds(to: NSSelectorFromString($0))
+        }
+        if let participantsFlowKey,
+           let flow = groupStoreObj.value(forKey: participantsFlowKey) as? Kotlinx_coroutines_coreStateFlow {
+            FlowBridge.collectStateFlow(
+                flow,
+                as: NSDictionary.self,
+                in: flowSubscriptions
+            ) { [weak socialChatStore, weak session] rawMap in
+                guard let dict = rawMap as? [AnyHashable: Any] else { return }
+                for (key, value) in dict {
+                    guard let sessionId = UUID(uuidString: "\(key)"),
+                          let items = value as? [Any] else { continue }
+                    let rows: [GroupSessionParticipantRow] = items.compactMap { element in
+                        guard let obj = element as? NSObject,
+                              let agentId = Self.dynamicUuidProperty(obj, keys: ["agentId", "id"]) else {
+                            return nil
+                        }
+                        var name = Self.dynamicStringProperty(obj, keys: ["displayName", "name"]) ?? ""
+                        if name.isEmpty, let coreAgentId = Uuid.companion.parse(text: agentId.uuidString) {
+                            name = session?.nameOf(id: coreAgentId) ?? ""
+                        }
+                        let isModerator = Self.dynamicBoolProperty(obj, keys: ["isModerator", "moderator"])
+                        let isTextMuted = Self.dynamicBoolProperty(obj, keys: ["isTextMuted", "textMuted", "muteText"])
+                        let isVoiceMuted = Self.dynamicBoolProperty(obj, keys: ["isVoiceMuted", "voiceMuted", "muteVoice"])
+                        let isSpeaking = Self.dynamicBoolProperty(obj, keys: ["isSpeaking", "speaking"])
+                        return GroupSessionParticipantRow(
+                            id: agentId,
+                            displayName: name,
+                            isModerator: isModerator,
+                            isTextMuted: isTextMuted,
+                            isVoiceMuted: isVoiceMuted,
+                            isSpeaking: isSpeaking
+                        )
+                    }
+                    socialChatStore?.applySessionParticipants(rows, for: sessionId, isLive: true)
                 }
             }
         }
@@ -11941,34 +12394,35 @@ final class SessionBridge {
                 }
             }
 
-            let cachedIdentity: CachedAgentIdentity? = obj.isAvatar
-                ? fullId.flatMap { cachedAgentIdentities[$0] }
+            let resolvedAvatarDetails: (displayName: String, username: String?)? = obj.isAvatar
+                ? fullId.flatMap { cachedAgentNameDetails[$0] }
                 : nil
             let resolvedAvatarDisplayName: String?
             let resolvedAvatarUsername: String?
-            let primIsFriend: Bool
+            let avatarIsFriend: Bool
             if obj.isAvatar {
                 if isSelfAvatar {
-                    resolvedAvatarDisplayName = cachedIdentity?.displayName ?? connected.displayName
-                    resolvedAvatarUsername = cachedIdentity?.username
-                    primIsFriend = false
+                    resolvedAvatarDisplayName = resolvedAvatarDetails?.displayName ?? connected.displayName
+                    resolvedAvatarUsername = resolvedAvatarDetails?.username
+                    avatarIsFriend = false
                 } else {
-                    let knownName = fullId.flatMap { commerceInventoryStore.knownAgentNames[$0] }
-                    resolvedAvatarDisplayName = cachedIdentity?.displayName ?? cachedIdentity?.username ?? knownName
-                    resolvedAvatarUsername = cachedIdentity?.username
-                    primIsFriend = fullId.map { cachedFriendIds.contains($0) } ?? false
+                    resolvedAvatarDisplayName = resolvedAvatarDetails?.displayName
+                        ?? fullId.flatMap { commerceInventoryStore.knownAgentNames[$0] }
+                    resolvedAvatarUsername = resolvedAvatarDetails?.username
+                    avatarIsFriend = fullId.map { cachedFriendIds.contains($0) } ?? false
                 }
             } else {
                 resolvedAvatarDisplayName = nil
                 resolvedAvatarUsername = nil
-                primIsFriend = false
+                avatarIsFriend = false
             }
 
             let displayName: String
             if let text = hoverText, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !isWaterMarker {
                 displayName = text
             } else if obj.isAvatar {
-                displayName = resolvedAvatarDisplayName ?? (isSelfAvatar ? connected.displayName : "Avatar \(localId)")
+                displayName = resolvedAvatarDisplayName
+                    ?? (isSelfAvatar ? connected.displayName : "Avatar \(localId)")
             } else if obj.isAnimeshRoot || animeshRootIds.contains(localId) {
                 displayName = "Animesh \(localId)"
             } else {
@@ -12023,8 +12477,9 @@ final class SessionBridge {
                 baseColor = SIMD4<Float>(0.80, 0.78, 0.74, 1.0)
             }
 
-            let hoverTextAlpha = resolveHoverTextAlpha(obj)
-            let hoverTextColor = resolveHoverTextColor(obj)
+            let hoverTextRgba = resolveHoverTextColor(obj)
+            let hoverTextColor = SIMD3<Float>(hoverTextRgba.x, hoverTextRgba.y, hoverTextRgba.z)
+            let hoverTextAlpha = hoverTextRgba.w
             let primTextureAnim = resolveTextureAnim(obj)
             let primClickAction = resolveClickAction(obj)
             let rawLocalPos = SIMD3<Float>(obj.position.x, obj.position.y, obj.position.z)
@@ -12063,6 +12518,7 @@ final class SessionBridge {
                 ? rawLocalPos
                 : nil
 
+            var primHasParticles = false
             if !isHud, let emitter = resolveParticleEmitter(
                 for: obj,
                 localId: localId,
@@ -12070,23 +12526,54 @@ final class SessionBridge {
                 rotation: resolvedRot
             ) {
                 particleEmitters.append(emitter)
+                primHasParticles = true
             }
+
+            let beaconFlags = resolveBeaconFlags(for: obj, clickAction: primClickAction)
+            let activeSoundIds = inWorldAudioEngine.activeSoundObjectIds
+            let primHasSound = beaconFlags.hasSound
+                || (fullId.map { activeSoundIds.contains($0) } ?? false)
+
+            let rawObjForFoliage = obj as NSObject
+            let primPCode: Int = {
+                if rawObjForFoliage.responds(to: NSSelectorFromString("pcode")),
+                   let value = rawObjForFoliage.value(forKey: "pcode") as? NSNumber {
+                    return value.intValue
+                }
+                if rawObjForFoliage.responds(to: NSSelectorFromString("pCode")),
+                   let value = rawObjForFoliage.value(forKey: "pCode") as? NSNumber {
+                    return value.intValue
+                }
+                return obj.isAvatar ? PCode.avatar.rawValue : PCode.prim.rawValue
+            }()
+            let primTreeSpecies: Int = {
+                if rawObjForFoliage.responds(to: NSSelectorFromString("treeSpecies")),
+                   let value = rawObjForFoliage.value(forKey: "treeSpecies") as? NSNumber {
+                    return value.intValue
+                }
+                if rawObjForFoliage.responds(to: NSSelectorFromString("state")),
+                   let value = rawObjForFoliage.value(forKey: "state") as? NSNumber,
+                   primPCode == PCode.tree.rawValue || primPCode == PCode.newTree.rawValue || primPCode == PCode.grass.rawValue {
+                    return value.intValue
+                }
+                return 0
+            }()
 
             prims.append(WorldRenderPrim(
                 localId: localId,
                 name: displayName,
                 hoverText: isWaterMarker ? nil : hoverText,
-                hoverTextAlpha: hoverTextAlpha,
                 hoverTextColor: hoverTextColor,
-                avatarDisplayName: resolvedAvatarDisplayName,
-                avatarUsername: resolvedAvatarUsername,
-                isFriend: primIsFriend,
+                hoverTextAlpha: hoverTextAlpha,
                 position: resolvedPos,
                 rotation: resolvedRot,
                 scale: scale,
                 color: baseColor,
                 isAvatar: obj.isAvatar,
-                isScripted: false,
+                avatarDisplayName: resolvedAvatarDisplayName,
+                avatarUsername: resolvedAvatarUsername,
+                isFriend: avatarIsFriend,
+                isScripted: beaconFlags.isScripted,
                 fullId: fullId,
                 parentId: parentId,
                 primParams: isHud ? resolvePrimParams(for: obj) : PrimParams(),
@@ -12103,7 +12590,14 @@ final class SessionBridge {
                 hasSkin: primHasSkin,
                 isFlying: primIsFlying,
                 velocity: primVelocity,
-                clickAction: primClickAction
+                clickAction: primClickAction,
+                isPhysical: beaconFlags.isPhysical,
+                isTouchScripted: beaconFlags.isTouchScripted,
+                hasSound: primHasSound,
+                hasMedia: beaconFlags.hasMedia,
+                hasParticles: primHasParticles,
+                pcode: primPCode,
+                treeSpecies: primTreeSpecies
             ))
         }
 
@@ -12113,7 +12607,7 @@ final class SessionBridge {
             } else if !cullObjects.isEmpty {
                 renderingSettingsStore.ingestSceneObjects(cullObjects)
             }
-            renderingSettingsStore.sceneStore.replaceSelfAttachments(selfAttachments)
+            renderingSettingsStore.replaceSelfAttachments(selfAttachments)
             let killedIds = lastIngestedSceneLocalIds.subtracting(incomingSceneLocalIds)
             for killedId in killedIds {
                 renderingSettingsStore.removeSceneObject(localId: killedId)
@@ -12137,6 +12631,7 @@ final class SessionBridge {
             waterPrims: waterPrimSurfaces,
             animeshRecords: animeshRecords,
             particleEmitters: particleEmitters,
+            activeSoundObjectIds: inWorldAudioEngine.activeSoundObjectIds,
             selfAvatarPosition: selfAvatarPosition,
             selfAvatarLocalId: selfAvatarLocalId
         )
@@ -12311,34 +12806,76 @@ final class SessionBridge {
         ) ?? 0
     }
 
-    private func resolveHoverTextAlpha(_ obj: linkpoint_base.SimObject) -> Float {
-        guard obj.responds(to: NSSelectorFromString("textColor")),
-              let raw = obj.value(forKey: "textColor") as? NSObject else {
-            return 1.0
-        }
-        if raw.responds(to: NSSelectorFromString("a")),
-           let alpha = (raw.value(forKey: "a") as? NSNumber)?.floatValue {
-            return alpha > 1.0 ? min(max(alpha / 255.0, 0), 1) : min(max(alpha, 0), 1)
-        }
-        return 1.0
+    private struct ResolvedBeaconFlags {
+        let isPhysical: Bool
+        let isScripted: Bool
+        let isTouchScripted: Bool
+        let hasSound: Bool
+        let hasMedia: Bool
     }
 
-    private func resolveHoverTextColor(_ obj: linkpoint_base.SimObject) -> SIMD3<Float> {
+    /// Extracts Second Life prim update flags (`USE_PHYSICS`, `SCRIPTED`, `HANDLE_TOUCH`),
+    /// attached sound presence, and Media-on-a-Prim (MOAP) URLs for the six-category Beacons pass.
+    private func resolveBeaconFlags(
+        for obj: linkpoint_base.SimObject,
+        clickAction: Int
+    ) -> ResolvedBeaconFlags {
+        guard !obj.isAvatar else {
+            return ResolvedBeaconFlags(
+                isPhysical: false,
+                isScripted: false,
+                isTouchScripted: false,
+                hasSound: false,
+                hasMedia: false
+            )
+        }
+        let nsObj = obj as NSObject
+        let updateFlags = Self.dynamicIntProperty(
+            nsObj,
+            keys: ["updateFlags", "flags", "objectFlags", "primFlags"]
+        ) ?? 0
+        // Second Life PrimFlags bitmask constants (LL_FLAGS):
+        // USE_PHYSICS = 0x00000001, SCRIPTED = 0x00000008, HANDLE_TOUCH = 0x00000080.
+        let isPhysical = Self.dynamicBoolProperty(nsObj, keys: ["isPhysical", "usePhysics"])
+            || (updateFlags & 0x00000001) != 0
+        let isScripted = Self.dynamicBoolProperty(nsObj, keys: ["isScripted", "scripted"])
+            || (updateFlags & 0x00000008) != 0
+        let handleTouch = Self.dynamicBoolProperty(nsObj, keys: ["hasTouchHandler", "handleTouch", "isTouchable"])
+            || (updateFlags & 0x00000080) != 0
+        let isTouchScripted = handleTouch || clickAction == 1
+        let soundUrlOrId = Self.dynamicStringProperty(nsObj, keys: ["soundId", "attachedSoundId"])
+        let hasSound = Self.dynamicBoolProperty(nsObj, keys: ["hasSound", "hasAttachedSound"])
+            || (soundUrlOrId.map { !$0.isEmpty && $0 != "00000000-0000-0000-0000-000000000000" } ?? false)
+        let mediaUrl = Self.dynamicStringProperty(nsObj, keys: ["mediaUrl", "mediaURL"])
+        let hasMedia = Self.dynamicBoolProperty(nsObj, keys: ["hasMedia", "hasPrimMedia"])
+            || (mediaUrl.map { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } ?? false)
+        return ResolvedBeaconFlags(
+            isPhysical: isPhysical,
+            isScripted: isScripted,
+            isTouchScripted: isTouchScripted,
+            hasSound: hasSound,
+            hasMedia: hasMedia
+        )
+    }
+
+    private func resolveHoverTextColor(_ obj: linkpoint_base.SimObject) -> SIMD4<Float> {
         guard obj.responds(to: NSSelectorFromString("textColor")),
               let raw = obj.value(forKey: "textColor") as? NSObject else {
-            return SIMD3<Float>(1.0, 1.0, 1.0)
+            return SIMD4<Float>(1.0, 1.0, 1.0, 1.0)
         }
-        func normalizedChannel(_ key: String) -> Float {
+        func normalizedChannel(_ key: String, fallback: Float) -> Float {
             guard raw.responds(to: NSSelectorFromString(key)),
-                  let value = (raw.value(forKey: key) as? NSNumber)?.floatValue else {
-                return 1.0
+                  let value = (raw.value(forKey: key) as? NSNumber)?.floatValue,
+                  value.isFinite else {
+                return fallback
             }
             return value > 1.0 ? min(max(value / 255.0, 0), 1) : min(max(value, 0), 1)
         }
-        return SIMD3<Float>(
-            normalizedChannel("r"),
-            normalizedChannel("g"),
-            normalizedChannel("b")
+        return SIMD4<Float>(
+            normalizedChannel("r", fallback: 1.0),
+            normalizedChannel("g", fallback: 1.0),
+            normalizedChannel("b", fallback: 1.0),
+            normalizedChannel("a", fallback: 1.0)
         )
     }
 
@@ -12448,6 +12985,9 @@ final class SessionBridge {
             var rot: Float = 0
             var fullbright = false
             var glow: Float = 0
+            var bump: Int = 0
+            var shiny: Int = 0
+            var texGen: Int = 0
             if let rawObj = rawFace as AnyObject as? NSObject {
                 let r = (rawObj.responds(to: NSSelectorFromString("colorR"))
                     ? (rawObj.value(forKey: "colorR") as? NSNumber)?.floatValue : nil) ?? 1
@@ -12472,6 +13012,19 @@ final class SessionBridge {
                     ? (rawObj.value(forKey: "fullbright") as? NSNumber)?.boolValue : nil) ?? false
                 glow = (rawObj.responds(to: NSSelectorFromString("glow"))
                     ? (rawObj.value(forKey: "glow") as? NSNumber)?.floatValue : nil) ?? 0
+                if rawObj.responds(to: NSSelectorFromString("bump")) {
+                    bump = (rawObj.value(forKey: "bump") as? NSNumber)?.intValue ?? 0
+                } else if rawObj.responds(to: NSSelectorFromString("bumpiness")) {
+                    bump = (rawObj.value(forKey: "bumpiness") as? NSNumber)?.intValue ?? 0
+                }
+                if rawObj.responds(to: NSSelectorFromString("shiny")) {
+                    shiny = (rawObj.value(forKey: "shiny") as? NSNumber)?.intValue ?? 0
+                } else if rawObj.responds(to: NSSelectorFromString("shininess")) {
+                    shiny = (rawObj.value(forKey: "shininess") as? NSNumber)?.intValue ?? 0
+                }
+                if rawObj.responds(to: NSSelectorFromString("texGen")) {
+                    texGen = (rawObj.value(forKey: "texGen") as? NSNumber)?.intValue ?? 0
+                }
             }
             let pbrMaterialId = objectMaterialIds[idx]
             let pbrMaterial = pbrMaterialId.flatMap { resolveCachedPbrMaterial(id: $0, session: session) }
@@ -12486,6 +13039,9 @@ final class SessionBridge {
                 rotation: rot,
                 fullbright: fullbright,
                 glow: glow,
+                bump: bump,
+                shiny: shiny,
+                texGen: texGen,
                 pbrMaterialId: pbrMaterialId,
                 pbrMaterial: pbrMaterial
             )
@@ -13412,6 +13968,12 @@ extension SessionBridge {
                 let partnerUuid = props.partnerId.flatMap { UUID(uuidString: "\($0)") }
                 let imageUuid = UUID(uuidString: "\(props.imageId)")
                 let flImageUuid = UUID(uuidString: "\(props.flImageId)")
+                let notes: String?
+                if let cachedNotes = stored?.notes {
+                    notes = cachedNotes
+                } else {
+                    notes = try? await session.requestNotes(avatarId: coreId)
+                }
                 let details = ResidentProfileDetails(
                     bio: props.about.isEmpty ? nil : props.about,
                     firstLifeBio: props.flAbout.isEmpty ? nil : props.flAbout,
@@ -13423,7 +13985,8 @@ extension SessionBridge {
                     picks: picks,
                     classifieds: classifieds,
                     groups: groups,
-                    allowPublish: (props.flags & 0x01) != 0
+                    allowPublish: (props.flags & 0x01) != 0,
+                    notes: notes
                 )
                 completion(.live(details))
             } catch {
@@ -13539,6 +14102,151 @@ extension SessionBridge {
         }
         session.removeMute(id: coreId, name: name)
         return .live(())
+    }
+
+    fileprivate func saveLivePick(
+        agentId: UUID,
+        draft: ResidentProfilePickDraft
+    ) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?> {
+        guard let session,
+              let pickCoreId = Uuid.companion.parse(text: draft.pickId.uuidString) else {
+            return .failed("Not connected to Second Life.")
+        }
+        if let error = ResidentProfileWriteValidator.validatePick(draft) {
+            return .failed(error)
+        }
+        guard let normalized = ResidentProfileWriteValidator.normalizedPick(draft) else {
+            return .failed("Pick details are invalid.")
+        }
+        let parcelCoreId = normalized.parcelId
+            .flatMap { Uuid.companion.parse(text: $0.uuidString) }
+            ?? Uuid.companion.ZERO
+        let snapshotCoreId = normalized.snapshotId
+            .flatMap { Uuid.companion.parse(text: $0.uuidString) }
+            ?? Uuid.companion.ZERO
+        session.updatePick(
+            pickId: pickCoreId,
+            topPick: normalized.topPick,
+            parcelId: parcelCoreId,
+            name: normalized.name,
+            desc: normalized.description,
+            snapshotId: snapshotCoreId,
+            posGlobalX: normalized.posGlobal.x,
+            posGlobalY: normalized.posGlobal.y,
+            posGlobalZ: normalized.posGlobal.z,
+            sortOrder: Int32(normalized.sortOrder),
+            enabled: normalized.enabled
+        )
+        let refreshed = await refreshLiveProfileDetails(id: agentId)
+        return .live(refreshed)
+    }
+
+    fileprivate func deleteLivePick(
+        agentId: UUID,
+        pickId: UUID
+    ) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?> {
+        guard let session,
+              let pickCoreId = Uuid.companion.parse(text: pickId.uuidString) else {
+            return .failed("Not connected to Second Life.")
+        }
+        session.deletePick(pickId: pickCoreId)
+        let refreshed = await refreshLiveProfileDetails(id: agentId)
+        return .live(refreshed)
+    }
+
+    fileprivate func saveLiveClassified(
+        agentId: UUID,
+        draft: ResidentProfileClassifiedDraft
+    ) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?> {
+        guard let session,
+              let classifiedCoreId = Uuid.companion.parse(text: draft.classifiedId.uuidString) else {
+            return .failed("Not connected to Second Life.")
+        }
+        if let error = ResidentProfileWriteValidator.validateClassified(draft) {
+            return .failed(error)
+        }
+        guard let normalized = ResidentProfileWriteValidator.normalizedClassified(draft) else {
+            return .failed("Classified details are invalid.")
+        }
+        let parcelCoreId = normalized.parcelId
+            .flatMap { Uuid.companion.parse(text: $0.uuidString) }
+            ?? Uuid.companion.ZERO
+        let snapshotCoreId = normalized.snapshotId
+            .flatMap { Uuid.companion.parse(text: $0.uuidString) }
+            ?? Uuid.companion.ZERO
+        session.updateClassified(
+            classifiedId: classifiedCoreId,
+            category: Int64(normalized.category),
+            name: normalized.name,
+            desc: normalized.description,
+            parcelId: parcelCoreId,
+            parentEstate: Int64(normalized.parentEstate),
+            snapshotId: snapshotCoreId,
+            posGlobalX: normalized.posGlobal.x,
+            posGlobalY: normalized.posGlobal.y,
+            posGlobalZ: normalized.posGlobal.z,
+            classifiedFlags: Int32(normalized.classifiedFlags),
+            priceForListing: Int32(normalized.priceForListing)
+        )
+        let refreshed = await refreshLiveProfileDetails(id: agentId)
+        return .live(refreshed)
+    }
+
+    fileprivate func deleteLiveClassified(
+        agentId: UUID,
+        classifiedId: UUID
+    ) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?> {
+        guard let session,
+              let classifiedCoreId = Uuid.companion.parse(text: classifiedId.uuidString) else {
+            return .failed("Not connected to Second Life.")
+        }
+        session.deleteClassified(classifiedId: classifiedCoreId)
+        let refreshed = await refreshLiveProfileDetails(id: agentId)
+        return .live(refreshed)
+    }
+
+    fileprivate func fetchLiveNotes(avatarId: UUID) async -> SocialProfileGatewayOutcome<String> {
+        guard let session,
+              let coreId = Uuid.companion.parse(text: avatarId.uuidString) else {
+            return .failed("Not connected to Second Life.")
+        }
+        do {
+            let notes = try await session.requestNotes(avatarId: coreId)
+            return .live(notes ?? "")
+        } catch {
+            return .failed("Could not load notes: \(error.localizedDescription)")
+        }
+    }
+
+    fileprivate func updateLiveNotes(
+        avatarId: UUID,
+        notes: String
+    ) async -> SocialProfileGatewayOutcome<String> {
+        guard let session,
+              let coreId = Uuid.companion.parse(text: avatarId.uuidString) else {
+            return .failed("Not connected to Second Life.")
+        }
+        if let error = ResidentProfileWriteValidator.validateNotes(notes) {
+            return .failed(error)
+        }
+        guard let normalized = ResidentProfileWriteValidator.normalizedNotes(notes) else {
+            return .failed("Notes are invalid.")
+        }
+        session.updateNotes(avatarId: coreId, notes: normalized)
+        return .live(normalized)
+    }
+
+    private func refreshLiveProfileDetails(id: UUID) async -> ResidentProfileDetails? {
+        await withCheckedContinuation { continuation in
+            fetchLiveResidentProfile(id: id) { outcome in
+                switch outcome {
+                case .live(let details):
+                    continuation.resume(returning: details)
+                case .unsupported, .failed:
+                    continuation.resume(returning: nil)
+                }
+            }
+        }
     }
 }
 
@@ -13697,6 +14405,59 @@ private final class LiveResidentProfileGateway: ResidentProfileGateway {
             guard let bridge else { return .failed("Not connected to Second Life.") }
             return bridge.unmuteLiveResident(id: id, name: name)
         }
+    }
+
+    func savePick(
+        agentId: UUID,
+        draft: ResidentProfilePickDraft,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?> {
+        guard hasSession, let bridge else { return .failed("Not connected to Second Life.") }
+        return await bridge.saveLivePick(agentId: agentId, draft: draft)
+    }
+
+    func deletePick(
+        agentId: UUID,
+        pickId: UUID,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?> {
+        guard hasSession, let bridge else { return .failed("Not connected to Second Life.") }
+        return await bridge.deleteLivePick(agentId: agentId, pickId: pickId)
+    }
+
+    func saveClassified(
+        agentId: UUID,
+        draft: ResidentProfileClassifiedDraft,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?> {
+        guard hasSession, let bridge else { return .failed("Not connected to Second Life.") }
+        return await bridge.saveLiveClassified(agentId: agentId, draft: draft)
+    }
+
+    func deleteClassified(
+        agentId: UUID,
+        classifiedId: UUID,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?> {
+        guard hasSession, let bridge else { return .failed("Not connected to Second Life.") }
+        return await bridge.deleteLiveClassified(agentId: agentId, classifiedId: classifiedId)
+    }
+
+    func fetchNotes(
+        avatarId: UUID,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<String> {
+        guard hasSession, let bridge else { return .failed("Not connected to Second Life.") }
+        return await bridge.fetchLiveNotes(avatarId: avatarId)
+    }
+
+    func updateNotes(
+        avatarId: UUID,
+        notes: String,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<String> {
+        guard hasSession, let bridge else { return .failed("Not connected to Second Life.") }
+        return await bridge.updateLiveNotes(avatarId: avatarId, notes: notes)
     }
 }
 

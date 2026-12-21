@@ -161,6 +161,7 @@ struct OutfitLookbookSheetView: View {
                 .linkpointFont(.title3, weight: .semibold)
                 .foregroundStyle(theme.scheme.onSurface.color)
                 .lineLimit(1)
+                .linkpointHeading(.h1)
 
             Spacer(minLength: 4)
 
@@ -372,6 +373,7 @@ struct OutfitLookbookSheetView: View {
                 Text(emptyStateTitle)
                     .linkpointFont(.headline)
                     .foregroundStyle(theme.scheme.onSurface.color)
+                    .linkpointHeading(.h2)
 
                 Text(emptyStateSubtitle)
                     .linkpointFont(.footnote)

@@ -404,4 +404,193 @@ final class BulkUploadQueueAndBvhEncoderTests: XCTestCase {
         XCTAssertTrue(unexpectedFree.requiresConfirmation)
         XCTAssertTrue(unexpectedFree.canProceedWithBalance)
     }
+
+    // MARK: - Upload Gating, BOM Detection & Batch Fee Confirmation
+
+    func testIsBvhDataDetectsFileExtensionAndUtf8BomHeader() {
+        let bvhBytes = makeSampleBvh(frameCount: 2, frameTime: 0.25)
+        XCTAssertTrue(BvhAnimationEncoder.isBvhData(bvhBytes))
+        XCTAssertTrue(BvhAnimationEncoder.isBvhData(Data(), fileName: "dance.BVH"))
+
+        var bomBytes = Data([0xEF, 0xBB, 0xBF])
+        bomBytes.append(bvhBytes)
+        XCTAssertTrue(BvhAnimationEncoder.isBvhData(bomBytes))
+        XCTAssertFalse(BvhAnimationEncoder.isBvhData(makeValidPreEncodedAnim(), fileName: "idle.anim"))
+    }
+
+    func testRejectsOver60SecondBvhAndBlocksGridUpload() {
+        let tooLongBvh = Data("""
+        HIERARCHY
+        ROOT hip
+        {
+            OFFSET 0.0 0.0 0.0
+            CHANNELS 3 Zrotation Xrotation Yrotation
+        }
+        MOTION
+        Frames: 1810
+        Frame Time: 0.0333333
+        """.utf8)
+
+        XCTAssertThrowsError(try BvhAnimationEncoder.encode(tooLongBvh)) { error in
+            guard case BvhAnimationEncoderError.durationTooLong = error else {
+                XCTFail("Expected durationTooLong, got \(error)")
+                return
+            }
+        }
+
+        let validationMsg = BvhAnimationEncoder.validateBvhForUpload(tooLongBvh)
+        XCTAssertNotNil(validationMsg)
+        XCTAssertTrue(validationMsg?.contains("60 seconds") == true)
+
+        let inspection = AssetInspection.animation(
+            AssetUploadLogic.inspectAnimation(bytes: tooLongBvh, fileName: "long_dance.bvh")
+        )
+        XCTAssertFalse(
+            AssetUploadLogic.isReadyForGridUpload(
+                kind: .animation,
+                meshStage: .noFile,
+                inspection: inspection,
+                rawBytes: tooLongBvh,
+                parseError: nil,
+                fileName: "long_dance.bvh"
+            )
+        )
+    }
+
+    func testRejectsInvalidPriorityWhenEncodingBvh() {
+        let validBvh = makeSampleBvh(frameCount: 2, frameTime: 0.25)
+        XCTAssertThrowsError(
+            try BvhAnimationEncoder.encode(
+                validBvh,
+                options: BvhAnimationOptions(priority: 7)
+            )
+        ) { error in
+            XCTAssertEqual(error as? BvhAnimationEncoderError, .invalidPriority(7))
+        }
+    }
+
+    func testValidBvhClearsUnsupportedMessageAndEnablesGridUpload() throws {
+        let bvhBytes = makeSampleBvh(frameCount: 3, frameTime: 0.5)
+        let inspection = AssetInspection.animation(
+            AssetUploadLogic.inspectAnimation(bytes: bvhBytes, fileName: "wave.bvh")
+        )
+
+        XCTAssertNil(
+            AssetUploadLogic.unsupportedRawEncodingMessage(
+                kind: .animation,
+                fileName: "wave.bvh",
+                bytes: bvhBytes,
+                inspection: inspection
+            )
+        )
+        XCTAssertTrue(
+            AssetUploadLogic.isReadyForGridUpload(
+                kind: .animation,
+                meshStage: .noFile,
+                inspection: inspection,
+                rawBytes: bvhBytes,
+                parseError: nil,
+                fileName: "wave.bvh"
+            )
+        )
+
+        let prepared = try AssetUploadPayloadPreparer.prepare(
+            kind: .animation,
+            name: "Wave.bvh",
+            description: "Wave animation",
+            bytes: bvhBytes,
+            inspection: inspection,
+            animationOptions: BvhAnimationOptions(priority: 4, loop: true)
+        )
+        XCTAssertEqual(prepared.assetType, "animation")
+        XCTAssertEqual(prepared.inventoryType, "animation")
+        let decoded = try PoserAnimEncoder.decode(prepared.payload)
+        XCTAssertEqual(decoded.version, 1)
+        XCTAssertEqual(decoded.subVersion, 0)
+        XCTAssertEqual(decoded.basePriority, 4)
+        XCTAssertTrue(decoded.loop)
+    }
+
+    func testBatchFeeConfirmationHelpersPreserveFailClosedContract() {
+        XCTAssertTrue(AssetUploadLogic.requiresBatchFeeConfirmation(totalQuotedPrice: 40, totalExpectedPrice: 40))
+        XCTAssertTrue(AssetUploadLogic.requiresBatchFeeConfirmation(totalQuotedPrice: 0, totalExpectedPrice: 10))
+        XCTAssertFalse(AssetUploadLogic.requiresBatchFeeConfirmation(totalQuotedPrice: 0, totalExpectedPrice: 0))
+
+        let message = AssetUploadLogic.aggregateFeeConfirmationMessage(
+            itemCount: 4,
+            totalQuotedPrice: 40,
+            totalExpectedPrice: 40
+        )
+        XCTAssertTrue(message.contains("L$40"))
+        XCTAssertTrue(message.contains("4 assets"))
+    }
+
+    // MARK: - Mesh Quoted Fee Policy & Quote Invalidation
+
+    func testMeshUploadFeePolicyRequiresServerQuoteAndInvalidatesOnConfigChange() throws {
+        XCTAssertEqual(UploadAssetKind.mesh.uploadFeePolicy, .quotedByServer)
+        XCTAssertTrue(UploadAssetKind.mesh.requiresServerFeeQuote)
+        XCTAssertEqual(UploadAssetKind.mesh.expectedUploadCostLinden, 0)
+        XCTAssertEqual(AssetUploadLogic.wireDescriptor(for: .mesh).expectedUploadCost, 0)
+
+        let simpleDae = Data("""
+        <COLLADA version="1.4.1">
+          <library_geometries>
+            <geometry id="g1" name="Crate">
+              <mesh>
+                <source id="p">
+                  <float_array id="pa" count="9">0 0 0 1 0 0 0 1 0</float_array>
+                  <technique_common><accessor source="#pa" count="3" stride="3"/></technique_common>
+                </source>
+                <vertices id="v"><input semantic="POSITION" source="#p"/></vertices>
+                <triangles count="1"><input semantic="VERTEX" source="#v" offset="0"/><p>0 1 2</p></triangles>
+              </mesh>
+            </geometry>
+          </library_geometries>
+        </COLLADA>
+        """.utf8)
+        let inspection = try AssetUploadLogic.convertColladaToGltfAndPrepareMesh(
+            daeBytes: simpleDae,
+            fileName: "crate.dae"
+        )
+
+        var queue = AssetUploadQueueState()
+        let ids = queue.enqueue(files: [(simpleDae, "crate.dae")], fallbackKind: .mesh)
+        let id = try XCTUnwrap(ids.first)
+        queue.updateInspection(id: id, inspection: .mesh(inspection), meshStage: .gltfReady, validationError: nil)
+
+        // Before server quote: mesh item is ready for quoting, but primary upload button is gated.
+        XCTAssertTrue(queue.hasReadyItems)
+        XCTAssertEqual(queue.meshItemsNeedingQuote.count, 1)
+        XCTAssertFalse(queue.canSubmitPrimaryUpload)
+
+        // After server returns a live quote with Land Impact weights: primary upload unlocks.
+        let quote = NewFileAgentInventoryQuote(
+            uploaderURL: URL(string: "https://sim.secondlife.com/cap/mesh-uploader")!,
+            uploadPrice: 17,
+            targetFolderId: UUID(),
+            assetType: "mesh",
+            inventoryType: "mesh",
+            expectedUploadCost: 0,
+            landImpactWeights: MeshLandImpactWeights(downloadWeight: 3.2, physicsWeight: 1.4, serverWeight: 0.5)
+        )
+        queue.markQuoted(id: id, uploadPrice: quote.uploadPrice, quote: quote)
+        XCTAssertTrue(queue.meshItemsNeedingQuote.isEmpty)
+        XCTAssertTrue(queue.canSubmitPrimaryUpload)
+        XCTAssertEqual(queue.estimatedTotalCostLinden, 17)
+
+        // Changing physics mode to Bounding Box Hull re-encodes LLMesh and invalidates the cached quote!
+        var updatedConfig = inspection.configuration
+        updatedConfig.physicsMode = .boundingBoxHull
+        try queue.updateMeshConfiguration(id: id, configuration: updatedConfig)
+        XCTAssertFalse(queue.canSubmitPrimaryUpload)
+        XCTAssertEqual(queue.meshItemsNeedingQuote.count, 1)
+        XCTAssertNil(queue.item(for: id)?.meshQuote)
+        if case let .mesh(rebuilt) = queue.item(for: id)?.inspection {
+            XCTAssertNotNil(rebuilt.blockSizes.physicsConvex)
+            XCTAssertGreaterThan(rebuilt.blockSizes.physicsConvex ?? 0, 0)
+        } else {
+            XCTFail("Expected rebuilt mesh inspection")
+        }
+    }
 }

@@ -61,6 +61,7 @@ struct GraphicsSettingsView: View {
     @State private var showSavePresetDialog = false
     @State private var newPresetName = ""
     @State private var showLodDebugDisclosure = false
+    @State private var showBeaconsDisclosure = false
     @State private var showMotionSmoothingDisclosure = false
     // Slider drafts (the `LodSettingsView` pattern): the slider binds
     // to the draft so the thumb tracks the drag, and the draft
@@ -735,6 +736,68 @@ struct GraphicsSettingsView: View {
             }
 
             Section {
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Beacons.highlightTransparent.localized(in: locale),
+                    isOn: Binding(
+                        get: { renderingSettingsStore.highlightTransparentEnabled },
+                        set: { renderingSettingsStore.setHighlightTransparentEnabled($0) }
+                    ),
+                    summary: L10n.Shell.Beacons.highlightTransparentSummary.localized(in: locale),
+                    accessibilityIdentifier: "settings_highlight_transparent_toggle"
+                )
+
+                DisclosureGroup(L10n.Shell.Beacons.title.key, isExpanded: $showBeaconsDisclosure) {
+                    Text(L10n.Shell.Beacons.beaconsSummary.key)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                    ForEach(BeaconCategory.allCases, id: \.self) { category in
+                        AccessibleSwitchRow(
+                            title: beaconCategoryLabel(for: category),
+                            isOn: Binding(
+                                get: { renderingSettingsStore.beaconSettings.isEnabled(category) },
+                                set: { renderingSettingsStore.setBeaconCategory(category, enabled: $0) }
+                            ),
+                            accessibilityIdentifier: "settings_beacon_\(category.rawValue)_toggle"
+                        )
+                    }
+                    AccessibleSwitchRow(
+                        title: L10n.Shell.Beacons.showBeaconLines.localized(in: locale),
+                        isOn: Binding(
+                            get: { renderingSettingsStore.beaconSettings.showBeaconLines },
+                            set: { renderingSettingsStore.setBeaconShowLines($0) }
+                        ),
+                        accessibilityIdentifier: "settings_beacon_lines_toggle"
+                    )
+                    AccessibleSwitchRow(
+                        title: L10n.Shell.Beacons.showHighlights.localized(in: locale),
+                        isOn: Binding(
+                            get: { renderingSettingsStore.beaconSettings.showHighlights },
+                            set: { renderingSettingsStore.setBeaconShowHighlights($0) }
+                        ),
+                        accessibilityIdentifier: "settings_beacon_highlights_toggle"
+                    )
+                    AccessibleLabeledSlider(
+                        label: L10n.Shell.Beacons.beamWidth.localized(in: locale),
+                        value: Binding<Double>(
+                            get: { Double(renderingSettingsStore.beaconSettings.lineWidth) },
+                            set: { renderingSettingsStore.setBeaconLineWidth(Int($0.rounded())) }
+                        ),
+                        range: Double(BeaconOverlaySettings.minLineWidth) ... Double(BeaconOverlaySettings.maxLineWidth),
+                        step: 1,
+                        unit: .integer,
+                        accessibilityIdentifier: "settings_beacon_width_slider"
+                    )
+                    if renderingSettingsStore.hasActiveBeacon {
+                        Button(role: .destructive) {
+                            renderingSettingsStore.clearAllBeacons()
+                        } label: {
+                            Text(L10n.Shell.Beacons.clearAllBeacons.key)
+                                .linkpointFont(.callout, weight: .semibold)
+                        }
+                        .accessibilityIdentifier("settings_beacon_clear_all_button")
+                    }
+                }
+                .accessibilityIdentifier("settings_beacons_disclosure")
                 DisclosureGroup(L10n.Shell.Ui.lodDebugOverlay.key, isExpanded: $showLodDebugDisclosure) {
                     AccessibleSwitchRow(
                         title: L10n.Shell.Lod.showLodDebug.localized(in: locale),
@@ -994,6 +1057,23 @@ struct GraphicsSettingsView: View {
             Text(LocalizedStringKey("shell.motion.own_avatar_is_never_predicted"))
                 .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
+        }
+    }
+
+    private func beaconCategoryLabel(for category: BeaconCategory) -> String {
+        switch category {
+        case .physical:
+            return L10n.Shell.Beacons.physicalObjects.localized(in: locale)
+        case .scripted:
+            return L10n.Shell.Beacons.scriptedObjects.localized(in: locale)
+        case .touchOnly:
+            return L10n.Shell.Beacons.touchOnlyObjects.localized(in: locale)
+        case .sound:
+            return L10n.Shell.Beacons.soundSources.localized(in: locale)
+        case .particles:
+            return L10n.Shell.Beacons.particleSources.localized(in: locale)
+        case .media:
+            return L10n.Shell.Beacons.mediaSources.localized(in: locale)
         }
     }
 }

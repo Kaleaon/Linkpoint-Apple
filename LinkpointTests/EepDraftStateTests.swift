@@ -745,4 +745,316 @@ final class EepDraftStateTests: XCTestCase {
         XCTAssertEqual(store.currentWaterFogSettings, prePreviewWater)
         XCTAssertEqual(store.resolvedEepSkyState, baseline)
     }
+
+    // MARK: - Five-Track Day Cycle Models, Limits, Operations & Interpolation
+
+    func testFiveTrackDayCycleLimitsAndKeyframeBounds() {
+        XCTAssertEqual(EepDayCycleLimits.trackWater, 0)
+        XCTAssertEqual(EepDayCycleLimits.trackGroundLevel, 1)
+        XCTAssertEqual(EepDayCycleLimits.trackMax, 5)
+        XCTAssertEqual(EepDayCycleLimits.frameMax, 56)
+        XCTAssertEqual(EepDayCycleTrack.allCases.count, 5)
+        XCTAssertEqual(EepDayCycleTrack.water.altitudeBandLabel, "Water")
+        XCTAssertEqual(EepDayCycleTrack.sky1.altitudeBandLabel, "0m+")
+        XCTAssertEqual(EepDayCycleTrack.sky2.altitudeBandLabel, "1000m+")
+        XCTAssertEqual(EepDayCycleTrack.sky3.altitudeBandLabel, "2000m+")
+        XCTAssertEqual(EepDayCycleTrack.sky4.altitudeBandLabel, "3000m+")
+
+        var session = EepEditorSessionState(environment: .fallback, isConnected: true)
+        // Default draft seeds 1 water keyframe + 1 sky1 keyframe = 2 frames.
+        XCTAssertEqual(session.draft.dayCycle.totalFrameCount, 2)
+        XCTAssertEqual(session.draft.dayCycle.remainingFrameCapacity, 54)
+
+        // Add 54 more keyframes to reach exactly FRAME_MAX (56).
+        for step in 0 ..< 54 {
+            let fraction = Float(step + 1) / 55.0
+            let preview = session.addDayCycleKeyframe(at: fraction)
+            XCTAssertNotNil(preview)
+        }
+        XCTAssertEqual(session.draft.dayCycle.totalFrameCount, 56)
+        XCTAssertTrue(session.draft.dayCycle.isAtFrameLimit)
+        XCTAssertNil(session.dayCycleInlineFeedback)
+
+        // 57th keyframe is rejected with clear inline feedback.
+        let overflowPreview = session.addDayCycleKeyframe(at: 0.99)
+        XCTAssertNil(overflowPreview)
+        XCTAssertEqual(session.draft.dayCycle.totalFrameCount, 56)
+        XCTAssertNotNil(session.dayCycleInlineFeedback)
+
+        // Moving a keyframe clamps out-of-range fractions to 0.0...1.0 and keeps track sorted.
+        let selectedId = session.draft.selectedKeyframeId!
+        _ = session.moveDayCycleKeyframe(id: selectedId, to: 1.8)
+        XCTAssertEqual(
+            session.draft.dayCycle.keyframe(id: selectedId, on: .sky1)?.timeFraction ?? -1,
+            1.0,
+            accuracy: 1e-4
+        )
+        _ = session.moveDayCycleKeyframe(id: selectedId, to: -0.4)
+        XCTAssertEqual(
+            session.draft.dayCycle.keyframe(id: selectedId, on: .sky1)?.timeFraction ?? -1,
+            0.0,
+            accuracy: 1e-4
+        )
+        let sortedTimes = session.draft.dayCycle.keyframes(for: .sky1).map(\.timeFraction)
+        XCTAssertEqual(sortedTimes, sortedTimes.sorted())
+
+        // Deleting a keyframe frees capacity.
+        let deletedPreview = session.deleteSelectedDayCycleKeyframe()
+        XCTAssertNotNil(deletedPreview)
+        XCTAssertEqual(session.draft.dayCycle.totalFrameCount, 55)
+        XCTAssertFalse(session.draft.dayCycle.isAtFrameLimit)
+    }
+
+    func testDayCycleTrackCloneLoadClearAndPresetAssignment() {
+        var session = EepEditorSessionState(environment: .fallback, isConnected: true)
+
+        let dawnPreset = EepPresetRecord(
+            id: "sky-dawn",
+            name: "Dawn",
+            target: .sky,
+            sky: EepSkyParameters(sunAzimuth: 95, sunElevation: 10, sunlightR: 1.2),
+            water: .default,
+            useFourPhaseCycle: false,
+            dayLengthHours: 4,
+            timeOfDayFraction: 0.25
+        )
+        let reefPreset = EepPresetRecord(
+            id: "water-reef",
+            name: "Reef",
+            target: .water,
+            sky: .default,
+            water: EepWaterParameters(fogB: 0.95, waveSpeed: 1.5),
+            useFourPhaseCycle: false,
+            dayLengthHours: 4,
+            timeOfDayFraction: 0.5
+        )
+
+        // Load sky preset onto selected Sky 1 keyframe succeeds.
+        let skyPreview = session.loadPresetIntoSelectedKeyframe(dawnPreset)
+        XCTAssertNotNil(skyPreview)
+        XCTAssertEqual(
+            session.draft.dayCycle.keyframes(for: .sky1).first?.sky?.sunAzimuth ?? 0,
+            95,
+            accuracy: 1e-4
+        )
+
+        // Loading a water preset onto a sky keyframe fails with inline feedback.
+        let mismatchPreview = session.loadPresetIntoSelectedKeyframe(reefPreset)
+        XCTAssertNil(mismatchPreview)
+        XCTAssertNotNil(session.dayCycleInlineFeedback)
+
+        // Clone Sky 1 -> Sky 2 copies frames independently.
+        let clonePreview = session.cloneDayCycleTrack(from: .sky1, to: .sky2)
+        XCTAssertNotNil(clonePreview)
+        XCTAssertEqual(session.draft.dayCycle.keyframes(for: .sky2).count, 1)
+        XCTAssertEqual(
+            session.draft.dayCycle.keyframes(for: .sky2).first?.sky?.sunAzimuth ?? 0,
+            95,
+            accuracy: 1e-4
+        )
+
+        // Cloning Water -> Sky 2 is rejected.
+        let invalidClone = session.cloneDayCycleTrack(from: .water, to: .sky2)
+        XCTAssertNil(invalidClone)
+        XCTAssertNotNil(session.dayCycleInlineFeedback)
+
+        // Select Sky 2, load a sky preset as track, then clear Sky 2 and verify fallback to Sky 1.
+        _ = session.selectDayCycleTrack(.sky2)
+        let loadTrackPreview = session.loadPresetIntoSelectedTrack(
+            EepPresetRecord(
+                id: "sky-noon",
+                name: "Noon",
+                target: .sky,
+                sky: EepSkyParameters(sunAzimuth: 180, sunElevation: 75),
+                water: .default,
+                useFourPhaseCycle: false,
+                dayLengthHours: 4,
+                timeOfDayFraction: 0.5
+            )
+        )
+        XCTAssertEqual(loadTrackPreview?.sky.sunElevation ?? 0, 75, accuracy: 1e-4)
+
+        let clearedPreview = session.clearSelectedDayCycleTrack()
+        XCTAssertTrue(session.draft.dayCycle.keyframes(for: .sky2).isEmpty)
+        // Empty Sky 2 falls back to Sky 1 (Dawn: sunAzimuth = 95, sunElevation = 10).
+        XCTAssertEqual(clearedPreview.sky.sunAzimuth, 95, accuracy: 1e-4)
+        XCTAssertEqual(clearedPreview.sky.sunElevation, 10, accuracy: 1e-4)
+    }
+
+    func testDayCycleDeterministicInterpolationAndWrapAround() {
+        var cycle = EepDayCycleState()
+        _ = cycle.addKeyframe(
+            to: .sky1,
+            at: 0.25,
+            sky: EepSkyParameters(sunAzimuth: 350, sunElevation: 10, sunlightR: 0.4),
+            id: "morning"
+        )
+        _ = cycle.addKeyframe(
+            to: .sky1,
+            at: 0.75,
+            sky: EepSkyParameters(sunAzimuth: 10, sunElevation: 50, sunlightR: 1.2),
+            id: "evening"
+        )
+        _ = cycle.addKeyframe(
+            to: .water,
+            at: 0.0,
+            water: EepWaterParameters(fogB: 0.2, waterFogDensity: 2.0),
+            id: "water_midnight"
+        )
+        _ = cycle.addKeyframe(
+            to: .water,
+            at: 0.5,
+            water: EepWaterParameters(fogB: 0.8, waterFogDensity: 6.0),
+            id: "water_noon"
+        )
+
+        // Midpoint between 0.25 and 0.75 -> t = 0.5 (alpha = 0.5).
+        let middaySky = cycle.evaluateSky(at: 0.5, track: .sky1)
+        XCTAssertEqual(middaySky.sunElevation, 30.0, accuracy: 1e-4)
+        XCTAssertEqual(middaySky.sunlightR, 0.8, accuracy: 1e-4)
+        // Shortest-arc angle between 350 and 10 is 0 (or 360).
+        XCTAssertTrue(middaySky.sunAzimuth < 1e-3 || abs(middaySky.sunAzimuth - 360.0) < 1e-3)
+
+        // Circular midnight wrap-around between 0.75 and 0.25 -> at t = 0.0, alpha = 0.5.
+        let midnightSky = cycle.evaluateSky(at: 0.0, track: .sky1)
+        XCTAssertEqual(midnightSky.sunElevation, 30.0, accuracy: 1e-4)
+        XCTAssertEqual(midnightSky.sunlightR, 0.8, accuracy: 1e-4)
+
+        // Water interpolation at 0.25 -> midpoint between 0.0 and 0.5.
+        let morningWater = cycle.evaluateWater(at: 0.25)
+        XCTAssertEqual(morningWater.fogB, 0.5, accuracy: 1e-4)
+        XCTAssertEqual(morningWater.waterFogDensity, 4.0, accuracy: 1e-4)
+    }
+
+    func testDayCycleTransportPlayPauseAndStepUpdatesPreview() {
+        var session = EepEditorSessionState(environment: .fallback, isConnected: true)
+        session.draft.dayCycle.clearTrack(.sky1)
+        _ = session.draft.dayCycle.addKeyframe(
+            to: .sky1,
+            at: 0.0,
+            sky: EepSkyParameters(sunElevation: 0),
+            id: "k0"
+        )
+        _ = session.draft.dayCycle.addKeyframe(
+            to: .sky1,
+            at: 0.5,
+            sky: EepSkyParameters(sunElevation: 60),
+            id: "k1"
+        )
+        session.draft.timeOfDayFraction = 0.25
+
+        let playPreview = session.toggleDayCyclePlayback()
+        XCTAssertTrue(session.isPlayingDayCycle)
+        XCTAssertTrue(session.draft.useFourPhaseCycle)
+        XCTAssertEqual(playPreview?.sky.sunElevation ?? -1, 30.0, accuracy: 1e-4)
+
+        let stepped = session.stepDayCycle(by: 0.25)
+        XCTAssertEqual(session.draft.timeOfDayFraction, 0.5, accuracy: 1e-4)
+        XCTAssertEqual(stepped.sky.sunElevation, 60.0, accuracy: 1e-4)
+
+        // Stepping past 1.0 wraps cleanly into 0.0...1.0.
+        _ = session.stepDayCycle(by: 0.75)
+        XCTAssertEqual(session.draft.timeOfDayFraction, 0.25, accuracy: 1e-4)
+
+        session.pauseDayCyclePlayback()
+        XCTAssertFalse(session.isPlayingDayCycle)
+    }
+
+    func testEepPresetStoreVersionTwoRoundTripAndVersionOneMigration() throws {
+        let tempRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("eep-presets-v2-migration-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let store = EepPresetStore(rootDirectory: tempRoot)
+
+        // 1. Save a version 2 multi-track day cycle preset and verify round-trip.
+        var draft = EepDraftState.fromEnvironment(.fallback, assetName: "Five Track Cycle", saveTarget: .dayCycle)
+        draft.useFourPhaseCycle = true
+        _ = draft.dayCycle.addKeyframe(
+            to: .sky2,
+            at: 0.35,
+            sky: EepSkyParameters(sunAzimuth: 140, sunElevation: 42),
+            presetName: "Skybox Morning",
+            id: "sky2_morning"
+        )
+        let v2Record = EepPresetRecord.fromDraft(draft, id: "v2-cycle", updatedAtEpochSeconds: 500)
+        try store.upsert(v2Record, gridKey: "secondlife", name: "Nova Resident")
+
+        let reloaded = EepPresetStore(rootDirectory: tempRoot)
+            .load(gridKey: "secondlife", name: "Nova Resident")
+        XCTAssertEqual(reloaded.count, 1)
+        XCTAssertEqual(reloaded[0].dayCycle?.keyframes(for: .sky2).count, 1)
+        XCTAssertEqual(
+            reloaded[0].dayCycle?.keyframes(for: .sky2).first?.sky?.sunAzimuth ?? 0,
+            140,
+            accuracy: 1e-4
+        )
+
+        // 2. Write a legacy version 1 JSON catalog without `dayCycle` and verify safe migration.
+        let legacyJson = """
+        {
+          "version": 1,
+          "presets": [
+            {
+              "id": "legacy-v1-day",
+              "name": "Legacy Dusk",
+              "target": "day_cycle",
+              "sky": {
+                "sunAzimuth": 265,
+                "sunElevation": 14,
+                "sunlightR": 1.1,
+                "sunlightG": 0.7,
+                "sunlightB": 0.4,
+                "ambientLevel": 0.3,
+                "blueHorizonR": 0.5,
+                "blueHorizonG": 0.4,
+                "blueHorizonB": 0.6,
+                "hazeHorizon": 0.2,
+                "hazeDensity": 0.8,
+                "cloudShadow": 0.3,
+                "cloudScale": 0.5,
+                "starBrightness": 40,
+                "moonBrightness": 0.6,
+                "gamma": 1.0,
+                "probeAmbiance": 0.5
+              },
+              "water": {
+                "fogR": 0.1,
+                "fogG": 0.2,
+                "fogB": 0.45,
+                "waterFogDensity": 4.5,
+                "underwaterFogMod": 0.3,
+                "fresnelScale": 0.4,
+                "fresnelOffset": 0.5,
+                "blurMultiplier": 0.05,
+                "waveSpeed": 0.1
+              },
+              "useFourPhaseCycle": true,
+              "dayLengthHours": 6,
+              "timeOfDayFraction": 0.75,
+              "updatedAtEpochSeconds": 100
+            }
+          ]
+        }
+        """
+        let rawStore = AccountFileStore(category: EepPresetStore.category, rootDirectory: tempRoot)
+        try rawStore.saveStringThrowing(
+            legacyJson,
+            fileName: EepPresetStore.fileName,
+            gridKey: "secondlife",
+            name: "Legacy Resident"
+        )
+
+        let migrated = store.load(gridKey: "secondlife", name: "Legacy Resident")
+        XCTAssertEqual(migrated.count, 1)
+        XCTAssertNil(migrated[0].dayCycle)
+        XCTAssertEqual(migrated[0].name, "Legacy Dusk")
+
+        var session = EepEditorSessionState(environment: .fallback, isConnected: true)
+        let preview = session.applyPreset(migrated[0])
+        XCTAssertEqual(preview.sky.sunAzimuth, 265, accuracy: 1e-4)
+        XCTAssertEqual(preview.water.fogB, 0.45, accuracy: 1e-4)
+        XCTAssertEqual(session.draft.dayCycle.keyframes(for: .sky1).count, 1)
+        XCTAssertEqual(session.draft.dayCycle.keyframes(for: .water).count, 1)
+    }
 }

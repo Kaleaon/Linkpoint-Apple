@@ -35,23 +35,23 @@ final class WorldBillboardLabelTests: XCTestCase {
         let friendAvatar = WorldRenderPrim(
             localId: 101,
             name: "Fallback",
-            avatarDisplayName: "Nova",
-            avatarUsername: "nova.resident",
-            isFriend: true,
             position: SIMD3<Float>(12, 0, 1.5),
             scale: SIMD3<Float>(0.5, 0.5, 1.8),
             isAvatar: true,
+            avatarDisplayName: "Nova",
+            avatarUsername: "nova.resident",
+            isFriend: true,
             isSelfAvatar: false
         )
         let selfAvatar = WorldRenderPrim(
             localId: 102,
             name: "Self",
-            avatarDisplayName: "Me",
-            avatarUsername: "me.resident",
-            isFriend: false,
             position: SIMD3<Float>(4, 0, 1.5),
             scale: SIMD3<Float>(0.5, 0.5, 1.8),
             isAvatar: true,
+            avatarDisplayName: "Me",
+            avatarUsername: "me.resident",
+            isFriend: false,
             isSelfAvatar: true
         )
 
@@ -83,8 +83,8 @@ final class WorldBillboardLabelTests: XCTestCase {
             localId: 201,
             name: "Tip Jar",
             hoverText: "Line 1\nLine 2",
-            hoverTextAlpha: 0.75,
             hoverTextColor: SIMD3<Float>(0.2, 0.9, 0.4),
+            hoverTextAlpha: 0.75,
             position: SIMD3<Float>(10, 0, 1.8),
             scale: SIMD3<Float>(0.5, 0.5, 0.5)
         )
