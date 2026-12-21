@@ -40,7 +40,7 @@ Linkpoint/GyroCameraController.swift 1
 Linkpoint/HelpAndAboutView.swift 5
 Linkpoint/InventoryAssetPickerSheetView.swift 5
 Linkpoint/InventoryShoppingToolsViews.swift 1
-Linkpoint/InventoryView.swift 11
+Linkpoint/InventoryView.swift 9
 Linkpoint/LSLEditorSheetView.swift 1
 Linkpoint/LanguageSettingsView.swift 1
 Linkpoint/LindenPaymentModal.swift 1

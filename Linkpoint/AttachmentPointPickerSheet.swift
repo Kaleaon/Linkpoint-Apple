@@ -103,7 +103,7 @@ struct AttachmentPointPickerSheet: View {
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.linkpointFocusableRectangle)
         .accessibilityAddTraits(isCurrentPoint ? .isSelected : [])
         .accessibilityIdentifier("\(accessibilityPrefix)_point_\(point.id)")
     }
