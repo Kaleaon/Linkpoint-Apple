@@ -82,6 +82,9 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
     public var groupBans: Bool
     public var groupRoleMutations: Bool
     public var groupInfoUpdate: Bool
+    public var groupLandParcels: Bool
+    public var groupLandContribution: Bool
+    public var groupAccounting: Bool
 
     public init(
         objectProperties: Bool = false,
@@ -143,7 +146,10 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         groupEject: Bool = false,
         groupBans: Bool = false,
         groupRoleMutations: Bool = false,
-        groupInfoUpdate: Bool = false
+        groupInfoUpdate: Bool = false,
+        groupLandParcels: Bool = false,
+        groupLandContribution: Bool = false,
+        groupAccounting: Bool = false
     ) {
         self.objectProperties = objectProperties
         self.taskInventory = taskInventory
@@ -202,6 +208,9 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         self.groupBans = groupBans
         self.groupRoleMutations = groupRoleMutations
         self.groupInfoUpdate = groupInfoUpdate
+        self.groupLandParcels = groupLandParcels
+        self.groupLandContribution = groupLandContribution
+        self.groupAccounting = groupAccounting
     }
 
     public static let none = LinkpointBaseCapabilities()
@@ -263,7 +272,10 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         groupEject: true,
         groupBans: true,
         groupRoleMutations: true,
-        groupInfoUpdate: true
+        groupInfoUpdate: true,
+        groupLandParcels: true,
+        groupLandContribution: true,
+        groupAccounting: true
     )
 
     public static let loadUrlEventSelectors: [String] = [
@@ -604,6 +616,18 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
             ]),
             groupInfoUpdate: hasAny([
                 "updateGroupInfoGroupId:charter:showInList:insigniaId:membershipFee:openEnrollment:allowPublish:maturePublish:",
+            ]),
+            groupLandParcels: hasAny([
+                "requestGroupOwnedParcelsGroupId:timeoutMs:completionHandler:",
+                "requestGroupOwnedParcelsGroupId:completionHandler:",
+            ]),
+            groupLandContribution: hasAny([
+                "setGroupContributionGroupId:contribution:",
+            ]),
+            groupAccounting: hasAny([
+                "requestGroupAccountSummaryGroupId:intervalDays:currentInterval:timeoutMs:completionHandler:",
+                "requestGroupAccountDetailsGroupId:intervalDays:currentInterval:timeoutMs:completionHandler:",
+                "requestGroupAccountTransactionsGroupId:intervalDays:currentInterval:timeoutMs:completionHandler:",
             ])
         )
     }
