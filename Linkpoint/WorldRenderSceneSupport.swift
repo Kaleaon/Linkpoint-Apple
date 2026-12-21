@@ -51,6 +51,7 @@ struct PrimGeometryCacheKey: Hashable {
     var profileBegin: Float
     var profileEnd: Float
     var profileHollow: Float
+    var planarUvKey: PlanarUvCacheKey?
 
     init(prim: WorldRenderPrim, sculptRevision: UInt64 = 0) {
         self.sculptAssetId = prim.sculptAssetId
@@ -74,6 +75,7 @@ struct PrimGeometryCacheKey: Hashable {
         self.profileBegin = p.profileBegin
         self.profileEnd = p.profileEnd
         self.profileHollow = p.profileHollow
+        self.planarUvKey = PlanarUvProjector.cacheKey(for: prim)
     }
 }
 
@@ -190,11 +192,12 @@ struct WorldPrimSubmeshCache<Submesh> {
             return (key, cached.submeshes)
         }
 
-        let built = WorldPrimGeometryBuilder.buildSubmeshes(
+        let rawBuilt = WorldPrimGeometryBuilder.buildSubmeshes(
             for: prim,
             meshSupply: meshSupply,
             timeSeconds: timeSeconds
         )
+        let built = PlanarUvProjector.applyIfNeeded(submeshes: rawBuilt, prim: prim)
         var gpuSubmeshes: [Submesh] = []
         gpuSubmeshes.reserveCapacity(built.count)
         for sub in built {

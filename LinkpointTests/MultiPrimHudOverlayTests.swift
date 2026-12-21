@@ -313,4 +313,103 @@ final class MultiPrimHudOverlayTests: XCTestCase {
         let uv = anim.evaluateUvTransform(elapsedSeconds: 2.0, base: animHud.appearance(forFace: 4))
         XCTAssertEqual(uv.offsetU, 1.1, accuracy: 1e-4)
     }
+
+    // MARK: - Tap-to-Front Promotion & Touch Position Projection
+
+    func testPickHudPrimPopulatesHudRootLocalIdAndAspectScaledTouchPosition() throws {
+        let engine = BaseWorldRenderEngine(backend: .metal)
+        let viewport = SIMD2<Float>(1600, 900)
+        let aspect = Double(viewport.x / viewport.y)
+
+        let hudRoot = WorldRenderPrim(
+            localId: 910,
+            name: "TopLeft Root",
+            position: SIMD3<Float>(0.02, 0.0, 0.0),
+            scale: SIMD3<Float>(0.02, 0.30, 0.30),
+            attachmentPoint: 34 // HUD Top Left (anchorY = +1, anchorZ = +1)
+        )
+        let hudChild = WorldRenderPrim(
+            localId: 911,
+            name: "TopLeft Button",
+            position: SIMD3<Float>(-0.02, -0.05, -0.04),
+            scale: SIMD3<Float>(0.02, 0.10, 0.10),
+            parentId: 910,
+            attachmentPoint: 34
+        )
+        engine.syncLiveScene(WorldLiveSceneSnapshot(
+            sceneVersion: 1,
+            isConnected: true,
+            prims: [hudRoot, hudChild],
+            wornHuds: [WorldHudRef(localId: 910, label: "TopLeft Root")]
+        ))
+
+        let plans = engine.visibleHudRenderPlans(viewportSize: viewport, elapsedSeconds: 0)
+        XCTAssertEqual(plans.count, 1)
+        let targetLocal = UnifiedHudPresentationPolicy.Vec3(x: -0.03, y: -0.05, z: -0.04)
+        let projected = UnifiedHudPresentationPolicy.project(targetLocal, matrix: plans[0].fitMatrix)
+        let screenX = Float(((projected.x / aspect) + 1.0) * 0.5 * Double(viewport.x))
+        let screenY = Float((1.0 - projected.y) * 0.5 * Double(viewport.y))
+
+        let hit = try XCTUnwrap(engine.pickObject(at: SIMD2<Float>(screenX, screenY), viewportSize: viewport))
+        XCTAssertTrue(hit.isHudPrim)
+        XCTAssertEqual(hit.localId, 911)
+        XCTAssertEqual(hit.hudRootLocalId, 910)
+
+        let touchPos = try XCTUnwrap(hit.hudTouchPosition)
+        XCTAssertTrue(touchPos.x.isFinite && touchPos.y.isFinite && touchPos.z.isFinite)
+        XCTAssertEqual(touchPos.x, 0, accuracy: 1e-4)
+        XCTAssertEqual(Double(touchPos.y), 1.0 * aspect + targetLocal.y, accuracy: 1e-3)
+        XCTAssertEqual(Double(touchPos.z), 1.0 + targetLocal.z, accuracy: 1e-3)
+    }
+
+    func testBringHudToFrontAndSelectHudUpdateZOrderAndPickPriority() throws {
+        let engine = BaseWorldRenderEngine(backend: .metal)
+        let viewport = SIMD2<Float>(1000, 1000)
+
+        let backHud = WorldRenderPrim(
+            localId: 920,
+            name: "Back HUD",
+            position: .zero,
+            scale: SIMD3<Float>(0.02, 0.40, 0.40),
+            attachmentPoint: 35 // HUD Center
+        )
+        let frontHud = WorldRenderPrim(
+            localId: 921,
+            name: "Front HUD",
+            position: .zero,
+            scale: SIMD3<Float>(0.02, 0.40, 0.40),
+            attachmentPoint: 35 // Overlapping HUD Center
+        )
+        engine.syncLiveScene(WorldLiveSceneSnapshot(
+            sceneVersion: 1,
+            isConnected: true,
+            prims: [backHud, frontHud],
+            wornHuds: [
+                WorldHudRef(localId: 920, label: "Back HUD"),
+                WorldHudRef(localId: 921, label: "Front HUD"),
+            ]
+        ))
+
+        XCTAssertEqual(engine.hudVisibilityState.visibleIds, [920, 921])
+        XCTAssertEqual(engine.hudVisibilityState.frontHudId, 921)
+        let initialHit = try XCTUnwrap(engine.pickObject(at: SIMD2<Float>(500, 500), viewportSize: viewport))
+        XCTAssertEqual(initialHit.hudRootLocalId, 921)
+
+        // Promote back HUD to front.
+        engine.bringHudToFront(localId: 920)
+        XCTAssertEqual(engine.hudVisibilityState.visibleIds, [921, 920])
+        XCTAssertEqual(engine.hudVisibilityState.frontHudId, 920)
+
+        let reorderedPlans = engine.visibleHudRenderPlans(viewportSize: viewport, elapsedSeconds: 0)
+        XCTAssertEqual(reorderedPlans.map(\.linkset.rootLocalId), [921, 920])
+        XCTAssertLessThan(reorderedPlans[0].zOffset, reorderedPlans[1].zOffset)
+
+        let promotedHit = try XCTUnwrap(engine.pickObject(at: SIMD2<Float>(500, 500), viewportSize: viewport))
+        XCTAssertEqual(promotedHit.hudRootLocalId, 920)
+
+        // Selecting the background HUD promotes it to front as well.
+        engine.selectHud(localId: 921)
+        XCTAssertEqual(engine.hudVisibilityState.visibleIds, [920, 921])
+        XCTAssertEqual(engine.hudVisibilityState.frontHudId, 921)
+    }
 }

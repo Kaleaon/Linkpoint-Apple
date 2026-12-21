@@ -90,7 +90,7 @@ struct AutomationStatusBannerView: View {
                 Image(systemName: "xmark")
                     .linkpointFont(.footnote, weight: .semibold)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.linkpointFocusable)
             .linkpointTouchTarget(minWidth: 48, minHeight: 48)
             .accessibilityLabel(L10n.Shell.Automation.dismissBannerA11y.key)
             .accessibilityIdentifier("automation_banner_dismiss_button")
@@ -348,7 +348,7 @@ struct RoutinesAndRulesView: View {
                     )
                     .foregroundStyle(automation.isKillSwitchEngaged ? theme.scheme.error.color : theme.scheme.onSurface.color)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.linkpointFocusableCapsule)
                 .linkpointTouchTarget(minWidth: 48, minHeight: 48)
                 .accessibilityLabel(
                     automation.isKillSwitchEngaged
@@ -438,6 +438,7 @@ struct RoutinesAndRulesView: View {
                 HStack {
                     Text(L10n.Shell.Automation.customRoutinesHeader.key)
                         .linkpointFont(.footnote, weight: .semibold)
+                        .linkpointHeading(.h2)
                     Spacer()
                     #if canImport(UIKit)
                         if !automation.customRoutines.isEmpty {
@@ -455,6 +456,7 @@ struct RoutinesAndRulesView: View {
             } header: {
                 Text(L10n.Shell.Automation.builtInRoutinesHeader.key)
                     .linkpointFont(.footnote, weight: .semibold)
+                    .linkpointHeading(.h2)
             }
         }
         .linkpointFormSurface()
@@ -566,6 +568,7 @@ struct RoutinesAndRulesView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(L10n.Shell.Automation.noAutoRulesTitle.key)
                             .linkpointFont(.headline)
+                            .linkpointHeading(.h2)
                         Text(L10n.Shell.Automation.noAutoRulesMessage.key)
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)

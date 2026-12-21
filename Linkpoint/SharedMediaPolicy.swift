@@ -277,6 +277,456 @@ public enum SharedMediaUrlValidator {
     }
 }
 
+/// Pure-Foundation WebKit Content Blocker JSON builder that compiles
+/// `EndpointSecurityPolicy`, `SharedMediaPreferences`, and `ObjectMediaFace.whitelist`
+/// into ASCII-only `WKContentRuleList` rules covering all WebKit resource types
+/// (including `raw` for `fetch`, `XMLHttpRequest`, and `WebSocket`).
+public enum SharedMediaContentRuleListBuilder {
+    private struct Rule: Encodable {
+        let trigger: Trigger
+        let action: Action
+    }
+
+    private struct Trigger: Encodable {
+        let urlFilter: String
+        let resourceType: [String]
+
+        enum CodingKeys: String, CodingKey {
+            case urlFilter = "url-filter"
+            case resourceType = "resource-type"
+        }
+    }
+
+    private struct Action: Encodable {
+        let type: String
+    }
+
+    private static let allResourceTypes: [String] = [
+        "document",
+        "image",
+        "style-sheet",
+        "script",
+        "font",
+        "raw",
+        "svg-document",
+        "media",
+        "popup",
+    ]
+
+    private static let anySchemePrefix = "^[a-z][a-z0-9+.-]*://([^/@]*@)?"
+    private static let httpCleartextPrefixes = [
+        "^http://([^/@]*@)?",
+        "^ws://([^/@]*@)?",
+    ]
+    private static let failClosedFallbackJSON =
+        "[{\"action\":{\"type\":\"block\"},\"trigger\":{\"resource-type\":[\"document\",\"image\",\"style-sheet\",\"script\",\"font\",\"raw\",\"svg-document\",\"media\",\"popup\"],\"url-filter\":\".*\"}}]"
+
+    /// Non-public host regex suffixes using WebKit Content Blocker's strict ASCII
+    /// regular-expression subset (no `|`, no `{m,n}`, no `\d`/`\w`/`\s`/`\b`, no lookarounds).
+    private static let nonPublicHostSuffixes: [String] = [
+        "localhost\\.?([:/?#].*)?$",
+        "[^/?#]+\\.localhost\\.?([:/?#].*)?$",
+        "[^/?#]+\\.local\\.?([:/?#].*)?$",
+        "127\\.[0-9]+\\.[0-9]+\\.[0-9]+\\.?([:/?#].*)?$",
+        "\\[::1\\]([:/?#].*)?$",
+        "\\[0+:0+:0+:0+:0+:0+:0+:0*1\\]([:/?#].*)?$",
+        "0\\.[0-9]+\\.[0-9]+\\.[0-9]+\\.?([:/?#].*)?$",
+        "\\[::\\]([:/?#].*)?$",
+        "10\\.[0-9]+\\.[0-9]+\\.[0-9]+\\.?([:/?#].*)?$",
+        "172\\.1[6-9]\\.[0-9]+\\.[0-9]+\\.?([:/?#].*)?$",
+        "172\\.2[0-9]\\.[0-9]+\\.[0-9]+\\.?([:/?#].*)?$",
+        "172\\.3[0-1]\\.[0-9]+\\.[0-9]+\\.?([:/?#].*)?$",
+        "192\\.168\\.[0-9]+\\.[0-9]+\\.?([:/?#].*)?$",
+        "169\\.254\\.[0-9]+\\.[0-9]+\\.?([:/?#].*)?$",
+        "\\[fe[89ab][0-9a-f]:[^\\]]*\\]([:/?#].*)?$",
+        "\\[fe[cdef][0-9a-f]:[^\\]]*\\]([:/?#].*)?$",
+        "100\\.6[4-9]\\.[0-9]+\\.[0-9]+\\.?([:/?#].*)?$",
+        "100\\.[7-9][0-9]\\.[0-9]+\\.[0-9]+\\.?([:/?#].*)?$",
+        "100\\.1[0-1][0-9]\\.[0-9]+\\.[0-9]+\\.?([:/?#].*)?$",
+        "100\\.12[0-7]\\.[0-9]+\\.[0-9]+\\.?([:/?#].*)?$",
+        "\\[f[cd][0-9a-f][0-9a-f]:[^\\]]*\\]([:/?#].*)?$",
+        "\\[ff[0-9a-f][0-9a-f]:[^\\]]*\\]([:/?#].*)?$",
+        "22[4-9]\\.[0-9]+\\.[0-9]+\\.[0-9]+\\.?([:/?#].*)?$",
+        "2[3-5][0-9]\\.[0-9]+\\.[0-9]+\\.[0-9]+\\.?([:/?#].*)?$",
+        "\\[::ffff:[^\\]]*\\]([:/?#].*)?$",
+        "\\[0+:0+:0+:0+:0+:ffff:[^\\]]*\\]([:/?#].*)?$",
+    ]
+
+    /// Compiles the active Shared Media policy into a WebKit Content Blocker JSON string.
+    ///
+    /// Rule ordering guarantees:
+    /// 1. Default-deny rules appear before `ignore-previous-rules` allowlist entries.
+    /// 2. `.publicOnly` cleartext and non-public-host block rules appear after allowlist
+    ///    `ignore-previous-rules` entries so untrusted face whitelists cannot bypass SSRF guards.
+    /// 3. Explicit `preferences.blockedDomains` block rules appear last so user blocklists always win.
+    public static func buildJSON(
+        face: ObjectMediaFace?,
+        endpointPolicy: EndpointSecurityPolicy,
+        preferences: SharedMediaPreferences
+    ) -> String {
+        let rules = buildRules(
+            face: face,
+            endpointPolicy: endpointPolicy,
+            preferences: preferences
+        )
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.withoutEscapingSlashes, .sortedKeys]
+        guard let data = try? encoder.encode(rules),
+              let json = String(data: data, encoding: .utf8) else {
+            return failClosedFallbackJSON
+        }
+        return json
+    }
+
+    /// Deterministic cache identifier for `WKContentRuleListStore` keyed by the exact
+    /// compiled JSON payload so any change to `face`, `endpointPolicy`, or `preferences`
+    /// triggers recompilation and rule-list replacement.
+    public static func ruleListIdentifier(
+        face: ObjectMediaFace?,
+        endpointPolicy: EndpointSecurityPolicy,
+        preferences: SharedMediaPreferences
+    ) -> String {
+        let json = buildJSON(
+            face: face,
+            endpointPolicy: endpointPolicy,
+            preferences: preferences
+        )
+        return "linkpoint.sharedmedia.rules.\(fnv1a64Hex(json))"
+    }
+
+    private static func buildRules(
+        face: ObjectMediaFace?,
+        endpointPolicy: EndpointSecurityPolicy,
+        preferences: SharedMediaPreferences
+    ) -> [Rule] {
+        guard preferences.enabled else {
+            return [makeRule(urlFilter: ".*", actionType: "block")]
+        }
+
+        let hasFaceWhitelist = face?.whitelistEnabled == true
+        let faceWhitelist = face?.whitelist ?? []
+        if hasFaceWhitelist, faceWhitelist.isEmpty {
+            return [makeRule(urlFilter: ".*", actionType: "block")]
+        }
+
+        var rules: [Rule] = []
+        let hasUserAllowlist = !preferences.allowedDomains.isEmpty
+        let hasAllowlist = hasUserAllowlist || hasFaceWhitelist
+
+        if hasAllowlist {
+            // Default-deny all HTTP(S) and WebSocket network requests before allowlist exceptions.
+            rules.append(makeRule(urlFilter: "^https?://", actionType: "block"))
+            rules.append(makeRule(urlFilter: "^wss?://", actionType: "block"))
+
+            let effectivePatterns: [String]
+            if hasUserAllowlist && hasFaceWhitelist {
+                effectivePatterns = intersectAllowlists(
+                    userAllowed: preferences.allowedDomains,
+                    faceWhitelist: faceWhitelist
+                )
+            } else if hasUserAllowlist {
+                effectivePatterns = preferences.allowedDomains
+            } else {
+                effectivePatterns = faceWhitelist
+            }
+
+            for pattern in effectivePatterns {
+                let filters = urlFilters(
+                    forPattern: pattern,
+                    allowCleartextForLocalOnly: endpointPolicy.allowsLocal
+                )
+                for filter in filters {
+                    rules.append(makeRule(urlFilter: filter, actionType: "ignore-previous-rules"))
+                }
+            }
+        } else if endpointPolicy.allowsLocal {
+            // Local grids still block remote cleartext HTTP/WS while permitting local targets.
+            rules.append(makeRule(urlFilter: "^http://", actionType: "block"))
+            rules.append(makeRule(urlFilter: "^ws://", actionType: "block"))
+            for prefix in httpCleartextPrefixes {
+                for suffix in nonPublicHostSuffixes {
+                    rules.append(
+                        makeRule(
+                            urlFilter: prefix + suffix,
+                            actionType: "ignore-previous-rules"
+                        )
+                    )
+                }
+            }
+        }
+
+        if !endpointPolicy.allowsLocal {
+            // Placed after any allowlist `ignore-previous-rules` so `.publicOnly` cannot be bypassed.
+            rules.append(makeRule(urlFilter: "^http://", actionType: "block"))
+            rules.append(makeRule(urlFilter: "^ws://", actionType: "block"))
+            for suffix in nonPublicHostSuffixes {
+                rules.append(makeRule(urlFilter: anySchemePrefix + suffix, actionType: "block"))
+            }
+        }
+
+        // Explicit user blocklist rules always appear last so they override all allowlists.
+        for pattern in preferences.blockedDomains {
+            for filter in urlFilters(forPattern: pattern, allowCleartextForLocalOnly: false) {
+                rules.append(makeRule(urlFilter: filter, actionType: "block"))
+            }
+        }
+
+        return rules
+    }
+
+    private static func makeRule(urlFilter: String, actionType: String) -> Rule {
+        Rule(
+            trigger: Trigger(urlFilter: urlFilter, resourceType: allResourceTypes),
+            action: Action(type: actionType)
+        )
+    }
+
+    private static func intersectAllowlists(
+        userAllowed: [String],
+        faceWhitelist: [String]
+    ) -> [String] {
+        var result: [String] = []
+        var seen: Set<String> = []
+
+        func appendIfUnique(_ pattern: String) {
+            if let normalized = SharedMediaDomainMatcher.normalizePattern(pattern),
+               seen.insert(normalized).inserted {
+                result.append(normalized)
+            }
+        }
+
+        for pattern in userAllowed {
+            if let sample = syntheticSampleUrl(forPattern: pattern),
+               faceWhitelist.contains(where: { SharedMediaDomainMatcher.matches(url: sample, pattern: $0) }) {
+                appendIfUnique(pattern)
+            }
+        }
+        for pattern in faceWhitelist {
+            if let sample = syntheticSampleUrl(forPattern: pattern),
+               userAllowed.contains(where: { SharedMediaDomainMatcher.matches(url: sample, pattern: $0) }) {
+                appendIfUnique(pattern)
+            }
+        }
+        return result
+    }
+
+    private static func syntheticSampleUrl(forPattern rawPattern: String) -> URL? {
+        guard let normalized = SharedMediaDomainMatcher.normalizePattern(rawPattern) else {
+            return nil
+        }
+        let scheme: String
+        let remainder: String
+        if normalized.contains("://") {
+            let parts = normalized.components(separatedBy: "://")
+            guard parts.count == 2, !parts[0].isEmpty else { return nil }
+            scheme = parts[0]
+            remainder = parts[1]
+        } else {
+            scheme = "https"
+            remainder = normalized
+        }
+
+        let hostPart: String
+        let pathPart: String
+        if let slash = remainder.firstIndex(of: "/") {
+            hostPart = String(remainder[..<slash])
+            pathPart = String(remainder[slash...]).replacingOccurrences(of: "*", with: "item")
+        } else {
+            hostPart = remainder
+            pathPart = "/"
+        }
+
+        let cleanHost: String
+        if hostPart == "*" {
+            cleanHost = "example.com"
+        } else if hostPart.hasPrefix("*.") {
+            cleanHost = "sub." + String(hostPart.dropFirst(2))
+        } else if hostPart.hasPrefix(".") {
+            cleanHost = String(hostPart.dropFirst())
+        } else {
+            cleanHost = hostPart.replacingOccurrences(of: "*", with: "sub")
+        }
+
+        return URL(string: "\(scheme)://\(cleanHost)\(pathPart)")
+    }
+
+    private static func urlFilters(
+        forPattern rawPattern: String,
+        allowCleartextForLocalOnly: Bool
+    ) -> [String] {
+        guard let normalized = SharedMediaDomainMatcher.normalizePattern(rawPattern),
+              normalized.utf8.allSatisfy({ $0 < 128 }) else {
+            return []
+        }
+
+        let explicitScheme: String?
+        let remainder: String
+        if normalized.contains("://") {
+            let parts = normalized.components(separatedBy: "://")
+            guard parts.count == 2, !parts[0].isEmpty else { return [] }
+            explicitScheme = parts[0]
+            remainder = parts[1]
+        } else {
+            explicitScheme = nil
+            remainder = normalized
+        }
+
+        let rawHostPart: String
+        let pathPart: String?
+        if let slashIndex = remainder.firstIndex(of: "/") {
+            rawHostPart = String(remainder[..<slashIndex])
+            pathPart = String(remainder[slashIndex...])
+        } else {
+            rawHostPart = remainder
+            pathPart = nil
+        }
+
+        let strippedHost = stripPortFromHostPattern(rawHostPart)
+        guard let hostRegex = buildHostRegex(strippedHost) else {
+            return []
+        }
+
+        let pathRegex: String
+        if let pathPart, !pathPart.isEmpty {
+            let escapedPath = escapeGlobToWebKitRegex(pathPart, wildcard: ".*")
+            if pathPart.hasSuffix("*") {
+                pathRegex = "(:[0-9]+)?" + escapedPath + "$"
+            } else {
+                pathRegex = "(:[0-9]+)?" + escapedPath + "([?#].*)?$"
+            }
+        } else {
+            pathRegex = "([:/?#].*)?$"
+        }
+
+        let schemePrefixes: [String]
+        if let explicitScheme {
+            let escapedScheme = escapeLiteralToWebKitRegex(explicitScheme)
+            if allowCleartextForLocalOnly
+                && (explicitScheme == "http" || explicitScheme == "ws")
+                && !isLocalHostPattern(strippedHost) {
+                return []
+            }
+            schemePrefixes = ["^\(escapedScheme)://([^/@]*@)?"]
+        } else if allowCleartextForLocalOnly {
+            if isLocalHostPattern(strippedHost) {
+                schemePrefixes = ["^https?://([^/@]*@)?", "^wss?://([^/@]*@)?"]
+            } else {
+                schemePrefixes = ["^https://([^/@]*@)?", "^wss://([^/@]*@)?"]
+            }
+        } else {
+            schemePrefixes = [anySchemePrefix]
+        }
+
+        return schemePrefixes.compactMap { prefix in
+            let full = prefix + hostRegex + pathRegex
+            return full.utf8.allSatisfy { $0 < 128 } ? full : nil
+        }
+    }
+
+    private static func stripPortFromHostPattern(_ hostPattern: String) -> String {
+        guard !hostPattern.hasPrefix("["),
+              let colonIndex = hostPattern.lastIndex(of: ":") else {
+            return hostPattern
+        }
+        let portPart = hostPattern[hostPattern.index(after: colonIndex)...]
+        if !portPart.isEmpty, portPart.allSatisfy(\.isNumber) {
+            return String(hostPattern[..<colonIndex])
+        }
+        return hostPattern
+    }
+
+    private static func buildHostRegex(_ rawHostPattern: String) -> String? {
+        var pattern = rawHostPattern.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        while pattern.hasSuffix(".") {
+            pattern.removeLast()
+        }
+        guard !pattern.isEmpty else { return nil }
+
+        if pattern == "*" {
+            return "[^/?#]+"
+        }
+        if pattern.hasPrefix("*.") {
+            let suffix = String(pattern.dropFirst(2))
+            guard !suffix.isEmpty else { return nil }
+            return "[^/?#]+\\." + escapeGlobToWebKitRegex(suffix, wildcard: "[^/?#]*") + "\\.?"
+        }
+        if pattern.hasPrefix(".") {
+            let suffix = String(pattern.dropFirst())
+            guard !suffix.isEmpty else { return nil }
+            return "([^/?#]+\\.)?" + escapeGlobToWebKitRegex(suffix, wildcard: "[^/?#]*") + "\\.?"
+        }
+        if pattern.hasPrefix("[") && pattern.hasSuffix("]") {
+            return escapeLiteralToWebKitRegex(pattern)
+        }
+        if pattern.contains("*") {
+            return escapeGlobToWebKitRegex(pattern, wildcard: "[^/?#]*") + "\\.?"
+        }
+        return escapeLiteralToWebKitRegex(pattern) + "\\.?"
+    }
+
+    private static func isLocalHostPattern(_ rawHostPattern: String) -> Bool {
+        let normalized = EndpointSecurityPolicy.normalizedHost(rawHostPattern)
+        if normalized == "localhost"
+            || normalized.hasSuffix(".localhost")
+            || normalized.hasSuffix(".local") {
+            return true
+        }
+        if EndpointSecurityPolicy.isLoopbackHost(normalized)
+            || EndpointSecurityPolicy.isIpv4MappedIpv6Literal(normalized) {
+            return true
+        }
+        if let v4 = EndpointSecurityPolicy.parseIpv4(normalized) {
+            return EndpointSecurityPolicy.isDisallowedIpv4(v4)
+        }
+        if normalized.contains(":"),
+           let v6 = EndpointSecurityPolicy.parseIpv6(normalized) {
+            return EndpointSecurityPolicy.isDisallowedIpv6(v6)
+        }
+        return false
+    }
+
+    private static func escapeGlobToWebKitRegex(_ text: String, wildcard: String) -> String {
+        var out = ""
+        out.reserveCapacity(text.count * 2)
+        for ch in text {
+            if ch == "*" {
+                out.append(wildcard)
+            } else {
+                appendEscapedRegexChar(ch, to: &out)
+            }
+        }
+        return out
+    }
+
+    private static func escapeLiteralToWebKitRegex(_ text: String) -> String {
+        var out = ""
+        out.reserveCapacity(text.count * 2)
+        for ch in text {
+            appendEscapedRegexChar(ch, to: &out)
+        }
+        return out
+    }
+
+    private static func appendEscapedRegexChar(_ ch: Character, to out: inout String) {
+        switch ch {
+        case "\\", ".", "+", "?", "^", "$", "(", ")", "[", "]", "{", "}", "|", "*":
+            out.append("\\")
+            out.append(ch)
+        default:
+            out.append(ch)
+        }
+    }
+
+    private static func fnv1a64Hex(_ input: String) -> String {
+        var hash: UInt64 = 14_695_981_039_346_656_037
+        for byte in input.utf8 {
+            hash ^= UInt64(byte)
+            hash = hash &* 1_099_511_628_211
+        }
+        return String(format: "%016llx", hash)
+    }
+}
+
 /// Observable Shared Media store owning user preferences and the `GridWebStoreRegistry`
 /// lifecycle state machine for per-grid `WKWebsiteDataStore` isolation.
 @MainActor
