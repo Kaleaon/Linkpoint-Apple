@@ -456,6 +456,7 @@ public enum LocalizedStrings {
         public static let chooseTexture = L10nKey(rawValue: "profile.choose_texture")
         public static let chooseTextureFor = L10nKey(rawValue: "profile.choose_texture_for")
         public static let classified = L10nKey(rawValue: "profile.classified")
+        public static let classifiedDefaultTitle = L10nKey(rawValue: "profile.classified_default_title")
         public static let classifiedFeeConfirmTitle = L10nKey(rawValue: "profile.classified_fee_confirm_title")
         public static let classifiedFeeIncreaseMessage = L10nKey(rawValue: "profile.classified_fee_increase_message")
         public static let classifiedFeeNewMessage = L10nKey(rawValue: "profile.classified_fee_new_message")
@@ -486,6 +487,7 @@ public enum LocalizedStrings {
         public static let price = L10nKey(rawValue: "profile.price")
         public static let region = L10nKey(rawValue: "profile.region")
         public static let resident = L10nKey(rawValue: "profile.resident")
+        public static let residentUuidClipLabel = L10nKey(rawValue: "profile.resident_uuid_clip_label")
         public static let saveNotes = L10nKey(rawValue: "profile.save_notes")
         public static let sendIm = L10nKey(rawValue: "profile.send_im")
         public static let showOnMap = L10nKey(rawValue: "profile.show_on_map")
@@ -493,7 +495,7 @@ public enum LocalizedStrings {
         public static let teleportToA11y = L10nKey(rawValue: "profile.teleport_to_a11y")
         public static let webProfile = L10nKey(rawValue: "profile.web_profile")
         public static let yourAccount = L10nKey(rawValue: "profile.your_account")
-        public static let allKeys: [L10nKey] = [addClassified, addPick, autoRenew, category, chooseTexture, chooseTextureFor, classified, classifiedFeeConfirmTitle, classifiedFeeIncreaseMessage, classifiedFeeNewMessage, classifiedPayAndPublish, classifiedRowHint, classifiedsCount, clearPhoto, coordinates, deleteClassified, deleteClassifiedConfirmMessage, deletePick, deletePickConfirmMessage, editClassified, editPick, firstLife, gridProfileUnavailable, locationActions, maturity, mutedSuffix, noClassifieds, noPicks, notes, offerTeleport, openWebProfile, photos, pick, pickRowHint, price, region, resident, saveNotes, sendIm, showOnMap, showOnWorldMapA11y, teleportToA11y, webProfile, yourAccount]
+        public static let allKeys: [L10nKey] = [addClassified, addPick, autoRenew, category, chooseTexture, chooseTextureFor, classified, classifiedDefaultTitle, classifiedFeeConfirmTitle, classifiedFeeIncreaseMessage, classifiedFeeNewMessage, classifiedPayAndPublish, classifiedRowHint, classifiedsCount, clearPhoto, coordinates, deleteClassified, deleteClassifiedConfirmMessage, deletePick, deletePickConfirmMessage, editClassified, editPick, firstLife, gridProfileUnavailable, locationActions, maturity, mutedSuffix, noClassifieds, noPicks, notes, offerTeleport, openWebProfile, photos, pick, pickRowHint, price, region, resident, residentUuidClipLabel, saveNotes, sendIm, showOnMap, showOnWorldMapA11y, teleportToA11y, webProfile, yourAccount]
     }
 
     public enum Screen {
