@@ -126,4 +126,46 @@ final class SlashCommandNoticePolicyTests: XCTestCase {
             )
         }
     }
+
+    // Mirror cycle 881: Auto-Pilot stop messages.
+    func testStopMessageEnglishByteIdentical() {
+        XCTAssertEqual(
+            AutoPilotStopMessageLabels.autopilotStopped(
+                template: "Auto-Pilot stopped"),
+            "Auto-Pilot stopped")
+        XCTAssertEqual(
+            AutoPilotStopMessageLabels.stoppedFollowing(
+                template: "Stopped following"),
+            "Stopped following")
+    }
+
+    func testStopMessageDegradesOnRawKeyAndBlank() {
+        XCTAssertEqual(
+            AutoPilotStopMessageLabels.autopilotStopped(
+                template: L10n.Shell.Chat
+                    .slashAutopilotStopped.rawValue),
+            "Auto-Pilot stopped")
+        XCTAssertEqual(
+            AutoPilotStopMessageLabels.stoppedFollowing(
+                template: "  "),
+            "Stopped following")
+        XCTAssertEqual(
+            AutoPilotStopMessageLabels.stoppedFollowing(
+                template: "social_people_stopped_following"),
+            "Stopped following")
+    }
+
+    func testStopMessageLocalizedTemplatePassesThrough() {
+        XCTAssertEqual(
+            AutoPilotStopMessageLabels.stoppedFollowing(
+                template: "Folgen beendet"),
+            "Folgen beendet")
+        XCTAssertEqual(
+            L10n.Shell.Radar.peopleStoppedFollowing.rawValue,
+            "social_people_stopped_following")
+        XCTAssertTrue(
+            L10n.Shell.Radar.allKeys.contains(
+                L10n.Shell.Radar.peopleStoppedFollowing))
+    }
+
 }

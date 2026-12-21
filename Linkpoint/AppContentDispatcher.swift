@@ -492,6 +492,8 @@ struct RadarScreenView: View {
                     Spacer(minLength: 8)
                     Button(L10n.Shell.Radar.stop.key, role: .destructive) {
                         navigation.stopAutoPilot()
+                        statusBanner = AutoPilotStopMessageLabels
+                            .autopilotStopped(locale: locale)
                     }
                     .buttonStyle(.borderedProminent)
                     .frame(minHeight: 44)

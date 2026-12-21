@@ -170,3 +170,55 @@ enum SlashCommandNoticePolicy {
         return text
     }
 }
+
+/// Mirror cycle 881 (iOS): Auto-Pilot stop system
+/// messages (Android 766da95b). Android stop sites --
+/// floating chip, People/radar banners, /stop slash --
+/// posted raw English "Auto-Pilot stopped", and a
+/// follow stop posted "Stopped following"; they now
+/// resolve `world_chat_status_autopilot_stopped`
+/// (already on iOS as the slash notice, x11) and the
+/// new `social_people_stopped_following` (x11 verbatim
+/// in the catalog). iOS parameters: the single-window
+/// radar banner Stop tap (44 pt touch target, safe
+/// area) now posts the localized stopped message to
+/// the status banner instead of stopping silently;
+/// the radar follow toggle keeps its named
+/// `shell.radar.stopped_following` message, so the
+/// unnamed follow label is the seam for stop surfaces
+/// without a resident name. Per-field English
+/// degradation on blank or raw-key templates.
+enum AutoPilotStopMessageLabels {
+    static func autopilotStopped(template: String) -> String {
+        usable(template, key: L10n.Shell.Chat
+            .slashAutopilotStopped.rawValue)
+            ?? "Auto-Pilot stopped"
+    }
+
+    static func autopilotStopped(locale: Locale) -> String {
+        autopilotStopped(template: L10n.Shell.Chat
+            .slashAutopilotStopped.localized(in: locale))
+    }
+
+    static func stoppedFollowing(template: String) -> String {
+        usable(template, key: L10n.Shell.Radar
+            .peopleStoppedFollowing.rawValue)
+            ?? "Stopped following"
+    }
+
+    static func stoppedFollowing(locale: Locale) -> String {
+        stoppedFollowing(template: L10n.Shell.Radar
+            .peopleStoppedFollowing.localized(in: locale))
+    }
+
+    private static func usable(
+        _ template: String, key: String
+    ) -> String? {
+        let trimmed = template.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        if trimmed.isEmpty || trimmed == key {
+            return nil
+        }
+        return template
+    }
+}
