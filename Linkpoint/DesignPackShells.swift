@@ -775,7 +775,10 @@ struct DesignPackHeaderActions: View {
             .accessibilityIdentifier("topbar_balance_pill")
             .accessibilityLabel(AppLocalization.string(.chromeTopbarBalanceA11y, locale: locale))
 
-            // Anchor 2: Theme & Layout selector.
+            // Anchor 2: Theme & Layout selector. Declutter
+            // slice 5: collapsed headers move it (and the
+            // account hub) into the overflow menu below.
+            if !collapseSecondaryHeaderActions {
             Button(action: onOpenAppearance) {
                 Image(systemName: "paintpalette.fill")
                     .linkpointFont(18)
@@ -785,15 +788,55 @@ struct DesignPackHeaderActions: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("topbar_appearance_button")
             .accessibilityLabel(AppLocalization.string(.chromeTopbarAppearanceA11y, locale: locale))
+            }
 
-            if voicePlan.placement == .overflowMenuItem {
+            if collapseSecondaryHeaderActions
+                || voicePlan.placement == .overflowMenuItem {
                 Menu {
-                    Button {
-                        modalCoordinator?.present(.voiceControls(voicePlan))
-                    } label: {
-                        Label(voicePlan.menuItemLabel, systemImage: voicePlan.icon.systemImage)
+                    if collapseSecondaryHeaderActions {
+                        Button(action: onOpenAppearance) {
+                            Label(
+                                AppLocalization.string(
+                                    .chromeTopbarAppearanceA11y,
+                                    locale: locale),
+                                systemImage: "paintpalette.fill")
+                        }
+                        .accessibilityIdentifier(
+                            "topbar_appearance_button")
                     }
-                    .accessibilityIdentifier(voicePlan.menuItemIdentifier)
+                    if voicePlan.placement
+                        == .overflowMenuItem {
+                        Button {
+                            modalCoordinator?.present(
+                                .voiceControls(voicePlan))
+                        } label: {
+                            Label(
+                                voicePlan.menuItemLabel,
+                                systemImage:
+                                    voicePlan.icon.systemImage)
+                        }
+                        .accessibilityIdentifier(
+                            voicePlan.menuItemIdentifier)
+                    }
+                    if collapseSecondaryHeaderActions {
+                        Button {
+                            modalCoordinator?.present(
+                                .accountHub)
+                        } label: {
+                            Label(
+                                AppLocalization.string(
+                                    .chromeTopbarAccountMenuA11y,
+                                    locale: locale,
+                                    placeholders: [
+                                        "status":
+                                            presenceStatus.label
+                                    ]),
+                                systemImage:
+                                    "person.crop.circle.fill")
+                        }
+                        .accessibilityIdentifier(
+                            "topbar_account_hub_button")
+                    }
                 } label: {
                     Image(systemName: "ellipsis.circle")
                         .linkpointFont(18)
@@ -809,6 +852,7 @@ struct DesignPackHeaderActions: View {
             }
 
             // Anchor 3: unified Account Hub — avatar icon + shape-encoded
+            if !collapseSecondaryHeaderActions {
             // presence indicator; the sheet holds profile, presence,
             // teleport history, alts, and Log Out.
             Button {
@@ -850,6 +894,7 @@ struct DesignPackHeaderActions: View {
                     placeholders: ["status": presenceStatus.label]
                 )
             )
+            }
         }
         .onChange(of: voiceHostPresent) { _, present in
             if !SplitCockpitHeaderPolicy.voiceSheetStaysOpen(
