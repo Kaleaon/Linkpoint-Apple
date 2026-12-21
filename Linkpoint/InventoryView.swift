@@ -48,6 +48,7 @@ struct InventoryView: View {
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(ViewerUriRouter.self) private var viewerUriRouter
     @Environment(NavigationCoordinator.self) private var navigation
+    @Environment(ShellCommandRouter.self) private var shellCommandRouter
     @State private var path: [UUID] = []
     @State private var filterQuery = ""
     @State private var highlightedEntryId: UUID?
@@ -109,9 +110,9 @@ struct InventoryView: View {
     @State private var deepSearchTotal = 0
     @State private var deepSearchCompleted = 0
     @State private var deepSearchErrors = 0
-    // Primary tap modals: landmark teleport confirmation and the
+    // Primary tap modals: About Landmark inspector sheet and the
     // notecard UTF-8 reader.
-    @State private var confirmLandmarkTeleport: InventoryItemInfo?
+    @State private var inspectingLandmark: InventoryItemInfo?
     @State private var readingNotecard: InventoryItemInfo?
     @State private var notecardBody: String?
     @State private var notecardEditContext: NotecardEmbeddedItemsPolicy.EditContext?
@@ -343,9 +344,25 @@ struct InventoryView: View {
                 },
                 onPrimaryLandmarkTeleport: { item in
                     activeSheetTarget = nil
+                    navigation.teleportToLandmark(id: item.id.uuidString, name: item.name)
+                },
+                onAboutLandmark: { item in
+                    activeSheetTarget = nil
                     deferModalPresentation {
-                        confirmLandmarkTeleport = item
+                        inspectingLandmark = item
                     }
+                },
+                onShowLandmarkOnMap: { item in
+                    activeSheetTarget = nil
+                    showLandmarkOnMap(item)
+                },
+                onCopyLandmarkSlurl: { item in
+                    activeSheetTarget = nil
+                    copyLandmarkSlurl(item)
+                },
+                onToggleLandmarkFavorite: { item in
+                    activeSheetTarget = nil
+                    toggleLandmarkFavorite(item)
                 },
                 onPrimaryReadNotecard: { item in
                     activeSheetTarget = nil
@@ -552,9 +569,13 @@ struct InventoryView: View {
                 .presentationDetents([.medium, .large])
             }
             .sheet(item: $attachmentPickerItem) { item in
-                InventoryAttachmentPickerSheet(
-                    item: item,
+                AttachmentPointPickerSheet(
+                    title: L10n.Shell.InventoryExt.attachItemTitle.formatted(
+                        in: locale,
+                        ["item": attachmentPickerModel.itemName]
+                    ),
                     picker: $attachmentPickerModel,
+                    accessibilityPrefix: "inventory_attach",
                     onSelectPoint: { pointId in
                         let addMode = attachmentPickerModel.addMode
                         attachmentPickerItem = nil
@@ -748,27 +769,16 @@ struct InventoryView: View {
 
     private var bodyStage3: some View {
         AnyView(bodyStage2)
-            .alert(L10n.Shell.InventoryExt.teleportToLandmarkTitle.key, isPresented: Binding(
-                get: { confirmLandmarkTeleport != nil },
-                set: { if !$0 { confirmLandmarkTeleport = nil } }
-            )) {
-                Button(L10n.Screen.teleport.key) {
-                    guard let landmark = confirmLandmarkTeleport else { return }
-                    confirmLandmarkTeleport = nil
-                    navigation.teleportToLandmark(id: landmark.id.uuidString, name: landmark.name)
-                }
-                .disabled(confirmLandmarkTeleport?.assetId == nil)
-                Button(L10n.Common.cancel.key, role: .cancel) { confirmLandmarkTeleport = nil }
-            } message: {
-                if let landmark = confirmLandmarkTeleport {
-                    if landmark.assetId == nil {
-                        Text(L10n.Shell.Inventory.thisLandmarkHasNoDestination.key)
-                    } else if !landmark.description.isEmpty {
-                        Text(landmark.description)
-                    } else {
-                        Text(L10n.Shell.Inventory.confirmToStartTeleportingTo.key)
+            .sheet(item: $inspectingLandmark) { landmark in
+                InventoryLandmarkInspectorSheet(
+                    landmark: landmark,
+                    onDismiss: { inspectingLandmark = nil },
+                    onNotice: { message in
+                        bulkSummaryMessage = message
                     }
-                }
+                )
+                .linkpointScreenSurface()
+                .presentationDetents([.medium, .large])
             }
     }
 
@@ -2019,7 +2029,7 @@ struct InventoryView: View {
     private func handlePrimaryItemTap(_ item: InventoryItemInfo) {
         switch InventoryActionLogic.primaryTapDecision(item) {
         case .openLandmarkTeleportConfirm:
-            confirmLandmarkTeleport = item
+            inspectingLandmark = item
         case .openNotecardReader:
             notecardReloadNonce = 0
             readingNotecard = item
@@ -2662,8 +2672,9 @@ struct InventoryView: View {
                 readingNotecard = nil
                 notecardEditContext = nil
             }
+            let embeddedLandmark = embeddedItem.toInventoryItemInfo(parentId: InventoryStreaming.nullUuid)
             deferModalPresentation {
-                confirmLandmarkTeleport = syntheticItem
+                inspectingLandmark = embeddedLandmark
             }
         case .openNotecard:
             readingNotecard = syntheticItem
@@ -2672,6 +2683,67 @@ struct InventoryView: View {
         case .promptCopyToInventory:
             break
         }
+    }
+
+    private var activeGridHost: String? {
+        let customUrl = lifecycleStore.lastCustomGridUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !customUrl.isEmpty,
+              let host = URL(string: customUrl)?.host,
+              !host.isEmpty
+        else {
+            return nil
+        }
+        return host
+    }
+
+    private func showLandmarkOnMap(_ item: InventoryItemInfo) {
+        if let info = LandmarkOrganizationPolicy.resolveCachedOrHintDestination(
+            item: item,
+            snapshot: snapshot,
+            cachedDestinations: commerceInventoryStore.cachedLandmarkDestinations,
+            gridHost: activeGridHost
+        ) {
+            _ = navigation.focusWorldMap(
+                destination: info.destination,
+                label: item.name,
+                regionHandle: info.regionHandle
+            )
+            shellCommandRouter.send(.openWorldMap)
+            return
+        }
+        deferModalPresentation {
+            inspectingLandmark = item
+        }
+    }
+
+    private func copyLandmarkSlurl(_ item: InventoryItemInfo) {
+        if let info = LandmarkOrganizationPolicy.resolveCachedOrHintDestination(
+            item: item,
+            snapshot: snapshot,
+            cachedDestinations: commerceInventoryStore.cachedLandmarkDestinations,
+            gridHost: activeGridHost
+        ) {
+            PlatformBridge.copyToClipboard(info.slurl)
+            bulkSummaryMessage = L10n.Shell.Places.slurlCopied.localized(in: locale)
+            return
+        }
+        deferModalPresentation {
+            inspectingLandmark = item
+        }
+    }
+
+    private func toggleLandmarkFavorite(_ item: InventoryItemInfo) {
+        guard LandmarkOrganizationPolicy.canToggleLandmarkFavorite(item, in: snapshot) else { return }
+        let favorites = commerceInventoryStore.landmarkFavoritesStore
+        let resolved = snapshot.resolveLinkedItem(item)
+        let targetId = favorites.isPinned(item.id.uuidString)
+            ? item.id.uuidString
+            : (favorites.isPinned(resolved.id.uuidString) ? resolved.id.uuidString : item.id.uuidString)
+        let wasPinned = favorites.isPinned(targetId)
+        favorites.togglePin(itemId: targetId)
+        bulkSummaryMessage = wasPinned
+            ? L10n.Shell.Places.unpinnedFavoriteFeedback.localized(in: locale)
+            : L10n.Shell.Places.pinnedFavoriteFeedback.localized(in: locale)
     }
 
     private func copyEmbeddedNotecardItem(
@@ -2848,6 +2920,10 @@ private struct InventoryActionSheetView: View {
     let onToggleGestureActive: (InventoryItemInfo, Bool) -> Void
     let onEmptyTrashRequest: (InventoryFolderInfo) -> Void
     let onPrimaryLandmarkTeleport: (InventoryItemInfo) -> Void
+    let onAboutLandmark: (InventoryItemInfo) -> Void
+    let onShowLandmarkOnMap: (InventoryItemInfo) -> Void
+    let onCopyLandmarkSlurl: (InventoryItemInfo) -> Void
+    let onToggleLandmarkFavorite: (InventoryItemInfo) -> Void
     let onPrimaryReadNotecard: (InventoryItemInfo) -> Void
     let onCreateEntry: (UUID, InventoryCreateItemKind) -> Void
     let onRename: (InventoryTarget) -> Void
@@ -3071,6 +3147,63 @@ private struct InventoryActionSheetView: View {
                             onPrimaryLandmarkTeleport(item)
                         } label: {
                             Label(L10n.Shell.Inventory.teleportToLandmark.key, systemImage: "mappin")
+                                .frame(minHeight: 44)
+                        }
+                        .disabled(item.assetId == nil)
+                        .accessibilityLabel(L10n.Shell.Inventory.teleportToLandmark.key)
+                        .accessibilityIdentifier("inventory_sheet_landmark_teleport")
+
+                        Button {
+                            onAboutLandmark(item)
+                        } label: {
+                            Label(L10n.Shell.Places.aboutLandmark.key, systemImage: "info.circle")
+                                .frame(minHeight: 44)
+                        }
+                        .accessibilityLabel(L10n.Shell.Places.aboutLandmark.key)
+                        .accessibilityIdentifier("inventory_sheet_landmark_about")
+
+                        Button {
+                            onShowLandmarkOnMap(item)
+                        } label: {
+                            Label(L10n.Shell.Places.showOnMap.key, systemImage: "map")
+                                .frame(minHeight: 44)
+                        }
+                        .accessibilityLabel(L10n.Shell.Places.showOnMap.key)
+                        .accessibilityIdentifier("inventory_sheet_landmark_show_on_map")
+
+                        Button {
+                            onCopyLandmarkSlurl(item)
+                        } label: {
+                            Label(L10n.Shell.Places.copySlurl.key, systemImage: "doc.on.doc")
+                                .frame(minHeight: 44)
+                        }
+                        .accessibilityLabel(L10n.Shell.Places.copySlurl.key)
+                        .accessibilityIdentifier("inventory_sheet_landmark_copy_slurl")
+
+                        if LandmarkOrganizationPolicy.canToggleLandmarkFavorite(item, in: snapshot) {
+                            let resolvedLandmark = snapshot.resolveLinkedItem(item)
+                            let isPinnedFavorite = commerceInventoryStore.landmarkFavoritesStore.isPinned(
+                                item.id.uuidString
+                            ) || commerceInventoryStore.landmarkFavoritesStore.isPinned(
+                                resolvedLandmark.id.uuidString
+                            )
+                            Button {
+                                onToggleLandmarkFavorite(item)
+                            } label: {
+                                Label(
+                                    isPinnedFavorite
+                                        ? L10n.Shell.Places.unpinFromFavorites.key
+                                        : L10n.Shell.Places.pinToFavorites.key,
+                                    systemImage: isPinnedFavorite ? "star.slash" : "star"
+                                )
+                                .frame(minHeight: 44)
+                            }
+                            .accessibilityLabel(
+                                isPinnedFavorite
+                                    ? L10n.Shell.Places.unpinFromFavorites.key
+                                    : L10n.Shell.Places.pinToFavorites.key
+                            )
+                            .accessibilityIdentifier("inventory_sheet_landmark_favorite")
                         }
                     case InventoryActionLogic.assetNotecard:
                         Button {
@@ -3816,102 +3949,6 @@ private struct InventoryNotecardReaderView: View {
             dismissLabel: L10n.Common.close,
             dismissPlacement: .cancellationAction,
             onDismiss: onClose
-        )
-    }
-}
-
-// MARK: - Attachment point picker sheet
-
-private struct InventoryAttachmentPickerSheet: View {
-    @Environment(\.locale) private var locale
-    let item: InventoryItemInfo
-    @Binding var picker: OutfitActionPolicy.AttachmentPicker
-    let onSelectPoint: (Int) -> Void
-    let onCancel: () -> Void
-
-    var body: some View {
-        List {
-            Section {
-                Picker(L10n.Shell.InventoryExt.attachModePicker.key, selection: $picker.addMode) {
-                    Text(L10n.Shell.InventoryExt.addAction.key).tag(true)
-                    Text(L10n.Shell.InventoryExt.replaceAction.key).tag(false)
-                }
-                .pickerStyle(.segmented)
-                .frame(minHeight: 44)
-                .accessibilityIdentifier("inventory_attach_mode_picker")
-
-                Text(picker.helperFallback)
-                    .linkpointFont(.caption)
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("inventory_attach_mode_helper")
-            } header: {
-                Text(L10n.Shell.InventoryExt.modeHeader.key)
-            }
-
-            Section(L10n.Shell.InventoryExt.bodyPointsSection.key) {
-                ForEach(OutfitActionPolicy.bodyAttachmentPoints) { point in
-                    Button {
-                        onSelectPoint(point.id)
-                    } label: {
-                        HStack {
-                            Text(point.label)
-                                .linkpointFont(.body)
-                                .foregroundStyle(.primary)
-                            Spacer()
-                            if let encoded = picker.encoded(pointId: point.id) {
-                                Text(
-                                    picker.addMode
-                                        ? L10n.Shell.InventoryExt.addAction.key
-                                        : L10n.Shell.InventoryExt.replaceAction.key
-                                )
-                                .linkpointFont(.caption)
-                                .foregroundStyle(.secondary)
-                                .accessibilityHidden(true)
-                                .accessibilityValue("\(encoded)")
-                            }
-                        }
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("inventory_attach_point_\(point.id)")
-                }
-            }
-
-            Section(L10n.Shell.InventoryExt.hudPointsSection.key) {
-                ForEach(OutfitActionPolicy.hudAttachmentPoints) { point in
-                    Button {
-                        onSelectPoint(point.id)
-                    } label: {
-                        HStack {
-                            Text(point.label)
-                                .linkpointFont(.body)
-                                .foregroundStyle(.primary)
-                            Spacer()
-                            Text(
-                                picker.addMode
-                                    ? L10n.Shell.InventoryExt.addAction.key
-                                    : L10n.Shell.InventoryExt.replaceAction.key
-                            )
-                            .linkpointFont(.caption)
-                            .foregroundStyle(.secondary)
-                            .accessibilityHidden(true)
-                        }
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("inventory_attach_point_\(point.id)")
-                }
-            }
-        }
-        .linkpointFormSurface()
-        .linkpointFont(.body)
-        .linkpointSheetChrome(
-            title: L10n.Shell.InventoryExt.attachItemTitle.formatted(in: locale, ["item": picker.itemName]),
-            dismissLabel: L10n.Common.cancel,
-            dismissPlacement: .cancellationAction,
-            onDismiss: onCancel
         )
     }
 }

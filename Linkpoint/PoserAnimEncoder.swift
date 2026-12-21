@@ -342,26 +342,26 @@ public enum PoserAnimEncoder {
 
     // MARK: - Little-Endian Binary Helpers
 
-    private static func appendUInt16LE(_ data: inout Data, _ value: UInt16) {
+    static func appendUInt16LE(_ data: inout Data, _ value: UInt16) {
         var le = value.littleEndian
         withUnsafeBytes(of: &le) { data.append(contentsOf: $0) }
     }
 
-    private static func appendUInt32LE(_ data: inout Data, _ value: UInt32) {
+    static func appendUInt32LE(_ data: inout Data, _ value: UInt32) {
         var le = value.littleEndian
         withUnsafeBytes(of: &le) { data.append(contentsOf: $0) }
     }
 
-    private static func appendInt32LE(_ data: inout Data, _ value: Int32) {
+    static func appendInt32LE(_ data: inout Data, _ value: Int32) {
         var le = value.littleEndian
         withUnsafeBytes(of: &le) { data.append(contentsOf: $0) }
     }
 
-    private static func appendFloat32LE(_ data: inout Data, _ value: Float) {
+    static func appendFloat32LE(_ data: inout Data, _ value: Float) {
         appendUInt32LE(&data, value.bitPattern)
     }
 
-    private static func appendNullTerminatedUTF8(_ data: inout Data, _ string: String) {
+    static func appendNullTerminatedUTF8(_ data: inout Data, _ string: String) {
         let sanitized = string.replacingOccurrences(of: "\0", with: "")
         data.append(contentsOf: sanitized.utf8)
         data.append(0)

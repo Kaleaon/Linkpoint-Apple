@@ -628,3 +628,64 @@ final class SettingsCatalogLocalizationTests: XCTestCase {
         )
     }
 }
+
+final class MoreHubSectionCollapsePolicyTests: XCTestCase {
+    func testViewerSystemCollapsedByDefault() {
+        let collapsed =
+            MoreHubSectionCollapsePolicy.defaultCollapsedSections
+        XCTAssertEqual(collapsed, [.viewerSystem])
+        XCTAssertFalse(
+            MoreHubSectionCollapsePolicy.isExpanded(
+                .viewerSystem,
+                collapsedSections: collapsed,
+                isSearching: false))
+        XCTAssertTrue(
+            MoreHubSectionCollapsePolicy.isExpanded(
+                .avatarCreation,
+                collapsedSections: collapsed,
+                isSearching: false))
+        XCTAssertTrue(
+            MoreHubSectionCollapsePolicy.isExpanded(
+                .worldSocial,
+                collapsedSections: collapsed,
+                isSearching: false))
+    }
+
+    func testSettingsRowStaysVisibleWhileCollapsed() {
+        let visible = MoreHubSectionCollapsePolicy.visibleItems(
+            .viewerSystem,
+            items: [.settings, .diagnostics],
+            collapsedSections: [.viewerSystem],
+            isSearching: false)
+        XCTAssertEqual(visible, [.settings])
+    }
+
+    func testSearchingForcesExpandedAndToggleRoundTrips() {
+        XCTAssertTrue(
+            MoreHubSectionCollapsePolicy.isExpanded(
+                .viewerSystem,
+                collapsedSections: [.viewerSystem],
+                isSearching: true))
+        XCTAssertEqual(
+            MoreHubSectionCollapsePolicy.visibleItems(
+                .viewerSystem,
+                items: [.settings, .diagnostics],
+                collapsedSections: [.viewerSystem],
+                isSearching: true),
+            [.settings, .diagnostics])
+        let opened = MoreHubSectionCollapsePolicy.toggled(
+            .viewerSystem, in: [.viewerSystem])
+        XCTAssertTrue(opened.isEmpty)
+        XCTAssertEqual(
+            MoreHubSectionCollapsePolicy.toggled(
+                .viewerSystem, in: opened),
+            [.viewerSystem])
+        XCTAssertEqual(
+            MoreHubSectionCollapsePolicy.visibleItems(
+                .worldSocial,
+                items: [.contacts, .blocked],
+                collapsedSections: [.worldSocial],
+                isSearching: false),
+            [])
+    }
+}
