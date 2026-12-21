@@ -52,7 +52,7 @@ LinkpointTests/ParcelVideoPolicyTests.swift 16
 LinkpointTests/SessionModalCoordinatorTests.swift 8
 LinkpointTests/SpatialAudioAndBackgroundSuspendTests.swift 35
 LinkpointTests/ThemedSurfaceTypographyTests.swift 4
-LinkpointTests/TouchTargetPolicyTests.swift 50
+LinkpointTests/TouchTargetPolicyTests.swift 49
 LinkpointTests/UiCopyHygieneTests.swift 11
 LinkpointTests/UiFontScaleTests.swift 8
 LinkpointTests/VisionOsSpatialSceneTests.swift 14
