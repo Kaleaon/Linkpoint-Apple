@@ -421,7 +421,6 @@ final class ChatIntelligenceTests: XCTestCase, @unchecked Sendable {
     }
 }
 
-
 final class ChatQuestionPunctuationTests: XCTestCase {
     func testQuestionMarkVariants() {
         // Android aeaafdbe: ASCII, full-width (U+FF1F),
