@@ -905,7 +905,13 @@ struct SoundSettingsView: View {
                 HStack(alignment: .top, spacing: 10) {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .linkpointFont(.subheadline)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(
+                            theme.statusColor(
+                                .warning,
+                                colourblindPreset: colourblindPreset,
+                                highContrast: highContrast
+                            )
+                        )
                         .accessibilityHidden(true)
                     Text(
                         readoutState.engineStatus == .languageMissing
@@ -1019,7 +1025,15 @@ struct SoundSettingsView: View {
                     .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .buttonStyle(.bordered)
-                .tint(readoutState.isMuted ? .orange : .accentColor)
+                .tint(
+                    readoutState.isMuted
+                        ? theme.statusColor(
+                            .warning,
+                            colourblindPreset: colourblindPreset,
+                            highContrast: highContrast
+                        )
+                        : .accentColor
+                )
                 .disabled(!settings.spokenReadoutEnabled)
                 .accessibilityIdentifier("sound_settings_spoken_readout_mute")
             }
