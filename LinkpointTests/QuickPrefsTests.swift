@@ -313,3 +313,18 @@ final class QuickSkyPresetLocalizedLabelTests: XCTestCase {
             "world_quick_prefs_sky_preset_midnight")
     }
 }
+
+final class QuickSkyPresetSunriseKeyTests: XCTestCase {
+    func testSunriseCatalogKeyIsTyped() {
+        // Android 03b0573e added the sunrise routine chip;
+        // iOS QuickSkyPreset has Portrait instead of a
+        // Sunrise case, so the key is seam-ready only.
+        XCTAssertEqual(
+            L10n.World.quickPrefsSkyPresetSunrise.rawValue,
+            "world_quick_prefs_sky_preset_sunrise")
+        XCTAssertEqual(
+            L10n.Shell.Automation.customRoutineDefaultName
+                .rawValue,
+            "automation_custom_routine_default_name")
+    }
+}

@@ -1142,3 +1142,31 @@ struct AutomationPersistenceStore {
         )
     }
 }
+
+/// Routine-builder save-name decisions (Android 03b0573e):
+/// a blank routine name saves under the localized
+/// automation_custom_routine_default_name instead of
+/// blocking Save, so Save needs only at least one step.
+/// A blank/raw-key/placeholder default degrades to the
+/// English "Custom Routine" (byte-identical English).
+enum RoutineBuilderNamePolicy {
+    static func canSave(stepCount: Int) -> Bool {
+        stepCount > 0
+    }
+
+    static func resolvedName(
+        _ name: String, defaultName: String
+    ) -> String {
+        let trimmed = name.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty { return trimmed }
+        let fallback = defaultName.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !fallback.isEmpty,
+              fallback
+                != "automation_custom_routine_default_name",
+              !fallback.contains("%")
+        else { return "Custom Routine" }
+        return fallback
+    }
+}

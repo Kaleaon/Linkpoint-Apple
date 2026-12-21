@@ -828,3 +828,41 @@ final class AutomationEngineTests: XCTestCase {
         XCTAssertTrue(afterFinalDelete.isEmpty)
     }
 }
+
+final class RoutineBuilderNamePolicyTests: XCTestCase {
+    func testBlankNameUsesLocalizedDefault() {
+        XCTAssertEqual(
+            RoutineBuilderNamePolicy.resolvedName(
+                "  ", defaultName: "Benutzerdefinierte Routine"),
+            "Benutzerdefinierte Routine")
+        XCTAssertEqual(
+            RoutineBuilderNamePolicy.resolvedName(
+                "", defaultName: "Custom Routine"),
+            "Custom Routine")
+    }
+
+    func testNamedRoutineKeepsTrimmedName() {
+        XCTAssertEqual(
+            RoutineBuilderNamePolicy.resolvedName(
+                "  Morning  ", defaultName: "Custom Routine"),
+            "Morning")
+    }
+
+    func testBrokenDefaultDegradesToEnglish() {
+        for broken in ["", "  ",
+                       "automation_custom_routine_default_name",
+                       "Custom %1$@"] {
+            XCTAssertEqual(
+                RoutineBuilderNamePolicy.resolvedName(
+                    "", defaultName: broken),
+                "Custom Routine")
+        }
+    }
+
+    func testSaveNeedsOnlySteps() {
+        XCTAssertFalse(
+            RoutineBuilderNamePolicy.canSave(stepCount: 0))
+        XCTAssertTrue(
+            RoutineBuilderNamePolicy.canSave(stepCount: 1))
+    }
+}

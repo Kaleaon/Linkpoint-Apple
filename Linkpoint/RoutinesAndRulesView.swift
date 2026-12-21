@@ -719,7 +719,10 @@ struct RoutineBuilderSheet: View {
     }
 
     private var canSave: Bool {
-        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !steps.isEmpty
+        // Android 03b0573e: blank name saves under the
+        // localized default; only steps gate Save.
+        RoutineBuilderNamePolicy.canSave(
+            stepCount: steps.count)
     }
 
     var body: some View {
@@ -848,7 +851,13 @@ struct RoutineBuilderSheet: View {
                 Button(L10n.Common.save.key) {
                     let routine = QuickRoutine(
                         id: initialRoutine?.id ?? "custom_\(UUID().uuidString.prefix(8))",
-                        name: name,
+                        name: RoutineBuilderNamePolicy
+                            .resolvedName(
+                                name,
+                                defaultName: L10n.Shell
+                                    .Automation
+                                    .customRoutineDefaultName
+                                    .localized(in: locale)),
                         summary: AutomationStepBuilders.summarizeSteps(steps),
                         icon: selectedIcon,
                         steps: steps,
@@ -890,7 +899,11 @@ struct RoutineBuilderSheet: View {
         case .eepEnvironment:
             Picker(L10n.Shell.Automation.skyPresetLabel.key, selection: $eepPreset) {
                 ForEach(QuickSkyPreset.allCases, id: \.self) { preset in
-                    Text(preset.label).tag(preset)
+                    // Android 03b0573e: chip/picker label
+                    // localized; stored step preset stays
+                    // the canonical English preset.label.
+                    Text(preset.localizedLabel(in: locale))
+                        .tag(preset)
                 }
             }
         case .landmark:
