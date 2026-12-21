@@ -1160,7 +1160,20 @@ extension LocalizedStrings.Shell {
         public static let paletteTaglineConsoleAmber = L10nKey(rawValue: "settings_settings_theme_style_tagline_console_amber")
         public static let paletteTaglineMetalJewel = L10nKey(rawValue: "settings_settings_theme_style_tagline_metal_jewel")
         public static let paletteTaglineDaylight = L10nKey(rawValue: "settings_settings_theme_style_tagline_daylight")
-        public static let allKeys: [L10nKey] = [actionExportJson, actionImportJson, actionReset, actionSave, actionShareLink, canonicalBadge, colorSwatchA11yLabel, colorSwatchHint, colorTokensSection, colorTokensSubtitle, discardChanges, dismissErrorLabel, errorExportFailed, errorImportFailed, errorImportTooLarge, errorImportUnreadable, lowContrastPairItem, lowContrastSubtitle, lowContrastTitle, optionalBadge, statusExported, statusImported, statusReset, statusSaved, structuralGeometryAndNavigationChrome, tabCustomize, tabLayouts, tabPalettes, theLayoutPackChangesGeometry, themeNameCounter, themeNameHint, themeNameLabel, themeNamePlaceholder, themeStudioTitle, unsavedChangesMessage, unsavedChangesTitle, paletteTaglineAll, paletteTaglineTerminalNeon, paletteTaglineConsoleAmber, paletteTaglineMetalJewel, paletteTaglineDaylight]
+        public static let modeLight = L10nKey(rawValue: "settings_appearance_mode_light")
+        public static let modeDark = L10nKey(rawValue: "settings_appearance_mode_dark")
+        public static let crtOn = L10nKey(rawValue: "settings_appearance_crt_on")
+        public static let crtOff = L10nKey(rawValue: "settings_appearance_crt_off")
+        public static let badgeCrtOn = L10nKey(rawValue: "settings_appearance_badge_crt_on")
+        public static let badgeCrtOff = L10nKey(rawValue: "settings_appearance_badge_crt_off")
+        public static let badgeCrtPaused = L10nKey(rawValue: "settings_appearance_badge_crt_paused")
+        public static let badgeGlassOn = L10nKey(rawValue: "settings_appearance_badge_glass_on")
+        public static let badgeGlassOff = L10nKey(rawValue: "settings_appearance_badge_glass_off")
+        public static let badgeGlassPaused = L10nKey(rawValue: "settings_appearance_badge_glass_paused")
+        public static let effectsPausedNote = L10nKey(rawValue: "settings_appearance_effects_paused_note")
+        public static let paletteLightCd = L10nKey(rawValue: "settings_appearance_palette_light_cd")
+        public static let paletteDarkCd = L10nKey(rawValue: "settings_appearance_palette_dark_cd")
+        public static let allKeys: [L10nKey] = [actionExportJson, actionImportJson, actionReset, actionSave, actionShareLink, canonicalBadge, colorSwatchA11yLabel, colorSwatchHint, colorTokensSection, colorTokensSubtitle, discardChanges, dismissErrorLabel, errorExportFailed, errorImportFailed, errorImportTooLarge, errorImportUnreadable, lowContrastPairItem, lowContrastSubtitle, lowContrastTitle, optionalBadge, statusExported, statusImported, statusReset, statusSaved, structuralGeometryAndNavigationChrome, tabCustomize, tabLayouts, tabPalettes, theLayoutPackChangesGeometry, themeNameCounter, themeNameHint, themeNameLabel, themeNamePlaceholder, themeStudioTitle, unsavedChangesMessage, unsavedChangesTitle, paletteTaglineAll, paletteTaglineTerminalNeon, paletteTaglineConsoleAmber, paletteTaglineMetalJewel, paletteTaglineDaylight, modeLight, modeDark, crtOn, crtOff, badgeCrtOn, badgeCrtOff, badgeCrtPaused, badgeGlassOn, badgeGlassOff, badgeGlassPaused, effectsPausedNote, paletteLightCd, paletteDarkCd]
     }
 
     public enum AssetBlacklist {

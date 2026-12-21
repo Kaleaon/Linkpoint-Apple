@@ -1017,7 +1017,9 @@ private struct PaletteRow: View {
                             Image(systemName: palette.light ? "sun.max.fill" : "moon.fill")
                                 .linkpointFont(.caption2)
                                 .foregroundStyle(theme.scheme.onSurfaceVariant.color)
-                                .accessibilityLabel(palette.light ? "Light theme" : "Dark theme")
+                                .accessibilityLabel(AppearanceStatusLabels(locale: locale)
+                        .paletteContentDescription(
+                            light: palette.light))
                         }
                         Text(palette.note)
                             .linkpointFont(.caption)
@@ -1046,7 +1048,9 @@ private struct PaletteRow: View {
         )
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(L10n.Shell.Ui.label.formatted(in: locale, ["v1": "\(palette.name)", "v2": "\(palette.light ? "Light theme" : "Dark theme")", "v3": "\(palette.note)"]))
+        .accessibilityLabel(L10n.Shell.Ui.label.formatted(in: locale, ["v1": "\(palette.name)", "v2": "\(AppearanceStatusLabels(locale: locale)
+                        .paletteContentDescription(
+                            light: palette.light))", "v3": "\(palette.note)"]))
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityHint(L10n.Shell.Ui.appliesTheColourPalette.formatted(in: locale, ["v1": "\(palette.name)"]))
         .accessibilityIdentifier("palette_\(palette.key)")

@@ -164,3 +164,39 @@ final class AppearancePreviewTests: XCTestCase {
         )
     }
 }
+
+final class AppearanceStatusLabelsTests: XCTestCase {
+    func testEnglishDefaultsMatchAndroid() {
+        let labels = AppearanceStatusLabels()
+        XCTAssertEqual(labels.mode(light: true), "Light")
+        XCTAssertEqual(labels.mode(light: false), "Dark")
+        XCTAssertEqual(labels.crtStatus(enabled: true), "CRT On")
+        XCTAssertEqual(labels.crtStatus(enabled: false), "CRT Off")
+        XCTAssertEqual(labels.crtBadge(enabled: true), "CRT ON")
+        XCTAssertEqual(labels.crtBadge(enabled: false), "CRT OFF")
+        XCTAssertEqual(
+            labels.crtBadge(enabled: true, paused: true),
+            "CRT PAUSED")
+        XCTAssertEqual(
+            labels.glassBadge(enabled: false, paused: true),
+            "GLASS PAUSED")
+        XCTAssertEqual(
+            labels.paletteContentDescription(light: true),
+            "Light palette")
+        XCTAssertEqual(
+            labels.paletteContentDescription(light: false),
+            "Dark palette")
+    }
+
+    func testTypedKeys() {
+        XCTAssertEqual(
+            L10n.Shell.Appearance.modeLight.rawValue,
+            "settings_appearance_mode_light")
+        XCTAssertEqual(
+            L10n.Shell.Appearance.badgeGlassPaused.rawValue,
+            "settings_appearance_badge_glass_paused")
+        XCTAssertEqual(
+            L10n.Shell.Appearance.effectsPausedNote.rawValue,
+            "settings_appearance_effects_paused_note")
+    }
+}

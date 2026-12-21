@@ -122,9 +122,13 @@ struct LiveDesignPreviewCard: View {
             labels.append(L10n.Shell.Appearance.canonicalBadge.localized(in: locale))
         }
         if layout.navChrome == .pipBoy {
-            labels.append(crtEffectsEnabled ? "CRT ON" : "CRT OFF")
+            labels.append(
+                AppearanceStatusLabels(locale: locale)
+                    .crtBadge(enabled: crtEffectsEnabled))
         } else {
-            labels.append(palette.light ? "Daylight" : "Dark")
+            labels.append(palette.light ? "Daylight"
+                : AppearanceStatusLabels(locale: locale)
+                    .modeDark)
         }
         return labels
     }
@@ -173,7 +177,10 @@ struct LiveDesignPreviewCard: View {
                     }
                     if isPipBoy {
                         AppearancePreviewBadge(
-                            text: crtEffectsEnabled ? "CRT ON" : "CRT OFF",
+                            text: AppearanceStatusLabels(
+                                locale: locale)
+                                .crtBadge(
+                                    enabled: crtEffectsEnabled),
                             accent: crtEffectsEnabled
                                 ? theme.extra.ok
                                 : theme.scheme.onSurfaceVariant,
@@ -181,7 +188,9 @@ struct LiveDesignPreviewCard: View {
                         )
                     } else {
                         AppearancePreviewBadge(
-                            text: palette.light ? "Daylight" : "Dark",
+                            text: palette.light ? "Daylight"
+                                : AppearanceStatusLabels(
+                                    locale: locale).modeDark,
                             accent: theme.extra.info,
                             layout: layout
                         )
@@ -248,5 +257,137 @@ private struct AppearancePreviewBadge: View {
                 Capsule().stroke(accent.color.opacity(0.55), lineWidth: 1)
             }
         }
+    }
+}
+
+/// Appearance mode / CRT / glass status labels (Android
+/// d5bbd617): localized in the in-app locale, English
+/// degradation per field (blank/raw-key/placeholder
+/// values fall back to the English string, so English
+/// output is byte-identical). Paused/glass/note fields
+/// are seam-ready: the iOS preview card has no
+/// power-policy paused state or glass badge yet.
+struct AppearanceStatusLabels {
+    var modeLight = "Light"
+    var modeDark = "Dark"
+    var crtOn = "CRT On"
+    var crtOff = "CRT Off"
+    var badgeCrtOn = "CRT ON"
+    var badgeCrtOff = "CRT OFF"
+    var badgeCrtPaused = "CRT PAUSED"
+    var badgeGlassOn = "GLASS ON"
+    var badgeGlassOff = "GLASS OFF"
+    var badgeGlassPaused = "GLASS PAUSED"
+    var effectsPausedNote =
+        "Paused while Battery Saver or thermal "
+        + "protection is active"
+    var paletteLightCd = "Light palette"
+    var paletteDarkCd = "Dark palette"
+
+    init() {}
+
+    init(locale: Locale) {
+        self.init()
+        modeLight = Self.pick(
+            L10n.Shell.Appearance.modeLight
+                .localized(in: locale),
+            key: "settings_appearance_mode_light",
+            fallback: modeLight)
+        modeDark = Self.pick(
+            L10n.Shell.Appearance.modeDark
+                .localized(in: locale),
+            key: "settings_appearance_mode_dark",
+            fallback: modeDark)
+        crtOn = Self.pick(
+            L10n.Shell.Appearance.crtOn
+                .localized(in: locale),
+            key: "settings_appearance_crt_on",
+            fallback: crtOn)
+        crtOff = Self.pick(
+            L10n.Shell.Appearance.crtOff
+                .localized(in: locale),
+            key: "settings_appearance_crt_off",
+            fallback: crtOff)
+        badgeCrtOn = Self.pick(
+            L10n.Shell.Appearance.badgeCrtOn
+                .localized(in: locale),
+            key: "settings_appearance_badge_crt_on",
+            fallback: badgeCrtOn)
+        badgeCrtOff = Self.pick(
+            L10n.Shell.Appearance.badgeCrtOff
+                .localized(in: locale),
+            key: "settings_appearance_badge_crt_off",
+            fallback: badgeCrtOff)
+        badgeCrtPaused = Self.pick(
+            L10n.Shell.Appearance.badgeCrtPaused
+                .localized(in: locale),
+            key: "settings_appearance_badge_crt_paused",
+            fallback: badgeCrtPaused)
+        badgeGlassOn = Self.pick(
+            L10n.Shell.Appearance.badgeGlassOn
+                .localized(in: locale),
+            key: "settings_appearance_badge_glass_on",
+            fallback: badgeGlassOn)
+        badgeGlassOff = Self.pick(
+            L10n.Shell.Appearance.badgeGlassOff
+                .localized(in: locale),
+            key: "settings_appearance_badge_glass_off",
+            fallback: badgeGlassOff)
+        badgeGlassPaused = Self.pick(
+            L10n.Shell.Appearance.badgeGlassPaused
+                .localized(in: locale),
+            key: "settings_appearance_badge_glass_paused",
+            fallback: badgeGlassPaused)
+        effectsPausedNote = Self.pick(
+            L10n.Shell.Appearance.effectsPausedNote
+                .localized(in: locale),
+            key: "settings_appearance_effects_paused_note",
+            fallback: effectsPausedNote)
+        paletteLightCd = Self.pick(
+            L10n.Shell.Appearance.paletteLightCd
+                .localized(in: locale),
+            key: "settings_appearance_palette_light_cd",
+            fallback: paletteLightCd)
+        paletteDarkCd = Self.pick(
+            L10n.Shell.Appearance.paletteDarkCd
+                .localized(in: locale),
+            key: "settings_appearance_palette_dark_cd",
+            fallback: paletteDarkCd)
+    }
+
+    func mode(light: Bool) -> String {
+        light ? modeLight : modeDark
+    }
+
+    func crtStatus(enabled: Bool) -> String {
+        enabled ? crtOn : crtOff
+    }
+
+    // Android badge order: paused wins over on/off.
+    func crtBadge(enabled: Bool, paused: Bool = false)
+        -> String {
+        if paused { return badgeCrtPaused }
+        return enabled ? badgeCrtOn : badgeCrtOff
+    }
+
+    func glassBadge(enabled: Bool, paused: Bool = false)
+        -> String {
+        if paused { return badgeGlassPaused }
+        return enabled ? badgeGlassOn : badgeGlassOff
+    }
+
+    func paletteContentDescription(light: Bool) -> String {
+        light ? paletteLightCd : paletteDarkCd
+    }
+
+    private static func pick(
+        _ value: String, key: String, fallback: String
+    ) -> String {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != key,
+              !trimmed.contains("%")
+        else { return fallback }
+        return trimmed
     }
 }
