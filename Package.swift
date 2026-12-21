@@ -167,6 +167,8 @@ let package = Package(
                 "NotificationCenterViews.swift",
                 "NotificationPresentationViews.swift",
                 "ObjectContentsWorkspaceView.swift",
+                "OfflineCompanionHubView.swift",
+                "OfflineOutboxReviewSheet.swift",
                 "OmnifilterPreferences.swift",
                 "OmnifilterViews.swift",
                 "OnboardingViews.swift",

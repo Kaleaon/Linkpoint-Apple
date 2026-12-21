@@ -259,6 +259,13 @@ enum InventoryBridgeError: LocalizedError, Equatable {
     case gestureCreateUnavailable
     case invalidCreatedFolderId
     case notecardSaveUnavailable
+    case folderNotWritable
+    case scriptCreateUnavailable
+    case materialCreateUnavailable
+    case settingsCreateUnavailable
+    case wearableCreateUnavailable
+    case wearableCreationTimedOut
+    case creationFailed(String)
     case unsupportedVerb
 
     var errorDescription: String? {
@@ -299,6 +306,20 @@ enum InventoryBridgeError: LocalizedError, Equatable {
             return "The service did not return a new folder ID."
         case .notecardSaveUnavailable:
             return "Notecard saving needs the base UpdateNotecardAgentInventory verbs — not yet available on iOS."
+        case .folderNotWritable:
+            return "Items cannot be created in this folder."
+        case .scriptCreateUnavailable:
+            return "This region does not advertise the NewFileAgentInventory capability required to create scripts."
+        case .materialCreateUnavailable:
+            return "This region does not advertise the NewFileAgentInventory capability required to create materials."
+        case .settingsCreateUnavailable:
+            return "This region does not advertise the NewFileAgentInventory capability required to create environment settings."
+        case .wearableCreateUnavailable:
+            return "Creating wearables requires an active UDP simulator connection."
+        case .wearableCreationTimedOut:
+            return "The simulator did not confirm the new wearable item in time. Please try again."
+        case .creationFailed(let reason):
+            return reason
         case .unsupportedVerb:
             return "That inventory action is not available in this build yet (the shared core has no verb for it)."
         }
