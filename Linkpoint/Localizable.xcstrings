@@ -441699,6 +441699,1071 @@
           }
         }
       }
+    },
+    "shell.graphics.thermal_aa_summary": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يتوقف TAA وMSAA مؤقتاً أثناء تفعيل الحماية الحرارية"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TAA und MSAA sind pausiert, solange der Überhitzungsschutz aktiv ist"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TAA and MSAA paused while thermal protection is active"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TAA y MSAA en pausa mientras la protección térmica está activa"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TAA et MSAA en pause lorsque la protection thermique est active"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TAA e MSAA in pausa mentre la protezione termica è attiva"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "熱保護が有効な間、TAA と MSAA は一時停止します"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "발열 보호가 활성화된 동안 TAA 및 MSAA가 일시 중지됩니다"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TAA e MSAA pausados enquanto a proteção térmica estiver ativa"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TAA и MSAA приостановлены при активной тепловой защите"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "温控保护生效期间已暂停 TAA 和 MSAA"
+          }
+        }
+      }
+    },
+    "shell.graphics.thermal_backend_limit": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{backend} · حدّ الحرارة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{backend} · Thermisches Limit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{backend} · Thermal Limit"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{backend} · Límite térmico"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{backend} · Limite thermique"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{backend} · Limite termico"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{backend} · 熱制限"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{backend} · 발열 제한"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{backend} · Limite térmico"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{backend} · Тепловой предел"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{backend} · 温度限制"
+          }
+        }
+      }
+    },
+    "shell.graphics.thermal_badge_limit": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حدّ الحرارة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thermisches Limit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thermal limit"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Límite térmico"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limite thermique"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limite termico"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "熱制限"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "발열 제한"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limite térmico"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Тепловой предел"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "温度限制"
+          }
+        }
+      }
+    },
+    "shell.graphics.thermal_bloom_strength_summary": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "متوقف مؤقتاً أثناء تفعيل الحماية الحرارية"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pausiert, solange der Überhitzungsschutz aktiv ist"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paused while thermal protection is active"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En pausa mientras la protección térmica está activa"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En pause lorsque la protection thermique est active"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In pausa mentre la protezione termica è attiva"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "熱保護が有効な間は一時停止しています"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "발열 보호가 활성화된 동안 일시 중지됨"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pausado enquanto a proteção térmica estiver ativa"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приостановлено при активной тепловой защите"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "温控保护生效期间已暂停"
+          }
+        }
+      }
+    },
+    "shell.graphics.thermal_dynamic_res_summary": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تديره الحماية الحرارية — تم تقليل مقياس التصيير ثلاثي الأبعاد للحفاظ على حرارة آمنة للجهاز"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vom Überhitzungsschutz verwaltet — 3D-Renderskalierung reduziert, um die Gerätetemperatur sicher zu halten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Managed by thermal protection — 3D render scale reduced to keep device temperatures safe"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gestionado por la protección térmica — escala de renderizado 3D reducida para mantener seguras las temperaturas del dispositivo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Géré par la protection thermique — échelle de rendu 3D réduite pour maintenir une température sûre de l'appareil"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gestito dalla protezione termica — scala di rendering 3D ridotta per mantenere sicure le temperature del dispositivo"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "熱保護により管理中 — 端末温度を安全に保つため 3D 描画スケールを縮小しています"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "발열 보호에서 관리됨 — 기기 온도를 안전하게 유지하기 위해 3D 렌더 스케일이 축소되었습니다"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gerenciado pela proteção térmica — escala de renderização 3D reduzida para manter seguras as temperaturas do dispositivo"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Управляется тепловой защитой — масштаб 3D-рендеринга снижен для поддержания безопасной температуры устройства"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "由温控保护接管 — 已降低 3D 渲染缩放以保持设备温度安全"
+          }
+        }
+      }
+    },
+    "shell.graphics.thermal_glow_summary": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "متوقف مؤقتاً أثناء تفعيل الحماية الحرارية لتقليل حرارة معالج الرسوميات"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bei aktivem Überhitzungsschutz pausiert, um GPU-Wärme zu reduzieren"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paused while thermal protection is active to reduce GPU heat"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En pausa mientras la protección térmica está activa para reducir el calor de la GPU"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En pause lorsque la protection thermique est active pour réduire la chaleur du GPU"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In pausa mentre la protezione termica è attiva per ridurre il calore della GPU"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GPU の発熱を抑えるため熱保護が有効な間は一時停止しています"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GPU 발열을 줄이기 위해 발열 보호가 활성화된 동안 일시 중지됨"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pausado enquanto a proteção térmica estiver ativa para reduzir o calor da GPU"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приостановлено при активной тепловой защите для снижения нагрева GPU"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "温控保护生效期间已暂停以降低 GPU 发热"
+          }
+        }
+      }
+    },
+    "shell.graphics.thermal_god_rays_summary": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "متوقف مؤقتاً أثناء تفعيل الحماية الحرارية لتقليل حرارة معالج الرسوميات"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bei aktivem Überhitzungsschutz pausiert, um GPU-Wärme zu reduzieren"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paused while thermal protection is active to reduce GPU heat"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En pausa mientras la protección térmica está activa para reducir el calor de la GPU"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En pause lorsque la protection thermique est active pour réduire la chaleur du GPU"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In pausa mentre la protezione termica è attiva per ridurre il calore della GPU"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GPU の発熱を抑えるため熱保護が有効な間は一時停止しています"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GPU 발열을 줄이기 위해 발열 보호가 활성화된 동안 일시 중지됨"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pausado enquanto a proteção térmica estiver ativa para reduzir o calor da GPU"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приостановлено при активной тепловой защите для снижения нагрева GPU"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "温控保护生效期间已暂停以降低 GPU 发热"
+          }
+        }
+      }
+    },
+    "shell.graphics.thermal_offscreen_disabled": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تُوقَف تدرّجات الألوان وتأثير البوكيه مؤقتاً أثناء تفعيل الحماية الحرارية. وتبقى خلفيات الاستوديو وعزل الأفاتار والطقس الديناميكي نشطة."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Farbgrading und Bokeh sind pausiert, solange der Überhitzungsschutz aktiv ist. Studio-Hintergründe, Avatar-Isolation und dynamisches Wetter bleiben aktiv."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Color grading and bokeh are paused while thermal protection is active. Studio backdrops, avatar isolation, and dynamic weather remain active."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La gradación de color y el bokeh están en pausa mientras la protección térmica está activa. Los fondos de estudio, el aislamiento del avatar y el clima dinámico siguen activos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'étalonnage des couleurs et le bokeh sont en pause lorsque la protection thermique est active. Les fonds de studio, l'isolation de l'avatar et la météo dynamique restent actifs."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Color grading e bokeh sono in pausa mentre la protezione termica è attiva. Sfondi studio, isolamento avatar e meteo dinamico restano attivi."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "熱保護が有効な間、カラーグレーディングとボケは一時停止します。スタジオ背景、アバター分離、動的天候は有効のままです。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "발열 보호가 활성화된 동안 색 보정과 보케가 일시 중지됩니다. 스튜디오 배경, 아바타 분리, 동적 날씨는 계속 활성 상태로 유지됩니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A gradação de cores e o bokeh ficam pausados enquanto a proteção térmica estiver ativa. Fundos de estúdio, isolamento de avatar e clima dinâmico continuam ativos."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Цветокоррекция и боке приостановлены при активной тепловой защите. Студийные фоны, изоляция аватара и динамическая погода остаются активны."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "温控保护生效期间，色彩分级与散景效果已暂停。影棚背景、虚拟形象隔离与动态天气仍保持启用。"
+          }
+        }
+      }
+    },
+    "shell.graphics.thermal_phototools_postfx_notice": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الحماية الحرارية نشطة — عناصر تحكم أشعة الشمس وشفق السماء والتوهج متوقفة مؤقتاً حتى يبرد الجهاز."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Überhitzungsschutz aktiv — Lichtstrahlen, Polarlicht und Bloom sind pausiert, bis das Gerät abgekühlt ist."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thermal protection active — God Rays, Sky Aurora, and Bloom controls are paused until the device cools down."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protección térmica activa — los controles de rayos solares, aurora y bloom están en pausa hasta que el dispositivo se enfríe."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protection thermique active — les réglages de rayons solaires, d'aurore et de bloom sont en pause jusqu'au refroidissement de l'appareil."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protezione termica attiva — i controlli di raggi solari, aurora e bloom sono in pausa finché il dispositivo non si raffredda."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "熱保護が有効です — 端末が冷めるまでゴッドレイ、オーロラ、ブルーム操作は一時停止します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "발열 보호 활성화됨 — 기기가 식을 때까지 빛줄기, 하늘 오로라, 블룸 조절이 일시 중지됩니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Proteção térmica ativa — os controles de raios solares, aurora e bloom ficam pausados até o dispositivo esfriar."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Активна тепловая защита — управление лучами, полярным сиянием и свечением приостановлено до остывания устройства."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "温控保护已生效 — 设备降温前，光束、极光与泛光调节已暂停。"
+          }
+        }
+      }
+    },
+    "shell.graphics.thermal_phototools_quality_note": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يتم إيقاف SSAO وTAA وSSR مؤقتاً أثناء تفعيل الحماية الحرارية."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SSAO, TAA und SSR sind pausiert, solange der Überhitzungsschutz aktiv ist."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SSAO, TAA, and SSR are paused while thermal protection is active."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SSAO, TAA y SSR están en pausa mientras la protección térmica está activa."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SSAO, TAA et SSR sont en pause lorsque la protection thermique est active."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SSAO, TAA e SSR sono in pausa mentre la protezione termica è attiva."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "熱保護が有効な間、SSAO、TAA、SSR は一時停止します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "발열 보호가 활성화된 동안 SSAO, TAA 및 SSR이 일시 중지됩니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SSAO, TAA e SSR ficam pausados enquanto a proteção térmica estiver ativa."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SSAO, TAA и SSR приостановлены при активной тепловой защите."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "温控保护生效期间，SSAO、TAA 和 SSR 已暂停。"
+          }
+        }
+      }
+    },
+    "shell.graphics.thermal_predictive_preload_summary": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "متوقف مؤقتاً أثناء تفعيل الحماية الحرارية لتقليل تحميلات الخامات في الخلفية"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bei aktivem Überhitzungsschutz pausiert, um Textur-Uploads im Hintergrund zu reduzieren"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paused while thermal protection is active to reduce background texture uploads"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En pausa mientras la protección térmica está activa para reducir las cargas de texturas en segundo plano"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En pause lorsque la protection thermique est active pour réduire les chargements de textures en arrière-plan"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In pausa mentre la protezione termica è attiva per ridurre i caricamenti di texture in background"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "バックグラウンドのテクスチャ読み込みを抑えるため、熱保護が有効な間は一時停止しています"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "백그라운드 텍스처 업로드를 줄이기 위해 발열 보호가 활성화된 동안 일시 중지됨"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pausado enquanto a proteção térmica estiver ativa para reduzir carregamentos de texturas em segundo plano"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приостановлено при активной тепловой защите для снижения фоновой загрузки текстур"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "温控保护生效期间已暂停以减少后台纹理上传"
+          }
+        }
+      }
+    },
+    "shell.graphics.thermal_shadow_projectors_summary": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ظلال الكشافات متوقفة مؤقتاً أثناء تفعيل الحماية الحرارية"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spot-Projektor-Schatten sind bei aktivem Überhitzungsschutz pausiert"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spot projector shadows are paused while thermal protection is active"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las sombras de proyectores focales están en pausa mientras la protección térmica está activa"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les ombres des projecteurs ponctuels sont en pause lorsque la protection thermique est active"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le ombre dei proiettori spot sono in pausa mentre la protezione termica è attiva"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "熱保護が有効な間はスポットプロジェクターの影を一時停止しています"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "발열 보호가 활성화된 동안 스포트 프로젝터 그림자가 일시 중지됨"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sombras de projetores spot ficam pausadas enquanto a proteção térmica estiver ativa"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Тени прожекторов приостановлены при активной тепловой защите"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "温控保护生效期间已暂停聚光投影阴影"
+          }
+        }
+      }
+    },
+    "shell.graphics.thermal_sky_aurora_summary": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "متوقف مؤقتاً أثناء تفعيل الحماية الحرارية لتقليل حرارة معالج الرسوميات"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bei aktivem Überhitzungsschutz pausiert, um GPU-Wärme zu reduzieren"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paused while thermal protection is active to reduce GPU heat"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En pausa mientras la protección térmica está activa para reducir el calor de la GPU"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En pause lorsque la protection thermique est active pour réduire la chaleur du GPU"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In pausa mentre la protezione termica è attiva per ridurre il calore della GPU"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GPU の発熱を抑えるため熱保護が有効な間は一時停止しています"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GPU 발열을 줄이기 위해 발열 보호가 활성화된 동안 일시 중지됨"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pausado enquanto a proteção térmica estiver ativa para reduzir o calor da GPU"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приостановлено при активной тепловой защите для снижения нагрева GPU"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "温控保护生效期间已暂停以降低 GPU 发热"
+          }
+        }
+      }
+    },
+    "shell.graphics.thermal_ssao_summary": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "متوقف مؤقتاً أثناء تفعيل الحماية الحرارية للحفاظ على حرارة آمنة للجهاز"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bei aktivem Überhitzungsschutz pausiert, um die Gerätetemperatur sicher zu halten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paused while thermal protection is active to keep device temperatures safe"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En pausa mientras la protección térmica está activa para mantener seguras las temperaturas del dispositivo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En pause lorsque la protection thermique est active pour maintenir une température sûre de l'appareil"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In pausa mentre la protezione termica è attiva per mantenere sicure le temperature del dispositivo"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "端末温度を安全に保つため熱保護が有効な間は一時停止しています"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기기 온도를 안전하게 유지하기 위해 발열 보호가 활성화된 동안 일시 중지됨"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pausado enquanto a proteção térmica estiver ativa para manter seguras as temperaturas do dispositivo"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приостановлено при активной тепловой защите для поддержания безопасной температуры устройства"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "温控保护生效期间已暂停以保持设备温度安全"
+          }
+        }
+      }
+    },
+    "shell.graphics.thermal_ssr_summary": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "متوقف مؤقتاً أثناء تفعيل الحماية الحرارية للحفاظ على حرارة آمنة للجهاز"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bei aktivem Überhitzungsschutz pausiert, um die Gerätetemperatur sicher zu halten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paused while thermal protection is active to keep device temperatures safe"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En pausa mientras la protección térmica está activa para mantener seguras las temperaturas del dispositivo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En pause lorsque la protection thermique est active pour maintenir une température sûre de l'appareil"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In pausa mentre la protezione termica è attiva per mantenere sicure le temperature del dispositivo"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "端末温度を安全に保つため熱保護が有効な間は一時停止しています"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기기 온도를 안전하게 유지하기 위해 발열 보호가 활성화된 동안 일시 중지됨"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pausado enquanto a proteção térmica estiver ativa para manter seguras as temperaturas do dispositivo"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приостановлено при активной тепловой защите для поддержания безопасной температуры устройства"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "温控保护生效期间已暂停以保持设备温度安全"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

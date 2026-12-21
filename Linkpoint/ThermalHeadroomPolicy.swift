@@ -416,3 +416,187 @@ final class RenderFrameHintController {
         lastTargetDurationNanos = targetNanos
     }
 }
+
+// MARK: - ThermalProtectionLabels (mirror cycle 889)
+
+/// Android 6566fcfa translated 42 missing keys across
+/// 10 Tier-1 locales; the iOS catalog had none of them
+/// (audit: 41 absent, Cancel already generic). This
+/// slice lands the 15 thermal-protection summaries
+/// (x11) verbatim, except the Sun/Moon shadow summary:
+/// Android names OpenGL ES, iOS renders Filament on
+/// Metal, so that key stays queued for Metal wording
+/// rather than copying a wrong backend name. The
+/// backend badge template converts %1$s to {backend}.
+/// iOS already decides thermal tiers in
+/// ThermalHeadroomPolicy; these labels are the
+/// localized paused-state summaries for the graphics
+/// settings rows / photo-tools notice in the in-app
+/// locale (touch, single window; no caller claimed
+/// until a row renders a paused summary). Blank,
+/// raw-key, placeholder, or control-character catalog
+/// values degrade per-field to English.
+struct ThermalProtectionLabels: Equatable {
+    var backendLimit = "{backend} · Thermal Limit"
+    var offscreenDisabled = "Color grading and bokeh are paused while thermal protection is active. Studio backdrops, avatar isolation, and dynamic weather remain active."
+    var aaSummary = "TAA and MSAA paused while thermal protection is active"
+    var badgeLimit = "Thermal limit"
+    var bloomStrengthSummary = "Paused while thermal protection is active"
+    var dynamicResSummary = "Managed by thermal protection — 3D render scale reduced to keep device temperatures safe"
+    var glowSummary = "Paused while thermal protection is active to reduce GPU heat"
+    var godRaysSummary = "Paused while thermal protection is active to reduce GPU heat"
+    var phototoolsPostfxNotice = "Thermal protection active — God Rays, Sky Aurora, and Bloom controls are paused until the device cools down."
+    var predictivePreloadSummary = "Paused while thermal protection is active to reduce background texture uploads"
+    var shadowProjectorsSummary = "Spot projector shadows are paused while thermal protection is active"
+    var skyAuroraSummary = "Paused while thermal protection is active to reduce GPU heat"
+    var ssaoSummary = "Paused while thermal protection is active to keep device temperatures safe"
+    var ssrSummary = "Paused while thermal protection is active to keep device temperatures safe"
+    var phototoolsQualityNote = "SSAO, TAA, and SSR are paused while thermal protection is active."
+
+    static let english = ThermalProtectionLabels()
+
+    static func localized(
+        in locale: Locale
+    ) -> ThermalProtectionLabels {
+        resolve { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> ThermalProtectionLabels {
+        let g = L10n.Graphics.self
+        return ThermalProtectionLabels(
+            backendLimit: template(
+                localized(g.thermalBackendLimit),
+                rawKey: g.thermalBackendLimit.rawValue,
+                androidKey: "phototools_backend_thermal_limit"
+            ) ?? english.backendLimit,
+            offscreenDisabled: plain(
+                localized(g.thermalOffscreenDisabled),
+                rawKey: g.thermalOffscreenDisabled.rawValue,
+                androidKey: "phototools_offscreen_disabled_thermal"
+            ) ?? english.offscreenDisabled,
+            aaSummary: plain(
+                localized(g.thermalAaSummary),
+                rawKey: g.thermalAaSummary.rawValue,
+                androidKey: "settings_graphics_aa_summary_thermal"
+            ) ?? english.aaSummary,
+            badgeLimit: plain(
+                localized(g.thermalBadgeLimit),
+                rawKey: g.thermalBadgeLimit.rawValue,
+                androidKey: "settings_graphics_badge_thermal_limit"
+            ) ?? english.badgeLimit,
+            bloomStrengthSummary: plain(
+                localized(g.thermalBloomStrengthSummary),
+                rawKey: g.thermalBloomStrengthSummary.rawValue,
+                androidKey: "settings_graphics_bloom_strength_summary_thermal"
+            ) ?? english.bloomStrengthSummary,
+            dynamicResSummary: plain(
+                localized(g.thermalDynamicResSummary),
+                rawKey: g.thermalDynamicResSummary.rawValue,
+                androidKey: "settings_graphics_dynamic_res_summary_thermal"
+            ) ?? english.dynamicResSummary,
+            glowSummary: plain(
+                localized(g.thermalGlowSummary),
+                rawKey: g.thermalGlowSummary.rawValue,
+                androidKey: "settings_graphics_glow_summary_thermal"
+            ) ?? english.glowSummary,
+            godRaysSummary: plain(
+                localized(g.thermalGodRaysSummary),
+                rawKey: g.thermalGodRaysSummary.rawValue,
+                androidKey: "settings_graphics_god_rays_summary_thermal"
+            ) ?? english.godRaysSummary,
+            phototoolsPostfxNotice: plain(
+                localized(g.thermalPhototoolsPostfxNotice),
+                rawKey: g.thermalPhototoolsPostfxNotice.rawValue,
+                androidKey: "settings_graphics_phototools_postfx_thermal_notice"
+            ) ?? english.phototoolsPostfxNotice,
+            predictivePreloadSummary: plain(
+                localized(g.thermalPredictivePreloadSummary),
+                rawKey: g.thermalPredictivePreloadSummary.rawValue,
+                androidKey: "settings_graphics_predictive_preload_summary_thermal"
+            ) ?? english.predictivePreloadSummary,
+            shadowProjectorsSummary: plain(
+                localized(g.thermalShadowProjectorsSummary),
+                rawKey: g.thermalShadowProjectorsSummary.rawValue,
+                androidKey: "settings_graphics_shadow_projectors_summary_thermal"
+            ) ?? english.shadowProjectorsSummary,
+            skyAuroraSummary: plain(
+                localized(g.thermalSkyAuroraSummary),
+                rawKey: g.thermalSkyAuroraSummary.rawValue,
+                androidKey: "settings_graphics_sky_aurora_summary_thermal"
+            ) ?? english.skyAuroraSummary,
+            ssaoSummary: plain(
+                localized(g.thermalSsaoSummary),
+                rawKey: g.thermalSsaoSummary.rawValue,
+                androidKey: "settings_graphics_ssao_summary_thermal"
+            ) ?? english.ssaoSummary,
+            ssrSummary: plain(
+                localized(g.thermalSsrSummary),
+                rawKey: g.thermalSsrSummary.rawValue,
+                androidKey: "settings_graphics_ssr_summary_thermal"
+            ) ?? english.ssrSummary,
+            phototoolsQualityNote: plain(
+                localized(g.thermalPhototoolsQualityNote),
+                rawKey: g.thermalPhototoolsQualityNote.rawValue,
+                androidKey: "world_phototools_quality_thermal_note"
+            ) ?? english.phototoolsQualityNote)
+    }
+
+    /// Backend badge with the renderer name substituted
+    /// once by range, so a %-bearing name stays verbatim.
+    /// Blank/control/overlong names are refused (nil),
+    /// never rendered as a dangling separator.
+    func backendBadge(backend: String) -> String? {
+        let name = backend.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !name.isEmpty, name.count <= 64,
+              !name.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters
+                      .contains($0)
+              }),
+              let range = backendLimit.range(
+                  of: "{backend}")
+        else { return nil }
+        return backendLimit.replacingCharacters(
+            in: range, with: name)
+    }
+
+    private static func template(
+        _ value: String, rawKey: String,
+        androidKey: String
+    ) -> String? {
+        guard let plain = plain(
+            value, rawKey: rawKey,
+            androidKey: androidKey, allowBraces: true)
+        else { return nil }
+        let parts = plain.components(
+            separatedBy: "{backend}")
+        guard parts.count == 2,
+              !plain.contains("%"),
+              !parts[0].contains("{"),
+              !parts[1].contains("{")
+        else { return nil }
+        return plain
+    }
+
+    private static func plain(
+        _ value: String, rawKey: String,
+        androidKey: String,
+        allowBraces: Bool = false
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              trimmed != rawKey,
+              trimmed != androidKey,
+              !trimmed.contains("%"),
+              allowBraces || !trimmed.contains("{"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters
+                      .contains($0)
+              })
+        else { return nil }
+        return trimmed
+    }
+}
