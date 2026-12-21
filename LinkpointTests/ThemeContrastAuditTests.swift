@@ -590,4 +590,121 @@ final class ThemeContrastAuditTests: XCTestCase {
             }
         }
     }
+
+    func testResolvedSurfaceAlphaReturnsOpaqueWhenReduceTransparencyOrGlassDisabled() {
+        let glassEnabledTheme = LinkpointTheme.resolve(
+            paletteKey: nil,
+            layoutKey: nil,
+            glassEffectsEnabled: true
+        )
+        let glassDisabledTheme = LinkpointTheme.resolve(
+            paletteKey: nil,
+            layoutKey: nil,
+            glassEffectsEnabled: false
+        )
+
+        XCTAssertEqual(
+            glassEnabledTheme.resolvedSurfaceAlpha(0.78, reduceTransparency: false),
+            0.78,
+            accuracy: 0.0001
+        )
+        XCTAssertEqual(
+            glassEnabledTheme.resolvedSurfaceAlpha(0.78, reduceTransparency: true),
+            1.0,
+            accuracy: 0.0001
+        )
+        XCTAssertEqual(
+            glassDisabledTheme.resolvedSurfaceAlpha(0.78, reduceTransparency: false),
+            1.0,
+            accuracy: 0.0001
+        )
+        XCTAssertEqual(
+            glassDisabledTheme.resolvedSurfaceAlpha(0.65, reduceTransparency: true),
+            1.0,
+            accuracy: 0.0001
+        )
+    }
+
+    func testOpaqueBarAndScrimSurfaceHelpersMeetWcagAAContrastAcrossAllPalettesAndLayouts() {
+        for palette in Palettes.all {
+            for layout in LayoutPacks.all {
+                let glassTheme = LinkpointTheme.resolve(
+                    paletteKey: palette.key,
+                    layoutKey: layout.key,
+                    glassEffectsEnabled: true
+                )
+                let opaqueTheme = LinkpointTheme.resolve(
+                    paletteKey: palette.key,
+                    layoutKey: layout.key,
+                    glassEffectsEnabled: false
+                )
+
+                // Exercise translucentBarStyle and scrimSurfaceColor under both modes.
+                _ = glassTheme.translucentBarStyle(reduceTransparency: false)
+                _ = glassTheme.translucentBarStyle(reduceTransparency: true)
+                _ = opaqueTheme.translucentBarStyle(reduceTransparency: false)
+
+                let mapPalette = opaqueTheme.mapCartographicPalette
+                _ = glassTheme.scrimSurfaceColor(
+                    mapPalette.overlayScrimRGB,
+                    opacity: MapCartographicPalette.labelScrimAlpha,
+                    reduceTransparency: false
+                )
+                _ = glassTheme.scrimSurfaceColor(
+                    mapPalette.overlayScrimRGB,
+                    opacity: MapCartographicPalette.labelScrimAlpha,
+                    reduceTransparency: true
+                )
+                _ = opaqueTheme.scrimSurfaceColor(
+                    opaqueTheme.scheme.scrim,
+                    opacity: 0.65,
+                    reduceTransparency: false
+                )
+
+                XCTAssertEqual(
+                    glassTheme.resolvedSurfaceAlpha(MapCartographicPalette.labelScrimAlpha, reduceTransparency: true),
+                    1.0,
+                    accuracy: 0.0001
+                )
+                XCTAssertEqual(
+                    opaqueTheme.resolvedSurfaceAlpha(0.65, reduceTransparency: false),
+                    1.0,
+                    accuracy: 0.0001
+                )
+
+                // Opaque bar fallback uses scheme.surface with scheme.onSurface text (WCAG 2.2 SC 1.4.3).
+                let barTextRatio = ColorContrast.contrastRatio(
+                    opaqueTheme.scheme.onSurface,
+                    opaqueTheme.scheme.surface
+                )
+                XCTAssertGreaterThanOrEqual(
+                    barTextRatio,
+                    ColorContrast.wcagAAText,
+                    "Opaque bar text contrast failed for \(palette.key) + \(layout.key): \(barTextRatio)"
+                )
+
+                // Opaque scrim fallback renders overlayScrimRGB at alpha 1.0 under overlayInk (WCAG 2.2 SC 1.4.3).
+                let scrimTextRatio = ColorContrast.contrastRatio(
+                    mapPalette.overlayInk,
+                    mapPalette.overlayScrimRGB
+                )
+                XCTAssertGreaterThanOrEqual(
+                    scrimTextRatio,
+                    ColorContrast.wcagAAText,
+                    "Opaque map scrim text contrast failed for \(palette.key) + \(layout.key): \(scrimTextRatio)"
+                )
+
+                // Opaque LiquidGlass rim stroke uses outlineVariant against surfaceContainerHigh (WCAG 2.2 SC 1.4.11).
+                let rimContrastRatio = ColorContrast.contrastRatio(
+                    opaqueTheme.scheme.outlineVariant,
+                    opaqueTheme.scheme.surface
+                )
+                XCTAssertGreaterThanOrEqual(
+                    rimContrastRatio,
+                    ColorContrast.wcagAAChrome,
+                    "Opaque outlineVariant contrast failed for \(palette.key) + \(layout.key): \(rimContrastRatio)"
+                )
+            }
+        }
+    }
 }

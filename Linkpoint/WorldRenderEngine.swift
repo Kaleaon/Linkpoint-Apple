@@ -24,6 +24,131 @@ struct WorldEngineCameraPose: Equatable {
     var fovDegrees: Float
 }
 
+// MARK: - 3D In-World Name Tags & Hover Text Overlay Types
+
+/// Visibility mode for floating 3D avatar name tags.
+enum WorldNameTagVisibilityMode: String, CaseIterable, Codable, Equatable, Sendable {
+    case off
+    case on
+    case nearbyOnly
+
+    var key: String { rawValue }
+}
+
+/// Accent color preset used to distinguish friends' 3D avatar name tags.
+enum WorldNameTagFriendColor: String, CaseIterable, Codable, Equatable, Sendable {
+    case cyan
+    case green
+    case amber
+    case violet
+    case pink
+
+    var key: String { rawValue }
+
+    /// Linear/sRGB 0...1 RGB triple for SwiftUI `Canvas` rendering.
+    var rgb: SIMD3<Float> {
+        switch self {
+        case .cyan:
+            return SIMD3<Float>(0.32, 0.88, 1.0)
+        case .green:
+            return SIMD3<Float>(0.42, 0.96, 0.56)
+        case .amber:
+            return SIMD3<Float>(1.0, 0.82, 0.34)
+        case .violet:
+            return SIMD3<Float>(0.78, 0.62, 1.0)
+        case .pink:
+            return SIMD3<Float>(1.0, 0.56, 0.80)
+        }
+    }
+}
+
+/// Persistent user configuration for projected 3D avatar name tags and in-world `llSetText` hover text.
+struct WorldOverlayLabelSettings: Codable, Equatable, Sendable {
+    static let minLabelDistanceMeters: Float = 8.0
+    static let maxLabelDistanceMetersCeiling: Float = 128.0
+    static let defaultMaxLabelDistanceMeters: Float = 64.0
+    static let nearbyAvatarMaxDistanceMeters: Float = 20.0
+    static let defaultMaxVisibleLabels: Int = 48
+    static let maxVisibleLabelsCeiling: Int = 64
+
+    var nameTagMode: WorldNameTagVisibilityMode
+    var showUsername: Bool
+    var showDistance: Bool
+    var friendHighlightColor: WorldNameTagFriendColor
+    var showFloatingObjectText: Bool
+    var maxLabelDistanceMeters: Float
+    var maxVisibleLabels: Int
+
+    static let `default` = WorldOverlayLabelSettings(
+        nameTagMode: .on,
+        showUsername: false,
+        showDistance: true,
+        friendHighlightColor: .cyan,
+        showFloatingObjectText: true,
+        maxLabelDistanceMeters: defaultMaxLabelDistanceMeters,
+        maxVisibleLabels: defaultMaxVisibleLabels
+    )
+
+    init(
+        nameTagMode: WorldNameTagVisibilityMode = .on,
+        showUsername: Bool = false,
+        showDistance: Bool = true,
+        friendHighlightColor: WorldNameTagFriendColor = .cyan,
+        showFloatingObjectText: Bool = true,
+        maxLabelDistanceMeters: Float = defaultMaxLabelDistanceMeters,
+        maxVisibleLabels: Int = defaultMaxVisibleLabels
+    ) {
+        self.nameTagMode = nameTagMode
+        self.showUsername = showUsername
+        self.showDistance = showDistance
+        self.friendHighlightColor = friendHighlightColor
+        self.showFloatingObjectText = showFloatingObjectText
+        self.maxLabelDistanceMeters = maxLabelDistanceMeters
+        self.maxVisibleLabels = maxVisibleLabels
+    }
+
+    var hasAnyLabelsEnabled: Bool {
+        nameTagMode != .off || showFloatingObjectText
+    }
+
+    func clamped() -> WorldOverlayLabelSettings {
+        var copy = self
+        let safeDistance = maxLabelDistanceMeters.isFinite
+            ? maxLabelDistanceMeters
+            : Self.defaultMaxLabelDistanceMeters
+        copy.maxLabelDistanceMeters = min(
+            max(safeDistance, Self.minLabelDistanceMeters),
+            Self.maxLabelDistanceMetersCeiling
+        )
+        copy.maxVisibleLabels = min(max(maxVisibleLabels, 1), Self.maxVisibleLabelsCeiling)
+        return copy
+    }
+}
+
+/// One projected 3D in-world label (avatar name tag or non-HUD object `llSetText` hover text)
+/// ready for back-to-front rendering in a SwiftUI `Canvas` overlay.
+struct WorldProjectedLabel: Equatable, Identifiable, Sendable {
+    enum Kind: Equatable, Sendable {
+        case avatarNameTag
+        case objectHoverText
+    }
+
+    var localId: Int64
+    var kind: Kind
+    var primaryText: String
+    var secondaryText: String?
+    var distanceMeters: Float
+    var distanceText: String?
+    var screenX: Float
+    var screenY: Float
+    var depthMeters: Float
+    var color: SIMD3<Float>
+    var alpha: Float
+    var isFriend: Bool
+
+    var id: Int64 { localId }
+}
+
 /// Per-face appearance parameters for a renderable prim face, including optional glTF 2.0 PBR
 /// material maps, scalar factors, alpha mode/cutoff, glow, and per-channel `KHR_texture_transform`.
 struct WorldPrimFaceAppearance: Equatable {
@@ -51,6 +176,9 @@ struct WorldPrimFaceAppearance: Equatable {
     var normalTransform: WorldPbrTextureTransform
     var metallicRoughnessTransform: WorldPbrTextureTransform
     var emissiveTransform: WorldPbrTextureTransform
+    var bump: Int
+    var shiny: Int
+    var texGen: Int
 
     init(
         faceIndex: Int = 0,
@@ -76,7 +204,10 @@ struct WorldPrimFaceAppearance: Equatable {
         baseColorTransform: WorldPbrTextureTransform = .identity,
         normalTransform: WorldPbrTextureTransform = .identity,
         metallicRoughnessTransform: WorldPbrTextureTransform = .identity,
-        emissiveTransform: WorldPbrTextureTransform = .identity
+        emissiveTransform: WorldPbrTextureTransform = .identity,
+        bump: Int = 0,
+        shiny: Int = 0,
+        texGen: Int = 0
     ) {
         self.faceIndex = faceIndex
         self.textureId = textureId
@@ -102,6 +233,9 @@ struct WorldPrimFaceAppearance: Equatable {
         self.normalTransform = normalTransform
         self.metallicRoughnessTransform = metallicRoughnessTransform
         self.emissiveTransform = emissiveTransform
+        self.bump = bump
+        self.shiny = shiny
+        self.texGen = texGen
     }
 }
 
@@ -400,6 +534,7 @@ struct WorldLiveSceneSnapshot: Equatable {
     var waterPrims: [WorldWaterPrimSurface]
     var animeshRecords: [WorldAnimeshRecord]
     var particleEmitters: [WorldParticleEmitterSpec]
+    var activeSoundObjectIds: Set<UUID>
     var selfAvatarPosition: SIMD3<Float>?
     var selfAvatarLocalId: Int64?
 
@@ -416,6 +551,7 @@ struct WorldLiveSceneSnapshot: Equatable {
         waterPrims: [WorldWaterPrimSurface] = [],
         animeshRecords: [WorldAnimeshRecord] = [],
         particleEmitters: [WorldParticleEmitterSpec] = [],
+        activeSoundObjectIds: Set<UUID> = [],
         selfAvatarPosition: SIMD3<Float>? = nil,
         selfAvatarLocalId: Int64? = nil
     ) {
@@ -431,8 +567,31 @@ struct WorldLiveSceneSnapshot: Equatable {
         self.waterPrims = waterPrims
         self.animeshRecords = animeshRecords
         self.particleEmitters = particleEmitters
+        self.activeSoundObjectIds = activeSoundObjectIds
         self.selfAvatarPosition = selfAvatarPosition
         self.selfAvatarLocalId = selfAvatarLocalId
+    }
+}
+
+/// Second Life `PCode` byte constants matching `BuildStudioTextureLogic` and `ObjectUpdate`.
+enum PCode {
+    static let prim: Int = 9
+    static let avatar: Int = 47
+    static let grass: Int = 95
+    static let newTree: Int = 111
+    static let particleSystem: Int = 143
+    static let tree: Int = 255
+
+    static func isTree(_ pcode: Int) -> Bool {
+        pcode == tree || pcode == newTree
+    }
+
+    static func isGrass(_ pcode: Int) -> Bool {
+        pcode == grass
+    }
+
+    static func isFoliage(_ pcode: Int) -> Bool {
+        isTree(pcode) || isGrass(pcode)
     }
 }
 
@@ -443,12 +602,16 @@ struct WorldRenderPrim: Equatable, Identifiable {
     var parentId: Int64
     var name: String
     var hoverText: String?
+    var hoverTextColor: SIMD3<Float>
     var hoverTextAlpha: Float
     var position: SIMD3<Float>
     var rotation: simd_quatf
     var scale: SIMD3<Float>
     var color: SIMD4<Float>
     var isAvatar: Bool
+    var avatarDisplayName: String?
+    var avatarUsername: String?
+    var isFriend: Bool
     var isScripted: Bool
     var primParams: PrimParams
     var sculptAssetId: UUID?
@@ -466,20 +629,40 @@ struct WorldRenderPrim: Equatable, Identifiable {
     var isFlying: Bool
     var velocity: SIMD3<Float>
     var flexibleParams: FlexibleParams?
+    var lightParams: LightParams?
+    var lightImageParams: LightImageParams?
+    var reflectionProbeParams: ReflectionProbeParams?
+    var physicalMaterial: Int
+    var physicsProperties: BuildStudioPhysicsProperties?
     var clickAction: Int
+    var isPhysical: Bool
+    var isTouchScripted: Bool
+    var hasSound: Bool
+    var hasMedia: Bool
+    var hasParticles: Bool
+    var isMirror: Bool
+    var pcode: Int
+    var treeSpecies: Int?
 
     var id: Int64 { localId }
+    var isTree: Bool { PCode.isTree(pcode) }
+    var isGrass: Bool { PCode.isGrass(pcode) }
+    var isFoliage: Bool { PCode.isFoliage(pcode) }
 
     init(
         localId: Int64,
         name: String,
         hoverText: String? = nil,
+        hoverTextColor: SIMD3<Float> = SIMD3<Float>(1, 1, 1),
         hoverTextAlpha: Float = 1.0,
         position: SIMD3<Float>,
         rotation: simd_quatf = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1),
         scale: SIMD3<Float> = SIMD3<Float>(1, 1, 1),
         color: SIMD4<Float> = SIMD4<Float>(0.78, 0.76, 0.72, 1.0),
         isAvatar: Bool = false,
+        avatarDisplayName: String? = nil,
+        avatarUsername: String? = nil,
+        isFriend: Bool = false,
         isScripted: Bool = false,
         fullId: UUID? = nil,
         parentId: Int64 = 0,
@@ -499,19 +682,36 @@ struct WorldRenderPrim: Equatable, Identifiable {
         isFlying: Bool = false,
         velocity: SIMD3<Float> = SIMD3<Float>(0, 0, 0),
         flexibleParams: FlexibleParams? = nil,
-        clickAction: Int = 0
+        lightParams: LightParams? = nil,
+        lightImageParams: LightImageParams? = nil,
+        reflectionProbeParams: ReflectionProbeParams? = nil,
+        physicalMaterial: Int = BuildStudioPhysicalMaterial.wood.rawValue,
+        physicsProperties: BuildStudioPhysicsProperties? = nil,
+        clickAction: Int = 0,
+        isPhysical: Bool = false,
+        isTouchScripted: Bool = false,
+        hasSound: Bool = false,
+        hasMedia: Bool = false,
+        hasParticles: Bool = false,
+        isMirror: Bool = false,
+        pcode: Int = PCode.prim,
+        treeSpecies: Int? = nil
     ) {
         self.localId = localId
         self.fullId = fullId
         self.parentId = parentId
         self.name = name
         self.hoverText = hoverText
+        self.hoverTextColor = hoverTextColor
         self.hoverTextAlpha = hoverTextAlpha
         self.position = position
         self.rotation = rotation
         self.scale = scale
         self.color = color
         self.isAvatar = isAvatar
+        self.avatarDisplayName = avatarDisplayName
+        self.avatarUsername = avatarUsername
+        self.isFriend = isFriend
         self.isScripted = isScripted
         self.primParams = primParams
         self.sculptAssetId = sculptAssetId
@@ -529,7 +729,20 @@ struct WorldRenderPrim: Equatable, Identifiable {
         self.isFlying = isFlying
         self.velocity = velocity
         self.flexibleParams = flexibleParams
+        self.lightParams = lightParams
+        self.lightImageParams = lightImageParams
+        self.reflectionProbeParams = reflectionProbeParams
+        self.physicalMaterial = physicalMaterial
+        self.physicsProperties = physicsProperties
         self.clickAction = clickAction
+        self.isPhysical = isPhysical
+        self.isTouchScripted = isTouchScripted
+        self.hasSound = hasSound
+        self.hasMedia = hasMedia
+        self.hasParticles = hasParticles
+        self.isMirror = isMirror
+        self.pcode = isAvatar && pcode == PCode.prim ? PCode.avatar : pcode
+        self.treeSpecies = treeSpecies
     }
 
     /// Resolve texture appearance for a specific face index.
@@ -596,6 +809,8 @@ struct WorldPickResult: Equatable {
     var worldPosition: SIMD3<Float>
     var distanceMeters: Float
     var clickAction: Int
+    var hudRootLocalId: Int64?
+    var hudTouchPosition: SIMD3<Float>?
 
     var resolvedClickAction: WorldClickAction {
         WorldClickAction.fromWireValue(clickAction)
@@ -615,7 +830,9 @@ struct WorldPickResult: Equatable {
         st: SIMD2<Float>,
         worldPosition: SIMD3<Float>,
         distanceMeters: Float,
-        clickAction: Int = 0
+        clickAction: Int = 0,
+        hudRootLocalId: Int64? = nil,
+        hudTouchPosition: SIMD3<Float>? = nil
     ) {
         self.localId = localId
         self.fullId = fullId
@@ -631,12 +848,15 @@ struct WorldPickResult: Equatable {
         self.worldPosition = worldPosition
         self.distanceMeters = distanceMeters
         self.clickAction = clickAction
+        self.hudRootLocalId = hudRootLocalId
+        self.hudTouchPosition = hudTouchPosition
     }
 }
 
 /// Pure-Swift worn HUD layout state matching `WorldHudLayoutLimits`
 /// (scale clamped [0.4, 1.9], offset clamped ±1.5, reset on HUD selection change).
 struct WorldHudLayoutState: Equatable {
+    static let userHudHiddenDefaultsKey = "linkpoint.world.hideWornHuds"
     static let scaleMin: Float = 0.4
     static let scaleMax: Float = 1.9
     static let offsetMax: Float = 1.5
@@ -650,6 +870,10 @@ struct WorldHudLayoutState: Equatable {
     /// displayed/show-all/scale state, so lifting the restriction
     /// restores exactly what was shown.
     var suppressedByRlva: Bool = false
+    /// Resident-driven live HUD hide toggle (`Hide HUDs` / `Option+Shift+H`):
+    /// hides worn HUDs non-destructively without mutating `displayedHudId`,
+    /// `showAllHuds`, or layout scale/pan, independent of snapshot and RLVa suppression.
+    var suppressedByUser: Bool = false
     var scale: Float = 1.0
     var offsetX: Float = 0.0
     var offsetY: Float = 0.0
@@ -660,10 +884,10 @@ struct WorldHudLayoutState: Equatable {
     }
 
     /// Root local IDs of all currently visible worn HUDs, honoring single-HUD focus,
-    /// Firestorm-style Show All HUDs mode, snapshot capture
-    /// suppression, and RLVa `@showhud=n` suppression.
+    /// Firestorm-style Show All HUDs mode, snapshot capture suppression,
+    /// RLVa `@showhud=n` suppression, and user live hide toggle.
     var visibleHudRootIds: Set<Int64> {
-        guard !suppressedForSnapshot, !suppressedByRlva else { return [] }
+        guard !suppressedForSnapshot, !suppressedByRlva, !suppressedByUser else { return [] }
         if let displayedHudId, wornHuds.contains(where: { $0.localId == displayedHudId }) {
             return [displayedHudId]
         }
@@ -1004,6 +1228,8 @@ protocol WorldRenderEngine: AnyObject {
     var stereoPreviewEnabled: Bool { get set }
     var hudOverlayRevision: UInt64 { get }
     var hasVisibleHuds: Bool { get }
+    var nameTagSettings: WorldBillboardLabelSettings { get set }
+    var hasVisibleInWorldLabels: Bool { get }
     var resourcePool: SharedRenderResourcePool { get }
     var skyConfig: WorldSkyConfig { get set }
     var scenePrims: [WorldRenderPrim] { get }
@@ -1076,6 +1302,8 @@ protocol WorldRenderEngine: AnyObject {
     func resetHudLayout()
     /// Select a worn HUD by local id, or nil to hide.
     func selectHud(localId: Int64?)
+    /// Promote an already-visible worn HUD to the front visual and pick layer.
+    func bringHudToFront(localId: Int64)
     /// Explicitly show or hide a worn HUD by root local id.
     func setHudVisible(localId: Int64, visible: Bool)
     /// Compute per-HUD render & pick plans for all currently visible multi-prim HUD linksets.
@@ -1085,6 +1313,11 @@ protocol WorldRenderEngine: AnyObject {
     ) -> [WorldHudRenderLinksetPlan]
     /// Compute projected hovertext labels for all currently visible HUD prims inside safe-area bounds.
     func projectedHudHoverLabels(viewportSize: SIMD2<Float>) -> [UnifiedHudPresentationPolicy.HoverLabel]
+    /// Compute projected 3D in-world avatar name tags and non-HUD object hover text labels.
+    func projectedWorldLabels(
+        viewportSize: SIMD2<Float>,
+        settings: WorldOverlayLabelSettings
+    ) -> [WorldProjectedLabel]
     /// Temporarily suppress all visible HUDs for snapshot capture.
     func suppressHudsTemporarilyForSnapshot() -> UnifiedHudPresentationPolicy.SuppressionToken
     /// Restore HUD visibility after snapshot capture using a generation-bound token.
@@ -1102,6 +1335,10 @@ protocol WorldRenderEngine: AnyObject {
     /// `@showhud=n` holds, without mutating durable HUD
     /// visibility/layout state.
     func setHudSuppressedByRlva(_ suppressed: Bool)
+    /// Suppress worn-HUD rendering and picking while the resident's
+    /// live Hide HUDs toggle is active, without mutating durable HUD
+    /// visibility/layout state.
+    func setHudSuppressedByUser(_ suppressed: Bool)
 
     /// Advance avatar position/heading from the movement locomotion snapshot.
     func updateMovementStep(locomotion: MovementLocomotionState, dt: Float)
@@ -1112,8 +1349,15 @@ protocol WorldRenderEngine: AnyObject {
     /// Apply live graphics quality settings (SSAO, SSR, anti-aliasing, shadows, glow, draw distance)
     /// to the active renderer without recreating the engine.
     func applyGraphicsSettings(_ snapshot: GraphicsQualitySnapshot)
+    /// Update live Highlight Transparent and six-category Beacons overlay state without rebuilding the scene.
+    func updateInspectionOverlays(
+        highlightTransparent: Bool,
+        beacons: BeaconOverlaySettings
+    )
     /// Update local self-avatar bone rotation overrides (never applied to remote avatars or Animesh).
     func updateSelfPoserOverrides(_ overrides: [String: PoserQuat])
+    /// Update per-avatar JellyDoll render overrides (`Always Render` / `Do Not Render`).
+    func updateAvatarRenderOverrides(_ overrides: [UUID: AvatarRenderSetting])
     /// Update draft 249-byte `visualParams` for live self-avatar shape preview (`nil` restores worn shape).
     func updateSelfShapePreview(visualParams: [UInt8]?)
     /// Update live Depth of Field / cinematic look state (gated by `ThermalHeadroomPolicy.depthOfFieldAllowed`).
@@ -1148,6 +1392,10 @@ protocol WorldRenderEngine: AnyObject {
 }
 
 extension WorldRenderEngine {
+    func updateAvatarRenderOverrides(_ overrides: [UUID: AvatarRenderSetting]) {
+        _ = overrides
+    }
+
     func captureOffscreenSnapshot(
         request: SnapshotOffscreenCaptureRequest
     ) async -> SnapshotOffscreenFrame? {
@@ -2094,7 +2342,8 @@ enum WorldAvatarRigBuilder {
         isFlying: Bool = false,
         includeSkirt: Bool = true,
         shapeVisualParams: [UInt8]? = nil,
-        boneOverrides: [String: PoserQuat] = [:]
+        boneOverrides: [String: PoserQuat] = [:],
+        bonePositionOverrides: [String: PoserPositionOffset] = [:]
     ) -> [WorldBuiltSubmesh] {
         let shapePreview = shapeVisualParams.map { SelfAvatarShapePreview.from(visualParams: $0) }
         let requestedHeight = shapePreview?.heightMeters ?? heightMeters
@@ -2267,10 +2516,11 @@ enum WorldAvatarRigBuilder {
             var channelVerts = verticesBySlot[slot] ?? []
             var channelIndices = indicesBySlot[slot] ?? []
             let parentMatrix = part.parentName.flatMap { worldTransformsByBone[$0] } ?? pelvisRootMatrix
+            let posDelta = bonePositionOverrides[part.name] ?? .zero
             let localTranslation = MeshSkinner.translation(
-                part.offsetFromParent.x,
-                part.offsetFromParent.y,
-                part.offsetFromParent.z
+                part.offsetFromParent.x + posDelta.x,
+                part.offsetFromParent.y + posDelta.y,
+                part.offsetFromParent.z + posDelta.z
             )
             let jointLocal: [Float]
             if let overrideQuat = boneOverrides[part.name], overrideQuat != .identity {
@@ -2345,7 +2595,8 @@ enum WorldAvatarRigBuilder {
         isFlying: Bool = false,
         accentColor: SIMD4<Float> = SIMD4<Float>(0.24, 0.54, 0.84, 1.0),
         shapeVisualParams: [UInt8]? = nil,
-        boneOverrides: [String: PoserQuat] = [:]
+        boneOverrides: [String: PoserQuat] = [:],
+        bonePositionOverrides: [String: PoserPositionOffset] = [:]
     ) -> (vertices: [WorldLitVertex], indices: [UInt32]) {
         let submeshes = buildArticulatedAvatarSubmeshes(
             heightMeters: heightMeters,
@@ -2353,7 +2604,8 @@ enum WorldAvatarRigBuilder {
             isFlying: isFlying,
             includeSkirt: false,
             shapeVisualParams: shapeVisualParams,
-            boneOverrides: boneOverrides
+            boneOverrides: boneOverrides,
+            bonePositionOverrides: bonePositionOverrides
         )
         var allVertices: [WorldLitVertex] = []
         var allIndices: [UInt32] = []
@@ -2676,6 +2928,25 @@ enum WorldSceneRayPicker {
 
             if let best = bestHit {
                 let hitPos = rayOrigin + rayDir * best.hit.t
+                let projectedTouch = UnifiedHudPresentationPolicy.touchPosition(
+                    touchX: Double(point.x),
+                    touchY: Double(point.y),
+                    viewportWidth: Double(viewportSize.x),
+                    viewportHeight: Double(viewportSize.y),
+                    anchorY: plan.linkset.anchorY,
+                    anchorZ: plan.linkset.anchorZ,
+                    userScale: plan.userScale,
+                    offsetH: plan.offsetH,
+                    offsetV: plan.offsetV,
+                    paddingH: plan.paddingH,
+                    paddingTop: plan.paddingTop,
+                    paddingBottom: plan.paddingBottom
+                )
+                let hudTouchPos = SIMD3<Float>(
+                    Float(projectedTouch.x),
+                    Float(projectedTouch.y),
+                    Float(projectedTouch.z)
+                )
                 return WorldPickResult(
                     localId: best.prim.localId,
                     fullId: best.prim.fullId,
@@ -2690,7 +2961,9 @@ enum WorldSceneRayPicker {
                     st: best.hit.uv,
                     worldPosition: hitPos,
                     distanceMeters: best.hit.t,
-                    clickAction: best.prim.clickAction
+                    clickAction: best.prim.clickAction,
+                    hudRootLocalId: plan.linkset.rootLocalId,
+                    hudTouchPosition: hudTouchPos
                 )
             }
         }
@@ -3310,7 +3583,25 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     var stereoPreviewEnabled: Bool = false
     private(set) var hudOverlayRevision: UInt64 = 0
     var hasVisibleHuds: Bool {
-        !visibleHudLinksets().isEmpty
+        !hudLayout.suppressedForSnapshot
+            && !hudLayout.suppressedByRlva
+            && !hudLayout.suppressedByUser
+            && !visibleHudLinksets().isEmpty
+    }
+
+    var nameTagSettings: WorldBillboardLabelSettings = .defaultSettings {
+        didSet {
+            if nameTagSettings != oldValue {
+                noteHudOverlayChanged()
+            }
+        }
+    }
+
+    var hasVisibleInWorldLabels: Bool {
+        WorldBillboardLabelProjector.hasEligibleLabels(
+            prims: scenePrims,
+            settings: nameTagSettings
+        )
     }
 
     /// Shared decoded CPU texture & geometry pool reused by Filament, Reduced Metal, and the HUD overlay.
@@ -3331,6 +3622,9 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     private(set) var selfAvatarRigRevision: UInt64 = 0
     private(set) var lastSyncedSceneVersion: Int64 = -1
     private(set) var appliedGraphicsSettings: GraphicsQualitySnapshot = GraphicsPreset.recommended.toSnapshot()
+    private(set) var highlightTransparentEnabled: Bool = false
+    private(set) var beaconSettings: BeaconOverlaySettings = .default
+    private(set) var activeSoundObjectIds: Set<UUID> = []
     private(set) var cinematicLook: ResolvedCinematicLook = CinematicLookState().resolve()
     private(set) var effectiveDepthOfFieldEnabled: Bool = false
     private(set) var isDepthOfFieldThermalCapped: Bool = false
@@ -3362,6 +3656,8 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     var measuredVramMb: Int = 0
     /// Measured culled object count from the active culling pipeline.
     var measuredCulledCount: Int = 0
+    /// Optional per-frame drawn object count supplied by the active culling pipeline.
+    var measuredDrawnCount: Int?
     /// Optional per-frame drawn records supplied by the active culling pipeline.
     var measuredDrawnRecords: [DiagnosticDrawnRecord]?
     /// Optional per-frame visible avatar count supplied by the active culling pipeline.
@@ -3604,7 +3900,8 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         elapsedSeconds: Double = 0
     ) -> [WorldHudRenderLinksetPlan] {
         guard !hudLayout.suppressedForSnapshot,
-              !hudLayout.suppressedByRlva else { return [] }
+              !hudLayout.suppressedByRlva,
+              !hudLayout.suppressedByUser else { return [] }
         let vpW = Double(max(viewportSize.x, 1))
         let vpH = Double(max(viewportSize.y, 1))
         let aspect = max(vpW / vpH, 0.1)
@@ -3711,6 +4008,221 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         )
     }
 
+    func projectedWorldLabels(
+        viewportSize: SIMD2<Float>,
+        settings: WorldOverlayLabelSettings
+    ) -> [WorldProjectedLabel] {
+        let clampedSettings = settings.clamped()
+        guard clampedSettings.hasAnyLabelsEnabled,
+              viewportSize.x.isFinite, viewportSize.y.isFinite,
+              viewportSize.x > 0, viewportSize.y > 0,
+              !scenePrims.isEmpty else {
+            return []
+        }
+
+        let pose = cameraPose
+        let fwdRaw = pose.center - pose.eye
+        let fwdLen = simd_length(fwdRaw)
+        guard fwdLen > 1e-6 else { return [] }
+        let fwd = fwdRaw / fwdLen
+
+        var rightRaw = simd_cross(fwd, pose.up)
+        if simd_length(rightRaw) <= 1e-6 {
+            rightRaw = simd_cross(fwd, SIMD3<Float>(0, 1, 0))
+        }
+        let rightLen = simd_length(rightRaw)
+        guard rightLen > 1e-6 else { return [] }
+        let right = rightRaw / rightLen
+        let camUp = simd_normalize(simd_cross(right, fwd))
+
+        let halfFovDeg = min(max(pose.fovDegrees * 0.5, 5.0), 85.0)
+        let tanHalfFov = tan(halfFovDeg * (.pi / 180.0))
+        let safeAspect = max(viewportSize.x / viewportSize.y, 0.2)
+        let nearPlane = WorldCameraMath.nearPlaneMeters
+
+        let showAvatars = clampedSettings.nameTagMode != .off
+        let avatarMaxDistance: Float = clampedSettings.nameTagMode == .nearbyOnly
+            ? min(clampedSettings.maxLabelDistanceMeters, WorldOverlayLabelSettings.nearbyAvatarMaxDistanceMeters)
+            : clampedSettings.maxLabelDistanceMeters
+        let objectMaxDistance: Float = clampedSettings.maxLabelDistanceMeters
+        let friendRgb = clampedSettings.friendHighlightColor.rgb
+
+        var candidates: [WorldProjectedLabel] = []
+        candidates.reserveCapacity(min(scenePrims.count, clampedSettings.maxVisibleLabels * 2))
+
+        for prim in scenePrims {
+            if prim.isAvatar {
+                guard showAvatars, !prim.isSelfAvatar else { continue }
+
+                let avatarHeight = min(max(prim.scale.z, 0.6), 4.0)
+                let anchorWorld = SIMD3<Float>(
+                    prim.position.x,
+                    prim.position.y,
+                    prim.position.z + avatarHeight * 0.5 + 0.35
+                )
+
+                let rel = anchorWorld - pose.eye
+                let zCam = simd_dot(rel, fwd)
+                guard zCam > nearPlane else { continue }
+
+                let dist = simd_length(rel)
+                guard dist <= avatarMaxDistance else { continue }
+
+                let ndcX = simd_dot(rel, right) / (zCam * safeAspect * tanHalfFov)
+                let ndcY = simd_dot(rel, camUp) / (zCam * tanHalfFov)
+                guard ndcX.isFinite, ndcY.isFinite, abs(ndcX) <= 1.15, abs(ndcY) <= 1.15 else {
+                    continue
+                }
+
+                let screenX = (ndcX + 1.0) * 0.5 * viewportSize.x
+                let screenY = (1.0 - ndcY) * 0.5 * viewportSize.y
+                let fadeAlpha = Self.labelDistanceFadeAlpha(distance: dist, maxDistance: avatarMaxDistance)
+                guard fadeAlpha > 0.001 else { continue }
+
+                let rawDisplay = prim.avatarDisplayName?.trimmingCharacters(in: .whitespacesAndNewlines)
+                let fallbackName = prim.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                let primaryText: String
+                if let rawDisplay, !rawDisplay.isEmpty {
+                    primaryText = rawDisplay
+                } else if !fallbackName.isEmpty {
+                    primaryText = fallbackName
+                } else {
+                    primaryText = "Avatar \(prim.localId)"
+                }
+
+                let secondaryText: String?
+                if clampedSettings.showUsername,
+                   let rawUsername = prim.avatarUsername?.trimmingCharacters(in: .whitespacesAndNewlines),
+                   !rawUsername.isEmpty,
+                   rawUsername.lowercased() != primaryText.lowercased() {
+                    secondaryText = rawUsername
+                } else {
+                    secondaryText = nil
+                }
+
+                let distanceText: String? = clampedSettings.showDistance
+                    ? Self.formatLabelDistanceMeters(dist)
+                    : nil
+
+                let labelColor = prim.isFriend ? friendRgb : SIMD3<Float>(1.0, 1.0, 1.0)
+
+                candidates.append(WorldProjectedLabel(
+                    localId: prim.localId,
+                    kind: .avatarNameTag,
+                    primaryText: primaryText,
+                    secondaryText: secondaryText,
+                    distanceMeters: dist,
+                    distanceText: distanceText,
+                    screenX: screenX,
+                    screenY: screenY,
+                    depthMeters: zCam,
+                    color: labelColor,
+                    alpha: fadeAlpha,
+                    isFriend: prim.isFriend
+                ))
+            } else {
+                guard clampedSettings.showFloatingObjectText else { continue }
+                guard !isHudAttachmentPoint(prim.attachmentPoint) else { continue }
+                guard !prim.isWaterPrim, !WaterPrim.isWaterMarker(prim.hoverText) else { continue }
+                guard prim.hoverTextAlpha > 0.001 else { continue }
+                guard let rawText = prim.hoverText,
+                      !rawText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    continue
+                }
+
+                let halfExtents = Self.rotatedHalfExtents(scale: prim.scale, rotation: prim.rotation)
+                let verticalHalf = max(Float(halfExtents.z), 0.08)
+                let anchorWorld = SIMD3<Float>(
+                    prim.position.x,
+                    prim.position.y,
+                    prim.position.z + verticalHalf + 0.25
+                )
+
+                let rel = anchorWorld - pose.eye
+                let zCam = simd_dot(rel, fwd)
+                guard zCam > nearPlane else { continue }
+
+                let dist = simd_length(rel)
+                guard dist <= objectMaxDistance else { continue }
+
+                let ndcX = simd_dot(rel, right) / (zCam * safeAspect * tanHalfFov)
+                let ndcY = simd_dot(rel, camUp) / (zCam * tanHalfFov)
+                guard ndcX.isFinite, ndcY.isFinite, abs(ndcX) <= 1.15, abs(ndcY) <= 1.15 else {
+                    continue
+                }
+
+                let screenX = (ndcX + 1.0) * 0.5 * viewportSize.x
+                let screenY = (1.0 - ndcY) * 0.5 * viewportSize.y
+                let fadeAlpha = Self.labelDistanceFadeAlpha(distance: dist, maxDistance: objectMaxDistance)
+                let combinedAlpha = min(max(prim.hoverTextAlpha, 0.0), 1.0) * fadeAlpha
+                guard combinedAlpha > 0.001 else { continue }
+
+                let clampedColor = SIMD3<Float>(
+                    min(max(prim.hoverTextColor.x, 0.0), 1.0),
+                    min(max(prim.hoverTextColor.y, 0.0), 1.0),
+                    min(max(prim.hoverTextColor.z, 0.0), 1.0)
+                )
+
+                candidates.append(WorldProjectedLabel(
+                    localId: prim.localId,
+                    kind: .objectHoverText,
+                    primaryText: rawText,
+                    secondaryText: nil,
+                    distanceMeters: dist,
+                    distanceText: nil,
+                    screenX: screenX,
+                    screenY: screenY,
+                    depthMeters: zCam,
+                    color: clampedColor,
+                    alpha: combinedAlpha,
+                    isFriend: false
+                ))
+            }
+        }
+
+        guard !candidates.isEmpty else { return [] }
+
+        // Cap to nearest N labels so crowded regions do not stall SwiftUI Canvas redraws.
+        if candidates.count > clampedSettings.maxVisibleLabels {
+            candidates.sort { lhs, rhs in
+                if lhs.distanceMeters != rhs.distanceMeters {
+                    return lhs.distanceMeters < rhs.distanceMeters
+                }
+                return lhs.localId < rhs.localId
+            }
+            candidates.removeSubrange(clampedSettings.maxVisibleLabels...)
+        }
+
+        // Sort back-to-front so closer tags draw above distant tags.
+        candidates.sort { lhs, rhs in
+            if lhs.depthMeters != rhs.depthMeters {
+                return lhs.depthMeters > rhs.depthMeters
+            }
+            return lhs.localId < rhs.localId
+        }
+        return candidates
+    }
+
+    private static func labelDistanceFadeAlpha(distance: Float, maxDistance: Float) -> Float {
+        guard maxDistance > 0 else { return 0 }
+        let fadeStart = maxDistance * 0.75
+        if distance <= fadeStart {
+            return 1.0
+        }
+        if distance >= maxDistance {
+            return 0.0
+        }
+        let span = max(maxDistance - fadeStart, 0.001)
+        return min(max(1.0 - (distance - fadeStart) / span, 0.0), 1.0)
+    }
+
+    private static func formatLabelDistanceMeters(_ distance: Float) -> String {
+        if distance < 10.0 {
+            return String(format: "%.1f m", distance)
+        }
+        return "\(Int(distance.rounded())) m"
+    }
+
     func suppressHudsTemporarilyForSnapshot() -> UnifiedHudPresentationPolicy.SuppressionToken {
         let token = hudVisibilityState.suppressAllTemporarily()
         hudSuppressionToken = token
@@ -3767,9 +4279,14 @@ class BaseWorldRenderEngine: WorldRenderEngine {
             let isSelf = prim.isSelfAvatar || (selfAvatarLocalId != nil && prim.localId == selfAvatarLocalId)
             let avatarIsFlying = isSelf ? (isFlying || prim.isFlying) : prim.isFlying
             let estimatedArc = (attachmentTrianglesByOwner[prim.localId] ?? 0) * 10
-            let isJellyDolled = prim.isAvatar
-                && !isSelf
-                && estimatedArc > avatarPoseCoordinator.maxAvatarComplexity
+            let isJellyDolled = AvatarRenderExceptionPolicy.resolveJellyDolled(
+                isAvatar: prim.isAvatar,
+                isSelf: isSelf,
+                avatarId: prim.fullId,
+                estimatedArc: estimatedArc,
+                maxAvatarComplexity: avatarPoseCoordinator.maxAvatarComplexity,
+                overrides: avatarPoseCoordinator.avatarRenderOverrides
+            )
             let dVec = prim.position - cameraPosition
             let withinDist = isSelf || PoseRiggedUnifyPolicy.withinReskinDistance(
                 dx: dVec.x,
@@ -3779,7 +4296,10 @@ class BaseWorldRenderEngine: WorldRenderEngine {
                 maxSkinDistance: PoseRiggedUnifyPolicy.avatarSkinDistance,
                 maxGpuSkinDistance: PoseRiggedUnifyPolicy.avatarSkinDistance
             )
-            if withinDist || !avatarPoseCoordinator.hasState(for: prim.localId) {
+            let hasExistingState = avatarPoseCoordinator.hasState(for: prim.localId)
+            let jellyDollChanged = hasExistingState
+                && avatarPoseCoordinator.state(for: prim.localId).jellyDolled != isJellyDolled
+            if withinDist || !hasExistingState || jellyDollChanged {
                 avatarPoseCoordinator.updateAvatarPose(
                     localId: prim.localId,
                     position: prim.position,
@@ -3828,45 +4348,12 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         )
     }
 
-    /// Record live culling counts and drawn records into `BaseWorldRenderEngine` diagnostics.
+    /// Record live culling counts into `BaseWorldRenderEngine` diagnostics
+    /// without allocating per-object `DiagnosticDrawnRecord` arrays.
     func recordCullingDiagnostics(from result: SceneCullingResult) {
         measuredCulledCount = result.culledCount
         measuredAvatarCount = result.avatarsCount
-        var records: [DiagnosticDrawnRecord] = []
-        records.reserveCapacity(result.candidates.count)
-        for candidate in result.candidates {
-            let localId = candidate.object.localId
-            if let prim = primsByLocalId[localId] {
-                let kind: String
-                let skinning: String
-                if prim.isAvatar {
-                    kind = "avatar"
-                    skinning = "cpu"
-                } else if prim.isAnimesh && PoseRiggedUnifyPolicy.tracksAnimesh(sculpt: prim.sculptKind) {
-                    kind = "animesh"
-                    skinning = "cpu"
-                } else {
-                    kind = prim.sculptAssetId != nil ? "mesh" : "prim"
-                    skinning = "rigid"
-                }
-                records.append(DiagnosticDrawnRecord(
-                    localId: prim.localId,
-                    geometryKind: kind,
-                    meshLod: nil,
-                    skinningMode: skinning,
-                    faceCount: max(prim.faceAppearances.count, 1)
-                ))
-            } else {
-                records.append(DiagnosticDrawnRecord(
-                    localId: localId,
-                    geometryKind: candidate.object.isAvatar ? "avatar" : (candidate.object.isMesh ? "mesh" : "prim"),
-                    meshLod: nil,
-                    skinningMode: candidate.object.isAvatar ? "cpu" : "rigid",
-                    faceCount: 1
-                ))
-            }
-        }
-        measuredDrawnRecords = records
+        measuredDrawnCount = result.candidates.count
     }
 
     var cameraPose: WorldEngineCameraPose {
@@ -3880,34 +4367,14 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     }
 
     var diagnosticsSnapshot: SceneDiagnosticsSnapshot {
-        let records = measuredDrawnRecords ?? scenePrims.map { prim -> DiagnosticDrawnRecord in
-            let kind: String
-            let skinning: String
-            if prim.isAvatar {
-                kind = "avatar"
-                skinning = "cpu"
-            } else if prim.isAnimesh && PoseRiggedUnifyPolicy.tracksAnimesh(sculpt: prim.sculptKind) {
-                kind = "animesh"
-                skinning = "cpu"
-            } else {
-                kind = prim.sculptAssetId != nil ? "mesh" : "prim"
-                skinning = "rigid"
-            }
-            return DiagnosticDrawnRecord(
-                localId: prim.localId,
-                geometryKind: kind,
-                meshLod: nil,
-                skinningMode: skinning,
-                faceCount: max(prim.faceAppearances.count, 1)
-            )
-        }
+        let drawnCount = measuredDrawnCount ?? measuredDrawnRecords?.count ?? scenePrims.count
         let avatarCount = measuredAvatarCount ?? scenePrims.filter(\.isAvatar).count
         let jellyDollCount = avatarPoseCoordinator.trackedAvatarIds.reduce(0) { acc, id in
             acc + (avatarPoseCoordinator.state(for: id).jellyDolled ? 1 : 0)
         }
         return SceneDiagnostics.buildSnapshot(
             backend: backend,
-            drawn: records,
+            drawnCount: drawnCount,
             objectsInRegion: scenePrims.count,
             culled: measuredCulledCount,
             avatars: avatarCount,
@@ -3923,22 +4390,44 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     }
 
     var hasCustomSelfAvatarRig: Bool {
-        selfShapePreviewVisualParams != nil || !selfPoserOverrides.overrides(isSelf: true).isEmpty
+        selfShapePreviewVisualParams != nil
+            || !selfPoserOverrides.overrides(isSelf: true).isEmpty
+            || !selfPoserOverrides.positionOverrides(isSelf: true).isEmpty
     }
 
-    func updateSelfPoserOverrides(_ overrides: [String: PoserQuat]) {
-        guard PoseRiggedUnifyPolicy.shouldForwardPoserState(old: selfPoserOverrides.map, new: overrides) else {
+    func updateSelfPoserOverrides(
+        _ overrides: [String: PoserQuat],
+        positions: [String: PoserPositionOffset] = [:]
+    ) {
+        let rotationsChanged = PoseRiggedUnifyPolicy.shouldForwardPoserState(
+            old: selfPoserOverrides.map,
+            new: overrides
+        )
+        let positionsChanged = PoseRiggedUnifyPolicy.shouldForwardPoserState(
+            old: selfPoserOverrides.positionMap,
+            new: positions
+        )
+        guard rotationsChanged || positionsChanged else {
             return
         }
         let trackedIds = selfAvatarLocalId.map { [$0] } ?? []
-        _ = selfPoserOverrides.set(overrides, trackedAvatarIds: trackedIds)
+        _ = selfPoserOverrides.set(rotations: overrides, positions: positions, trackedAvatarIds: trackedIds)
+        avatarPoseCoordinator.selfPoserOverrides = overrides
+        avatarPoseCoordinator.selfPoserPositionOverrides = positions
         selfAvatarRigRevision &+= 1
         onSelfAvatarRigDidChange()
     }
 
+    func updateAvatarRenderOverrides(_ overrides: [UUID: AvatarRenderSetting]) {
+        guard avatarPoseCoordinator.avatarRenderOverrides != overrides else { return }
+        avatarPoseCoordinator.avatarRenderOverrides = overrides
+    }
+
     func forceSelfSkeletonReskin() {
         let trackedIds = selfAvatarLocalId.map { [$0] } ?? []
-        _ = selfPoserOverrides.set([:], trackedAvatarIds: trackedIds)
+        _ = selfPoserOverrides.set(rotations: [:], positions: [:], trackedAvatarIds: trackedIds)
+        avatarPoseCoordinator.selfPoserOverrides = [:]
+        avatarPoseCoordinator.selfPoserPositionOverrides = [:]
         avatarPoseCoordinator.resetSkeleton(for: selfAvatarLocalId)
         selfAvatarRigRevision &+= 1
         onSelfAvatarRigDidChange()
@@ -3953,22 +4442,24 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     }
 
     /// Builds the self avatar articulated rig with active draft shape preview and
-    /// local self-poser overrides (`overrides(isSelf: true)` only).
+    /// local self-poser rotation and position overrides (`isSelf: true` only).
     func buildSelfAvatarRig(isFlying: Bool) -> (vertices: [WorldLitVertex], indices: [UInt32]) {
         WorldAvatarRigBuilder.buildArticulatedAvatarRig(
             isFlying: isFlying,
             shapeVisualParams: selfShapePreviewVisualParams,
-            boneOverrides: selfPoserOverrides.overrides(isSelf: true)
+            boneOverrides: selfPoserOverrides.overrides(isSelf: true),
+            bonePositionOverrides: selfPoserOverrides.positionOverrides(isSelf: true)
         )
     }
 
     /// Builds per-channel self avatar submeshes with active draft shape preview and
-    /// local self-poser overrides (`overrides(isSelf: true)` only).
+    /// local self-poser rotation and position overrides (`isSelf: true` only).
     func buildSelfAvatarSubmeshes(isFlying: Bool) -> [WorldBuiltSubmesh] {
         WorldAvatarRigBuilder.buildArticulatedAvatarSubmeshes(
             isFlying: isFlying,
             shapeVisualParams: selfShapePreviewVisualParams,
-            boneOverrides: selfPoserOverrides.overrides(isSelf: true)
+            boneOverrides: selfPoserOverrides.overrides(isSelf: true),
+            bonePositionOverrides: selfPoserOverrides.positionOverrides(isSelf: true)
         )
     }
 
@@ -4274,10 +4765,19 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         if let localId {
             let uid = UInt64(bitPattern: localId)
             hudVisibilityState.setVisible(uid, true)
+            _ = hudVisibilityState.bringToFront(uid)
             hudVisibilityState.setActiveEdit(uid)
         } else {
             hudVisibilityState.setActiveEdit(nil)
         }
+        noteHudOverlayChanged()
+        onVirtualNodesInvalidated?()
+    }
+
+    func bringHudToFront(localId: Int64) {
+        let uid = UInt64(bitPattern: localId)
+        guard hudVisibilityState.bringToFront(uid) else { return }
+        hudSuppressionToken = nil
         noteHudOverlayChanged()
         onVirtualNodesInvalidated?()
     }
@@ -4297,6 +4797,13 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     func setHudSuppressedByRlva(_ suppressed: Bool) {
         guard hudLayout.suppressedByRlva != suppressed else { return }
         hudLayout.suppressedByRlva = suppressed
+        noteHudOverlayChanged()
+        onVirtualNodesInvalidated?()
+    }
+
+    func setHudSuppressedByUser(_ suppressed: Bool) {
+        guard hudLayout.suppressedByUser != suppressed else { return }
+        hudLayout.suppressedByUser = suppressed
         noteHudOverlayChanged()
         onVirtualNodesInvalidated?()
     }
@@ -4399,6 +4906,7 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         waterState = snapshot.waterState
         waterPrims = snapshot.waterPrims
         animeshRecords = snapshot.animeshRecords
+        activeSoundObjectIds = snapshot.activeSoundObjectIds
         selfAvatarLocalId = snapshot.selfAvatarLocalId
         if let selfPos = snapshot.selfAvatarPosition {
             avatarPosition = selfPos
@@ -4414,6 +4922,14 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         appliedGraphicsSettings = snapshot.clamped()
         avatarPoseCoordinator.maxAvatarComplexity = appliedGraphicsSettings.maxAvatarComplexity
         recomputeEffectiveDepthOfField()
+    }
+
+    func updateInspectionOverlays(
+        highlightTransparent: Bool,
+        beacons: BeaconOverlaySettings
+    ) {
+        highlightTransparentEnabled = highlightTransparent
+        beaconSettings = beacons
     }
 
     func pickObject(at point: SIMD2<Float>, viewportSize: SIMD2<Float>) -> WorldPickResult? {

@@ -39,10 +39,9 @@
 // - No lock picking — setting a lock target needs the in-world
 //   picking surface (follow-up). A locked keyframe shows its kind
 //   + joint, never a name (D-U66-10); the sheet can clear a lock.
-// - No encoder — the recorder seam drives the playback clock and
-//   shows the live frame index only. Apple platform capture
-//   (ReplayKit) is the U-73 follow-up; ffmpeg is user-supplied,
-//   never shipped (D66.6).
+// - Hardware H.264 encoder — streams zero-copy Metal IOSurface
+//   frames through VideoToolbox + AVAssetWriter at 24, 30, or 60 FPS
+//   (480p / 720p / 1080p); ffmpeg is never shipped (D66.6).
 // - Undo/redo is 100 steps, bridge-owned; the stacks live as long
 //   as the session's Director state, not across logins.
 
@@ -56,12 +55,14 @@ struct DirectorView: View {
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.linkpointHighContrast) private var highContrast
     @Environment(\.linkpointColourblindPreset) private var colourblindPreset
+    @Environment(\.scenePhase) private var scenePhase
 
     /// The selected keyframe's id, or nil when none is selected.
     @State private var selectedKeyframeId: String?
     /// The new-track name field.
     @State private var newTrackName = ""
     @State private var pendingDestructiveAction: PendingDestructiveAction?
+    @State private var saveToPhotosMessage: String?
 
     private var isPlaybackActive: Bool {
         cameraDirectorStore.directorPlaybackState != .idle
@@ -87,7 +88,15 @@ struct DirectorView: View {
                 cameraDirectorStore.directorTick()
             }
         }
+        .onChange(of: scenePhase) { _, newPhase in
+            if newPhase != .active, cameraDirectorStore.directorIsRecording {
+                cameraDirectorStore.directorSetRecording(false, stopReason: .backgrounded)
+            }
+        }
         .onDisappear {
+            if cameraDirectorStore.directorIsRecording {
+                cameraDirectorStore.directorSetRecording(false, stopReason: .userStopped)
+            }
             cameraDirectorStore.directorStop()
         }
         .linkpointSheetChrome(
@@ -510,6 +519,17 @@ struct DirectorView: View {
 
     private var recorderSection: some View {
         Section(L10n.Shell.Director.recorder.key) {
+            Picker(L10n.Shell.Director.recorder.key, selection: Binding(
+                get: { cameraDirectorStore.directorRecordResolution },
+                set: { cameraDirectorStore.directorSetRecordResolution($0) }
+            )) {
+                ForEach(VideoResolutionPreset.allCases, id: \.self) { preset in
+                    Text(preset.label).tag(preset)
+                }
+            }
+            .pickerStyle(.segmented)
+            .disabled(cameraDirectorStore.directorIsRecording)
+
             Picker(L10n.Shell.Director.framesPerSecond.key, selection: Binding(
                 get: { cameraDirectorStore.directorRecordFps },
                 set: { cameraDirectorStore.directorSetRecordFps($0) }
@@ -519,6 +539,7 @@ struct DirectorView: View {
                 Text("60").tag(60)
             }
             .pickerStyle(.segmented)
+            .disabled(cameraDirectorStore.directorIsRecording)
             .accessibilityLabel(L10n.Shell.Director.framesPerSecond.key)
             HStack {
                 Button(cameraDirectorStore.directorIsRecording ? "Stop recording" : "Record") {
@@ -529,15 +550,68 @@ struct DirectorView: View {
                 .accessibilityLabel(cameraDirectorStore.directorIsRecording ? "Stop recording" : "Record")
                 Spacer()
                 if cameraDirectorStore.directorIsRecording {
-                    let frame = cameraDirectorStore.directorFrameIndex()
+                    let frame = max(cameraDirectorStore.directorEncodedFrameCount, cameraDirectorStore.directorFrameIndex())
                     Text(frame >= 0 ? "Frame \(frame)" : "Frame —")
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                         .accessibilityLabel(frame >= 0 ? "Recording frame \(frame)" : "Recording frame unknown")
                 }
             }
-            // Captures via platform capture session (ReplayKit, U-73); ffmpeg is
-            // user-supplied, never shipped (D66.6).
+            HStack(spacing: 8) {
+                Button(cameraDirectorStore.directorIsReplayArmed ? "Disarm Replay" : "Arm Replay") {
+                    cameraDirectorStore.directorSetReplayArmed(!cameraDirectorStore.directorIsReplayArmed)
+                }
+                .buttonStyle(.bordered)
+                .disabled(cameraDirectorStore.directorIsRecording)
+                .accessibilityIdentifier("director_replay_arm_button")
+
+                if cameraDirectorStore.directorIsReplayArmed {
+                    Button {
+                        Task {
+                            await cameraDirectorStore.directorSaveReplayClip()
+                        }
+                    } label: {
+                        Label(L10n.Common.save.key, systemImage: "clock.arrow.circlepath")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("director_replay_save_button")
+                }
+            }
+            if let status = saveToPhotosMessage ?? cameraDirectorStore.directorRecordingStatusMessage {
+                Text(status)
+                    .linkpointFont(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if let error = cameraDirectorStore.directorRecordingError {
+                AccessibleStatusBanner(error, role: .error, font: .caption)
+            }
+            if let savedURL = cameraDirectorStore.directorLastSavedVideoURL,
+               !cameraDirectorStore.directorIsRecording {
+                HStack(spacing: 12) {
+                    #if os(iOS) || os(macOS)
+                        Button {
+                            Task {
+                                let result = await ViewportVideoRecorder.saveVideoToPhotos(fileURL: savedURL)
+                                switch result {
+                                case .success:
+                                    saveToPhotosMessage = savedURL.lastPathComponent
+                                case .failure(let err):
+                                    saveToPhotosMessage = err.localizedDescription
+                                }
+                            }
+                        } label: {
+                            Label(SnapshotPreviewPolicy.fallbackLocalSaveLabel, systemImage: "square.and.arrow.down")
+                        }
+                        .buttonStyle(.bordered)
+                    #endif
+                    ShareLink(item: savedURL) {
+                        Label(SnapshotPreviewPolicy.shareSheetActionLabel, systemImage: "square.and.arrow.up")
+                    }
+                    .buttonStyle(.bordered)
+                }
+            }
+            // Captures via hardware VideoToolbox H.264 + AVAssetWriter; ffmpeg is
+            // never shipped (D66.6).
             Text(LocalizedStringKey("director.recorder.capture_note"))
                 .linkpointFont(.caption)
                 .foregroundStyle(.secondary)

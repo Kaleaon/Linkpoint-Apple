@@ -241,6 +241,11 @@ struct InventoryTexturePreviewView: View {
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .linkpointTouchTarget()
+                    .accessibilityLabel(
+                        InventoryClipboardPasteAndTextureClipLabels
+                            .localized(in: locale)
+                            .textureUuidClipLabel
+                    )
                     .accessibilityIdentifier("texture_preview_copy_uuid")
                 }
             }

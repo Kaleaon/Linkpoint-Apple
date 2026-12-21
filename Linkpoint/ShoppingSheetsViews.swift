@@ -59,6 +59,11 @@ struct ObjectBuySheetView: View {
     @State private var browserTripOutstanding = false
     @State private var lindeXQuoteState: LindeXQuoteState = .idle
     @State private var spendGuardrailAcknowledged = false
+    @State private var spendGate = LindenSpendGateCoordinator()
+
+    private var isBusy: Bool {
+        submitting || spendGate.isAuthorizing
+    }
 
     private var price: Int { ObjectBuySheetLogic.clampedPrice(salePrice) }
     private var shortfallAmount: Int? {
@@ -69,16 +74,29 @@ struct ObjectBuySheetView: View {
         ObjectBuySheetLogic.isUnaffordable(balance: balance, price: price)
     }
 
-    private var spendGuardrailGate: SpendGuardrailSheetGate {
-        ObjectBuySheetLogic.spendGuardrailGate(
-            price: price,
-            objectId: objectId,
-            objectName: objectName,
+    private var spendGateRequest: LindenSpendGateRequest {
+        LindenSpendGateRequest(
+            amountLinden: price,
+            currentBalance: balance,
+            targetId: objectId,
+            targetName: objectName,
             ledger: spendGuardrailLedger,
             config: spendGuardrailConfig,
             acknowledged: spendGuardrailAcknowledged,
-            nowMs: Int64(Date().timeIntervalSince1970 * 1_000)
+            requireKnownBalance: false,
+            biometricReason: LindenSpendGateCoordinator.biometricPromptReason(
+                amountLinden: price,
+                actionLabel: "purchase"
+            )
         )
+    }
+
+    private var spendGateEvaluation: LindenSpendGateEvaluation {
+        spendGate.evaluate(spendGateRequest)
+    }
+
+    private var spendGuardrailGate: SpendGuardrailSheetGate {
+        spendGateEvaluation.guardrailGate
     }
 
     private var buyLindenOffer: BuyLindenOffer? {
@@ -144,7 +162,7 @@ struct ObjectBuySheetView: View {
                     Image(systemName: "xmark")
                         .frame(minWidth: 44, minHeight: 44)
                 }
-                .disabled(submitting)
+                .disabled(isBusy)
                 .accessibilityLabel(L10n.Shell.Ui.closePurchasePreview.key)
                 .accessibilityIdentifier("object_buy_close")
             }
@@ -155,23 +173,27 @@ struct ObjectBuySheetView: View {
         )
         .presentationDetents([.medium, .large])
         .linkpointCommerceConfirmation(
-            canDismiss: !submitting,
-            submitting: submitting,
+            canDismiss: !isBusy,
+            submitting: isBusy,
             onDismissBlocked: {
                 // Mirror cycle 708 (Android ObjectBuySheet
                 // onDismissBlocked): a dismissal attempt
-                // while the purchase is in flight says so
-                // instead of silently doing nothing. The
-                // submitting confirm title is the existing
-                // "Processing…" line; no new string.
-                feedbackError = ObjectBuySheetLogic.confirmTitle(
-                    submitting: true,
-                    price: price
-                )
+                // while the purchase or biometric prompt is in
+                // flight says so instead of silently doing nothing.
+                feedbackError = spendGate.isAuthorizing
+                    ? LindenSpendGateCoordinator.biometricPromptReason(
+                        amountLinden: price,
+                        actionLabel: "purchase"
+                    )
+                    : ObjectBuySheetLogic.confirmTitle(
+                        submitting: true,
+                        price: price
+                    )
             }
         )
         .accessibilityIdentifier("object_buy_sheet")
         .onAppear { onAppearRequest() }
+        .onDisappear { spendGate.invalidate() }
         .onChange(of: salePrice) { _, _ in
             spendGuardrailAcknowledged = false
         }
@@ -323,7 +345,9 @@ struct ObjectBuySheetView: View {
                                     .linkpointFont(.subheadline)
                                     .fontWeight(.semibold)
                                     .lineLimit(1)
-                                Text(item.subtitle)
+                                Text(item.subtitle(
+                                        labels: ObjectBuyNextOwnerPermLabels
+                                            .localized(in: locale)))
                                     .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)
@@ -375,87 +399,67 @@ struct ObjectBuySheetView: View {
 
     @ViewBuilder
     private var spendGuardrailSection: some View {
-        let gate = spendGuardrailGate
-        if price > 0, !gate.bannerMessages.isEmpty {
-            AccessibleStatusBanner(
-                gate.bannerMessages.joined(separator: "\n"),
-                role: gate.evaluation.isHardBlocked ? .error : .warning
-            )
-            .accessibilityIdentifier("object_buy_spend_guardrail_banner")
-        }
-        if gate.evaluation.requiresExplicitConfirmation {
-            AccessibleInlineToggle(
-                title: L10n.Shell.Payment.spendGuardrailAcknowledge.localized(in: locale),
-                isOn: $spendGuardrailAcknowledged,
-                accessibilityLabel: L10n.Shell.Payment.spendGuardrailAcknowledge.localized(in: locale),
-                accessibilityIdentifier: "object_buy_spend_guardrail_acknowledge"
-            )
-        }
-        if let blocked = gate.blockedMessage {
-            AccessibleStatusBanner(blocked, role: .error)
-                .accessibilityIdentifier("object_buy_spend_guardrail_blocked")
-            if let onOpenSpendGuardrails {
-                Button {
-                    onOpenSpendGuardrails()
-                } label: {
-                    Label(L10n.Shell.Payment.reviewSpendGuardrails.key, systemImage: "shield.lefthalf.filled")
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.large)
-                .accessibilityIdentifier("object_buy_open_spend_guardrails_button")
-            }
-        }
+        SpendGuardrailSectionView(
+            amountLinden: price,
+            gate: spendGuardrailGate,
+            acknowledged: $spendGuardrailAcknowledged,
+            accessibilityPrefix: "object_buy",
+            biometricNoticeMessage: spendGateEvaluation.requiresBiometricPrompt
+                ? LindenSpendGateCoordinator.biometricPromptReason(
+                    amountLinden: price,
+                    actionLabel: "purchase"
+                )
+                : nil,
+            onOpenSpendGuardrails: onOpenSpendGuardrails,
+            acknowledgeDisabled: isBusy
+        )
     }
 
     private var footer: some View {
         HStack(spacing: 12) {
             Button(L10n.Common.cancel.key) { onDismiss() }
                 .buttonStyle(.bordered)
-                .disabled(submitting)
+                .disabled(isBusy)
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .accessibilityIdentifier("object_buy_cancel")
             Button {
-                let gate = spendGuardrailGate
-                guard gate.canSend else {
-                    feedbackError = gate.blockedMessage
-                        ?? "Please acknowledge the spend-guardrail warning before purchasing."
-                    return
-                }
-                guard ObjectBuySheetLogic.confirmEnabled(
-                    submitting: submitting,
-                    balance: balance,
-                    price: price,
-                    guardrailGate: gate
-                )
-                else { return }
-                submitting = true
+                guard !isBusy else { return }
+                let request = spendGateRequest
                 feedbackError = nil
                 lateInsufficientBalance = false
-                Task {
-                    let result = await onConfirmBuy()
-                    submitting = false
-                    if case .insufficientBalance = result {
-                        lateInsufficientBalance = true
-                    } else {
-                        lateInsufficientBalance = false
-                    }
-                    if let error = ObjectBuySheetLogic.feedbackError(for: result) {
-                        feedbackError = error
-                    } else {
-                        onPurchased(ObjectBuySheetLogic.purchasedMessage(
-                            name: objectName, price: price
-                        ))
-                        onDismiss()
+                Task { @MainActor in
+                    let outcome = await spendGate.authorize(request)
+                    switch outcome {
+                    case .authorized:
+                        submitting = true
+                        let result = await onConfirmBuy()
+                        submitting = false
+                        if case .insufficientBalance = result {
+                            lateInsufficientBalance = true
+                        } else {
+                            lateInsufficientBalance = false
+                        }
+                        if let error = ObjectBuySheetLogic.feedbackError(for: result) {
+                            feedbackError = error
+                        } else {
+                            onPurchased(ObjectBuySheetLogic.purchasedMessage(
+                                name: objectName, price: price
+                            ))
+                            onDismiss()
+                        }
+                    case .blocked(let message), .cancelled(let message), .failed(let message):
+                        feedbackError = message
+                    case .stale, .busy:
+                        return
                     }
                 }
             } label: {
-                Text(ObjectBuySheetLogic.confirmTitle(submitting: submitting, price: price))
+                Text(ObjectBuySheetLogic.confirmTitle(submitting: isBusy, price: price))
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(.borderedProminent)
             .disabled(!ObjectBuySheetLogic.confirmEnabled(
-                submitting: submitting,
+                submitting: isBusy,
                 balance: balance,
                 price: price,
                 guardrailGate: spendGuardrailGate
@@ -469,6 +473,8 @@ struct ObjectBuySheetView: View {
 /// Copy to Inventory, Copy & Wear, per-item Copy, and delete
 /// with confirm. Callback-driven contract — see header.
 struct ContentsActionsView: View {
+    @Environment(\.locale) private var locale
+
     let items: [ShoppingTaskItem]
     let copyBusy: Bool
     let statusMessage: String?
@@ -476,16 +482,35 @@ struct ContentsActionsView: View {
     let onCopyAndWear: () -> Void
     let onCopyItem: (ShoppingTaskItem) -> Void
     let onRemoveItem: (ShoppingTaskItem) -> Void
+    var isLoading: Bool = false
     var canCopyItems: Bool = true
     var canAddItems: Bool = false
     var canCreateScript: Bool = false
     var canRemoveItems: Bool = true
+    var canControlScripts: Bool = false
+    var scriptRunningStates: [UUID: Bool] = [:]
+    var scriptControlBusyIds: Set<UUID> = []
+    var resetAllScriptsBusy: Bool = false
+    var showsCopyAndWear: Bool = true
+    var emptyStateMessage: String?
     var capabilityNotice: String?
     var onAddFromInventory: (() -> Void)?
     var onNewScript: (() -> Void)?
+    var onResetAllScripts: (() -> Void)?
     var onOpenItem: ((ShoppingTaskItem) -> Void)?
+    var onToggleScriptRunning: ((ShoppingTaskItem, Bool) -> Void)?
+    var onResetScript: ((ShoppingTaskItem) -> Void)?
 
     @State private var confirmRemoveItem: ShoppingTaskItem?
+    @State private var filterQuery = ""
+
+    private var filteredItems: [ShoppingTaskItem] {
+        ContentsActionsPolicy.filterItems(items, query: filterQuery)
+    }
+
+    private var hasScripts: Bool {
+        !ContentsActionsPolicy.scriptItems(in: items).isEmpty
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -528,6 +553,18 @@ struct ContentsActionsView: View {
                 }
             }
 
+            if let onResetAllScripts, hasScripts {
+                Button {
+                    onResetAllScripts()
+                } label: {
+                    Label(ContentsActionsPolicy.resetScriptsLabel, systemImage: "arrow.counterclockwise")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+                .disabled(copyBusy || resetAllScriptsBusy || !canControlScripts)
+                .accessibilityIdentifier("contents_reset_all_scripts")
+            }
+
             if !items.isEmpty {
                 HStack(spacing: 8) {
                     Button(L10n.Shell.Ui.copyToInventory.key) { onCopyToInventory() }
@@ -535,53 +572,133 @@ struct ContentsActionsView: View {
                         .disabled(copyBusy || !canCopyItems)
                         .frame(minHeight: 44)
                         .accessibilityIdentifier("contents_copy_to_inventory")
-                    Button(L10n.Shell.Ui.copyWear.key) { onCopyAndWear() }
-                        .buttonStyle(.bordered)
-                        .disabled(copyBusy || !canCopyItems)
-                        .frame(minHeight: 44)
-                        .accessibilityIdentifier("contents_copy_and_wear")
-                }
-            }
-            ForEach(items) { item in
-                HStack(spacing: 12) {
-                    if item.canOpenInEditor, let onOpenItem {
-                        Button {
-                            onOpenItem(item)
-                        } label: {
-                            itemRowLabel(item: item, showsDisclosure: true)
-                        }
-                        .buttonStyle(.plain)
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                        .linkpointEntityActionLabel(
-                            action: item.isScript ? "Open script" : "Open notecard",
-                            entity: item.name,
-                            fallbackEntity: item.typeLabel
-                        )
-                        .accessibilityIdentifier(item.isScript ? "contents_open_script" : "contents_open_notecard")
-                    } else {
-                        itemRowLabel(item: item, showsDisclosure: false)
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    }
-                    Button(L10n.Shell.Common.copy.key) { onCopyItem(item) }
-                        .buttonStyle(.bordered)
-                        .disabled(copyBusy || !canCopyItems)
-                        .frame(minHeight: 44)
-                        .linkpointEntityActionLabel(action: "Copy", entity: item.name, fallbackEntity: "item")
-                        .accessibilityIdentifier("contents_copy_item")
-                    if item.canModify {
-                        Button(role: .destructive) {
-                            confirmRemoveItem = item
-                        } label: {
-                            Image(systemName: "trash")
-                                .frame(minWidth: 44, minHeight: 44)
-                        }
-                        .disabled(copyBusy || !canRemoveItems)
-                        .linkpointEntityActionLabel(action: "Remove", entity: item.name, fallbackEntity: "item")
-                        .accessibilityIdentifier("contents_delete_item")
+                    if showsCopyAndWear {
+                        Button(L10n.Shell.Ui.copyWear.key) { onCopyAndWear() }
+                            .buttonStyle(.bordered)
+                            .disabled(copyBusy || !canCopyItems)
+                            .frame(minHeight: 44)
+                            .accessibilityIdentifier("contents_copy_and_wear")
                     }
                 }
-                .frame(minHeight: 44)
             }
+
+            if !items.isEmpty || !filterQuery.isEmpty {
+                HStack(alignment: .bottom, spacing: 8) {
+                    AccessibleLabeledTextField(
+                        ContentsActionsPolicy.filterLabel,
+                        text: $filterQuery,
+                        prompt: ContentsActionsPolicy.filterPlaceholder,
+                        accessibilityIdentifier: "contents_filter_field"
+                    )
+                    if !filterQuery.isEmpty {
+                        Button(L10n.Common.clear.key) {
+                            filterQuery = ""
+                        }
+                        .buttonStyle(.bordered)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .accessibilityIdentifier("contents_filter_clear")
+                    }
+                }
+            }
+
+            if isLoading && items.isEmpty {
+                AccessibleLoadingRow(ContentsActionsPolicy.loadingContentsText)
+                    .accessibilityIdentifier("contents_loading_indicator")
+            } else if items.isEmpty {
+                if let emptyStateMessage, !emptyStateMessage.isEmpty {
+                    Text(emptyStateMessage)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("contents_empty_state")
+                }
+            } else if filteredItems.isEmpty {
+                Text(ContentsActionsPolicy.noMatchingContentsText)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("contents_filter_empty")
+            } else {
+                ForEach(filteredItems) { item in
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 12) {
+                            if item.canOpenInEditor, let onOpenItem {
+                                Button {
+                                    onOpenItem(item)
+                                } label: {
+                                    itemRowLabel(item: item, showsDisclosure: true)
+                                }
+                                .buttonStyle(.plain)
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                .linkpointEntityActionLabel(
+                                    action: item.isScript ? "Open script" : "Open notecard",
+                                    entity: item.name,
+                                    fallbackEntity: item.typeLabel
+                                )
+                                .accessibilityIdentifier(item.isScript ? "contents_open_script" : "contents_open_notecard")
+                            } else {
+                                itemRowLabel(item: item, showsDisclosure: false)
+                                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            }
+                            Button(L10n.Shell.Common.copy.key) { onCopyItem(item) }
+                                .buttonStyle(.bordered)
+                                .disabled(copyBusy || !canCopyItems)
+                                .frame(minHeight: 44)
+                                .linkpointEntityActionLabel(action: "Copy", entity: item.name, fallbackEntity: "item")
+                                .accessibilityIdentifier("contents_copy_item")
+                            if item.canModify {
+                                Button(role: .destructive) {
+                                    confirmRemoveItem = item
+                                } label: {
+                                    Image(systemName: "trash")
+                                        .frame(minWidth: 44, minHeight: 44)
+                                }
+                                .disabled(copyBusy || !canRemoveItems)
+                                .linkpointEntityActionLabel(action: "Remove", entity: item.name, fallbackEntity: "item")
+                                .accessibilityIdentifier("contents_delete_item")
+                            }
+                        }
+                        .frame(minHeight: 44)
+
+                        if item.isScript && (onToggleScriptRunning != nil || onResetScript != nil) {
+                            let scriptBusy = copyBusy || resetAllScriptsBusy || scriptControlBusyIds.contains(item.itemId)
+                            let scriptControlsEnabled = !scriptBusy && canControlScripts && item.canModify
+                            let runningLabel = L10n.Shell.Ui.lslRunning.localized(in: locale)
+                            let scriptIdSlug = item.itemId.uuidString.lowercased()
+                            HStack(spacing: 12) {
+                                if let onToggleScriptRunning {
+                                    AccessibleInlineToggle(
+                                        title: runningLabel,
+                                        isOn: Binding(
+                                            get: { scriptRunningStates[item.itemId] ?? true },
+                                            set: { newValue in
+                                                onToggleScriptRunning(item, newValue)
+                                            }
+                                        ),
+                                        accessibilityLabel: "\(runningLabel) \(item.name)",
+                                        enabled: scriptControlsEnabled,
+                                        accessibilityIdentifier: "contents_script_running_\(scriptIdSlug)"
+                                    )
+                                    .linkpointFont(.subheadline)
+                                }
+                                Spacer(minLength: 4)
+                                if let onResetScript {
+                                    Button {
+                                        onResetScript(item)
+                                    } label: {
+                                        Label(L10n.Shell.Common.reset.key, systemImage: "arrow.counterclockwise")
+                                            .frame(minHeight: 44)
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .disabled(!scriptControlsEnabled)
+                                    .linkpointEntityActionLabel(action: "Reset", entity: item.name, fallbackEntity: "script")
+                                    .accessibilityIdentifier("contents_script_reset_\(scriptIdSlug)")
+                                }
+                            }
+                            .padding(.leading, 26)
+                        }
+                    }
+                }
+            }
+
             if let statusMessage {
                 Text(statusMessage)
                     .linkpointFont(.subheadline)
@@ -619,7 +736,7 @@ struct ContentsActionsView: View {
                 Text(item.name)
                     .linkpointFont(.body)
                     .lineLimit(1)
-                Text("\(item.typeLabel) · \(item.permissionSummary)")
+                Text("\(item.typeLabel) · \(item.permissionSummary(labels: ObjectBuyNextOwnerPermLabels.localized(in: locale)))")
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)

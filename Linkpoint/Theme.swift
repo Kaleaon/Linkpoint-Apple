@@ -271,7 +271,7 @@ enum ColorContrast {
 
 /// Structural navigation chrome for a layout pack — the Android
 /// NavChrome enum, same twelve cases, same meanings.
-enum NavChrome: Equatable {
+enum NavChrome: Equatable, CaseIterable {
     /// Floating rounded glass/pill bottom dock (swaps to side rail on wide screens).
     case bottomDock
     /// 1dp wireframe monospace terminal command bar (swaps to wireframe rail on wide screens).
@@ -1141,6 +1141,41 @@ struct LinkpointTheme: Equatable {
             return AnyShapeStyle(scheme.surface.color)
         }
         return AnyShapeStyle(material)
+    }
+
+    /// Resolves a SwiftUI `.bar` background to an opaque themed surface
+    /// whenever Apple Reduce Transparency or disabled glass effects are active.
+    func translucentBarStyle(
+        reduceTransparency: Bool
+    ) -> AnyShapeStyle {
+        if reduceTransparency || !glassEffectsEnabled {
+            return AnyShapeStyle(scheme.surface.color)
+        }
+        return AnyShapeStyle(Material.bar)
+    }
+
+    /// Resolves a translucent surface alpha to `1.0` (fully opaque) whenever
+    /// Apple Reduce Transparency or disabled glass effects are active.
+    func resolvedSurfaceAlpha(
+        _ alpha: Double,
+        reduceTransparency: Bool
+    ) -> Double {
+        if reduceTransparency || !glassEffectsEnabled {
+            return 1.0
+        }
+        return min(max(alpha, 0.0), 1.0)
+    }
+
+    /// Resolves a translucent scrim fill color to an opaque fill whenever
+    /// Apple Reduce Transparency or disabled glass effects are active.
+    func scrimSurfaceColor(
+        _ rgb: LinkpointRGB,
+        opacity: Double,
+        reduceTransparency: Bool
+    ) -> Color {
+        rgb.color.opacity(
+            resolvedSurfaceAlpha(opacity, reduceTransparency: reduceTransparency)
+        )
     }
 
     /// The accent slots a matched on-colour can be resolved for —

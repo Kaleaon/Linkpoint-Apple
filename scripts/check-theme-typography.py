@@ -64,6 +64,17 @@ THEME_ADOPTION_MARKERS = (
 )
 
 
+def strip_switch_case_pattern(code: str) -> str:
+    """Strip a leading Swift `case <pattern>:` prefix so enum cases like `case .green:` are not flagged."""
+    stripped = code.lstrip()
+    if stripped.startswith("case ") or stripped.startswith("case\t"):
+        colon_idx = stripped.find(":")
+        if colon_idx != -1:
+            return stripped[colon_idx + 1 :]
+        return ""
+    return code
+
+
 def strip_strings_and_comments(line: str) -> str:
     """Remove double-quoted string literals and trailing // comments from a Swift line."""
     without_strings = STRING_LITERAL_RE.sub('""', line)
@@ -126,7 +137,7 @@ def main() -> int:
                     violations.append(
                         f"Linkpoint/{base}:{idx + 1}: raw UI Color literal `{stripped}` — use `theme.scheme.*` or `theme.statusColor(...)` semantic tokens"
                     )
-                elif SHORTHAND_STATUS_COLOR_RE.search(code):
+                elif SHORTHAND_STATUS_COLOR_RE.search(strip_switch_case_pattern(code)):
                     violations.append(
                         f"Linkpoint/{base}:{idx + 1}: raw shorthand status color `{stripped}` — use `theme.statusColor(...)` or `theme.statusChromeColor(...)` semantic tokens"
                     )

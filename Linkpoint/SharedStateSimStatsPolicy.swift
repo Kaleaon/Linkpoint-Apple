@@ -1970,3 +1970,297 @@ struct UploadDecodeAndTaskCopyLabels: Equatable {
         render(copyNotArrivedTimeout, itemName)
     }
 }
+
+// MARK: - UploadDefaultAndThumbnailAssetLabels (session 1668)
+
+/// Android 37b0f4cb: localized upload default asset
+/// name/description and thumbnail upload asset
+/// name/description. English defaults reproduce the
+/// prior hardcoded seams byte-identically; blank,
+/// raw-key, placeholder-less, or stray-% catalog
+/// values degrade per-field to English (cycle-822/830
+/// shape). Rendering is single-pass literal, so a
+/// placeholder-shaped target name stays literal.
+struct UploadDefaultAndThumbnailAssetLabels: Equatable {
+    var defaultAssetName = "Uploaded Asset"
+    var defaultAssetDescription = "Uploaded from Linkpoint"
+    /// Template containing one %1$@ for the target name.
+    var thumbnailAssetName = "%1$@ Thumbnail"
+    /// Template containing one %1$@ for the target name.
+    var thumbnailAssetDescription = "Thumbnail for %1$@"
+
+    static let english = UploadDefaultAndThumbnailAssetLabels()
+
+    static func localized(
+        in locale: Locale
+    ) -> UploadDefaultAndThumbnailAssetLabels {
+        resolve { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> UploadDefaultAndThumbnailAssetLabels {
+        UploadDefaultAndThumbnailAssetLabels(
+            defaultAssetName: plain(
+                localized(L10n.Shell.Upload.defaultAssetName),
+                key: L10n.Shell.Upload.defaultAssetName,
+                androidKey: "commerce_upload_default_asset_name"
+            ) ?? english.defaultAssetName,
+            defaultAssetDescription: plain(
+                localized(
+                    L10n.Shell.Upload.defaultAssetDescription
+                ),
+                key: L10n.Shell.Upload.defaultAssetDescription,
+                androidKey:
+                    "commerce_upload_default_asset_description"
+            ) ?? english.defaultAssetDescription,
+            thumbnailAssetName: template(
+                localized(L10n.Shell.Thumbnail.uploadAssetName),
+                key: L10n.Shell.Thumbnail.uploadAssetName,
+                androidKey: "thumbnail_upload_asset_name"
+            ) ?? english.thumbnailAssetName,
+            thumbnailAssetDescription: template(
+                localized(
+                    L10n.Shell.Thumbnail.uploadAssetDescription
+                ),
+                key: L10n.Shell.Thumbnail.uploadAssetDescription,
+                androidKey: "thumbnail_upload_asset_description"
+            ) ?? english.thumbnailAssetDescription
+        )
+    }
+
+    /// Thumbnail upload asset name, clamped to Second
+    /// Life's 63-character inventory name limit. A blank
+    /// target degrades to the localized thumbnail word
+    /// alone (prior English seam: "Thumbnail").
+    func thumbnailName(targetName: String) -> String {
+        let trimmed = targetName.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        let rendered = render(thumbnailAssetName, trimmed)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return String(rendered.prefix(63))
+    }
+
+    /// Thumbnail upload asset description, clamped to
+    /// the 127-character description limit.
+    func thumbnailDescription(targetName: String) -> String {
+        let trimmed = targetName.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        let rendered = render(
+            thumbnailAssetDescription, trimmed
+        ).trimmingCharacters(in: .whitespacesAndNewlines)
+        return String(rendered.prefix(127))
+    }
+
+    private static func plain(
+        _ value: String, key: L10nKey, androidKey: String
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        guard !trimmed.isEmpty,
+              trimmed != key.rawValue,
+              trimmed != androidKey,
+              !trimmed.contains("%"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        return trimmed
+    }
+
+    private static func template(
+        _ value: String, key: L10nKey, androidKey: String
+    ) -> String? {
+        let normalized = value
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "%1$s", with: "%1$@")
+        guard !normalized.isEmpty,
+              normalized != key.rawValue,
+              normalized != androidKey,
+              normalized.components(separatedBy: "%1$@").count == 2,
+              !normalized.replacingOccurrences(
+                  of: "%1$@", with: ""
+              ).contains("%"),
+              !normalized.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        return normalized
+    }
+
+    private func render(
+        _ template: String, _ value: String
+    ) -> String {
+        template.replacingOccurrences(of: "%1$@", with: value)
+    }
+}
+
+// MARK: - InventoryClipboardPasteAndTextureClipLabels (session 1669)
+
+/// Android aea0d9ee: localized inventory clipboard
+/// paste / paste-as-link failure messages and the
+/// texture-preview UUID clip label. English defaults
+/// reproduce the Android literals; blank, raw-key,
+/// placeholder-bearing, or control-character catalog
+/// values degrade per-field to English (cycle-822/830
+/// shape).
+struct InventoryClipboardPasteAndTextureClipLabels: Equatable {
+    var pasteFailed = "Could not paste"
+    var pasteAsLinkFailed = "Could not paste as link"
+    var textureUuidClipLabel = "Texture UUID"
+
+    static let english =
+        InventoryClipboardPasteAndTextureClipLabels()
+
+    static func localized(
+        in locale: Locale
+    ) -> InventoryClipboardPasteAndTextureClipLabels {
+        resolve { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> InventoryClipboardPasteAndTextureClipLabels {
+        InventoryClipboardPasteAndTextureClipLabels(
+            pasteFailed: plain(
+                localized(
+                    L10n.Shell.InventoryExt.clipboardPasteFailed
+                ),
+                key: L10n.Shell.InventoryExt.clipboardPasteFailed,
+                androidKey: "inventory_clipboard_paste_failed"
+            ) ?? english.pasteFailed,
+            pasteAsLinkFailed: plain(
+                localized(
+                    L10n.Shell.InventoryExt
+                        .clipboardPasteAsLinkFailed
+                ),
+                key: L10n.Shell.InventoryExt
+                    .clipboardPasteAsLinkFailed,
+                androidKey:
+                    "inventory_clipboard_paste_as_link_failed"
+            ) ?? english.pasteAsLinkFailed,
+            textureUuidClipLabel: plain(
+                localized(
+                    L10n.Shell.InventoryExt.textureUuidClipLabel
+                ),
+                key: L10n.Shell.InventoryExt.textureUuidClipLabel,
+                androidKey: "commerce_texture_uuid_clip_label"
+            ) ?? english.textureUuidClipLabel
+        )
+    }
+
+    /// Paste failure for display: the localized message
+    /// alone when the underlying detail is blank or
+    /// already that message, otherwise the localized
+    /// message prefixing the detail (Android keeps the
+    /// cause as the reason; iOS detail stays visible).
+    func pasteFailureMessage(detail: String) -> String {
+        message(pasteFailed, detail: detail)
+    }
+
+    func pasteAsLinkFailureMessage(detail: String) -> String {
+        message(pasteAsLinkFailed, detail: detail)
+    }
+
+    private func message(
+        _ base: String, detail: String
+    ) -> String {
+        let trimmed = detail.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        guard !trimmed.isEmpty, trimmed != base else {
+            return base
+        }
+        return "\(base): \(trimmed)"
+    }
+
+    private static func plain(
+        _ value: String, key: L10nKey, androidKey: String
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        guard !trimmed.isEmpty,
+              trimmed != key.rawValue,
+              trimmed != androidKey,
+              !trimmed.contains("%"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        return trimmed
+    }
+}
+
+// MARK: - ProfileClassifiedAndUuidClipLabels (session 1675)
+
+/// Android 4474993e: blank classified-ad title falls
+/// back to the localized default title instead of a
+/// validation error, and the resident-UUID clipboard
+/// entry carries a localized clip label. English
+/// defaults reproduce the Android literals; blank,
+/// raw-key, placeholder-bearing, or control-character
+/// catalog values degrade per-field to English
+/// (cycle-822/830 shape). iOS pasteboard has no clip
+/// label surface, so the label rides the copy button's
+/// accessibility value (texture-clip precedent, s1669).
+struct ProfileClassifiedAndUuidClipLabels: Equatable {
+    var classifiedDefaultTitle = "Classified Ad"
+    var residentUuidClipLabel = "Resident UUID"
+
+    static let english = ProfileClassifiedAndUuidClipLabels()
+
+    static func localized(
+        in locale: Locale
+    ) -> ProfileClassifiedAndUuidClipLabels {
+        resolve { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> ProfileClassifiedAndUuidClipLabels {
+        ProfileClassifiedAndUuidClipLabels(
+            classifiedDefaultTitle: plain(
+                localized(L10n.Profile.classifiedDefaultTitle),
+                key: L10n.Profile.classifiedDefaultTitle,
+                androidKey:
+                    "social_profile_classified_ad_default_title"
+            ) ?? english.classifiedDefaultTitle,
+            residentUuidClipLabel: plain(
+                localized(L10n.Profile.residentUuidClipLabel),
+                key: L10n.Profile.residentUuidClipLabel,
+                androidKey:
+                    "social_profile_resident_uuid_clip_label"
+            ) ?? english.residentUuidClipLabel
+        )
+    }
+
+    /// Android trim + ifBlank: a non-blank title is
+    /// kept trimmed, a blank one takes the default.
+    func classifiedTitle(input: String) -> String {
+        let trimmed = input.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        return trimmed.isEmpty ? classifiedDefaultTitle : trimmed
+    }
+
+    private static func plain(
+        _ value: String, key: L10nKey, androidKey: String
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        guard !trimmed.isEmpty,
+              trimmed != key.rawValue,
+              trimmed != androidKey,
+              !trimmed.contains("%"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        return trimmed
+    }
+}

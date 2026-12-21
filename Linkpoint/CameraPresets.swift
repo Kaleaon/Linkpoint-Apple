@@ -62,7 +62,7 @@ import Foundation
 // types once the XCFramework is linked.
 
 /// A 3-component float vector — the Swift mirror of core `Vec3`.
-struct CameraVec3: Equatable {
+struct CameraVec3: Equatable, Sendable {
     var x: Float
     var y: Float
     var z: Float

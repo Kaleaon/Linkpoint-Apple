@@ -126,6 +126,8 @@ struct NotificationsSettingsView: View {
                     Text(L10n.Shell.Notifications.systemNotificationsBody.key)
                 #endif
             }
+
+            ChatIntelligenceSettingsSection()
         }
         .linkpointFormSurface()
         .linkpointFont(.body)

@@ -93,6 +93,9 @@ final class WorldViewportHostController {
     private(set) var lifecycleState: ViewportLifecycleState = .initializing
 
     @ObservationIgnored private(set) var engine: (any WorldRenderEngine)?
+    #if os(iOS) || os(macOS)
+        let videoRecorder = ViewportVideoRecorder()
+    #endif
     @ObservationIgnored private(set) var focusController: WorldInputFocusController?
     @ObservationIgnored private weak var boundRenderingStore: RenderingSettingsStore?
     @ObservationIgnored private weak var boundTeleportStore: TeleportStore?
@@ -308,7 +311,11 @@ final class WorldViewportHostController {
                 // started; if both fail, it stays armed on purpose.
                 renderingStore.markRenderAttemptStarted()
                 do {
-                    createdEngine = try FilamentWorldRenderEngine(requireMetal3: true)
+                    let filamentEngine = try FilamentWorldRenderEngine(requireMetal3: true)
+                    filamentEngine.onVideoFrameTick = { [weak self] engine, timestampNs in
+                        self?.videoRecorder.captureFrameIfDue(engine: engine, frameTimestampNs: timestampNs)
+                    }
+                    createdEngine = filamentEngine
                     resolvedStatus = selection.status.withActiveEngine(.filamentMetal)
                 } catch let filamentError {
                     // Automatic fallback to Reduced Metal (MetalWorldRenderEngine) with honest banner.
@@ -372,6 +379,7 @@ final class WorldViewportHostController {
         createdEngine.textureFetchSource = commerceStore.textureFetchSource
         createdEngine.meshSupply = renderingStore.waterPrimMeshSupply
         createdEngine.applyGraphicsSettings(renderingStore.graphicsRenderPreferences.snapshot())
+        createdEngine.updateAvatarRenderOverrides(renderingStore.avatarRenderOverrides)
         createdEngine.setHudSuppressedByRlva(
             RlvaUiGateDecision.decide(store: commerceStore.rlvaRestrictions).hudHidden
         )
@@ -459,12 +467,21 @@ final class WorldViewportHostController {
         switch phase {
         case .active:
             engine?.resumeFromBackground()
+            #if os(iOS) || os(macOS)
+                videoRecorder.handleScenePhaseChanged(isActive: true)
+            #endif
             startSceneSyncTimer()
         case .inactive, .background:
             stopSceneSyncTimer()
+            #if os(iOS) || os(macOS)
+                videoRecorder.handleScenePhaseChanged(isActive: false)
+            #endif
             engine?.pauseForBackground()
         @unknown default:
             stopSceneSyncTimer()
+            #if os(iOS) || os(macOS)
+                videoRecorder.handleScenePhaseChanged(isActive: false)
+            #endif
             engine?.pauseForBackground()
         }
     }
@@ -483,8 +500,14 @@ final class WorldViewportHostController {
             engine.isFlying = renderingStore.quickPrefsIsFlying
             engine.hoverHeight = renderingStore.quickPrefsHoverHeight
             engine.disableCameraConstraints = renderingStore.disableCameraConstraints
+            engine.nameTagSettings = renderingStore.nameTagSettings
             engine.skyConfig = renderingStore.resolvedWorldSkyConfig
             engine.applyGraphicsSettings(renderingStore.graphicsRenderPreferences.snapshot())
+            engine.updateInspectionOverlays(
+                highlightTransparent: renderingStore.highlightTransparentEnabled,
+                beacons: renderingStore.beaconSettings
+            )
+            engine.updateAvatarRenderOverrides(renderingStore.avatarRenderOverrides)
             engine.setHudSuppressedByRlva(
                 RlvaUiGateDecision.decide(store: commerceStore.rlvaRestrictions).hudHidden
             )
@@ -497,9 +520,7 @@ final class WorldViewportHostController {
                 teleportStore: teleportStore,
                 lifecycleStore: lifecycleStore
             )
-            bottomEnd.wornHuds = engine.hudLayout.wornHuds
-            bottomEnd.displayedHudId = engine.hudLayout.displayedHudId
-            bottomEnd.showAllHuds = engine.hudLayout.showAllHuds
+            syncBottomEndHudState(from: engine)
             bottomEnd.rlvaHudHidden = RlvaUiGateDecision
                 .decide(store: commerceStore.rlvaRestrictions).hudHidden
             cockpit.cameraModeLabel = engine.cameraState.mode.label
@@ -510,6 +531,8 @@ final class WorldViewportHostController {
         cockpit.aoSlotShortLabel = aoAdapter.runtime.detectedSlot.shortLabel
         cockpit.buildStudioAvailable = lifecycleStore.hasLiveSession
         cockpit.poserAvailable = true
+        cockpit.poseStandAvailable = true
+        cockpit.poseStandActive = aoAdapter.runtime.poseStandActive
         cockpit.outfitsAvailable = true
         cockpit.avatarHealthAvailable = true
         cockpit.mcpAgentAvailable = true
@@ -518,6 +541,9 @@ final class WorldViewportHostController {
             .rlvaAuditSnapshot(from: commerceStore.rlvaRestrictions)
             .totalRestrictionCount
         cockpit.rlvaCanSetEnvironment = commerceStore.rlvaRestrictions.canSetEnvironment()
+        cockpit.highlightTransparentEnabled = renderingStore.highlightTransparentEnabled
+        cockpit.hasActiveBeacon = renderingStore.hasActiveBeacon
+        cockpit.hasActiveRenderFilterOverrides = renderingStore.hasActiveRenderFilterOverrides
         focusController?.overlayOpen = isBlockingOverlayOpen
     }
 
@@ -575,9 +601,7 @@ final class WorldViewportHostController {
             renderingStore.publishLiveSceneSnapshot(disconnectedSnapshot)
             engine.syncLiveScene(disconnectedSnapshot)
         }
-        bottomEnd.wornHuds = engine.hudLayout.wornHuds
-        bottomEnd.displayedHudId = engine.hudLayout.displayedHudId
-        bottomEnd.showAllHuds = engine.hudLayout.showAllHuds
+        syncBottomEndHudState(from: engine)
         if let boundCommerceStore {
             bottomEnd.rlvaHudHidden = RlvaUiGateDecision
                 .decide(store: boundCommerceStore.rlvaRestrictions).hudHidden
@@ -593,6 +617,20 @@ final class WorldViewportHostController {
             renderingStore.refreshLodDebugSnapshot()
         }
         syncGizmoState()
+    }
+
+    func syncBottomEndHudState(from engine: WorldRenderEngine? = nil) {
+        let resolvedEngine = engine ?? self.engine
+        guard let resolvedEngine else { return }
+        bottomEnd.wornHuds = resolvedEngine.hudLayout.wornHuds
+        bottomEnd.displayedHudId = resolvedEngine.hudLayout.displayedHudId
+        bottomEnd.showAllHuds = resolvedEngine.hudLayout.showAllHuds
+        bottomEnd.visibleHudIds = resolvedEngine.hudVisibilityState.visibleIds.map {
+            Int64(bitPattern: $0)
+        }
+        bottomEnd.frontHudId = resolvedEngine.hudVisibilityState.frontHudId.map {
+            Int64(bitPattern: $0)
+        }
     }
 
     private func startSceneSyncTimer() {
@@ -710,6 +748,25 @@ final class WorldViewportHostController {
         return BuildStudioObjectTransform()
     }
 
+    func currentFeatures(for localId: Int64) -> BuildStudioFeaturesDraft {
+        guard let baseEngine = engine as? BaseWorldRenderEngine,
+              let prim = baseEngine.primsByLocalId[localId] else {
+            return BuildStudioFeaturesDraft()
+        }
+        return BuildStudioFeaturesDraft(
+            animatedMesh: prim.isAnimesh,
+            flexibleEnabled: prim.flexibleParams != nil,
+            flexible: prim.flexibleParams ?? .default,
+            lightEnabled: prim.lightParams != nil,
+            light: prim.lightParams ?? .buildFloaterDefaults,
+            lightImage: prim.lightImageParams ?? .default,
+            reflectionProbeEnabled: prim.reflectionProbeParams != nil,
+            reflectionProbe: prim.reflectionProbeParams ?? ReflectionProbeParams(),
+            physics: prim.physicsProperties ?? BuildStudioPhysicsProperties(),
+            physicalMaterial: BuildStudioPhysicalMaterial(wireValue: prim.physicalMaterial)
+        )
+    }
+
     func syncGizmoState() {
         guard let engine else { return }
         if engine.gizmoState.activeAxis != nil {
@@ -789,6 +846,7 @@ struct WorldViewportHostView: View {
     @Environment(NavigationCoordinator.self) private var navigation: NavigationCoordinator?
     @Environment(ShellCommandRouter.self) private var shellCommandRouter
     @Environment(ParcelAudioPlayerController.self) private var parcelAudioPlayer
+    @Environment(ParcelMediaFilterStore.self) private var parcelMediaFilterStore
     @Environment(SharedMediaStore.self) private var sharedMediaStore
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.locale) private var locale
@@ -804,6 +862,7 @@ struct WorldViewportHostView: View {
     #endif
 
     @State private var controller = WorldViewportHostController()
+    @AccessibilityFocusState private var focusedCockpitTriggerId: String?
     @State private var showingGesturesSheet = false
     @State private var showingCameraSheet = false
     @State private var showingRlvaAuditSheet = false
@@ -817,11 +876,13 @@ struct WorldViewportHostView: View {
     @State private var pendingDeletePick: WorldPickResult?
     @State private var activeParcelVideo: ParcelVideoTarget?
     @State private var isParcelVideoMuted = false
+    @State private var pendingParcelMediaLaunch: PendingWorldParcelMediaLaunch?
     @State private var paymentTarget: PaymentTarget?
     @State private var pendingAvatarMuteAction: SocialDestructiveAction?
     @State private var showingGraphicsSettingsSheet = false
     @State private var showingAreaSearchSheet = false
     @State private var showingPoserSheet = false
+    @State private var showingPoseStandSheet = false
     @State private var showingOutfitLookbookSheet = false
     @State private var showingAvatarHealthSheet = false
     @State private var showingMcpControlCenterSheet = false
@@ -849,6 +910,9 @@ struct WorldViewportHostView: View {
     private var showRenderStats: Bool = RenderStatsHudPolicy.defaultShowRenderStats
     @AppStorage(RenderStatsHudPolicy.performanceMonitorDefaultsKey)
     private var performanceMonitorEnabled: Bool = RenderStatsHudPolicy.defaultPerformanceMonitorEnabled
+    @AppStorage(WorldHudLayoutState.userHudHiddenDefaultsKey)
+    private var hideWornHudsLive: Bool = false
+    @State private var statsHudExpanded = false
     #if canImport(UIKit)
         @State private var showingSnapshotPreviewSheet = false
         @State private var capturedSnapshotImage: UIImage?
@@ -1078,6 +1142,27 @@ struct WorldViewportHostView: View {
                     handleToolsMenuItem(.photo)
                 }
             )
+            renderingSettingsStore.worldInputController.onAction = { action in
+                switch action {
+                case .toggleHud:
+                    controller.cockpit.zenMode.toggle()
+                    if controller.cockpit.zenMode {
+                        controller.resetOverlaysForZenMode()
+                    }
+                case .toggleHighlightTransparent:
+                    renderingSettingsStore.toggleHighlightTransparent()
+                case .toggleBeacons:
+                    if controller.cockpit.activeTool == .beacons {
+                        controller.cockpit.closeTool()
+                    } else {
+                        controller.cockpit.zenMode = false
+                        controller.selectedPick = nil
+                        controller.cockpit.activeTool = .beacons
+                    }
+                default:
+                    break
+                }
+            }
             onZenModeChanged?(controller.cockpit.zenMode)
             onWorldZenModeChanged?(controller.cockpit.zenMode)
             syncGyroTracking(sceneActive: scenePhase == .active)
@@ -1099,6 +1184,7 @@ struct WorldViewportHostView: View {
             _ = pipForegroundTracker.sceneBecameHidden()
             pipAnnouncementTracker.reset()
             renderingSettingsStore.clearViewportPhotoToolActions()
+            renderingSettingsStore.worldInputController.onAction = nil
             onZenModeChanged?(false)
             onWorldZenModeChanged?(false)
             controller.detach()
@@ -1146,6 +1232,10 @@ struct WorldViewportHostView: View {
                     controller.syncCameraDistanceFromEngine()
                 case .captureSnapshot:
                     handleToolsMenuItem(.photo)
+                case .toggleWornHuds:
+                    setUserWornHudsHidden(!hideWornHudsLive)
+                case .sitOnGround:
+                    sitOnGround()
                 case .standUp:
                     standUp()
                 case .openSettings,
@@ -1189,6 +1279,11 @@ struct WorldViewportHostView: View {
             .onChange(of: pipEnabled) { _, _ in
                 syncPictureInPictureEligibility()
             }
+            .onChange(of: hideWornHudsLive) { _, hidden in
+                controller.engine?.setHudSuppressedByUser(hidden)
+                controller.bottomEnd.userHudHidden = hidden
+                controller.refreshHudHoverLabels()
+            }
     }
 
     private var hostLifecycleStage3: some View {
@@ -1200,6 +1295,9 @@ struct WorldViewportHostView: View {
                 syncHostFromStores()
             }
             .onChange(of: renderingSettingsStore.disableCameraConstraints) { _, _ in
+                syncHostFromStores()
+            }
+            .onChange(of: renderingSettingsStore.nameTagSettings) { _, _ in
                 syncHostFromStores()
             }
             .onChange(of: activeRegionName) { oldRegion, newRegion in
@@ -1221,6 +1319,12 @@ struct WorldViewportHostView: View {
             .onChange(of: renderingSettingsStore.eepLocalPreview) { _, _ in
                 syncHostFromStores()
             }
+            .onChange(of: renderingSettingsStore.highlightTransparentEnabled) { _, _ in
+                syncHostFromStores()
+            }
+            .onChange(of: renderingSettingsStore.beaconSettings) { _, _ in
+                syncHostFromStores()
+            }
             .onChange(of: renderingSettingsStore.showLodDebug) { _, isEnabled in
                 if isEnabled {
                     renderingSettingsStore.refreshLodDebugSnapshot()
@@ -1239,6 +1343,14 @@ struct WorldViewportHostView: View {
                     teleportStore: teleportStore,
                     lifecycleStore: lifecycleStore
                 )
+            }
+            .onChange(of: teleportStore.currentParcel?.localId) { _, _ in
+                pendingParcelMediaLaunch = nil
+                parcelMediaFilterStore.supersedePendingPrompt(matchingKinds: [.video, .webPage, .safari])
+            }
+            .onChange(of: teleportStore.currentParcel?.mediaUrl) { _, _ in
+                pendingParcelMediaLaunch = nil
+                parcelMediaFilterStore.supersedePendingPrompt(matchingKinds: [.video, .webPage, .safari])
             }
             .onChange(of: lifecycleStore.state) { _, _ in
                 controller.syncLiveScene(
@@ -1282,7 +1394,10 @@ struct WorldViewportHostView: View {
                 controller.syncCameraDistanceFromEngine()
             }
             .onChange(of: cameraDirectorStore.selfPoserOverrides) { _, nextOverrides in
-                controller.engine?.updateSelfPoserOverrides(nextOverrides.overrides(isSelf: true))
+                controller.engine?.updateSelfPoserOverrides(
+                    nextOverrides.overrides(isSelf: true),
+                    positions: nextOverrides.positionOverrides(isSelf: true)
+                )
             }
             .onChange(of: cameraDirectorStore.resolvedCinematicLook) { _, nextLook in
                 controller.engine?.updateCinematicLook(nextLook)
@@ -1290,8 +1405,14 @@ struct WorldViewportHostView: View {
             .onChange(of: cameraDirectorStore.studioLightState) { _, nextLight in
                 controller.engine?.updateStudioLight(nextLight)
             }
+            .onChange(of: cameraDirectorStore.effectiveLiveFovDegrees) { _, nextFov in
+                controller.engine?.fovDegrees = nextFov
+            }
             .onChange(of: renderingSettingsStore.selfSkeletonResetToken) { _, _ in
                 controller.engine?.forceSelfSkeletonReskin()
+            }
+            .onChange(of: renderingSettingsStore.avatarRenderOverrides) { _, nextOverrides in
+                controller.engine?.updateAvatarRenderOverrides(nextOverrides)
             }
             .onChange(of: commerceInventoryStore.liveShapePreviewVisualParams) { _, nextParams in
                 controller.engine?.updateSelfShapePreview(visualParams: nextParams)
@@ -1414,38 +1535,9 @@ struct WorldViewportHostView: View {
                     }
                 )
             }
-            .sheet(
-                item: $activeParcelVideo,
-                onDismiss: {
-                    parcelAudioPlayer.setParcelVideoActive(false)
-                },
-                content: { target in
-                    let settings = voiceStore.soundAudioSettings
-                    let mediaState = parcelAudioPlayer.mediaAudioState
-                    let effectiveVolume = ParcelVideoAudioPolicy.effectiveVolume(
-                        settings: settings,
-                        mediaState: mediaState,
-                        isVideoMuted: isParcelVideoMuted
-                    )
-                    let isEffectivelyMuted = ParcelVideoAudioPolicy.isEffectivelyMuted(
-                        settings: settings,
-                        mediaState: mediaState,
-                        isVideoMuted: isParcelVideoMuted
-                    )
-                    ParcelVideoPlayerSheetView(
-                        target: target,
-                        effectiveVolume: effectiveVolume,
-                        isMuted: isEffectivelyMuted,
-                        isMainMuted: settings.mainMuted,
-                        onToggleMute: {
-                            isParcelVideoMuted.toggle()
-                        },
-                        onClose: {
-                            activeParcelVideo = nil
-                            parcelAudioPlayer.setParcelVideoActive(false)
-                        }
-                    )
-                }
+            .parcelVideoPlayerSheet(
+                activeParcelVideo: $activeParcelVideo,
+                isParcelVideoMuted: $isParcelVideoMuted
             )
     }
 
@@ -1572,14 +1664,27 @@ struct WorldViewportHostView: View {
             .sheet(isPresented: $showingAvatarHealthSheet) {
                 AvatarHealthSheetView()
             }
+            .sheet(isPresented: $showingPoseStandSheet) {
+                PoseStandSheetView()
+                    .presentationDetents([.medium, .large])
+            }
         #if canImport(UIKit)
             .onAppear {
                 commerceInventoryStore.onCaptureViewportThumbnail = {
                     await captureFrozenViewportFrame(hideHud: true)
                 }
+                bindDirectorVideoRecorder()
             }
             .onDisappear {
                 commerceInventoryStore.onCaptureViewportThumbnail = nil
+                unbindDirectorVideoRecorder()
+            }
+        #elseif os(macOS)
+            .onAppear {
+                bindDirectorVideoRecorder()
+            }
+            .onDisappear {
+                unbindDirectorVideoRecorder()
             }
         #endif
             .sheet(item: $buildStudioTarget) { target in
@@ -1658,11 +1763,92 @@ struct WorldViewportHostView: View {
                     },
                     onTextInputFocusChanged: { focused in
                         controller.focusController?.textInputFocused = focused
+                    },
+                    onExtractMicroVideo: { durationMs in
+                        #if os(iOS) || os(macOS)
+                            return await extractMicroVideoForMotionSnapshot(durationMs: durationMs)
+                        #else
+                            return nil
+                        #endif
                     }
                 )
             }
         #endif
     }
+
+    #if os(iOS) || os(macOS)
+        private func bindDirectorVideoRecorder() {
+            controller.videoRecorder.graphicsPresetLevelProvider = { [weak renderingSettingsStore] in
+                renderingSettingsStore?.graphicsRenderPreferences.adaptiveQualityCeilingLevel ?? 2
+            }
+            controller.videoRecorder.onClipFinalized = { [weak cameraDirectorStore] clip, error in
+                cameraDirectorStore?.directorReportRecordingFinished(
+                    url: clip?.fileURL,
+                    statusMessage: clip.map { "\($0.resolution.label) @ \($0.fps) fps" },
+                    error: error
+                )
+            }
+            cameraDirectorStore.onDirectorStartRecording = { [weak controller] resolution, fps in
+                guard let controller else { return false }
+                return controller.videoRecorder.startLiveRecording(resolution: resolution, fps: fps)
+            }
+            cameraDirectorStore.onDirectorStopRecording = { [weak controller] reason in
+                controller?.videoRecorder.stopLiveRecording(reason: reason)
+            }
+            cameraDirectorStore.onDirectorTickRecording = { [weak controller, weak cameraDirectorStore] _, _ in
+                if let frames = controller?.videoRecorder.encodedFrameCount {
+                    cameraDirectorStore?.directorReportRecordingProgress(encodedFrameCount: frames)
+                }
+            }
+            cameraDirectorStore.onDirectorSetReplayArmed = { [weak controller] armed, resolution, windowSeconds in
+                guard let controller else { return false }
+                if armed {
+                    return controller.videoRecorder.armInstantReplay(
+                        resolution: resolution,
+                        windowSeconds: windowSeconds
+                    )
+                } else {
+                    controller.videoRecorder.disarmInstantReplay(reason: .userStopped)
+                    return false
+                }
+            }
+            cameraDirectorStore.onDirectorSaveReplayClip = { [weak controller] in
+                guard let controller else { return (nil, nil, "Video recorder unavailable.") }
+                if let clip = await controller.videoRecorder.extractTrailingReplayMp4(trailingDurationMs: nil) {
+                    return (clip.fileURL, "Replay \(clip.resolution.label) (\(clip.durationMs / 1000)s)", nil)
+                }
+                return (nil, nil, controller.videoRecorder.errorMessage ?? "No replay clip buffered yet.")
+            }
+        }
+
+        private func unbindDirectorVideoRecorder() {
+            cameraDirectorStore.onDirectorStartRecording = nil
+            cameraDirectorStore.onDirectorStopRecording = nil
+            cameraDirectorStore.onDirectorTickRecording = nil
+            cameraDirectorStore.onDirectorSetReplayArmed = nil
+            cameraDirectorStore.onDirectorSaveReplayClip = nil
+            controller.videoRecorder.onClipFinalized = nil
+        }
+
+        private func extractMicroVideoForMotionSnapshot(durationMs: Int64) async -> URL? {
+            let clampedMs = MotionExportLogic.clampMicroVideoDurationMs(durationMs)
+            if controller.videoRecorder.isReplayArmed {
+                let clip = await controller.videoRecorder.extractTrailingReplayMp4(trailingDurationMs: clampedMs)
+                return clip?.fileURL
+            }
+            // If Instant Replay is off, briefly arm replay for a short burst, extract, and disarm.
+            guard controller.videoRecorder.armInstantReplay(
+                resolution: .hd720p,
+                windowSeconds: VideoRecordingPolicy.minReplayWindowSeconds
+            ) else {
+                return nil
+            }
+            defer { controller.videoRecorder.disarmInstantReplay(reason: .userStopped) }
+            try? await Task.sleep(for: .milliseconds(clampedMs))
+            let clip = await controller.videoRecorder.extractTrailingReplayMp4(trailingDurationMs: clampedMs)
+            return clip?.fileURL
+        }
+    #endif
 
     private var isSessionConnected: Bool {
         if case .connected = lifecycleStore.state { return true }
@@ -1731,8 +1917,10 @@ struct WorldViewportHostView: View {
             aoAdapter: clientAoAdapter
         )
         controller.engine?.skyConfig = renderingSettingsStore.resolvedWorldSkyConfig
+        controller.engine?.fovDegrees = cameraDirectorStore.effectiveLiveFovDegrees
         controller.engine?.updateSelfPoserOverrides(
-            cameraDirectorStore.selfPoserOverrides.overrides(isSelf: true)
+            cameraDirectorStore.selfPoserOverrides.overrides(isSelf: true),
+            positions: cameraDirectorStore.selfPoserOverrides.positionOverrides(isSelf: true)
         )
         controller.engine?.updateCinematicLook(
             cameraDirectorStore.resolvedCinematicLook
@@ -1740,6 +1928,8 @@ struct WorldViewportHostView: View {
         controller.engine?.updateStudioLight(
             cameraDirectorStore.studioLightState
         )
+        controller.engine?.setHudSuppressedByUser(hideWornHudsLive)
+        controller.bottomEnd.userHudHidden = hideWornHudsLive
         controller.engine?.updateSelfShapePreview(
             visualParams: commerceInventoryStore.liveShapePreviewVisualParams
         )
@@ -1763,6 +1953,7 @@ struct WorldViewportHostView: View {
                         engine: engine,
                         focusController: focus,
                         suppressHudForSnapshot: suppressWornHudsForSnapshot,
+                        suppressNameTagsForSnapshot: suppressNameTagsForSnapshot,
                         onPickResult: { pick in
                             handlePrimaryPick(pick)
                         },
@@ -1801,6 +1992,7 @@ struct WorldViewportHostView: View {
                         engine: engine,
                         focusController: focus,
                         suppressHudForSnapshot: suppressWornHudsForSnapshot,
+                        suppressNameTagsForSnapshot: suppressNameTagsForSnapshot,
                         onPickResult: { pick in
                             handlePrimaryPick(pick)
                         },
@@ -1865,16 +2057,25 @@ struct WorldViewportHostView: View {
     }
 
     private func failedViewportFallback(reason: String) -> some View {
-        ZStack {
+        let unavailableTitle = AppLocalization.string("world.viewport.unavailable", locale: locale)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedReason = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+        let failureAnnouncement = trimmedReason.isEmpty
+            ? unavailableTitle
+            : "\(unavailableTitle). \(trimmedReason)"
+
+        return ZStack {
             theme.scheme.background.color
                 .ignoresSafeArea()
             VStack(spacing: 12) {
                 Image(systemName: "cube.transparent")
                     .linkpointFont(.largeTitle)
                     .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
                 Text(LocalizedStringKey("world.viewport.unavailable"))
                     .linkpointFont(.headline)
                     .foregroundStyle(.primary)
+                    .linkpointHeading(.h2)
                 Text(reason)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
@@ -1908,6 +2109,7 @@ struct WorldViewportHostView: View {
             .padding(.horizontal, 24)
         }
         .environment(\.colorScheme, .dark)
+        .linkpointAssertiveAlert(failureAnnouncement)
         .accessibilityIdentifier("world_viewport_failed")
     }
 
@@ -1972,8 +2174,12 @@ struct WorldViewportHostView: View {
                     if !controller.cockpit.zenMode {
                         WorldEssentialsCockpit(
                             state: $controller.cockpit,
+                            focusedTriggerId: $focusedCockpitTriggerId,
                             onOpenVoiceControls: onOpenVoiceControls,
-                            onStandUp: standUp
+                            onStandUp: standUp,
+                            onClearBeacon: {
+                                renderingSettingsStore.clearAllBeacons()
+                            }
                         )
                     } else {
                         Spacer(minLength: 0)
@@ -2007,6 +2213,11 @@ struct WorldViewportHostView: View {
                             gyroController.recenter()
                         #endif
                     }
+
+                    ParcelAudioHudControl(
+                        style: controller.cockpit.zenMode ? .icon : .chip,
+                        activeStreamOnly: controller.cockpit.zenMode
+                    )
 
                     WorldZenToggle(
                         zenMode: $controller.cockpit.zenMode,
@@ -2078,6 +2289,18 @@ struct WorldViewportHostView: View {
                         .padding(.horizontal, 10)
                         .accessibilityIdentifier("world_build_status_banner")
                 }
+
+                if !controller.cockpit.zenMode, let prompt = parcelMediaFilterStore.pendingPrompt {
+                    ParcelMediaFilterPromptCard(
+                        prompt: prompt,
+                        isInline: false,
+                        accessibilityPrefix: "world_media_filter_prompt"
+                    ) { action in
+                        handleMediaFilterPromptAction(action, prompt: prompt)
+                    }
+                    .frame(maxWidth: 420)
+                    .padding(.horizontal, 10)
+                }
                 Spacer(minLength: 0)
             }
 
@@ -2119,6 +2342,11 @@ struct WorldViewportHostView: View {
                                 showRenderStats = state.showRenderStats
                                 performanceMonitorEnabled = state.performanceMonitorEnabled
                                 _ = renderingSettingsStore.setShowRenderStats(state.showRenderStats)
+                            },
+                            onFocusAction: { action in
+                                if case .restore(let elementId) = action {
+                                    focusedCockpitTriggerId = elementId
+                                }
                             }
                         )
                         Spacer(minLength: 0)
@@ -2195,6 +2423,11 @@ struct WorldViewportHostView: View {
                                     controller.eepSession.statusMessage = nil
                                     controller.eepSession.errorMessage =
                                         "Could not delete preset: \(error.localizedDescription)"
+                                }
+                            },
+                            onFocusAction: { action in
+                                if case .restore(let elementId) = action {
+                                    focusedCockpitTriggerId = elementId
                                 }
                             }
                         )
@@ -2382,65 +2615,144 @@ struct WorldViewportHostView: View {
                 snapshot: simSnap,
                 nowMs: nowMs
             )
+            let lagSnapshot = LagMeterPolicy.evaluate(
+                sceneDiagnostics: sceneSnap,
+                simTelemetry: simSnap,
+                nowMs: nowMs,
+                thermalState: ProcessInfo.processInfo.thermalState
+            )
+            let lagRows = [lagSnapshot.client, lagSnapshot.network, lagSnapshot.server]
+            let showRawTelemetry = statsHudExpanded || surface == .performanceMonitorOverlay
+            let lagSummary = LagMeterPolicy.accessibilitySummary(
+                snapshot: lagSnapshot,
+                expanded: showRawTelemetry,
+                localStrip: localStrip,
+                simCompact: simCompact
+            )
+            let lagHint = LagMeterPolicy.toggleAccessibilityHint(expanded: statsHudExpanded)
 
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(statusColor)
-                        .frame(width: 7, height: 7)
-                        .accessibilityHidden(true)
-                    Text(localStrip)
-                        .linkpointMonospacedFont(.caption2, weight: .semibold)
-                        .foregroundStyle(theme.scheme.onSurface.color)
-                        .lineLimit(1)
-                }
+            Button {
+                statsHudExpanded.toggle()
+            } label: {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(lagRows) { row in
+                        let rowColor = lagMeterSeverityColor(row.severity)
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 6) {
+                                Circle()
+                                    .fill(rowColor)
+                                    .frame(width: 8, height: 8)
+                                    .accessibilityHidden(true)
+                                Text(row.label)
+                                    .linkpointFont(.caption2, weight: .semibold)
+                                    .foregroundStyle(theme.scheme.onSurface.color)
+                                    .lineLimit(1)
+                                Spacer(minLength: 8)
+                                Text(row.severity.statusLabel)
+                                    .linkpointFont(.caption2, weight: .semibold)
+                                    .foregroundStyle(rowColor)
+                                    .lineLimit(1)
+                            }
 
-                Text(simCompact)
-                    .linkpointMonospacedFont(.caption2)
-                    .foregroundStyle(valueColor)
-                    .lineLimit(1)
-
-                if surface == .performanceMonitorOverlay {
-                    if let sceneSnap {
-                        Text(
-                            L10n.Shell.Diagnostics.sceneStatsSummary.formatted(
-                                in: locale,
-                                values: [
-                                    "drawn": "\(sceneSnap.drawn)",
-                                    "total": "\(sceneSnap.objectsInRegion)",
-                                    "culled": "\(sceneSnap.culled)",
-                                    "avatars": "\(sceneSnap.avatars)",
-                                    "vram": "\(sceneSnap.vramUsedMb)",
-                                ]
-                            )
-                        )
-                        .linkpointMonospacedFont(.caption2)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                            if statsHudExpanded {
+                                Text(row.cause)
+                                    .linkpointFont(.caption2)
+                                    .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                                    .lineLimit(2)
+                                    .padding(.leading, 14)
+                            }
+                        }
                     }
-                    Text(plan.statusLine)
-                        .linkpointFont(.caption2, weight: isLive ? .semibold : .regular)
-                        .foregroundStyle(statusColor)
-                        .lineLimit(2)
+
+                    if showRawTelemetry {
+                        Divider()
+                            .overlay(theme.scheme.outlineVariant.color.opacity(0.5))
+
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(statusColor)
+                                .frame(width: 7, height: 7)
+                                .accessibilityHidden(true)
+                            Text(localStrip)
+                                .linkpointMonospacedFont(.caption2, weight: .semibold)
+                                .foregroundStyle(theme.scheme.onSurface.color)
+                                .lineLimit(1)
+                        }
+
+                        Text(simCompact)
+                            .linkpointMonospacedFont(.caption2)
+                            .foregroundStyle(valueColor)
+                            .lineLimit(1)
+
+                        if surface == .performanceMonitorOverlay {
+                            if let sceneSnap {
+                                Text(
+                                    L10n.Shell.Diagnostics.sceneStatsSummary.formatted(
+                                        in: locale,
+                                        values: [
+                                            "drawn": "\(sceneSnap.drawn)",
+                                            "total": "\(sceneSnap.objectsInRegion)",
+                                            "culled": "\(sceneSnap.culled)",
+                                            "avatars": "\(sceneSnap.avatars)",
+                                            "vram": "\(sceneSnap.vramUsedMb)",
+                                        ]
+                                    )
+                                )
+                                .linkpointMonospacedFont(.caption2)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                            }
+                            Text(plan.statusLine)
+                                .linkpointFont(.caption2, weight: isLive ? .semibold : .regular)
+                                .foregroundStyle(statusColor)
+                                .lineLimit(2)
+                        }
+                    }
                 }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(
+                    RoundedRectangle(cornerRadius: 10)
+                        .fill(
+                            reduceTransparency
+                                ? theme.scheme.surfaceContainerHigh.color
+                                : theme.scheme.surfaceContainerHigh.color.opacity(0.88)
+                        )
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10)
+                        .stroke(theme.scheme.outlineVariant.color.opacity(0.5), lineWidth: 1)
+                )
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(
-                RoundedRectangle(cornerRadius: 10)
-                    .fill(
-                        reduceTransparency
-                            ? theme.scheme.surfaceContainerHigh.color
-                            : theme.scheme.surfaceContainerHigh.color.opacity(0.88)
-                    )
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 10)
-                    .stroke(theme.scheme.outlineVariant.color.opacity(0.5), lineWidth: 1)
-            )
+            .buttonStyle(.linkpointFocusable)
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("\(localStrip). \(simCompact). \(plan.statusLine)")
+            .accessibilityLabel(lagSummary)
+            .accessibilityHint(lagHint)
             .accessibilityIdentifier(RenderStatsHudPolicy.overlayIdentifier)
+        }
+    }
+
+    private func lagMeterSeverityColor(_ severity: LagMeterSeverity) -> Color {
+        switch severity {
+        case .good:
+            return theme.extra.ok.color
+        case .warning:
+            return theme.extra.warn.color
+        case .critical:
+            return theme.scheme.error.color
+        case .stale:
+            return theme.extra.mutedOnSurface.color
+        }
+    }
+
+    /// Sit on the ground via `CommerceInventoryStore`, surfacing any RLVa
+    /// restriction notice without forcing `isSeated` when blocked.
+    private func sitOnGround() {
+        commerceInventoryStore.sitOnGround()
+        if let notice = commerceInventoryStore.rlvaSitBlockedNotice {
+            controller.buildStatusMessage = notice
+        } else {
+            controller.dismissPick()
         }
     }
 
@@ -2606,15 +2918,32 @@ struct WorldViewportHostView: View {
             },
             onSelectHud: { localId in
                 controller.engine?.selectHud(localId: localId)
-                controller.bottomEnd.displayedHudId = controller.engine?.hudLayout.displayedHudId
-                controller.bottomEnd.showAllHuds = controller.engine?.hudLayout.showAllHuds ?? false
+                controller.syncBottomEndHudState()
+            },
+            onBringHudToFront: { localId in
+                controller.engine?.bringHudToFront(localId: localId)
+                controller.syncBottomEndHudState()
             },
             onSetShowAllHuds: { show in
                 controller.engine?.setShowAllHuds(show)
-                controller.bottomEnd.displayedHudId = controller.engine?.hudLayout.displayedHudId
-                controller.bottomEnd.showAllHuds = controller.engine?.hudLayout.showAllHuds ?? false
+                controller.syncBottomEndHudState()
+            },
+            onSetUserHudHidden: { hidden in
+                setUserWornHudsHidden(hidden)
             }
         )
+    }
+
+    private func setUserWornHudsHidden(_ hidden: Bool) {
+        if RlvaUiGateDecision.decide(store: commerceInventoryStore.rlvaRestrictions).hudHidden {
+            controller.buildStatusIsError = true
+            controller.buildStatusMessage = L10n.Shell.Rlva.hudHiddenNotice.localized(in: locale)
+            return
+        }
+        hideWornHudsLive = hidden
+        controller.engine?.setHudSuppressedByUser(hidden)
+        controller.bottomEnd.userHudHidden = hidden
+        controller.refreshHudHoverLabels()
     }
 
     /// RLVa touch gate (sessions 1473-1474, reach limit
@@ -2653,11 +2982,17 @@ struct WorldViewportHostView: View {
             controller.buildStatusMessage = notice
             return
         }
+        if let hudRootLocalId = pick.hudRootLocalId {
+            controller.engine?.bringHudToFront(localId: hudRootLocalId)
+            controller.syncBottomEndHudState()
+        }
+        let touchPosition = pick.hudTouchPosition.map { ($0.x, $0.y, $0.z) }
         commerceInventoryStore.touchObject(
             localId: pick.localId,
             face: pick.face,
             uv: (pick.uv.x, pick.uv.y),
-            st: (pick.st.x, pick.st.y)
+            st: (pick.st.x, pick.st.y),
+            position: touchPosition
         )
     }
 
@@ -2827,54 +3162,115 @@ struct WorldViewportHostView: View {
         }
     }
 
+    private func performDerender(pick: WorldPickResult, isAvatar: Bool, permanent: Bool) {
+        let derendered = renderingSettingsStore.onDerenderObject?(
+            pick.localId,
+            pick.label,
+            isAvatar,
+            permanent
+        ) ?? false
+        if derendered {
+            controller.dismissPick()
+            controller.buildStatusMessage = permanent
+                ? "Added \(pick.label) to permanent Asset Blacklist."
+                : "Temporarily derendered \(pick.label) for this session."
+        } else {
+            controller.buildStatusMessage = permanent
+                ? "Could not blacklist \(pick.label)."
+                : "Could not derender \(pick.label)."
+        }
+    }
+
     private func openValidatedParcelMediaFromClickAction() {
         let parcel = teleportStore.currentParcel
-        let rawUrl = parcel?.mediaUrl ?? ""
-        let validation = ParcelMediaUrlValidation.validate(
-            rawUrl,
-            policy: lifecycleStore.endpointSecurityPolicy
+        let decision = ParcelMediaLaunchPolicy.resolve(
+            rawUrl: parcel?.mediaUrl,
+            parcelDisplayName: parcel?.displayName,
+            endpointPolicy: lifecycleStore.endpointSecurityPolicy,
+            preferences: sharedMediaStore.preferences
         )
-        switch validation {
-        case .allowed(let url, let host):
-            switch ParcelMediaContentKind.classify(url: url) {
-            case .directVideo:
-                let isBlockedHost = sharedMediaStore.preferences.blockedDomains.contains { pattern in
-                    SharedMediaDomainMatcher.matches(url: url, pattern: pattern)
-                }
-                if isBlockedHost {
-                    controller.buildStatusMessage = "Blocked media domain '\(host)' in Sound & Media settings."
-                    return
-                }
+        switch decision {
+        case .directVideo(let target):
+            switch parcelMediaFilterStore.evaluate(url: target.url) {
+            case .deny(let reason):
+                pendingParcelMediaLaunch = nil
+                controller.buildStatusMessage = reason
+            case .prompt(let normalizedHost):
                 controller.buildStatusMessage = nil
-                parcelAudioPlayer.setParcelVideoActive(true)
-                activeParcelVideo = ParcelVideoTarget(
-                    title: parcel?.displayName ?? "Parcel Video",
-                    url: url,
-                    verifiedHost: host
-                )
-            case .webPage:
-                let webDecision = SharedMediaUrlValidator.validate(
-                    url.absoluteString,
-                    face: nil,
-                    endpointPolicy: lifecycleStore.endpointSecurityPolicy,
-                    preferences: sharedMediaStore.preferences
-                )
-                switch webDecision {
-                case .allowed(let validatedUrl, _):
-                    controller.buildStatusMessage = nil
-                    let snapshot = ParcelMediaSnapshotBuilder.snapshot(
-                        title: parcel?.displayName ?? "Parcel Media",
-                        url: validatedUrl
+                pendingParcelMediaLaunch = .directVideo(target)
+                parcelMediaFilterStore.setPendingPrompt(
+                    PendingParcelMediaPrompt(
+                        url: target.url,
+                        host: normalizedHost,
+                        parcelName: parcel?.displayName ?? "Current Parcel",
+                        mediaKind: .video
                     )
-                    controller.openSharedMedia(snapshot, faceIndex: 0)
-                case .blocked(let reason):
-                    controller.buildStatusMessage = reason
-                }
+                )
+            case .allow:
+                pendingParcelMediaLaunch = nil
+                launchApprovedWorldParcelMedia(.directVideo(target))
+            }
+        case .webPage(let snapshot):
+            guard let rawFaceUrl = snapshot.faces.first?.currentUrl,
+                  let url = URL(string: rawFaceUrl) else {
+                pendingParcelMediaLaunch = nil
+                launchApprovedWorldParcelMedia(.webPage(snapshot))
+                return
+            }
+            switch parcelMediaFilterStore.evaluate(url: url) {
+            case .deny(let reason):
+                pendingParcelMediaLaunch = nil
+                controller.buildStatusMessage = reason
+            case .prompt(let normalizedHost):
+                controller.buildStatusMessage = nil
+                pendingParcelMediaLaunch = .webPage(snapshot)
+                parcelMediaFilterStore.setPendingPrompt(
+                    PendingParcelMediaPrompt(
+                        url: url,
+                        host: normalizedHost,
+                        parcelName: parcel?.displayName ?? "Current Parcel",
+                        mediaKind: .webPage
+                    )
+                )
+            case .allow:
+                pendingParcelMediaLaunch = nil
+                launchApprovedWorldParcelMedia(.webPage(snapshot))
             }
         case .blocked(let reason):
+            pendingParcelMediaLaunch = nil
             controller.buildStatusMessage = reason
-        case .empty:
-            controller.buildStatusMessage = "No parcel media URL is set for this parcel."
+        }
+    }
+
+    private func handleMediaFilterPromptAction(
+        _ action: ParcelMediaFilterAction,
+        prompt: PendingParcelMediaPrompt
+    ) {
+        parcelMediaFilterStore.recordDecision(action, for: prompt.host)
+        guard prompt.mediaKind != .audio else { return }
+        let pending = pendingParcelMediaLaunch
+        pendingParcelMediaLaunch = nil
+
+        switch action {
+        case .allowOnce, .alwaysAllow:
+            if let pending {
+                launchApprovedWorldParcelMedia(pending)
+            }
+        case .denyOnce, .alwaysDeny:
+            if case .deny(let reason) = parcelMediaFilterStore.evaluate(url: prompt.url) {
+                controller.buildStatusMessage = reason
+            }
+        }
+    }
+
+    private func launchApprovedWorldParcelMedia(_ launch: PendingWorldParcelMediaLaunch) {
+        controller.buildStatusMessage = nil
+        switch launch {
+        case .directVideo(let target):
+            parcelAudioPlayer.setParcelVideoActive(true)
+            activeParcelVideo = target
+        case .webPage(let snapshot):
+            controller.openSharedMedia(snapshot, faceIndex: 0)
         }
     }
 
@@ -3057,6 +3453,12 @@ struct WorldViewportHostView: View {
             pipEnabled = PictureInPictureWorldToolsPolicy
                 .requestedEnabled(current: pipEnabled)
             syncPictureInPictureEligibility()
+        case .toggleHighlightTransparent:
+            renderingSettingsStore.toggleHighlightTransparent()
+        case .openBeaconsPanel:
+            controller.cockpit.zenMode = false
+            controller.selectedPick = nil
+            controller.cockpit.activeTool = .beacons
         case .presentRlvaAuditSheet:
             showingRlvaAuditSheet = true
         case .presentDiagnosticsSheet:
@@ -3082,6 +3484,8 @@ struct WorldViewportHostView: View {
             }
         case .presentPoserSheet:
             showingPoserSheet = true
+        case .presentPoseStandSheet:
+            showingPoseStandSheet = true
         case .presentOutfitLookbookSheet:
             showingOutfitLookbookSheet = true
         case .presentAvatarHealthSheet:
@@ -3378,32 +3782,14 @@ struct WorldViewportHostView: View {
     }
 
     private var renderFallbackBanner: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(renderingSettingsStore.renderBackendStatus.fallbackReason ?? "Running on Reduced Metal.")
-                .linkpointFont(.footnote)
-                .foregroundStyle(.primary)
-            HStack(spacing: 12) {
-                Button(L10n.Common.dismiss.key) { renderingSettingsStore.dismissRenderFallbackNotice() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .frame(minHeight: 48)
-                    .accessibilityIdentifier("render_fallback_dismiss_button")
-                Button(L10n.Shell.Connected.openGraphicsSettings.key) {
-                    renderingSettingsStore.dismissRenderFallbackNotice()
-                    openGraphicsSettings()
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .frame(minHeight: 48)
-                .accessibilityIdentifier("render_fallback_settings_button")
+        AccessibleRenderFallbackBanner(
+            message: renderingSettingsStore.renderBackendStatus.fallbackReason ?? "Running on Reduced Metal.",
+            onDismiss: { renderingSettingsStore.dismissRenderFallbackNotice() },
+            onOpenSettings: {
+                renderingSettingsStore.dismissRenderFallbackNotice()
+                openGraphicsSettings()
             }
-        }
-        .padding(10)
-        .background(
-            theme.translucentSurfaceStyle(.ultraThinMaterial, reduceTransparency: reduceTransparency),
-            in: RoundedRectangle(cornerRadius: 10)
         )
-        .accessibilityIdentifier("render_fallback_banner")
     }
 
     private var avatarMuteConfirmationSpec: ConfirmDestructiveSpec? {
@@ -3417,11 +3803,34 @@ struct WorldViewportHostView: View {
     ) -> WorldPickAvatarContext {
         let matched = nearbyObjects.first { $0.localId == pick.localId }
         let resolvedUuid = pick.fullId ?? matched?.fullId.flatMap(UUID.init(uuidString:))
+        let isSeated = controller.cockpit.isSeated || renderingSettingsStore.movementLocomotion.isSeated
+        let runSitRestrictions = RlvaRuntimeEnforcementCoordinator.runSitRestrictions(
+            from: commerceInventoryStore.rlvaRestrictions
+        )
+        let canSitOnGround = RlvaRunSitLockPolicy.groundSitChipEnabled(
+            restrictions: runSitRestrictions
+        )
+        let sitOnGroundDisabledReason: String? = if !runSitRestrictions.canSit {
+            RlvaRuntimeEnforcementCoordinator.sitBlockedNotice(for: .sitLocked)
+        } else if !runSitRestrictions.canSitGround {
+            RlvaRuntimeEnforcementCoordinator.sitBlockedNotice(for: .groundSitLocked)
+        } else {
+            nil
+        }
+        let canUnsit = runSitRestrictions.canUnsit
+        let standUpDisabledReason: String? = canUnsit
+            ? nil
+            : RlvaRuntimeEnforcementCoordinator.sitBlockedNotice(for: .unsitLocked)
         return WorldPickAvatarContext(
             signedInAgentId: socialChatStore.signedInAgentId,
             isFriend: resolvedUuid.map { socialChatStore.isFriend($0) } ?? false,
             isMuted: resolvedUuid.map { socialChatStore.isResidentMuted($0, name: pick.label) } ?? false,
-            isConnected: socialChatStore.isSessionConnected
+            isConnected: socialChatStore.isSessionConnected,
+            isSeated: isSeated,
+            canSitOnGround: canSitOnGround,
+            canUnsit: canUnsit,
+            sitOnGroundDisabledReason: sitOnGroundDisabledReason,
+            standUpDisabledReason: standUpDisabledReason
         )
     }
 
@@ -3429,6 +3838,10 @@ struct WorldViewportHostView: View {
         switch action.kind {
         case .profile:
             return L10n.Screen.profile
+        case .sitOnGround:
+            return L10n.Shell.TextMode.sitOnGround
+        case .standUp:
+            return L10n.Shell.TextMode.standUp
         case .sendIm:
             return L10n.Profile.sendIm
         case .addFriend:
@@ -3441,6 +3854,10 @@ struct WorldViewportHostView: View {
             return L10n.Shell.Typed.WorldAction.zoomIn
         case .toggleMute:
             return action.isDestructive ? L10n.Shell.Radar.mute : L10n.Shell.Ui.unmute
+        case .derender:
+            return L10n.Shell.Ui.derender
+        case .derenderBlacklist:
+            return L10n.Shell.Ui.blacklist
         case .inspect:
             return L10n.Shell.Docked.inspect
         }
@@ -3453,6 +3870,10 @@ struct WorldViewportHostView: View {
         switch action.kind {
         case .profile:
             return "\(L10n.Shell.Radar.viewProfile.localized(in: locale)) \(residentName)"
+        case .sitOnGround:
+            return L10n.Shell.TextMode.sitOnGround.localized(in: locale)
+        case .standUp:
+            return L10n.Shell.TextMode.standUp.localized(in: locale)
         case .sendIm:
             return "\(L10n.Profile.sendIm.localized(in: locale)) \(residentName)"
         case .addFriend:
@@ -3469,6 +3890,10 @@ struct WorldViewportHostView: View {
             return action.isDestructive
                 ? L10n.Shell.Ui.mute.formatted(in: locale, ["v1": residentName])
                 : L10n.Shell.Ui.unmute2.formatted(in: locale, ["v1": residentName])
+        case .derender:
+            return L10n.Shell.Ui.temporarilyDerender.formatted(in: locale, ["v1": residentName])
+        case .derenderBlacklist:
+            return L10n.Shell.Ui.permanentlyBlacklist.formatted(in: locale, ["v1": residentName])
         case .inspect:
             return L10n.Shell.Ui.inspect.formatted(in: locale, ["v1": residentName])
         }
@@ -3483,6 +3908,11 @@ struct WorldViewportHostView: View {
         case .profile:
             guard let avatarId = resolved.avatarId else { return }
             socialChatStore.openProfile(id: avatarId, name: pick.label)
+        case .sitOnGround:
+            sitOnGround()
+        case .standUp:
+            standUp()
+            controller.dismissPick()
         case .sendIm:
             guard let avatarId = resolved.avatarId else { return }
             socialChatStore.openIm(partnerId: avatarId, partnerName: pick.label)
@@ -3512,6 +3942,10 @@ struct WorldViewportHostView: View {
             } else {
                 pendingAvatarMuteAction = .muteResident(id: avatarId, name: pick.label)
             }
+        case .derender:
+            performDerender(pick: pick, isAvatar: true, permanent: false)
+        case .derenderBlacklist:
+            performDerender(pick: pick, isAvatar: true, permanent: true)
         case .inspect:
             inspectedObjectFocus = .overview
             inspectedObject = pick.fullId != nil
@@ -3528,6 +3962,9 @@ struct WorldViewportHostView: View {
             ? WorldViewportActionCoordinator.inspectObject(for: pick)
             : resolved.object
         let canSit = WorldViewportActionCoordinator.canSit(on: pick) && !resolved.isAvatar
+        let distanceText = resolved.isAvatar
+            ? String(format: "Avatar · %.1f m away", pick.distanceMeters)
+            : String(format: "%.1f m away", pick.distanceMeters)
 
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
@@ -3536,13 +3973,9 @@ struct WorldViewportHostView: View {
                         .linkpointFont(.headline)
                         .linkpointHeading(.h2)
                         .lineLimit(1)
-                    Text(
-                        resolved.isAvatar
-                            ? String(format: "Avatar · %.1f m away", pick.distanceMeters)
-                            : String(format: "%.1f m away", pick.distanceMeters)
-                    )
-                    .linkpointFont(.caption)
-                    .foregroundStyle(.secondary)
+                    Text(distanceText)
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
                 Button(action: { controller.dismissPick() }, label: {
@@ -3742,6 +4175,32 @@ struct WorldViewportHostView: View {
                         .accessibilityIdentifier("world_pick_build_button")
                     }
 
+                    if resolved.showDerender {
+                        Button {
+                            performDerender(pick: pick, isAvatar: false, permanent: false)
+                        } label: {
+                            Label(L10n.Shell.Ui.derender.key, systemImage: "eye.slash")
+                                .frame(maxWidth: .infinity, minHeight: 48)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityLabel(
+                            L10n.Shell.Ui.temporarilyDerender.formatted(in: locale, ["v1": "\(pick.label)"])
+                        )
+                        .accessibilityIdentifier("world_pick_derender_button")
+
+                        Button(role: .destructive) {
+                            performDerender(pick: pick, isAvatar: false, permanent: true)
+                        } label: {
+                            Label(L10n.Shell.Ui.blacklist.key, systemImage: "eye.slash.fill")
+                                .frame(maxWidth: .infinity, minHeight: 48)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityLabel(
+                            L10n.Shell.Ui.permanentlyBlacklist.formatted(in: locale, ["v1": "\(pick.label)"])
+                        )
+                        .accessibilityIdentifier("world_pick_blacklist_button")
+                    }
+
                     if resolved.showDelete {
                         Button(role: .destructive) {
                             pendingDeletePick = pick
@@ -3762,6 +4221,7 @@ struct WorldViewportHostView: View {
             theme.translucentSurfaceStyle(.regularMaterial, reduceTransparency: reduceTransparency),
             in: RoundedRectangle(cornerRadius: 12)
         )
+        .linkpointPoliteStatus("\(pick.label), \(distanceText)")
         .accessibilityIdentifier("world_pick_card")
     }
 
@@ -3775,6 +4235,7 @@ struct WorldViewportHostView: View {
         let selectedIds = controller.buildSelection.selectedLocalIds.isEmpty
             ? [localId]
             : controller.buildSelection.selectedLocalIds
+        let initialFeatures = controller.currentFeatures(for: localId)
         if let selfAttachment = renderingSettingsStore.sceneStore.selfAttachment(localId: localId) {
             return BuildStudioTarget(
                 localId: localId,
@@ -3783,6 +4244,7 @@ struct WorldViewportHostView: View {
                 initialFaceIndex: initialFaceIndex,
                 initialTab: initialTab,
                 initialTransform: selfAttachment.attachmentTransform,
+                initialFeatures: initialFeatures,
                 selectedLocalIds: selectedIds,
                 editLinked: controller.buildSelection.editLinked,
                 permissions: currentBuildPermissions,
@@ -3798,6 +4260,7 @@ struct WorldViewportHostView: View {
             initialFaceIndex: initialFaceIndex,
             initialTab: initialTab,
             initialTransform: transform,
+            initialFeatures: initialFeatures,
             selectedLocalIds: selectedIds,
             editLinked: controller.buildSelection.editLinked,
             permissions: currentBuildPermissions
@@ -4050,6 +4513,18 @@ struct WorldViewportHostView: View {
                                     initialFaceIndex: pick.face
                                 )
                             )
+                        }
+                    )
+                }
+                if resolved.showDerender {
+                    actions.append(
+                        DesktopObjectContextMenuAction(title: L10n.Shell.Ui.derender.localized(in: locale)) {
+                            performDerender(pick: pick, isAvatar: false, permanent: false)
+                        }
+                    )
+                    actions.append(
+                        DesktopObjectContextMenuAction(title: L10n.Shell.Ui.blacklist.localized(in: locale)) {
+                            performDerender(pick: pick, isAvatar: false, permanent: true)
                         }
                     )
                 }
@@ -4356,4 +4831,9 @@ struct SoundRadarRingView: View {
         return "Sound radar: \(blips.count) nearby \(noun), "
             + "loudest \(loudest.compassDirection)"
     }
+}
+
+private enum PendingWorldParcelMediaLaunch {
+    case directVideo(ParcelVideoTarget)
+    case webPage(ObjectMediaSnapshot)
 }

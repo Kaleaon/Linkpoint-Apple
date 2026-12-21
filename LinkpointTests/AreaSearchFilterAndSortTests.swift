@@ -202,6 +202,10 @@ final class AreaSearchFilterAndSortTests: XCTestCase {
             canTakeCopyCapability: false,
             canDeleteCapability: false
         )
+        XCTAssertTrue(limited.hasMenu)
+        XCTAssertTrue(limited.isEnabled(.touch))
+        XCTAssertTrue(limited.isEnabled(.derender))
+        XCTAssertTrue(limited.isEnabled(.derenderBlacklist))
         XCTAssertFalse(limited.isEnabled(.buy))
         XCTAssertEqual(limited.disabledReason(for: .buy), "This object is not for sale.")
         XCTAssertFalse(limited.isEnabled(.take))
@@ -211,16 +215,67 @@ final class AreaSearchFilterAndSortTests: XCTestCase {
         XCTAssertFalse(limited.isEnabled(.delete))
         XCTAssertNotNil(limited.disabledReason(for: .delete))
 
-        let avatarRow = AreaSearchRowActionAvailability(
+        let otherAvatarRow = AreaSearchRowActionAvailability(
             isConnected: true,
             isAvatar: true,
+            isLocalAvatar: false,
             isForSale: false,
             canBuyCapability: true,
             canTakeCapability: true,
             canTakeCopyCapability: true,
             canDeleteCapability: true
         )
-        XCTAssertFalse(avatarRow.hasMenu)
-        XCTAssertFalse(avatarRow.isEnabled(.delete))
+        XCTAssertTrue(otherAvatarRow.hasMenu)
+        XCTAssertTrue(otherAvatarRow.isEnabled(.derender))
+        XCTAssertTrue(otherAvatarRow.isEnabled(.derenderBlacklist))
+        XCTAssertFalse(otherAvatarRow.isEnabled(.touch))
+        XCTAssertFalse(otherAvatarRow.isEnabled(.buy))
+        XCTAssertFalse(otherAvatarRow.isEnabled(.take))
+        XCTAssertFalse(otherAvatarRow.isEnabled(.takeCopy))
+        XCTAssertFalse(otherAvatarRow.isEnabled(.delete))
+
+        let localAvatarRow = AreaSearchRowActionAvailability(
+            isConnected: true,
+            isAvatar: true,
+            isLocalAvatar: true,
+            isForSale: false,
+            canBuyCapability: true,
+            canTakeCapability: true,
+            canTakeCopyCapability: true,
+            canDeleteCapability: true
+        )
+        XCTAssertFalse(localAvatarRow.hasMenu)
+        for action in AreaSearchRowActionKind.allCases {
+            XCTAssertFalse(localAvatarRow.isEnabled(action))
+            XCTAssertNotNil(localAvatarRow.disabledReason(for: action))
+        }
+
+        let disconnectedObject = AreaSearchRowActionAvailability(
+            isConnected: false,
+            isAvatar: false,
+            isForSale: true,
+            canBuyCapability: true,
+            canTakeCapability: true,
+            canTakeCopyCapability: true,
+            canDeleteCapability: true
+        )
+        for action in AreaSearchRowActionKind.allCases {
+            XCTAssertFalse(disconnectedObject.isEnabled(action))
+            XCTAssertNotNil(disconnectedObject.disabledReason(for: action))
+        }
+
+        let disconnectedAvatar = AreaSearchRowActionAvailability(
+            isConnected: false,
+            isAvatar: true,
+            isLocalAvatar: false,
+            isForSale: false,
+            canBuyCapability: false,
+            canTakeCapability: false,
+            canTakeCopyCapability: false,
+            canDeleteCapability: false
+        )
+        XCTAssertFalse(disconnectedAvatar.isEnabled(.derender))
+        XCTAssertFalse(disconnectedAvatar.isEnabled(.derenderBlacklist))
+        XCTAssertFalse(AreaSearchRowActionAvailability.none.hasMenu)
     }
 }

@@ -20,14 +20,16 @@ import simd
 
 // MARK: - Core 13 Material Names & Validated Package
 
-/// Canonical set of 14 shared Filament 1.81.0 material packages bundled in the iOS app.
+/// Canonical set of 17 shared Filament 1.81.0 material packages bundled in the iOS app.
 enum FilamentMaterialName: String, CaseIterable, Equatable, Hashable {
+    case beacon
     case clouds
     case flat
     case particle
     case particleAdd = "particle_add"
     case prim
     case primBlend = "prim_blend"
+    case primBlendHighlight = "prim_blend_highlight"
     case primLit = "prim_lit"
     case primLitBlend = "prim_lit_blend"
     case primLitMask = "prim_lit_mask"
@@ -36,6 +38,7 @@ enum FilamentMaterialName: String, CaseIterable, Equatable, Hashable {
     case terrain
     case underwater
     case water
+    case waterLit = "water_lit"
 
     var resourceName: String { rawValue }
     var fileName: String { "\(rawValue).filamat" }
@@ -317,11 +320,27 @@ enum FilamentMaterialCatalog {
 
 // MARK: - Frame Pipeline Coordinator (Wires the 9 Dormant Rendering Subsystems)
 
+/// Typed value-type container for the 11 `weather_precip.filamat` shader uniforms,
+/// avoiding per-frame `[String: [Float]]` heap dictionary allocations.
+struct WeatherPrecipUniforms: Equatable {
+    let cameraPos: SIMD3<Float>
+    let volumeSize: SIMD3<Float>
+    let time: Float
+    let density: Float
+    let kind: Float
+    let fallSpeed: Float
+    let windDrift: SIMD2<Float>
+    let dropSize: SIMD2<Float>
+    let swayAmp: Float
+    let tint: SIMD3<Float>
+    let lightningBoost: Float
+}
+
 /// Per-frame output produced by `FilamentFramePipelineCoordinator` and applied
 /// to the native Filament bridge by `FilamentWorldRenderEngine`.
 struct FilamentFrameStepOutput {
     let visibleCandidates: [SceneDrawCandidate]
-    let drawnRecords: [DiagnosticDrawnRecord]
+    let drawnCount: Int
     let objectsInRegion: Int
     let culledCount: Int
     let avatarCount: Int
@@ -331,10 +350,25 @@ struct FilamentFrameStepOutput {
     let reflectionsRebuilt: Bool
     let spotShadowWinners: Set<Int64>
     let sunShadowSplits: SunSplits
-    let avatarJointPalettes: [Int64: [[Float]]]
+    let avatarJointPalettes: [Int64: [Float]]
     let weatherTimeSeconds: Float
-    let weatherUniformValues: [String: [Float]]
+    let weatherUniforms: WeatherPrecipUniforms
     let pipelineTelemetry: RenderPipelineTelemetry
+
+    /// On-demand compatibility view for callers that still inspect
+    /// `[DiagnosticDrawnRecord]` without allocating during `stepFrame`.
+    var drawnRecords: [DiagnosticDrawnRecord] {
+        visibleCandidates.map { candidate in
+            let obj = candidate.object
+            return DiagnosticDrawnRecord(
+                localId: obj.localId,
+                geometryKind: obj.isAvatar ? "avatar" : (obj.isMesh ? "mesh" : "prim"),
+                meshLod: obj.isMesh ? "high" : nil,
+                skinningMode: obj.isAvatar ? "skinned" : "rigid",
+                faceCount: 6
+            )
+        }
+    }
 }
 
 /// Pure-Swift frame coordinator wiring all nine previously-dormant rendering
@@ -381,6 +415,26 @@ final class FilamentFramePipelineCoordinator {
             altInverseBind: nil
         )
     }()
+
+    /// Precomputed static flattened 64-float (4 joints × 16 column-major floats)
+    /// joint palette for `defaultAvatarSkin`, computed once and shared across frames.
+    static let defaultAvatarFlatJointPalette: [Float] = {
+        let pelvis = MeshSkinner.translation(0, 0, 0)
+        var flat: [Float] = []
+        flat.reserveCapacity(defaultAvatarSkin.inverseBind.count * 16)
+        for j in 0 ..< defaultAvatarSkin.inverseBind.count {
+            let jointMat = MeshSkinner.unknownJointPaletteMatrix(
+                skin: defaultAvatarSkin,
+                pelvisMatrix: pelvis,
+                jointIndex: j
+            )
+            flat.append(contentsOf: jointMat)
+        }
+        return flat
+    }()
+
+    /// Number of joints in `defaultAvatarFlatJointPalette`.
+    static let defaultAvatarJointCount: Int = defaultAvatarSkin.inverseBind.count
 
     init(initialSkybox: AnyObject? = nil) {
         self.reflectionsManager = ReflectionsManager(initialSkybox: initialSkybox)
@@ -576,21 +630,12 @@ final class FilamentFramePipelineCoordinator {
             lastBoundRefractionTexture = currentRefraction
         }
 
-        // 4. MeshSkinner (compute joint palettes for visible avatars)
-        var avatarJointPalettes: [Int64: [[Float]]] = [:]
+        // 4. MeshSkinner (record visible avatars referencing the pre-flattened joint palette)
+        var avatarJointPalettes: [Int64: [Float]] = [:]
+        var visibleAvatars = 0
         for candidate in culling.candidates where candidate.object.isAvatar {
-            let pelvis = MeshSkinner.translation(0, 0, 0)
-            var palette: [[Float]] = []
-            palette.reserveCapacity(Self.defaultAvatarSkin.inverseBind.count)
-            for j in 0 ..< Self.defaultAvatarSkin.inverseBind.count {
-                let jointMat = MeshSkinner.unknownJointPaletteMatrix(
-                    skin: Self.defaultAvatarSkin,
-                    pelvisMatrix: pelvis,
-                    jointIndex: j
-                )
-                palette.append(jointMat)
-            }
-            avatarJointPalettes[candidate.object.localId] = palette
+            visibleAvatars += 1
+            avatarJointPalettes[candidate.object.localId] = Self.defaultAvatarFlatJointPalette
         }
 
         // 5. SpotShadow (2-slot spot winners) + SunShadow (4-split CSM)
@@ -618,39 +663,29 @@ final class FilamentFramePipelineCoordinator {
             leftAxis: CameraVec3(x: camLeft.x, y: camLeft.y, z: camLeft.z)
         )
 
-        // 6. WeatherPrecipMaterial (foreground-only uTime + 11 uniforms)
+        // 6. WeatherPrecipMaterial (foreground-only uTime + 11 typed uniforms)
         if WeatherPrecipMaterial.shouldAdvanceTime(sceneIsActive: sceneIsActive) {
             weatherElapsedSeconds += max(dt, 0)
         }
-        let weatherUniforms: [String: [Float]] = [
-            "uCameraPos": [cameraPose.eye.x, cameraPose.eye.y, cameraPose.eye.z],
-            "uVolumeSize": [24.0, 24.0, 18.0],
-            "uTime": [weatherElapsedSeconds],
-            "uDensity": [weatherDensity],
-            "uKind": [weatherKind],
-            "uFallSpeed": [weatherKind > 0.5 ? 1.8 : 9.5],
-            "uWindDrift": [0.4, 0.2],
-            "uDropSize": [weatherKind > 0.5 ? 0.08 : 0.02, weatherKind > 0.5 ? 0.08 : 0.35],
-            "uSwayAmp": [weatherKind > 0.5 ? 0.35 : 0.05],
-            "uTint": [0.85, 0.90, 0.98],
-            "uLightningBoost": [0.0],
-        ]
+        let weatherUniforms = WeatherPrecipUniforms(
+            cameraPos: cameraPose.eye,
+            volumeSize: SIMD3<Float>(24.0, 24.0, 18.0),
+            time: weatherElapsedSeconds,
+            density: weatherDensity,
+            kind: weatherKind,
+            fallSpeed: weatherKind > 0.5 ? 1.8 : 9.5,
+            windDrift: SIMD2<Float>(0.4, 0.2),
+            dropSize: SIMD2<Float>(
+                weatherKind > 0.5 ? 0.08 : 0.02,
+                weatherKind > 0.5 ? 0.08 : 0.35
+            ),
+            swayAmp: weatherKind > 0.5 ? 0.35 : 0.05,
+            tint: SIMD3<Float>(0.85, 0.90, 0.98),
+            lightningBoost: 0.0
+        )
 
-        // 7. Drawn records & RenderPipelineTelemetry for SceneDiagnosticsSnapshot
-        var drawnRecords: [DiagnosticDrawnRecord] = []
-        drawnRecords.reserveCapacity(culling.candidates.count)
-        var visibleAvatars = 0
-        for candidate in culling.candidates {
-            let obj = candidate.object
-            if obj.isAvatar { visibleAvatars += 1 }
-            drawnRecords.append(DiagnosticDrawnRecord(
-                localId: obj.localId,
-                geometryKind: obj.isAvatar ? "avatar" : (obj.isMesh ? "mesh" : "prim"),
-                meshLod: obj.isMesh ? "high" : nil,
-                skinningMode: obj.isAvatar ? "skinned" : "rigid",
-                faceCount: 6
-            ))
-        }
+        // 7. Count-based diagnostics & RenderPipelineTelemetry for SceneDiagnosticsSnapshot
+        let drawnCount = culling.candidates.count
 
         let telemetry = RenderPipelineTelemetry(
             backendLabel: "Filament (Metal)",
@@ -672,7 +707,7 @@ final class FilamentFramePipelineCoordinator {
 
         return FilamentFrameStepOutput(
             visibleCandidates: culling.candidates,
-            drawnRecords: drawnRecords,
+            drawnCount: drawnCount,
             objectsInRegion: cullIndex.objectCount,
             culledCount: culling.culledCount,
             avatarCount: visibleAvatars,
@@ -684,7 +719,7 @@ final class FilamentFramePipelineCoordinator {
             sunShadowSplits: sunShadowSplits,
             avatarJointPalettes: avatarJointPalettes,
             weatherTimeSeconds: weatherElapsedSeconds,
-            weatherUniformValues: weatherUniforms,
+            weatherUniforms: weatherUniforms,
             pipelineTelemetry: telemetry
         )
     }

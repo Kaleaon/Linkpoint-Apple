@@ -170,6 +170,7 @@ struct TeleportProgressView: View {
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.linkpointHighContrast) private var highContrast
     @Environment(\.linkpointColourblindPreset) private var colourblindPreset
+    @Environment(\.linkpointReduceTransparency) private var reduceTransparency
     /// The session to display. The parent passes the bridge's
     /// published `teleportSession`; a nil session never reaches
     /// this view (the sheet presents only while it is non-nil).
@@ -440,7 +441,7 @@ struct TeleportProgressView: View {
             }
             .padding()
         }
-        .background(.bar)
+        .background(theme.translucentBarStyle(reduceTransparency: reduceTransparency))
     }
 }
 

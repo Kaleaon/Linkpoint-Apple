@@ -546,7 +546,8 @@ struct ChangeThumbnailSheetView: View {
                     framingMode: .crop
                 )
                 let quote = try await commerceInventoryStore.requestThumbnailUploadQuote(
-                    targetName: target.name
+                    targetName: target.name,
+                    labels: .localized(in: locale)
                 )
                 busyMessage = nil
                 pendingUpload = PendingThumbnailUpload(

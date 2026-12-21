@@ -24,7 +24,7 @@ final class MoreHubStyleTests: XCTestCase {
     // MARK: Inventory
 
     func testEnumHasEighteenEntriesInTrunkOrder() {
-        XCTAssertEqual(MoreScreen.allCases.count, 18)
+        XCTAssertEqual(MoreScreen.allCases.count, 19)
         XCTAssertEqual(MoreScreen.allCases.prefix(4).map { $0.rawValue },
                        ["inventory", "outfits", "groups", "gridSearch"])
         XCTAssertEqual(MoreScreen.allCases.last, .developerSettings)
@@ -37,7 +37,7 @@ final class MoreHubStyleTests: XCTestCase {
 
     func testSectionCountsAreThreeEightTwo() {
         XCTAssertEqual(MoreSection.avatarCreation.items.count, 3)
-        XCTAssertEqual(MoreSection.worldSocial.items.count, 8)
+        XCTAssertEqual(MoreSection.worldSocial.items.count, 9)
         XCTAssertEqual(MoreSection.viewerSystem.items.count, 2)
     }
 
@@ -45,7 +45,7 @@ final class MoreHubStyleTests: XCTestCase {
         XCTAssertEqual(MoreSection.avatarCreation.items,
                        [.gestures, .assetUpload, .controls])
         XCTAssertEqual(MoreSection.worldSocial.items,
-                       [.areaSearch, .objects, .parcel, .sound,
+                       [.areaSearch, .objects, .parcel, .regionEstate, .sound,
                         .contacts, .blocked, .calendar, .marketplace])
         XCTAssertEqual(MoreSection.viewerSystem.items,
                        [.settings, .diagnostics])
@@ -55,7 +55,7 @@ final class MoreHubStyleTests: XCTestCase {
         XCTAssertNil(MoreScreen.developerSettings.section)
         XCTAssertFalse(MoreScreen.developerSettings.isQuickTile)
         XCTAssertFalse(MoreScreen.listedScreens.contains(.developerSettings))
-        XCTAssertEqual(MoreScreen.listedScreens.count, 17)
+        XCTAssertEqual(MoreScreen.listedScreens.count, 18)
     }
 
     func testMarketplaceHiddenWhenGridHasNoMarketplaceURL() {
@@ -109,7 +109,7 @@ final class MoreHubStyleTests: XCTestCase {
     func testSfSymbolsAreNonEmptyAndDistinct() {
         let symbols = MoreScreen.allCases.map { $0.sfSymbol }
         XCTAssertTrue(symbols.allSatisfy { !$0.isEmpty })
-        XCTAssertEqual(Set(symbols).count, 18)
+        XCTAssertEqual(Set(symbols).count, 19)
     }
 
     func testSfSymbolSpotValues() {
@@ -354,6 +354,7 @@ final class MoreHubStyleTests: XCTestCase {
         XCTAssertEqual(MoreScreen.areaSearch.route, .areaSearch)
         XCTAssertEqual(MoreScreen.objects.route, .objects)
         XCTAssertEqual(MoreScreen.parcel.route, .parcel)
+        XCTAssertEqual(MoreScreen.regionEstate.route, .regionEstate)
         XCTAssertEqual(MoreScreen.sound.route, .sound)
         XCTAssertEqual(MoreScreen.contacts.route, .contacts)
         XCTAssertEqual(MoreScreen.blocked.route, .blocked)
@@ -625,5 +626,66 @@ final class SettingsCatalogLocalizationTests: XCTestCase {
                 locale: Locale(identifier: "fr")
             ).contains { $0.destinationId == "developerSettings" }
         )
+    }
+}
+
+final class MoreHubSectionCollapsePolicyTests: XCTestCase {
+    func testViewerSystemCollapsedByDefault() {
+        let collapsed =
+            MoreHubSectionCollapsePolicy.defaultCollapsedSections
+        XCTAssertEqual(collapsed, [.viewerSystem])
+        XCTAssertFalse(
+            MoreHubSectionCollapsePolicy.isExpanded(
+                .viewerSystem,
+                collapsedSections: collapsed,
+                isSearching: false))
+        XCTAssertTrue(
+            MoreHubSectionCollapsePolicy.isExpanded(
+                .avatarCreation,
+                collapsedSections: collapsed,
+                isSearching: false))
+        XCTAssertTrue(
+            MoreHubSectionCollapsePolicy.isExpanded(
+                .worldSocial,
+                collapsedSections: collapsed,
+                isSearching: false))
+    }
+
+    func testSettingsRowStaysVisibleWhileCollapsed() {
+        let visible = MoreHubSectionCollapsePolicy.visibleItems(
+            .viewerSystem,
+            items: [.settings, .diagnostics],
+            collapsedSections: [.viewerSystem],
+            isSearching: false)
+        XCTAssertEqual(visible, [.settings])
+    }
+
+    func testSearchingForcesExpandedAndToggleRoundTrips() {
+        XCTAssertTrue(
+            MoreHubSectionCollapsePolicy.isExpanded(
+                .viewerSystem,
+                collapsedSections: [.viewerSystem],
+                isSearching: true))
+        XCTAssertEqual(
+            MoreHubSectionCollapsePolicy.visibleItems(
+                .viewerSystem,
+                items: [.settings, .diagnostics],
+                collapsedSections: [.viewerSystem],
+                isSearching: true),
+            [.settings, .diagnostics])
+        let opened = MoreHubSectionCollapsePolicy.toggled(
+            .viewerSystem, in: [.viewerSystem])
+        XCTAssertTrue(opened.isEmpty)
+        XCTAssertEqual(
+            MoreHubSectionCollapsePolicy.toggled(
+                .viewerSystem, in: opened),
+            [.viewerSystem])
+        XCTAssertEqual(
+            MoreHubSectionCollapsePolicy.visibleItems(
+                .worldSocial,
+                items: [.contacts, .blocked],
+                collapsedSections: [.worldSocial],
+                isSearching: false),
+            [])
     }
 }
