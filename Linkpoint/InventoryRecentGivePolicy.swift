@@ -172,27 +172,46 @@ enum InventoryRecentGivePolicy {
     }
 
     /// Filter by selected asset types (effective type, so links match
-    /// their target) and sort — Android filterAndSortItems.
+    /// their target), optional permission/creator/link/search-scope filter,
+    /// and sort — Android filterAndSortItems.
     static func filterAndSort(state: InventorySnapshot,
                               items: [InventoryItemInfo],
                               selectedAssetTypes: Set<Int>,
-                              sortOrder: InventoryItemSortOrder) -> [InventoryItemInfo] {
-        let filtered = selectedAssetTypes.isEmpty
-            ? items
-            : items.filter { selectedAssetTypes.contains(state.effectiveAssetType($0)) }
+                              sortOrder: InventoryItemSortOrder,
+                              filter: InventoryFilterState = InventoryFilterState(),
+                              query: String = "",
+                              selfId: UUID? = nil) -> [InventoryItemInfo] {
+        let filtered = items.filter { item in
+            if !selectedAssetTypes.isEmpty,
+               !selectedAssetTypes.contains(state.effectiveAssetType(item)) {
+                return false
+            }
+            if filter.hasActiveItemFilter || !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return InventoryTabsPolicy.matchesFilters(
+                    state: state,
+                    item: item,
+                    query: query,
+                    filter: filter,
+                    selfId: selfId
+                )
+            }
+            return true
+        }
         return sorted(filtered, sortOrder: sortOrder)
     }
 
     /// Loaded, non-trashed items inside the Recent window, optionally
-    /// chip-filtered and query-filtered — Android recentItems, with
-    /// unknown creation dates excluded (see header).
+    /// chip-filtered, permission/creator/link-filtered, and query-filtered —
+    /// Android recentItems, with unknown creation dates excluded (see header).
     static func recentItems(state: InventorySnapshot,
                             window: InventoryRecentTimeWindow,
                             nowEpochSec: Int64,
                             loginEpochSec: Int64?,
                             selectedAssetTypes: Set<Int> = [],
                             query: String = "",
-                            sortOrder: InventoryItemSortOrder = .newestFirst) -> [InventoryItemInfo] {
+                            sortOrder: InventoryItemSortOrder = .newestFirst,
+                            filter: InventoryFilterState = InventoryFilterState(),
+                            selfId: UUID? = nil) -> [InventoryItemInfo] {
         guard let cutoff = window.cutoffEpochSec(
             nowEpochSec: nowEpochSec, loginEpochSec: loginEpochSec
         ) else {
@@ -211,9 +230,13 @@ enum InventoryRecentGivePolicy {
                    !selectedAssetTypes.contains(state.effectiveAssetType(item)) {
                     continue
                 }
-                if !trimmed.isEmpty,
-                   !item.name.localizedCaseInsensitiveContains(trimmed),
-                   !item.description.localizedCaseInsensitiveContains(trimmed) {
+                if !InventoryTabsPolicy.matchesFilters(
+                    state: state,
+                    item: item,
+                    query: trimmed,
+                    filter: filter,
+                    selfId: selfId
+                ) {
                     continue
                 }
                 matches.append(item)

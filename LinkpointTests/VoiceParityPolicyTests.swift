@@ -328,3 +328,31 @@ final class MicRecorderLabelsTests: XCTestCase {
         XCTAssertEqual(labels.stop, "Stop")
     }
 }
+
+final class MicRecorderSheetWiringTests: XCTestCase {
+    func testRawFailuresResolveToLocalizedGenericLabels() {
+        let labels = MicRecorderLabels.english
+        let raw = NSError(domain: "AVAudioEngine", code: -1)
+        XCTAssertEqual(
+            MicRecorderFailurePolicy.captureDisplayMessage(
+                for: raw, unavailableMessage: labels.unavailable),
+            labels.unavailable)
+        XCTAssertEqual(
+            MicRecorderFailurePolicy.playbackDisplayMessage(
+                for: raw,
+                playbackFailedMessage: labels.playbackFailed),
+            labels.playbackFailed)
+    }
+
+    func testEmptyCaptureFloorAndRetakeLabel() {
+        XCTAssertEqual(
+            MicRecorderShellPolicy.minimumCaptureSeconds, 0.5)
+        XCTAssertFalse(
+            MicRecorderLabels.english.emptyCapture.isEmpty)
+        XCTAssertEqual(MicRecorderLabels.english.retake, "Retake")
+        XCTAssertEqual(
+            MicRecorderLabels.english.countdownText(
+                remainingSeconds: 12.34),
+            "-12.3s")
+    }
+}

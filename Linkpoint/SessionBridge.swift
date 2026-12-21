@@ -2686,7 +2686,7 @@ final class SessionBridge {
             String,
             URLSession,
             @escaping (NotecardParser.ParsedNotecard?, Error?) -> Void
-        ) -> Void = { [weak self] assetId, capUrl, notecardSession, completion in
+        ) -> Void = { [weak self] assetId, capUrl, _, completion in
             let policy = self?.lifecycleStore.endpointSecurityPolicy ?? .publicOnly
             guard (try? policy.validateUrl(capUrl)) != nil,
                   var components = URLComponents(string: capUrl) else {
@@ -2704,8 +2704,9 @@ final class SessionBridge {
             let request = NotecardFetchSession.makeRequest(url: url)
             Task {
                 do {
-                    let (data, response) = try await notecardSession.boundedData(
+                    let (data, response) = try await NotecardFetchSession.boundedData(
                         for: request,
+                        policy: policy,
                         maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
                     )
                     let status = (response as? HTTPURLResponse)?.statusCode ?? 0
@@ -3570,8 +3571,13 @@ final class SessionBridge {
             return true
         }
         commerceInventoryStore.onApplyLegacyObjectTexture = { [weak self] localId, _, textureEntry in
-            guard let session = self?.session, localId > 0 else { return false }
-            let encoded = textureEntry.encodeData()
+            guard let self, let session = self.session, localId > 0 else { return false }
+            let sanitized = self.commerceInventoryStore.localTextureRegistry.sanitizeForSimulator(
+                localId: localId,
+                textureEntry: textureEntry
+            )
+            guard !LocalTextureRegistry.containsSyntheticUuid(in: sanitized) else { return false }
+            let encoded = sanitized.encodeData()
             guard !encoded.isEmpty else { return false }
             let payload = KotlinByteArray(size: Int32(encoded.count))
             for (index, byte) in encoded.enumerated() {
@@ -9018,6 +9024,7 @@ final class SessionBridge {
                     )
                     self.clearSceneStore()
                     self.clearTemporaryBlacklist()
+                    self.commerceInventoryStore.clearLocalTexturesForSessionReset()
                     let action = self.voiceCoordinator.onRegionEntered()
                     if action == .leaveSpatialKeepIntent {
                         self.stopVoiceSpatialTick()
@@ -11349,11 +11356,11 @@ final class SessionBridge {
             throw InventoryBridgeError.noViewerAssetCap
         }
         let policy = lifecycleStore.endpointSecurityPolicy
+        _ = notecardSession
         return try await NotecardFetchSession.fetchScriptSource(
             assetId: assetId,
             viewerAssetCapUrl: capUrl,
-            policy: policy,
-            session: notecardSession
+            policy: policy
         )
     }
 

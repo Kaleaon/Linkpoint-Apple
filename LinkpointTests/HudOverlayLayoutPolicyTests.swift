@@ -238,3 +238,69 @@ final class HudOverlayLayoutPolicyTests: XCTestCase {
                        "hud_padding_bottom")
     }
 }
+
+
+final class HudClusterVisibilityPolicyTests: XCTestCase {
+    func testDefaultsPrimaryVisibleOptInHidden() {
+        let d = HudClusterVisibilitySettings.default
+        XCTAssertTrue(d.showTopEssentialsBar)
+        XCTAssertTrue(d.showMovementPad)
+        XCTAssertTrue(d.showActionCluster)
+        XCTAssertTrue(d.showBottomChatBar)
+        XCTAssertFalse(d.showMiniMap)
+        XCTAssertFalse(d.showPerformanceOverlays)
+        XCTAssertTrue(d.allPrimaryClustersVisible)
+        XCTAssertFalse(d.hasHiddenPrimaryClusters)
+        XCTAssertTrue(d.isDefault)
+    }
+
+    func testShowAllPreservesOptInFlags() {
+        var s = HudClusterVisibilitySettings.default
+        s.showTopEssentialsBar = false
+        s.showMovementPad = false
+        s.showMiniMap = true
+        s.showLagMeter = true
+        let restored = s.withAllPrimaryClustersShown()
+        XCTAssertTrue(restored.allPrimaryClustersVisible)
+        XCTAssertTrue(restored.showMiniMap)
+        XCTAssertTrue(restored.showLagMeter)
+        XCTAssertTrue(restored.showPerformanceOverlays)
+    }
+
+    func testPerformanceToggleAndroidSemantics() {
+        let on = HudClusterVisibilitySettings.default
+            .withPerformanceOverlays(true)
+        XCTAssertTrue(on.showRenderStats)
+        XCTAssertFalse(on.performanceMonitorEnabled)
+        var mixed = on
+        mixed.performanceMonitorEnabled = true
+        XCTAssertEqual(
+            mixed.withPerformanceOverlays(true), mixed)
+        let off = mixed.withPerformanceOverlays(false)
+        XCTAssertFalse(off.showPerformanceOverlays)
+        XCTAssertFalse(off.showRenderStats)
+        XCTAssertFalse(off.performanceMonitorEnabled)
+    }
+
+    func testDecodeMissingKeysAndStoredFalse() {
+        XCTAssertEqual(
+            HudClusterVisibilityPolicy.decode { _ in nil },
+            .default)
+        let stored: [String: Bool] = [
+            HudClusterVisibilityPolicy.movementPadKey: false,
+            HudClusterVisibilityPolicy.miniMapKey: true,
+        ]
+        let decoded = HudClusterVisibilityPolicy.decode {
+            stored[$0]
+        }
+        XCTAssertFalse(decoded.showMovementPad)
+        XCTAssertTrue(decoded.showTopEssentialsBar)
+        XCTAssertTrue(decoded.showMiniMap)
+        XCTAssertEqual(
+            HudClusterVisibilityPolicy.topEssentialsBarKey,
+            "hud_show_top_essentials_bar")
+        XCTAssertEqual(
+            HudClusterVisibilityLabels.english.showAll,
+            "Show All HUD")
+    }
+}
