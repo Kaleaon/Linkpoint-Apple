@@ -698,6 +698,19 @@ final class InWorldSoundVoicePlanner {
         attachedVoiceByObject.removeAll()
     }
 
+    /// Returns the object UUIDs currently emitting sound triggers or attached sounds.
+    func activeSoundObjectIds() -> Set<UUID> {
+        lock.lock()
+        defer { lock.unlock() }
+        var ids = Set(attachedVoiceByObject.keys)
+        for voice in voices.values {
+            if let objectId = voice.objectId {
+                ids.insert(objectId)
+            }
+        }
+        return ids
+    }
+
     /// Computes distance attenuation in `[0.0, 1.0]` using inverse distance
     /// rolloff from 1 m reference with smooth fade-out in the outer quarter
     /// up to 96 m max distance.

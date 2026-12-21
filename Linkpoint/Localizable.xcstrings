@@ -50211,1284 +50211,1284 @@
         }
       }
     },
-      "parcel.experiences.already_in_list": {
-        "extractionState": "manual",
-        "localizations": {
-          "ar": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "هذه التجربة موجودة بالفعل في القائمة المحددة."
-            }
-          },
-          "de": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Dieses Erlebnis befindet sich bereits in der ausgewählten Liste."
-            }
-          },
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "This Experience is already in the selected list."
-            }
-          },
-          "es": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Esta experiencia ya está en la lista seleccionada."
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Cette expérience figure déjà dans la liste sélectionnée."
-            }
-          },
-          "it": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Questa esperienza è già presente nell\\'elenco selezionato."
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "このエクスペリエンスはすでに選択中のリストに含まれています。"
-            }
-          },
-          "ko": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "이 익스피리언스는 선택한 목록에 이미 있습니다."
-            }
-          },
-          "pt-BR": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Esta experiência já está na lista selecionada."
-            }
-          },
-          "ru": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Это впечатление уже есть в выбранном списке."
-            }
-          },
-          "zh-Hans": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "此体验已在所选列表中。"
-            }
+    "parcel.experiences.already_in_list": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هذه التجربة موجودة بالفعل في القائمة المحددة."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Erlebnis befindet sich bereits in der ausgewählten Liste."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Experience is already in the selected list."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta experiencia ya está en la lista seleccionada."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette expérience figure déjà dans la liste sélectionnée."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questa esperienza è già presente nell\\'elenco selezionato."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このエクスペリエンスはすでに選択中のリストに含まれています。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 익스피리언스는 선택한 목록에 이미 있습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta experiência já está na lista selecionada."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это впечатление уже есть в выбранном списке."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此体验已在所选列表中。"
           }
         }
-      },
-      "parcel.experiences.chip_allowed": {
-        "extractionState": "manual",
-        "localizations": {
-          "ar": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "مسموح بها ({count})"
-            }
-          },
-          "de": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Erlaubt ({count})"
-            }
-          },
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Allowed ({count})"
-            }
-          },
-          "es": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Permitidas ({count})"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Autorisées ({count})"
-            }
-          },
-          "it": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Consentite ({count})"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "許可 ({count})"
-            }
-          },
-          "ko": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "허용됨 ({count})"
-            }
-          },
-          "pt-BR": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Permitidas ({count})"
-            }
-          },
-          "ru": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Разрешённые ({count})"
-            }
-          },
-          "zh-Hans": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "已允许 ({count})"
-            }
+      }
+    },
+    "parcel.experiences.chip_allowed": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مسموح بها ({count})"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erlaubt ({count})"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allowed ({count})"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permitidas ({count})"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autorisées ({count})"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consentite ({count})"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "許可 ({count})"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "허용됨 ({count})"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permitidas ({count})"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разрешённые ({count})"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已允许 ({count})"
           }
         }
-      },
-      "parcel.experiences.chip_blocked": {
-        "extractionState": "manual",
-        "localizations": {
-          "ar": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "محظورة ({count})"
-            }
-          },
-          "de": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Blockiert ({count})"
-            }
-          },
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Blocked ({count})"
-            }
-          },
-          "es": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Bloqueadas ({count})"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Bloquées ({count})"
-            }
-          },
-          "it": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Bloccate ({count})"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "ブロック ({count})"
-            }
-          },
-          "ko": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "차단됨 ({count})"
-            }
-          },
-          "pt-BR": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Bloqueadas ({count})"
-            }
-          },
-          "ru": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Заблокированные ({count})"
-            }
-          },
-          "zh-Hans": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "已屏蔽 ({count})"
-            }
+      }
+    },
+    "parcel.experiences.chip_blocked": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "محظورة ({count})"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blockiert ({count})"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blocked ({count})"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bloqueadas ({count})"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bloquées ({count})"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bloccate ({count})"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ブロック ({count})"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "차단됨 ({count})"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bloqueadas ({count})"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заблокированные ({count})"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已屏蔽 ({count})"
           }
         }
-      },
-      "parcel.experiences.chip_key": {
-        "extractionState": "manual",
-        "localizations": {
-          "ar": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "رئيسية ({count})"
-            }
-          },
-          "de": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Schlüssel ({count})"
-            }
-          },
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Key ({count})"
-            }
-          },
-          "es": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Clave ({count})"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Clés ({count})"
-            }
-          },
-          "it": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Chiave ({count})"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "キー ({count})"
-            }
-          },
-          "ko": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "핵심 ({count})"
-            }
-          },
-          "pt-BR": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Principais ({count})"
-            }
-          },
-          "ru": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Ключевые ({count})"
-            }
-          },
-          "zh-Hans": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "核心 ({count})"
-            }
+      }
+    },
+    "parcel.experiences.chip_key": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "رئيسية ({count})"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schlüssel ({count})"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Key ({count})"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clave ({count})"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clés ({count})"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chiave ({count})"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キー ({count})"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "핵심 ({count})"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Principais ({count})"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключевые ({count})"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "核心 ({count})"
           }
         }
-      },
-      "parcel.experiences.empty_allowed": {
-        "extractionState": "manual",
-        "localizations": {
-          "ar": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "لم يتم تكوين أي تجارب مسموح بها."
-            }
-          },
-          "de": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Keine erlaubten Erlebnisse konfiguriert."
-            }
-          },
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "No allowed Experiences configured."
-            }
-          },
-          "es": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "No hay experiencias permitidas configuradas."
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Aucune expérience autorisée configurée."
-            }
-          },
-          "it": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Nessuna esperienza consentita configurata."
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "許可されたエクスペリエンスは設定されていません。"
-            }
-          },
-          "ko": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "설정된 허용 익스피리언스가 없습니다."
-            }
-          },
-          "pt-BR": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Nenhuma experiência permitida configurada."
-            }
-          },
-          "ru": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Разрешённые впечатления не настроены."
-            }
-          },
-          "zh-Hans": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "尚未配置允许的体验。"
-            }
+      }
+    },
+    "parcel.experiences.empty_allowed": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم يتم تكوين أي تجارب مسموح بها."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine erlaubten Erlebnisse konfiguriert."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No allowed Experiences configured."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay experiencias permitidas configuradas."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucune expérience autorisée configurée."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nessuna esperienza consentita configurata."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "許可されたエクスペリエンスは設定されていません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "설정된 허용 익스피리언스가 없습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nenhuma experiência permitida configurada."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разрешённые впечатления не настроены."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未配置允许的体验。"
           }
         }
-      },
-      "parcel.experiences.empty_blocked": {
-        "extractionState": "manual",
-        "localizations": {
-          "ar": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "لم يتم تكوين أي تجارب محظورة."
-            }
-          },
-          "de": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Keine blockierten Erlebnisse konfiguriert."
-            }
-          },
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "No blocked Experiences configured."
-            }
-          },
-          "es": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "No hay experiencias bloqueadas configuradas."
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Aucune expérience bloquée configurée."
-            }
-          },
-          "it": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Nessuna esperienza bloccata configurata."
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "ブロックされたエクスペリエンスは設定されていません。"
-            }
-          },
-          "ko": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "설정된 차단 익스피리언스가 없습니다."
-            }
-          },
-          "pt-BR": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Nenhuma experiência bloqueada configurada."
-            }
-          },
-          "ru": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Заблокированные впечатления не настроены."
-            }
-          },
-          "zh-Hans": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "尚未配置屏蔽的体验。"
-            }
+      }
+    },
+    "parcel.experiences.empty_blocked": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم يتم تكوين أي تجارب محظورة."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine blockierten Erlebnisse konfiguriert."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No blocked Experiences configured."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay experiencias bloqueadas configuradas."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucune expérience bloquée configurée."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nessuna esperienza bloccata configurata."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ブロックされたエクスペリエンスは設定されていません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "설정된 차단 익스피리언스가 없습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nenhuma experiência bloqueada configurada."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заблокированные впечатления не настроены."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未配置屏蔽的体验。"
           }
         }
-      },
-      "parcel.experiences.empty_key": {
-        "extractionState": "manual",
-        "localizations": {
-          "ar": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "لم يتم تكوين أي تجارب رئيسية."
-            }
-          },
-          "de": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Keine Schlüssel-Erlebnisse konfiguriert."
-            }
-          },
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "No key Experiences configured."
-            }
-          },
-          "es": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "No hay experiencias clave configuradas."
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Aucune expérience clé configurée."
-            }
-          },
-          "it": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Nessuna esperienza chiave configurata."
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "キーエクスペリエンスは設定されていません。"
-            }
-          },
-          "ko": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "설정된 핵심 익스피리언스가 없습니다."
-            }
-          },
-          "pt-BR": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Nenhuma experiência principal configurada."
-            }
-          },
-          "ru": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Ключевые впечатления не настроены."
-            }
-          },
-          "zh-Hans": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "尚未配置核心体验。"
-            }
+      }
+    },
+    "parcel.experiences.empty_key": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم يتم تكوين أي تجارب رئيسية."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Schlüssel-Erlebnisse konfiguriert."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No key Experiences configured."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay experiencias clave configuradas."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucune expérience clé configurée."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nessuna esperienza chiave configurata."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キーエクスペリエンスは設定されていません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "설정된 핵심 익스피리언스가 없습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nenhuma experiência principal configurada."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключевые впечатления не настроены."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未配置核心体验。"
           }
         }
-      },
-      "parcel.experiences.estate_helper_allowed": {
-        "extractionState": "manual",
-        "localizations": {
-          "ar": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "التجارب المسموح لها بتشغيل البرامج النصية في هذا العقار."
-            }
-          },
-          "de": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Erlebnisse, die auf diesem Estate Skripte ausführen dürfen."
-            }
-          },
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Experiences allowed to run scripts across this estate."
-            }
-          },
-          "es": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Experiencias permitidas para ejecutar scripts en este estado."
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Expériences autorisées à exécuter des scripts sur ce domaine."
-            }
-          },
-          "it": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Esperienze autorizzate a eseguire script in questa tenuta."
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "このエステート全体でスクリプトの実行が許可されているエクスペリエンスです。"
-            }
-          },
-          "ko": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "이 에스테이트 전체에서 스크립트 실행이 허용된 익스피리언스입니다."
-            }
-          },
-          "pt-BR": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Experiências com permissão para executar scripts nesta propriedade."
-            }
-          },
-          "ru": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Впечатления, которым разрешено запускать скрипты в этом владении."
-            }
-          },
-          "zh-Hans": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "允许在此领地内运行脚本的体验。"
-            }
+      }
+    },
+    "parcel.experiences.estate_helper_allowed": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "التجارب المسموح لها بتشغيل البرامج النصية في هذا العقار."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erlebnisse, die auf diesem Estate Skripte ausführen dürfen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Experiences allowed to run scripts across this estate."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Experiencias permitidas para ejecutar scripts en este estado."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expériences autorisées à exécuter des scripts sur ce domaine."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esperienze autorizzate a eseguire script in questa tenuta."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このエステート全体でスクリプトの実行が許可されているエクスペリエンスです。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 에스테이트 전체에서 스크립트 실행이 허용된 익스피리언스입니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Experiências com permissão para executar scripts nesta propriedade."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Впечатления, которым разрешено запускать скрипты в этом владении."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "允许在此领地内运行脚本的体验。"
           }
         }
-      },
-      "parcel.experiences.estate_helper_blocked": {
-        "extractionState": "manual",
-        "localizations": {
-          "ar": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "التجارب المحظورة من تشغيل البرامج النصية في هذا العقار."
-            }
-          },
-          "de": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Erlebnisse, die auf diesem Estate keine Skripte ausführen dürfen."
-            }
-          },
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Experiences blocked from running scripts across this estate."
-            }
-          },
-          "es": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Experiencias bloqueadas para ejecutar scripts en este estado."
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Expériences empêchées d\\'exécuter des scripts sur ce domaine."
-            }
-          },
-          "it": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Esperienze bloccate dall\\'esecuzione di script in questa tenuta."
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "このエステート全体でスクリプトの実行がブロックされているエクスペリエンスです。"
-            }
-          },
-          "ko": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "이 에스테이트 전체에서 스크립트 실행이 차단된 익스피리언스입니다."
-            }
-          },
-          "pt-BR": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Experiências bloqueadas de executar scripts nesta propriedade."
-            }
-          },
-          "ru": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Впечатления, которым запрещено запускать скрипты в этом владении."
-            }
-          },
-          "zh-Hans": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "禁止在此领地内运行脚本的体验。"
-            }
+      }
+    },
+    "parcel.experiences.estate_helper_blocked": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "التجارب المحظورة من تشغيل البرامج النصية في هذا العقار."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erlebnisse, die auf diesem Estate keine Skripte ausführen dürfen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Experiences blocked from running scripts across this estate."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Experiencias bloqueadas para ejecutar scripts en este estado."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expériences empêchées d\\'exécuter des scripts sur ce domaine."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esperienze bloccate dall\\'esecuzione di script in questa tenuta."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このエステート全体でスクリプトの実行がブロックされているエクスペリエンスです。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 에스테이트 전체에서 스크립트 실행이 차단된 익스피리언스입니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Experiências bloqueadas de executar scripts nesta propriedade."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Впечатления, которым запрещено запускать скрипты в этом владении."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "禁止在此领地内运行脚本的体验。"
           }
         }
-      },
-      "parcel.experiences.estate_helper_key": {
-        "extractionState": "manual",
-        "localizations": {
-          "ar": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "التجارب الرئيسية المفعلة في هذا العقار."
-            }
-          },
-          "de": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Schlüssel-Erlebnisse, die auf diesem Estate aktiviert sind."
-            }
-          },
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Key Experiences enabled across this estate."
-            }
-          },
-          "es": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Experiencias clave activadas en este estado."
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Expériences clés activées sur ce domaine."
-            }
-          },
-          "it": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Esperienze chiave abilitate in questa tenuta."
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "このエステート全体で有効になっているキーエクスペリエンスです。"
-            }
-          },
-          "ko": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "이 에스테이트 전체에서 활성화된 핵심 익스피리언스입니다."
-            }
-          },
-          "pt-BR": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Experiências principais ativadas nesta propriedade."
-            }
-          },
-          "ru": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Ключевые впечатления, включённые в этом владении."
-            }
-          },
-          "zh-Hans": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "在此领地内启用的核心体验。"
-            }
+      }
+    },
+    "parcel.experiences.estate_helper_key": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "التجارب الرئيسية المفعلة في هذا العقار."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schlüssel-Erlebnisse, die auf diesem Estate aktiviert sind."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Key Experiences enabled across this estate."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Experiencias clave activadas en este estado."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expériences clés activées sur ce domaine."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esperienze chiave abilitate in questa tenuta."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このエステート全体で有効になっているキーエクスペリエンスです。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 에스테이트 전체에서 활성화된 핵심 익스피리언스입니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Experiências principais ativadas nesta propriedade."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключевые впечатления, включённые в этом владении."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在此领地内启用的核心体验。"
           }
         }
-      },
-      "parcel.experiences.invalid_uuid": {
-        "extractionState": "manual",
-        "localizations": {
-          "ar": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "أدخل UUID صالحًا للتجربة (مثال: 00000000-0000-0000-0000-000000000000)."
-            }
-          },
-          "de": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Gib eine gültige Erlebnis-UUID ein (z. B. 00000000-0000-0000-0000-000000000000)."
-            }
-          },
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Enter a valid Experience UUID (e.g. 00000000-0000-0000-0000-000000000000)."
-            }
-          },
-          "es": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Introduce un UUID de experiencia válido (p. ej., 00000000-0000-0000-0000-000000000000)."
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Saisissez un UUID d\\'expérience valide (ex. 00000000-0000-0000-0000-000000000000)."
-            }
-          },
-          "it": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Inserisci un UUID esperienza valido (es. 00000000-0000-0000-0000-000000000000)."
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "有効なエクスペリエンスUUIDを入力してください（例: 00000000-0000-0000-0000-000000000000）。"
-            }
-          },
-          "ko": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "올바른 익스피리언스 UUID를 입력하세요(예: 00000000-0000-0000-0000-000000000000)."
-            }
-          },
-          "pt-BR": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Digite um UUID de experiência válido (ex.: 00000000-0000-0000-0000-000000000000)."
-            }
-          },
-          "ru": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Введите корректный UUID впечатления (например, 00000000-0000-0000-0000-000000000000)."
-            }
-          },
-          "zh-Hans": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "请输入有效的体验 UUID（例如 00000000-0000-0000-0000-000000000000）。"
-            }
+      }
+    },
+    "parcel.experiences.invalid_uuid": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أدخل UUID صالحًا للتجربة (مثال: 00000000-0000-0000-0000-000000000000)."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gib eine gültige Erlebnis-UUID ein (z. B. 00000000-0000-0000-0000-000000000000)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a valid Experience UUID (e.g. 00000000-0000-0000-0000-000000000000)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Introduce un UUID de experiencia válido (p. ej., 00000000-0000-0000-0000-000000000000)."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saisissez un UUID d\\'expérience valide (ex. 00000000-0000-0000-0000-000000000000)."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inserisci un UUID esperienza valido (es. 00000000-0000-0000-0000-000000000000)."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有効なエクスペリエンスUUIDを入力してください（例: 00000000-0000-0000-0000-000000000000）。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "올바른 익스피리언스 UUID를 입력하세요(예: 00000000-0000-0000-0000-000000000000)."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Digite um UUID de experiência válido (ex.: 00000000-0000-0000-0000-000000000000)."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Введите корректный UUID впечатления (например, 00000000-0000-0000-0000-000000000000)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请输入有效的体验 UUID（例如 00000000-0000-0000-0000-000000000000）。"
           }
         }
-      },
-      "parcel.experiences.loading": {
-        "extractionState": "manual",
-        "localizations": {
-          "ar": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "جارٍ تحميل التجارب…"
-            }
-          },
-          "de": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Erlebnisse werden geladen…"
-            }
-          },
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Loading Experiences…"
-            }
-          },
-          "es": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Cargando experiencias…"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Chargement des expériences…"
-            }
-          },
-          "it": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Caricamento esperienze…"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "エクスペリエンスを読み込み中…"
-            }
-          },
-          "ko": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "익스피리언스 불러오는 중…"
-            }
-          },
-          "pt-BR": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Carregando experiências…"
-            }
-          },
-          "ru": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Загрузка впечатлений…"
-            }
-          },
-          "zh-Hans": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "正在加载体验…"
-            }
+      }
+    },
+    "parcel.experiences.loading": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جارٍ تحميل التجارب…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erlebnisse werden geladen…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading Experiences…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cargando experiencias…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chargement des expériences…"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caricamento esperienze…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エクスペリエンスを読み込み中…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "익스피리언스 불러오는 중…"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Carregando experiências…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загрузка впечатлений…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在加载体验…"
           }
         }
-      },
-      "parcel.experiences.parcel_helper_allowed": {
-        "extractionState": "manual",
-        "localizations": {
-          "ar": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "التجارب المسموح لها بتشغيل البرامج النصية في هذه القطعة."
-            }
-          },
-          "de": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Erlebnisse, die auf dieser Parzelle Skripte ausführen dürfen."
-            }
-          },
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Experiences allowed to run scripts on this parcel."
-            }
-          },
-          "es": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Experiencias permitidas para ejecutar scripts en esta parcela."
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Expériences autorisées à exécuter des scripts sur cette parcelle."
-            }
-          },
-          "it": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Esperienze autorizzate a eseguire script in questa parcella."
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "この区画でスクリプトの実行が許可されているエクスペリエンスです。"
-            }
-          },
-          "ko": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "이 구획에서 스크립트 실행이 허용된 익스피리언스입니다."
-            }
-          },
-          "pt-BR": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Experiências com permissão para executar scripts nesta parcela."
-            }
-          },
-          "ru": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Впечатления, которым разрешено запускать скрипты на этом участке."
-            }
-          },
-          "zh-Hans": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "允许在此地块上运行脚本的体验。"
-            }
+      }
+    },
+    "parcel.experiences.parcel_helper_allowed": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "التجارب المسموح لها بتشغيل البرامج النصية في هذه القطعة."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erlebnisse, die auf dieser Parzelle Skripte ausführen dürfen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Experiences allowed to run scripts on this parcel."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Experiencias permitidas para ejecutar scripts en esta parcela."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expériences autorisées à exécuter des scripts sur cette parcelle."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esperienze autorizzate a eseguire script in questa parcella."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この区画でスクリプトの実行が許可されているエクスペリエンスです。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 구획에서 스크립트 실행이 허용된 익스피리언스입니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Experiências com permissão para executar scripts nesta parcela."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Впечатления, которым разрешено запускать скрипты на этом участке."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "允许在此地块上运行脚本的体验。"
           }
         }
-      },
-      "parcel.experiences.parcel_helper_blocked": {
-        "extractionState": "manual",
-        "localizations": {
-          "ar": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "التجارب المحظورة من تشغيل البرامج النصية في هذه القطعة."
-            }
-          },
-          "de": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Erlebnisse, die auf dieser Parzelle keine Skripte ausführen dürfen."
-            }
-          },
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Experiences blocked from running scripts on this parcel."
-            }
-          },
-          "es": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Experiencias bloqueadas para ejecutar scripts en esta parcela."
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Expériences empêchées d\\'exécuter des scripts sur cette parcelle."
-            }
-          },
-          "it": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Esperienze bloccate dall\\'esecuzione di script in questa parcella."
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "この区画でスクリプトの実行がブロックされているエクスペリエンスです。"
-            }
-          },
-          "ko": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "이 구획에서 스크립트 실행이 차단된 익스피리언스입니다."
-            }
-          },
-          "pt-BR": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Experiências bloqueadas de executar scripts nesta parcela."
-            }
-          },
-          "ru": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Впечатления, которым запрещено запускать скрипты на этом участке."
-            }
-          },
-          "zh-Hans": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "禁止在此地块上运行脚本的体验。"
-            }
+      }
+    },
+    "parcel.experiences.parcel_helper_blocked": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "التجارب المحظورة من تشغيل البرامج النصية في هذه القطعة."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erlebnisse, die auf dieser Parzelle keine Skripte ausführen dürfen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Experiences blocked from running scripts on this parcel."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Experiencias bloqueadas para ejecutar scripts en esta parcela."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expériences empêchées d\\'exécuter des scripts sur cette parcelle."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esperienze bloccate dall\\'esecuzione di script in questa parcella."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この区画でスクリプトの実行がブロックされているエクスペリエンスです。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 구획에서 스크립트 실행이 차단된 익스피리언스입니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Experiências bloqueadas de executar scripts nesta parcela."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Впечатления, которым запрещено запускать скрипты на этом участке."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "禁止在此地块上运行脚本的体验。"
           }
         }
-      },
-      "parcel.experiences.read_only_notice": {
-        "extractionState": "manual",
-        "localizations": {
-          "ar": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "عرض للقراءة فقط. يمكن لمالك الأرض أو المدير المخوّل فقط تعديل التجارب."
-            }
-          },
-          "de": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Schreibgeschützte Ansicht. Nur der Landeigentümer oder ein berechtigter Verwalter kann Erlebnisse ändern."
-            }
-          },
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Read-only view. Only the land owner or an authorized manager can modify Experiences."
-            }
-          },
-          "es": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Vista de solo lectura. Solo el propietario del terreno o un administrador autorizado puede modificar las experiencias."
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Affichage en lecture seule. Seul le propriétaire du terrain ou un gestionnaire autorisé peut modifier les expériences."
-            }
-          },
-          "it": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Visualizzazione in sola lettura. Solo il proprietario del terreno o un gestore autorizzato può modificare le esperienze."
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "読み取り専用表示です。エクスペリエンスを変更できるのは土地所有者または権限のある管理者のみです。"
-            }
-          },
-          "ko": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "읽기 전용 보기입니다. 토지 소유자 또는 권한이 있는 관리자만 익스피리언스를 수정할 수 있습니다."
-            }
-          },
-          "pt-BR": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Visualização somente leitura. Apenas o proprietário do terreno ou um gerente autorizado pode modificar experiências."
-            }
-          },
-          "ru": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Режим только для чтения. Изменять впечатления может только владелец земли или уполномоченный управляющий."
-            }
-          },
-          "zh-Hans": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "只读视图。只有土地所有者或经授权的管理员才能修改体验。"
-            }
+      }
+    },
+    "parcel.experiences.read_only_notice": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "عرض للقراءة فقط. يمكن لمالك الأرض أو المدير المخوّل فقط تعديل التجارب."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schreibgeschützte Ansicht. Nur der Landeigentümer oder ein berechtigter Verwalter kann Erlebnisse ändern."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read-only view. Only the land owner or an authorized manager can modify Experiences."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vista de solo lectura. Solo el propietario del terreno o un administrador autorizado puede modificar las experiencias."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Affichage en lecture seule. Seul le propriétaire du terrain ou un gestionnaire autorisé peut modifier les expériences."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Visualizzazione in sola lettura. Solo il proprietario del terreno o un gestore autorizzato può modificare le esperienze."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "読み取り専用表示です。エクスペリエンスを変更できるのは土地所有者または権限のある管理者のみです。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "읽기 전용 보기입니다. 토지 소유자 또는 권한이 있는 관리자만 익스피리언스를 수정할 수 있습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Visualização somente leitura. Apenas o proprietário do terreno ou um gerente autorizado pode modificar experiências."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Режим только для чтения. Изменять впечатления может только владелец земли или уполномоченный управляющий."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只读视图。只有土地所有者或经授权的管理员才能修改体验。"
           }
         }
-      },
-      "parcel.experiences.tab": {
-        "extractionState": "manual",
-        "localizations": {
-          "ar": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "التجارب"
-            }
-          },
-          "de": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Erlebnisse"
-            }
-          },
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Experiences"
-            }
-          },
-          "es": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Experiencias"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Expériences"
-            }
-          },
-          "it": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Esperienze"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "エクスペリエンス"
-            }
-          },
-          "ko": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "익스피리언스"
-            }
-          },
-          "pt-BR": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Experiências"
-            }
-          },
-          "ru": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Впечатления"
-            }
-          },
-          "zh-Hans": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "体验"
-            }
+      }
+    },
+    "parcel.experiences.tab": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "التجارب"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erlebnisse"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Experiences"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Experiencias"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expériences"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esperienze"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エクスペリエンス"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "익스피리언스"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Experiências"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Впечатления"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "体验"
           }
         }
-      },
-      "parcel.experiences.unsupported_body": {
-        "extractionState": "manual",
-        "localizations": {
-          "ar": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "لا تعلن هذه الشبكة أو المنطقة عن قدرات إدارة التجارب. تجارب Second Life غير متوفرة في شبكات OpenSim والشبكات المحلية."
-            }
-          },
-          "de": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Dieses Grid oder diese Region unterstützt keine Erlebnisverwaltung. Second-Life-Erlebnisse sind in OpenSim- und lokalen Grids nicht verfügbar."
-            }
-          },
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "This grid or region does not advertise Experience management capabilities. Second Life Experiences are unavailable on OpenSim and Local grids."
-            }
-          },
-          "es": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Esta red o región no anuncia capacidades de gestión de experiencias. Las experiencias de Second Life no están disponibles en OpenSim ni en redes locales."
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Cette grille ou région n\\'annonce pas de capacités de gestion des expériences. Les expériences Second Life ne sont pas disponibles sur OpenSim ni sur les grilles locales."
-            }
-          },
-          "it": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Questa grid o regione non annuncia funzionalità di gestione delle esperienze. Le esperienze di Second Life non sono disponibili su OpenSim e sulle grid locali."
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "このグリッドまたはリージョンではエクスペリエンス管理機能が提供されていません。Second LifeのエクスペリエンスはOpenSimおよびローカルグリッドでは利用できません。"
-            }
-          },
-          "ko": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "이 그리드 또는 리전에서는 익스피리언스 관리 기능을 지원하지 않습니다. Second Life 익스피리언스는 OpenSim 및 로컬 그리드에서 사용할 수 없습니다."
-            }
-          },
-          "pt-BR": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Esta grade ou região não anuncia recursos de gerenciamento de experiências. As experiências do Second Life não estão disponíveis em OpenSim nem em grades locais."
-            }
-          },
-          "ru": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Эта сеть или регион не поддерживает управление впечатлениями. Впечатления Second Life недоступны в OpenSim и локальных сетях."
-            }
-          },
-          "zh-Hans": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "此网格或区域未提供体验管理功能。Second Life 体验在 OpenSim 和本地网格上不可用。"
-            }
+      }
+    },
+    "parcel.experiences.unsupported_body": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا تعلن هذه الشبكة أو المنطقة عن قدرات إدارة التجارب. تجارب Second Life غير متوفرة في شبكات OpenSim والشبكات المحلية."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Grid oder diese Region unterstützt keine Erlebnisverwaltung. Second-Life-Erlebnisse sind in OpenSim- und lokalen Grids nicht verfügbar."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This grid or region does not advertise Experience management capabilities. Second Life Experiences are unavailable on OpenSim and Local grids."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta red o región no anuncia capacidades de gestión de experiencias. Las experiencias de Second Life no están disponibles en OpenSim ni en redes locales."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette grille ou région n\\'annonce pas de capacités de gestion des expériences. Les expériences Second Life ne sont pas disponibles sur OpenSim ni sur les grilles locales."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questa grid o regione non annuncia funzionalità di gestione delle esperienze. Le esperienze di Second Life non sono disponibili su OpenSim e sulle grid locali."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このグリッドまたはリージョンではエクスペリエンス管理機能が提供されていません。Second LifeのエクスペリエンスはOpenSimおよびローカルグリッドでは利用できません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 그리드 또는 리전에서는 익스피리언스 관리 기능을 지원하지 않습니다. Second Life 익스피리언스는 OpenSim 및 로컬 그리드에서 사용할 수 없습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta grade ou região não anuncia recursos de gerenciamento de experiências. As experiências do Second Life não estão disponíveis em OpenSim nem em grades locais."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Эта сеть или регион не поддерживает управление впечатлениями. Впечатления Second Life недоступны в OpenSim и локальных сетях."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此网格或区域未提供体验管理功能。Second Life 体验在 OpenSim 和本地网格上不可用。"
           }
         }
-      },
-      "parcel.experiences.unsupported_title": {
-        "extractionState": "manual",
-        "localizations": {
-          "ar": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "التجارب غير مدعومة هنا"
-            }
-          },
-          "de": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Erlebnisse werden hier nicht unterstützt"
-            }
-          },
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Experiences not supported here"
-            }
-          },
-          "es": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Experiencias no compatibles aquí"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Expériences non prises en charge ici"
-            }
-          },
-          "it": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Esperienze non supportate qui"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "ここではエクスペリエンス非対応です"
-            }
-          },
-          "ko": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "여기서는 익스피리언스가 지원되지 않습니다"
-            }
-          },
-          "pt-BR": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Experiências não suportadas aqui"
-            }
-          },
-          "ru": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Впечатления здесь не поддерживаются"
-            }
-          },
-          "zh-Hans": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "此处不支持体验"
-            }
+      }
+    },
+    "parcel.experiences.unsupported_title": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "التجارب غير مدعومة هنا"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erlebnisse werden hier nicht unterstützt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Experiences not supported here"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Experiencias no compatibles aquí"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expériences non prises en charge ici"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esperienze non supportate qui"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ここではエクスペリエンス非対応です"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "여기서는 익스피리언스가 지원되지 않습니다"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Experiências não suportadas aqui"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Впечатления здесь не поддерживаются"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此处不支持体验"
           }
         }
-      },
+      }
+    },
     "parcel.media": {
       "localizations": {
         "ar": {
@@ -84962,148 +84962,148 @@
         }
       }
     },
-      "shell.accessibility.state_collapsed": {
-        "extractionState": "manual",
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Collapsed"
-            }
-          },
-          "ar": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "مطوي"
-            }
-          },
-          "de": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Eingeklappt"
-            }
-          },
-          "es": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Contraído"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Replié"
-            }
-          },
-          "it": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Compresso"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "折りたたみ"
-            }
-          },
-          "ko": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "접힘"
-            }
-          },
-          "pt-BR": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Recolhido"
-            }
-          },
-          "ru": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Свёрнуто"
-            }
-          },
-          "zh-Hans": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "已折叠"
-            }
+    "shell.accessibility.state_collapsed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collapsed"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مطوي"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eingeklappt"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contraído"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replié"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compresso"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "折りたたみ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "접힘"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recolhido"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Свёрнуто"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已折叠"
           }
         }
-      },
-      "shell.accessibility.state_expanded": {
-        "extractionState": "manual",
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Expanded"
-            }
-          },
-          "ar": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "موسّع"
-            }
-          },
-          "de": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Ausgeklappt"
-            }
-          },
-          "es": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Expandido"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Déplié"
-            }
-          },
-          "it": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Espanso"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "展開中"
-            }
-          },
-          "ko": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "펼쳐짐"
-            }
-          },
-          "pt-BR": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Expandido"
-            }
-          },
-          "ru": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Развёрнуто"
-            }
-          },
-          "zh-Hans": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "已展开"
-            }
+      }
+    },
+    "shell.accessibility.state_expanded": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expanded"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "موسّع"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgeklappt"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expandido"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déplié"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espanso"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "展開中"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "펼쳐짐"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expandido"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Развёрнуто"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已展开"
           }
         }
-      },
+      }
+    },
     "shell.accessibility.status_save_failed": {
       "localizations": {
         "ar": {
@@ -114467,6 +114467,1196 @@
         }
       }
     },
+    "shell.beacons.beacons_summary": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تمييز الكائنات الفيزيائية والبرمجية والصوتية والجسيمات والوسائط في العالم."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hebt physische, geskriptete, Ton-, Partikel- und Medienobjekte in der Welt hervor."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Highlight physical, scripted, sound, particle, and media objects in-world. Resets to off on launch."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resalta objetos físicos, con script, sonido, partículas y medios en el mundo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Met en évidence les objets physiques, scriptés, sonores, à particules et multimédias."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Evidenzia oggetti fisici, con script, audio, particelle e media nel mondo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "物理・スクリプト・サウンド・パーティクル・メディアのオブジェクトを強調表示します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "월드 내 물리, 스크립트, 사운드, 파티클, 미디어 오브젝트를 강조 표시합니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Destaca objetos físicos, com script, som, partículas e mídia no mundo."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подсвечивает физические, скриптовые, звуковые, частиц и медиа-объекты в мире."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在世界中高亮显示物理、脚本、声音、粒子和媒体对象。每次启动时默认关闭。"
+          }
+        }
+      }
+    },
+    "shell.beacons.beam_width": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "عرض المنارة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leuchtfeuerbreite"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beacon Width"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ancho de baliza"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Largeur de balise"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Larghezza faro"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ビーコンの幅"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "비콘 너비"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Largura do sinalizador"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ширина маяка"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "信标宽度"
+          }
+        }
+      }
+    },
+    "shell.beacons.categories_header": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "فئات الكائنات"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Objektkategorien"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Object Categories"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Categorías de objetos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Catégories d'objets"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Categorie di oggetti"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "オブジェクトカテゴリ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "오브젝트 카테고리"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Categorias de objetos"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Категории объектов"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对象类别"
+          }
+        }
+      }
+    },
+    "shell.beacons.clear_all_beacons": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مسح جميع المنارات"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Leuchtfeuer löschen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear All Beacons"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Borrar todas las balizas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Effacer toutes les balises"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancella tutti i fari"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべてのビーコンをクリア"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모든 비콘 지우기"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limpar todos os sinalizadores"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Очистить все маяки"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除所有信标"
+          }
+        }
+      }
+    },
+    "shell.beacons.display_header": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "خيارات العرض"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anzeigeoptionen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Display Options"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opciones de visualización"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Options d'affichage"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opzioni di visualizzazione"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表示オプション"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "표시 옵션"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opções de exibição"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Параметры отображения"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示选项"
+          }
+        }
+      }
+    },
+    "shell.beacons.highlight_transparent": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تمييز الأسطح الشفافة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transparenz hervorheben"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Highlight Transparent"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resaltar transparencias"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Surligner les surfaces transparentes"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Evidenzia trasparenze"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "透明オブジェクトを強調表示"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "투명 표면 강조 표시"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Destacar transparências"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подсветка прозрачного"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "高亮透明表面"
+          }
+        }
+      }
+    },
+    "shell.beacons.highlight_transparent_summary": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يلون الأسطح الشفافة وغير المرئية باللون الأحمر الساطع. يعاد ضبطه عند التشغيل."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Färbt durchscheinende und unsichtbare Weltflächen leuchtend rot. Beim Start aus."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tints translucent and invisible world faces bright red. Resets to off on launch."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tiñe de rojo brillante las caras translúcidas e invisibles. Se desactiva al iniciar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teinte en rouge vif les faces translucides et invisibles. Désactivé au démarrage."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Colora di rosso acceso le superfici traslucide e invisibili. Disattivato all'avvio."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "半透明および不可視のワールド面を赤く強調表示します。起動時はオフに戻ります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "반투명 및 보이지 않는 월드 표면을 밝은 빨간색으로 표시합니다. 실행 시 꺼집니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Destaca faces translúcidas e invisíveis em vermelho vivo. Desativa ao iniciar."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Окрашивает полупрозрачные и невидимые грани в ярко-красный. Сбрасывается при запуске."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将半透明和不可见的世界表面染成亮红色。每次启动时默认关闭。"
+          }
+        }
+      }
+    },
+    "shell.beacons.media_sources": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مصادر الوسائط"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medienquellen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Media Sources"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fuentes multimedia"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sources multimédias"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sorgenti multimediali"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メディアソース"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "미디어 소스"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fontes de mídia"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Источники медиа"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "媒体来源"
+          }
+        }
+      }
+    },
+    "shell.beacons.particle_sources": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مصادر الجسيمات"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partikelquellen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Particle Sources"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fuentes de partículas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sources de particules"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sorgenti di particelle"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パーティクルソース"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "파티클 소스"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fontes de partículas"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Источники частиц"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "粒子来源"
+          }
+        }
+      }
+    },
+    "shell.beacons.physical_objects": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "كائنات فيزيائية"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Physische Objekte"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Physical Objects"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Objetos físicos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Objets physiques"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oggetti fisici"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "物理オブジェクト"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "물리 오브젝트"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Objetos físicos"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Физические объекты"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "物理对象"
+          }
+        }
+      }
+    },
+    "shell.beacons.scripted_objects": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "كائنات برمجية"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geskriptete Objekte"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scripted Objects"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Objetos con script"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Objets scriptés"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oggetti con script"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スクリプト付きオブジェクト"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "스크립트 오브젝트"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Objetos com script"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скриптовые объекты"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "脚本对象"
+          }
+        }
+      }
+    },
+    "shell.beacons.show_beacon_lines": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إظهار خطوط المنارات"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leuchtfeuerlinien anzeigen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Beacon Lines"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar líneas de baliza"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afficher les lignes de balise"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostra linee dei fari"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ビーコンラインを表示"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "비콘 선 표시"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar linhas de sinalizador"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать линии маяков"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示信标线"
+          }
+        }
+      }
+    },
+    "shell.beacons.show_highlights": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إظهار التمييزات"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hervorhebungen anzeigen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Highlights"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar resaltados"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afficher les surlignages"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostra evidenziazioni"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ハイライトを表示"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "강조 표시"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar destaques"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать подсветку"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示高亮框"
+          }
+        }
+      }
+    },
+    "shell.beacons.sound_sources": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مصادر الصوت"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tonquellen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sound Sources"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fuentes de sonido"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sources sonores"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sorgenti audio"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サウンドソース"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "사운드 소스"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fontes de som"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Источники звука"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "声音来源"
+          }
+        }
+      }
+    },
+    "shell.beacons.subtitle": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تحديد مواقع الكائنات الفيزيائية والبرمجية واللمسية والصوتية والجسيمات والوسائط"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Physische, geskriptete, Berührungs-, Ton-, Partikel- und Medienobjekte finden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Locate physical, scripted, touch, sound, particle, and media objects"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Localiza objetos físicos, con script, táctiles, de sonido, partículas y medios"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Localiser les objets physiques, scriptés, tactiles, sonores, à particules et multimédias"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Individua oggetti fisici, con script, toccabili, audio, particelle e media"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "物理・スクリプト・タッチ・サウンド・パーティクル・メディアのオブジェクトを検索"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "물리, 스크립트, 터치, 사운드, 파티클 및 미디어 오브젝트 찾기"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Localize objetos físicos, com script, de toque, som, partículas e mídia"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поиск физических, скриптовых, интерактивных, звуковых, частиц и медиа-объектов"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "定位物理、脚本、触摸、声音、粒子和媒体对象"
+          }
+        }
+      }
+    },
+    "shell.beacons.title": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "المنارات"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leuchtfeuer"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beacons"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Balizas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Balises"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fari"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ビーコン"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "비콘"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sinalizadores"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Маяки"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "信标"
+          }
+        }
+      }
+    },
+    "shell.beacons.touch_only_objects": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "كائنات اللمس فقط"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur berührbare Skripte"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scripted Touch-Only"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo táctiles con script"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Objets tactiles uniquement"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo toccabili con script"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "タッチ専用スクリプト"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "터치 전용 스크립트"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apenas toque com script"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только касание (скрипт)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅限触摸脚本"
+          }
+        }
+      }
+    },
     "shell.blacklist.all_types": {
       "extractionState": "manual",
       "localizations": {
@@ -121925,323 +123115,323 @@
         }
       }
     },
-      "shell.cache.bg_queued": {
-        "extractionState": "manual",
-        "localizations": {
-          "en": {
-            "variations": {
-              "plural": {
-                "one": {
-                  "stringUnit": {
-                    "state": "translated",
-                    "value": " · %lld queued"
-                  }
-                },
-                "other": {
-                  "stringUnit": {
-                    "state": "translated",
-                    "value": " · %lld queued"
-                  }
+    "shell.cache.bg_queued": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld queued"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld queued"
                 }
               }
             }
-          },
-          "ar": {
-            "variations": {
-              "plural": {
-                "few": {
-                  "stringUnit": {
-                    "state": "translated",
-                    "value": " · %lld عناصر في الانتظار"
-                  }
-                },
-                "many": {
-                  "stringUnit": {
-                    "state": "translated",
-                    "value": " · %lld عنصرًا في الانتظار"
-                  }
-                },
-                "one": {
-                  "stringUnit": {
-                    "state": "translated",
-                    "value": " · عنصر واحد في الانتظار (%lld)"
-                  }
-                },
-                "other": {
-                  "stringUnit": {
-                    "state": "translated",
-                    "value": " · %lld عنصر في الانتظار"
-                  }
-                },
-                "two": {
-                  "stringUnit": {
-                    "state": "translated",
-                    "value": " · عنصران في الانتظار (%lld)"
-                  }
-                },
-                "zero": {
-                  "stringUnit": {
-                    "state": "translated",
-                    "value": " · لا شيء في الانتظار (%lld)"
-                  }
+          }
+        },
+        "ar": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld عناصر في الانتظار"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld عنصرًا في الانتظار"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · عنصر واحد في الانتظار (%lld)"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld عنصر في الانتظار"
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · عنصران في الانتظار (%lld)"
+                }
+              },
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · لا شيء في الانتظار (%lld)"
                 }
               }
             }
-          },
-          "de": {
-            "variations": {
-              "plural": {
-                "one": {
-                  "stringUnit": {
-                    "state": "translated",
-                    "value": " · %lld in Warteschlange"
-                  }
-                },
-                "other": {
-                  "stringUnit": {
-                    "state": "translated",
-                    "value": " · %lld in Warteschlange"
-                  }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld in Warteschlange"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld in Warteschlange"
                 }
               }
             }
-          },
-          "es": {
-            "variations": {
-              "plural": {
-                "many": {
-                  "stringUnit": {
-                    "state": "translated",
-                    "value": " · %lld en cola"
-                  }
-                },
-                "one": {
-                  "stringUnit": {
-                    "state": "translated",
-                    "value": " · %lld en cola"
-                  }
-                },
-                "other": {
-                  "stringUnit": {
-                    "state": "translated",
-                    "value": " · %lld en cola"
-                  }
+          }
+        },
+        "es": {
+          "variations": {
+            "plural": {
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld en cola"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld en cola"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld en cola"
                 }
               }
             }
-          },
-          "fr": {
-            "variations": {
-              "plural": {
-                "many": {
-                  "stringUnit": {
-                    "state": "translated",
-                    "value": " · %lld en attente"
-                  }
-                },
-                "one": {
-                  "stringUnit": {
-                    "state": "translated",
-                    "value": " · %lld en attente"
-                  }
-                },
-                "other": {
-                  "stringUnit": {
-                    "state": "translated",
-                    "value": " · %lld en attente"
-                  }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld en attente"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld en attente"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld en attente"
                 }
               }
             }
-          },
-          "it": {
-            "variations": {
-              "plural": {
-                "many": {
-                  "stringUnit": {
-                    "state": "translated",
-                    "value": " · %lld in coda"
-                  }
-                },
-                "one": {
-                  "stringUnit": {
-                    "state": "translated",
-                    "value": " · %lld in coda"
-                  }
-                },
-                "other": {
-                  "stringUnit": {
-                    "state": "translated",
-                    "value": " · %lld in coda"
-                  }
+          }
+        },
+        "it": {
+          "variations": {
+            "plural": {
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld in coda"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld in coda"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld in coda"
                 }
               }
             }
-          },
-          "ja": {
-            "variations": {
-              "plural": {
-                "other": {
-                  "stringUnit": {
-                    "state": "translated",
-                    "value": " · %lld 件キュー待ち"
-                  }
+          }
+        },
+        "ja": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld 件キュー待ち"
                 }
               }
             }
-          },
-          "ko": {
-            "variations": {
-              "plural": {
-                "other": {
-                  "stringUnit": {
-                    "state": "translated",
-                    "value": " · %lld개 대기 중"
-                  }
+          }
+        },
+        "ko": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld개 대기 중"
                 }
               }
             }
-          },
-          "pt-BR": {
-            "variations": {
-              "plural": {
-                "many": {
-                  "stringUnit": {
-                    "state": "translated",
-                    "value": " · %lld na fila"
-                  }
-                },
-                "one": {
-                  "stringUnit": {
-                    "state": "translated",
-                    "value": " · %lld na fila"
-                  }
-                },
-                "other": {
-                  "stringUnit": {
-                    "state": "translated",
-                    "value": " · %lld na fila"
-                  }
+          }
+        },
+        "pt-BR": {
+          "variations": {
+            "plural": {
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld na fila"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld na fila"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld na fila"
                 }
               }
             }
-          },
-          "ru": {
-            "variations": {
-              "plural": {
-                "few": {
-                  "stringUnit": {
-                    "state": "translated",
-                    "value": " · %lld записи в очереди"
-                  }
-                },
-                "many": {
-                  "stringUnit": {
-                    "state": "translated",
-                    "value": " · %lld записей в очереди"
-                  }
-                },
-                "one": {
-                  "stringUnit": {
-                    "state": "translated",
-                    "value": " · %lld запись в очереди"
-                  }
-                },
-                "other": {
-                  "stringUnit": {
-                    "state": "translated",
-                    "value": " · %lld записей в очереди"
-                  }
+          }
+        },
+        "ru": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld записи в очереди"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld записей в очереди"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld запись в очереди"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld записей в очереди"
                 }
               }
             }
-          },
-          "zh-Hans": {
-            "variations": {
-              "plural": {
-                "other": {
-                  "stringUnit": {
-                    "state": "translated",
-                    "value": " · %lld 个排队中"
-                  }
+          }
+        },
+        "zh-Hans": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · %lld 个排队中"
                 }
               }
             }
           }
         }
-      },
-      "shell.cache.bucket_disabled": {
-        "extractionState": "manual",
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Disabled"
-            }
-          },
-          "ar": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "معطّل"
-            }
-          },
-          "de": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Deaktiviert"
-            }
-          },
-          "es": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Desactivado"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Désactivé"
-            }
-          },
-          "it": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Disattivato"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "無効"
-            }
-          },
-          "ko": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "비활성화됨"
-            }
-          },
-          "pt-BR": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Desativado"
-            }
-          },
-          "ru": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Отключено"
-            }
-          },
-          "zh-Hans": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "已禁用"
-            }
+      }
+    },
+    "shell.cache.bucket_disabled": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disabled"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "معطّل"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deaktiviert"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desactivado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Désactivé"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disattivato"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無効"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "비활성화됨"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desativado"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отключено"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已禁用"
           }
         }
-      },
-      "shell.cache.bucket_hits_misses": {
+      }
+    },
+    "shell.cache.bucket_hits_misses": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
@@ -122486,7 +123676,7 @@
         }
       }
     },
-      "shell.cache.bucket_items": {
+    "shell.cache.bucket_items": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
@@ -124254,148 +125444,148 @@
         }
       }
     },
-      "shell.cache.size_gb": {
-        "extractionState": "manual",
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "%1$lld GB"
-            }
-          },
-          "ar": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "%1$lld جيجابايت"
-            }
-          },
-          "de": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "%1$lld GB"
-            }
-          },
-          "es": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "%1$lld GB"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "%1$lld Go"
-            }
-          },
-          "it": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "%1$lld GB"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "%1$lld GB"
-            }
-          },
-          "ko": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "%1$lld GB"
-            }
-          },
-          "pt-BR": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "%1$lld GB"
-            }
-          },
-          "ru": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "%1$lld ГБ"
-            }
-          },
-          "zh-Hans": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "%1$lld GB"
-            }
+    "shell.cache.size_gb": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld GB"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld جيجابايت"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld GB"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld GB"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld Go"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld GB"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld GB"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld GB"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld GB"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld ГБ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld GB"
           }
         }
-      },
-      "shell.cache.size_mb": {
-        "extractionState": "manual",
-        "localizations": {
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "%1$lld MB"
-            }
-          },
-          "ar": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "%1$lld ميجابايت"
-            }
-          },
-          "de": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "%1$lld MB"
-            }
-          },
-          "es": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "%1$lld MB"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "%1$lld Mo"
-            }
-          },
-          "it": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "%1$lld MB"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "%1$lld MB"
-            }
-          },
-          "ko": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "%1$lld MB"
-            }
-          },
-          "pt-BR": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "%1$lld MB"
-            }
-          },
-          "ru": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "%1$lld МБ"
-            }
-          },
-          "zh-Hans": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "%1$lld MB"
-            }
+      }
+    },
+    "shell.cache.size_mb": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld MB"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld ميجابايت"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld MB"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld MB"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld Mo"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld MB"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld MB"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld MB"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld MB"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld МБ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld MB"
           }
         }
-      },
+      }
+    },
     "shell.cache.used": {
       "comment": "Shell-owned iOS chrome",
       "localizations": {
@@ -223960,73 +225150,73 @@
         }
       }
     },
-    "shell.mcp.copy_connection_block" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "نسخ كتلة الاتصال"
+    "shell.mcp.copy_connection_block": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "نسخ كتلة الاتصال"
           }
         },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verbindungsblock kopieren"
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbindungsblock kopieren"
           }
         },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copy Connection Block"
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy Connection Block"
           }
         },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copiar bloque de conexión"
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiar bloque de conexión"
           }
         },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copier le bloc de connexion"
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copier le bloc de connexion"
           }
         },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copia blocco di connessione"
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copia blocco di connessione"
           }
         },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "接続ブロックをコピー"
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接続ブロックをコピー"
           }
         },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "연결 블록 복사"
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "연결 블록 복사"
           }
         },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copiar bloco de conexão"
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiar bloco de conexão"
           }
         },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Копировать блок подключения"
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Копировать блок подключения"
           }
         },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "复制连接块"
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制连接块"
           }
         }
       }
@@ -325069,216 +326259,216 @@
         }
       }
     },
-      "shell.world.planet_viewport_content_description": {
-        "localizations": {
-          "ar": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "منفذ عرض الكوكب ثلاثي الأبعاد"
-            }
-          },
-          "de": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "3D-Planetenansicht"
-            }
-          },
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "3D planet viewport"
-            }
-          },
-          "es": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Vista del planeta 3D"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Vue de la planète 3D"
-            }
-          },
-          "it": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Vista pianeta 3D"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "3D惑星ビューポート"
-            }
-          },
-          "ko": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "3D 행성 뷰포트"
-            }
-          },
-          "pt-BR": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Visualização do planeta 3D"
-            }
-          },
-          "ru": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "3D-вид планеты"
-            }
-          },
-          "zh-Hans": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "3D 星球视口"
-            }
+    "shell.world.planet_viewport_content_description": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "منفذ عرض الكوكب ثلاثي الأبعاد"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D-Planetenansicht"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D planet viewport"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vista del planeta 3D"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vue de la planète 3D"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vista pianeta 3D"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D惑星ビューポート"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D 행성 뷰포트"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Visualização do planeta 3D"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D-вид планеты"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D 星球视口"
           }
         }
-      },
-      "shell.world.planet_viewport_content_description_named": {
-        "localizations": {
-          "ar": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "منفذ عرض الكوكب ثلاثي الأبعاد: %1$@"
-            }
-          },
-          "de": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "3D-Planetenansicht: %1$@"
-            }
-          },
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "3D planet viewport: %1$@"
-            }
-          },
-          "es": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Vista del planeta 3D: %1$@"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Vue de la planète 3D : %1$@"
-            }
-          },
-          "it": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Vista pianeta 3D: %1$@"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "3D惑星ビューポート: %1$@"
-            }
-          },
-          "ko": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "3D 행성 뷰포트: %1$@"
-            }
-          },
-          "pt-BR": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Visualização do planeta 3D: %1$@"
-            }
-          },
-          "ru": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "3D-вид планеты: %1$@"
-            }
-          },
-          "zh-Hans": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "3D 星球视口：%1$@"
-            }
+      }
+    },
+    "shell.world.planet_viewport_content_description_named": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "منفذ عرض الكوكب ثلاثي الأبعاد: %1$@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D-Planetenansicht: %1$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D planet viewport: %1$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vista del planeta 3D: %1$@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vue de la planète 3D : %1$@"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vista pianeta 3D: %1$@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D惑星ビューポート: %1$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D 행성 뷰포트: %1$@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Visualização do planeta 3D: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D-вид планеты: %1$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D 星球视口：%1$@"
           }
         }
-      },
-      "shell.world.traveller_fallback_name": {
-        "localizations": {
-          "ar": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "مسافر"
-            }
-          },
-          "de": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Reisender"
-            }
-          },
-          "en": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Traveller"
-            }
-          },
-          "es": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Viajero"
-            }
-          },
-          "fr": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Voyageur"
-            }
-          },
-          "it": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Viaggiatore"
-            }
-          },
-          "ja": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "旅人"
-            }
-          },
-          "ko": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "여행자"
-            }
-          },
-          "pt-BR": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Viajante"
-            }
-          },
-          "ru": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "Путешественник"
-            }
-          },
-          "zh-Hans": {
-            "stringUnit": {
-              "state": "translated",
-              "value": "旅人"
-            }
+      }
+    },
+    "shell.world.traveller_fallback_name": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مسافر"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reisender"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Traveller"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Viajero"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voyageur"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Viaggiatore"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "旅人"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "여행자"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Viajante"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Путешественник"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "旅人"
           }
         }
-      },
+      }
+    },
     "shell.world.unpack_copy_delivery_unverified": {
       "extractionState": "manual",
       "localizations": {
@@ -350163,6 +351353,76 @@
         }
       }
     },
+    "typed.world_action.toggle_beacons": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تبديل المنارات"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leuchtfeuer umschalten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toggle Beacons"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alternar balizas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afficher/masquer les balises"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attiva/disattiva fari"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ビーコンの切り替え"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "비콘 전환"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alternar sinalizadores"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переключить маяки"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换信标"
+          }
+        }
+      }
+    },
     "typed.world_action.toggle_fly": {
       "extractionState": "manual",
       "localizations": {
@@ -350230,6 +351490,76 @@
           "stringUnit": {
             "state": "translated",
             "value": "切换飞行"
+          }
+        }
+      }
+    },
+    "typed.world_action.toggle_highlight_transparent": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تمييز الأسطح الشفافة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transparenz hervorheben"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Highlight Transparent"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resaltar transparencias"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Surligner les surfaces transparentes"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Evidenzia trasparenze"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "透明オブジェクトを強調表示"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "투명 표면 강조 표시"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Destacar transparências"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подсветка прозрачного"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "高亮透明表面"
           }
         }
       }

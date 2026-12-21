@@ -20,8 +20,8 @@ final class MaterialBundlePolicyTests: XCTestCase {
     typealias P = MaterialBundlePolicy
 
     func testCatalogIsThe20CanonicalMaterials() {
-        XCTAssertEqual(P.catalog.count, 22)
-        XCTAssertEqual(Set(P.catalog).count, 22)
+        XCTAssertEqual(P.catalog.count, 23)
+        XCTAssertEqual(Set(P.catalog).count, 23)
         XCTAssertEqual(P.catalog.first, "aurora_sky")
         XCTAssertEqual(P.catalog.last, "weather_precip")
         for name in ["prim_lit", "prim_lit_blend", "prim_lit_mask", "sky", "water",
