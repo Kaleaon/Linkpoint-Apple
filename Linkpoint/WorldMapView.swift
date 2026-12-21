@@ -735,6 +735,7 @@ struct WorldMapView: View {
         let coordsText: String
         let rating: String?
         let agents: Int?
+        let flagLabels: [String]
         let teleportTarget: TeleportTarget?
         switch tap {
         case .onlineRegion(let gx, let gy, let localX, let localY, let name, let access, let handle):
@@ -743,6 +744,9 @@ struct WorldMapView: View {
             rating = overlayItem?.maturityLabel
                 ?? RegionRatingLabels.localized(in: locale)
                     .label(for: MapSearchTeleportPolicy.ratingKind(access: access))
+            flagLabels = RegionFlagLabels.localized(in: locale)
+                .labels(for: RegionFlagKind.decode(
+                    flags: navigation.mapBlocks["\(gx),\(gy)"]?.regionFlags ?? 0))
             agents = overlayItem?.category == .people
                 ? overlayItem?.agentCount
                 : navigation.mapBlocks["\(gx),\(gy)"]?.agents
@@ -759,6 +763,7 @@ struct WorldMapView: View {
             coordsText = L10n.Shell.WorldMap.offlineWater.localized(in: locale)
             rating = nil
             agents = nil
+            flagLabels = []
             teleportTarget = nil
         }
         let cardTitle = overlayItem?.displayTitle ?? regionName
@@ -832,6 +837,20 @@ struct WorldMapView: View {
                 .accessibilityLabel(
                     L10n.Shell.Docked.teleportToNameA11y.formatted(in: locale, values: ["name": cardTitle])
                 )
+            }
+            if !flagLabels.isEmpty {
+                LazyVGrid(
+                    columns: [GridItem(.adaptive(minimum: 88), alignment: .leading)],
+                    alignment: .leading, spacing: 6
+                ) {
+                    ForEach(Array(flagLabels.enumerated()), id: \.offset) { _, label in
+                        Text(label)
+                            .linkpointFont(.caption)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(theme.scheme.surfaceContainer.color, in: Capsule())
+                    }
+                }
             }
             if let notice = navigation.lastNavigationNotice, !notice.isEmpty {
                 Text(notice)

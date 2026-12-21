@@ -91,9 +91,14 @@ public enum MapSearchTeleportPolicy {
     public struct MapBlock: Equatable {
         public var x: Int; public var y: Int; public var name: String
         public var access: Int; public var waterHeight: Int; public var agents: Int
-        public init(x: Int, y: Int, name: String, access: Int, waterHeight: Int, agents: Int) {
+        /// RegionFlags bitmask (Android b87bd57a);
+        /// zero until the base gateway populates it
+        /// from MapBlockReply.
+        public var regionFlags: UInt64
+        public init(x: Int, y: Int, name: String, access: Int, waterHeight: Int, agents: Int, regionFlags: UInt64 = 0) {
             self.x = x; self.y = y; self.name = name
             self.access = access; self.waterHeight = waterHeight; self.agents = agents
+            self.regionFlags = regionFlags
         }
     }
 
@@ -1040,6 +1045,218 @@ struct RegionRatingLabels: Equatable {
                 key: L10n.World.mapSimRatingUnknown,
                 androidKey: "world_map_sim_rating_unknown"
             ) ?? english.unknown
+        )
+    }
+
+    private static func plain(
+        _ value: String, key: L10nKey, androidKey: String
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        guard !trimmed.isEmpty,
+              trimmed != key.rawValue,
+              trimmed != androidKey,
+              !trimmed.contains("%"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        return trimmed
+    }
+}
+
+// MARK: - RegionFlagKind + RegionFlagLabels (session 1704)
+
+/// Typed Second Life / OpenSimulator `RegionFlags` bits
+/// (Android b87bd57a RegionFlagKind, MapTiles.kt);
+/// `label` is the English debug/fallback, localized via
+/// RegionFlagLabels. Bit values and decode order are
+/// verbatim Android decodeRegionFlagKinds; unknown or
+/// unset bits are omitted, zero decodes empty.
+public enum RegionFlagKind: Equatable {
+    case damage
+    case allowLandmark
+    case allowSetHome
+    case fixedSun
+    case noCollisions
+    case noScripts
+    case noPhysics
+    case sandbox
+    case noFly
+    case directTp
+    case noPush
+    case voice
+
+    public var label: String {
+        switch self {
+        case .damage: return "Damage"
+        case .allowLandmark: return "Allow Landmark"
+        case .allowSetHome: return "Allow Set Home"
+        case .fixedSun: return "Fixed Sun"
+        case .noCollisions: return "No Collisions"
+        case .noScripts: return "No Scripts"
+        case .noPhysics: return "No Physics"
+        case .sandbox: return "Sandbox"
+        case .noFly: return "No Fly"
+        case .directTp: return "Direct TP"
+        case .noPush: return "No Push"
+        case .voice: return "Voice"
+        }
+    }
+
+    public static func decode(
+        flags: UInt64
+    ) -> [RegionFlagKind] {
+        if flags == 0 { return [] }
+        var out: [RegionFlagKind] = []
+        if flags & 0x0000_0001 != 0 { out.append(.damage) }
+        if flags & 0x0000_0002 != 0 {
+            out.append(.allowLandmark)
+        }
+        if flags & 0x0000_0004 != 0 {
+            out.append(.allowSetHome)
+        }
+        if flags & 0x0000_0010 != 0 { out.append(.fixedSun) }
+        if flags & 0x0000_0040 != 0 {
+            out.append(.noCollisions)
+        }
+        if flags & 0x0000_0080 != 0 { out.append(.noScripts) }
+        if flags & 0x0000_0100 != 0 { out.append(.noPhysics) }
+        if flags & 0x0000_8000 != 0 { out.append(.sandbox) }
+        if flags & 0x0001_0000 != 0 { out.append(.noFly) }
+        if flags & 0x0002_0000 != 0 { out.append(.directTp) }
+        if flags & 0x0010_0000 != 0 { out.append(.noPush) }
+        if flags & 0x0200_0000 != 0 { out.append(.voice) }
+        return out
+    }
+
+    /// English labels for `decode`; debug/fallback and
+    /// existing tests (Android decodeRegionFlags).
+    public static func decodeLabels(
+        flags: UInt64
+    ) -> [String] {
+        decode(flags: flags).map { $0.label }
+    }
+}
+
+/// Android b87bd57a: localized region-flag chip labels.
+/// The twelve world_map_sim_flag_* catalog keys are
+/// verbatim Android x11; English defaults reproduce
+/// RegionFlagKind.label byte-for-byte. Blank, raw-key,
+/// control-character, or %-bearing catalog values
+/// degrade per-field to English. iOS parameters: the
+/// selected-region card flag chips in the in-app
+/// locale; MapBlock.regionFlags defaults zero until
+/// the base gateway populates it, so chips render
+/// only when real flag data arrives.
+struct RegionFlagLabels: Equatable {
+    var damage = "Damage"
+    var allowLandmark = "Allow Landmark"
+    var allowSetHome = "Allow Set Home"
+    var fixedSun = "Fixed Sun"
+    var noCollisions = "No Collisions"
+    var noScripts = "No Scripts"
+    var noPhysics = "No Physics"
+    var sandbox = "Sandbox"
+    var noFly = "No Fly"
+    var directTp = "Direct TP"
+    var noPush = "No Push"
+    var voice = "Voice"
+
+    static let english = RegionFlagLabels()
+
+    static func localized(
+        in locale: Locale
+    ) -> RegionFlagLabels {
+        resolve { $0.localized(in: locale) }
+    }
+
+    func label(for kind: RegionFlagKind) -> String {
+        switch kind {
+        case .damage: return damage
+        case .allowLandmark: return allowLandmark
+        case .allowSetHome: return allowSetHome
+        case .fixedSun: return fixedSun
+        case .noCollisions: return noCollisions
+        case .noScripts: return noScripts
+        case .noPhysics: return noPhysics
+        case .sandbox: return sandbox
+        case .noFly: return noFly
+        case .directTp: return directTp
+        case .noPush: return noPush
+        case .voice: return voice
+        }
+    }
+
+    func labels(for kinds: [RegionFlagKind]) -> [String] {
+        kinds.map { label(for: $0) }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> RegionFlagLabels {
+        RegionFlagLabels(
+            damage: plain(
+                localized(L10n.World.mapSimFlagDamage),
+                key: L10n.World.mapSimFlagDamage,
+                androidKey: "world_map_sim_flag_damage"
+            ) ?? english.damage,
+            allowLandmark: plain(
+                localized(L10n.World.mapSimFlagAllowLandmark),
+                key: L10n.World.mapSimFlagAllowLandmark,
+                androidKey: "world_map_sim_flag_allow_landmark"
+            ) ?? english.allowLandmark,
+            allowSetHome: plain(
+                localized(L10n.World.mapSimFlagAllowSetHome),
+                key: L10n.World.mapSimFlagAllowSetHome,
+                androidKey: "world_map_sim_flag_allow_set_home"
+            ) ?? english.allowSetHome,
+            fixedSun: plain(
+                localized(L10n.World.mapSimFlagFixedSun),
+                key: L10n.World.mapSimFlagFixedSun,
+                androidKey: "world_map_sim_flag_fixed_sun"
+            ) ?? english.fixedSun,
+            noCollisions: plain(
+                localized(L10n.World.mapSimFlagNoCollisions),
+                key: L10n.World.mapSimFlagNoCollisions,
+                androidKey: "world_map_sim_flag_no_collisions"
+            ) ?? english.noCollisions,
+            noScripts: plain(
+                localized(L10n.World.mapSimFlagNoScripts),
+                key: L10n.World.mapSimFlagNoScripts,
+                androidKey: "world_map_sim_flag_no_scripts"
+            ) ?? english.noScripts,
+            noPhysics: plain(
+                localized(L10n.World.mapSimFlagNoPhysics),
+                key: L10n.World.mapSimFlagNoPhysics,
+                androidKey: "world_map_sim_flag_no_physics"
+            ) ?? english.noPhysics,
+            sandbox: plain(
+                localized(L10n.World.mapSimFlagSandbox),
+                key: L10n.World.mapSimFlagSandbox,
+                androidKey: "world_map_sim_flag_sandbox"
+            ) ?? english.sandbox,
+            noFly: plain(
+                localized(L10n.World.mapSimFlagNoFly),
+                key: L10n.World.mapSimFlagNoFly,
+                androidKey: "world_map_sim_flag_no_fly"
+            ) ?? english.noFly,
+            directTp: plain(
+                localized(L10n.World.mapSimFlagDirectTp),
+                key: L10n.World.mapSimFlagDirectTp,
+                androidKey: "world_map_sim_flag_direct_tp"
+            ) ?? english.directTp,
+            noPush: plain(
+                localized(L10n.World.mapSimFlagNoPush),
+                key: L10n.World.mapSimFlagNoPush,
+                androidKey: "world_map_sim_flag_no_push"
+            ) ?? english.noPush,
+            voice: plain(
+                localized(L10n.World.mapSimFlagVoice),
+                key: L10n.World.mapSimFlagVoice,
+                androidKey: "world_map_sim_flag_voice"
+            ) ?? english.voice
         )
     }
 

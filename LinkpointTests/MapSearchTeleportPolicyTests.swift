@@ -409,3 +409,57 @@ final class RegionRatingLabelsTests: XCTestCase {
             L10n.World.mapSimStatusWater))
     }
 }
+
+final class RegionFlagLabelsTests: XCTestCase {
+    func testDecodeZeroAndUnknownBitsEmpty() {
+        XCTAssertEqual(RegionFlagKind.decode(flags: 0), [])
+        XCTAssertEqual(
+            RegionFlagKind.decode(flags: 0x0000_0008), [])
+        XCTAssertEqual(
+            RegionFlagKind.decodeLabels(flags: 0), [])
+    }
+
+    func testDecodeOrderMatchesAndroid() {
+        let all: UInt64 = 0x0200_0000 | 0x0010_0000
+            | 0x0002_0000 | 0x0001_0000 | 0x0000_8000
+            | 0x0000_0100 | 0x0000_0080 | 0x0000_0040
+            | 0x0000_0010 | 0x0000_0004 | 0x0000_0002
+            | 0x0000_0001
+        XCTAssertEqual(
+            RegionFlagKind.decodeLabels(flags: all),
+            ["Damage", "Allow Landmark", "Allow Set Home",
+             "Fixed Sun", "No Collisions", "No Scripts",
+             "No Physics", "Sandbox", "No Fly",
+             "Direct TP", "No Push", "Voice"])
+    }
+
+    func testEnglishLabelsByteIdentical() {
+        let kinds: [RegionFlagKind] = [
+            .damage, .allowLandmark, .allowSetHome,
+            .fixedSun, .noCollisions, .noScripts,
+            .noPhysics, .sandbox, .noFly, .directTp,
+            .noPush, .voice]
+        XCTAssertEqual(
+            RegionFlagLabels.english.labels(for: kinds),
+            kinds.map { $0.label })
+    }
+
+    func testResolveDegradesPerField() {
+        let labels = RegionFlagLabels.resolve { key in
+            switch key.rawValue {
+            case "world_map_sim_flag_damage":
+                return "Schaden"
+            case "world_map_sim_flag_voice":
+                return "world_map_sim_flag_voice"
+            case "world_map_sim_flag_no_fly":
+                return "  "
+            default:
+                return key.rawValue
+            }
+        }
+        XCTAssertEqual(labels.damage, "Schaden")
+        XCTAssertEqual(labels.voice, "Voice")
+        XCTAssertEqual(labels.noFly, "No Fly")
+        XCTAssertEqual(labels.sandbox, "Sandbox")
+    }
+}
