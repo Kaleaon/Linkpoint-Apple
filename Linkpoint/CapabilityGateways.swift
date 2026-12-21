@@ -2227,6 +2227,106 @@ extension ParcelAdminGateway {
     }
 }
 
+/// Protocol-typed gateway for Region & Estate administration (`RequestRegionInfo`,
+/// `EstateOwnerMessage`, and `LandStatRequest` / `LandStatReply`).
+protocol RegionEstateGateway {
+    var capabilityStatus: CapabilityAvailability { get }
+
+    func requestRegionInfo(
+        hasSession: Bool
+    ) async -> RegionEstateInfoGatewayOutcome
+
+    func sendEstateOwnerMessage(
+        method: String,
+        params: [String],
+        authority: RegionEstateAuthorityContext,
+        requiredAction: RegionEstateAction,
+        hasSession: Bool
+    ) -> RegionEstateGatewayOutcome
+
+    func requestTopObjects(
+        kind: TopObjectsKind,
+        filter: String,
+        authority: RegionEstateAuthorityContext,
+        hasSession: Bool
+    ) async -> TopObjectsGatewayOutcome
+
+    func returnTopObjects(
+        taskIds: [UUID],
+        ownerId: UUID?,
+        authority: RegionEstateAuthorityContext,
+        hasSession: Bool
+    ) -> RegionEstateGatewayOutcome
+}
+
+extension RegionEstateGateway {
+    func requestRegionInfo(
+        hasSession: Bool
+    ) async -> RegionEstateInfoGatewayOutcome {
+        guard hasSession else {
+            return .failed("Not connected to grid")
+        }
+        return .unsupported("Region info requests are pending linkpoint-base support.")
+    }
+
+    func sendEstateOwnerMessage(
+        method: String,
+        params: [String],
+        authority: RegionEstateAuthorityContext,
+        requiredAction: RegionEstateAction,
+        hasSession: Bool
+    ) -> RegionEstateGatewayOutcome {
+        _ = (method, params)
+        guard authority.canPerform(requiredAction) else {
+            return .notAuthorized
+        }
+        guard hasSession else {
+            return .failed("Not connected to grid")
+        }
+        return .unsupported("Estate owner commands are pending linkpoint-base support.")
+    }
+
+    func requestTopObjects(
+        kind: TopObjectsKind,
+        filter: String,
+        authority: RegionEstateAuthorityContext,
+        hasSession: Bool
+    ) async -> TopObjectsGatewayOutcome {
+        _ = (kind, filter)
+        guard authority.canPerform(.queryTopObjects) else {
+            return .notAuthorized
+        }
+        guard hasSession else {
+            return .failed("Not connected to grid")
+        }
+        return .unsupported("Top Objects queries are pending linkpoint-base support.")
+    }
+
+    func returnTopObjects(
+        taskIds: [UUID],
+        ownerId: UUID?,
+        authority: RegionEstateAuthorityContext,
+        hasSession: Bool
+    ) -> RegionEstateGatewayOutcome {
+        _ = (taskIds, ownerId)
+        let action: RegionEstateAction = ownerId != nil ? .returnTopObjectsByOwner : .returnTopObject
+        guard authority.canPerform(action) else {
+            return .notAuthorized
+        }
+        guard hasSession else {
+            return .failed("Not connected to grid")
+        }
+        return .unsupported("Top Objects return commands are pending linkpoint-base support.")
+    }
+}
+
+/// Default Region & Estate gateway when `linkpoint_base` has not yet exported
+/// Region/Estate verbs. Always enforces `RegionEstateAuthorityContext.canPerform`
+/// before reporting `.unsupported`.
+struct PendingBaseRegionEstateGateway: RegionEstateGateway {
+    var capabilityStatus: CapabilityAvailability { .pendingBase }
+}
+
 /// Default parcel administration gateway when `linkpoint_base` has not yet
 /// exported parcel mutation verbs. Always enforces
 /// `ParcelAdminGatingPolicy.canPerform` before reporting `.unsupported`.

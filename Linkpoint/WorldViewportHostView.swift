@@ -500,6 +500,7 @@ final class WorldViewportHostController {
             engine.isFlying = renderingStore.quickPrefsIsFlying
             engine.hoverHeight = renderingStore.quickPrefsHoverHeight
             engine.disableCameraConstraints = renderingStore.disableCameraConstraints
+            engine.nameTagSettings = renderingStore.nameTagSettings
             engine.skyConfig = renderingStore.resolvedWorldSkyConfig
             engine.applyGraphicsSettings(renderingStore.graphicsRenderPreferences.snapshot())
             engine.updateInspectionOverlays(
@@ -1093,14 +1094,7 @@ struct WorldViewportHostView: View {
             // and strictly below HUD, safe-area controls, and emergency RLVa escape sheets.
             rlvaVisionSphereOverlay
 
-            // 1b. Projected 3D in-world avatar name tags and non-HUD object llSetText hover text
-            if !suppressNameTagsForSnapshot
-                && renderingSettingsStore.worldOverlayLabelSettings.hasAnyLabelsEnabled
-                && controller.lifecycleState.isResolved {
-                worldLabelsCanvasLayer
-            }
-
-            // 1c. Projected HUD llSetText hover labels inside safe-area bounds
+            // 1b. Projected HUD llSetText hover labels inside safe-area bounds
             if !suppressNameTagsForSnapshot && !controller.hudHoverLabels.isEmpty {
                 hudHoverLabelsLayer
             }
@@ -1318,6 +1312,9 @@ struct WorldViewportHostView: View {
             .onChange(of: renderingSettingsStore.disableCameraConstraints) { _, _ in
                 syncHostFromStores()
             }
+            .onChange(of: renderingSettingsStore.nameTagSettings) { _, _ in
+                syncHostFromStores()
+            }
             .onChange(of: activeRegionName) { oldRegion, newRegion in
                 guard oldRegion != newRegion else { return }
                 controller.engine?.clearFocusTargetForRegionChange()
@@ -1412,7 +1409,10 @@ struct WorldViewportHostView: View {
                 controller.syncCameraDistanceFromEngine()
             }
             .onChange(of: cameraDirectorStore.selfPoserOverrides) { _, nextOverrides in
-                controller.engine?.updateSelfPoserOverrides(nextOverrides.overrides(isSelf: true))
+                controller.engine?.updateSelfPoserOverrides(
+                    nextOverrides.overrides(isSelf: true),
+                    positions: nextOverrides.positionOverrides(isSelf: true)
+                )
             }
             .onChange(of: cameraDirectorStore.resolvedCinematicLook) { _, nextLook in
                 controller.engine?.updateCinematicLook(nextLook)
@@ -1988,7 +1988,8 @@ struct WorldViewportHostView: View {
         controller.engine?.skyConfig = renderingSettingsStore.resolvedWorldSkyConfig
         controller.engine?.fovDegrees = cameraDirectorStore.effectiveLiveFovDegrees
         controller.engine?.updateSelfPoserOverrides(
-            cameraDirectorStore.selfPoserOverrides.overrides(isSelf: true)
+            cameraDirectorStore.selfPoserOverrides.overrides(isSelf: true),
+            positions: cameraDirectorStore.selfPoserOverrides.positionOverrides(isSelf: true)
         )
         controller.engine?.updateCinematicLook(
             cameraDirectorStore.resolvedCinematicLook
@@ -2021,6 +2022,7 @@ struct WorldViewportHostView: View {
                         engine: engine,
                         focusController: focus,
                         suppressHudForSnapshot: suppressWornHudsForSnapshot,
+                        suppressNameTagsForSnapshot: suppressNameTagsForSnapshot,
                         onPickResult: { pick in
                             handlePrimaryPick(pick)
                         },
@@ -2059,6 +2061,7 @@ struct WorldViewportHostView: View {
                         engine: engine,
                         focusController: focus,
                         suppressHudForSnapshot: suppressWornHudsForSnapshot,
+                        suppressNameTagsForSnapshot: suppressNameTagsForSnapshot,
                         onPickResult: { pick in
                             handlePrimaryPick(pick)
                         },
@@ -2205,159 +2208,6 @@ struct WorldViewportHostView: View {
             .allowsHitTesting(false)
             .accessibilityHidden(true)
             .accessibilityIdentifier("rlva_vision_sphere_overlay")
-        }
-    }
-
-    @ViewBuilder
-    private var worldLabelsCanvasLayer: some View {
-        let settings = renderingSettingsStore.worldOverlayLabelSettings
-        let scrimColor = theme.scheme.scrim.color
-        TimelineView(
-            .animation(
-                minimumInterval: 1.0 / 60.0,
-                paused: suppressNameTagsForSnapshot || !controller.lifecycleState.isResolved
-            )
-        ) { timeline in
-            Canvas(opaque: false, colorMode: .nonLinear, rendersAsynchronously: false) { context, size in
-                _ = timeline.date
-                guard let engine = controller.engine,
-                      size.width > 0, size.height > 0 else {
-                    return
-                }
-                let labels = engine.projectedWorldLabels(
-                    viewportSize: SIMD2<Float>(Float(size.width), Float(size.height)),
-                    settings: settings
-                )
-                for label in labels {
-                    Self.drawProjectedWorldLabel(
-                        label,
-                        in: &context,
-                        canvasSize: size,
-                        scrimColor: scrimColor
-                    )
-                }
-            }
-        }
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-        .accessibilityIdentifier("world_in_world_labels_canvas")
-    }
-
-    private static func drawProjectedWorldLabel(
-        _ label: WorldProjectedLabel,
-        in context: inout GraphicsContext,
-        canvasSize: CGSize,
-        scrimColor: Color
-    ) {
-        let alpha = Double(min(max(label.alpha, 0), 1))
-        guard alpha > 0.001 else { return }
-
-        let labelColor = Color(
-            red: Double(label.color.x),
-            green: Double(label.color.y),
-            blue: Double(label.color.z)
-        )
-        let onScrimColor = Color(red: 1.0, green: 1.0, blue: 1.0)
-        let anchorX = CGFloat(label.screenX)
-        let anchorY = CGFloat(label.screenY)
-        let maxTextWidth = min(max(canvasSize.width * 0.65, 140), 280)
-
-        switch label.kind {
-        case .avatarNameTag:
-            let titleText = Text(label.primaryText)
-                .font(.caption.weight(.semibold)) // linkpoint-theme-opt-out: Canvas GraphicsContext.resolve requires SwiftUI Text.font(_:)
-                .foregroundStyle(labelColor.opacity(alpha))
-            let resolvedTitle = context.resolve(titleText)
-            let titleSize = resolvedTitle.measure(in: CGSize(width: maxTextWidth, height: 60))
-
-            var detailParts: [String] = []
-            if let secondary = label.secondaryText, !secondary.isEmpty {
-                detailParts.append(secondary)
-            }
-            if let distanceText = label.distanceText, !distanceText.isEmpty {
-                detailParts.append(distanceText)
-            }
-            let detailLine = detailParts.joined(separator: " · ")
-
-            let resolvedDetail: GraphicsContext.ResolvedText?
-            let detailSize: CGSize
-            if !detailLine.isEmpty {
-                let detailText = Text(detailLine)
-                    .font(.caption2) // linkpoint-theme-opt-out: Canvas GraphicsContext.resolve requires SwiftUI Text.font(_:)
-                    .foregroundStyle(onScrimColor.opacity(0.84 * alpha))
-                let resolved = context.resolve(detailText)
-                resolvedDetail = resolved
-                detailSize = resolved.measure(in: CGSize(width: maxTextWidth, height: 40))
-            } else {
-                resolvedDetail = nil
-                detailSize = .zero
-            }
-
-            let padH: CGFloat = 8
-            let padV: CGFloat = 4
-            let lineSpacing: CGFloat = resolvedDetail == nil ? 0 : 2
-            let contentWidth = max(titleSize.width, detailSize.width)
-            let contentHeight = titleSize.height + lineSpacing + detailSize.height
-            let pillWidth = contentWidth + padH * 2
-            let pillHeight = contentHeight + padV * 2
-
-            let pillRect = CGRect(
-                x: anchorX - pillWidth * 0.5,
-                y: anchorY - pillHeight,
-                width: pillWidth,
-                height: pillHeight
-            )
-            let pillPath = Path(roundedRect: pillRect, cornerRadius: 7, style: .continuous)
-            context.fill(pillPath, with: .color(scrimColor.opacity(0.68 * alpha)))
-            let borderColor = label.isFriend
-                ? labelColor.opacity(0.75 * alpha)
-                : onScrimColor.opacity(0.18 * alpha)
-            context.stroke(pillPath, with: .color(borderColor), lineWidth: label.isFriend ? 1.2 : 0.75)
-
-            let titleOrigin = CGPoint(
-                x: pillRect.midX,
-                y: pillRect.minY + padV + titleSize.height * 0.5
-            )
-            context.draw(resolvedTitle, at: titleOrigin, anchor: .center)
-
-            if let resolvedDetail {
-                let detailOrigin = CGPoint(
-                    x: pillRect.midX,
-                    y: pillRect.minY + padV + titleSize.height + lineSpacing + detailSize.height * 0.5
-                )
-                context.draw(resolvedDetail, at: detailOrigin, anchor: .center)
-            }
-
-        case .objectHoverText:
-            let hoverText = Text(label.primaryText)
-                .font(.caption.weight(.medium)) // linkpoint-theme-opt-out: Canvas GraphicsContext.resolve requires SwiftUI Text.font(_:)
-                .foregroundStyle(labelColor.opacity(alpha))
-                .multilineTextAlignment(.center)
-            let resolvedHover = context.resolve(hoverText)
-            let measuredSize = resolvedHover.measure(in: CGSize(width: maxTextWidth, height: 220))
-            guard measuredSize.width > 0, measuredSize.height > 0 else { return }
-
-            let padH: CGFloat = 7
-            let padV: CGFloat = 4
-            let pillWidth = measuredSize.width + padH * 2
-            let pillHeight = measuredSize.height + padV * 2
-            let pillRect = CGRect(
-                x: anchorX - pillWidth * 0.5,
-                y: anchorY - pillHeight,
-                width: pillWidth,
-                height: pillHeight
-            )
-            let pillPath = Path(roundedRect: pillRect, cornerRadius: 6, style: .continuous)
-            context.fill(pillPath, with: .color(scrimColor.opacity(0.56 * alpha)))
-
-            let textRect = CGRect(
-                x: pillRect.minX + padH,
-                y: pillRect.minY + padV,
-                width: measuredSize.width,
-                height: measuredSize.height
-            )
-            context.draw(resolvedHover, in: textRect)
         }
     }
 
@@ -2943,7 +2793,7 @@ struct WorldViewportHostView: View {
                         .stroke(theme.scheme.outlineVariant.color.opacity(0.5), lineWidth: 1)
                 )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.linkpointFocusable)
             .accessibilityElement(children: .combine)
             .accessibilityLabel(lagSummary)
             .accessibilityHint(lagHint)
@@ -5332,14 +5182,15 @@ private struct WorldPickBuyTarget: Identifiable {
 /// pass through; VoiceOver gets a count + loudest-direction
 /// summary instead of per-blip elements.
 struct SoundRadarRingView: View {
+    @Environment(\.linkpointTheme) private var theme
     let blips: [SoundRadarBlip]
 
     var body: some View {
         ZStack {
             Circle()
-                .strokeBorder(Color.white.opacity(0.35), lineWidth: 1)
+                .strokeBorder(theme.scheme.onSurface.color.opacity(0.35), lineWidth: 1)
             Circle()
-                .fill(Color.white.opacity(0.8))
+                .fill(theme.scheme.onSurface.color.opacity(0.8))
                 .frame(width: 4, height: 4)
             ForEach(blips, id: \.id) { blip in
                 Circle()
@@ -5354,7 +5205,7 @@ struct SoundRadarRingView: View {
             }
         }
         .frame(width: 72, height: 72)
-        .background(Color.black.opacity(0.35), in: Circle())
+        .background(theme.scheme.scrim.color.opacity(0.35), in: Circle())
         .allowsHitTesting(false)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilitySummary)
