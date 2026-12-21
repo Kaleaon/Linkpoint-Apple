@@ -529,8 +529,9 @@ enum HudClusterVisibilityPolicy {
     }
 }
 
-/// Android hud_visibility_* English verbatim (2679861b);
-/// catalog x11 queued, same pattern as MicRecorderLabels.
+/// Android hud_visibility_* verbatim (2679861b), catalog
+/// x11 landed s1682; per-field degradation as in
+/// MicRecorderLabels.
 struct HudClusterVisibilityLabels: Equatable {
     var sectionTitle = "2D HUD Visibility"
     var topBarTitle = "Top Essentials Bar"
@@ -554,4 +555,90 @@ struct HudClusterVisibilityLabels: Equatable {
     var showAll = "Show All HUD"
 
     static let english = HudClusterVisibilityLabels()
+
+    static func localized(in locale: Locale)
+        -> HudClusterVisibilityLabels
+    {
+        resolve { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> HudClusterVisibilityLabels {
+        typealias K = L10n.Shell.QuickPrefs
+        return HudClusterVisibilityLabels(
+            sectionTitle: plain(
+                localized(K.hudVisibilitySectionTitle),
+                key: K.hudVisibilitySectionTitle)
+                ?? english.sectionTitle,
+            topBarTitle: plain(
+                localized(K.hudVisibilityTopBarTitle),
+                key: K.hudVisibilityTopBarTitle)
+                ?? english.topBarTitle,
+            topBarSummary: plain(
+                localized(K.hudVisibilityTopBarSummary),
+                key: K.hudVisibilityTopBarSummary)
+                ?? english.topBarSummary,
+            movementPadTitle: plain(
+                localized(K.hudVisibilityMovementPadTitle),
+                key: K.hudVisibilityMovementPadTitle)
+                ?? english.movementPadTitle,
+            movementPadSummary: plain(
+                localized(K.hudVisibilityMovementPadSummary),
+                key: K.hudVisibilityMovementPadSummary)
+                ?? english.movementPadSummary,
+            actionClusterTitle: plain(
+                localized(K.hudVisibilityActionClusterTitle),
+                key: K.hudVisibilityActionClusterTitle)
+                ?? english.actionClusterTitle,
+            actionClusterSummary: plain(
+                localized(K.hudVisibilityActionClusterSummary),
+                key: K.hudVisibilityActionClusterSummary)
+                ?? english.actionClusterSummary,
+            bottomChatBarTitle: plain(
+                localized(K.hudVisibilityBottomChatBarTitle),
+                key: K.hudVisibilityBottomChatBarTitle)
+                ?? english.bottomChatBarTitle,
+            bottomChatBarSummary: plain(
+                localized(K.hudVisibilityBottomChatBarSummary),
+                key: K.hudVisibilityBottomChatBarSummary)
+                ?? english.bottomChatBarSummary,
+            miniMapTitle: plain(
+                localized(K.hudVisibilityMinimapTitle),
+                key: K.hudVisibilityMinimapTitle)
+                ?? english.miniMapTitle,
+            miniMapSummary: plain(
+                localized(K.hudVisibilityMinimapSummary),
+                key: K.hudVisibilityMinimapSummary)
+                ?? english.miniMapSummary,
+            performanceTitle: plain(
+                localized(K.hudVisibilityPerformanceTitle),
+                key: K.hudVisibilityPerformanceTitle)
+                ?? english.performanceTitle,
+            performanceSummary: plain(
+                localized(K.hudVisibilityPerformanceSummary),
+                key: K.hudVisibilityPerformanceSummary)
+                ?? english.performanceSummary,
+            showAll: plain(
+                localized(K.hudVisibilityShowAllButton),
+                key: K.hudVisibilityShowAllButton)
+                ?? english.showAll
+        )
+    }
+
+    private static func plain(
+        _ value: String, key: L10nKey
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              trimmed != key.rawValue,
+              !trimmed.contains("%"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters
+                      .contains($0)
+              })
+        else { return nil }
+        return trimmed
+    }
 }
