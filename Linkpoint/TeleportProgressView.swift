@@ -272,6 +272,9 @@ struct TeleportProgressView: View {
                     percent: session.stepPercent,
                     isFailed: session.phase == .failed
                 )
+                let stateLabel = TeleportMilestoneStateLabels
+                    .localized(in: locale)
+                    .label(for: state)
                 let colors = AccessibleControlsDefaults.resolveTeleportMilestoneColors(
                     reached: session.stepPercent >= milestone.minPercent,
                     isFailed: session.phase == .failed,
@@ -287,7 +290,7 @@ struct TeleportProgressView: View {
                     Text(milestone.label)
                         .linkpointFont(.subheadline)
                     Spacer()
-                    Text(state)
+                    Text(stateLabel)
                         .linkpointFont(.subheadline)
                         .fontWeight(.semibold)
                 }
@@ -299,7 +302,7 @@ struct TeleportProgressView: View {
                 }
                 .foregroundStyle(colors.textTint.color)
                 .accessibilityElement(children: .combine)
-                .accessibilityLabel(L10n.Shell.Ui.milestone.formatted(in: locale, ["v1": "\(milestone.label)", "v2": "\(state)"]))
+                .accessibilityLabel(L10n.Shell.Ui.milestone.formatted(in: locale, ["v1": "\(milestone.label)", "v2": "\(stateLabel)"]))
             }
         }
         // Destination: the region once known, else the

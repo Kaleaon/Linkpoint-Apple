@@ -581,19 +581,32 @@ enum AccessibleControlsDefaults {
         )
     }
 
-    /// Resolves "Completed", "In progress", "Pending", or
-    /// "Failed" for one teleport milestone — the trunk's
-    /// resolveTeleportMilestoneState, transliterated verbatim
-    /// (including the active-index rule: the highest threshold
-    /// reached, or 0 while initiating).
+    /// VoiceOver state of one teleport milestone stage,
+    /// localized at the call site through
+    /// TeleportMilestoneStateLabels (Android 0a6abbae's
+    /// TeleportMilestoneState enum).
+    enum TeleportMilestoneState: Equatable {
+        case completed
+        case failed
+        case inProgress
+        case pending
+    }
+
+    /// Resolves the TeleportMilestoneState for one teleport
+    /// milestone — the trunk's resolveTeleportMilestoneState,
+    /// transliterated verbatim (including the active-index
+    /// rule: the highest threshold reached, or 0 while
+    /// initiating). Callers localize it through
+    /// TeleportMilestoneStateLabels for the milestone's
+    /// state description.
     static func resolveTeleportMilestoneState(
         milestoneIndex: Int,
         thresholds: [Int],
         percent: Int,
         isFailed: Bool
-    ) -> String {
+    ) -> TeleportMilestoneState {
         guard !thresholds.isEmpty, thresholds.indices.contains(milestoneIndex) else {
-            return isFailed ? "Failed" : "Pending"
+            return isFailed ? .failed : .pending
         }
         let clamped = min(max(percent, 0), 100)
         let threshold = thresholds[milestoneIndex]
@@ -601,27 +614,27 @@ enum AccessibleControlsDefaults {
             ? thresholds[milestoneIndex + 1] : nil
 
         if !isFailed && clamped >= 100 {
-            return "Completed"
+            return .completed
         }
 
         let highestReachedIndex = thresholds.lastIndex(where: { clamped >= $0 }) ?? -1
         let activeIndex = highestReachedIndex >= 0 ? highestReachedIndex : 0
 
         if milestoneIndex < activeIndex {
-            return "Completed"
+            return .completed
         } else if milestoneIndex == activeIndex {
             if isFailed {
-                return "Failed"
+                return .failed
             }
             if let nextThreshold, clamped >= nextThreshold {
-                return "Completed"
+                return .completed
             }
             if clamped >= threshold || milestoneIndex == 0 {
-                return "In progress"
+                return .inProgress
             }
-            return "Pending"
+            return .pending
         } else {
-            return "Pending"
+            return .pending
         }
     }
 
@@ -5317,5 +5330,103 @@ public struct McpUrlValidationLabels: Equatable {
         case .relayScheme:
             return relayScheme
         }
+    }
+}
+
+// MARK: - TeleportMilestoneStateLabels (mirror cycle 887)
+
+/// Teleport milestone states (Android 0a6abbae,
+/// teleport_milestone_state_* x11). Android's
+/// TeleportModalSheet announces each stage's state as
+/// its TalkBack description; the iOS teleport sheet
+/// shows the same state as the row's trailing text and
+/// inside the combined VoiceOver label ("Milestone
+/// Resolve, In progress"), resolved in the in-app
+/// locale. Per-field English degradation on blank /
+/// raw-key / Android-key / %-template /
+/// control-character values, like the neighbouring
+/// label seams.
+struct TeleportMilestoneStateLabels: Equatable {
+    var completed = "Completed"
+    var failed = "Failed"
+    var inProgress = "In progress"
+    var pending = "Pending"
+
+    static let english = TeleportMilestoneStateLabels()
+
+    static func localized(
+        in locale: Locale
+    ) -> TeleportMilestoneStateLabels {
+        resolve { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> TeleportMilestoneStateLabels {
+        TeleportMilestoneStateLabels(
+            completed: plain(
+                localized(
+                    L10n.Shell.Teleport.milestoneStateCompleted
+                ),
+                key: L10n.Shell.Teleport
+                    .milestoneStateCompleted,
+                androidKey:
+                    "teleport_milestone_state_completed"
+            ) ?? english.completed,
+            failed: plain(
+                localized(
+                    L10n.Shell.Teleport.milestoneStateFailed
+                ),
+                key: L10n.Shell.Teleport.milestoneStateFailed,
+                androidKey: "teleport_milestone_state_failed"
+            ) ?? english.failed,
+            inProgress: plain(
+                localized(
+                    L10n.Shell.Teleport
+                        .milestoneStateInProgress
+                ),
+                key: L10n.Shell.Teleport
+                    .milestoneStateInProgress,
+                androidKey:
+                    "teleport_milestone_state_in_progress"
+            ) ?? english.inProgress,
+            pending: plain(
+                localized(
+                    L10n.Shell.Teleport.milestoneStatePending
+                ),
+                key: L10n.Shell.Teleport
+                    .milestoneStatePending,
+                androidKey: "teleport_milestone_state_pending"
+            ) ?? english.pending
+        )
+    }
+
+    func label(
+        for state: AccessibleControlsDefaults
+            .TeleportMilestoneState
+    ) -> String {
+        switch state {
+        case .completed: return completed
+        case .failed: return failed
+        case .inProgress: return inProgress
+        case .pending: return pending
+        }
+    }
+
+    private static func plain(
+        _ value: String, key: L10nKey, androidKey: String
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        guard !trimmed.isEmpty,
+              trimmed != key.rawValue,
+              trimmed != androidKey,
+              !trimmed.contains("%"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        return trimmed
     }
 }

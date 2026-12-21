@@ -4133,10 +4133,14 @@ extension LocalizedStrings.Shell {
 
     public enum Teleport {
         public static let elapsed = L10nKey(rawValue: "shell.teleport.elapsed")
+        public static let milestoneStateCompleted = L10nKey(rawValue: "shell.teleport.milestone_state_completed")
+        public static let milestoneStateFailed = L10nKey(rawValue: "shell.teleport.milestone_state_failed")
+        public static let milestoneStateInProgress = L10nKey(rawValue: "shell.teleport.milestone_state_in_progress")
+        public static let milestoneStatePending = L10nKey(rawValue: "shell.teleport.milestone_state_pending")
         public static let notConnectedRetryWillFail = L10nKey(rawValue: "shell.teleport.not_connected_retry_will_fail")
         public static let region = L10nKey(rawValue: "shell.teleport.region")
         public static let retryTeleport = L10nKey(rawValue: "shell.teleport.retry_teleport")
-        public static let allKeys: [L10nKey] = [elapsed, notConnectedRetryWillFail, region, retryTeleport]
+        public static let allKeys: [L10nKey] = [elapsed, milestoneStateCompleted, milestoneStateFailed, milestoneStateInProgress, milestoneStatePending, notConnectedRetryWillFail, region, retryTeleport]
     }
 
     public enum TextMode {

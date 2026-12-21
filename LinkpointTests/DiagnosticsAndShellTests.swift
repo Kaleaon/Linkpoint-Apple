@@ -1356,31 +1356,31 @@ final class DiagnosticsAndShellTests: XCTestCase {
             AccessibleControlsDefaults.resolveTeleportMilestoneState(
                 milestoneIndex: 0, thresholds: thresholds, percent: 0, isFailed: false
             ),
-            "In progress"
+            .inProgress
         )
         XCTAssertEqual(
             AccessibleControlsDefaults.resolveTeleportMilestoneState(
                 milestoneIndex: 1, thresholds: thresholds, percent: 50, isFailed: false
             ),
-            "In progress"
+            .inProgress
         )
         XCTAssertEqual(
             AccessibleControlsDefaults.resolveTeleportMilestoneState(
                 milestoneIndex: 0, thresholds: thresholds, percent: 50, isFailed: false
             ),
-            "Completed"
+            .completed
         )
         XCTAssertEqual(
             AccessibleControlsDefaults.resolveTeleportMilestoneState(
                 milestoneIndex: 1, thresholds: thresholds, percent: 50, isFailed: true
             ),
-            "Failed"
+            .failed
         )
         XCTAssertEqual(
             AccessibleControlsDefaults.resolveTeleportMilestoneState(
                 milestoneIndex: 3, thresholds: thresholds, percent: 100, isFailed: false
             ),
-            "Completed"
+            .completed
         )
 
         // ChatAnnouncementCoalescer suppresses initial scrollback, filters outgoing & muted, and coalesces bursts.
@@ -3604,5 +3604,79 @@ final class DiagnosticsAndShellTests: XCTestCase {
                 for: .ingestKeyMissing, in: en
             ).contains("Ingest key")
         )
+    }
+}
+
+// MARK: - TeleportMilestoneStateLabels (mirror cycle 887)
+
+final class TeleportMilestoneStateLabelsTests: XCTestCase {
+    func testEnglishDefaultsAndLabelMapping() {
+        let labels = TeleportMilestoneStateLabels.english
+        XCTAssertEqual(labels.completed, "Completed")
+        XCTAssertEqual(labels.failed, "Failed")
+        XCTAssertEqual(labels.inProgress, "In progress")
+        XCTAssertEqual(labels.pending, "Pending")
+        XCTAssertEqual(labels.label(for: .completed),
+                       "Completed")
+        XCTAssertEqual(labels.label(for: .failed), "Failed")
+        XCTAssertEqual(labels.label(for: .inProgress),
+                       "In progress")
+        XCTAssertEqual(labels.label(for: .pending),
+                       "Pending")
+    }
+
+    func testResolveLocalizesAndDegradesPerField() {
+        let de = TeleportMilestoneStateLabels.resolve { key in
+            switch key {
+            case L10n.Shell.Teleport.milestoneStateCompleted:
+                return "Abgeschlossen"
+            case L10n.Shell.Teleport.milestoneStateFailed:
+                return "Fehlgeschlagen"
+            case L10n.Shell.Teleport.milestoneStateInProgress:
+                return "In Bearbeitung"
+            case L10n.Shell.Teleport.milestoneStatePending:
+                return "Ausstehend"
+            default:
+                return key.rawValue
+            }
+        }
+        XCTAssertEqual(de.completed, "Abgeschlossen")
+        XCTAssertEqual(de.failed, "Fehlgeschlagen")
+        XCTAssertEqual(de.inProgress, "In Bearbeitung")
+        XCTAssertEqual(de.pending, "Ausstehend")
+        for bad in ["",
+                    "shell.teleport.milestone_state_pending",
+                    "teleport_milestone_state_pending",
+                    "Bad %1$@", "Bad\u{0007}State"] {
+            let degraded =
+                TeleportMilestoneStateLabels.resolve { _ in bad }
+            XCTAssertEqual(degraded, .english)
+        }
+    }
+
+    func testTypedKeysAndAllKeys() {
+        XCTAssertEqual(
+            L10n.Shell.Teleport.milestoneStateCompleted
+                .rawValue,
+            "shell.teleport.milestone_state_completed")
+        XCTAssertEqual(
+            L10n.Shell.Teleport.milestoneStateFailed.rawValue,
+            "shell.teleport.milestone_state_failed")
+        XCTAssertEqual(
+            L10n.Shell.Teleport.milestoneStateInProgress
+                .rawValue,
+            "shell.teleport.milestone_state_in_progress")
+        XCTAssertEqual(
+            L10n.Shell.Teleport.milestoneStatePending
+                .rawValue,
+            "shell.teleport.milestone_state_pending")
+        for key in [L10n.Shell.Teleport.milestoneStateCompleted,
+                    L10n.Shell.Teleport.milestoneStateFailed,
+                    L10n.Shell.Teleport
+                        .milestoneStateInProgress,
+                    L10n.Shell.Teleport.milestoneStatePending] {
+            XCTAssertTrue(
+                L10n.Shell.Teleport.allKeys.contains(key))
+        }
     }
 }
