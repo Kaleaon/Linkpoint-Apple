@@ -115,6 +115,10 @@ final class SessionBridge {
     }
 
     private let flowSubscriptions = FlowSubscriptionBag()
+    private let agentProfileSessionHolder = EndpointPolicySessionHolder(
+        policy: .publicOnly,
+        timeoutIntervalForRequest: 30
+    )
     private let inventorySnapshotBridge = InventorySnapshotBridge()
     /// Mirror cycle 653: retained initial-connect result
     /// (attempt token, supersede-at-dispatch, MFA
@@ -5643,6 +5647,7 @@ final class SessionBridge {
         lifecycleStore.updateEndpointSecurityPolicy(allowsLocal: gridPolicy.allowsLocal)
         teleportStore.updateEndpointSecurityPolicy(gridPolicy)
         commerceInventoryStore.updateEndpointSecurityPolicy(gridPolicy)
+        agentProfileSessionHolder.updatePolicy(gridPolicy)
         renderingSettingsStore.updateEndpointSecurityPolicy(gridPolicy)
         inWorldAudioEngine.updateEndpointSecurityPolicy(gridPolicy)
 
@@ -5671,6 +5676,7 @@ final class SessionBridge {
                     self.voiceCoordinator.onDisconnect()
                     self.session = nil
                     self.clearCoreCaches()
+                    self.agentProfileSessionHolder.resetAndInvalidate()
                     self.voiceStore.resetForLogout()
                     if let disconnected = reconnectingFrom {
                         self.lastAutoReloginAttemptFailed = true
@@ -5916,6 +5922,7 @@ final class SessionBridge {
     }
 
     private func resetAllStoresForLogout() {
+        agentProfileSessionHolder.resetAndInvalidate()
         spokenReadoutCoordinator.shutdown()
         rlvaRuntimeCoordinator.resetForDisconnectOrLogout()
         teleportStore.resetForLogout()
@@ -7468,6 +7475,7 @@ final class SessionBridge {
             stopVoiceSpatialTick()
             voiceCallKitCoordinator.clearForLogoutOrDisconnect()
             clearCoreCaches()
+            agentProfileSessionHolder.resetAndInvalidate()
             session?.voice.engine = nil
             voiceEngine?.releaseFactory()
             voiceEngine = nil
@@ -8569,6 +8577,7 @@ final class SessionBridge {
         stopVoiceSpatialTick()
         voiceCallKitCoordinator.clearForLogoutOrDisconnect()
         clearCoreCaches()
+        agentProfileSessionHolder.resetAndInvalidate()
         session?.voice.engine = nil
         voiceEngine?.releaseFactory()
         voiceEngine = nil
@@ -14570,38 +14579,31 @@ extension SessionBridge {
             completion(.unsupported("This region does not offer the AgentProfile capability for profile editing."))
             return
         }
-        let trimmedBase = capBase.hasSuffix("/") ? String(capBase.dropLast()) : capBase
-        guard let url = URL(string: "\(trimmedBase)/\(agentId.uuidString.lowercased())") else {
-            completion(.failed("The AgentProfile capability URL is invalid."))
-            return
-        }
         if let urlError = AgentProfileUpdateCodec.validateProfileUrl(draft.profileUrl) {
             completion(.failed(urlError))
             return
         }
-        let bodyString = AgentProfileUpdateCodec.encodeLlsdXml(draft)
-        guard let bodyData = bodyString.data(using: .utf8) else {
-            completion(.failed("Could not encode profile update."))
+        let endpointPolicy = lifecycleStore.endpointSecurityPolicy
+        do {
+            _ = try AgentProfileUpdateCodec.resolveCapabilityEndpointUrl(
+                capBase: capBase,
+                agentId: agentId,
+                policy: endpointPolicy
+            )
+        } catch {
+            completion(.failed(AgentProfileUpdateCodec.formatErrorMessage(error)))
             return
         }
 
         Task { @MainActor in
-            var request = URLRequest(url: url)
-            request.httpMethod = "PUT"
-            request.setValue("application/llsd+xml", forHTTPHeaderField: "Content-Type")
-            request.setValue("application/llsd+xml", forHTTPHeaderField: "Accept")
-            request.httpBody = bodyData
-
-            let config = URLSessionConfiguration.ephemeral
-            config.timeoutIntervalForRequest = 30
-            let urlSession = URLSession(configuration: config)
             do {
-                let (_, response) = try await urlSession.data(for: request)
-                let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-                guard (200 ... 299).contains(status) else {
-                    completion(.failed("Could not save profile (HTTP \(status))."))
-                    return
-                }
+                try await AgentProfileUpdateCodec.performUpdate(
+                    capBase: capBase,
+                    agentId: agentId,
+                    draft: draft,
+                    policy: endpointPolicy,
+                    sessionHolder: self.agentProfileSessionHolder
+                )
                 self.fetchLiveResidentProfile(id: agentId) { refreshOutcome in
                     switch refreshOutcome {
                     case .live(let refreshed):
@@ -14611,7 +14613,7 @@ extension SessionBridge {
                     }
                 }
             } catch {
-                completion(.failed("Could not save profile: \(error.localizedDescription)"))
+                completion(.failed(AgentProfileUpdateCodec.formatErrorMessage(error)))
             }
         }
     }

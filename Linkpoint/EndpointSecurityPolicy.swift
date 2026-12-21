@@ -465,10 +465,18 @@ public struct EndpointSecurityPolicy: Equatable, Sendable {
 
     // MARK: - Redirects
 
+    /// Methods whose request body must never be forwarded across origins on redirect.
+    private static let crossOriginBlockedRedirectMethods: Set<String> = [
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE",
+    ]
+
     /// One redirect hop (Android `validateRedirectHop`):
     /// http(s) only, no userinfo, no https->http
-    /// downgrade, no cross-scheme/cross-host POST, target
-    /// literal must satisfy this policy.
+    /// downgrade, no cross-scheme/cross-host POST/PUT/PATCH/DELETE,
+    /// target literal must satisfy this policy.
     public func validateRedirectHop(
         method: String, current: URL, location: String
     ) throws -> URL {
@@ -493,12 +501,13 @@ public struct EndpointSecurityPolicy: Equatable, Sendable {
                 "Blocked HTTPS-to-HTTP redirect downgrade to \(nextHost)"
             )
         }
-        if method.uppercased() == "POST" {
+        let upperMethod = method.uppercased()
+        if Self.crossOriginBlockedRedirectMethods.contains(upperMethod) {
             let sameScheme = currentScheme == scheme
             let sameHost = (current.host ?? "").lowercased() == nextHost.lowercased()
             if !sameScheme || !sameHost {
                 throw EndpointBlockedError(
-                    "Blocked cross-origin POST redirect to \(scheme)://\(nextHost)"
+                    "Blocked cross-origin \(upperMethod) redirect to \(scheme)://\(nextHost)"
                 )
             }
         }
@@ -664,8 +673,8 @@ public struct EndpointSecurityPolicy: Equatable, Sendable {
 /// Shared `URLSessionTaskDelegate` enforcing `EndpointSecurityPolicy.redirectDecision`
 /// on every HTTP redirect hop:
 /// - Tracks per-task redirect counts up to `EndpointSecurityPolicy.maxRedirects`.
-/// - Rejects HTTPS-to-HTTP downgrades, cross-origin POST redirects, userinfo,
-///   non-HTTP(S) schemes, and non-public hosts under `.publicOnly`.
+/// - Rejects HTTPS-to-HTTP downgrades, cross-origin POST/PUT/PATCH/DELETE redirects,
+///   userinfo, non-HTTP(S) schemes, and non-public hosts under `.publicOnly`.
 /// - Strips `Authorization`, `Cookie`, and `Proxy-Authorization` on cross-host hops.
 /// - Rewrites 303 (and 301/302 on POST) to GET and drops the request body.
 public final class EndpointPolicyRedirectDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
@@ -802,7 +811,8 @@ public final class EndpointPolicyRedirectDelegate: NSObject, URLSessionTaskDeleg
 public enum EndpointPolicySessionFactory {
     public static func makeEphemeralConfiguration(
         timeoutIntervalForRequest: TimeInterval? = nil,
-        timeoutIntervalForResource: TimeInterval? = nil
+        timeoutIntervalForResource: TimeInterval? = nil,
+        protocolClasses: [AnyClass]? = nil
     ) -> URLSessionConfiguration {
         let config = URLSessionConfiguration.ephemeral
         config.urlCache = nil
@@ -818,6 +828,9 @@ public enum EndpointPolicySessionFactory {
         if let timeoutIntervalForResource {
             config.timeoutIntervalForResource = timeoutIntervalForResource
         }
+        if let protocolClasses {
+            config.protocolClasses = protocolClasses
+        }
         return config
     }
 
@@ -826,11 +839,13 @@ public enum EndpointPolicySessionFactory {
         timeoutIntervalForRequest: TimeInterval? = nil,
         timeoutIntervalForResource: TimeInterval? = nil,
         delegateQueue: OperationQueue? = nil,
-        targetUrlValidator: EndpointPolicyRedirectDelegate.TargetUrlValidator? = nil
+        targetUrlValidator: EndpointPolicyRedirectDelegate.TargetUrlValidator? = nil,
+        protocolClasses: [AnyClass]? = nil
     ) -> URLSession {
         let config = makeEphemeralConfiguration(
             timeoutIntervalForRequest: timeoutIntervalForRequest,
-            timeoutIntervalForResource: timeoutIntervalForResource
+            timeoutIntervalForResource: timeoutIntervalForResource,
+            protocolClasses: protocolClasses
         )
         return makeSession(
             configuration: config,
