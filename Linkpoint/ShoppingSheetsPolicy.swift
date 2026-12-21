@@ -136,12 +136,21 @@ enum ObjectBuySheetLogic {
         price > 0 && balance != nil && balance! < price
     }
 
-    static func formatNextOwnerPerms(mask: Int64) -> String {
+    static func formatNextOwnerPerms(
+        mask: Int64,
+        labels: ObjectBuyNextOwnerPermLabels = .english
+    ) -> String {
         var parts: [String] = []
-        if mask & permCopy != 0 { parts.append("Copy") }
-        if mask & permModify != 0 { parts.append("Modify") }
-        if mask & permTransfer != 0 { parts.append("Transfer") }
-        return parts.isEmpty ? "No transfer" : parts.joined(separator: " · ")
+        if mask & permCopy != 0 { parts.append(labels.copy) }
+        if mask & permModify != 0 {
+            parts.append(labels.modify)
+        }
+        if mask & permTransfer != 0 {
+            parts.append(labels.transfer)
+        }
+        return parts.isEmpty
+            ? labels.noTransfer
+            : parts.joined(separator: " · ")
     }
 
     static func deliverySummary(saleType: Int, objectName: String) -> String {
@@ -330,13 +339,21 @@ struct ShoppingTaskItem: Equatable, Identifiable {
         (ownerMask & ObjectBuySheetLogic.permModify) != 0
     }
 
-    var permissionSummary: String {
+    func permissionSummary(
+        labels: ObjectBuyNextOwnerPermLabels = .english
+    ) -> String {
         let ownerAccess = canModify ? "Mod" : "No-Mod"
-        return "\(ownerAccess) · Next: \(ObjectBuySheetLogic.formatNextOwnerPerms(mask: nextOwnerMask))"
+        let next = ObjectBuySheetLogic.formatNextOwnerPerms(
+            mask: nextOwnerMask, labels: labels)
+        return "\(ownerAccess) · Next: \(next)"
     }
 
-    var subtitle: String {
-        "\(typeLabel) · \(ObjectBuySheetLogic.formatNextOwnerPerms(mask: nextOwnerMask))"
+    func subtitle(
+        labels: ObjectBuyNextOwnerPermLabels = .english
+    ) -> String {
+        let perms = ObjectBuySheetLogic.formatNextOwnerPerms(
+            mask: nextOwnerMask, labels: labels)
+        return "\(typeLabel) · \(perms)"
     }
 }
 
@@ -510,6 +527,132 @@ enum ContentsActionsPolicy {
     static func shouldFetchBeforeWear(arrivedCount: Int) -> Bool {
         arrivedCount == 0
     }
+
+    static let filterLabel = "Filter Contents"
+    static let filterPlaceholder = "Filter by name or type"
+    static let resetScriptsLabel = "Reset Scripts"
+    static let noMatchingContentsText = "No contents match this filter."
+    static let loadingContentsText = "Loading object contents…"
+    static let loadingNotecardText = "Loading notecard…"
+    static let searchInventoryPrompt = "Search Inventory"
+
+    /// Evaluated session, permission, and simulator capability gates for
+    /// interactive object contents mutations and script controls.
+    struct CapabilitiesGate: Equatable {
+        let canRead: Bool
+        let canCopy: Bool
+        let canInsert: Bool
+        let canCreateScript: Bool
+        let canRemove: Bool
+        let canControlScripts: Bool
+        let notice: String?
+
+        static func evaluate(
+            hasActiveSession: Bool,
+            canModifyObject: Bool,
+            objectLocked: Bool = false,
+            capabilities: LinkpointBaseCapabilities
+        ) -> CapabilitiesGate {
+            guard hasActiveSession else {
+                return CapabilitiesGate(
+                    canRead: false,
+                    canCopy: false,
+                    canInsert: false,
+                    canCreateScript: false,
+                    canRemove: false,
+                    canControlScripts: false,
+                    notice: "Connect to a simulator session to view or modify object contents."
+                )
+            }
+
+            let canRead = capabilities.taskInventoryRead || capabilities.taskInventory
+            let canCopy = capabilities.taskInventoryCopy || capabilities.taskInventory
+            let writable = canModifyObject && !objectLocked
+            let supportsInsert = capabilities.taskInventoryInsert || capabilities.taskInventory
+            let supportsCreateScript = capabilities.taskInventoryInsert
+                || capabilities.scriptCompile
+                || capabilities.taskInventory
+            let supportsRemove = capabilities.taskInventoryRemove || capabilities.taskInventory
+            let supportsScriptControl = capabilities.scriptControl
+
+            let canInsert = writable && supportsInsert
+            let canCreateScript = writable && supportsCreateScript
+            let canRemove = writable && supportsRemove
+            let canControlScripts = writable && supportsScriptControl
+
+            let notice: String?
+            if objectLocked {
+                notice = "Object is locked. Unlock it before modifying contents or scripts."
+            } else if !canModifyObject {
+                notice = "You do not have modify permission on this object."
+            } else {
+                var missing: [String] = []
+                if !supportsInsert { missing.append("adding items") }
+                if !supportsCreateScript { missing.append("creating scripts") }
+                if !supportsRemove { missing.append("removing items") }
+                if !supportsScriptControl { missing.append("controlling scripts") }
+                if missing.isEmpty {
+                    notice = nil
+                } else {
+                    notice = "This build does not support \(missing.joined(separator: ", ")) in object contents yet."
+                }
+            }
+
+            return CapabilitiesGate(
+                canRead: canRead,
+                canCopy: canCopy,
+                canInsert: canInsert,
+                canCreateScript: canCreateScript,
+                canRemove: canRemove,
+                canControlScripts: canControlScripts,
+                notice: notice
+            )
+        }
+    }
+
+    static func filterItems(_ items: [ShoppingTaskItem], query: String) -> [ShoppingTaskItem] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return items }
+        return items.filter { item in
+            item.name.localizedCaseInsensitiveContains(trimmed)
+                || item.typeLabel.localizedCaseInsensitiveContains(trimmed)
+        }
+    }
+
+    static func scriptItems(in items: [ShoppingTaskItem]) -> [ShoppingTaskItem] {
+        items.filter(\.isScript)
+    }
+
+    static func resetScriptsSummary(resetCount: Int, totalCount: Int) -> (message: String, isError: Bool) {
+        if totalCount == 0 {
+            return ("No scripts found in this object.", false)
+        }
+        if resetCount == totalCount {
+            return ("Reset \(resetCount) \(resetCount == 1 ? "script" : "scripts").", false)
+        }
+        if resetCount > 0 {
+            return ("Reset \(resetCount) of \(totalCount) scripts.", true)
+        }
+        return ("Could not reset scripts in this object.", true)
+    }
+
+    static func scriptRunningStatus(
+        name: String,
+        running: Bool,
+        succeeded: Bool
+    ) -> (message: String, isError: Bool) {
+        if succeeded {
+            return ("\"\(name)\" is now \(running ? "running" : "stopped").", false)
+        }
+        return ("Could not update running state for \"\(name)\".", true)
+    }
+
+    static func resetSingleScriptStatus(name: String, succeeded: Bool) -> (message: String, isError: Bool) {
+        if succeeded {
+            return ("Reset script \"\(name)\".", false)
+        }
+        return ("Could not reset script \"\(name)\".", true)
+    }
 }
 
 // Linkpoint for iOS — BiDi isolation policy
@@ -604,5 +747,83 @@ enum BidiIsolationPolicy {
             }
         }
         return depth == 1
+    }
+}
+
+// MARK: - ObjectBuyNextOwnerPermLabels (session 1673)
+
+/// Android e3e2b16a: localized object-buy next-owner
+/// permission labels. Copy/Modify/Transfer reuse the
+/// existing upload permission keys (shell.common.copy,
+/// shell.upload.modify/transfer); No transfer is the new
+/// commerce_object_buy_perm_no_transfer catalog key,
+/// verbatim Android x11. English defaults reproduce the
+/// previous literals; blank, raw-key, control-character,
+/// or placeholder catalog values degrade per-field to
+/// English (cycle-822/830 shape). iOS parameters: sheet
+/// contained-item subtitle and contents-row permission
+/// summary, both in the in-app locale; VoiceOver reads
+/// the same rendered text. The contents row's Mod/No-Mod
+/// and Next: prefixes stay English (not in Android's
+/// chunk, disclosed).
+struct ObjectBuyNextOwnerPermLabels: Equatable {
+    var copy = "Copy"
+    var modify = "Modify"
+    var transfer = "Transfer"
+    var noTransfer = "No transfer"
+
+    static let english = ObjectBuyNextOwnerPermLabels()
+
+    static func localized(
+        in locale: Locale
+    ) -> ObjectBuyNextOwnerPermLabels {
+        resolve { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> ObjectBuyNextOwnerPermLabels {
+        ObjectBuyNextOwnerPermLabels(
+            copy: plain(
+                localized(L10n.Shell.Common.copy),
+                key: L10n.Shell.Common.copy,
+                androidKey: "upload_perm_copy"
+            ) ?? english.copy,
+            modify: plain(
+                localized(L10n.Shell.Upload.modify),
+                key: L10n.Shell.Upload.modify,
+                androidKey: "upload_perm_modify"
+            ) ?? english.modify,
+            transfer: plain(
+                localized(L10n.Shell.Upload.transfer),
+                key: L10n.Shell.Upload.transfer,
+                androidKey: "upload_perm_transfer"
+            ) ?? english.transfer,
+            noTransfer: plain(
+                localized(
+                    L10n.Shell.Upload.objectBuyPermNoTransfer
+                ),
+                key: L10n.Shell.Upload.objectBuyPermNoTransfer,
+                androidKey:
+                    "commerce_object_buy_perm_no_transfer"
+            ) ?? english.noTransfer
+        )
+    }
+
+    private static func plain(
+        _ value: String, key: L10nKey, androidKey: String
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        guard !trimmed.isEmpty,
+              trimmed != key.rawValue,
+              trimmed != androidKey,
+              !trimmed.contains("%"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        return trimmed
     }
 }

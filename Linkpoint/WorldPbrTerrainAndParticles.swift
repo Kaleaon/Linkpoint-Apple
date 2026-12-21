@@ -132,12 +132,19 @@ enum WorldPbrAppearanceResolver {
         rotation: Float = 0,
         fullbright: Bool = false,
         glow: Float = 0,
+        bump: Int = 0,
+        shiny: Int = 0,
+        texGen: Int = 0,
         pbrMaterialId: UUID? = nil,
         pbrMaterial: WorldPbrMaterialInput? = nil
     ) -> WorldPrimFaceAppearance {
         let clampedGlow = glow.isFinite ? min(max(glow, 0), 1) : 0
+        let normalizedBump = LegacySurfaceMaterial.normalizedBumpiness(bump)
+        let normalizedShiny = LegacySurfaceMaterial.normalizedShininess(shiny)
+        let normalizedTexGen = texGen & 0x03
         guard let pbr = pbrMaterial else {
             let inferredAlphaMode: GltfPbrShadowPolicy.AlphaMode = color.w < 0.99 ? .blend : .opaque
+            let legacyRoughness = LegacySurfaceMaterial.roughnessForShininess(normalizedShiny)
             return WorldPrimFaceAppearance(
                 faceIndex: faceIndex,
                 textureId: diffuseTextureId,
@@ -148,9 +155,12 @@ enum WorldPbrAppearanceResolver {
                 offsetV: offsetV,
                 rotation: rotation,
                 fullbright: fullbright,
+                bump: normalizedBump,
+                shiny: normalizedShiny,
+                texGen: normalizedTexGen,
                 pbrMaterialId: pbrMaterialId,
-                roughnessFactor: Float(GltfPbrShadowPolicy.defaultRoughness),
-                metallicFactor: Float(GltfPbrShadowPolicy.defaultMetallic),
+                roughnessFactor: legacyRoughness,
+                metallicFactor: 0.0,
                 emissiveFactor: .zero,
                 glow: clampedGlow,
                 alphaMode: inferredAlphaMode,
@@ -185,6 +195,9 @@ enum WorldPbrAppearanceResolver {
             offsetV: offsetV,
             rotation: rotation,
             fullbright: fullbright,
+            bump: normalizedBump,
+            shiny: normalizedShiny,
+            texGen: normalizedTexGen,
             pbrMaterialId: pbr.materialId,
             normalTextureId: pbr.normalTextureId,
             metallicRoughnessTextureId: pbr.metallicRoughnessTextureId,
@@ -594,7 +607,9 @@ struct WorldParticleEmitterSpec: Equatable {
     static let dataFlagInterpColor: UInt32 = 0x001
     static let dataFlagInterpScale: UInt32 = 0x002
     static let dataFlagBounce: UInt32 = 0x004
+    static let dataFlagFollowVelocity: UInt32 = 0x020
     static let dataFlagEmissive: UInt32 = 0x100
+    static let dataFlagGlow: UInt32 = 0x10000
     static let partFlagObjectRelative: UInt32 = 0x01
 
     static let sysSize: UInt32 = 68
@@ -627,10 +642,13 @@ struct WorldParticleEmitterSpec: Equatable {
     var startScaleY: Float
     var endScaleX: Float
     var endScaleY: Float
+    var startGlow: Float
+    var endGlow: Float
 
     var interpColor: Bool { (dataFlags & Self.dataFlagInterpColor) != 0 }
     var interpScale: Bool { (dataFlags & Self.dataFlagInterpScale) != 0 }
     var bounce: Bool { (dataFlags & Self.dataFlagBounce) != 0 }
+    var followVelocity: Bool { (dataFlags & Self.dataFlagFollowVelocity) != 0 }
     var isEmissive: Bool { (dataFlags & Self.dataFlagEmissive) != 0 }
     var objectRelative: Bool { (partFlags & Self.partFlagObjectRelative) != 0 }
 
@@ -660,7 +678,9 @@ struct WorldParticleEmitterSpec: Equatable {
         startScaleX: Float = 0.25,
         startScaleY: Float = 0.25,
         endScaleX: Float = 0.25,
-        endScaleY: Float = 0.25
+        endScaleY: Float = 0.25,
+        startGlow: Float = 0,
+        endGlow: Float = 0
     ) {
         self.localId = localId
         self.origin = origin
@@ -688,6 +708,8 @@ struct WorldParticleEmitterSpec: Equatable {
         self.startScaleY = startScaleY
         self.endScaleX = endScaleX
         self.endScaleY = endScaleY
+        self.startGlow = startGlow.isFinite ? min(max(startGlow, 0), 1) : 0
+        self.endGlow = endGlow.isFinite ? min(max(endGlow, 0), 1) : 0
     }
 
     /// Decodes a Second Life binary PSBlock into a `WorldParticleEmitterSpec`.
@@ -789,6 +811,15 @@ struct WorldParticleEmitterSpec: Equatable {
             return nil
         }
 
+        var startGlow: Float = 0
+        var endGlow: Float = 0
+        if size > legacyBlockSize && (dataFlags & Self.dataFlagGlow) != 0 && (size - cursor) >= 2 {
+            if let sgByte = readU8(), let egByte = readU8() {
+                startGlow = Float(sgByte) / 255.0
+                endGlow = Float(egByte) / 255.0
+            }
+        }
+
         return WorldParticleEmitterSpec(
             localId: localId,
             origin: origin,
@@ -815,8 +846,179 @@ struct WorldParticleEmitterSpec: Equatable {
             startScaleX: ssx,
             startScaleY: ssy,
             endScaleX: esx,
-            endScaleY: esy
+            endScaleY: esy,
+            startGlow: startGlow,
+            endGlow: endGlow
         )
+    }
+}
+
+/// Pure-Swift IEEE-754 binary16 (HALF4) HDR particle color encoder, scene-irradiance
+/// modulator, velocity-aligned billboard basis solver, and soft-depth-fade gate.
+enum ParticleHdrEncoder {
+    static let particleGlowBloomGain: Float = 2.5
+    static let minNonEmissiveIrradiance: Float = 0.08
+    static let maxSceneIrradiance: Float = 4.0
+    static let velocityAlignEpsilonSq: Float = 1e-6
+    static let defaultSoftFadeDistanceMeters: Float = 0.5
+
+    /// Encodes a 32-bit IEEE-754 float into IEEE-754 binary16 (half-precision) bits without
+    /// heap allocations. Non-finite inputs are clamped cleanly (`NaN` -> `0.0`, `±Inf` or
+    /// overflow -> `±65504.0`).
+    static func floatToHalfBits(_ value: Float) -> UInt16 {
+        if value.isNaN { return 0 }
+        let bits = value.bitPattern
+        let sign = UInt16((bits >> 16) & 0x8000)
+        let absBits = bits & 0x7FFF_FFFF
+        if absBits >= 0x477F_E000 {
+            return sign | 0x7BFF
+        }
+        if absBits < 0x3300_0000 {
+            return sign
+        }
+        let exp = Int(absBits >> 23) - 127
+        let mantissa = absBits & 0x007F_FFFF
+        if exp < -14 {
+            let shift = (-14 - exp) + 13
+            let fullMantissa = mantissa | 0x0080_0000
+            let roundBit = UInt32(1) << (shift - 1)
+            var halfMant = fullMantissa >> shift
+            let remainder = fullMantissa & ((UInt32(1) << shift) - 1)
+            if remainder > roundBit || (remainder == roundBit && (halfMant & 1) != 0) {
+                halfMant += 1
+            }
+            return sign | UInt16(halfMant & 0x7FFF)
+        }
+        let halfExp = UInt32(exp + 15)
+        var halfMant = mantissa >> 13
+        let remainder = mantissa & 0x1FFF
+        if remainder > 0x1000 || (remainder == 0x1000 && (halfMant & 1) != 0) {
+            halfMant += 1
+            if halfMant == 0x400 {
+                halfMant = 0
+                let nextExp = halfExp + 1
+                if nextExp >= 31 {
+                    return sign | 0x7BFF
+                }
+                return sign | UInt16(nextExp << 10)
+            }
+        }
+        return sign | UInt16((halfExp << 10) | halfMant)
+    }
+
+    /// Decodes IEEE-754 binary16 bits back to a 32-bit float (used for validation and tests).
+    static func halfBitsToFloat(_ bits: UInt16) -> Float {
+        let raw = UInt32(bits)
+        let sign = (raw & 0x8000) << 16
+        let exp = (raw >> 10) & 0x1F
+        let mant = raw & 0x03FF
+        let floatBits: UInt32
+        switch exp {
+        case 0:
+            if mant == 0 {
+                floatBits = sign
+            } else {
+                var e = -14
+                var m = mant
+                while (m & 0x0400) == 0 {
+                    m <<= 1
+                    e -= 1
+                }
+                m &= 0x03FF
+                floatBits = sign | (UInt32(e + 127) << 23) | (m << 13)
+            }
+        case 31:
+            floatBits = sign | 0x7F80_0000 | (mant << 13)
+        default:
+            floatBits = sign | ((exp - 15 + 127) << 23) | (mant << 13)
+        }
+        return Float(bitPattern: floatBits)
+    }
+
+    /// Converts a single sRGB color channel in `[0, 1]` to linear light.
+    static func srgbToLinearChannel(_ c: Float) -> Float {
+        let clamped = c.isFinite ? min(max(c, 0), 1) : 0
+        if clamped <= 0.04045 {
+            return clamped / 12.92
+        }
+        return Float(pow(Double((clamped + 0.055) / 1.055), 2.4))
+    }
+
+    /// Computes linear scene irradiance `(ambient + sun * 0.5)` for non-emissive particle
+    /// billboards, clamped to `[minNonEmissiveIrradiance, maxSceneIrradiance]`.
+    static func computeSceneIrradiance(
+        ambient: SIMD3<Float>,
+        lightColor: SIMD3<Float>
+    ) -> SIMD3<Float> {
+        func channel(_ a: Float, _ l: Float) -> Float {
+            let safeA = a.isFinite ? max(a, 0) : 0
+            let safeL = l.isFinite ? max(l, 0) : 0
+            return min(max(safeA + safeL * 0.5, minNonEmissiveIrradiance), maxSceneIrradiance)
+        }
+        return SIMD3<Float>(
+            channel(ambient.x, lightColor.x),
+            channel(ambient.y, lightColor.y),
+            channel(ambient.z, lightColor.z)
+        )
+    }
+
+    /// Computes linear HDR radiance for one particle RGB channel: converts sRGB to linear,
+    /// modulates non-emissive particles by scene irradiance, and applies the HDR glow boost.
+    static func computeHdrChannel(
+        srgb: Float,
+        emissive: Bool,
+        irradiance: Float,
+        glow: Float
+    ) -> Float {
+        let linear = srgbToLinearChannel(srgb)
+        let lit: Float
+        if emissive {
+            lit = linear
+        } else {
+            let safeIrr = irradiance.isFinite ? max(irradiance, minNonEmissiveIrradiance) : minNonEmissiveIrradiance
+            lit = linear * safeIrr
+        }
+        let safeGlow = glow.isFinite ? min(max(glow, 0), 1) : 0
+        return lit * (1.0 + safeGlow * particleGlowBloomGain)
+    }
+
+    /// Resolves the orthonormal quad basis `(rotRight, rotUp)` in the camera plane. When
+    /// `followVelocity` is true and the velocity projection onto `(right, up)` exceeds epsilon,
+    /// aligns `+Y` (`rotUp`) with the projected velocity vector.
+    static func resolveBillboardBasis(
+        followVelocity: Bool,
+        velocity: SIMD3<Float>,
+        right: SIMD3<Float>,
+        up: SIMD3<Float>
+    ) -> (right: SIMD3<Float>, up: SIMD3<Float>) {
+        if followVelocity {
+            let projR = simd_dot(velocity, right)
+            let projU = simd_dot(velocity, up)
+            let lenSq = projR * projR + projU * projU
+            if lenSq.isFinite && lenSq > velocityAlignEpsilonSq {
+                let invLen = 1.0 / sqrt(lenSq)
+                let dirR = projR * invLen
+                let dirU = projU * invLen
+                let rotR = right * dirU - up * dirR
+                let rotU = right * dirR + up * dirU
+                return (rotR, rotU)
+            }
+        }
+        return (right, up)
+    }
+
+    /// Gates soft-particle depth fade to nominal/non-constrained budgets when a scene depth
+    /// texture is available and neither Low Power Mode nor elevated thermal state is active.
+    static func shouldEnableSoftDepthFade(
+        lowPowerMode: Bool,
+        thermalState: PbrMaterialUnifyPolicy.ThermalState,
+        hasSceneDepthTexture: Bool
+    ) -> Bool {
+        hasSceneDepthTexture
+            && PbrMaterialUnifyPolicy.allowLitBlend(
+                lowPowerMode: lowPowerMode,
+                thermalState: thermalState
+            )
     }
 }
 
@@ -826,10 +1028,10 @@ struct WorldParticleBatchKey: Equatable, Hashable {
     var textureId: UUID?
 }
 
-/// CPU-built billboard quad batch ready to upload into a 24-byte-stride Filament particle VB.
-/// Interleaved vertex format: `float3` position (12 B) + `uchar4` RGBA (4 B) + `float2` UV0 (8 B).
+/// CPU-built billboard quad batch ready to upload into a 28-byte-stride Filament particle VB.
+/// Interleaved vertex format: `float3` position (12 B) + unnormalized `half4` linear HDR RGBA (8 B) + `float2` UV0 (8 B).
 struct WorldParticleDrawBatch: Equatable {
-    static let vertexStrideBytes: Int = 24
+    static let vertexStrideBytes: Int = 28
     static let verticesPerQuad: Int = 4
     static let indicesPerQuad: Int = 6
 
@@ -969,11 +1171,14 @@ final class WorldParticleSimulator {
         }
     }
 
-    /// Builds camera-facing billboard quad batches grouped by `(isAdditive, textureId)`.
-    /// Returns an empty array when no emitters or live particles exist (zero draws).
+    /// Builds camera-facing (or velocity-aligned) billboard quad batches grouped by
+    /// `(isAdditive, textureId)` with linear HDR `HALF4` vertex colors modulated by scene
+    /// irradiance and emitter glow. Returns an empty array when no live particles exist.
     func buildBatches(
         cameraPose: WorldEngineCameraPose,
-        budget: WorldParticleAndTerrainBudget
+        budget: WorldParticleAndTerrainBudget,
+        ambientColor: SIMD3<Float> = SIMD3<Float>(0.35, 0.38, 0.44),
+        sunColor: SIMD3<Float> = SIMD3<Float>(1, 1, 1)
     ) -> [WorldParticleDrawBatch] {
         guard budget.allowParticles, !emitters.isEmpty, budget.maxBatches > 0 else { return [] }
 
@@ -984,12 +1189,20 @@ final class WorldParticleSimulator {
         let rightLen = simd_length(rightRaw)
         let right = rightLen > 1e-4 ? (rightRaw / rightLen) : SIMD3<Float>(1, 0, 0)
         let up = simd_normalize(simd_cross(right, forward))
+        let irradiance = ParticleHdrEncoder.computeSceneIrradiance(
+            ambient: ambientColor,
+            lightColor: sunColor
+        )
 
         struct SpriteItem {
             var position: SIMD3<Float>
+            var velocity: SIMD3<Float>
             var color: SIMD4<Float>
             var sizeX: Float
             var sizeY: Float
+            var glow: Float
+            var isEmissive: Bool
+            var followVelocity: Bool
         }
 
         var grouped: [WorldParticleBatchKey: [SpriteItem]] = [:]
@@ -1013,7 +1226,17 @@ final class WorldParticleSimulator {
                 let sizeY: Float = spec.interpScale
                     ? (spec.startScaleY + (spec.endScaleY - spec.startScaleY) * t)
                     : spec.startScaleY
-                items.append(SpriteItem(position: p.position, color: color, sizeX: sizeX, sizeY: sizeY))
+                let glow = spec.startGlow + (spec.endGlow - spec.startGlow) * t
+                items.append(SpriteItem(
+                    position: p.position,
+                    velocity: p.velocity,
+                    color: color,
+                    sizeX: sizeX,
+                    sizeY: sizeY,
+                    glow: glow,
+                    isEmissive: spec.isEmissive,
+                    followVelocity: spec.followVelocity
+                ))
             }
             grouped[key] = items
         }
@@ -1043,23 +1266,50 @@ final class WorldParticleSimulator {
                 let hx = min(max(s.sizeX.isFinite ? s.sizeX : 0.1, 0.02), 4.0) * 0.5
                 let hy = min(max(s.sizeY.isFinite ? s.sizeY : 0.1, 0.02), 4.0) * 0.5
 
-                let r = UInt8(clamping: Int((min(max(s.color.x, 0), 1) * 255.0).rounded()))
-                let g = UInt8(clamping: Int((min(max(s.color.y, 0), 1) * 255.0).rounded()))
-                let b = UInt8(clamping: Int((min(max(s.color.z, 0), 1) * 255.0).rounded()))
-                let a = UInt8(clamping: Int((alpha * 255.0).rounded()))
+                let rHalf = ParticleHdrEncoder.floatToHalfBits(
+                    ParticleHdrEncoder.computeHdrChannel(
+                        srgb: s.color.x,
+                        emissive: s.isEmissive,
+                        irradiance: irradiance.x,
+                        glow: s.glow
+                    )
+                )
+                let gHalf = ParticleHdrEncoder.floatToHalfBits(
+                    ParticleHdrEncoder.computeHdrChannel(
+                        srgb: s.color.y,
+                        emissive: s.isEmissive,
+                        irradiance: irradiance.y,
+                        glow: s.glow
+                    )
+                )
+                let bHalf = ParticleHdrEncoder.floatToHalfBits(
+                    ParticleHdrEncoder.computeHdrChannel(
+                        srgb: s.color.z,
+                        emissive: s.isEmissive,
+                        irradiance: irradiance.z,
+                        glow: s.glow
+                    )
+                )
+                let aHalf = ParticleHdrEncoder.floatToHalfBits(alpha)
 
-                let rxH = right * hx
-                let uxH = up * hy
+                let basis = ParticleHdrEncoder.resolveBillboardBasis(
+                    followVelocity: s.followVelocity,
+                    velocity: s.velocity,
+                    right: right,
+                    up: up
+                )
+                let rxH = basis.right * hx
+                let uxH = basis.up * hy
 
                 let bl = s.position - rxH - uxH
                 let br = s.position + rxH - uxH
                 let tr = s.position + rxH + uxH
                 let tl = s.position - rxH + uxH
 
-                Self.appendParticleVertex(&data, position: bl, r: r, g: g, b: b, a: a, u: 0, v: 0)
-                Self.appendParticleVertex(&data, position: br, r: r, g: g, b: b, a: a, u: 1, v: 0)
-                Self.appendParticleVertex(&data, position: tr, r: r, g: g, b: b, a: a, u: 1, v: 1)
-                Self.appendParticleVertex(&data, position: tl, r: r, g: g, b: b, a: a, u: 0, v: 1)
+                Self.appendParticleVertex(&data, position: bl, r: rHalf, g: gHalf, b: bHalf, a: aHalf, u: 0, v: 0)
+                Self.appendParticleVertex(&data, position: br, r: rHalf, g: gHalf, b: bHalf, a: aHalf, u: 1, v: 0)
+                Self.appendParticleVertex(&data, position: tr, r: rHalf, g: gHalf, b: bHalf, a: aHalf, u: 1, v: 1)
+                Self.appendParticleVertex(&data, position: tl, r: rHalf, g: gHalf, b: bHalf, a: aHalf, u: 0, v: 1)
                 written += 1
             }
 
@@ -1126,22 +1376,29 @@ final class WorldParticleSimulator {
     private static func appendParticleVertex(
         _ data: inout Data,
         position: SIMD3<Float>,
-        r: UInt8,
-        g: UInt8,
-        b: UInt8,
-        a: UInt8,
+        r: UInt16,
+        g: UInt16,
+        b: UInt16,
+        a: UInt16,
         u: Float,
         v: Float
     ) {
         var px = position.x
         var py = position.y
         var pz = position.z
+        var hr = r.littleEndian
+        var hg = g.littleEndian
+        var hb = b.littleEndian
+        var ha = a.littleEndian
         var fu = u
         var fv = v
         withUnsafeBytes(of: &px) { data.append(contentsOf: $0) }
         withUnsafeBytes(of: &py) { data.append(contentsOf: $0) }
         withUnsafeBytes(of: &pz) { data.append(contentsOf: $0) }
-        data.append(contentsOf: [r, g, b, a])
+        withUnsafeBytes(of: &hr) { data.append(contentsOf: $0) }
+        withUnsafeBytes(of: &hg) { data.append(contentsOf: $0) }
+        withUnsafeBytes(of: &hb) { data.append(contentsOf: $0) }
+        withUnsafeBytes(of: &ha) { data.append(contentsOf: $0) }
         withUnsafeBytes(of: &fu) { data.append(contentsOf: $0) }
         withUnsafeBytes(of: &fv) { data.append(contentsOf: $0) }
     }

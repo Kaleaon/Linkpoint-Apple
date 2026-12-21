@@ -79,14 +79,28 @@ enum SsaShapeSaveBakePolicy {
     static let maxNameLength = 63
     static let mandatorySlotCodes: Set<Int> = [0, 1, 2, 3] // Shape/Skin/Hair/Eyes
 
-    // New-shape upload constants (Android quote/confirm).
+    // New-wearable upload constants (body parts vs clothing).
     static let newAssetType = "bodypart"
+    private static let newClothingAssetType = "clothing"
     static let newInventoryType = "wearable"
     static let newAssetTypeCode = 13
+    private static let newClothingAssetTypeCode = 5
     static let newInventoryTypeCode = 18
     static let newTypeDefaultFolder = 13
+    static let newClothingTypeDefaultFolder = 5
     static let newExpectedCost = 0
-    static let newDescription = "Edited in Linkpoint Body Shape Studio"
+    static let newDescription = "Edited in Linkpoint Wearable Studio"
+
+    static func newAssetType(forSlotCode slotCode: Int) -> String {
+        WearableResolutionPolicy.Slot.fromCode(slotCode)?.isBodyPart == true
+            ? newAssetType : newClothingAssetType
+    }
+
+    static func newAssetTypeCode(forSlotCode slotCode: Int) -> Int {
+        WearableResolutionPolicy.Slot.fromCode(slotCode)?.isBodyPart == true
+            ? newAssetTypeCode : newClothingAssetTypeCode
+    }
+
     static let fetchTimeoutMs = 15_000
     static let updateStep1TimeoutMs = 30_000
     static let updateStep2TimeoutMs = 45_000
@@ -224,8 +238,10 @@ enum SsaShapeSaveBakePolicy {
 
     struct ChipActions: Equatable { let editInShapeStudio: Bool; let takeOff: Bool }
     static func chipActions(slotCode: Int) -> ChipActions {
-        ChipActions(editInShapeStudio: slotCode == shapeTypeCode,
-                    takeOff: !mandatorySlotCodes.contains(slotCode))
+        ChipActions(
+            editInShapeStudio: WearableResolutionPolicy.Slot.fromCode(slotCode) != nil,
+            takeOff: !mandatorySlotCodes.contains(slotCode)
+        )
     }
 }
 

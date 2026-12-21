@@ -153,6 +153,10 @@ struct RefractionPassEngine {
     /// target to the view and sets the view's viewport to
     /// (0, 0, w, h). Nil on any failure.
     var createTarget: (AnyObject, Int, Int) -> (AnyObject, AnyObject)?
+    /// Optional target builder returning the offscreen target along with both its
+    /// colour texture and sampleable depth texture (`DEPTH_ATTACHMENT | SAMPLEABLE`).
+    /// When provided, `RefractionPass` prefers this closure over `createTarget`.
+    var createTargetWithDepth: ((AnyObject, Int, Int) -> (target: AnyObject, colourTexture: AnyObject, depthTexture: AnyObject)?)? = nil
     /// Render one view into its target, between
     /// beginFrame and endFrame (the trunk's
     /// `Renderer.render(view)`).
@@ -191,12 +195,18 @@ final class RefractionPass {
     private var view: AnyObject?
     private var target: AnyObject?
     private var colourTexture: AnyObject?
+    private var sampleableDepthTexture: AnyObject?
     private var targetWidth = 0
     private var targetHeight = 0
 
     /// The colour texture the pass renders into, or nil
     /// before the first resize.
     var texture: AnyObject? { colourTexture }
+
+    /// The sampleable depth texture (`DEPTH24`, `DEPTH_ATTACHMENT | SAMPLEABLE`)
+    /// attached to the offscreen render target, or nil before the first resize or
+    /// when the engine does not supply a depth texture handle.
+    var depthTexture: AnyObject? { sampleableDepthTexture }
 
     /// True once a target exists (i.e. after the first
     /// `resize`).
@@ -241,11 +251,21 @@ final class RefractionPass {
         if size.width == targetWidth && size.height == targetHeight && target != nil { return }
         guard let view else { return }
         destroyTarget()
+        if let createWithDepth = engine.createTargetWithDepth {
+            guard let built = createWithDepth(view, size.width, size.height) else { return }
+            targetWidth = size.width
+            targetHeight = size.height
+            target = built.target
+            colourTexture = built.colourTexture
+            sampleableDepthTexture = built.depthTexture
+            return
+        }
         guard let (newTarget, newTexture) = engine.createTarget(view, size.width, size.height) else { return }
         targetWidth = size.width
         targetHeight = size.height
         target = newTarget
         colourTexture = newTexture
+        sampleableDepthTexture = nil
     }
 
     /// Render the behind-water scene into the target.
@@ -274,6 +294,7 @@ final class RefractionPass {
         }
         target = nil
         colourTexture = nil
+        sampleableDepthTexture = nil
     }
 
     /// Destroy the target (colour + depth textures with

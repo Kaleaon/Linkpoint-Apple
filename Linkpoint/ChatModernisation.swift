@@ -449,7 +449,9 @@ extension ChatTranscriptView {
         hideResidentNames: Bool = false,
         keywordMatcher: KeywordAlertMatcher? = nil,
         keywordScope: KeywordAlertScope? = nil,
-        keywordHighlightStyle: KeywordHighlightStyle = .amber
+        keywordHighlightStyle: KeywordHighlightStyle = .amber,
+        translateIncoming: Bool = false,
+        translationAccessibilityIdentifierPrefix: String? = nil
     ) {
         self.init(
             lines: lines,
@@ -467,7 +469,9 @@ extension ChatTranscriptView {
             hideResidentNames: hideResidentNames,
             keywordMatcher: keywordMatcher,
             keywordScope: keywordScope,
-            keywordHighlightStyle: keywordHighlightStyle
+            keywordHighlightStyle: keywordHighlightStyle,
+            translateIncoming: translateIncoming,
+            translationAccessibilityIdentifierPrefix: translationAccessibilityIdentifierPrefix
         )
     }
 }
@@ -519,15 +523,12 @@ extension MentionCompletion {
 // SwiftPM LinkpointCore in Package.swift either way.
 #if !SWIFT_PACKAGE
 
-    // MARK: - Detached conversation sheet
+    // MARK: - Shared IM conversation body
 
-    /// A torn-off IM conversation, in iOS form: a sheet (never a
-    /// floating desktop window) rendering the same stitched entries
-    /// as the Messages pane and sending through the same session
-    /// verb (`SessionBridge.sendInstantMessage`). Reattach returns
-    /// the conversation to the pane only — the pc's windowClosed
-    /// arm, in sheet form.
-    struct DetachedConversationSheet: View {
+    /// Shared 1:1 IM transcript, typing indicator, `@recvim=n` lock
+    /// banner, and composer body used by both docked (`ImThreadDetailView`)
+    /// and detached (`DetachedConversationSheet`) hosts.
+    struct ImConversationBodyView: View {
         @Environment(\.locale) private var locale
         @Environment(SocialChatStore.self) private var socialChatStore
         @Environment(SessionLifecycleStore.self) private var lifecycleStore
@@ -535,17 +536,86 @@ extension MentionCompletion {
         @Environment(ViewerUriRouter.self) private var viewerUriRouter
         @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
         @Environment(VoiceStore.self) private var voiceStore
-        @Environment(\.dismiss) private var dismiss
+        @Environment(ChatIntelligenceController.self) private var chatIntelligence
 
         let partnerId: UUID
         let partnerName: String
         var onOpenProfile: ((UUID, String) -> Void)?
+        let typingIndicatorAccessibilityId: String
+        let receiveImBlockedBannerAccessibilityId: String
+        var composerTextFieldAccessibilityId: String?
+        var composerSendButtonAccessibilityId: String?
+        var showsComposerDivider: Bool = false
+        var translationAccessibilityIdentifierPrefix: String?
+
+        /// Resolves the RLVa-safe display name for an IM partner under
+        /// `@shownames=n`, shared by host headers, thread switchers, and
+        /// sheet titles so hosts do not repeat `RlvaUiGateDecision.decide`.
+        static func displayPartnerName(
+            _ partnerName: String,
+            rlvaRestrictions: RlvaRestrictionStore
+        ) -> String {
+            RlvaUiGateDecision.displayResidentName(
+                partnerName,
+                store: rlvaRestrictions
+            ) ?? "Resident"
+        }
 
         private var lines: [ImChatEntry] {
             socialChatStore.imChatEntries.filter { $0.partnerId == partnerId }
         }
 
-        /// `@shownames=n` (session 1483), as in the thread.
+        private var imThreadKey: String {
+            ChatIntelligenceController.imThreadKey(partnerId)
+        }
+
+        private var sendImBlockedNotice: String? {
+            RlvaUiGateDecision.sendImBlockedNotice(
+                store: commerceInventoryStore.rlvaRestrictions,
+                targetId: partnerId,
+                locale: locale
+            )
+        }
+
+        private var isPeerMuted: Bool {
+            socialChatStore.mutedResidentIds.contains(partnerId)
+        }
+
+        private func digestMessages(for targetPartnerId: UUID) -> [ChatDigestMessage] {
+            socialChatStore.imChatEntries
+                .filter { $0.partnerId == targetPartnerId }
+                .map { entry in
+                    ChatDigestMessage(
+                        id: entry.id,
+                        senderName: hideResidentNames && !entry.outgoing ? "Resident" : entry.fromName,
+                        text: entry.text,
+                        timestampMs: entry.timestampMs,
+                        isOutgoing: entry.outgoing,
+                        isSystem: false
+                    )
+                }
+        }
+
+        private func captureUnreadAndRefreshReplies(for targetPartnerId: UUID, title: String) {
+            let key = ChatIntelligenceController.imThreadKey(targetPartnerId)
+            let messages = digestMessages(for: targetPartnerId)
+            let unreadCount = socialChatStore.chatUnreadCounts.imCounts[targetPartnerId] ?? 0
+            _ = chatIntelligence.captureAndSummarizeUnread(
+                threadKey: key,
+                threadTitle: title,
+                messages: messages,
+                unreadCount: unreadCount
+            )
+            chatIntelligence.requestSmartReplies(
+                threadKey: key,
+                recentMessages: messages,
+                isPeerMuted: socialChatStore.mutedResidentIds.contains(targetPartnerId)
+            )
+        }
+
+        /// `@shownames=n` (session 1483): partner/sender names
+        /// anonymise everywhere in the thread; ids and profile
+        /// resolution keep the real name internally.
         private var hideResidentNames: Bool {
             RlvaUiGateDecision.decide(
                 store: commerceInventoryStore.rlvaRestrictions
@@ -553,12 +623,16 @@ extension MentionCompletion {
         }
 
         private var displayPartnerName: String {
-            hideResidentNames ? "Resident" : partnerName
+            Self.displayPartnerName(
+                partnerName,
+                rlvaRestrictions: commerceInventoryStore.rlvaRestrictions
+            )
         }
 
-        /// `@recvim=n` per-partner notice (session
-        /// 1491), as in the thread: nil for a
-        /// per-sender exception partner.
+        /// `@recvim=n` per-partner notice (session 1491):
+        /// nil for a per-sender exception partner, so the
+        /// banner never claims a block that does not apply
+        /// to this thread.
         private var receiveImBlockedNotice: String? {
             RlvaUiGateDecision.receiveImBlockedNotice(
                 store: commerceInventoryStore.rlvaRestrictions,
@@ -582,9 +656,32 @@ extension MentionCompletion {
 
         var body: some View {
             VStack(spacing: 0) {
+                if let digestState = chatIntelligence.digestStates[imThreadKey] {
+                    ChatCatchUpDigestCard(
+                        state: digestState,
+                        onToggleExpanded: {
+                            chatIntelligence.toggleDigestExpanded(threadKey: imThreadKey)
+                        },
+                        onDismiss: {
+                            chatIntelligence.dismissDigest(threadKey: imThreadKey)
+                        },
+                        onOpenSlurl: { slurl in
+                            if let url = URL(string: slurl) {
+                                _ = lifecycleStore.handleExternalSlurl(url)
+                            }
+                        },
+                        accessibilityPrefix: "im_chat_digest_card"
+                    )
+                }
+
                 ChatTranscriptView(
                     lines: lines,
-                    emptyMessage: "No messages with \(displayPartnerName) in this session yet.",
+                    emptyMessage: AppLocalization.string(
+                        .chatMessagesEmptyThread,
+                        locale: locale,
+                        placeholders: ["name": displayPartnerName]
+                    ),
+                    fallbackSenderName: displayPartnerName,
                     onOpenProfile: { line in openSenderProfile(for: line) },
                     inlineLinkWiring: ChatInlineLinkWiring(
                         viewerUriRouter: viewerUriRouter,
@@ -603,14 +700,21 @@ extension MentionCompletion {
                         avatarName: lifecycleStore.signedInDisplayName
                     ),
                     keywordScope: .privateIm,
-                    keywordHighlightStyle: voiceStore.keywordAlertConfig.highlightStyle
+                    keywordHighlightStyle: voiceStore.keywordAlertConfig.highlightStyle,
+                    translateIncoming: socialChatStore.translateIncomingChat,
+                    translationAccessibilityIdentifierPrefix: translationAccessibilityIdentifierPrefix
                 )
-                if let typing = socialChatStore.typingIndicatorText(for: partnerId, partnerName: displayPartnerName) {
+
+                if let typingText = socialChatStore.typingIndicatorText(
+                    for: partnerId,
+                    partnerName: displayPartnerName
+                ) {
                     ChatTypingIndicatorRow(
-                        text: typing,
-                        accessibilityIdentifier: "detached_im_typing_indicator"
+                        text: typingText,
+                        accessibilityIdentifier: typingIndicatorAccessibilityId
                     )
                 }
+
                 if let receiveImBlockedNotice {
                     HStack(spacing: 6) {
                         Image(systemName: "lock.fill")
@@ -624,17 +728,36 @@ extension MentionCompletion {
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 4)
-                    .accessibilityIdentifier("detached_im_recvim_blocked_banner")
+                    .accessibilityIdentifier(receiveImBlockedBannerAccessibilityId)
                 }
+
+                if showsComposerDivider {
+                    Divider()
+                }
+
+                if sendImBlockedNotice == nil,
+                   !isPeerMuted,
+                   let suggestions = chatIntelligence.smartReplies[imThreadKey],
+                   !suggestions.isEmpty {
+                    SmartReplyChipStrip(suggestions: suggestions) { reply in
+                        _ = socialChatStore.sendInstantMessage(partnerId: partnerId, text: reply)
+                    }
+                }
+
                 ChatMessageComposerView(
-                    hint: "Message \(displayPartnerName)",
-                    failureMessage: "Could not send instant message. Check your connection and try again.",
-                    blockedNotice: RlvaUiGateDecision
-                        .sendImBlockedNotice(
-                            store: commerceInventoryStore.rlvaRestrictions,
-                            targetId: partnerId,
-                            locale: locale
-                        ),
+                    hint: AppLocalization.string(
+                        .chatMessagesComposerPlaceholder,
+                        locale: locale,
+                        placeholders: ["name": displayPartnerName]
+                    ),
+                    blockedNotice: sendImBlockedNotice,
+                    mentionCandidatesProvider: MentionCompletion.candidatesProvider(
+                        socialChatStore: socialChatStore,
+                        lifecycleStore: lifecycleStore,
+                        hideResidentNames: hideResidentNames
+                    ),
+                    textFieldAccessibilityIdentifier: composerTextFieldAccessibilityId,
+                    sendButtonAccessibilityIdentifier: composerSendButtonAccessibilityId,
                     onTypingStateChanged: { isTyping in
                         socialChatStore.sendImTyping(partnerId: partnerId, typing: isTyping)
                     },
@@ -644,12 +767,70 @@ extension MentionCompletion {
                 )
             }
             .onAppear {
+                captureUnreadAndRefreshReplies(for: partnerId, title: displayPartnerName)
+                socialChatStore.markImRead(sessionId: partnerId)
                 socialChatStore.noteImConversationVisible(partnerId, visible: true)
             }
+            .onChange(of: partnerId) { oldPartnerId, newPartnerId in
+                chatIntelligence.cancelThreadJobs(
+                    threadKey: ChatIntelligenceController.imThreadKey(oldPartnerId)
+                )
+                socialChatStore.noteImConversationVisible(oldPartnerId, visible: false)
+                socialChatStore.sendImTyping(partnerId: oldPartnerId, typing: false)
+                captureUnreadAndRefreshReplies(for: newPartnerId, title: displayPartnerName)
+                socialChatStore.markImRead(sessionId: newPartnerId)
+                socialChatStore.noteImConversationVisible(newPartnerId, visible: true)
+            }
+            .onChange(of: lines.count) { _, _ in
+                chatIntelligence.requestSmartReplies(
+                    threadKey: imThreadKey,
+                    recentMessages: digestMessages(for: partnerId),
+                    isPeerMuted: isPeerMuted
+                )
+            }
             .onDisappear {
+                chatIntelligence.cancelThreadJobs(threadKey: imThreadKey)
                 socialChatStore.noteImConversationVisible(partnerId, visible: false)
                 socialChatStore.sendImTyping(partnerId: partnerId, typing: false)
             }
+        }
+    }
+
+    // MARK: - Detached conversation sheet
+
+    /// A torn-off IM conversation, in iOS form: a sheet (never a
+    /// floating desktop window) rendering the same stitched entries
+    /// as the Messages pane and sending through the same session
+    /// verb (`SessionBridge.sendInstantMessage`). Reattach returns
+    /// the conversation to the pane only — the pc's windowClosed
+    /// arm, in sheet form.
+    struct DetachedConversationSheet: View {
+        @Environment(\.locale) private var locale
+        @Environment(SocialChatStore.self) private var socialChatStore
+        @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+        @Environment(\.dismiss) private var dismiss
+
+        let partnerId: UUID
+        let partnerName: String
+        var onOpenProfile: ((UUID, String) -> Void)?
+
+        private var displayPartnerName: String {
+            ImConversationBodyView.displayPartnerName(
+                partnerName,
+                rlvaRestrictions: commerceInventoryStore.rlvaRestrictions
+            )
+        }
+
+        var body: some View {
+            ImConversationBodyView(
+                partnerId: partnerId,
+                partnerName: partnerName,
+                onOpenProfile: onOpenProfile,
+                typingIndicatorAccessibilityId: "detached_im_typing_indicator",
+                receiveImBlockedBannerAccessibilityId: "detached_im_recvim_blocked_banner",
+                showsComposerDivider: false,
+                translationAccessibilityIdentifierPrefix: "detached_im"
+            )
             .linkpointScreenSurface()
             .linkpointFont(.body)
             .toolbar {
@@ -661,7 +842,25 @@ extension MentionCompletion {
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("detached_conversation_reattach_button")
                 }
-                ToolbarItem(placement: .primaryAction) {
+                ToolbarItemGroup(placement: .primaryAction) {
+                    #if canImport(Translation)
+                        if #available(iOS 17.4, macOS 14.4, visionOS 2.0, *) {
+                            Button {
+                                socialChatStore.toggleTranslateIncomingChat()
+                            } label: {
+                                Image(
+                                    systemName: socialChatStore.translateIncomingChat
+                                        ? "character.bubble.fill"
+                                        : "character.bubble"
+                                )
+                                .frame(minWidth: 44, minHeight: 44)
+                            }
+                            .tint(socialChatStore.translateIncomingChat ? Color.accentColor : nil)
+                            .accessibilityIdentifier("detached_conversation_translate_toggle")
+                            .accessibilityLabel(L10n.Settings.translateChat.key)
+                            .accessibilityAddTraits(socialChatStore.translateIncomingChat ? .isSelected : [])
+                        }
+                    #endif
                     Button {
                         if let onOpenProfile {
                             onOpenProfile(partnerId, partnerName)

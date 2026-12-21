@@ -501,3 +501,94 @@ public enum ImThreadBuilder {
         }
     }
 }
+
+// MARK: - Local chat input history
+
+/// Bounded, session-scoped sent-line history buffer shared across local chat
+/// composers (`WorldChatBar` and `LocalChatPaneView`). Preserves an active
+/// unsent draft while stepping Up/Down through sent lines and skips
+/// consecutive duplicates.
+public struct LocalChatInputHistory: Equatable, Sendable {
+    public static let defaultCapacity = 50
+
+    public let capacity: Int
+    public private(set) var entries: [String] = []
+    private var cursor: Int?
+    private var stashedDraft: String?
+
+    public init(capacity: Int = LocalChatInputHistory.defaultCapacity) {
+        precondition(capacity > 0, "capacity must be positive")
+        self.capacity = capacity
+    }
+
+    public var isEmpty: Bool { entries.isEmpty }
+    public var count: Int { entries.count }
+    public var isNavigating: Bool { cursor != nil }
+    public var canStepUp: Bool {
+        !entries.isEmpty && (cursor == nil || (cursor ?? 0) > 0)
+    }
+
+    public var canStepDown: Bool { cursor != nil }
+
+    /// Previously sent lines ordered newest-first for touch recent-lines pickers.
+    public var recentLines: [String] {
+        Array(entries.reversed())
+    }
+
+    /// Records a sent line after trimming surrounding whitespace. Blank lines
+    /// are ignored, consecutive duplicates are skipped, oldest entries are
+    /// evicted beyond `capacity`, and active navigation is reset.
+    public mutating func record(_ line: String) {
+        let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        if entries.last != trimmed {
+            entries.append(trimmed)
+            while entries.count > capacity {
+                entries.removeFirst()
+            }
+        }
+        noteManualEdit()
+    }
+
+    /// Steps backward (older) through sent lines, stashing `currentDraft` on
+    /// entry into history navigation. Returns `nil` when empty or already at
+    /// the oldest line.
+    public mutating func stepUp(currentDraft: String) -> String? {
+        guard !entries.isEmpty else { return nil }
+        guard let current = cursor else {
+            stashedDraft = currentDraft
+            cursor = entries.count - 1
+            return entries[entries.count - 1]
+        }
+        guard current > 0 else { return nil }
+        cursor = current - 1
+        return entries[current - 1]
+    }
+
+    /// Steps forward (newer) through sent lines, restoring the stashed unsent
+    /// draft when stepping past the newest entry. Returns `nil` when not
+    /// navigating.
+    public mutating func stepDown() -> String? {
+        guard let current = cursor else { return nil }
+        if current < entries.count - 1 {
+            cursor = current + 1
+            return entries[current + 1]
+        }
+        let restored = stashedDraft ?? ""
+        noteManualEdit()
+        return restored
+    }
+
+    /// Resets the navigation cursor and stashed draft after a manual edit so
+    /// the next Up press starts from the newest entry.
+    public mutating func noteManualEdit() {
+        cursor = nil
+        stashedDraft = nil
+    }
+
+    /// Clears all stored lines and navigation state (called on logout).
+    public mutating func clear() {
+        entries.removeAll()
+        noteManualEdit()
+    }
+}

@@ -1143,4 +1143,186 @@ final class ClientAoTests: XCTestCase {
         XCTAssertTrue(controller.resolveFallbackSlotAndCandidates(set, slot: .fall).1.isEmpty)
         XCTAssertTrue(controller.resolveFallbackSlotAndCandidates(set, slot: .typing).1.isEmpty)
     }
+
+    // MARK: - Built-in Pose Stand mode
+
+    func testPoseStandCatalogMatchesFirestormPosestandXml() {
+        XCTAssertEqual(ClientAoPoseStandPreset.catalog.count, 11)
+        XCTAssertEqual(ClientAoPoseStandPreset.defaultPreset, .tPose)
+        XCTAssertEqual(
+            ClientAoPoseStandPreset.tPose.assetId,
+            uuid("3481ccd5-cc6c-65ca-c466-dc9df1bf3944")
+        )
+        XCTAssertEqual(
+            ClientAoPoseStandPreset.armsDownLegsTogether.assetId,
+            uuid("0b4ee516-5dfd-ef4b-4ab6-300bb44cb045")
+        )
+        XCTAssertEqual(
+            Set(ClientAoPoseStandPreset.catalog.map(\.assetId)).count,
+            11
+        )
+    }
+
+    func testControllerPoseStandPausesLocomotionDiffsWithoutChangingProfileEnabled() {
+        let controller = ClientAoController()
+        let profile = baseProfile(enabled: true)
+
+        let (startDiff, startRuntime) = controller.evaluate(
+            profile: profile,
+            locomotion: ClientAoLocomotionState(),
+            nowMs: 1_000
+        )
+        XCTAssertEqual(startDiff.map(\.0), [stand1.assetId])
+        XCTAssertEqual(startDiff.map(\.1), [true])
+        XCTAssertFalse(startRuntime.poseStandActive)
+        XCTAssertNil(startRuntime.poseStandPreset)
+
+        let suspendDiff = controller.suspendForPoseStand(preset: .tPose)
+        XCTAssertEqual(suspendDiff.map(\.0), [stand1.assetId])
+        XCTAssertEqual(suspendDiff.map(\.1), [false])
+        XCTAssertTrue(controller.isPoseStandSuspended)
+
+        // Locomotion ticks while Pose Stand is active emit zero AO diffs
+        // and preserve profile.enabled without mutating it.
+        let (walkDiff, walkRuntime) = controller.evaluate(
+            profile: profile,
+            locomotion: ClientAoLocomotionState(forward: 1),
+            nowMs: 5_000
+        )
+        XCTAssertTrue(walkDiff.isEmpty)
+        XCTAssertTrue(walkRuntime.enabled)
+        XCTAssertTrue(walkRuntime.poseStandActive)
+        XCTAssertEqual(walkRuntime.poseStandPreset, .tPose)
+        XCTAssertNil(walkRuntime.playingAssetId)
+        XCTAssertTrue(profile.enabled)
+
+        // Resuming from Pose Stand restores AO evaluation automatically.
+        controller.resumeFromPoseStand()
+        XCTAssertFalse(controller.isPoseStandSuspended)
+        let (resumeDiff, resumeRuntime) = controller.evaluate(
+            profile: profile,
+            locomotion: ClientAoLocomotionState(),
+            nowMs: 6_000
+        )
+        XCTAssertEqual(resumeDiff.map(\.0), [stand1.assetId])
+        XCTAssertEqual(resumeDiff.map(\.1), [true])
+        XCTAssertFalse(resumeRuntime.poseStandActive)
+        XCTAssertNil(resumeRuntime.poseStandPreset)
+        XCTAssertEqual(resumeRuntime.playingAssetId, stand1.assetId)
+    }
+
+    @MainActor
+    func testAdapterPoseStandOfflineGuardSendsNoPackets() {
+        let store = CommerceInventoryStore()
+        var events: [String] = []
+        store.onStopAllAnimations = { events.append("stopAll") }
+        store.onStartAnimation = { events.append("start:\($0)") }
+        store.onStopAnimation = { events.append("stop:\($0)") }
+
+        let adapter = ClientAoSessionAdapter()
+        XCTAssertFalse(adapter.startPoseStand(preset: .tPose))
+        XCTAssertFalse(adapter.selectPoseStandPreset(.armsDownLegsTogether))
+        XCTAssertFalse(adapter.runtime.poseStandActive)
+        XCTAssertTrue(events.isEmpty)
+
+        // Attached to a disconnected store still fails closed.
+        adapter.attach(store: store)
+        XCTAssertFalse(store.isConnected)
+        XCTAssertFalse(adapter.startPoseStand(preset: .tPose))
+        XCTAssertFalse(adapter.runtime.poseStandActive)
+        XCTAssertTrue(events.isEmpty)
+    }
+
+    @MainActor
+    func testAdapterPoseStandPauseSwitchAndAutoResume() {
+        let store = CommerceInventoryStore()
+        var events: [String] = []
+        store.onStopAllAnimations = { events.append("stopAll") }
+        store.onStartAnimation = { events.append("start:\($0)") }
+        store.onStopAnimation = { events.append("stop:\($0)") }
+        store.bindSession(gridKey: "agni", name: "Test Resident", agentId: UUID())
+
+        let adapter = ClientAoSessionAdapter()
+        adapter.attach(store: store)
+        let profile = baseProfile(enabled: true)
+
+        // Start AO standing animation first.
+        _ = adapter.evaluate(
+            profile: profile,
+            locomotion: ClientAoLocomotionState(),
+            nowMs: 1_000
+        )
+        XCTAssertEqual(events, ["start:\(stand1.assetId.uuidString.lowercased())"])
+        events.removeAll()
+
+        // Starting Pose Stand stops active animations and starts the preset.
+        XCTAssertTrue(adapter.startPoseStand(preset: .tPose))
+        XCTAssertTrue(adapter.runtime.poseStandActive)
+        XCTAssertEqual(adapter.runtime.poseStandPreset, .tPose)
+        XCTAssertNil(adapter.runtime.playingAssetId)
+        XCTAssertEqual(events, [
+            "stopAll",
+            "start:\(ClientAoPoseStandPreset.tPose.id)",
+        ])
+        events.removeAll()
+
+        // Locomotion ticks emit zero animation packets while Pose Stand is active.
+        let tickDiff = adapter.evaluate(
+            profile: profile,
+            locomotion: ClientAoLocomotionState(forward: 1),
+            nowMs: 2_000
+        )
+        XCTAssertTrue(tickDiff.isEmpty)
+        XCTAssertTrue(events.isEmpty)
+        XCTAssertTrue(adapter.runtime.poseStandActive)
+
+        // Switching presets stops previous pose UUID then starts new pose UUID.
+        XCTAssertTrue(adapter.selectPoseStandPreset(.armsDownLegsTogether))
+        XCTAssertEqual(adapter.runtime.poseStandPreset, .armsDownLegsTogether)
+        XCTAssertEqual(events, [
+            "stop:\(ClientAoPoseStandPreset.tPose.id)",
+            "start:\(ClientAoPoseStandPreset.armsDownLegsTogether.id)",
+        ])
+        events.removeAll()
+
+        // Stopping Pose Stand stops the pose and resumes the enabled AO.
+        adapter.stopPoseStand(profile: profile)
+        XCTAssertFalse(adapter.runtime.poseStandActive)
+        XCTAssertNil(adapter.runtime.poseStandPreset)
+        XCTAssertEqual(events, [
+            "stop:\(ClientAoPoseStandPreset.armsDownLegsTogether.id)",
+            "start:\(walk.assetId.uuidString.lowercased())",
+        ])
+    }
+
+    @MainActor
+    func testAdapterPoseStandStopDoesNotEnableDisabledAoAndDetachCleansUp() {
+        let store = CommerceInventoryStore()
+        var events: [String] = []
+        store.onStopAllAnimations = { events.append("stopAll") }
+        store.onStartAnimation = { events.append("start:\($0)") }
+        store.onStopAnimation = { events.append("stop:\($0)") }
+        store.bindSession(gridKey: "agni", name: "Test Resident", agentId: UUID())
+
+        let adapter = ClientAoSessionAdapter()
+        adapter.attach(store: store)
+        let disabledProfile = baseProfile(enabled: false)
+
+        XCTAssertTrue(adapter.startPoseStand(preset: .tPose))
+        events.removeAll()
+        adapter.stopPoseStand(profile: disabledProfile)
+        XCTAssertFalse(adapter.runtime.poseStandActive)
+        XCTAssertFalse(adapter.runtime.enabled)
+        XCTAssertEqual(events, ["stop:\(ClientAoPoseStandPreset.tPose.id)"])
+        events.removeAll()
+
+        // Disconnect / detach stops the active pose and clears suspension state.
+        XCTAssertTrue(adapter.startPoseStand(preset: .armsUpwardLegsApart))
+        events.removeAll()
+        adapter.detach()
+        XCTAssertFalse(adapter.isConnected)
+        XCTAssertFalse(adapter.runtime.poseStandActive)
+        XCTAssertNil(adapter.runtime.poseStandPreset)
+        XCTAssertEqual(events, ["stop:\(ClientAoPoseStandPreset.armsUpwardLegsApart.id)"])
+    }
 }

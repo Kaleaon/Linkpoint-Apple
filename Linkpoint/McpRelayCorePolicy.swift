@@ -365,13 +365,81 @@ public enum McpRelayProtocol {
     private static func parse(_ trimmed: String) -> Parsed? {
         guard let components = URLComponents(string: trimmed),
               let scheme = components.scheme else { return nil }
-        var host = (components.host ?? "").lowercased()
-        host = host.trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
+        let host = EndpointSecurityPolicy.normalizedHost(components.host ?? "")
         let user = components.user
         let hasUserInfo = !(user == nil || (user!.isEmpty && components.password == nil))
         return Parsed(scheme: scheme.lowercased(), host: host,
                       port: components.port, hasUserInfo: hasUserInfo,
                       path: components.path)
+    }
+
+    private static func isExactLoopbackHost(_ normalizedHost: String) -> Bool {
+        normalizedHost == "127.0.0.1" || normalizedHost == "localhost" || normalizedHost == "::1"
+    }
+
+    private static func canonicalIpv4String(_ bytes: [UInt8]) -> String {
+        "\(bytes[0]).\(bytes[1]).\(bytes[2]).\(bytes[3])"
+    }
+
+    private static func looksLikeNumericIpv4Host(_ normalized: String) -> Bool {
+        guard let lastLabel = normalized.split(separator: ".", omittingEmptySubsequences: false).last,
+              !lastLabel.isEmpty else { return false }
+        if lastLabel.allSatisfy({ ch in
+            guard let ascii = ch.asciiValue else { return false }
+            return ascii >= 48 && ascii <= 57
+        }) {
+            return true
+        }
+        if lastLabel.hasPrefix("0x") {
+            let rest = lastLabel.dropFirst(2)
+            return rest.isEmpty || rest.allSatisfy { ch in
+                guard let ascii = ch.asciiValue else { return false }
+                return (ascii >= 48 && ascii <= 57) || (ascii >= 97 && ascii <= 102)
+            }
+        }
+        return false
+    }
+
+    private static func isBlockedEndpointHost(
+        _ normalizedHost: String,
+        allowPrivateLanIpv4: Bool
+    ) -> Bool {
+        if blockedMetadataHosts.contains(normalizedHost)
+            || EndpointSecurityPolicy.isIpv4MappedIpv6Literal(normalizedHost) {
+            return true
+        }
+        let isLoopback = isExactLoopbackHost(normalizedHost)
+        if let v4 = EndpointSecurityPolicy.parseIpv4(normalizedHost) {
+            if normalizedHost != canonicalIpv4String(v4) {
+                return true
+            }
+            if EndpointSecurityPolicy.isDisallowedIpv4(v4) {
+                if isLoopback {
+                    return false
+                }
+                if allowPrivateLanIpv4 && isPrivateLanIpv4(normalizedHost) {
+                    return false
+                }
+                return true
+            }
+            return false
+        }
+        if normalizedHost.contains(":") {
+            if isLoopback {
+                return false
+            }
+            guard let v6 = EndpointSecurityPolicy.parseIpv6(normalizedHost) else {
+                return true
+            }
+            return EndpointSecurityPolicy.isDisallowedIpv6(v6)
+        }
+        if looksLikeNumericIpv4Host(normalizedHost) {
+            return true
+        }
+        if !isLoopback && EndpointSecurityPolicy.isLoopbackHost(normalizedHost) {
+            return true
+        }
+        return false
     }
 
     public static func validateRelayUrl(_ rawUrl: String) -> McpUrlValidation {
@@ -406,13 +474,13 @@ public enum McpRelayProtocol {
                 kind: .relayHostMissing
             )
         }
-        if blockedMetadataHosts.contains(uri.host) || isLinkLocalIpv4(uri.host) {
+        if isBlockedEndpointHost(uri.host, allowPrivateLanIpv4: false) {
             return .invalid(
                 reason: McpUrlValidationReason.blockedMetadataHost.englishText,
                 kind: .blockedMetadataHost
             )
         }
-        let isLoopback = uri.host == "127.0.0.1" || uri.host == "localhost" || uri.host == "::1"
+        let isLoopback = isExactLoopbackHost(uri.host)
         if uri.scheme == "ws" && !isLoopback {
             return .invalid(
                 reason: McpUrlValidationReason.relayPlainWs.englishText,
@@ -456,14 +524,13 @@ public enum McpRelayProtocol {
                 kind: .publicHostMissing
             )
         }
-        if blockedMetadataHosts.contains(uri.host) || isLinkLocalIpv4(uri.host) {
+        if isBlockedEndpointHost(uri.host, allowPrivateLanIpv4: true) {
             return .invalid(
                 reason: McpUrlValidationReason.blockedMetadataHost.englishText,
                 kind: .blockedMetadataHost
             )
         }
-        let isLocal = uri.host == "127.0.0.1" || uri.host == "localhost"
-            || uri.host == "::1" || isPrivateLanIpv4(uri.host)
+        let isLocal = isExactLoopbackHost(uri.host) || isPrivateLanIpv4(uri.host)
         if uri.scheme == "http" && !isLocal {
             return .invalid(
                 reason: McpUrlValidationReason.publicPlainHttp.englishText,

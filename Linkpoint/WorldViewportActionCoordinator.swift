@@ -14,10 +14,13 @@ enum WorldViewportToolAction: Equatable {
     case presentCameraSheet
     case toggleQuickTouch
     case togglePictureInPicture
+    case toggleHighlightTransparent
+    case openBeaconsPanel
     case presentRlvaAuditSheet
     case presentDiagnosticsSheet
     case presentBuildStudio(localId: Int64, objectId: UUID?, label: String, initialFaceIndex: Int)
     case presentPoserSheet
+    case presentPoseStandSheet
     case presentOutfitLookbookSheet
     case presentAvatarHealthSheet
     case presentMcpControlCenter
@@ -71,7 +74,7 @@ enum WorldViewportActionCoordinator {
             return .poser
         case .avatarHealth:
             return .avatarHealth
-        case .gestures, .search, .camera, .quickTouch, .pictureInPicture, .inspect3D, .outfits, .mcpAgent, .mcpKillSwitch:
+        case .gestures, .search, .camera, .quickTouch, .pictureInPicture, .highlightTransparent, .beacons, .inspect3D, .poseStand, .outfits, .mcpAgent, .mcpKillSwitch:
             return .none
         }
     }
@@ -110,6 +113,10 @@ enum WorldViewportActionCoordinator {
             action = .toggleQuickTouch
         case .pictureInPicture:
             action = .togglePictureInPicture
+        case .highlightTransparent:
+            action = .toggleHighlightTransparent
+        case .beacons:
+            action = .openBeaconsPanel
         case .rlva:
             action = .presentRlvaAuditSheet
         case .inspect3D:
@@ -132,6 +139,8 @@ enum WorldViewportActionCoordinator {
             }
         case .poser:
             action = .presentPoserSheet
+        case .poseStand:
+            action = .presentPoseStandSheet
         case .outfits:
             action = .presentOutfitLookbookSheet
         case .avatarHealth:

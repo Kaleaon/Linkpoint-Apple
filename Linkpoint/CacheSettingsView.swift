@@ -221,7 +221,11 @@ public struct CacheOperationStatusLabels: Equatable, Sendable {
         )
         guard template.contains("%1$@")
             || template.contains("%@")
-        else { return Self.english.removeRunning }
+        else {
+            return Self.interpolate(
+                Self.english.removeRunning, "item"
+            )
+        }
         if trimmed.isEmpty {
             return Self.interpolate(
                 Self.english.removeRunning, "item"

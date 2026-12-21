@@ -843,25 +843,91 @@ public struct WorldMapViewport: Equatable {
     }
 }
 
-// Bounded LRU (default 64), access-order eviction.
+// Bounded LRU (default 64), O(1) access-order eviction.
 public final class MapTileLRUCache<Value> {
+    private final class Node {
+        let key: String
+        var value: Value
+        weak var prev: Node?
+        var next: Node?
+
+        init(key: String, value: Value) {
+            self.key = key
+            self.value = value
+        }
+    }
+
     public let maxEntries: Int
-    private var order: [String] = []
-    private var store: [String: Value] = [:]
+    private var store: [String: Node] = [:]
+    private var head: Node?
+    private var tail: Node?
+
     public init(maxEntries: Int = 64) { self.maxEntries = maxEntries }
+
     public func get(_ key: String) -> Value? {
-        guard let value = store[key] else { return nil }
-        order.removeAll { $0 == key }; order.append(key)
-        return value
+        guard let node = store[key] else { return nil }
+        moveToTail(node)
+        return node.value
     }
 
     public func put(_ key: String, _ value: Value) {
-        order.removeAll { $0 == key }; order.append(key); store[key] = value
-        while order.count > maxEntries {
-            let eldest = order.removeFirst(); store.removeValue(forKey: eldest)
+        if let existing = store[key] {
+            existing.value = value
+            moveToTail(existing)
+        } else {
+            let node = Node(key: key, value: value)
+            store[key] = node
+            appendToTail(node)
+        }
+        while store.count > maxEntries {
+            removeHead()
         }
     }
 
     public func size() -> Int { store.count }
-    public func clear() { order.removeAll(); store.removeAll() }
+
+    public func clear() {
+        store.removeAll()
+        head = nil
+        tail = nil
+    }
+
+    private func appendToTail(_ node: Node) {
+        node.prev = tail
+        node.next = nil
+        if let currentTail = tail {
+            currentTail.next = node
+        } else {
+            head = node
+        }
+        tail = node
+    }
+
+    private func moveToTail(_ node: Node) {
+        guard tail !== node else { return }
+        let prevNode = node.prev
+        let nextNode = node.next
+        if let prevNode {
+            prevNode.next = nextNode
+        } else {
+            head = nextNode
+        }
+        nextNode?.prev = prevNode
+        node.prev = tail
+        node.next = nil
+        tail?.next = node
+        tail = node
+    }
+
+    private func removeHead() {
+        guard let eldest = head else { return }
+        let nextNode = eldest.next
+        nextNode?.prev = nil
+        head = nextNode
+        if head == nil {
+            tail = nil
+        }
+        eldest.next = nil
+        store.removeValue(forKey: eldest.key)
+    }
 }

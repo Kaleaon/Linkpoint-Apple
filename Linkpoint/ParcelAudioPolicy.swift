@@ -73,6 +73,39 @@ enum ParcelStreamUrlValidation: Equatable, Sendable {
         }
         return .allowed(validatedUrl)
     }
+
+    /// Validates a parcel audio HTTP redirect hop against
+    /// `EndpointSecurityPolicy.redirectDecision` (status set, `maxRedirects`,
+    /// no `https://` -> `http://` downgrade, no userinfo, no private/loopback
+    /// targets under `.publicOnly`) and re-checks `decision.nextUrl` with
+    /// `ParcelStreamUrlValidation.validate` so cleartext redirects to Linden
+    /// Lab grid hosts (`lindenlab.com`, `secondlife.com`) are rejected.
+    static func validateRedirectHop(
+        status: Int,
+        method: String = "GET",
+        current: URL,
+        location: String,
+        redirectsSoFar: Int,
+        policy: EndpointSecurityPolicy
+    ) throws -> EndpointSecurityPolicy.RedirectDecision {
+        let decision = try policy.redirectDecision(
+            status: status,
+            method: method,
+            current: current,
+            location: location,
+            redirectsSoFar: redirectsSoFar
+        )
+        switch validate(decision.nextUrl.absoluteString, policy: policy) {
+        case .allowed:
+            return decision
+        case .blockedCleartextAts(_, let message):
+            throw EndpointBlockedError(message)
+        case .blocked(let reason):
+            throw EndpointBlockedError(reason)
+        case .empty:
+            throw EndpointBlockedError("Blocked redirect to empty URL")
+        }
+    }
 }
 
 /// Validation outcome for `ParcelSnapshot.mediaUrl` before presenting `SFSafariViewController`.
@@ -126,6 +159,7 @@ enum ParcelAudioPlaybackState: Equatable, Sendable {
     case playing
     case ducked
     case pausedByFocus(AudioSuspensionReason)
+    case awaitingConsent(host: String)
     case blocked(String)
     case failed(String)
 
@@ -133,7 +167,7 @@ enum ParcelAudioPlaybackState: Equatable, Sendable {
         switch self {
         case .loading, .playing, .ducked:
             return true
-        case .idle, .stopped, .pausedByFocus, .blocked, .failed:
+        case .idle, .stopped, .pausedByFocus, .awaitingConsent, .blocked, .failed:
             return false
         }
     }
@@ -165,6 +199,8 @@ enum ParcelAudioPlaybackState: Equatable, Sendable {
             case .none:
                 return "Paused"
             }
+        case .awaitingConsent(let host):
+            return host.isEmpty ? "Awaiting Permission" : "Awaiting Permission (\(host))"
         case .blocked:
             return "Blocked"
         case .failed:
@@ -185,9 +221,19 @@ protocol AudioSessionFocusBackend: AnyObject {
     /// if the system denies activation.
     func activateMediaSession() -> Bool
 
+    /// Configure and activate the transient spoken-audio playback session.
+    /// Returns `false` if the system denies activation.
+    func activateSpokenAudioSession() -> Bool
+
     /// Restore any saved session configuration and deactivate with
     /// `.notifyOthersOnDeactivation`.
     func deactivateSessionNotifyOthers()
+}
+
+extension AudioSessionFocusBackend {
+    func activateSpokenAudioSession() -> Bool {
+        true
+    }
 }
 
 /// Thread-safe bridge between `AudioFocusArbiter` and `AvAudioSessionCoordinator`.
@@ -195,6 +241,7 @@ protocol AudioSessionFocusBackend: AnyObject {
 /// emits media-state and microphone-suspension callbacks without holding locks.
 final class AudioFocusCoordinatorCore {
     static let defaultVoiceOwner = "webrtc-voice"
+    static let defaultSpokenAudioOwner = "spoken-readout"
 
     private let lock = NSLock()
     private var arbiter = AudioFocusArbiter()
@@ -203,6 +250,7 @@ final class AudioFocusCoordinatorCore {
 
     var onMediaAudioStateChanged: ((MediaAudioState, AudioSuspensionReason) -> Void)?
     var onMicrophoneSuspensionChanged: ((Bool) -> Void)?
+    var onSpokenAudioPreempted: (() -> Void)?
 
     init(backend: AudioSessionFocusBackend? = nil) {
         self.backend = backend
@@ -232,6 +280,12 @@ final class AudioFocusCoordinatorCore {
         return arbiter.voiceActive
     }
 
+    var spokenAudioActive: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return arbiter.spokenAudioActive
+    }
+
     var mediaWanted: Bool {
         lock.lock()
         defer { lock.unlock() }
@@ -247,7 +301,7 @@ final class AudioFocusCoordinatorCore {
     var hasActiveAudio: Bool {
         lock.lock()
         defer { lock.unlock() }
-        return arbiter.voiceActive || arbiter.mediaWanted
+        return arbiter.voiceActive || arbiter.spokenAudioActive || arbiter.mediaWanted
     }
 
     @discardableResult
@@ -256,8 +310,55 @@ final class AudioFocusCoordinatorCore {
         managedByCallKit: Bool = false
     ) -> [AudioFocusAction] {
         lock.lock()
+        let wasSpokenAudioActive = arbiter.spokenAudioActive
         voiceManagedByCallKit = managedByCallKit
         let actions = arbiter.requestVoice(owner: owner)
+        let snapshot = (arbiter.mediaState, arbiter.suspension)
+        let spokenPreemptHandler = wasSpokenAudioActive ? onSpokenAudioPreempted : nil
+        lock.unlock()
+
+        spokenPreemptHandler?()
+        execute(
+            actions: actions,
+            mediaState: snapshot.0,
+            suspension: snapshot.1,
+            voiceOwnerForDenial: owner,
+            managedByCallKit: managedByCallKit
+        )
+        return actions
+    }
+
+    @discardableResult
+    func requestSpokenAudio(
+        owner: String = AudioFocusCoordinatorCore.defaultSpokenAudioOwner
+    ) -> Bool {
+        lock.lock()
+        let actions = arbiter.requestSpokenAudio(owner: owner)
+        let granted = arbiter.spokenAudioActive
+        let snapshot = (arbiter.mediaState, arbiter.suspension)
+        lock.unlock()
+
+        guard granted else { return false }
+        execute(
+            actions: actions,
+            mediaState: snapshot.0,
+            suspension: snapshot.1,
+            voiceOwnerForDenial: nil,
+            managedByCallKit: false,
+            spokenOwnerForDenial: owner
+        )
+        lock.lock()
+        let stillActive = arbiter.spokenAudioActive
+        lock.unlock()
+        return stillActive
+    }
+
+    @discardableResult
+    func endSpokenAudio(
+        owner: String = AudioFocusCoordinatorCore.defaultSpokenAudioOwner
+    ) -> [AudioFocusAction] {
+        lock.lock()
+        let actions = arbiter.endSpokenAudio(owner: owner)
         let snapshot = (arbiter.mediaState, arbiter.suspension)
         lock.unlock()
 
@@ -265,8 +366,8 @@ final class AudioFocusCoordinatorCore {
             actions: actions,
             mediaState: snapshot.0,
             suspension: snapshot.1,
-            voiceOwnerForDenial: owner,
-            managedByCallKit: managedByCallKit
+            voiceOwnerForDenial: nil,
+            managedByCallKit: false
         )
         return actions
     }
@@ -315,11 +416,14 @@ final class AudioFocusCoordinatorCore {
     @discardableResult
     func interruptionBegan() -> [AudioFocusAction] {
         lock.lock()
+        let wasSpokenAudioActive = arbiter.spokenAudioActive
         let actions = arbiter.interruptionBegan()
         let snapshot = (arbiter.mediaState, arbiter.suspension)
         let managed = voiceManagedByCallKit
+        let spokenPreemptHandler = wasSpokenAudioActive ? onSpokenAudioPreempted : nil
         lock.unlock()
 
+        spokenPreemptHandler?()
         execute(
             actions: actions,
             mediaState: snapshot.0,
@@ -351,11 +455,14 @@ final class AudioFocusCoordinatorCore {
     @discardableResult
     func routeOldDeviceUnavailable() -> [AudioFocusAction] {
         lock.lock()
+        let wasSpokenAudioActive = arbiter.spokenAudioActive
         let actions = arbiter.routeOldDeviceUnavailable()
         let snapshot = (arbiter.mediaState, arbiter.suspension)
         let managed = voiceManagedByCallKit
+        let spokenPreemptHandler = wasSpokenAudioActive ? onSpokenAudioPreempted : nil
         lock.unlock()
 
+        spokenPreemptHandler?()
         execute(
             actions: actions,
             mediaState: snapshot.0,
@@ -451,7 +558,8 @@ final class AudioFocusCoordinatorCore {
         mediaState: MediaAudioState,
         suspension: AudioSuspensionReason,
         voiceOwnerForDenial: String?,
-        managedByCallKit: Bool
+        managedByCallKit: Bool,
+        spokenOwnerForDenial: String? = nil
     ) {
         guard !actions.isEmpty else { return }
 
@@ -482,6 +590,22 @@ final class AudioFocusCoordinatorCore {
                 }
             case .activateMediaSession:
                 _ = currentBackend?.activateMediaSession()
+            case .activateSpokenAudioSession:
+                if let currentBackend, !currentBackend.activateSpokenAudioSession(),
+                   let owner = spokenOwnerForDenial {
+                    lock.lock()
+                    let recoveryActions = arbiter.endSpokenAudio(owner: owner)
+                    let recoverySnapshot = (arbiter.mediaState, arbiter.suspension)
+                    lock.unlock()
+                    execute(
+                        actions: recoveryActions,
+                        mediaState: recoverySnapshot.0,
+                        suspension: recoverySnapshot.1,
+                        voiceOwnerForDenial: nil,
+                        managedByCallKit: false
+                    )
+                    return
+                }
             case .deactivateNotifyOthers:
                 currentBackend?.deactivateSessionNotifyOthers()
             case .duckParcelStreams, .restoreParcelStreams, .pauseParcelStreams:
@@ -519,7 +643,7 @@ extension ParcelAudioPlaybackState {
             return labels.connecting
         case .playing:
             return labels.playing
-        case .ducked, .pausedByFocus:
+        case .ducked, .pausedByFocus, .awaitingConsent:
             return statusLabel
         case .blocked(let message), .failed(let message):
             let trimmed = message.trimmingCharacters(
@@ -527,5 +651,67 @@ extension ParcelAudioPlaybackState {
             )
             return trimmed.isEmpty ? labels.couldNotPlay : trimmed
         }
+    }
+}
+
+/// Pure-Swift presentation model for the shared top-level parcel audio HUD control.
+struct ParcelAudioHudControlPresentation: Equatable, Sendable {
+    var isVisible: Bool
+    var isActive: Bool
+    var systemImage: String
+    var isConnecting: Bool
+    var isEffectivelyMuted: Bool
+    var nextStreamEnabled: Bool
+}
+
+/// Visibility, icon, and toggle-intent rules for `ParcelAudioHudControl`.
+enum ParcelAudioHudControlPolicy {
+    static let accessibilityIdentifier = "world_parcel_audio_control"
+    static let minTouchTargetPt: Double = 48.0
+
+    static func presentation(
+        playbackState: ParcelAudioPlaybackState,
+        hasValidatedStream: Bool,
+        isParcelMuted: Bool,
+        mainMuted: Bool,
+        activeStreamOnly: Bool
+    ) -> ParcelAudioHudControlPresentation {
+        let isPlayingOrLoading = playbackState.isPlayingOrLoading
+        // Declutter slice 1 (#2444, Android 256256ab):
+        // error / held streams surface for recovery in
+        // the normal HUD even with no validated stream;
+        // idle/stopped with no stream stay hidden (no
+        // permanent no-stream control). Zen
+        // (activeStreamOnly) still breaks through only
+        // for playing/loading.
+        let needsAttention: Bool
+        switch playbackState {
+        case .failed, .blocked, .awaitingConsent,
+             .pausedByFocus:
+            needsAttention = true
+        case .idle, .stopped, .loading, .playing,
+             .ducked:
+            needsAttention = false
+        }
+        let isVisible = activeStreamOnly
+            ? isPlayingOrLoading
+            : (isPlayingOrLoading || hasValidatedStream
+                || needsAttention)
+        let isConnecting = playbackState == .loading
+        let isEffectivelyMuted = isParcelMuted || mainMuted
+        let systemImage: String
+        if isPlayingOrLoading {
+            systemImage = isEffectivelyMuted ? "speaker.slash.fill" : "stop.circle.fill"
+        } else {
+            systemImage = "play.circle.fill"
+        }
+        return ParcelAudioHudControlPresentation(
+            isVisible: isVisible,
+            isActive: isPlayingOrLoading,
+            systemImage: systemImage,
+            isConnecting: isConnecting,
+            isEffectivelyMuted: isEffectivelyMuted,
+            nextStreamEnabled: !isPlayingOrLoading
+        )
     }
 }

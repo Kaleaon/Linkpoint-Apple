@@ -21,60 +21,71 @@
 
 import Foundation
 
-/// Standard Second Life facial emotes selectable during `.bvh` upload,
-/// matching Firestorm's `LLFloaterBvhPreview`.
-public enum BvhEmote: String, CaseIterable, Identifiable, Equatable, Sendable {
-    case none = ""
-    case afraid = "Express_Afraid"
-    case anger = "Express_Anger"
-    case bored = "Express_Bored"
-    case cry = "Express_Cry"
-    case disdain = "Express_Disdain"
-    case embarrassed = "Express_Embarrassed"
-    case frown = "Express_Frown"
-    case kiss = "Express_Kiss"
-    case laugh = "Express_Laugh"
-    case openMouth = "Express_Open_Mouth"
-    case repulsed = "Express_Repulsed"
-    case sad = "Express_Sad"
-    case shrug = "Express_Shrug"
-    case smile = "Express_Smile"
-    case surprise = "Express_Surprise"
-    case tongueOut = "Express_Tongue_Out"
-    case toothsmile = "Express_Toothsmile"
-    case wink = "Express_Wink"
-    case worry = "Express_Worry"
+/// Standard Second Life hand poses matching Firestorm `LLFloaterBvhPreview` / `LLHandMotion`.
+public enum BvhHandPose: UInt32, CaseIterable, Identifiable, Sendable {
+    case spread = 0
+    case relaxed = 1
+    case pointBoth = 2
+    case fist = 3
+    case relaxedLeft = 4
+    case pointLeft = 5
+    case fistLeft = 6
+    case relaxedRight = 7
+    case pointRight = 8
+    case fistRight = 9
+    case saluteRight = 10
+    case typing = 11
+    case peaceRight = 12
 
-    public var id: String { rawValue }
-
-    public init(facialExpression: BvhFacialExpression) {
-        switch facialExpression {
-        case .none: self = .none
-        case .afraid: self = .afraid
-        case .anger: self = .anger
-        case .bored: self = .bored
-        case .cry: self = .cry
-        case .disdain: self = .disdain
-        case .embarrassed: self = .embarrassed
-        case .frown: self = .frown
-        case .kiss: self = .kiss
-        case .laugh: self = .laugh
-        case .openMouth: self = .openMouth
-        case .repulsed: self = .repulsed
-        case .sad: self = .sad
-        case .shrug: self = .shrug
-        case .smile: self = .smile
-        case .surprise: self = .surprise
-        case .tongueOut: self = .tongueOut
-        case .toothsmile: self = .toothsmile
-        case .wink: self = .wink
-        case .worry: self = .worry
-        }
-    }
+    public var id: UInt32 { rawValue }
 
     public var displayName: String {
         switch self {
-        case .none: return "(None)"
+        case .spread: return "Spread"
+        case .relaxed: return "Relaxed"
+        case .pointBoth: return "Point Both"
+        case .fist: return "Fist"
+        case .relaxedLeft: return "Relaxed Left"
+        case .pointLeft: return "Point Left"
+        case .fistLeft: return "Fist Left"
+        case .relaxedRight: return "Relaxed Right"
+        case .pointRight: return "Point Right"
+        case .fistRight: return "Fist Right"
+        case .saluteRight: return "Salute Right"
+        case .typing: return "Typing"
+        case .peaceRight: return "Peace Right"
+        }
+    }
+}
+
+/// Standard Second Life facial expressions (emotes) matching Firestorm `LLFloaterBvhPreview`.
+public enum BvhFacialExpression: String, CaseIterable, Identifiable, Sendable {
+    case none = ""
+    case afraid = "express_afraid_emote"
+    case anger = "express_anger_emote"
+    case bored = "express_bored_emote"
+    case cry = "express_cry_emote"
+    case disdain = "express_disdain_emote"
+    case embarrassed = "express_embarrassed_emote"
+    case frown = "express_frown"
+    case kiss = "express_kiss"
+    case laugh = "express_laugh_emote"
+    case openMouth = "express_open_mouth"
+    case repulsed = "express_repulsed_emote"
+    case sad = "express_sad_emote"
+    case shrug = "express_shrug_emote"
+    case smile = "express_smile"
+    case surprise = "express_surprise_emote"
+    case tongueOut = "express_tongue_out"
+    case toothsmile = "express_toothsmile"
+    case wink = "express_wink_emote"
+    case worry = "express_worry_emote"
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .none: return "None"
         case .afraid: return "Afraid"
         case .anger: return "Anger"
         case .bored: return "Bored"
@@ -95,6 +106,38 @@ public enum BvhEmote: String, CaseIterable, Identifiable, Equatable, Sendable {
         case .wink: return "Wink"
         case .worry: return "Worry"
         }
+    }
+}
+
+/// User-configurable animation upload metadata modeled on Firestorm `LLBVHLoader`.
+public struct BvhAnimationOptions: Equatable, Sendable {
+    public var priority: Int
+    public var loop: Bool
+    public var loopInPercent: Float
+    public var loopOutPercent: Float
+    public var easeInSeconds: Float
+    public var easeOutSeconds: Float
+    public var handPose: BvhHandPose
+    public var emote: BvhFacialExpression
+
+    public init(
+        priority: Int = 4,
+        loop: Bool = false,
+        loopInPercent: Float = 0.0,
+        loopOutPercent: Float = 100.0,
+        easeInSeconds: Float = 0.3,
+        easeOutSeconds: Float = 0.3,
+        handPose: BvhHandPose = .spread,
+        emote: BvhFacialExpression = .none
+    ) {
+        self.priority = priority
+        self.loop = loop
+        self.loopInPercent = loopInPercent
+        self.loopOutPercent = loopOutPercent
+        self.easeInSeconds = easeInSeconds
+        self.easeOutSeconds = easeOutSeconds
+        self.handPose = handPose
+        self.emote = emote
     }
 }
 
@@ -141,7 +184,27 @@ public enum BvhAnimationEncoderError: Error, Equatable, LocalizedError, Sendable
     }
 }
 
-extension BvhChannel {
+/// A single BVH motion channel declared in a `CHANNELS` line.
+public enum BvhChannel: String, Equatable, Sendable {
+    case xPosition = "Xposition"
+    case yPosition = "Yposition"
+    case zPosition = "Zposition"
+    case xRotation = "Xrotation"
+    case yRotation = "Yrotation"
+    case zRotation = "Zrotation"
+
+    init?(caseInsensitive raw: String) {
+        switch raw.lowercased() {
+        case "xposition": self = .xPosition
+        case "yposition": self = .yPosition
+        case "zposition": self = .zPosition
+        case "xrotation": self = .xRotation
+        case "yrotation": self = .yRotation
+        case "zrotation": self = .zRotation
+        default: return nil
+        }
+    }
+
     var isPosition: Bool {
         switch self {
         case .xPosition, .yPosition, .zPosition:
@@ -350,6 +413,17 @@ public enum BvhAnimationEncoder {
             return mapped
         }
         return trimmed
+    }
+
+    /// Returns `true` when `fileName` or leading bytes identify a BVH text file.
+    public static func isBvhData(_ bytes: Data, fileName: String? = nil) -> Bool {
+        if let fileName, fileName.lowercased().hasSuffix(".bvh") {
+            return true
+        }
+        guard bytes.count >= 9 else { return false }
+        let head = stripBom(String(decoding: bytes.prefix(64), as: UTF8.self))
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return head.hasPrefix("HIERARCHY")
     }
 
     /// Validates raw `.bvh` bytes prior to upload quoting.
@@ -836,58 +910,82 @@ public enum BvhAnimationEncoder {
         var out = Data()
         out.reserveCapacity(64 + tracks.count * 64)
 
-        appendUInt16LE(&out, formatVersion)
-        appendUInt16LE(&out, formatSubVersion)
-        appendInt32LE(&out, basePriority)
-        appendFloat32LE(&out, duration)
-        appendNullTerminatedUTF8(&out, BvhEmote(facialExpression: options.emote).rawValue)
-        appendFloat32LE(&out, loopInTime)
-        appendFloat32LE(&out, loopOutTime)
-        appendInt32LE(&out, options.loop ? 1 : 0)
-        appendFloat32LE(&out, easeIn)
-        appendFloat32LE(&out, easeOut)
-        appendUInt32LE(&out, options.handPose.rawValue)
-        appendUInt32LE(&out, UInt32(tracks.count))
+        PoserAnimEncoder.appendUInt16LE(&out, formatVersion)
+        PoserAnimEncoder.appendUInt16LE(&out, formatSubVersion)
+        PoserAnimEncoder.appendInt32LE(&out, basePriority)
+        PoserAnimEncoder.appendFloat32LE(&out, duration)
+        PoserAnimEncoder.appendNullTerminatedUTF8(&out, serializedEmoteName(for: options.emote))
+        PoserAnimEncoder.appendFloat32LE(&out, loopInTime)
+        PoserAnimEncoder.appendFloat32LE(&out, loopOutTime)
+        PoserAnimEncoder.appendInt32LE(&out, options.loop ? 1 : 0)
+        PoserAnimEncoder.appendFloat32LE(&out, easeIn)
+        PoserAnimEncoder.appendFloat32LE(&out, easeOut)
+        PoserAnimEncoder.appendUInt32LE(&out, options.handPose.rawValue)
+        PoserAnimEncoder.appendUInt32LE(&out, UInt32(tracks.count))
 
         for track in tracks {
-            appendNullTerminatedUTF8(&out, track.name)
-            appendInt32LE(&out, basePriority)
+            PoserAnimEncoder.appendNullTerminatedUTF8(&out, track.name)
+            PoserAnimEncoder.appendInt32LE(&out, basePriority)
 
-            appendInt32LE(&out, Int32(track.rotationKeys.count))
+            PoserAnimEncoder.appendInt32LE(&out, Int32(track.rotationKeys.count))
             for key in track.rotationKeys {
                 let q = key.quat.normalized()
-                appendUInt16LE(&out, quantizeUInt16(key.time, lower: 0.0, upper: duration))
-                appendUInt16LE(&out, quantizeUInt16(q.x, lower: -1.0, upper: 1.0))
-                appendUInt16LE(&out, quantizeUInt16(q.y, lower: -1.0, upper: 1.0))
-                appendUInt16LE(&out, quantizeUInt16(q.z, lower: -1.0, upper: 1.0))
+                PoserAnimEncoder.appendUInt16LE(&out, quantizeUInt16(key.time, lower: 0.0, upper: duration))
+                PoserAnimEncoder.appendUInt16LE(&out, quantizeUInt16(q.x, lower: -1.0, upper: 1.0))
+                PoserAnimEncoder.appendUInt16LE(&out, quantizeUInt16(q.y, lower: -1.0, upper: 1.0))
+                PoserAnimEncoder.appendUInt16LE(&out, quantizeUInt16(q.z, lower: -1.0, upper: 1.0))
             }
 
-            appendInt32LE(&out, Int32(track.positionKeys.count))
+            PoserAnimEncoder.appendInt32LE(&out, Int32(track.positionKeys.count))
             for key in track.positionKeys {
-                appendUInt16LE(&out, quantizeUInt16(key.time, lower: 0.0, upper: duration))
-                appendUInt16LE(&out, quantizeUInt16(key.pos.x, lower: -maxPelvisOffsetMeters, upper: maxPelvisOffsetMeters))
-                appendUInt16LE(&out, quantizeUInt16(key.pos.y, lower: -maxPelvisOffsetMeters, upper: maxPelvisOffsetMeters))
-                appendUInt16LE(&out, quantizeUInt16(key.pos.z, lower: -maxPelvisOffsetMeters, upper: maxPelvisOffsetMeters))
+                PoserAnimEncoder.appendUInt16LE(&out, quantizeUInt16(key.time, lower: 0.0, upper: duration))
+                PoserAnimEncoder.appendUInt16LE(&out, quantizeUInt16(key.pos.x, lower: -maxPelvisOffsetMeters, upper: maxPelvisOffsetMeters))
+                PoserAnimEncoder.appendUInt16LE(&out, quantizeUInt16(key.pos.y, lower: -maxPelvisOffsetMeters, upper: maxPelvisOffsetMeters))
+                PoserAnimEncoder.appendUInt16LE(&out, quantizeUInt16(key.pos.z, lower: -maxPelvisOffsetMeters, upper: maxPelvisOffsetMeters))
             }
         }
 
         // No IK constraints.
-        appendInt32LE(&out, 0)
+        PoserAnimEncoder.appendInt32LE(&out, 0)
         return out
     }
 
     // MARK: - Private helpers
 
-    private static func parseChannelToken(_ token: String) -> BvhChannel? {
-        switch token.lowercased() {
-        case "xposition": return .xPosition
-        case "yposition": return .yPosition
-        case "zposition": return .zPosition
-        case "xrotation": return .xRotation
-        case "yrotation": return .yRotation
-        case "zrotation": return .zRotation
-        default: return nil
+    private static func serializedEmoteName(for facialExpression: BvhFacialExpression) -> String {
+        switch facialExpression {
+        case .none: return ""
+        case .afraid: return "Express_Afraid"
+        case .anger: return "Express_Anger"
+        case .bored: return "Express_Bored"
+        case .cry: return "Express_Cry"
+        case .disdain: return "Express_Disdain"
+        case .embarrassed: return "Express_Embarrassed"
+        case .frown: return "Express_Frown"
+        case .kiss: return "Express_Kiss"
+        case .laugh: return "Express_Laugh"
+        case .openMouth: return "Express_Open_Mouth"
+        case .repulsed: return "Express_Repulsed"
+        case .sad: return "Express_Sad"
+        case .shrug: return "Express_Shrug"
+        case .smile: return "Express_Smile"
+        case .surprise: return "Express_Surprise"
+        case .tongueOut: return "Express_Tongue_Out"
+        case .toothsmile: return "Express_Toothsmile"
+        case .wink: return "Express_Wink"
+        case .worry: return "Express_Worry"
         }
+    }
+
+    private static func stripBom(_ text: String) -> String {
+        if text.hasPrefix("\u{FEFF}") {
+            return String(text.dropFirst())
+        }
+        return text
+    }
+
+    private static func parseChannelToken(_ token: String) -> BvhChannel? {
+        BvhChannel(caseInsensitive: token)
     }
 
     private static func extractHeaderValue(_ line: String, prefix: String) -> String? {
@@ -900,30 +998,5 @@ public enum BvhAnimationEncoder {
     private static func clamp(_ value: Float, min minValue: Float, max maxValue: Float) -> Float {
         guard value.isFinite else { return minValue }
         return Swift.min(Swift.max(value, minValue), maxValue)
-    }
-
-    private static func appendUInt16LE(_ data: inout Data, _ value: UInt16) {
-        var le = value.littleEndian
-        withUnsafeBytes(of: &le) { data.append(contentsOf: $0) }
-    }
-
-    private static func appendUInt32LE(_ data: inout Data, _ value: UInt32) {
-        var le = value.littleEndian
-        withUnsafeBytes(of: &le) { data.append(contentsOf: $0) }
-    }
-
-    private static func appendInt32LE(_ data: inout Data, _ value: Int32) {
-        var le = value.littleEndian
-        withUnsafeBytes(of: &le) { data.append(contentsOf: $0) }
-    }
-
-    private static func appendFloat32LE(_ data: inout Data, _ value: Float) {
-        appendUInt32LE(&data, value.bitPattern)
-    }
-
-    private static func appendNullTerminatedUTF8(_ data: inout Data, _ string: String) {
-        let sanitized = string.replacingOccurrences(of: "\0", with: "")
-        data.append(contentsOf: sanitized.utf8)
-        data.append(0)
     }
 }
