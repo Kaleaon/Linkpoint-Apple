@@ -1170,3 +1170,192 @@ enum RoutineBuilderNamePolicy {
         return fallback
     }
 }
+
+
+// MARK: - QuickRoutineStatusLabels (mirror cycle 885)
+
+/// Android c82f4050 (PR #2622): routine trigger-source
+/// and status copy resolves through localized resources
+/// instead of hardcoded English. The five plain keys and
+/// the completed plural are verbatim Android x11 (the
+/// plural specifiers swap to count-first %1$lld / name
+/// %2$@ for AppLocalization.plural, rendered text
+/// identical). English defaults reproduce the iOS
+/// engine literals (defaultStopReason /
+/// killSwitchReason / completed summary); the blocked
+/// template matches both the Android wording and the
+/// iOS engine's "restricted or build tool" wording.
+/// Blank, raw-key, placeholder-bearing, or
+/// control-character catalog values degrade per-field
+/// to English. No iOS surface renders cancelled/failed
+/// status copy yet (the banner shows the trigger
+/// reason), so this is the seam that surface binds;
+/// Wear snapshots have no iOS analogue and are not
+/// copied.
+struct QuickRoutineStatusLabels: Equatable {
+    var stoppedByUser = "Stopped by user"
+    var haltedByKillSwitch =
+        "Halted by Emergency Kill Switch"
+    var triggerSourceUri = "URI link"
+    var triggerSourceNfc = "NFC tag"
+    var blockedToolTemplate =
+        "Blocked: Quick Routines cannot execute "
+        + "world-building or restricted tool '%1$@'."
+
+    static let english = QuickRoutineStatusLabels()
+
+    static func localized(
+        in locale: Locale
+    ) -> QuickRoutineStatusLabels {
+        resolve { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> QuickRoutineStatusLabels {
+        QuickRoutineStatusLabels(
+            stoppedByUser: plain(
+                localized(
+                    L10n.Shell.Automation.quickRoutineStatusStoppedByUser),
+                key: L10n.Shell.Automation.quickRoutineStatusStoppedByUser,
+                androidKey:
+                    "quick_routine_status_stopped_by_user"
+            ) ?? english.stoppedByUser,
+            haltedByKillSwitch: plain(
+                localized(
+                    L10n.Shell.Automation.quickRoutineStatusHaltedByKillSwitch),
+                key: L10n.Shell.Automation.quickRoutineStatusHaltedByKillSwitch,
+                androidKey:
+                    "quick_routine_status_halted_by_kill_switch"
+            ) ?? english.haltedByKillSwitch,
+            triggerSourceUri: plain(
+                localized(
+                    L10n.Shell.Automation.quickRoutineTriggerSourceUri),
+                key: L10n.Shell.Automation.quickRoutineTriggerSourceUri,
+                androidKey:
+                    "quick_routine_trigger_source_uri"
+            ) ?? english.triggerSourceUri,
+            triggerSourceNfc: plain(
+                localized(
+                    L10n.Shell.Automation.quickRoutineTriggerSourceNfc),
+                key: L10n.Shell.Automation.quickRoutineTriggerSourceNfc,
+                androidKey:
+                    "quick_routine_trigger_source_nfc"
+            ) ?? english.triggerSourceNfc,
+            blockedToolTemplate: template(
+                localized(
+                    L10n.Shell.Automation.quickRoutineStatusBlockedTool),
+                key: L10n.Shell.Automation.quickRoutineStatusBlockedTool,
+                androidKey:
+                    "quick_routine_status_blocked_tool"
+            ) ?? english.blockedToolTemplate
+        )
+    }
+
+    /// Android localizedCancelledReason: only the two
+    /// engine literals localize; anything else is kept.
+    func cancelledReason(_ reason: String) -> String {
+        switch reason {
+        case Self.english.stoppedByUser:
+            return stoppedByUser
+        case Self.english.haltedByKillSwitch:
+            return haltedByKillSwitch
+        default:
+            return reason
+        }
+    }
+
+    /// Android localizedFailedErrorMessage, extended to
+    /// the iOS engine's blocked wording; other errors
+    /// pass through verbatim.
+    func failedMessage(
+        errorMessage: String, failedToolName: String
+    ) -> String {
+        let androidEnglish =
+            "Blocked: Quick Routines cannot execute "
+            + "world-building or restricted tool "
+            + "'\(failedToolName)'."
+        let iosEnglish =
+            "Blocked: Quick Routines cannot execute "
+            + "restricted or build tool "
+            + "'\(failedToolName)'."
+        guard errorMessage == androidEnglish
+            || errorMessage == iosEnglish
+        else { return errorMessage }
+        return blockedToolTemplate.replacingOccurrences(
+            of: "%1$@", with: failedToolName)
+    }
+
+    /// Android TriggerSource.Custom: a trimmed custom
+    /// label, blank falls back to the URI label.
+    func customTriggerSourceLabel(
+        _ label: String
+    ) -> String {
+        let trimmed = label.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        return trimmed.isEmpty
+            ? triggerSourceUri : trimmed
+    }
+
+    /// Android localizedCompletedSummary plural; a
+    /// blank/raw-key/placeholder result degrades to the
+    /// English summary (one/other).
+    func completedSummary(
+        routineName: String, stepsExecuted: Int,
+        locale: Locale
+    ) -> String {
+        let rendered = AppLocalization.plural(
+            L10n.Shell.Automation.quickRoutineStatusCompleted.rawValue,
+            count: stepsExecuted, locale: locale,
+            stringArguments: [routineName])
+        let trimmed = rendered.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              !trimmed.contains("%"),
+              trimmed != L10n.Shell.Automation.quickRoutineStatusCompleted.rawValue
+        else {
+            return stepsExecuted == 1
+                ? "\(routineName) complete (1 step)"
+                : "\(routineName) complete "
+                    + "(\(stepsExecuted) steps)"
+        }
+        return rendered
+    }
+
+    private static func plain(
+        _ value: String, key: L10nKey, androidKey: String
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        guard !trimmed.isEmpty,
+              trimmed != key.rawValue,
+              trimmed != androidKey,
+              !trimmed.contains("%"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        return trimmed
+    }
+
+    private static func template(
+        _ value: String, key: L10nKey, androidKey: String
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        guard !trimmed.isEmpty,
+              trimmed != key.rawValue,
+              trimmed != androidKey,
+              trimmed.components(separatedBy: "%1$@").count
+                  == 2,
+              !trimmed.replacingOccurrences(
+                  of: "%1$@", with: "").contains("%"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        return trimmed
+    }
+}
