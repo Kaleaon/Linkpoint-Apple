@@ -1486,6 +1486,86 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertEqual(recurred.nextLastAnnounced, "Payment failed")
     }
 
+    func testAccessibilityAnnouncementSpeechLanguageTagAcrossAllElevenLocales() {
+        for entry in LocalePackCatalogPolicy.all {
+            let polite = AccessibleControlsDefaults.announcementPayload(
+                entry.nativeName,
+                priority: .polite,
+                speechLanguageTag: entry.bundleLocalization
+            )
+            XCTAssertEqual(polite?.text, entry.nativeName)
+            XCTAssertEqual(polite?.queueBehindSpeech, true)
+            XCTAssertEqual(polite?.speechLanguageTag, entry.tag)
+
+            let assertive = AccessibleControlsDefaults.announcementPayload(
+                entry.nativeName,
+                priority: .assertive,
+                speechLanguageTag: entry.tag
+            )
+            XCTAssertEqual(assertive?.queueBehindSpeech, false)
+            XCTAssertEqual(assertive?.speechLanguageTag, entry.tag)
+
+            XCTAssertEqual(
+                RenderingSettingsStore.resolvedSpeechLanguageTag(forCanonicalTag: entry.bundleLocalization),
+                entry.tag
+            )
+
+            #if canImport(SwiftUI)
+                if let polite {
+                    #if canImport(UIKit)
+                        let attributed = LinkpointAccessibilityAnnouncer.attributedAnnouncement(for: polite)
+                        XCTAssertEqual(attributed.string, entry.nativeName)
+                        XCTAssertEqual(
+                            attributed.attribute(.accessibilitySpeechQueueAnnouncement, at: 0, effectiveRange: nil) as? Bool,
+                            true
+                        )
+                        XCTAssertEqual(
+                            attributed.attribute(.accessibilitySpeechLanguage, at: 0, effectiveRange: nil) as? String,
+                            entry.tag
+                        )
+                    #else
+                        let attributed = LinkpointAccessibilityAnnouncer.attributedAnnouncement(for: polite)
+                        XCTAssertEqual(String(attributed.characters), entry.nativeName)
+                        XCTAssertEqual(attributed.languageIdentifier, entry.tag)
+                    #endif
+                }
+                if let assertive {
+                    #if canImport(UIKit)
+                        let attributed = LinkpointAccessibilityAnnouncer.attributedAnnouncement(for: assertive)
+                        XCTAssertEqual(
+                            attributed.attribute(.accessibilitySpeechQueueAnnouncement, at: 0, effectiveRange: nil) as? Bool,
+                            false
+                        )
+                        XCTAssertEqual(
+                            attributed.attribute(.accessibilitySpeechLanguage, at: 0, effectiveRange: nil) as? String,
+                            entry.tag
+                        )
+                    #else
+                        let attributed = LinkpointAccessibilityAnnouncer.attributedAnnouncement(for: assertive)
+                        XCTAssertEqual(attributed.languageIdentifier, entry.tag)
+                        XCTAssertEqual(attributed.accessibilitySpeechAnnouncementPriority, .high)
+                    #endif
+                }
+
+                let spoken = LinkpointSpokenText.attributedString(
+                    entry.nativeName,
+                    speechLanguageTag: entry.bundleLocalization
+                )
+                XCTAssertEqual(String(spoken.characters), entry.nativeName)
+                XCTAssertEqual(spoken.languageIdentifier, entry.tag)
+            #endif
+        }
+
+        #if canImport(SwiftUI)
+            let previousTag = LinkpointAccessibilityAnnouncer.activeSpeechLanguageTag
+            defer { LinkpointAccessibilityAnnouncer.activeSpeechLanguageTag = previousTag }
+            LinkpointAccessibilityAnnouncer.activeSpeechLanguageTag = "zh-Hans"
+            XCTAssertEqual(LinkpointAccessibilityAnnouncer.activeSpeechLanguageTag, "zh-CN")
+            LinkpointAccessibilityAnnouncer.activeSpeechLanguageTag = "pt"
+            XCTAssertEqual(LinkpointAccessibilityAnnouncer.activeSpeechLanguageTag, "pt-BR")
+        #endif
+    }
+
     func testAccessibleRowActionNormalizationAndMinimapZoomClamp() {
         var invoked: [String] = []
         let normalized = AccessibleControlsDefaults.normalizedRowActions([
@@ -1550,23 +1630,39 @@ final class DiagnosticsAndShellTests: XCTestCase {
                 )
             }
 
-            // Priority-aware NSAttributedString queuing attribute verification.
-            if let politePayload = AccessibleControlsDefaults.announcementPayload("Saved", priority: .polite) {
+            // Priority-aware NSAttributedString queuing & speech language attribute verification.
+            if let politePayload = AccessibleControlsDefaults.announcementPayload(
+                "Saved",
+                priority: .polite,
+                speechLanguageTag: "ja"
+            ) {
                 let attributed = LinkpointAccessibilityAnnouncer.attributedAnnouncement(for: politePayload)
                 XCTAssertEqual(attributed.string, "Saved")
                 XCTAssertEqual(
                     attributed.attribute(.accessibilitySpeechQueueAnnouncement, at: 0, effectiveRange: nil) as? Bool,
                     true
                 )
+                XCTAssertEqual(
+                    attributed.attribute(.accessibilitySpeechLanguage, at: 0, effectiveRange: nil) as? String,
+                    "ja"
+                )
             } else {
                 XCTFail("Expected non-nil polite announcement payload")
             }
-            if let assertivePayload = AccessibleControlsDefaults.announcementPayload("Conflict", priority: .assertive) {
+            if let assertivePayload = AccessibleControlsDefaults.announcementPayload(
+                "Conflict",
+                priority: .assertive,
+                speechLanguageTag: "zh-Hans"
+            ) {
                 let attributed = LinkpointAccessibilityAnnouncer.attributedAnnouncement(for: assertivePayload)
                 XCTAssertEqual(attributed.string, "Conflict")
                 XCTAssertEqual(
                     attributed.attribute(.accessibilitySpeechQueueAnnouncement, at: 0, effectiveRange: nil) as? Bool,
                     false
+                )
+                XCTAssertEqual(
+                    attributed.attribute(.accessibilitySpeechLanguage, at: 0, effectiveRange: nil) as? String,
+                    "zh-CN"
                 )
             } else {
                 XCTFail("Expected non-nil assertive announcement payload")

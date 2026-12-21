@@ -60,6 +60,9 @@ public enum AsyncLoadState<Value> {
     public var shouldStartLoad: Bool { kind == .idle || kind == .error }
 }
 
+extension AsyncLoadState: Equatable where Value: Equatable {}
+extension AsyncLoadState: Sendable where Value: Sendable {}
+
 public enum AsyncStateKind: String, CaseIterable, Equatable {
     case idle, loading, loaded, empty, timedOut, error
 }

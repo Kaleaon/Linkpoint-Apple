@@ -1122,3 +1122,59 @@ final class BuildStudioTextureLogicTests: XCTestCase {
         XCTAssertEqual(parsedFace3.texGen, 3)
     }
 }
+
+final class BuildStudioSaleAndStatusLabelsTests: XCTestCase {
+    func testResolveUsesLocalizedValues() {
+        let labels = BuildStudioSaleAndStatusLabels.resolve {
+            "L:" + $0.rawValue
+        }
+        XCTAssertEqual(
+            labels.blankTextureName,
+            "L:world_build_studio_blank_texture_name")
+        XCTAssertEqual(
+            labels.saleLabel(for: .notForSale),
+            "L:inventory_properties_sale_none")
+        XCTAssertEqual(
+            labels.saleLabel(for: .contents),
+            "L:inventory_properties_sale_contents")
+        XCTAssertTrue(
+            labels.multiSelectStatus(enabled: true)
+                .hasSuffix("status_multi_select_on"))
+        XCTAssertTrue(
+            labels.multiSelectStatus(enabled: false)
+                .hasSuffix("status_multi_select_off"))
+    }
+
+    func testResolveDegradesPerFieldToEnglish() {
+        let labels = BuildStudioSaleAndStatusLabels.resolve {
+            switch $0.rawValue {
+            case "world_build_studio_blank_texture_name":
+                return "  "
+            case "inventory_properties_sale_copy":
+                return $0.rawValue
+            case "inventory_properties_sale_original":
+                return "Original %1$@"
+            default:
+                return "OK " + $0.rawValue
+            }
+        }
+        let english = BuildStudioSaleAndStatusLabels.english
+        XCTAssertEqual(
+            labels.blankTextureName, english.blankTextureName)
+        XCTAssertEqual(labels.saleCopy, english.saleCopy)
+        XCTAssertEqual(
+            labels.saleOriginal, english.saleOriginal)
+        XCTAssertEqual(
+            labels.saleNone,
+            "OK inventory_properties_sale_none")
+    }
+
+    func testEnglishDefaultsMatchAndroid() {
+        let english = BuildStudioSaleAndStatusLabels.english
+        XCTAssertEqual(english.blankTextureName, "Blank Texture")
+        XCTAssertEqual(english.multiSelectOff, "Multi-select off")
+        XCTAssertEqual(
+            english.saleLabel(for: .original), "Original")
+        XCTAssertEqual(english.saleLabel(for: .copy), "Copy")
+    }
+}

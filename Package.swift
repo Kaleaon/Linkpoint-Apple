@@ -216,6 +216,8 @@ let package = Package(
                 "ViewerNoticeBannerView.swift",
                 "ViewerUriSheets.swift",
                 "ViewportVideoRecorder.swift",
+                "VisualLensCropOverlayView.swift",
+                "VisualLensSheetView.swift",
                 "VoiceCallKitCoordinator.swift",
                 "VoiceControlsView.swift",
                 "VoiceLiveCaptionOverlayView.swift",

@@ -559,6 +559,41 @@ enum RadarFriendRights {
     /// Clamp a mask to the three defined bits (Android:
     /// `grantFriendRights` masks with `ONLINE or MAP or MODIFY`).
     static func clamped(_ mask: Int) -> Int { mask & all }
+
+    /// Returns true when every bit in `bit` (after clamping) is set in `mask`.
+    static func has(_ bit: Int, in mask: Int) -> Bool {
+        let maskedBit = clamped(bit)
+        guard maskedBit != 0 else { return false }
+        return (clamped(mask) & maskedBit) == maskedBit
+    }
+
+    /// Toggle a single friend right bit while enforcing Firestorm's
+    /// online-before-map coupling (`applyRightsToFriends` in
+    /// `fsfloatercontacts.cpp`): enabling `map` also sets `online`,
+    /// and disabling `online` also clears `map`.
+    static func toggling(_ bit: Int, enabled: Bool, in currentMask: Int) -> Int {
+        let maskedBit = clamped(bit)
+        var next = clamped(currentMask)
+        if enabled {
+            next |= maskedBit
+            if (maskedBit & map) != 0 {
+                next |= online
+            }
+        } else {
+            next &= ~maskedBit
+            if (maskedBit & online) != 0 {
+                next &= ~map
+            }
+        }
+        return clamped(next)
+    }
+
+    /// Granting object modification rights requires explicit confirmation
+    /// before sending `GrantUserRights`, matching Firestorm's
+    /// `GrantModifyRights` dialog.
+    static func requiresConfirmation(toggling bit: Int, enabled: Bool) -> Bool {
+        enabled && (clamped(bit) & modify) != 0
+    }
 }
 
 /// A friend entry for the rights-echo rules. The shell's live friend

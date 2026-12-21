@@ -1,0 +1,120 @@
+diff --git a/src/appleMain/kotlin/app/linkpoint/core/AppleByteArrayBridge.kt b/src/appleMain/kotlin/app/linkpoint/core/AppleByteArrayBridge.kt
+new file mode 100644
+index 0000000..676c951
+--- /dev/null
++++ b/src/appleMain/kotlin/app/linkpoint/core/AppleByteArrayBridge.kt
+@@ -0,0 +1,48 @@
++@file:OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
++
++package app.linkpoint.core
++
++import kotlinx.cinterop.BetaInteropApi
++import kotlinx.cinterop.ExperimentalForeignApi
++import kotlinx.cinterop.addressOf
++import kotlinx.cinterop.convert
++import kotlinx.cinterop.usePinned
++import platform.Foundation.NSData
++import platform.Foundation.create
++import platform.posix.memcpy
++
++/**
++ * Bulk-copies a Kotlin [ByteArray] into a newly owned Foundation [NSData]
++ * using a single pinned native copy instead of per-byte Objective-C interop.
++ *
++ * Returns an empty [NSData] when [bytes] is empty without pinning.
++ */
++fun byteArrayToNSData(bytes: ByteArray): NSData {
++    if (bytes.isEmpty()) return NSData()
++    return bytes.usePinned { pinned ->
++        NSData.create(bytes = pinned.addressOf(0), length = bytes.size.convert())
++    }
++}
++
++/**
++ * Bulk-copies a Foundation [NSData] into a Kotlin [ByteArray] using a single
++ * pinned `memcpy` instead of per-byte Objective-C interop.
++ *
++ * Returns an empty [ByteArray] when [data] has zero length and rejects inputs
++ * larger than [Int.MAX_VALUE] before allocating.
++ */
++fun nsDataToByteArray(data: NSData): ByteArray {
++    val rawLength: ULong = data.length.convert()
++    if (rawLength == 0UL) return ByteArray(0)
++    require(rawLength <= Int.MAX_VALUE.toULong()) {
++        "NSData length ($rawLength) exceeds Int.MAX_VALUE (${Int.MAX_VALUE})"
++    }
++    val size = rawLength.toInt()
++    val source = data.bytes
++        ?: throw IllegalStateException("NSData.bytes returned null for non-empty NSData of length $size")
++    val result = ByteArray(size)
++    result.usePinned { pinned ->
++        memcpy(pinned.addressOf(0), source, size.convert())
++    }
++    return result
++}
+diff --git a/src/iosSimulatorArm64Test/kotlin/app/linkpoint/core/AppleByteArrayBridgeTest.kt b/src/iosSimulatorArm64Test/kotlin/app/linkpoint/core/AppleByteArrayBridgeTest.kt
+new file mode 100644
+index 0000000..8ea0cb6
+--- /dev/null
++++ b/src/iosSimulatorArm64Test/kotlin/app/linkpoint/core/AppleByteArrayBridgeTest.kt
+@@ -0,0 +1,60 @@
++package app.linkpoint.core
++
++import platform.Foundation.NSData
++import kotlin.test.Test
++import kotlin.test.assertContentEquals
++import kotlin.test.assertEquals
++
++class AppleByteArrayBridgeTest {
++
++    private fun makePattern(size: Int): ByteArray =
++        ByteArray(size) { index -> (index and 0xFF).toByte() }
++
++    @Test
++    fun emptyRoundTrip() {
++        val nsData = byteArrayToNSData(ByteArray(0))
++        assertEquals(0UL, nsData.length)
++        val roundTripped = nsDataToByteArray(nsData)
++        assertEquals(0, roundTripped.size)
++
++        val fromEmptyNSData = nsDataToByteArray(NSData())
++        assertEquals(0, fromEmptyNSData.size)
++    }
++
++    @Test
++    fun singleByteValuesRoundTrip() {
++        val samples = byteArrayOf(0x00, 0x01, 0x7F, (-128).toByte(), (-1).toByte())
++        for (sample in samples) {
++            val input = byteArrayOf(sample)
++            val nsData = byteArrayToNSData(input)
++            assertEquals(1UL, nsData.length)
++            assertContentEquals(input, nsDataToByteArray(nsData))
++        }
++    }
++
++    @Test
++    fun allByteValuesAndOddLengthsRoundTrip() {
++        for (size in listOf(3, 255, 256, 257, 1023)) {
++            val input = makePattern(size)
++            val nsData = byteArrayToNSData(input)
++            assertEquals(size.toULong(), nsData.length)
++            assertContentEquals(input, nsDataToByteArray(nsData))
++        }
++    }
++
++    @Test
++    fun sixtyFourKiBRoundTrip() {
++        val input = makePattern(64 * 1024)
++        val nsData = byteArrayToNSData(input)
++        assertEquals(input.size.toULong(), nsData.length)
++        assertContentEquals(input, nsDataToByteArray(nsData))
++    }
++
++    @Test
++    fun oneMiBRoundTrip() {
++        val input = makePattern(1024 * 1024)
++        val nsData = byteArrayToNSData(input)
++        assertEquals(input.size.toULong(), nsData.length)
++        assertContentEquals(input, nsDataToByteArray(nsData))
++    }
++}

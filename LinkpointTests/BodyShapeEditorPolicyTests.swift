@@ -361,4 +361,35 @@ final class BodyShapeEditorPolicyTests: XCTestCase {
             .spinning
         )
     }
+
+    func testCanSaveInPlaceRequiresLoadedWornShapeAsset() {
+        XCTAssertFalse(P.canSaveInPlace(
+            hasUnsavedChanges: true, canModifyWornShape: true, saving: false,
+            requiresLoadedAsset: true, assetLoadStateKind: .idle
+        ))
+        XCTAssertFalse(P.canSaveInPlace(
+            hasUnsavedChanges: true, canModifyWornShape: true, saving: false,
+            requiresLoadedAsset: true, assetLoadStateKind: .loading
+        ))
+        XCTAssertFalse(P.canSaveInPlace(
+            hasUnsavedChanges: true, canModifyWornShape: true, saving: false,
+            requiresLoadedAsset: true, assetLoadStateKind: .empty
+        ))
+        XCTAssertFalse(P.canSaveInPlace(
+            hasUnsavedChanges: true, canModifyWornShape: true, saving: false,
+            requiresLoadedAsset: true, assetLoadStateKind: .timedOut
+        ))
+        XCTAssertFalse(P.canSaveInPlace(
+            hasUnsavedChanges: true, canModifyWornShape: true, saving: false,
+            requiresLoadedAsset: true, assetLoadStateKind: .error
+        ))
+        XCTAssertTrue(P.canSaveInPlace(
+            hasUnsavedChanges: true, canModifyWornShape: true, saving: false,
+            requiresLoadedAsset: true, assetLoadStateKind: .loaded
+        ))
+        XCTAssertTrue(P.canSaveInPlace(
+            hasUnsavedChanges: true, canModifyWornShape: true, saving: false,
+            requiresLoadedAsset: false, assetLoadStateKind: .idle
+        ))
+    }
 }

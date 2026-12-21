@@ -550,6 +550,7 @@ final class WorldViewportHostController {
         cockpit.poseStandActive = aoAdapter.runtime.poseStandActive
         cockpit.outfitsAvailable = true
         cockpit.avatarHealthAvailable = true
+        cockpit.visualLensAvailable = true
         cockpit.soundExplorerAvailable = true
         cockpit.mcpAgentAvailable = true
         cockpit.rlvaEnabled = commerceStore.rlvaRestrictions.enabled
@@ -794,6 +795,130 @@ final class WorldViewportHostController {
             return BuildStudioObjectTransform(position: pick.worldPosition)
         }
         return BuildStudioObjectTransform()
+    }
+
+    func linkedParts(for localId: Int64) -> [WorldLinksetPart] {
+        guard localId > 0,
+              let baseEngine = engine as? BaseWorldRenderEngine
+        else {
+            return []
+        }
+        var nodesByLocalId: [Int64: WorldLinksetPrimNode] = [:]
+        nodesByLocalId.reserveCapacity(baseEngine.primsByLocalId.count)
+        for (primId, prim) in baseEngine.primsByLocalId {
+            nodesByLocalId[primId] = WorldLinksetPrimNode(
+                localId: prim.localId,
+                parentId: prim.parentId,
+                name: prim.name,
+                isAvatar: prim.isAvatar
+            )
+        }
+        return WorldBuildSelectionState.resolveLinksetParts(
+            for: localId,
+            in: nodesByLocalId
+        )
+    }
+
+    var activeLinkedParts: [WorldLinksetPart] {
+        guard let localId = buildSelection.primaryLocalId ?? selectedPick?.localId,
+              localId > 0,
+              !(selectedPick?.isAvatar ?? false),
+              !(selectedPick?.isHudPrim ?? false)
+        else {
+            return []
+        }
+        return linkedParts(for: localId)
+    }
+
+    @discardableResult
+    func selectLinkedPart(localId: Int64) -> WorldPickResult? {
+        guard localId > 0,
+              let baseEngine = engine as? BaseWorldRenderEngine,
+              let prim = baseEngine.primsByLocalId[localId],
+              !prim.isAvatar
+        else {
+            return nil
+        }
+
+        let trimmedName = prim.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let label = trimmedName.isEmpty ? "Prim \(prim.localId)" : trimmedName
+        let distance = simd_distance(baseEngine.cameraPose.eye, prim.position)
+        let pick = WorldPickResult(
+            localId: prim.localId,
+            fullId: prim.fullId,
+            label: label,
+            isHudPrim: false,
+            isAvatar: false,
+            isScripted: prim.isScripted,
+            isAnimesh: prim.isAnimesh,
+            hoverText: prim.hoverText,
+            face: -1,
+            uv: .zero,
+            st: .zero,
+            worldPosition: prim.position,
+            distanceMeters: distance,
+            clickAction: prim.clickAction
+        )
+
+        buildSelection.editLinked = true
+        buildSelection.selectSingle(prim.localId)
+        selectedPick = pick
+
+        if let commerceStore = boundCommerceStore {
+            let hasCachedLocal = commerceStore.objectPropertiesByLocalId[pick.localId] != nil
+            let hasCachedSale = pick.fullId.flatMap { commerceStore.objectPropertiesById[$0] } != nil
+            if !hasCachedLocal && !hasCachedSale {
+                if commerceStore.objectPropertiesCapabilityStatus == .available {
+                    _ = commerceStore.requestObjectProperties(localId: pick.localId)
+                }
+                if let fullId = pick.fullId {
+                    Task { @MainActor in
+                        _ = await commerceStore.requestObjectProperties(objectId: fullId)
+                    }
+                }
+            }
+            if let fullId = pick.fullId {
+                Task { @MainActor in
+                    _ = await commerceStore.fetchObjectMedia(
+                        objectId: fullId,
+                        localId: pick.localId,
+                        objectName: pick.label
+                    )
+                }
+            }
+        }
+
+        if let renderingStore = boundRenderingStore {
+            renderingStore.noteViewportTelemetry(
+                cameraEye: baseEngine.cameraPose.eye,
+                diagnostics: baseEngine.diagnosticsSnapshot,
+                selectedLocalId: pick.localId
+            )
+            if renderingStore.showLodDebug {
+                renderingStore.refreshLodDebugSnapshot()
+            }
+        }
+
+        syncGizmoState()
+        return pick
+    }
+
+    @discardableResult
+    func stepLinkedPart(delta: Int) -> WorldPickResult? {
+        guard let currentLocalId = buildSelection.primaryLocalId ?? selectedPick?.localId,
+              currentLocalId > 0
+        else {
+            return nil
+        }
+        let parts = linkedParts(for: currentLocalId)
+        guard let nextPart = WorldBuildSelectionState.stepLinkedPart(
+            in: parts,
+            currentLocalId: currentLocalId,
+            delta: delta
+        ) else {
+            return nil
+        }
+        return selectLinkedPart(localId: nextPart.localId)
     }
 
     func alignItemsForSelection() -> [WorldGizmoAlignItem] {
@@ -1068,6 +1193,7 @@ struct WorldViewportHostView: View {
     @Environment(ParcelAudioPlayerController.self) private var parcelAudioPlayer
     @Environment(ParcelMediaFilterStore.self) private var parcelMediaFilterStore
     @Environment(SharedMediaStore.self) private var sharedMediaStore
+    @Environment(ViewerUriRouter.self) private var viewerUriRouter
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
@@ -1084,6 +1210,7 @@ struct WorldViewportHostView: View {
     @State private var controller = WorldViewportHostController()
     @AccessibilityFocusState private var focusedCockpitTriggerId: String?
     @State private var showingGesturesSheet = false
+    @State private var showingMiniMapSheet = false
     @State private var showingCameraSheet = false
     @State private var showingRlvaAuditSheet = false
     @State private var showingDiagnosticsSheet = false
@@ -1135,6 +1262,18 @@ struct WorldViewportHostView: View {
     private var performanceMonitorEnabled: Bool = RenderStatsHudPolicy.defaultPerformanceMonitorEnabled
     @AppStorage(WorldHudLayoutState.userHudHiddenDefaultsKey)
     private var hideWornHudsLive: Bool = false
+    @AppStorage(HudClusterVisibilityPolicy.topEssentialsBarKey)
+    private var hudShowTopEssentialsBar: Bool = true
+    @AppStorage(HudClusterVisibilityPolicy.movementPadKey)
+    private var hudShowMovementPad: Bool = true
+    @AppStorage(HudClusterVisibilityPolicy.actionClusterKey)
+    private var hudShowActionCluster: Bool = true
+    @AppStorage(HudClusterVisibilityPolicy.bottomChatBarKey)
+    private var hudShowBottomChatBar: Bool = true
+    @AppStorage(HudClusterVisibilityPolicy.miniMapKey)
+    private var hudShowMiniMap: Bool = false
+    @AppStorage(HudClusterVisibilityPolicy.lagMeterKey)
+    private var hudShowLagMeter: Bool = false
     @State private var statsHudExpanded = false
     #if canImport(UIKit)
         @State private var showingSnapshotPreviewSheet = false
@@ -1142,6 +1281,16 @@ struct WorldViewportHostView: View {
         @State private var hideHudBeforeSnapshotCapture = false
         @State private var hideInterfaceBeforeSnapshotCapture = false
         @State private var viewportCaptureAnchor = SnapshotViewportCaptureBox()
+        @State private var visualLensTarget: VisualLensSessionTarget?
+        @State private var visualLensFrozenFrame: UIImage?
+        @State private var visualLensCropRect: NormalizedCropRect = .defaultRect
+        @State private var visualLensCropVisible = false
+        @State private var visualLensSheetVisible = false
+        @State private var visualLensScanState: VisualLensScanState = .loading(sourceKind: .viewportCrop)
+        @State private var visualLensFallbackBannerKey: L10nKey?
+        @State private var visualLensCanSwitchToPrimTexture = false
+        @State private var visualLensStatusNotice: VisualLensStatusNotice?
+        @State private var visualLensScanTask: Task<Void, Never>?
     #elseif canImport(AppKit)
         @State private var showingSnapshotPreviewSheet = false
         @State private var capturedSnapshotImage: NSImage?
@@ -1168,8 +1317,27 @@ struct WorldViewportHostView: View {
     var showChatBar: Bool = true
     var bottomClearance: CGFloat?
 
+    /// Live HUD cluster gate (Android 2679861b, policy
+    /// c853): QuickPrefs visibility flags + zen + pick.
+    private var hudGatePlan: HudCockpitGatePlan {
+        HudCockpitGatePolicy.plan(
+            settings: HudClusterVisibilitySettings(
+                showTopEssentialsBar: hudShowTopEssentialsBar,
+                showMovementPad: hudShowMovementPad,
+                showActionCluster: hudShowActionCluster,
+                showBottomChatBar: hudShowBottomChatBar,
+                showMiniMap: hudShowMiniMap,
+                performanceMonitorEnabled:
+                    performanceMonitorEnabled,
+                showRenderStats: showRenderStats,
+                showLagMeter: hudShowLagMeter),
+            zenActive: controller.cockpit.zenMode,
+            pickActive: controller.selectedPick != nil)
+    }
+
     private var isChatBarVisible: Bool {
-        showChatBar && !controller.cockpit.zenMode && !suppressInterfaceUIForSnapshot
+        showChatBar && hudGatePlan.showBottomChatBar
+            && !suppressInterfaceUIForSnapshot
     }
 
     private var shouldShowWorldControlsOverlay: Bool {
@@ -1363,6 +1531,9 @@ struct WorldViewportHostView: View {
                 },
                 onCaptureSnapshot: {
                     handleToolsMenuItem(.photo)
+                },
+                onOpenVisualLens: {
+                    handleToolsMenuItem(.visualLens)
                 }
             )
             renderingSettingsStore.worldInputController.onAction = { action in
@@ -1678,7 +1849,10 @@ struct WorldViewportHostView: View {
     private var hostSheetsStage1: some View {
         hostLifecycle
             .sheet(isPresented: $showingGesturesSheet) {
-                GesturesView()
+                WorldGesturesQuickPlayView()
+            }
+            .sheet(isPresented: $showingMiniMapSheet) {
+                MinimapView()
             }
             .sheet(isPresented: $showingCameraSheet) {
                 CameraView()
@@ -1848,6 +2022,14 @@ struct WorldViewportHostView: View {
                         case .removeFriend(let id, let name):
                             let result = socialChatStore.terminateFriendship(friendId: id, name: name)
                             controller.buildStatusMessage = result.statusMessage
+                        case .grantModifyObjects(let id, _):
+                            let updated = RadarFriendRights.toggling(
+                                RadarFriendRights.modify,
+                                enabled: true,
+                                in: socialChatStore.friendRightsGiven(for: id)
+                            )
+                            let result = socialChatStore.grantUserRights(friendId: id, rightsMask: updated)
+                            controller.buildStatusMessage = result.statusMessage
                         }
                     }
                     .accessibilityIdentifier(spec.confirmAccessibilityId)
@@ -1912,6 +2094,60 @@ struct WorldViewportHostView: View {
                     .presentationDetents([.medium, .large])
             }
         #if canImport(UIKit)
+            .overlay {
+                if visualLensCropVisible, let frozenFrame = visualLensFrozenFrame {
+                    VisualLensCropOverlayView(
+                        snapshotImage: frozenFrame,
+                        cropRect: $visualLensCropRect,
+                        fallbackBannerKey: visualLensFallbackBannerKey,
+                        onConfirmScan: {
+                            scanVisualLensCrop()
+                        },
+                        onRecapture: {
+                            recaptureVisualLensViewport()
+                        },
+                        onCancel: {
+                            dismissVisualLens()
+                        }
+                    )
+                    .transition(.opacity)
+                }
+            }
+            .sheet(isPresented: $visualLensSheetVisible, onDismiss: {
+                if !visualLensCropVisible {
+                    clearVisualLensSession()
+                }
+            }) {
+                VisualLensSheetView(
+                    title: visualLensSheetTitle,
+                    scanState: visualLensScanState,
+                    canSwitchToPrimTexture: visualLensCanSwitchToPrimTexture,
+                    statusNotice: visualLensStatusNotice,
+                    onSwitchToPrimTexture: {
+                        switchVisualLensToPrimTexture()
+                    },
+                    onRescanCrop: {
+                        switchVisualLensToViewportCrop()
+                    },
+                    onRetryScan: {
+                        retryVisualLensScan()
+                    },
+                    onRecaptureViewport: {
+                        recaptureVisualLensViewport()
+                    },
+                    onActionItemTap: { item in
+                        handleVisualLensAction(item)
+                    },
+                    onCopyText: { text in
+                        copyVisualLensText(text)
+                    },
+                    onDismiss: {
+                        dismissVisualLens()
+                    }
+                )
+            }
+        #endif
+        #if canImport(UIKit)
             .onAppear {
                 commerceInventoryStore.onCaptureViewportThumbnail = {
                     await captureFrozenViewportFrame(hideHud: true)
@@ -1962,6 +2198,17 @@ struct WorldViewportHostView: View {
                         }
                         controller.engine?.applyOptimisticPrimTransform(localId: localId, transform: transform)
                         controller.syncGizmoState()
+                    },
+                    onSelectLinkedPart: { localId in
+                        if let pick = controller.selectLinkedPart(localId: localId) {
+                            buildStudioTarget = makeBuildStudioTarget(
+                                localId: pick.localId,
+                                objectId: pick.fullId,
+                                label: pick.label,
+                                initialFaceIndex: -1,
+                                initialTab: .object
+                            )
+                        }
                     },
                     initialGizmoSnap: controller.gizmoSnap,
                     onUpdateGizmoSnap: { updated in
@@ -2474,7 +2721,7 @@ struct WorldViewportHostView: View {
             // Top bar: Essentials cockpit (hidden in Zen) + Zen toggle (always reachable TopEnd)
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .top, spacing: 8) {
-                    if !controller.cockpit.zenMode {
+                    if hudGatePlan.showTopEssentialsBar {
                         WorldEssentialsCockpit(
                             state: $controller.cockpit,
                             focusedTriggerId: $focusedCockpitTriggerId,
@@ -2486,6 +2733,30 @@ struct WorldViewportHostView: View {
                         )
                     } else {
                         Spacer(minLength: 0)
+                    }
+
+                    if hudGatePlan.restoreChipVisible,
+                       !suppressInterfaceUIForSnapshot {
+                        Button {
+                            hudShowTopEssentialsBar = true
+                            hudShowMovementPad = true
+                            hudShowActionCluster = true
+                            hudShowBottomChatBar = true
+                        } label: {
+                            Label(
+                                HudClusterVisibilityLabels
+                                    .localized(in: locale).showAll,
+                                systemImage: "eye")
+                                .linkpointFont(
+                                    .caption, weight: .semibold)
+                                .padding(.horizontal, 10)
+                                .frame(
+                                    minHeight: HudCockpitGatePolicy
+                                        .restoreChipMinHeight)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier(
+                            "world_hud_restore_chip")
                     }
 
                     // SplitCockpitHeaderPolicy.reopenPlan is the split-cockpit
@@ -2541,6 +2812,51 @@ struct WorldViewportHostView: View {
                 .padding(.top, 8)
                 .padding(.horizontal, 8)
 
+                let miniMapMount =
+                    HudMiniMapMountPolicy.plan(
+                        gateShowMiniMap:
+                            hudGatePlan.showMiniMap,
+                        slotOverlayAllowed:
+                            controller.showMinimapOverlay,
+                        suppressForSnapshotCapture:
+                            suppressInterfaceUIForSnapshot)
+                if miniMapMount.mounted {
+                    HStack {
+                        Spacer(minLength: 0)
+                        MinimapView(
+                            isStandaloneSheet: false,
+                            cornerOverlay: true)
+                            .frame(
+                                width:
+                                    miniMapMount.canvasSide,
+                                height:
+                                    miniMapMount.canvasSide)
+                            .overlay(
+                                alignment: .topTrailing
+                            ) {
+                                Button {
+                                    showingMiniMapSheet = true
+                                } label: {
+                                    Image(
+                                        systemName:
+                                            "arrow.up.left.and.arrow.down.right")
+                                        .frame(
+                                            minWidth: 44,
+                                            minHeight: 44)
+                                }
+                                .buttonStyle(.bordered)
+                                .accessibilityLabel(
+                                    L10n.Shell.Connected
+                                        .minimap.key)
+                                .accessibilityIdentifier(
+                                    "world_minimap_expand_button")
+                            }
+                            .accessibilityIdentifier(
+                                "world_minimap_corner_canvas")
+                    }
+                    .padding(.horizontal, 8)
+                }
+
                 if !controller.cockpit.zenMode && controller.selectedPick == nil {
                     LandmarkFavoritesBarView(
                         onOpenPlaces: {
@@ -2559,7 +2875,7 @@ struct WorldViewportHostView: View {
                     perfMonitorEnabled: performanceMonitorEnabled,
                     showRenderStats: showRenderStats
                 )
-                if !controller.cockpit.zenMode && statsHudSurface != .hidden {
+                if hudGatePlan.showPerformanceOverlays && statsHudSurface != .hidden {
                     worldRenderStatsHudOverlay(surface: statsHudSurface)
                         .padding(.horizontal, 10)
                 }
@@ -2766,25 +3082,30 @@ struct WorldViewportHostView: View {
             // anchored to their safe-area edges so neither slides
             // under a landscape notch. Degenerate geometry keeps
             // the previous uncapped row.
-            if !controller.cockpit.zenMode {
+            if hudGatePlan.showMovementPad
+                || hudGatePlan.showActionCluster {
                 GeometryReader { proxy in
                     let caps = bottomSlotCaps(proxy: proxy)
                     VStack {
                         Spacer(minLength: 0)
                         HStack(alignment: .bottom, spacing: 8) {
-                            WorldMovementPad(
-                                bottomClearance: effectiveBottomClearance,
-                                hardwareInputActive: renderingSettingsStore.worldInputController.axes.hardwareActive,
-                                joystickHorizontalMode: MovementPreferences.horizontalMode()
-                            )
-                            .frame(maxWidth: caps.pad, alignment: .leading)
+                            if hudGatePlan.showMovementPad {
+                                WorldMovementPad(
+                                    bottomClearance: effectiveBottomClearance,
+                                    hardwareInputActive: renderingSettingsStore.worldInputController.axes.hardwareActive,
+                                    joystickHorizontalMode: MovementPreferences.horizontalMode()
+                                )
+                                .frame(maxWidth: caps.pad, alignment: .leading)
+                            }
                             Spacer(minLength: caps.gap)
-                            WorldBottomEndCluster(
-                                state: $controller.bottomEnd,
-                                actions: bottomEndActions
-                            )
-                            .frame(maxWidth: caps.action, alignment: .trailing)
-                            .padding(.bottom, max(effectiveBottomClearance - 12, 0))
+                            if hudGatePlan.showActionCluster {
+                                WorldBottomEndCluster(
+                                    state: $controller.bottomEnd,
+                                    actions: bottomEndActions
+                                )
+                                .frame(maxWidth: caps.action, alignment: .trailing)
+                                .padding(.bottom, max(effectiveBottomClearance - 12, 0))
+                            }
                         }
                         .frame(maxWidth: .infinity)
                     }
@@ -3831,6 +4152,12 @@ struct WorldViewportHostView: View {
             #else
                 break
             #endif
+        case .presentVisualLens:
+            #if canImport(UIKit)
+                startVisualLensFromViewport()
+            #else
+                break
+            #endif
         case .openDockedEepEditor:
             controller.cockpit.activeTool = .eepEditor
         case .presentGesturesSheet:
@@ -3933,6 +4260,328 @@ struct WorldViewportHostView: View {
     }
 
     #if canImport(UIKit)
+        // MARK: - Hybrid Visual Lens
+
+        private var visualLensSheetTitle: String {
+            switch visualLensTarget {
+            case .primSign(_, let displayName, _):
+                return displayName
+            case .viewportLens, .none:
+                return L10n.Shell.VisualLens.title.localized(in: locale)
+            }
+        }
+
+        private func startVisualLensForPrim(_ pick: WorldPickResult) {
+            visualLensScanTask?.cancel()
+            visualLensStatusNotice = nil
+            visualLensTarget = .primSign(
+                pick: pick,
+                displayName: pick.label,
+                faceIndex: pick.face
+            )
+            controller.dismissPick()
+
+            let prim = controller.engine?.scenePrims.first(where: { $0.localId == pick.localId })
+            let appearance = prim?.appearance(forFace: pick.face)
+            let hasSharedMedia: Bool
+            if let fullId = pick.fullId,
+               let media = commerceInventoryStore.objectMedia(for: fullId) {
+                hasSharedMedia = media.hasMedia
+            } else {
+                hasSharedMedia = false
+            }
+
+            let textureReadFallback = VisualLensImageResolver.evaluatePrimFaceForTextureRead(
+                appearance: appearance,
+                textureAnim: prim?.textureAnim,
+                hasSharedMedia: hasSharedMedia
+            )
+
+            if textureReadFallback == .none,
+               let textureId = appearance?.textureId,
+               let cachedEntry = controller.engine?.resourcePool.peekTexture(id: textureId) {
+                visualLensCanSwitchToPrimTexture = true
+                visualLensFallbackBannerKey = nil
+                visualLensCropVisible = false
+                visualLensScanState = .loading(sourceKind: .primTexture)
+                visualLensSheetVisible = true
+                runVisualLensPrimTextureScan(cachedEntry: cachedEntry)
+                return
+            }
+
+            let fallbackReason: VisualLensFallbackReason = textureReadFallback == .none
+                ? .textureUnavailable
+                : textureReadFallback
+            visualLensCanSwitchToPrimTexture = false
+            visualLensFallbackBannerKey = visualLensFallbackKey(for: fallbackReason)
+            visualLensCropRect = .defaultRect
+            captureAndOpenVisualLensCrop(fallbackReason: fallbackReason)
+        }
+
+        private func startVisualLensFromViewport() {
+            visualLensScanTask?.cancel()
+            visualLensStatusNotice = nil
+            visualLensTarget = .viewportLens
+            visualLensCanSwitchToPrimTexture = false
+            visualLensFallbackBannerKey = nil
+            visualLensCropRect = .defaultRect
+            controller.dismissPick()
+            captureAndOpenVisualLensCrop(fallbackReason: .none)
+        }
+
+        private func captureAndOpenVisualLensCrop(fallbackReason: VisualLensFallbackReason) {
+            visualLensScanTask?.cancel()
+            visualLensSheetVisible = false
+            visualLensScanTask = Task { @MainActor in
+                let frame = await captureFrozenViewportFrame(
+                    hideHud: true,
+                    hideInterface: true
+                )
+                guard !Task.isCancelled else { return }
+                guard let frame else {
+                    visualLensFrozenFrame = nil
+                    visualLensCropVisible = false
+                    visualLensScanState = .error(
+                        sourceKind: .viewportCrop,
+                        fallbackReason: fallbackReason,
+                        reason: .captureFailed
+                    )
+                    visualLensSheetVisible = true
+                    return
+                }
+                visualLensFrozenFrame = frame
+                visualLensCropVisible = true
+            }
+        }
+
+        private func runVisualLensPrimTextureScan(cachedEntry: SharedTextureEntry) {
+            visualLensScanTask?.cancel()
+            let textureData = cachedEntry.data
+            let preflipped = cachedEntry.duplicateMetalTopDownLevel0()
+            visualLensScanTask = Task { @MainActor in
+                let cgImage: CGImage? = await Task.detached(priority: .userInitiated) {
+                    if let preflipped {
+                        let topDownTexture = PooledTextureData(
+                            width: textureData.width,
+                            height: textureData.height,
+                            hasAlpha: textureData.hasAlpha,
+                            levels: [preflipped],
+                            isPreviewMip: textureData.isPreviewMip,
+                            targetMaxDimension: textureData.targetMaxDimension
+                        )
+                        return VisualLensImageResolver.makeCGImage(
+                            from: topDownTexture,
+                            isTopDown: true
+                        )
+                    }
+                    return VisualLensImageResolver.makeCGImage(
+                        from: textureData,
+                        isTopDown: false
+                    )
+                }.value
+
+                guard !Task.isCancelled else { return }
+                guard let cgImage else {
+                    visualLensCanSwitchToPrimTexture = false
+                    visualLensFallbackBannerKey = visualLensFallbackKey(for: .textureUnavailable)
+                    captureAndOpenVisualLensCrop(fallbackReason: .textureUnavailable)
+                    return
+                }
+
+                #if canImport(Vision)
+                    let scanner = VisualLensScanner.makeNativeVisionScanner()
+                    let outcome = await scanner.analyze(
+                        VisualLensCGImageInput(cgImage: cgImage),
+                        sourceKind: .primTexture,
+                        fallbackReason: .none
+                    )
+                    guard !Task.isCancelled else { return }
+                    visualLensScanState = outcome.toScanState()
+                #else
+                    visualLensScanState = .error(
+                        sourceKind: .primTexture,
+                        fallbackReason: .none,
+                        reason: .enginesFailed
+                    )
+                #endif
+            }
+        }
+
+        private func scanVisualLensCrop() {
+            guard let frozenFrame = visualLensFrozenFrame,
+                  let sourceCGImage = frozenFrame.cgImage
+            else {
+                visualLensCropVisible = false
+                visualLensScanState = .error(
+                    sourceKind: .viewportCrop,
+                    fallbackReason: visualLensScanState.fallbackReason,
+                    reason: .captureFailed
+                )
+                visualLensSheetVisible = true
+                return
+            }
+
+            let cropRect = visualLensCropRect.clamped()
+            let fallbackReason = visualLensScanState.fallbackReason
+            visualLensCropVisible = false
+            visualLensStatusNotice = nil
+            visualLensScanState = .loading(
+                sourceKind: .viewportCrop,
+                fallbackReason: fallbackReason
+            )
+            visualLensSheetVisible = true
+
+            visualLensScanTask?.cancel()
+            visualLensScanTask = Task { @MainActor in
+                let cropped: CGImage? = await Task.detached(priority: .userInitiated) {
+                    VisualLensImageResolver.cropCGImage(sourceCGImage, crop: cropRect)
+                }.value
+
+                guard !Task.isCancelled else { return }
+                guard let cropped else {
+                    visualLensScanState = .error(
+                        sourceKind: .viewportCrop,
+                        fallbackReason: fallbackReason,
+                        reason: .cropFailed
+                    )
+                    return
+                }
+
+                #if canImport(Vision)
+                    let scanner = VisualLensScanner.makeNativeVisionScanner()
+                    let outcome = await scanner.analyze(
+                        VisualLensCGImageInput(cgImage: cropped),
+                        sourceKind: .viewportCrop,
+                        fallbackReason: fallbackReason
+                    )
+                    guard !Task.isCancelled else { return }
+                    visualLensScanState = outcome.toScanState()
+                #else
+                    visualLensScanState = .error(
+                        sourceKind: .viewportCrop,
+                        fallbackReason: fallbackReason,
+                        reason: .enginesFailed
+                    )
+                #endif
+            }
+        }
+
+        private func switchVisualLensToPrimTexture() {
+            guard case .primSign(let pick, _, _) = visualLensTarget,
+                  let prim = controller.engine?.scenePrims.first(where: { $0.localId == pick.localId }),
+                  let textureId = prim.appearance(forFace: pick.face).textureId,
+                  let cachedEntry = controller.engine?.resourcePool.peekTexture(id: textureId)
+            else {
+                return
+            }
+            visualLensCropVisible = false
+            visualLensStatusNotice = nil
+            visualLensScanState = .loading(sourceKind: .primTexture)
+            visualLensSheetVisible = true
+            runVisualLensPrimTextureScan(cachedEntry: cachedEntry)
+        }
+
+        private func switchVisualLensToViewportCrop() {
+            visualLensSheetVisible = false
+            visualLensStatusNotice = nil
+            if visualLensFrozenFrame != nil {
+                visualLensCropVisible = true
+            } else {
+                captureAndOpenVisualLensCrop(fallbackReason: visualLensScanState.fallbackReason)
+            }
+        }
+
+        private func retryVisualLensScan() {
+            if visualLensScanState.sourceKind == .primTexture {
+                switchVisualLensToPrimTexture()
+            } else if visualLensFrozenFrame != nil {
+                scanVisualLensCrop()
+            } else {
+                recaptureVisualLensViewport()
+            }
+        }
+
+        private func recaptureVisualLensViewport() {
+            visualLensFrozenFrame = nil
+            visualLensCropVisible = false
+            visualLensSheetVisible = false
+            captureAndOpenVisualLensCrop(fallbackReason: visualLensScanState.fallbackReason)
+        }
+
+        private func handleVisualLensAction(_ item: VisualLensActionItem) {
+            switch item {
+            case .slurl(let rawUri, _, _):
+                dismissVisualLens()
+                _ = lifecycleStore.handleExternalSlurl(rawUri)
+            case .viewerUri(let rawUri, let uri, _):
+                dismissVisualLens()
+                _ = viewerUriRouter.open(
+                    uri,
+                    rawUrl: rawUri,
+                    socialChatStore: socialChatStore,
+                    teleportStore: teleportStore,
+                    lifecycleStore: lifecycleStore
+                )
+            case .webUrl(let rawUri, let url, _):
+                dismissVisualLens()
+                let span = InlineChatLinkSpan(
+                    utf16Start: 0,
+                    utf16EndExclusive: rawUri.utf16.count,
+                    rawText: rawUri,
+                    url: url,
+                    kind: .web,
+                    slurl: nil
+                )
+                _ = socialChatStore.openWebLinkCaution(
+                    span: span,
+                    senderName: nil,
+                    body: rawUri
+                )
+            case .pairing(let rawUri, _):
+                copyVisualLensText(rawUri)
+            case .plainQr(let text):
+                copyVisualLensText(text)
+            }
+        }
+
+        private func copyVisualLensText(_ text: String) {
+            UIPasteboard.general.string = text
+            visualLensStatusNotice = VisualLensStatusNotice(
+                message: L10n.Shell.VisualLens.copiedNotice.localized(in: locale)
+            )
+        }
+
+        private func dismissVisualLens() {
+            visualLensCropVisible = false
+            visualLensSheetVisible = false
+            clearVisualLensSession()
+        }
+
+        private func clearVisualLensSession() {
+            visualLensScanTask?.cancel()
+            visualLensScanTask = nil
+            visualLensFrozenFrame = nil
+            visualLensTarget = nil
+            visualLensStatusNotice = nil
+            visualLensFallbackBannerKey = nil
+            visualLensCanSwitchToPrimTexture = false
+        }
+
+        private func visualLensFallbackKey(for reason: VisualLensFallbackReason) -> L10nKey? {
+            switch reason {
+            case .none:
+                return nil
+            case .nonStandardUv:
+                return L10n.Shell.VisualLens.fallbackNonStandardUv
+            case .animatedTexture:
+                return L10n.Shell.VisualLens.fallbackAnimatedTexture
+            case .sharedMediaFace:
+                return L10n.Shell.VisualLens.fallbackSharedMedia
+            case .noTextureEntry, .blankOrNullTexture, .textureUnavailable:
+                return L10n.Shell.VisualLens.fallbackTextureUnavailable
+            }
+        }
+
         @MainActor
         private func captureFrozenViewportFrame(
             hideHud: Bool,
@@ -4551,6 +5200,22 @@ struct WorldViewportHostView: View {
                     .accessibilityLabel(L10n.Shell.Ui.inspect.formatted(in: locale, ["v1": "\(pick.label)"]))
                     .accessibilityIdentifier("world_pick_inspect_button")
 
+                    #if canImport(UIKit)
+                        if resolved.showScanSign {
+                            Button {
+                                startVisualLensForPrim(pick)
+                            } label: {
+                                Label(L10n.Shell.VisualLens.scanSign.key, systemImage: "viewfinder")
+                                    .frame(maxWidth: .infinity, minHeight: 48)
+                            }
+                            .buttonStyle(.bordered)
+                            .accessibilityLabel(
+                                L10n.Shell.VisualLens.scanSignA11y.formatted(in: locale, ["name": pick.label])
+                            )
+                            .accessibilityIdentifier("world_pick_scan_sign_button")
+                        }
+                    #endif
+
                     if let fullId = pick.fullId,
                        let media = commerceInventoryStore.objectMedia(for: fullId),
                        media.hasMedia {
@@ -4643,6 +5308,7 @@ struct WorldViewportHostView: View {
         let selectedIds = controller.buildSelection.selectedLocalIds.isEmpty
             ? [localId]
             : controller.buildSelection.selectedLocalIds
+        let linksetParts = controller.linkedParts(for: localId)
         let initialFeatures = controller.currentFeatures(for: localId)
         if let selfAttachment = renderingSettingsStore.sceneStore.selfAttachment(localId: localId) {
             return BuildStudioTarget(
@@ -4655,6 +5321,7 @@ struct WorldViewportHostView: View {
                 initialFeatures: initialFeatures,
                 selectedLocalIds: selectedIds,
                 editLinked: controller.buildSelection.editLinked,
+                linksetParts: linksetParts,
                 permissions: currentBuildPermissions,
                 coordinateSpace: .attachmentLocal,
                 attachmentPointName: selfAttachment.attachmentPointName
@@ -4671,6 +5338,7 @@ struct WorldViewportHostView: View {
             initialFeatures: initialFeatures,
             selectedLocalIds: selectedIds,
             editLinked: controller.buildSelection.editLinked,
+            linksetParts: linksetParts,
             permissions: currentBuildPermissions
         )
     }
@@ -4830,6 +5498,51 @@ struct WorldViewportHostView: View {
                 .accessibilityLabel(L10n.Shell.BuildStudio.toggleEditLinkedA11y.key)
                 .accessibilityIdentifier("world_gizmo_edit_linked_toggle")
 
+                if controller.buildSelection.editLinked {
+                    let linkedParts = controller.activeLinkedParts
+                    if linkedParts.count > 1 {
+                        let currentId = controller.buildSelection.primaryLocalId ?? controller.selectedPick?.localId ?? 0
+                        let currentPart = linkedParts.first(where: { $0.localId == currentId }) ?? linkedParts[0]
+
+                        Button {
+                            controller.stepLinkedPart(delta: -1)
+                        } label: {
+                            Image(systemName: "chevron.backward")
+                                .linkpointFont(.caption, weight: .semibold)
+                                .frame(minWidth: 32, minHeight: 44)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityLabel(L10n.Shell.BuildStudio.previousPart.key)
+                        .accessibilityIdentifier("world_gizmo_prev_part_button")
+
+                        Text("\(currentPart.linkNumber)/\(linkedParts.count)")
+                            .linkpointFont(.caption, weight: .semibold)
+                            .monospacedDigit()
+                            .padding(.horizontal, 6)
+                            .accessibilityLabel(
+                                L10n.Shell.BuildStudio.linkedPartCounter.formatted(
+                                    in: locale,
+                                    values: [
+                                        "index": "\(currentPart.linkNumber)",
+                                        "total": "\(linkedParts.count)",
+                                    ]
+                                )
+                            )
+                            .accessibilityIdentifier("world_gizmo_part_index_badge")
+
+                        Button {
+                            controller.stepLinkedPart(delta: 1)
+                        } label: {
+                            Image(systemName: "chevron.forward")
+                                .linkpointFont(.caption, weight: .semibold)
+                                .frame(minWidth: 32, minHeight: 44)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityLabel(L10n.Shell.BuildStudio.nextPart.key)
+                        .accessibilityIdentifier("world_gizmo_next_part_button")
+                    }
+                }
+
                 Button {
                     controller.buildSelection.multiSelectMode.toggle()
                 } label: {
@@ -4842,6 +5555,13 @@ struct WorldViewportHostView: View {
                 .buttonStyle(.bordered)
                 .tint(controller.buildSelection.multiSelectMode ? Color.accentColor : .secondary)
                 .accessibilityLabel(L10n.Shell.BuildStudio.toggleMultiselectA11y.key)
+                .accessibilityValue(
+                    BuildStudioSaleAndStatusLabels
+                        .localized(in: locale)
+                        .multiSelectStatus(
+                            enabled: controller.buildSelection
+                                .multiSelectMode)
+                )
                 .accessibilityIdentifier("world_gizmo_multiselect_toggle")
             }
             .padding(.horizontal, 10)
