@@ -63,6 +63,7 @@ final class ShellCommandRouter {
         case openWorldMap
         case openBuildStudio
         case toggleHud
+        case toggleWornHuds
         case openDiagnostics
         case openParcelInfo
         case openNearbyObjects
@@ -73,6 +74,7 @@ final class ShellCommandRouter {
         case openAppearance
         case openAnimationOverrider
         case captureSnapshot
+        case sitOnGround
         case standUp
         case cycleCameraMode
         case setCameraMode(CameraRigMode)
@@ -117,6 +119,7 @@ final class ShellCommandRouter {
             return .buildStudio
         case .openSettings,
              .toggleHud,
+             .toggleWornHuds,
              .openDiagnostics,
              .openParcelInfo,
              .openNearbyObjects,
@@ -127,6 +130,7 @@ final class ShellCommandRouter {
              .openAppearance,
              .openAnimationOverrider,
              .captureSnapshot,
+             .sitOnGround,
              .standUp,
              .cycleCameraMode,
              .setCameraMode,

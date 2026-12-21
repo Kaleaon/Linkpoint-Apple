@@ -1,0 +1,207 @@
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+index 171e206..9ad920d 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+@@ -6589,6 +6589,99 @@ class ViewerSession(
+         profileStore.putNotes(avatarId, notes.take(65534))
+     }
+ 
++    /** Create or update one of our own profile picks (PickInfoUpdate, Low 185). */
++    fun updatePick(
++        pickId: Uuid,
++        topPick: Boolean,
++        parcelId: Uuid,
++        name: String,
++        desc: String,
++        snapshotId: Uuid,
++        posGlobalX: Double,
++        posGlobalY: Double,
++        posGlobalZ: Double,
++        sortOrder: Int,
++        enabled: Boolean,
++    ) {
++        requireConnected()
++        circuit!!.send(
++            Messages.pickInfoUpdate(
++                agentId = agentId,
++                sessionId = sessionId,
++                pickId = pickId,
++                creatorId = agentId,
++                topPick = topPick,
++                parcelId = parcelId,
++                name = name,
++                desc = desc,
++                snapshotId = snapshotId,
++                posGlobalX = posGlobalX,
++                posGlobalY = posGlobalY,
++                posGlobalZ = posGlobalZ,
++                sortOrder = sortOrder,
++                enabled = enabled,
++            ),
++        )
++        val existing = profileStore.profileOf(agentId)?.picks.orEmpty()
++        val updated = existing.filterNot { it.id == pickId } + app.linkpoint.core.profile.ProfilePick(pickId, name)
++        profileStore.putPicks(agentId, updated)
++    }
++
++    /** Delete one of our own profile picks (PickDelete, Low 186). */
++    fun deletePick(pickId: Uuid) {
++        requireConnected()
++        circuit!!.send(Messages.pickDelete(agentId, sessionId, pickId))
++        val existing = profileStore.profileOf(agentId)?.picks ?: return
++        profileStore.putPicks(agentId, existing.filterNot { it.id == pickId })
++    }
++
++    /** Create or update one of our own profile classifieds (ClassifiedInfoUpdate, Low 45). */
++    fun updateClassified(
++        classifiedId: Uuid,
++        category: Long,
++        name: String,
++        desc: String,
++        parcelId: Uuid,
++        parentEstate: Long,
++        snapshotId: Uuid,
++        posGlobalX: Double,
++        posGlobalY: Double,
++        posGlobalZ: Double,
++        classifiedFlags: Int,
++        priceForListing: Int,
++    ) {
++        requireConnected()
++        circuit!!.send(
++            Messages.classifiedInfoUpdate(
++                agentId = agentId,
++                sessionId = sessionId,
++                classifiedId = classifiedId,
++                category = category,
++                name = name,
++                desc = desc,
++                parcelId = parcelId,
++                parentEstate = parentEstate,
++                snapshotId = snapshotId,
++                posGlobalX = posGlobalX,
++                posGlobalY = posGlobalY,
++                posGlobalZ = posGlobalZ,
++                classifiedFlags = classifiedFlags,
++                priceForListing = priceForListing,
++            ),
++        )
++        val existing = profileStore.profileOf(agentId)?.classifieds.orEmpty()
++        val updated = existing.filterNot { it.id == classifiedId } + app.linkpoint.core.profile.ClassifiedSummary(classifiedId, name)
++        profileStore.putClassifieds(agentId, updated)
++    }
++
++    /** Delete one of our own profile classifieds (ClassifiedDelete, Low 46). */
++    fun deleteClassified(classifiedId: Uuid) {
++        requireConnected()
++        circuit!!.send(Messages.classifiedDelete(agentId, sessionId, classifiedId))
++        val existing = profileStore.profileOf(agentId)?.classifieds ?: return
++        profileStore.putClassifieds(agentId, existing.filterNot { it.id == classifiedId })
++    }
++
+     /**
+      * Answer a pending offer with yes (U-24). Each kind sends the
+      * reply its protocol defines — see [declineOffer] for the mirror
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
+index 3eb894d..2f5d8be 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
+@@ -734,6 +734,80 @@ object Messages {
+     fun avatarNotesUpdate(agentId: Uuid, sessionId: Uuid, targetId: Uuid, notes: String) =
+         Outgoing(Msg.AvatarNotesUpdate, agentData(agentId, sessionId).uuid(targetId).str2(notes.take(65534)).toByteArray(), true)
+ 
++    /** Create or update one of our profile picks (PickInfoUpdate, Low 185, unencoded). */
++    fun pickInfoUpdate(
++        agentId: Uuid,
++        sessionId: Uuid,
++        pickId: Uuid,
++        creatorId: Uuid,
++        topPick: Boolean,
++        parcelId: Uuid,
++        name: String,
++        desc: String,
++        snapshotId: Uuid,
++        posGlobalX: Double,
++        posGlobalY: Double,
++        posGlobalZ: Double,
++        sortOrder: Int,
++        enabled: Boolean,
++    ) = Outgoing(
++        Msg.PickInfoUpdate,
++        agentData(agentId, sessionId)
++            .uuid(pickId)
++            .uuid(creatorId)
++            .bool(topPick)
++            .uuid(parcelId)
++            .str1(name.take(254))
++            .str2(desc.take(65534))
++            .uuid(snapshotId)
++            .vec3d(posGlobalX, posGlobalY, posGlobalZ)
++            .s32(sortOrder)
++            .bool(enabled)
++            .toByteArray(),
++        false,
++    )
++
++    /** Delete one of our profile picks (PickDelete, Low 186, unencoded). */
++    fun pickDelete(agentId: Uuid, sessionId: Uuid, pickId: Uuid) =
++        Outgoing(Msg.PickDelete, agentData(agentId, sessionId).uuid(pickId).toByteArray(), false)
++
++    /** Create or update one of our profile classifieds (ClassifiedInfoUpdate, Low 45, unencoded). */
++    fun classifiedInfoUpdate(
++        agentId: Uuid,
++        sessionId: Uuid,
++        classifiedId: Uuid,
++        category: Long,
++        name: String,
++        desc: String,
++        parcelId: Uuid,
++        parentEstate: Long,
++        snapshotId: Uuid,
++        posGlobalX: Double,
++        posGlobalY: Double,
++        posGlobalZ: Double,
++        classifiedFlags: Int,
++        priceForListing: Int,
++    ) = Outgoing(
++        Msg.ClassifiedInfoUpdate,
++        agentData(agentId, sessionId)
++            .uuid(classifiedId)
++            .u32(category)
++            .str1(name.take(254))
++            .str2(desc.take(65534))
++            .uuid(parcelId)
++            .u32(parentEstate)
++            .uuid(snapshotId)
++            .vec3d(posGlobalX, posGlobalY, posGlobalZ)
++            .u8(classifiedFlags)
++            .s32(priceForListing)
++            .toByteArray(),
++        false,
++    )
++
++    /** Delete one of our profile classifieds (ClassifiedDelete, Low 46, unencoded). */
++    fun classifiedDelete(agentId: Uuid, sessionId: Uuid, classifiedId: Uuid) =
++        Outgoing(Msg.ClassifiedDelete, agentData(agentId, sessionId).uuid(classifiedId).toByteArray(), false)
++
+     /** Offer a teleport to [targetId]: the simulator turns it into a lure instant message for them. */
+     fun startLure(agentId: Uuid, sessionId: Uuid, targetId: Uuid, message: String) =
+         Outgoing(Msg.StartLure, agentData(agentId, sessionId).u8(0).str1(message.take(254)).u8(1).uuid(targetId).toByteArray(), true)
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
+index bdd3529..38f4331 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
+@@ -150,9 +150,13 @@ object Msg {
+     val EventInfoRequest = low(179)
+     val EventInfoReply = low(180)
+     val PickInfoReply = low(184)
++    val PickInfoUpdate = low(185)
++    val PickDelete = low(186)
+     val AvatarClassifiedReply = low(42)
+     val ClassifiedInfoRequest = low(43)
+     val ClassifiedInfoReply = low(44)
++    val ClassifiedInfoUpdate = low(45)
++    val ClassifiedDelete = low(46)
+     val ScriptQuestion = low(188)
+     val ScriptDialog = low(190)
+     val ScriptDialogReply = low(191)

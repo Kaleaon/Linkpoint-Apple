@@ -9,6 +9,8 @@ struct LanguagePickerSheet: View {
     let onSelect: (String) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointReduceTransparency) private var reduceTransparency
     @Environment(\.locale) private var locale
     @State private var searchQuery = ""
 
@@ -92,14 +94,17 @@ struct LanguagePickerSheet: View {
                         .foregroundStyle(.secondary)
                         .frame(minWidth: 44, minHeight: 44)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.linkpointFocusableCircle)
                 .accessibilityLabel(L10n.Common.clear.key)
                 .accessibilityIdentifier(plan.clearSearchIdentifier)
             }
         }
         .padding(.horizontal, 12)
         .frame(minHeight: 44)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .background(
+            theme.translucentSurfaceStyle(.ultraThinMaterial, reduceTransparency: reduceTransparency),
+            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+        )
     }
 
     private var emptyStateView: some View {
@@ -160,7 +165,7 @@ struct LanguagePickerSheet: View {
                     )
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.linkpointFocusable)
                 .accessibilityIdentifier(row.accessibilityIdentifier)
                 .themedButtonStateSemantics(
                     .menuItem(selected: row.isSelected)

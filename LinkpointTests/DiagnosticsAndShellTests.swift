@@ -2111,11 +2111,11 @@ final class DiagnosticsAndShellTests: XCTestCase {
     }
 
     func testRegistryAvailabilityMetadataAndGridConsoleFloatingDefault() {
-        XCTAssertEqual(LpLayoutModel.registry.count, 33)
+        XCTAssertEqual(LpLayoutModel.registry.count, 34)
 
         let wiredDefs = LpLayoutModel.registry.filter { $0.availability.isWired }
         let unavailableDefs = LpLayoutModel.registry.filter { !$0.availability.isWired }
-        XCTAssertEqual(wiredDefs.count, 33)
+        XCTAssertEqual(wiredDefs.count, 34)
         XCTAssertEqual(unavailableDefs.count, 0)
 
         let expectedTier1Wired = [
@@ -2805,6 +2805,24 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertFalse(action.isActive)
         XCTAssertFalse(action.isLatchedByToggle)
         XCTAssertFalse(action.isHolding)
+
+        // 5. Force-release ends an active hold (e.g. focus loss) and is a no-op when idle.
+        XCTAssertFalse(action.forceRelease())
+        XCTAssertTrue(action.pressBegan(nowMs: 4_000))
+        XCTAssertTrue(action.isHolding)
+        XCTAssertTrue(action.forceRelease())
+        XCTAssertFalse(action.isActive)
+        XCTAssertFalse(action.isHolding)
+        XCTAssertFalse(action.isLatchedByToggle)
+
+        // 6. Focus loss preserves a latched toggle, while disablement/backgrounding clears it.
+        XCTAssertTrue(action.toggle())
+        XCTAssertFalse(action.forceRelease(clearLatched: false))
+        XCTAssertTrue(action.isActive)
+        XCTAssertTrue(action.isLatchedByToggle)
+        XCTAssertTrue(action.forceRelease(clearLatched: true))
+        XCTAssertFalse(action.isActive)
+        XCTAssertFalse(action.isLatchedByToggle)
     }
 
     // MARK: - Async Diagnostics Refresh, Coalescing & Durability

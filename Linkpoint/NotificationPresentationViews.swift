@@ -14,9 +14,6 @@
 //   Reduce Motion transitions, and >= 48pt touch targets.
 
 import SwiftUI
-#if canImport(UIKit)
-    import UIKit
-#endif
 
 // MARK: - Floating Alert Toast Host
 
@@ -30,7 +27,6 @@ struct AlertToastHostView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(\.linkpointTheme) private var theme
-    @Environment(\.locale) private var locale
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.linkpointReduceMotion) private var appReduceMotion
 
@@ -69,6 +65,7 @@ struct AlertToastHostView: View {
                                 renderingSettingsStore.worldInputFocusController.textInputFocused = focused
                             }
                         )
+                        .linkpointAlertToastLiveRegion(toastNotificationRecord(for: item))
                         .transition(cardTransition)
                     }
                 }
@@ -87,12 +84,6 @@ struct AlertToastHostView: View {
             ),
             value: toasts.map(\.id)
         )
-        .onChange(of: toasts.map(\.id)) { oldIds, _ in
-            let previous = Set(oldIds)
-            for item in toasts where !previous.contains(item.id) {
-                announceToastForVoiceOver(item)
-            }
-        }
     }
 
     private func openConversationAction(for item: FloatingToastItem) -> (() -> Void)? {
@@ -127,20 +118,32 @@ struct AlertToastHostView: View {
         }
     }
 
-    private func announceToastForVoiceOver(_ item: FloatingToastItem) {
-        var parts = [item.title]
-        if !item.subtitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            parts.append(item.subtitle)
+    private func toastNotificationRecord(for item: FloatingToastItem) -> NotificationRecord {
+        if case .simulatorAlert(let record) = item.target {
+            return record
         }
-        if !item.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            parts.append(item.body)
+        var bodyParts: [String] = []
+        let trimmedSubtitle = item.subtitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedSubtitle.isEmpty {
+            bodyParts.append(trimmedSubtitle)
+        }
+        let trimmedBody = item.body.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedBody.isEmpty {
+            bodyParts.append(trimmedBody)
         }
         if item.messageCount > 1 {
-            parts.append("\u{00D7}\u{2009}\(item.messageCount)")
+            bodyParts.append("\u{00D7}\u{2009}\(item.messageCount)")
         }
-        LinkpointAccessibilityAnnouncer.announcePolite(
-            parts.joined(separator: ". "),
-            speechLanguageTag: LocalePackCatalogPolicy.speechLanguageTag(for: locale)
+        return NotificationRecord(
+            id: item.id,
+            category: .alerts,
+            kind: .offer,
+            title: item.title,
+            subtitle: item.subtitle,
+            body: bodyParts.joined(separator: ". "),
+            timestampMs: item.timestampMs,
+            requiresCaution: false,
+            modal: false
         )
     }
 }
@@ -154,6 +157,7 @@ private struct AlertToastCardView: View {
     let onTextInputFocusChanged: (Bool) -> Void
 
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointReduceTransparency) private var reduceTransparency
     @Environment(\.locale) private var locale
     @State private var isQuickReplyExpanded = false
     @State private var replyDraft = ""
@@ -300,7 +304,11 @@ private struct AlertToastCardView: View {
         .padding(.trailing, 4)
         .padding(.vertical, 10)
         .background(
-            theme.scheme.surfaceContainer.color.opacity(0.96),
+            theme.scrimSurfaceColor(
+                theme.scheme.surfaceContainer,
+                opacity: 0.96,
+                reduceTransparency: reduceTransparency
+            ),
             in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium, style: .continuous)
         )
         .overlay {
@@ -365,6 +373,7 @@ private struct RegionRestartCountdownBannerView: View {
     let onDismiss: () -> Void
 
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointReduceTransparency) private var reduceTransparency
     @Environment(\.locale) private var locale
 
     private var minTouchTarget: CGFloat {
@@ -461,7 +470,11 @@ private struct RegionRestartCountdownBannerView: View {
             .padding(.trailing, 8)
             .padding(.vertical, 10)
             .background(
-                theme.scheme.surfaceContainerHigh.color.opacity(0.98),
+                theme.scrimSurfaceColor(
+                    theme.scheme.surfaceContainerHigh,
+                    opacity: 0.98,
+                    reduceTransparency: reduceTransparency
+                ),
                 in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium, style: .continuous)
             )
             .overlay {

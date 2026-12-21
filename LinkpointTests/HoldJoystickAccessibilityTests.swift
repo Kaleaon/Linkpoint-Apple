@@ -218,4 +218,33 @@ final class HoldJoystickAccessibilityTests: XCTestCase {
             keys.resolve(horizontalMode: .turn).state, .neutral
         )
     }
+
+    func testKeyboardStateDiagonalAndShiftToggle() {
+        var keys = JoystickKeyboardState()
+        keys.keyDown(.forward)
+        keys.keyDown(.right)
+        let walk = keys.resolve(horizontalMode: .strafe)
+        XCTAssertEqual(walk.state.forwardDir, 1)
+        XCTAssertEqual(walk.state.strafeDir, -1)
+        XCTAssertFalse(walk.state.runDetent)
+        XCTAssertEqual(walk.knob.x, 0.65, accuracy: 0.0001)
+        XCTAssertEqual(walk.knob.y, 0.65, accuracy: 0.0001)
+
+        keys.setShiftHeld(true)
+        let run = keys.resolve(horizontalMode: .strafe)
+        XCTAssertTrue(run.state.runDetent)
+        XCTAssertEqual(run.knob.x, 1.0, accuracy: 0.0001)
+        XCTAssertEqual(run.knob.y, 1.0, accuracy: 0.0001)
+
+        keys.setShiftHeld(false)
+        keys.keyUp(.forward)
+        let strafeOnly = keys.resolve(horizontalMode: .strafe)
+        XCTAssertEqual(strafeOnly.state.forwardDir, 0)
+        XCTAssertEqual(strafeOnly.state.strafeDir, -1)
+        XCTAssertFalse(strafeOnly.state.runDetent)
+
+        keys.resetToNeutral()
+        XCTAssertTrue(keys.pressedDirections.isEmpty)
+        XCTAssertEqual(keys.resolve(horizontalMode: .strafe).state, .neutral)
+    }
 }

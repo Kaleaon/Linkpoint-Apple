@@ -214,6 +214,65 @@ final class ThemedToolChromeTests: XCTestCase {
         )
     }
 
+    func testPanelContainerFillClampsAlphaToOpaqueWhenReduceTransparencyEnabled() {
+        for chrome in NavChrome.allCases {
+            let theme = theme(for: chrome)
+            let translucent = ThemedToolChromeGeometry.panelContainerFill(
+                navChrome: chrome,
+                scheme: theme.scheme,
+                reduceTransparency: false
+            )
+            let opaque = ThemedToolChromeGeometry.panelContainerFill(
+                navChrome: chrome,
+                scheme: theme.scheme,
+                reduceTransparency: true
+            )
+            XCTAssertEqual(opaque.rgb, translucent.rgb, "RGB should stay unchanged for \(chrome)")
+            XCTAssertEqual(opaque.alpha, 1.0, accuracy: 0.0001, "panelContainerFill alpha must be 1.0 for \(chrome) when reduceTransparency is true")
+            XCTAssertLessThan(translucent.alpha, 1.0, "Default panelContainerFill alpha should remain translucent for \(chrome)")
+        }
+    }
+
+    func testHudChipAndIconButtonBackgroundClampAlphaToOpaqueWhenReduceTransparencyEnabled() {
+        for chrome in NavChrome.allCases {
+            let theme = theme(for: chrome)
+            let inactiveColors = ThemedToolChromeGeometry.hudChipColors(
+                active: false,
+                accent: theme.scheme.primary,
+                accentSlot: .primary,
+                navChrome: chrome,
+                scheme: theme.scheme,
+                extra: theme.extra
+            )
+            let translucentChip = ThemedToolChromeGeometry.hudChipBackground(
+                active: false,
+                navChrome: chrome,
+                scheme: theme.scheme,
+                baseBackground: inactiveColors.background,
+                reduceTransparency: false
+            )
+            let opaqueChip = ThemedToolChromeGeometry.hudChipBackground(
+                active: false,
+                navChrome: chrome,
+                scheme: theme.scheme,
+                baseBackground: inactiveColors.background,
+                reduceTransparency: true
+            )
+            XCTAssertEqual(opaqueChip.rgb, translucentChip.rgb, "Chip RGB should stay unchanged for \(chrome)")
+            XCTAssertEqual(opaqueChip.alpha, 1.0, accuracy: 0.0001, "hudChipBackground alpha must be 1.0 for \(chrome) when reduceTransparency is true")
+            XCTAssertLessThan(translucentChip.alpha, 1.0, "Default inactive hudChipBackground alpha should remain translucent for \(chrome)")
+
+            let opaqueIcon = ThemedToolChromeGeometry.hudIconButtonBackground(
+                active: false,
+                navChrome: chrome,
+                scheme: theme.scheme,
+                baseBackground: inactiveColors.background,
+                reduceTransparency: true
+            )
+            XCTAssertEqual(opaqueIcon, opaqueChip, "hudIconButtonBackground must match hudChipBackground for \(chrome)")
+        }
+    }
+
     func testHudChipBorderNewPacks() {
         let theme = theme(for: .pipBoy)
         XCTAssertEqual(

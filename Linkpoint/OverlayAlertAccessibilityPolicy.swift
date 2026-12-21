@@ -36,18 +36,20 @@ import Foundation
 #if canImport(SwiftUI)
     import SwiftUI
 #endif
-#if canImport(UIKit)
-    import UIKit
-#endif
 
 // MARK: - Overlay panes (Android accessibleOverlayPane)
 
-/// The three overlay surfaces PR #358 standardizes. Raw values are
-/// stable identifiers for tests/telemetry, not spoken text.
+/// Overlay and HUD drawer surfaces standardized with named VoiceOver
+/// container semantics. Raw values are stable identifiers for
+/// tests/telemetry, not spoken text.
 enum OverlayPaneKind: String, CaseIterable, Equatable {
     case places
     case snapshotPreview
     case notifications
+    case quickPrefs
+    case ao
+    case toolsMenu
+    case eepEditor
 
     /// Fallback spoken title when the caller passes no localized
     /// title (Android resolves R.string.world_map_places /
@@ -59,25 +61,31 @@ enum OverlayPaneKind: String, CaseIterable, Equatable {
         case .places: return "Places"
         case .snapshotPreview: return "Snapshot Preview"
         case .notifications: return "Notifications"
+        case .quickPrefs: return "Quick Preferences"
+        case .ao: return "Animation Override"
+        case .toolsMenu: return "World Tools"
+        case .eepEditor: return "Environment Editor"
         }
     }
 
     /// iOS drawer/sheet width cap in points, translated from the
-    /// Android surfaces (Places/Notifications: 0.88-0.90 width
-    /// fraction capped 420dp; Snapshot sheet capped 520dp). The
+    /// Android surfaces (Places/Notifications/QuickPrefs/AO: 420dp;
+    /// Tools: 380dp; EEP: 400dp; Snapshot sheet: 520dp). The
     /// fraction is applied against the safe-area width by live
     /// wiring; the cap is pinned here so phone and tablet agree.
     var maxWidthPoints: Double {
         switch self {
-        case .places, .notifications: return 420
+        case .places, .notifications, .quickPrefs, .ao: return 420
+        case .toolsMenu: return 380
+        case .eepEditor: return 400
         case .snapshotPreview: return 520
         }
     }
 
     var widthFraction: Double {
         switch self {
-        case .places: return 0.90
-        case .notifications: return 0.88
+        case .places, .quickPrefs, .ao, .toolsMenu: return 0.90
+        case .notifications, .eepEditor: return 0.88
         case .snapshotPreview: return 1.0
         }
     }
@@ -251,7 +259,36 @@ enum OverlayAlertAccessibilityPolicy {
     }
 }
 
-#if canImport(SwiftUI) && canImport(UIKit)
+#if canImport(SwiftUI)
+    private struct AlertToastLiveRegionModifier: ViewModifier {
+        let record: NotificationRecord
+        @Environment(\.locale) private var locale
+        @State private var gate = AlertToastAnnouncementGate()
+
+        private func announceIfNeeded(for record: NotificationRecord) {
+            if let announcement = gate.announcement(for: record) {
+                LinkpointAccessibilityAnnouncer.announce(
+                    announcement.text,
+                    priority: announcement.priority,
+                    speechLanguageTag: LocalePackCatalogPolicy.speechLanguageTag(for: locale)
+                )
+            }
+        }
+
+        func body(content: Content) -> some View {
+            content
+                .onAppear {
+                    announceIfNeeded(for: record)
+                }
+                .onChange(of: record) { _, nextRecord in
+                    announceIfNeeded(for: nextRecord)
+                }
+                .onDisappear {
+                    gate.reset()
+                }
+        }
+    }
+
     extension View {
         /// Marks a modal drawer/sheet surface as a named VoiceOver
         /// overlay pane (WCAG 2.2 SC 2.4.3, 4.1.2): `.contain` keeps
@@ -277,8 +314,9 @@ enum OverlayAlertAccessibilityPolicy {
 
         /// Alert-toast live region (WCAG 2.2 SC 4.1.3): critical/error
         /// toasts announce assertively (interrupt), routine simulator
-        /// toasts politely (queue), via the credited modifiers. The
-        /// composed text is the announcement; a blank record attaches
+        /// toasts politely (queue), gated by `AlertToastAnnouncementGate`
+        /// so re-renders are suppressed while new records and routine ->
+        /// critical escalations announce reliably. A blank record attaches
         /// no live region at all.
         @ViewBuilder
         func linkpointAlertToastLiveRegion(
@@ -286,44 +324,12 @@ enum OverlayAlertAccessibilityPolicy {
         ) -> some View {
             if let announcement = OverlayAlertAccessibilityPolicy
                 .toastAnnouncement(for: record) {
-                if announcement.isCriticalOrError {
-                    self
-                        .accessibilitySortPriority(announcement.sortPriority)
-                        .linkpointAssertiveAlert(announcement.text)
-                } else {
-                    self
-                        .accessibilitySortPriority(announcement.sortPriority)
-                        .linkpointPoliteStatus(announcement.text)
-                }
+                self
+                    .accessibilitySortPriority(announcement.sortPriority)
+                    .modifier(AlertToastLiveRegionModifier(record: record))
             } else {
                 self
             }
-        }
-    }
-#elseif canImport(SwiftUI)
-    extension View {
-        /// Native-macOS variant: the named accessibility container
-        /// without the UIKit live-region announce (no
-        /// linkpointPoliteStatus off UIKit). VoiceOver still reads
-        /// the pane label when focus enters the drawer.
-        func linkpointOverlayPane(
-            _ kind: OverlayPaneKind, localizedTitle: String? = nil
-        ) -> some View {
-            let semantics = OverlayAlertAccessibilityPolicy.paneSemantics(
-                kind: kind, localizedTitle: localizedTitle
-            )
-            return self
-                .accessibilityElement(children: .contain)
-                .accessibilityLabel(semantics.title)
-                .accessibilitySortPriority(semantics.sortPriority)
-        }
-
-        /// No live-region announce off UIKit; the toast itself
-        /// remains in the accessibility tree.
-        func linkpointAlertToastLiveRegion(
-            _ record: NotificationRecord
-        ) -> some View {
-            self
         }
     }
 #endif

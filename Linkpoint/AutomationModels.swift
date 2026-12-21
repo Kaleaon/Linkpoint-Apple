@@ -611,6 +611,30 @@ enum AutomationStepBuilders {
     static func summarizeSteps(_ steps: [QuickRoutineStep]) -> String {
         steps.prefix(3).map(\.label).joined(separator: " · ")
     }
+
+    /// Moves the step matching `stepId` by `delta` positions, clamping to valid bounds.
+    /// Returns `steps` unchanged when `stepId` is not found or the clamped target matches its current index.
+    static func moveStep(
+        _ steps: [QuickRoutineStep],
+        id stepId: String,
+        delta: Int
+    ) -> [QuickRoutineStep] {
+        guard let index = steps.firstIndex(where: { $0.id == stepId }) else { return steps }
+        let target = min(max(index + delta, 0), steps.count - 1)
+        guard target != index else { return steps }
+        var updated = steps
+        let item = updated.remove(at: index)
+        updated.insert(item, at: target)
+        return updated
+    }
+
+    /// Removes the step matching `stepId`, leaving `steps` unchanged if no step matches.
+    static func deleteStep(
+        _ steps: [QuickRoutineStep],
+        id stepId: String
+    ) -> [QuickRoutineStep] {
+        steps.filter { $0.id != stepId }
+    }
 }
 
 // MARK: - Built-in routines

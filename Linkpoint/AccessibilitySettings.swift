@@ -539,6 +539,21 @@ enum AccessibilityCueColors {
         }
     }
 
+    /// The opaque RGB token a semantic status role paints under `preset`,
+    /// or nil when unchanged (`.off` or `.neutral`).
+    static func statusRGB(
+        for role: LinkpointStatusRole,
+        preset: AccessibilityColourblindPreset
+    ) -> LinkpointRGB? {
+        guard preset != .off else { return nil }
+        switch role {
+        case .positive: return LinkpointRGB(hex: 0xFF009E73)
+        case .warning: return LinkpointRGB(hex: 0xFFE69F00)
+        case .error: return LinkpointRGB(hex: 0xFFD55E00)
+        case .neutral: return nil
+        }
+    }
+
     /// Resolves `cue` under `preset` (falling back to `fallback` when `.off`
     /// or unchanged) and clamps contrast against `background` to WCAG AA
     /// (4.5:1) or WCAG AAA (7.0:1) in high-contrast mode.

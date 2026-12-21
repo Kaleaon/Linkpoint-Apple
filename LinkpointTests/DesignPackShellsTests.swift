@@ -411,30 +411,187 @@ final class DesignPackShellsTests: XCTestCase {
         }
     }
 
-    // MARK: - §12. CRT hit-testing policy
+    // MARK: - §12. CRT hit-testing & shell accessibility policy
 
-    func testCrtOverlayAndPipBoyMountDisableHitTesting() throws {
+    private func designPackShellsSource() throws -> String {
         let sourceURL = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .appendingPathComponent("Linkpoint", isDirectory: true)
             .appendingPathComponent("DesignPackShells.swift")
-        let source = try String(contentsOf: sourceURL, encoding: .utf8)
+        return try String(contentsOf: sourceURL, encoding: .utf8)
+    }
 
-        let crtStart = try XCTUnwrap(source.range(of: "struct CrtScanlineOverlayView: View"))
-        let crtEnd = try XCTUnwrap(source.range(of: "final class CrtEffectsPreference {"))
-        let crtBlock = String(source[crtStart.lowerBound ..< crtEnd.lowerBound])
-        XCTAssertTrue(
-            crtBlock.contains(".allowsHitTesting(false)"),
+    private func sliceBlock(
+        in source: String,
+        from startMarker: String,
+        to endMarker: String,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) throws -> String {
+        let start = try XCTUnwrap(
+            source.range(of: startMarker),
+            "Missing start marker: \(startMarker)",
+            file: file,
+            line: line
+        )
+        let end = try XCTUnwrap(
+            source[start.lowerBound...].range(of: endMarker),
+            "Missing end marker: \(endMarker)",
+            file: file,
+            line: line
+        )
+        return String(source[start.lowerBound ..< end.lowerBound])
+    }
+
+    private func assertBlockContains(
+        _ block: String,
+        _ token: String,
+        _ message: String,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        XCTAssertTrue(block.contains(token), message, file: file, line: line)
+    }
+
+    private func occurrenceCount(of token: String, in block: String) -> Int {
+        block.components(separatedBy: token).count - 1
+    }
+
+    func testCrtOverlayAndPipBoyMountDisableHitTesting() throws {
+        let source = try designPackShellsSource()
+
+        let crtBlock = try sliceBlock(
+            in: source,
+            from: "struct CrtScanlineOverlayView: View",
+            to: "final class CrtEffectsPreference {"
+        )
+        assertBlockContains(
+            crtBlock,
+            ".allowsHitTesting(false)",
             "CrtScanlineOverlayView must disable hit-testing on its Canvas"
         )
 
-        let pipBoyStart = try XCTUnwrap(source.range(of: "struct PipBoyConsoleShellView<Content: View>: View"))
-        let pipBoyEnd = try XCTUnwrap(source.range(of: "private var rail: some View"))
-        let pipBoyBody = String(source[pipBoyStart.lowerBound ..< pipBoyEnd.lowerBound])
-        XCTAssertTrue(
-            pipBoyBody.contains("CrtScanlineOverlayView(enabled: crtEnabled)\n                .allowsHitTesting(false)"),
+        let pipBoyBody = try sliceBlock(
+            in: source,
+            from: "struct PipBoyConsoleShellView<Content: View>: View",
+            to: "private var rail: some View"
+        )
+        assertBlockContains(
+            pipBoyBody,
+            "CrtScanlineOverlayView(enabled: crtEnabled)\n                .allowsHitTesting(false)",
             "PipBoyConsoleShellView must apply .allowsHitTesting(false) to CrtScanlineOverlayView"
+        )
+    }
+
+    func testAllShellsAndPresenceChipApplySelectableControlAndHeadingModifiers() throws {
+        let source = try designPackShellsSource()
+
+        let presenceChip = try sliceBlock(
+            in: source,
+            from: "struct DesignPackPresenceChip: View",
+            to: "// MARK: - §4. Header actions + Account Hub"
+        )
+        assertBlockContains(
+            presenceChip,
+            ".linkpointSelectableControl(",
+            "DesignPackPresenceChip must use .linkpointSelectableControl"
+        )
+        assertBlockContains(
+            presenceChip,
+            "label: status.shortLabel",
+            "DesignPackPresenceChip must expose status.shortLabel as its spoken label"
+        )
+        assertBlockContains(
+            presenceChip,
+            "isSelected: isActive",
+            "DesignPackPresenceChip must map isActive to .isSelected"
+        )
+        assertBlockContains(
+            presenceChip,
+            "identifier: \"account_hub_presence_\\(status.rawValue)\"",
+            "DesignPackPresenceChip must preserve its accessibility identifier"
+        )
+
+        let accountHub = try sliceBlock(
+            in: source,
+            from: "struct AccountHubSheet: View",
+            to: "// MARK: - §5. Shell context"
+        )
+        assertBlockContains(
+            accountHub,
+            "Text(accountLabel)\n                            .linkpointHeading(.h1)",
+            "AccountHubSheet must apply .linkpointHeading(.h1) to Text(accountLabel)"
+        )
+
+        let dualButtonShells: [(name: String, start: String, end: String, requiresRailH2: Bool)] = [
+            (
+                "PipBoyConsoleShellView",
+                "struct PipBoyConsoleShellView<Content: View>: View",
+                "private struct PipBoyTelemetryCellView: View",
+                true
+            ),
+            (
+                "StargateCommandShellView",
+                "struct StargateCommandShellView<Content: View>: View",
+                "private struct StargateChevronStripView: View",
+                true
+            ),
+            (
+                "LiquidGlassShellView",
+                "struct LiquidGlassShellView<Content: View>: View",
+                "// MARK: - §9. Material 3 Expressive shell",
+                false
+            ),
+            (
+                "M3ExpressiveShellView",
+                "struct M3ExpressiveShellView<Content: View>: View",
+                "// MARK: - §9b. Default fallback tab/rail shell",
+                false
+            ),
+            (
+                "DefaultTabShellView",
+                "struct DefaultTabShellView<Content: View>: View",
+                "// MARK: - §9c. Adaptive fallback shell",
+                false
+            ),
+        ]
+
+        for shell in dualButtonShells {
+            let block = try sliceBlock(in: source, from: shell.start, to: shell.end)
+            XCTAssertGreaterThanOrEqual(
+                occurrenceCount(of: ".linkpointSelectableControl(", in: block),
+                2,
+                "\(shell.name) must apply .linkpointSelectableControl to both rail and dock/top tab buttons"
+            )
+            assertBlockContains(
+                block,
+                ".linkpointHeading(.h1)",
+                "\(shell.name) must apply .linkpointHeading(.h1) to its screen title"
+            )
+            if shell.requiresRailH2 {
+                assertBlockContains(
+                    block,
+                    ".linkpointHeading(.h2)",
+                    "\(shell.name) must apply .linkpointHeading(.h2) to its wide-mode rail header"
+                )
+            }
+        }
+
+        let adaptiveFallback = try sliceBlock(
+            in: source,
+            from: "struct AdaptiveFallbackShellView<Content: View>: View",
+            to: "// MARK: - §10. Root dispatch"
+        )
+        XCTAssertGreaterThanOrEqual(
+            occurrenceCount(of: ".linkpointSelectableControl(", in: adaptiveFallback),
+            1,
+            "AdaptiveFallbackShellView must apply .linkpointSelectableControl to its shared tabButton"
+        )
+        assertBlockContains(
+            adaptiveFallback,
+            ".linkpointHeading(.h1)",
+            "AdaptiveFallbackShellView must apply .linkpointHeading(.h1) to its screen title"
         )
     }
 }

@@ -150,19 +150,28 @@ final class CachingHttp: @unchecked Sendable {
     /// .policyForGrid). Validated before cache lookup so a
     /// cached entry can never bypass the policy.
     private let endpointPolicy: EndpointSecurityPolicy
+    private let pinnedTransport: PinnedHttpTransport?
     let redirectDelegate: CachingHttpRedirectDelegate
 
     init(
         session: URLSession? = nil,
         diskCache: DiskByteCache,
         maxCacheableEntryBytes: Int = defaultMaxCacheableEntryBytes,
-        endpointPolicy: EndpointSecurityPolicy = .publicOnly
+        endpointPolicy: EndpointSecurityPolicy = .publicOnly,
+        pinnedTransport: PinnedHttpTransport? = nil
     ) {
         self.session = session ?? URLSession(configuration: .ephemeral)
         self.diskCache = diskCache
         self.maxCacheableEntryBytes = maxCacheableEntryBytes
         self.endpointPolicy = endpointPolicy
         self.redirectDelegate = Self.makeRedirectDelegate(endpointPolicy: endpointPolicy)
+        if let pinnedTransport {
+            self.pinnedTransport = pinnedTransport
+        } else if session == nil {
+            self.pinnedTransport = PinnedHttpTransport(endpointPolicy: endpointPolicy)
+        } else {
+            self.pinnedTransport = nil
+        }
     }
 
     /// A cacheable GET: serve from disk when present (subject to
@@ -327,6 +336,20 @@ final class CachingHttp: @unchecked Sendable {
         _ request: URLRequest,
         maxResponseBytes: Int
     ) async throws -> (statusCode: Int, body: Data) {
+        if let pinnedTransport {
+            do {
+                let (data, response) = try await pinnedTransport.execute(
+                    request: request,
+                    maxResponseBytes: maxResponseBytes
+                )
+                return (response.statusCode, data)
+            } catch let error as HttpResponseCapError {
+                if let tooLarge = error.tooLarge {
+                    throw tooLarge
+                }
+                throw error
+            }
+        }
         #if !canImport(FoundationNetworking)
             do {
                 let (data, response) = try await session.boundedData(
