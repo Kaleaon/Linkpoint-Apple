@@ -1352,6 +1352,10 @@ final class SessionBridge {
                 gridKey: profile.gridKey,
                 name: profile.name
             )
+            OfflineOutboxStore.shared.clearAccount(
+                gridKey: profile.gridKey,
+                accountName: profile.name
+            )
         }
         lifecycleStore.onPlayAlertFeedback = { [weak self] in
             self?.playAlertFeedback()
@@ -2622,6 +2626,38 @@ final class SessionBridge {
         commerceInventoryStore.onFetchNotecardText = { assetId, capUrl, notecardSession, completion in
             fetchParsedNotecard(assetId, capUrl, notecardSession) { parsed, error in
                 completion(parsed?.bodyText, error)
+            }
+        }
+        commerceInventoryStore.onFetchLandmarkAsset = { [weak self] assetId, capUrl, assetSession in
+            let policy = self?.lifecycleStore.endpointSecurityPolicy ?? .publicOnly
+            guard (try? policy.validateUrl(capUrl)) != nil,
+                  var components = URLComponents(string: capUrl)
+            else {
+                return nil
+            }
+            var items = components.queryItems ?? []
+            items.append(URLQueryItem(name: "landmark_id", value: assetId.uuidString.lowercased()))
+            components.queryItems = items
+            guard let url = components.url,
+                  (try? policy.validateUrl(url.absoluteString)) != nil
+            else {
+                return nil
+            }
+            let request = NotecardFetchSession.makeRequest(url: url)
+            do {
+                let (data, response) = try await assetSession.boundedData(
+                    for: request,
+                    maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+                )
+                let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                guard (200 ..< 300).contains(status),
+                      let text = String(data: data, encoding: .utf8)
+                else {
+                    return nil
+                }
+                return LandmarkOrganizationPolicy.parseLandmarkAsset(text)
+            } catch {
+                return nil
             }
         }
         commerceInventoryStore.onCopyInventoryFromNotecard = { [weak self] notecardItemId, objectId, itemId, targetFolderId, completion in
@@ -9997,7 +10033,16 @@ final class SessionBridge {
             return nil
         }
 
-        let parcelFlags = intProperty(["flags", "parcelFlags"])
+        func uint32Property(_ keys: [String]) -> UInt32? {
+            for key in keys where obj.responds(to: NSSelectorFromString(key)) {
+                if let number = obj.value(forKey: key) as? NSNumber {
+                    return ParcelFlags.fromRawInt64(number.int64Value)
+                }
+            }
+            return nil
+        }
+
+        let parcelFlags = uint32Property(["flags", "parcelFlags"])
         return ParcelSnapshot(
             localId: Int(parcel.localId),
             name: stringProperty(["name"]) ?? "",
@@ -10009,6 +10054,8 @@ final class SessionBridge {
             flags: parcelFlags,
             musicUrl: stringProperty(["musicUrl", "musicURL"]),
             mediaUrl: stringProperty(["mediaUrl", "mediaURL"]),
+            obscureMusic: boolProperty(["obscureMusic"]),
+            obscureMedia: boolProperty(["obscureMedia"]),
             maxPrims: intProperty(["maxPrims", "simWideMaxPrims"]),
             totalPrims: intProperty(["totalPrims", "simWideTotalPrims"]),
             salePrice: intProperty(["salePrice"]),
@@ -10019,7 +10066,7 @@ final class SessionBridge {
             estateName: stringProperty(["estateName", "estate"]),
             authorizedBuyerId: uuidProperty(["authorizedBuyerId", "authBuyerId", "saleBuyerId", "authorizedBuyerID"]),
             saleIncludesObjects: boolProperty(["saleIncludesObjects", "forSaleObjects", "sellWithObjects"])
-                || (((parcelFlags ?? 0) & (1 << 16)) != 0)
+                || (((parcelFlags ?? 0) & ParcelFlags.forSaleObjects) != 0)
         )
     }
 
@@ -12742,7 +12789,7 @@ final class SessionBridge {
             } else if !cullObjects.isEmpty {
                 renderingSettingsStore.ingestSceneObjects(cullObjects)
             }
-            renderingSettingsStore.sceneStore.replaceSelfAttachments(selfAttachments)
+            renderingSettingsStore.replaceSelfAttachments(selfAttachments)
             let killedIds = lastIngestedSceneLocalIds.subtracting(incomingSceneLocalIds)
             for killedId in killedIds {
                 renderingSettingsStore.removeSceneObject(localId: killedId)

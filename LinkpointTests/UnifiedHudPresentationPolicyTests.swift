@@ -187,6 +187,73 @@ final class UnifiedHudPresentationPolicyTests: XCTestCase {
                                     diagnosticPick: true), .hud)
     }
 
+    func testWorldHudLayoutSuppressedByUserIsNonDestructiveAndIndependentOfSnapshotAndRlva() {
+        let hud1 = WorldHudRef(localId: 101, label: "AO HUD", attachmentPoint: 35)
+        let hud2 = WorldHudRef(localId: 102, label: "Dance HUD", attachmentPoint: 32)
+        var layout = WorldHudLayoutState(
+            wornHuds: [hud1, hud2],
+            displayedHudId: 101,
+            showAllHuds: false,
+            scale: 1.35,
+            offsetX: 0.25,
+            offsetY: -0.15
+        )
+        XCTAssertEqual(layout.visibleHudRootIds, [101])
+
+        // Live hide suppresses visibility without losing selection or layout.
+        layout.suppressedByUser = true
+        XCTAssertTrue(layout.visibleHudRootIds.isEmpty)
+        XCTAssertEqual(layout.displayedHudId, 101)
+        XCTAssertEqual(layout.scale, 1.35, accuracy: 1e-6)
+        XCTAssertEqual(layout.offsetX, 0.25, accuracy: 1e-6)
+        XCTAssertEqual(layout.offsetY, -0.15, accuracy: 1e-6)
+
+        // Snapshot capture toggle does not clear suppressedByUser.
+        layout.suppressedForSnapshot = true
+        layout.suppressedForSnapshot = false
+        XCTAssertTrue(layout.suppressedByUser)
+        XCTAssertTrue(layout.visibleHudRootIds.isEmpty)
+
+        // Lifting user hide restores the exact previous displayedHudId.
+        layout.suppressedByUser = false
+        XCTAssertEqual(layout.visibleHudRootIds, [101])
+
+        // Show All HUDs mode also round-trips cleanly across user hide and RLVa hide.
+        layout.setShowAllHuds(true)
+        XCTAssertEqual(layout.visibleHudRootIds, Set([101, 102]))
+        layout.suppressedByUser = true
+        XCTAssertTrue(layout.visibleHudRootIds.isEmpty)
+        layout.suppressedByRlva = true
+        layout.suppressedByUser = false
+        XCTAssertTrue(layout.visibleHudRootIds.isEmpty)
+        layout.suppressedByRlva = false
+        XCTAssertEqual(layout.visibleHudRootIds, Set([101, 102]))
+    }
+
+    func testWorldBottomEndStateUserHudHiddenKeepsChipVisibleAndHidesScaleRow() {
+        let hud = WorldHudRef(localId: 101, label: "AO HUD", attachmentPoint: 35)
+        var state = WorldBottomEndState(
+            wornHuds: [hud],
+            displayedHudId: 101,
+            showAllHuds: false,
+            rlvaHudHidden: false,
+            userHudHidden: false
+        )
+        XCTAssertTrue(state.hudChipVisible)
+        XCTAssertTrue(state.hudScaleRowVisible)
+
+        state.userHudHidden = true
+        XCTAssertTrue(state.hudChipVisible)
+        XCTAssertFalse(state.hudScaleRowVisible)
+
+        state.userHudHidden = false
+        XCTAssertTrue(state.hudScaleRowVisible)
+
+        state.rlvaHudHidden = true
+        XCTAssertFalse(state.hudChipVisible)
+        XCTAssertFalse(state.hudScaleRowVisible)
+    }
+
     func testBringToFrontOrderingNoOpsAndSuppressionInteraction() {
         var state = P.VisibilityState()
         XCTAssertNil(state.frontHudId)

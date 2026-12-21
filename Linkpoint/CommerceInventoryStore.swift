@@ -680,6 +680,7 @@ final class CommerceInventoryStore {
     @ObservationIgnored var onCreateInventoryFolderReturningId: ((UUID, String, @escaping (UUID?, Error?) -> Void) -> Void)?
     @ObservationIgnored var onFetchNotecard: ((UUID, String, URLSession, @escaping (NotecardParser.ParsedNotecard?, Error?) -> Void) -> Void)?
     @ObservationIgnored var onFetchNotecardText: ((UUID, String, URLSession, @escaping (String?, Error?) -> Void) -> Void)?
+    @ObservationIgnored var onFetchLandmarkAsset: ((UUID, String, URLSession) async -> ParsedLandmarkAssetData?)?
     @ObservationIgnored var onCopyInventoryFromNotecard: ((UUID, UUID, UUID, UUID, @escaping (Error?) -> Void) -> Void)?
     @ObservationIgnored var onPlayGesture: ((String) -> Bool)?
     @ObservationIgnored var onPlayGestureAsset: ((String) -> Bool)?
@@ -1763,6 +1764,29 @@ final class CommerceInventoryStore {
             resolvedDestination: resolvedDestination,
             account: account
         )
+    }
+
+    /// Returns all currently cached landmark destinations resolved during this session.
+    var cachedLandmarkDestinations: [UUID: SlurlDestination] {
+        resolvedLandmarkDestinations
+    }
+
+    /// Returns the cached destination for `itemId`, if already resolved during this session.
+    func resolvedLandmarkDestination(for itemId: UUID) -> SlurlDestination? {
+        resolvedLandmarkDestinations[itemId]
+    }
+
+    /// Fetches and parses a Second Life / OpenSim landmark asset over the
+    /// `ViewerAsset` capability when available.
+    func fetchLandmarkAsset(assetId: UUID) async -> ParsedLandmarkAssetData? {
+        guard hasActiveSession,
+              let capUrl = viewerAssetCapUrl,
+              (try? endpointSecurityPolicy.validateUrl(capUrl)) != nil,
+              let handler = onFetchLandmarkAsset
+        else {
+            return nil
+        }
+        return await handler(assetId, capUrl, notecardSessionHolder.currentSession)
     }
 
     /// Caches the resolved region and coordinates of a landmark during a live
