@@ -552,3 +552,38 @@ final class WorldCockpitTests: XCTestCase {
         XCTAssertFalse(state.failureMessage?.isEmpty ?? true)
     }
 }
+
+
+final class HudPostureClusterWiringTests: XCTestCase {
+    func testStandingDefaultCollapsesToExpander() {
+        let state = WorldBottomEndState()
+        XCTAssertTrue(state.posturePlan.showExpander)
+        XCTAssertFalse(state.flyUpDownVisible)
+        XCTAssertFalse(state.posturePlan.showSitChip)
+    }
+
+    func testExpandedStandingShowsVerticalAndSit() {
+        var state = WorldBottomEndState()
+        state.togglePostureExpanded()
+        XCTAssertTrue(state.postureExpanded)
+        XCTAssertTrue(state.flyUpDownVisible)
+        XCTAssertTrue(state.posturePlan.showSitChip)
+    }
+
+    func testFlyingAutoExpandsAndSeatedShowsSit() {
+        var flying = WorldBottomEndState()
+        flying.isFlying = true
+        XCTAssertFalse(flying.posturePlan.showExpander)
+        XCTAssertTrue(flying.flyUpDownVisible)
+        XCTAssertFalse(flying.posturePlan.showSitChip)
+        var seated = WorldBottomEndState()
+        seated.isSeated = true
+        XCTAssertFalse(seated.posturePlan.showExpander)
+        XCTAssertFalse(seated.flyUpDownVisible)
+        XCTAssertTrue(seated.posturePlan.showSitChip)
+        var ground = WorldBottomEndState()
+        ground.isGroundSitting = true
+        ground.postureExpanded = true
+        XCTAssertFalse(ground.posturePlan.showSitChip)
+    }
+}

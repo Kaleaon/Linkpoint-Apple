@@ -550,6 +550,10 @@ final class WorldViewportHostController {
             syncCameraDistanceFromEngine()
         }
         cockpit.isSeated = renderingStore.movementLocomotion.isSeated
+        bottomEnd.isSeated =
+            renderingStore.movementLocomotion.isSeated
+        bottomEnd.isGroundSitting =
+            renderingStore.movementLocomotion.isGroundSitting
         cockpit.aoEnabled = aoStore.profile.enabled
         cockpit.aoSlotShortLabel = aoAdapter.runtime.detectedSlot.shortLabel
         cockpit.buildStudioAvailable = lifecycleStore.hasLiveSession
@@ -3681,7 +3685,9 @@ struct WorldViewportHostView: View {
             },
             onSetUserHudHidden: { hidden in
                 setUserWornHudsHidden(hidden)
-            }
+            },
+            onSitOnGround: { sitOnGround() },
+            onStandUp: { standUp() }
         )
     }
 
