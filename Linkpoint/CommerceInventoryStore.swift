@@ -2560,6 +2560,31 @@ final class CommerceInventoryStore {
         return updateObjectTransform(localId: localId, transform: transform, typeMask: mask)
     }
 
+    /// Commits position-only updates for multiple objects (e.g., Align tool), using
+    /// `MultipleObjectUpdateTypeMask.position` (plus `.linkedSet` when `editLinked` is false).
+    @discardableResult
+    func updateObjectPositions(
+        _ updates: [(localId: Int64, transform: BuildStudioObjectTransform)],
+        editLinked: Bool
+    ) -> (allAccepted: Bool, rejectedLocalIds: [Int64]) {
+        guard !updates.isEmpty else { return (false, []) }
+        let mask = editLinked
+            ? MultipleObjectUpdateTypeMask.position
+            : (MultipleObjectUpdateTypeMask.position | MultipleObjectUpdateTypeMask.linkedSet)
+        var rejected: [Int64] = []
+        for entry in updates {
+            let accepted = updateObjectTransform(
+                localId: entry.localId,
+                transform: entry.transform,
+                typeMask: mask
+            )
+            if !accepted {
+                rejected.append(entry.localId)
+            }
+        }
+        return (rejected.isEmpty, rejected)
+    }
+
     /// Updates a prim's geometric shape parameters (`ObjectShape`, Low 98).
     @discardableResult
     func updateObjectShape(
