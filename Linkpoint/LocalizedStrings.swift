@@ -78,7 +78,8 @@ public enum LocalizedStrings {
             // catalog under SwiftPM. In the app this never
             // triggers for a catalogued key.
             return AppLocalization.string(
-                key.rawValue, locale: locale, bundle: bundle)
+                key.rawValue, locale: locale, bundle: bundle
+            )
         }
         return resolved
     }
@@ -3078,6 +3079,7 @@ extension LocalizedStrings.Shell {
         public static let edit = L10nKey(rawValue: "shell.outfits.edit")
         public static let editBodyShape = L10nKey(rawValue: "shell.outfits.edit_body_shape")
         public static let editShapeA11y = L10nKey(rawValue: "shell.outfits.edit_shape_a11y")
+        public static let editWearableA11y = L10nKey(rawValue: "shell.outfits.edit_wearable_a11y")
         public static let filterByName = L10nKey(rawValue: "shell.outfits.filter_by_name")
         public static let findOriginalA11y = L10nKey(rawValue: "shell.outfits.find_original_a11y")
         public static let folderEmpty = L10nKey(rawValue: "shell.outfits.folder_empty")
@@ -3158,7 +3160,7 @@ extension LocalizedStrings.Shell {
         public static let noBodyAttachments = L10nKey(rawValue: "shell.outfits.no_body_attachments")
         public static let noWornHuds = L10nKey(rawValue: "shell.outfits.no_worn_huds")
         public static let wornHudsCount = L10nKey(rawValue: "shell.outfits.worn_huds_count")
-        public static let allKeys: [L10nKey] = [addDescription, addItemToOutfit, addItemToOutfitA11y, addToOutfit, addToOutfitA11y, allCount, attachment, attachmentsCount, bodyAttachmentsCount, bodyShape, bodyShapeSaveUnavailable, bom, captureViewportThumbnail, capturedThumbnailPreviewA11y, capturingViewportSnapshot, clearSearchA11y, closeLookbookA11y, currentlyActiveOutfitA11y, currentlyWornCount, deleteFailed, deleteMessage, deleteOutfit, deletePermanently, deletedOutfit, detach, detachAllAttachments, detachAllAttachmentsConfirmMessage, detachAllHuds, detachAllHudsConfirmMessage, dismissNoticeA11y, edit, editBodyShape, editShapeA11y, filterByName, findOriginalA11y, folderEmpty, inOutfit, itemCountMany, itemCountOne, lookbookThumbnailSection, manageFolder, move, moveAttachmentTitle, moveToTrash, moveToTrashFailed, movedToTrash, myOutfitsCount, newOutfitNameA11y, newOutfitPlaceholder, noAdditionalAttachments, noBodyAttachments, noItemsInOutfit, noSavedOutfits, noWornHuds, noWornWearables, openActionsA11y, outfitItemsCount, outfitName, overwriteOutfitAction, overwriteOutfitMessage, pinnedCount, refreshOutfits, refreshThumbnail, removeFromSlot, removeItemFromOutfitA11y, rename, renameFailed, renameOutfit, renamePrompt, renamedOutfit, replaceDescription, required, requiredBodyPartNote, saveAs, saveAsLookbookA11y, saveAsNewOutfit, saveCurrentLookHere, saveCurrentOutfit, saveOutfitMessage, saveToActiveOutfit, syncInProgress, takeOff, takeOffOutfit, takeOffOutfitDescription, takeOffSlotA11y, thumbnailForA11y, thumbnailPlaceholderA11y, title, unsavedBadge, unsavedBadgeA11y, updatingOutfit, wear, wearA11y, wearHintA11y, wearReplace, wornHudsCount, noMatchingWearables, noPinnedOutfits, noWearableItemsLoaded, openWorldViewportForThumbnail, pinToLookbookTop, pinToTop, replaceOutfitItemsDetail, switchToListView, switchToLookbookGridView, unpin, unpinFromLookbookTop, updateActiveOutfitDetail]
+        public static let allKeys: [L10nKey] = [addDescription, addItemToOutfit, addItemToOutfitA11y, addToOutfit, addToOutfitA11y, allCount, attachment, attachmentsCount, bodyAttachmentsCount, bodyShape, bodyShapeSaveUnavailable, bom, captureViewportThumbnail, capturedThumbnailPreviewA11y, capturingViewportSnapshot, clearSearchA11y, closeLookbookA11y, currentlyActiveOutfitA11y, currentlyWornCount, deleteFailed, deleteMessage, deleteOutfit, deletePermanently, deletedOutfit, detach, detachAllAttachments, detachAllAttachmentsConfirmMessage, detachAllHuds, detachAllHudsConfirmMessage, dismissNoticeA11y, edit, editBodyShape, editShapeA11y, editWearableA11y, filterByName, findOriginalA11y, folderEmpty, inOutfit, itemCountMany, itemCountOne, lookbookThumbnailSection, manageFolder, move, moveAttachmentTitle, moveToTrash, moveToTrashFailed, movedToTrash, myOutfitsCount, newOutfitNameA11y, newOutfitPlaceholder, noAdditionalAttachments, noBodyAttachments, noItemsInOutfit, noSavedOutfits, noWornHuds, noWornWearables, openActionsA11y, outfitItemsCount, outfitName, overwriteOutfitAction, overwriteOutfitMessage, pinnedCount, refreshOutfits, refreshThumbnail, removeFromSlot, removeItemFromOutfitA11y, rename, renameFailed, renameOutfit, renamePrompt, renamedOutfit, replaceDescription, required, requiredBodyPartNote, saveAs, saveAsLookbookA11y, saveAsNewOutfit, saveCurrentLookHere, saveCurrentOutfit, saveOutfitMessage, saveToActiveOutfit, syncInProgress, takeOff, takeOffOutfit, takeOffOutfitDescription, takeOffSlotA11y, thumbnailForA11y, thumbnailPlaceholderA11y, title, unsavedBadge, unsavedBadgeA11y, updatingOutfit, wear, wearA11y, wearHintA11y, wearReplace, wornHudsCount, noMatchingWearables, noPinnedOutfits, noWearableItemsLoaded, openWorldViewportForThumbnail, pinToLookbookTop, pinToTop, replaceOutfitItemsDetail, switchToListView, switchToLookbookGridView, unpin, unpinFromLookbookTop, updateActiveOutfitDetail]
     }
 
     public enum Payment {
@@ -3436,6 +3438,7 @@ extension LocalizedStrings.Shell {
     }
 
     public enum ShapeStudio {
+        public static let alphaMaskHeader = L10nKey(rawValue: "shell.shape_studio.alpha_mask_header")
         public static let categoryBody = L10nKey(rawValue: "shell.shape_studio.category_body")
         public static let categoryChin = L10nKey(rawValue: "shell.shape_studio.category_chin")
         public static let categoryEars = L10nKey(rawValue: "shell.shape_studio.category_ears")
@@ -3446,14 +3449,22 @@ extension LocalizedStrings.Shell {
         public static let categoryNose = L10nKey(rawValue: "shell.shape_studio.category_nose")
         public static let categoryTorso = L10nKey(rawValue: "shell.shape_studio.category_torso")
         public static let categorySlidersA11y = L10nKey(rawValue: "shell.shape_studio.category_sliders_a11y")
+        public static let clearTexture = L10nKey(rawValue: "shell.shape_studio.clear_texture")
         public static let closeShapeStudioA11y = L10nKey(rawValue: "shell.shape_studio.close_shape_studio_a11y")
+        public static let colorTintHeader = L10nKey(rawValue: "shell.shape_studio.color_tint_header")
         public static let descriptionOptionalPlaceholder = L10nKey(rawValue: "shell.shape_studio.description_optional_placeholder")
         public static let discardChanges = L10nKey(rawValue: "shell.shape_studio.discard_changes")
         public static let dismissAppearanceStatusA11y = L10nKey(rawValue: "shell.shape_studio.dismiss_appearance_status_a11y")
+        public static let hideAlphaRegion = L10nKey(rawValue: "shell.shape_studio.hide_alpha_region")
+        public static let loadFailedBanner = L10nKey(rawValue: "shell.shape_studio.load_failed_banner")
+        public static let loadingWearable = L10nKey(rawValue: "shell.shape_studio.loading_wearable")
         public static let loadingWornShape = L10nKey(rawValue: "shell.shape_studio.loading_worn_shape")
         public static let noModifyBanner = L10nKey(rawValue: "shell.shape_studio.no_modify_banner")
+        public static let pickTexture = L10nKey(rawValue: "shell.shape_studio.pick_texture")
+        public static let pickTextureTitle = L10nKey(rawValue: "shell.shape_studio.pick_texture_title")
         public static let reset = L10nKey(rawValue: "shell.shape_studio.reset")
         public static let resetSlidersA11y = L10nKey(rawValue: "shell.shape_studio.reset_sliders_a11y")
+        public static let resetTint = L10nKey(rawValue: "shell.shape_studio.reset_tint")
         public static let retryAppearanceSyncA11y = L10nKey(rawValue: "shell.shape_studio.retry_appearance_sync_a11y")
         public static let saveAndContinue = L10nKey(rawValue: "shell.shape_studio.save_and_continue")
         public static let saveAsCopyA11y = L10nKey(rawValue: "shell.shape_studio.save_as_copy_a11y")
@@ -3466,10 +3477,16 @@ extension LocalizedStrings.Shell {
         public static let saveShapeAsTitle = L10nKey(rawValue: "shell.shape_studio.save_shape_as_title")
         public static let shapeNamePlaceholder = L10nKey(rawValue: "shell.shape_studio.shape_name_placeholder")
         public static let syncingAppearanceA11y = L10nKey(rawValue: "shell.shape_studio.syncing_appearance_a11y")
+        public static let textureStatusCustom = L10nKey(rawValue: "shell.shape_studio.texture_status_custom")
+        public static let textureStatusDefault = L10nKey(rawValue: "shell.shape_studio.texture_status_default")
+        public static let textureStatusInvisible = L10nKey(rawValue: "shell.shape_studio.texture_status_invisible")
+        public static let texturesHeader = L10nKey(rawValue: "shell.shape_studio.textures_header")
+        public static let tintColorA11y = L10nKey(rawValue: "shell.shape_studio.tint_color_a11y")
         public static let title = L10nKey(rawValue: "shell.shape_studio.title")
         public static let unsavedChangesMessage = L10nKey(rawValue: "shell.shape_studio.unsaved_changes_message")
         public static let unsavedChangesTitle = L10nKey(rawValue: "shell.shape_studio.unsaved_changes_title")
-        public static let allKeys: [L10nKey] = [categoryBody, categoryChin, categoryEars, categoryEyes, categoryHead, categoryLegs, categoryMouth, categoryNose, categorySlidersA11y, categoryTorso, closeShapeStudioA11y, descriptionOptionalPlaceholder, discardChanges, dismissAppearanceStatusA11y, loadingWornShape, noModifyBanner, reset, resetSlidersA11y, retryAppearanceSyncA11y, saveAndContinue, saveAsCopyA11y, saveAsEllipsis, saveAsMessage, saveAsNew, saveAsNewShapeA11y, saveChangesA11y, saveCopy, saveShapeAsTitle, shapeNamePlaceholder, syncingAppearanceA11y, title, unsavedChangesMessage, unsavedChangesTitle]
+        public static let wearableSlotA11y = L10nKey(rawValue: "shell.shape_studio.wearable_slot_a11y")
+        public static let allKeys: [L10nKey] = [alphaMaskHeader, categoryBody, categoryChin, categoryEars, categoryEyes, categoryHead, categoryLegs, categoryMouth, categoryNose, categorySlidersA11y, categoryTorso, clearTexture, closeShapeStudioA11y, colorTintHeader, descriptionOptionalPlaceholder, discardChanges, dismissAppearanceStatusA11y, hideAlphaRegion, loadFailedBanner, loadingWearable, loadingWornShape, noModifyBanner, pickTexture, pickTextureTitle, reset, resetSlidersA11y, resetTint, retryAppearanceSyncA11y, saveAndContinue, saveAsCopyA11y, saveAsEllipsis, saveAsMessage, saveAsNew, saveAsNewShapeA11y, saveChangesA11y, saveCopy, saveShapeAsTitle, shapeNamePlaceholder, syncingAppearanceA11y, textureStatusCustom, textureStatusDefault, textureStatusInvisible, texturesHeader, tintColorA11y, title, unsavedChangesMessage, unsavedChangesTitle, wearableSlotA11y]
     }
 
     public enum Sound {
