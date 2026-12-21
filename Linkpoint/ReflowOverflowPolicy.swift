@@ -97,10 +97,12 @@ enum ReflowPanelScrollPlan: Equatable, Sendable {
 }
 
 enum ReflowOverflowPolicy {
-    /// Android collapses secondary header actions below 420dp width.
-    /// On iOS this is compared against the safe-area-adjusted available
-    /// width in points (compact iPhone widths, split-view panes).
-    static let collapseWidthThreshold: Double = 420
+    /// Android collapses secondary header actions below the
+    /// 840dp wide breakpoint (declutter slice 5, c383a0f6;
+    /// was 420dp, which left six actions on foldable /
+    /// split-view widths). On iOS this is compared against
+    /// the safe-area-adjusted available width in points.
+    static let collapseWidthThreshold: Double = 840
     /// Android collapses above fontScale 1.3; the iOS caller passes the
     /// Dynamic Type scale factor relative to the default text size.
     static let collapseTextScaleThreshold: Double = 1.3

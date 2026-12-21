@@ -116,6 +116,13 @@ struct WorldBottomEndState: Equatable {
     var localHoverHeight: Float = 0
     /// Flying (Android `fly`, staged-344 `quickPrefsIsFlying`).
     var isFlying: Bool = false
+    /// Seated on an object (host movementLocomotion).
+    var isSeated: Bool = false
+    /// Ground-sitting (host movementLocomotion).
+    var isGroundSitting: Bool = false
+    /// Posture cluster expanded by the expander chip
+    /// (Android 624b7af2 postureExpanded, c861).
+    var postureExpanded: Bool = false
     /// Worn HUDs (Android `wornHuds`). Empty until the HUD leg
     /// feeds it — the HUD chip and scale row hide.
     var wornHuds: [WorldHudRef] = []
@@ -170,7 +177,16 @@ struct WorldBottomEndState: Equatable {
     }
 
     var hudChipVisible: Bool { !rlvaHudHidden && !wornHuds.isEmpty }
-    var flyUpDownVisible: Bool { isFlying }
+    /// s1695 policy driving the live cluster (c861).
+    var posturePlan: HudPostureDisclosurePlan {
+        HudPostureDisclosurePolicy.plan(
+            isSeated: isSeated, isFlying: isFlying,
+            isGroundSitting: isGroundSitting,
+            postureExpanded: postureExpanded)
+    }
+    var flyUpDownVisible: Bool {
+        posturePlan.showVerticalRow
+    }
     var hasMultipleVisibleHuds: Bool { !rlvaHudHidden && visibleHudIds.count > 1 }
 
     func isHudFront(_ localId: Int64) -> Bool {
@@ -183,6 +199,10 @@ struct WorldBottomEndState: Equatable {
 
     /// Toggle Cam: closing it hides the hover popover
     /// (Android: `if (!next) showHoverPopover = false`).
+    mutating func togglePostureExpanded() {
+        postureExpanded.toggle()
+    }
+
     mutating func toggleCam() {
         camExpanded.toggle()
         if !camExpanded { hoverPopoverShown = false }
@@ -303,6 +323,10 @@ struct WorldBottomEndActions {
     var onSetShowAllHuds: (Bool) -> Void = { _ in }
     /// Toggle resident-driven live HUD visibility without clearing selection or layout.
     var onSetUserHudHidden: (Bool) -> Void = { _ in }
+    /// Sit on the ground (posture Sit chip, c861).
+    var onSitOnGround: () -> Void = {}
+    /// Stand up (posture Stand chip while seated).
+    var onStandUp: () -> Void = {}
 }
 
 // MARK: - The cluster (W7)
@@ -335,6 +359,9 @@ struct WorldBottomEndCluster: View {
             }
             if state.flyUpDownVisible {
                 flyUpDownRow
+            }
+            if state.posturePlan.showSitChip {
+                postureSitRow
             }
             bottomRow
         }
@@ -552,20 +579,42 @@ struct WorldBottomEndCluster: View {
     private var flyUpDownRow: some View {
         HStack(spacing: 6) {
             WorldPadButton(
-                label: "Up",
+                label: state.isFlying ? "Up" : "Jump",
                 systemImage: "chevron.up",
                 accessibilityId: "world_fly_up",
                 onPressedChanged: { actions.onFlyPressedChanged($0, nil) },
                 onTapStep: { actions.onFlyStep(1) }
             )
             WorldPadButton(
-                label: "Down",
+                label: state.isFlying ? "Down" : "Crouch",
                 systemImage: "chevron.down",
                 accessibilityId: "world_fly_down",
                 onPressedChanged: { actions.onFlyPressedChanged(nil, $0) },
                 onTapStep: { actions.onFlyStep(-1) }
             )
         }
+    }
+
+    // MARK: Posture Sit/Stand chip (c861)
+
+    private var postureSitRow: some View {
+        ThemedHudChip(
+            label: (state.isSeated
+                ? L10n.Shell.Ui.stand
+                : L10n.Shell.Ui.sit).localized(in: locale),
+            systemImage: "figure.seated.side",
+            active: state.isSeated,
+            selected: state.isSeated,
+            accessibilityId: "world_posture_sit_chip",
+            onTap: {
+                if state.isSeated {
+                    actions.onStandUp()
+                } else {
+                    actions.onSitOnGround()
+                }
+            }
+        )
+        .frame(minHeight: 48)
     }
 
     // MARK: Bottom row (Cam toggle, Fly chip, HUD chip)
@@ -589,6 +638,18 @@ struct WorldBottomEndCluster: View {
                 onTap: { actions.onToggleFly(!state.isFlying) }
             )
             .frame(minHeight: 48)
+            if state.posturePlan.showExpander {
+                ThemedHudChip(
+                    label: "Posture controls",
+                    systemImage: "figure.stand",
+                    active: state.postureExpanded,
+                    selected: state.postureExpanded,
+                    accessibilityId:
+                        "world_posture_expander",
+                    onTap: { state.togglePostureExpanded() }
+                )
+                .frame(minHeight: 48)
+            }
             if state.hudChipVisible {
                 hudChip
             }

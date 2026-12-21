@@ -8,10 +8,10 @@ import Foundation
 /// VoiceOver label composed by the host row; no macOS window/menu
 /// state. UNVERIFIED-ON-APPLE (no Xcode in sandbox).
 enum RadarElevationPolicy {
-    /// 16 compass points clockwise from North, localized via
-    /// L10n.Shell.Radar compass keys (Android
-    /// `social_radar_compass_*` values x11 locales; the 8
-    /// intercardinal keys landed s1602, the other 8 in s1522).
+    // 16 compass points clockwise from North, localized via
+    // L10n.Shell.Radar compass keys (Android
+    // `social_radar_compass_*` values x11 locales; the 8
+    // intercardinal keys landed s1602, the other 8 in s1522).
     // Private: only compassPoint(dx:dy:locale:) reads it; a
     // public symbol trips the unwired-policy ratchet.
     private static let compassKeys: [L10nKey] = [

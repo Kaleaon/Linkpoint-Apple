@@ -912,14 +912,15 @@ struct LoginView: View {
         }
         .sheet(
             isPresented: $offlineHubSheetOpen,
-            onDismiss: { refreshOfflineOutboxPendingCount() }
-        ) {
-            OfflineCompanionHubView(
-                accountOptions: offlineHubAccountOptions,
-                initialScope: currentOfflineOutboxScope
-            )
-            .linkpointScreenSurface()
-        }
+            onDismiss: { refreshOfflineOutboxPendingCount() },
+            content: {
+                OfflineCompanionHubView(
+                    accountOptions: offlineHubAccountOptions,
+                    initialScope: currentOfflineOutboxScope
+                )
+                .linkpointScreenSurface()
+            }
+        )
         .destructiveConfirmation($pendingDestructiveAction)
         .onAppear {
             lifecycleStore.refreshDiagnosticsState()
@@ -1911,8 +1912,7 @@ struct LoginView: View {
                         biometricUnlockMessageKeyRawValue = ""
                     }
                 }
-                .onChange(of: biometricUnlockFeedback) {
-                    _, newValue in
+                .onChange(of: biometricUnlockFeedback) { _, newValue in
                     biometricUnlockMessageKeyRawValue =
                         newValue?.messageKey.rawValue ?? ""
                 }

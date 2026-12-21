@@ -132,7 +132,8 @@ enum SlashCommandNoticePolicy {
     ) -> String? {
         let trimmed = resolved
             .trimmingCharacters(
-                in: .whitespacesAndNewlines)
+                in: .whitespacesAndNewlines
+            )
         if trimmed.isEmpty || trimmed == key {
             return nil
         }
@@ -163,7 +164,8 @@ enum SlashCommandNoticePolicy {
         for (index, argument) in arguments.enumerated() {
             text = text.replacingOccurrences(
                 of: "%\(index + 1)$@",
-                with: argument)
+                with: argument
+            )
         }
         return text
     }

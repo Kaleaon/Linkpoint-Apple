@@ -1,9 +1,8 @@
 import Foundation
-import XCTest
 @testable import LinkpointCore
+import XCTest
 
 final class VideoRecordingAndMotionExportTests: XCTestCase {
-
     // MARK: - VideoRecordingPolicy (Live Recording)
 
     func testLiveRecordingHighEndFullBudgetAllows1080pUpTo3Minutes() {
@@ -238,7 +237,7 @@ final class VideoRecordingAndMotionExportTests: XCTestCase {
     func testGopRingBufferTrailingSnapshotRebasesMonotonicallyAndStartsOnKeyframe() {
         let buffer = GopReplayRingBuffer(windowSeconds: 30, maxBytes: 16 * 1024 * 1024)
 
-        for gop in 0..<5 {
+        for gop in 0 ..< 5 {
             let baseUs = Int64(10 + gop) * 1_000_000
             buffer.appendVideo(bytes: Data(repeating: UInt8(gop), count: 500), presentationTimeUs: baseUs, isKeyFrame: true)
             buffer.appendVideo(bytes: Data(repeating: UInt8(gop), count: 200), presentationTimeUs: baseUs + 500_000, isKeyFrame: false)

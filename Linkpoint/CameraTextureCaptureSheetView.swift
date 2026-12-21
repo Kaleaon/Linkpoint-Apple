@@ -380,8 +380,8 @@ struct CameraTextureCaptureSheetView: View {
                     self.session.sessionPreset = .photo
                     if let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back)
                         ?? AVCaptureDevice.default(for: .video),
-                        let input = try? AVCaptureDeviceInput(device: device),
-                        self.session.canAddInput(input) {
+                       let input = try? AVCaptureDeviceInput(device: device),
+                       self.session.canAddInput(input) {
                         self.session.addInput(input)
                     }
                     if self.session.canAddOutput(self.photoOutput) {
@@ -454,7 +454,7 @@ struct CameraTextureCaptureSheetView: View {
     }
 
     private final class CameraPreviewContainerView: UIView {
-        override class var layerClass: AnyClass {
+        override static var layerClass: AnyClass {
             AVCaptureVideoPreviewLayer.self
         }
 

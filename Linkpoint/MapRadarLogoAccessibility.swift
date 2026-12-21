@@ -367,8 +367,7 @@ enum RadarAccessibility {
             if let locale {
                 let unit = (meters == 1
                     ? L10n.Shell.Radar.meterOne
-                    : L10n.Shell.Radar.meterMany
-                ).localized(in: locale)
+                    : L10n.Shell.Radar.meterMany).localized(in: locale)
                 return L10n.Shell.Radar.summaryNearest.formatted(
                     in: locale,
                     values: [
@@ -390,8 +389,7 @@ enum RadarAccessibility {
         if let locale {
             unit = (meters == 1
                 ? L10n.Shell.Radar.meterOne
-                : L10n.Shell.Radar.meterMany
-            ).localized(in: locale)
+                : L10n.Shell.Radar.meterMany).localized(in: locale)
         } else {
             unit = meters == 1 ? "meter" : "meters"
         }
@@ -514,7 +512,7 @@ enum LinkpointLogoSpec {
         // nil locale keeps the shipped English exactly.
         if contentDescription == defaultContentDescription
             || contentDescription
-                == defaultContentDescription(in: locale) {
+            == defaultContentDescription(in: locale) {
             return variant == .full
                 ? defaultFullContentDescription(in: locale)
                 : defaultContentDescription(in: locale)

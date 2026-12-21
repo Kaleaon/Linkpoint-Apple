@@ -16,11 +16,13 @@ final class RadarElevationPolicyTests: XCTestCase {
         XCTAssertEqual(
             RadarElevationPolicy.compassPoint(dx: sin(22.5 * .pi / 180),
                                               dy: cos(22.5 * .pi / 180)),
-            "North-North-East")
+            "North-North-East"
+        )
         XCTAssertEqual(
             RadarElevationPolicy.compassPoint(dx: sin(337.5 * .pi / 180),
                                               dy: cos(337.5 * .pi / 180)),
-            "North-North-West")
+            "North-North-West"
+        )
     }
 
     func testCompassBoundariesAndUnknown() {
@@ -28,11 +30,13 @@ final class RadarElevationPolicyTests: XCTestCase {
         XCTAssertEqual(
             RadarElevationPolicy.compassPoint(dx: sin(11.0 * .pi / 180),
                                               dy: cos(11.0 * .pi / 180)),
-            "North")
+            "North"
+        )
         XCTAssertEqual(
             RadarElevationPolicy.compassPoint(dx: sin(11.5 * .pi / 180),
                                               dy: cos(11.5 * .pi / 180)),
-            "North-North-East")
+            "North-North-East"
+        )
         XCTAssertEqual(RadarElevationPolicy.compassPoint(dx: 0, dy: 0), "North")
         XCTAssertNil(RadarElevationPolicy.compassPoint(dx: .nan, dy: 1))
         XCTAssertNil(RadarElevationPolicy.compassPoint(dx: 1, dy: .infinity))
@@ -44,18 +48,25 @@ final class RadarElevationPolicyTests: XCTestCase {
         let ja = Locale(identifier: "ja")
         XCTAssertEqual(
             RadarElevationPolicy.compassPoint(
-                dx: sin(22.5 * .pi / 180), dy: cos(22.5 * .pi / 180), locale: fr),
-            "Nord-nord-est")
+                dx: sin(22.5 * .pi / 180), dy: cos(22.5 * .pi / 180), locale: fr
+            ),
+            "Nord-nord-est"
+        )
         XCTAssertEqual(
             RadarElevationPolicy.compassPoint(
-                dx: sin(67.5 * .pi / 180), dy: cos(67.5 * .pi / 180), locale: fr),
-            "Est-nord-est")
+                dx: sin(67.5 * .pi / 180), dy: cos(67.5 * .pi / 180), locale: fr
+            ),
+            "Est-nord-est"
+        )
         XCTAssertEqual(
             RadarElevationPolicy.compassPoint(
-                dx: sin(337.5 * .pi / 180), dy: cos(337.5 * .pi / 180), locale: ja),
-            "\u{5317}\u{5317}\u{897f}")
+                dx: sin(337.5 * .pi / 180), dy: cos(337.5 * .pi / 180), locale: ja
+            ),
+            "\u{5317}\u{5317}\u{897f}"
+        )
         XCTAssertEqual(
-            RadarElevationPolicy.compassPoint(dx: 0, dy: 1, locale: fr), "Nord")
+            RadarElevationPolicy.compassPoint(dx: 0, dy: 1, locale: fr), "Nord"
+        )
     }
 
     func testElevationDeltaAndBadge() {
@@ -69,11 +80,15 @@ final class RadarElevationPolicyTests: XCTestCase {
         XCTAssertEqual(RadarElevationPolicy.badgeLabel(deltaMeters: nil, hideLocation: false), "—")
         XCTAssertEqual(
             RadarElevationPolicy.badgeLabel(
-                deltaMeters: 0, hideLocation: false, locale: Locale(identifier: "fr")),
-            "NIVEAU")
+                deltaMeters: 0, hideLocation: false, locale: Locale(identifier: "fr")
+            ),
+            "NIVEAU"
+        )
         XCTAssertEqual(
             RadarElevationPolicy.badgeLabel(
-                deltaMeters: 0, hideLocation: false, locale: Locale(identifier: "es")),
-            "MISMO NIVEL")
+                deltaMeters: 0, hideLocation: false, locale: Locale(identifier: "es")
+            ),
+            "MISMO NIVEL"
+        )
     }
 }

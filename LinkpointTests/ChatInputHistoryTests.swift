@@ -31,10 +31,12 @@ final class ChatInputHistoryTests: XCTestCase {
         XCTAssertFalse(buffer.canRecallNext)
         XCTAssertEqual(
             buffer.recallPrevious(currentDraft: "draft in progress"),
-            "second")
+            "second"
+        )
         XCTAssertTrue(buffer.isRecalling)
         XCTAssertEqual(
-            buffer.recallPrevious(currentDraft: "ignored"), "first")
+            buffer.recallPrevious(currentDraft: "ignored"), "first"
+        )
         XCTAssertFalse(buffer.canRecallPrevious)
         XCTAssertNil(buffer.recallPrevious(currentDraft: "ignored"))
         XCTAssertEqual(buffer.recallNext(), "second")
@@ -67,25 +69,33 @@ final class ChatInputHistoryTests: XCTestCase {
 
     func testAppendLinePureHelperEnforcesCapAndDeduplicates() {
         XCTAssertEqual(
-            ChatInputHistoryBuffer.appendLine([], "  "), [])
+            ChatInputHistoryBuffer.appendLine([], "  "), []
+        )
         XCTAssertEqual(
-            ChatInputHistoryBuffer.appendLine(["a"], "a"), ["a"])
+            ChatInputHistoryBuffer.appendLine(["a"], "a"), ["a"]
+        )
         XCTAssertEqual(
             ChatInputHistoryBuffer.appendLine(
-                ["a", "b"], "c", maxEntries: 2),
-            ["b", "c"])
+                ["a", "b"], "c", maxEntries: 2
+            ),
+            ["b", "c"]
+        )
         XCTAssertEqual(
             ChatInputHistoryBuffer.appendLine(["a"], "b"),
-            ["a", "b"])
+            ["a", "b"]
+        )
     }
 
     func testShouldHandleHistoryKeySingleLineAndControlMultiline() {
         XCTAssertTrue(ChatInputHistoryBuffer.shouldHandleHistoryKey(
-            text: "one line", isControlPressed: false))
+            text: "one line", isControlPressed: false
+        ))
         XCTAssertFalse(ChatInputHistoryBuffer.shouldHandleHistoryKey(
-            text: "two\nlines", isControlPressed: false))
+            text: "two\nlines", isControlPressed: false
+        ))
         XCTAssertTrue(ChatInputHistoryBuffer.shouldHandleHistoryKey(
-            text: "two\nlines", isControlPressed: true))
+            text: "two\nlines", isControlPressed: true
+        ))
     }
 
     // Session 1679: Android 86f23a98 idle assist collapse.
@@ -96,13 +106,17 @@ final class ChatInputHistoryTests: XCTestCase {
 
     func testInlineRecallTriggerGating() {
         XCTAssertTrue(ChatComposerAssistPolicy.showsInlineRecallTrigger(
-            hasHistory: true, isRecalling: false, draftIsEmpty: true))
+            hasHistory: true, isRecalling: false, draftIsEmpty: true
+        ))
         XCTAssertFalse(ChatComposerAssistPolicy.showsInlineRecallTrigger(
-            hasHistory: false, isRecalling: false, draftIsEmpty: true))
+            hasHistory: false, isRecalling: false, draftIsEmpty: true
+        ))
         XCTAssertFalse(ChatComposerAssistPolicy.showsInlineRecallTrigger(
-            hasHistory: true, isRecalling: true, draftIsEmpty: true))
+            hasHistory: true, isRecalling: true, draftIsEmpty: true
+        ))
         XCTAssertFalse(ChatComposerAssistPolicy.showsInlineRecallTrigger(
-            hasHistory: true, isRecalling: false, draftIsEmpty: false))
+            hasHistory: true, isRecalling: false, draftIsEmpty: false
+        ))
     }
 
     func testBufferHasHistory() {

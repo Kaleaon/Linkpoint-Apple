@@ -926,8 +926,7 @@ struct ParcelInfoView: View {
                             L10n.Shell.Ao.addByUuid
                                 .localized(in: locale),
                             text: $experiencesDraft,
-                            accessibilityIdentifier:
-                                "parcel_experiences_add_field"
+                            accessibilityIdentifier: "parcel_experiences_add_field"
                         )
                         Button(
                             L10n.Shell.Common.add
@@ -2082,10 +2081,11 @@ private struct ParcelAccessListSheetView: View {
                         accessibilityIdentifierPrefix: "parcel_access_lists",
                         onRetry: {
                             Task { await teleportStore.refreshParcelAccessLists() }
+                        },
+                        content: { _ in
+                            EmptyView()
                         }
-                    ) { _ in
-                        EmptyView()
-                    }
+                    )
                 } else if teleportStore.parcelAccessListsLoadState.kind == .loading && activeEntries.isEmpty {
                     AsyncLoadStateView(
                         state: teleportStore.parcelAccessListsLoadState,

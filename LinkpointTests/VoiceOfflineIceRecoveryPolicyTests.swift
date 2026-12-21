@@ -16,8 +16,10 @@ final class VoiceOfflineIceRecoveryPolicyTests: XCTestCase {
             Policy.parkDecision(
                 generationCurrent: true,
                 requiredSessionMatches: true,
-                isOnlineAtParkInstant: false),
-            .parked)
+                isOnlineAtParkInstant: false
+            ),
+            .parked
+        )
     }
 
     func testParkFailsOpenToImmediateRecoveryWhenBackOnline() {
@@ -25,8 +27,10 @@ final class VoiceOfflineIceRecoveryPolicyTests: XCTestCase {
             Policy.parkDecision(
                 generationCurrent: true,
                 requiredSessionMatches: true,
-                isOnlineAtParkInstant: true),
-            .proceedImmediately)
+                isOnlineAtParkInstant: true
+            ),
+            .proceedImmediately
+        )
     }
 
     func testParkAbortsOnStaleGenerationOrSession() {
@@ -34,14 +38,18 @@ final class VoiceOfflineIceRecoveryPolicyTests: XCTestCase {
             Policy.parkDecision(
                 generationCurrent: false,
                 requiredSessionMatches: true,
-                isOnlineAtParkInstant: false),
-            .abortStale)
+                isOnlineAtParkInstant: false
+            ),
+            .abortStale
+        )
         XCTAssertEqual(
             Policy.parkDecision(
                 generationCurrent: true,
                 requiredSessionMatches: false,
-                isOnlineAtParkInstant: true),
-            .abortStale)
+                isOnlineAtParkInstant: true
+            ),
+            .abortStale
+        )
     }
 
     func testStaleSessionIceFailureIgnoredEntirely() {
@@ -53,7 +61,8 @@ final class VoiceOfflineIceRecoveryPolicyTests: XCTestCase {
             maxAttempts: 3,
             retryAlreadyTriggered: false,
             startedWithCachedIceServers: false,
-            hasCachedIceServers: true)
+            hasCachedIceServers: true
+        )
         XCTAssertFalse(decision.shouldEmitIceFailed)
         XCTAssertEqual(decision.action, .ignoreStaleSession)
     }
@@ -67,7 +76,8 @@ final class VoiceOfflineIceRecoveryPolicyTests: XCTestCase {
             maxAttempts: 3,
             retryAlreadyTriggered: false,
             startedWithCachedIceServers: false,
-            hasCachedIceServers: true)
+            hasCachedIceServers: true
+        )
         XCTAssertTrue(decision.shouldEmitIceFailed)
         XCTAssertEqual(decision.action, .emitOnly)
     }
@@ -82,7 +92,8 @@ final class VoiceOfflineIceRecoveryPolicyTests: XCTestCase {
             maxAttempts: 3,
             retryAlreadyTriggered: false,
             startedWithCachedIceServers: false,
-            hasCachedIceServers: false)
+            hasCachedIceServers: false
+        )
         XCTAssertTrue(decision.shouldEmitIceFailed)
         XCTAssertEqual(decision.action, .parkOffline)
     }
@@ -96,10 +107,12 @@ final class VoiceOfflineIceRecoveryPolicyTests: XCTestCase {
             maxAttempts: 3,
             retryAlreadyTriggered: false,
             startedWithCachedIceServers: false,
-            hasCachedIceServers: true)
+            hasCachedIceServers: true
+        )
         XCTAssertEqual(
             first.action,
-            .launchRecovery(nextAttempt: 1, immediateTurnRetry: true))
+            .launchRecovery(nextAttempt: 1, immediateTurnRetry: true)
+        )
         // No shortcut when started with cached servers, when
         // none are cached now, or past the first attempt.
         for (attempt, startedCached, hasCached) in
@@ -112,12 +125,15 @@ final class VoiceOfflineIceRecoveryPolicyTests: XCTestCase {
                 maxAttempts: 3,
                 retryAlreadyTriggered: false,
                 startedWithCachedIceServers: startedCached,
-                hasCachedIceServers: hasCached)
+                hasCachedIceServers: hasCached
+            )
             XCTAssertEqual(
                 decision.action,
                 .launchRecovery(
                     nextAttempt: attempt + 1,
-                    immediateTurnRetry: false))
+                    immediateTurnRetry: false
+                )
+            )
         }
     }
 
@@ -130,7 +146,8 @@ final class VoiceOfflineIceRecoveryPolicyTests: XCTestCase {
             maxAttempts: 3,
             retryAlreadyTriggered: true,
             startedWithCachedIceServers: false,
-            hasCachedIceServers: true)
+            hasCachedIceServers: true
+        )
         XCTAssertTrue(decision.shouldEmitIceFailed)
         XCTAssertEqual(decision.action, .alreadyRetrying)
     }
@@ -144,18 +161,22 @@ final class VoiceOfflineIceRecoveryPolicyTests: XCTestCase {
             maxAttempts: 3,
             retryAlreadyTriggered: false,
             startedWithCachedIceServers: false,
-            hasCachedIceServers: true)
+            hasCachedIceServers: true
+        )
         XCTAssertTrue(decision.shouldEmitIceFailed)
         XCTAssertEqual(decision.action, .terminateContinuity)
     }
 
     func testCollectorNeverRehandlesIceFailure() {
         XCTAssertFalse(Policy.shouldForwardCollectedEvent(
-            isCurrentSession: true, isIceConnectionFailed: true))
+            isCurrentSession: true, isIceConnectionFailed: true
+        ))
         XCTAssertTrue(Policy.shouldForwardCollectedEvent(
-            isCurrentSession: true, isIceConnectionFailed: false))
+            isCurrentSession: true, isIceConnectionFailed: false
+        ))
         XCTAssertFalse(Policy.shouldForwardCollectedEvent(
-            isCurrentSession: false, isIceConnectionFailed: false))
+            isCurrentSession: false, isIceConnectionFailed: false
+        ))
     }
 
     // MARK: - Coordinator wiring (mirror cycle 779 landing)
@@ -167,8 +188,10 @@ final class VoiceOfflineIceRecoveryPolicyTests: XCTestCase {
                 spec: .multiagent,
                 expectedGeneration: coordinator.generation,
                 requiredSessionMatches: true,
-                isOnlineAtParkInstant: false),
-            .parked)
+                isOnlineAtParkInstant: false
+            ),
+            .parked
+        )
         XCTAssertEqual(coordinator.takePendingOfflineRecoverySpec(), .multiagent)
         XCTAssertNil(coordinator.takePendingOfflineRecoverySpec())
     }
@@ -180,8 +203,10 @@ final class VoiceOfflineIceRecoveryPolicyTests: XCTestCase {
                 spec: .local(parcelLocalId: 7),
                 expectedGeneration: coordinator.generation,
                 requiredSessionMatches: true,
-                isOnlineAtParkInstant: true),
-            .proceedImmediately)
+                isOnlineAtParkInstant: true
+            ),
+            .proceedImmediately
+        )
         XCTAssertNil(coordinator.pendingOfflineRecoverySpec)
     }
 
@@ -192,17 +217,20 @@ final class VoiceOfflineIceRecoveryPolicyTests: XCTestCase {
             expectedGeneration: coordinator.generation,
             isOnlineAtParkInstant: true,
             currentAttempt: 0,
-            maxAttempts: 3)
+            maxAttempts: 3
+        )
         XCTAssertTrue(first.shouldEmitIceFailed)
         XCTAssertEqual(
             first.action,
-            .launchRecovery(nextAttempt: 1, immediateTurnRetry: false))
+            .launchRecovery(nextAttempt: 1, immediateTurnRetry: false)
+        )
         let second = coordinator.offlineIceFailureDecision(
             sessionIsCurrent: true,
             expectedGeneration: coordinator.generation,
             isOnlineAtParkInstant: true,
             currentAttempt: 1,
-            maxAttempts: 3)
+            maxAttempts: 3
+        )
         XCTAssertEqual(second.action, .alreadyRetrying)
     }
 
@@ -212,13 +240,15 @@ final class VoiceOfflineIceRecoveryPolicyTests: XCTestCase {
             spec: .multiagent,
             expectedGeneration: coordinator.generation,
             requiredSessionMatches: true,
-            isOnlineAtParkInstant: false)
+            isOnlineAtParkInstant: false
+        )
         let decision = coordinator.offlineIceFailureDecision(
             sessionIsCurrent: true,
             expectedGeneration: coordinator.generation,
             isOnlineAtParkInstant: true,
             currentAttempt: 3,
-            maxAttempts: 3)
+            maxAttempts: 3
+        )
         XCTAssertEqual(decision.action, .terminateContinuity)
         XCTAssertNil(coordinator.pendingOfflineRecoverySpec)
     }
@@ -226,10 +256,13 @@ final class VoiceOfflineIceRecoveryPolicyTests: XCTestCase {
     func testCoordinatorCollectorSkipsIceFailedAndStale() {
         let coordinator = VoiceParityCoordinator()
         XCTAssertFalse(coordinator.shouldForwardCollectedVoiceEvent(
-            sessionIsCurrent: true, isIceConnectionFailed: true))
+            sessionIsCurrent: true, isIceConnectionFailed: true
+        ))
         XCTAssertFalse(coordinator.shouldForwardCollectedVoiceEvent(
-            sessionIsCurrent: false, isIceConnectionFailed: false))
+            sessionIsCurrent: false, isIceConnectionFailed: false
+        ))
         XCTAssertTrue(coordinator.shouldForwardCollectedVoiceEvent(
-            sessionIsCurrent: true, isIceConnectionFailed: false))
+            sessionIsCurrent: true, isIceConnectionFailed: false
+        ))
     }
 }

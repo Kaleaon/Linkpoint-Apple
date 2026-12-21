@@ -48,7 +48,8 @@ final class TypingPeerExpiryPolicyTests: XCTestCase {
     func testNullUUIDNeverTracked() {
         var policy = TypingPeerExpiryPolicy()
         XCTAssertNil(policy.noteStart(
-            peer: TypingPeerExpiryPolicy.nullUUIDString, nowMs: 0))
+            peer: TypingPeerExpiryPolicy.nullUUIDString, nowMs: 0
+        ))
         XCTAssertTrue(policy.trackedPeers.isEmpty)
     }
 }

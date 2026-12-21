@@ -273,10 +273,7 @@ struct LinkpointApp: App {
                         // noting lives in ContentView /
                         // SessionShellHost (touch tab shell).
                         AutoBugReporter.shared
-                            .attachContextProviderIfNeeded {
-                                [weak lifecycle = bridge.lifecycleStore,
-                                 weak teleport = bridge.teleportStore,
-                                 weak rendering = bridge.renderingSettingsStore] in
+                            .attachContextProviderIfNeeded { [weak lifecycle = bridge.lifecycleStore, weak teleport = bridge.teleportStore, weak rendering = bridge.renderingSettingsStore] in
                                 let connected: Bool = {
                                     guard let lifecycle else { return false }
                                     if case .connected = lifecycle.state {
@@ -310,9 +307,7 @@ struct LinkpointApp: App {
                             navigationCoordinator.teleportHome()
                             return true
                         }
-                        bridge.socialChatStore.onHandleNavigationChatLine = {
-                            [weak navigationCoordinator,
-                             weak rendering = bridge.renderingSettingsStore] line, range in
+                        bridge.socialChatStore.onHandleNavigationChatLine = { [weak navigationCoordinator, weak rendering = bridge.renderingSettingsStore] line, range in
                             guard let navigationCoordinator else { return nil }
                             if let rendering {
                                 navigationCoordinator.noticeLocale = rendering.appLocale
@@ -1952,17 +1947,18 @@ struct ContentView: View {
                             outboxPendingCount = scope.isEmpty
                                 ? 0
                                 : OfflineOutboxStore.shared.pendingCount(accountScope: scope)
+                        },
+                        content: {
+                            OfflineOutboxReviewSheet(
+                                accountScope: activeOutboxAccountScope,
+                                onComplete: {
+                                    outboxReviewSheetOpen = false
+                                    outboxPendingCount = 0
+                                }
+                            )
+                            .linkpointScreenSurface()
                         }
-                    ) {
-                        OfflineOutboxReviewSheet(
-                            accountScope: activeOutboxAccountScope,
-                            onComplete: {
-                                outboxReviewSheetOpen = false
-                                outboxPendingCount = 0
-                            }
-                        )
-                        .linkpointScreenSurface()
-                    }
+                    )
             } else if lifecycleStore.isAutoReconnecting {
                 ReconnectingView(
                     statusText: lifecycleStore.reconnectingStatusText,
@@ -3154,7 +3150,8 @@ struct UnifiedSettingsHubView: View {
 
     private var isSearchingSettings: Bool {
         !MoreHubSearch.normalizedTokens(
-            from: searchQuery, locale: locale).isEmpty
+            from: searchQuery, locale: locale
+        ).isEmpty
     }
 
     init(
@@ -3525,7 +3522,8 @@ struct UnifiedSettingsHubView: View {
             SettingsHubSectionCollapsePolicy.isExpanded(
                 section.id,
                 collapsedSectionIds: collapsedSectionIds,
-                isSearching: isSearchingSettings)
+                isSearching: isSearchingSettings
+            )
         if let panelKey = section.panelKey {
             Section {
                 if expanded {
@@ -3533,7 +3531,8 @@ struct UnifiedSettingsHubView: View {
                 }
             } header: {
                 settingsSectionHeader(
-                    section, expanded: expanded)
+                    section, expanded: expanded
+                )
             }
             .id(panelKey.rawValue)
             .accessibilityIdentifier(panelKey.rawValue)
@@ -3544,7 +3543,8 @@ struct UnifiedSettingsHubView: View {
                 }
             } header: {
                 settingsSectionHeader(
-                    section, expanded: expanded)
+                    section, expanded: expanded
+                )
             }
         }
     }
@@ -3573,7 +3573,8 @@ struct UnifiedSettingsHubView: View {
             guard !isSearchingSettings else { return }
             collapsedSectionIds =
                 SettingsHubSectionCollapsePolicy.toggled(
-                    section.id, in: collapsedSectionIds)
+                    section.id, in: collapsedSectionIds
+                )
         } label: {
             HStack(spacing: 8) {
                 Text(section.headerKey.key)
@@ -3591,19 +3592,21 @@ struct UnifiedSettingsHubView: View {
         .accessibilityValue(
             expanded
                 ? L10n.Shell.Accessibility.stateExpanded
-                    .localized(in: locale)
+                .localized(in: locale)
                 : L10n.Shell.Accessibility.stateCollapsed
-                    .localized(in: locale)
+                .localized(in: locale)
         )
         .accessibilityIdentifier(
-            "settings_section_toggle_" + section.id)
+            "settings_section_toggle_" + section.id
+        )
     }
 
     private func consumeScrollTargetIfNeeded(using proxy: ScrollViewProxy) {
         guard let panel = socialChatStore.consumePendingSettingsScrollTarget() else { return }
         collapsedSectionIds =
             SettingsHubSectionCollapsePolicy.expanding(
-                panel.rawValue, in: collapsedSectionIds)
+                panel.rawValue, in: collapsedSectionIds
+            )
         withAnimation {
             proxy.scrollTo(panel.rawValue, anchor: .top)
         }

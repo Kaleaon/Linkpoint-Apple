@@ -1898,4 +1898,3 @@ final class WorldToolsAndMuteListTests: XCTestCase {
         XCTAssertEqual(resolution.action, .presentPoseStandSheet)
     }
 }
-

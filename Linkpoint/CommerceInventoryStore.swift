@@ -206,6 +206,7 @@ final class CommerceInventoryStore {
             currentInventoryFolderId = folderId
         }
     }
+
     private(set) var activeGestureIds: Set<UUID> = []
     private(set) var gestureMetadataByItemId: [UUID: GestureListMetadata] = [:]
     private(set) var inventoryFavouriteIds: Set<UUID> = []

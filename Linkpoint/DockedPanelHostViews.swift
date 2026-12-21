@@ -15,10 +15,10 @@
     import PhotosUI
 #endif
 import SwiftUI
+import UniformTypeIdentifiers
 #if canImport(UIKit)
     import UIKit
 #endif
-import UniformTypeIdentifiers
 
 // MARK: - Animation Override (`animation_override`)
 
@@ -3141,31 +3141,31 @@ private struct FaceCaptureSheetView: View {
             bridge.stopSession()
         }
         #if canImport(PhotosUI)
-            .onChange(of: selectedPhotoItem) { _, nextItem in
-                guard let nextItem else { return }
-                isProcessingPhoto = true
-                statusText = nil
-                Task {
-                    defer { isProcessingPhoto = false }
-                    do {
-                        guard let data = try await nextItem.loadTransferable(type: Data.self) else {
-                            statusText = FaceCapturePhotoError.invalidImageData.localizedDescription
-                            return
-                        }
-                        let frame = try await bridge.extractFaceCaptureFrame(from: data)
-                        let result = FaceBlendshapeRetargeter.retarget(
-                            frame: frame,
-                            currentRotations: cameraDirectorStore.selfPoserEulerByBone,
-                            currentPositions: cameraDirectorStore.selfPoserPositionByBone,
-                            options: bridge.retargetOptions(forLiveStream: false)
-                        )
-                        cameraDirectorStore.applyFaceRetargetResult(result, recordUndo: true)
-                        onApplied()
-                    } catch {
-                        statusText = error.localizedDescription
+        .onChange(of: selectedPhotoItem) { _, nextItem in
+            guard let nextItem else { return }
+            isProcessingPhoto = true
+            statusText = nil
+            Task {
+                defer { isProcessingPhoto = false }
+                do {
+                    guard let data = try await nextItem.loadTransferable(type: Data.self) else {
+                        statusText = FaceCapturePhotoError.invalidImageData.localizedDescription
+                        return
                     }
+                    let frame = try await bridge.extractFaceCaptureFrame(from: data)
+                    let result = FaceBlendshapeRetargeter.retarget(
+                        frame: frame,
+                        currentRotations: cameraDirectorStore.selfPoserEulerByBone,
+                        currentPositions: cameraDirectorStore.selfPoserPositionByBone,
+                        options: bridge.retargetOptions(forLiveStream: false)
+                    )
+                    cameraDirectorStore.applyFaceRetargetResult(result, recordUndo: true)
+                    onApplied()
+                } catch {
+                    statusText = error.localizedDescription
                 }
             }
+        }
         #endif
     }
 }

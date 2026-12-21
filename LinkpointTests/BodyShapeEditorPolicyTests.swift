@@ -298,49 +298,68 @@ final class BodyShapeEditorPolicyTests: XCTestCase {
         // discard prompt only appears once sync is idle.
         XCTAssertEqual(
             P.closeDecision(syncActive: true, hasUnsavedChanges: true),
-            .blockedBySync)
+            .blockedBySync
+        )
         XCTAssertEqual(
             P.closeDecision(syncActive: true, hasUnsavedChanges: false),
-            .blockedBySync)
+            .blockedBySync
+        )
         XCTAssertEqual(
             P.closeDecision(syncActive: false, hasUnsavedChanges: true),
-            .promptDiscard)
+            .promptDiscard
+        )
         XCTAssertEqual(
             P.closeDecision(syncActive: false, hasUnsavedChanges: false),
-            .close)
+            .close
+        )
         XCTAssertTrue(P.interactiveDismissDisabled(
-            syncActive: true, hasUnsavedChanges: false))
+            syncActive: true, hasUnsavedChanges: false
+        ))
         XCTAssertTrue(P.interactiveDismissDisabled(
-            syncActive: false, hasUnsavedChanges: true))
+            syncActive: false, hasUnsavedChanges: true
+        ))
         XCTAssertFalse(P.interactiveDismissDisabled(
-            syncActive: false, hasUnsavedChanges: false))
+            syncActive: false, hasUnsavedChanges: false
+        ))
 
         XCTAssertEqual(P.boundedSyncIndicatorSeconds, 4.5)
         XCTAssertEqual(
             P.syncIndicatorPhase(
-                syncActive: false, elapsedSeconds: 99, reduceMotion: false),
-            .hidden)
+                syncActive: false, elapsedSeconds: 99, reduceMotion: false
+            ),
+            .hidden
+        )
         XCTAssertEqual(
             P.syncIndicatorPhase(
-                syncActive: true, elapsedSeconds: 0, reduceMotion: true),
-            .settled)
+                syncActive: true, elapsedSeconds: 0, reduceMotion: true
+            ),
+            .settled
+        )
         XCTAssertEqual(
             P.syncIndicatorPhase(
-                syncActive: true, elapsedSeconds: 4.49, reduceMotion: false),
-            .spinning)
+                syncActive: true, elapsedSeconds: 4.49, reduceMotion: false
+            ),
+            .spinning
+        )
         XCTAssertEqual(
             P.syncIndicatorPhase(
-                syncActive: true, elapsedSeconds: 4.5, reduceMotion: false),
-            .settled)
+                syncActive: true, elapsedSeconds: 4.5, reduceMotion: false
+            ),
+            .settled
+        )
         XCTAssertEqual(
             P.syncIndicatorPhase(
                 syncActive: true, elapsedSeconds: .infinity,
-                reduceMotion: false),
-            .settled)
+                reduceMotion: false
+            ),
+            .settled
+        )
         XCTAssertEqual(
             P.syncIndicatorPhase(
-                syncActive: true, elapsedSeconds: .nan, reduceMotion: false),
-            .spinning)
+                syncActive: true, elapsedSeconds: .nan, reduceMotion: false
+            ),
+            .spinning
+        )
     }
 
     func testCanSaveInPlaceRequiresLoadedWornShapeAsset() {

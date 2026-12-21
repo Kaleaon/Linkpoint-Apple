@@ -391,8 +391,7 @@ enum QuickPrefsMath {
         }
 
         private static func loadHudClusterVisibility()
-            -> HudClusterVisibilitySettings
-        {
+            -> HudClusterVisibilitySettings {
             let defaults = UserDefaults.standard
             return HudClusterVisibilityPolicy.decode { key in
                 defaults.object(forKey: key) as? Bool
@@ -408,35 +407,43 @@ enum QuickPrefsMath {
             defaults.set(
                 next.showTopEssentialsBar,
                 forKey: HudClusterVisibilityPolicy
-                    .topEssentialsBarKey)
+                    .topEssentialsBarKey
+            )
             defaults.set(
                 next.showMovementPad,
                 forKey: HudClusterVisibilityPolicy
-                    .movementPadKey)
+                    .movementPadKey
+            )
             defaults.set(
                 next.showActionCluster,
                 forKey: HudClusterVisibilityPolicy
-                    .actionClusterKey)
+                    .actionClusterKey
+            )
             defaults.set(
                 next.showBottomChatBar,
                 forKey: HudClusterVisibilityPolicy
-                    .bottomChatBarKey)
+                    .bottomChatBarKey
+            )
             defaults.set(
                 next.showMiniMap,
                 forKey: HudClusterVisibilityPolicy
-                    .miniMapKey)
+                    .miniMapKey
+            )
             defaults.set(
                 next.performanceMonitorEnabled,
                 forKey: HudClusterVisibilityPolicy
-                    .performanceMonitorKey)
+                    .performanceMonitorKey
+            )
             defaults.set(
                 next.showRenderStats,
                 forKey: HudClusterVisibilityPolicy
-                    .renderStatsKey)
+                    .renderStatsKey
+            )
             defaults.set(
                 next.showLagMeter,
                 forKey: HudClusterVisibilityPolicy
-                    .lagMeterKey)
+                    .lagMeterKey
+            )
         }
 
         var body: some View {
@@ -1015,8 +1022,7 @@ enum QuickPrefsMath {
                     title: labels.topBarTitle,
                     summary: labels.topBarSummary,
                     isOn: hudVisibility.showTopEssentialsBar,
-                    identifier:
-                        "quick_prefs_hud_visibility_top_bar"
+                    identifier: "quick_prefs_hud_visibility_top_bar"
                 ) { value in
                     var next = hudVisibility
                     next.showTopEssentialsBar = value
@@ -1026,8 +1032,7 @@ enum QuickPrefsMath {
                     title: labels.movementPadTitle,
                     summary: labels.movementPadSummary,
                     isOn: hudVisibility.showMovementPad,
-                    identifier:
-                        "quick_prefs_hud_visibility_movement_pad"
+                    identifier: "quick_prefs_hud_visibility_movement_pad"
                 ) { value in
                     var next = hudVisibility
                     next.showMovementPad = value
@@ -1037,8 +1042,7 @@ enum QuickPrefsMath {
                     title: labels.actionClusterTitle,
                     summary: labels.actionClusterSummary,
                     isOn: hudVisibility.showActionCluster,
-                    identifier:
-                        "quick_prefs_hud_visibility_action_cluster"
+                    identifier: "quick_prefs_hud_visibility_action_cluster"
                 ) { value in
                     var next = hudVisibility
                     next.showActionCluster = value
@@ -1048,8 +1052,7 @@ enum QuickPrefsMath {
                     title: labels.bottomChatBarTitle,
                     summary: labels.bottomChatBarSummary,
                     isOn: hudVisibility.showBottomChatBar,
-                    identifier:
-                        "quick_prefs_hud_visibility_bottom_chat_bar"
+                    identifier: "quick_prefs_hud_visibility_bottom_chat_bar"
                 ) { value in
                     var next = hudVisibility
                     next.showBottomChatBar = value
@@ -1059,8 +1062,7 @@ enum QuickPrefsMath {
                     title: labels.miniMapTitle,
                     summary: labels.miniMapSummary,
                     isOn: hudVisibility.showMiniMap,
-                    identifier:
-                        "quick_prefs_hud_visibility_minimap"
+                    identifier: "quick_prefs_hud_visibility_minimap"
                 ) { value in
                     var next = hudVisibility
                     next.showMiniMap = value
@@ -1070,26 +1072,30 @@ enum QuickPrefsMath {
                     title: labels.performanceTitle,
                     summary: labels.performanceSummary,
                     isOn: hudVisibility.showPerformanceOverlays,
-                    identifier:
-                        "quick_prefs_hud_visibility_performance"
+                    identifier: "quick_prefs_hud_visibility_performance"
                 ) { value in
                     saveHudClusterVisibility(
                         hudVisibility
-                            .withPerformanceOverlays(value))
+                            .withPerformanceOverlays(value)
+                    )
                 }
                 Button(labels.showAll) {
                     saveHudClusterVisibility(
                         hudVisibility
-                            .withAllPrimaryClustersShown())
+                            .withAllPrimaryClustersShown()
+                    )
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .linkpointTouchTarget(
-                    minWidth: 44, minHeight: 44)
+                    minWidth: 44, minHeight: 44
+                )
                 .disabled(
-                    hudVisibility.allPrimaryClustersVisible)
+                    hudVisibility.allPrimaryClustersVisible
+                )
                 .accessibilityIdentifier(
-                    "quick_prefs_hud_visibility_show_all")
+                    "quick_prefs_hud_visibility_show_all"
+                )
             }
         }
 

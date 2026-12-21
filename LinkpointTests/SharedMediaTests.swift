@@ -3,10 +3,10 @@
 // and HudOverlayState / ModalOverlaySurfaces / WorldHudSlotArchitecturePolicy wiring.
 
 import Foundation
+import XCTest
 #if canImport(WebKit)
     import WebKit
 #endif
-import XCTest
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
 #else

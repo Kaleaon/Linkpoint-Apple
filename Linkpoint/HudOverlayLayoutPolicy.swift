@@ -398,7 +398,6 @@ enum HudOverlayLayoutPolicy {
     }
 }
 
-
 // Mirror cycle 850 (iOS): per-cluster 2D HUD visibility.
 //
 // Android 2679861b ("Persist Zen mode and add
@@ -459,8 +458,7 @@ struct HudClusterVisibilitySettings: Equatable {
 
     /// Show All: primary clusters back, opt-in flags kept.
     func withAllPrimaryClustersShown()
-        -> HudClusterVisibilitySettings
-    {
+        -> HudClusterVisibilitySettings {
         var next = self
         next.showTopEssentialsBar = true
         next.showMovementPad = true
@@ -518,8 +516,7 @@ enum HudClusterVisibilityPolicy {
                 ?? d.showBottomChatBar,
             showMiniMap: stored(miniMapKey)
                 ?? d.showMiniMap,
-            performanceMonitorEnabled:
-                stored(performanceMonitorKey)
+            performanceMonitorEnabled: stored(performanceMonitorKey)
                 ?? d.performanceMonitorEnabled,
             showRenderStats: stored(renderStatsKey)
                 ?? d.showRenderStats,
@@ -557,8 +554,7 @@ struct HudClusterVisibilityLabels: Equatable {
     static let english = HudClusterVisibilityLabels()
 
     static func localized(in locale: Locale)
-        -> HudClusterVisibilityLabels
-    {
+        -> HudClusterVisibilityLabels {
         resolve { $0.localized(in: locale) }
     }
 
@@ -569,59 +565,73 @@ struct HudClusterVisibilityLabels: Equatable {
         return HudClusterVisibilityLabels(
             sectionTitle: plain(
                 localized(K.hudVisibilitySectionTitle),
-                key: K.hudVisibilitySectionTitle)
+                key: K.hudVisibilitySectionTitle
+            )
                 ?? english.sectionTitle,
             topBarTitle: plain(
                 localized(K.hudVisibilityTopBarTitle),
-                key: K.hudVisibilityTopBarTitle)
+                key: K.hudVisibilityTopBarTitle
+            )
                 ?? english.topBarTitle,
             topBarSummary: plain(
                 localized(K.hudVisibilityTopBarSummary),
-                key: K.hudVisibilityTopBarSummary)
+                key: K.hudVisibilityTopBarSummary
+            )
                 ?? english.topBarSummary,
             movementPadTitle: plain(
                 localized(K.hudVisibilityMovementPadTitle),
-                key: K.hudVisibilityMovementPadTitle)
+                key: K.hudVisibilityMovementPadTitle
+            )
                 ?? english.movementPadTitle,
             movementPadSummary: plain(
                 localized(K.hudVisibilityMovementPadSummary),
-                key: K.hudVisibilityMovementPadSummary)
+                key: K.hudVisibilityMovementPadSummary
+            )
                 ?? english.movementPadSummary,
             actionClusterTitle: plain(
                 localized(K.hudVisibilityActionClusterTitle),
-                key: K.hudVisibilityActionClusterTitle)
+                key: K.hudVisibilityActionClusterTitle
+            )
                 ?? english.actionClusterTitle,
             actionClusterSummary: plain(
                 localized(K.hudVisibilityActionClusterSummary),
-                key: K.hudVisibilityActionClusterSummary)
+                key: K.hudVisibilityActionClusterSummary
+            )
                 ?? english.actionClusterSummary,
             bottomChatBarTitle: plain(
                 localized(K.hudVisibilityBottomChatBarTitle),
-                key: K.hudVisibilityBottomChatBarTitle)
+                key: K.hudVisibilityBottomChatBarTitle
+            )
                 ?? english.bottomChatBarTitle,
             bottomChatBarSummary: plain(
                 localized(K.hudVisibilityBottomChatBarSummary),
-                key: K.hudVisibilityBottomChatBarSummary)
+                key: K.hudVisibilityBottomChatBarSummary
+            )
                 ?? english.bottomChatBarSummary,
             miniMapTitle: plain(
                 localized(K.hudVisibilityMinimapTitle),
-                key: K.hudVisibilityMinimapTitle)
+                key: K.hudVisibilityMinimapTitle
+            )
                 ?? english.miniMapTitle,
             miniMapSummary: plain(
                 localized(K.hudVisibilityMinimapSummary),
-                key: K.hudVisibilityMinimapSummary)
+                key: K.hudVisibilityMinimapSummary
+            )
                 ?? english.miniMapSummary,
             performanceTitle: plain(
                 localized(K.hudVisibilityPerformanceTitle),
-                key: K.hudVisibilityPerformanceTitle)
+                key: K.hudVisibilityPerformanceTitle
+            )
                 ?? english.performanceTitle,
             performanceSummary: plain(
                 localized(K.hudVisibilityPerformanceSummary),
-                key: K.hudVisibilityPerformanceSummary)
+                key: K.hudVisibilityPerformanceSummary
+            )
                 ?? english.performanceSummary,
             showAll: plain(
                 localized(K.hudVisibilityShowAllButton),
-                key: K.hudVisibilityShowAllButton)
+                key: K.hudVisibilityShowAllButton
+            )
                 ?? english.showAll
         )
     }
@@ -630,7 +640,8 @@ struct HudClusterVisibilityLabels: Equatable {
         _ value: String, key: L10nKey
     ) -> String? {
         let trimmed = value.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard !trimmed.isEmpty,
               trimmed != key.rawValue,
               !trimmed.contains("%"),
@@ -703,7 +714,8 @@ enum HudCockpitGatePolicy {
                 showMiniMap: false,
                 showPerformanceOverlays: false,
                 restoreChipVisible: false,
-                hiddenPrimaryCount: hiddenPrimaryCount)
+                hiddenPrimaryCount: hiddenPrimaryCount
+            )
         }
         return HudCockpitGatePlan(
             showTopEssentialsBar: settings.showTopEssentialsBar,
@@ -712,10 +724,10 @@ enum HudCockpitGatePolicy {
             showBottomChatBar: settings.showBottomChatBar
                 && !pickActive,
             showMiniMap: settings.showMiniMap,
-            showPerformanceOverlays:
-                settings.showPerformanceOverlays,
+            showPerformanceOverlays: settings.showPerformanceOverlays,
             restoreChipVisible: hiddenPrimaryCount > 0,
-            hiddenPrimaryCount: hiddenPrimaryCount)
+            hiddenPrimaryCount: hiddenPrimaryCount
+        )
     }
 
     /// Restore-chip tap == Show All: primary clusters back,
@@ -728,7 +740,6 @@ enum HudCockpitGatePolicy {
         settings.withAllPrimaryClustersShown()
     }
 }
-
 
 // Mirror cycle 855 (iOS): live Mini-Map cockpit mount.
 // The opt-in hud_show_minimap flag (c850) fed the gate
@@ -766,7 +777,8 @@ enum HudMiniMapMountPolicy {
         }
         return min(
             canvasSide,
-            max(0, availableWidth - 16))
+            max(0, availableWidth - 16)
+        )
     }
 
     static func plan(
@@ -781,6 +793,49 @@ enum HudMiniMapMountPolicy {
                 && !suppressForSnapshotCapture,
             chipMinHeight: chipMinHeight,
             canvasSide: canvasSide(
-                availableWidth: availableWidth))
+                availableWidth: availableWidth
+            )
+        )
+    }
+}
+
+// Session 1695 (iOS): HUD posture progressive
+// disclosure (Android 624b7af2, PR #2420 HUD chrome
+// clusters; mirror c860 stage landed). Standing on
+// the ground, Jump/Crouch/Sit collapse behind one
+// expander so the default action cluster is
+// single-row; flying auto-expands the vertical row;
+// seated shows the Sit/stand row without an
+// expander. iOS parameters: single-window safe-area
+// touch cluster, >=44pt expander, VoiceOver expanded/
+// collapsed state via existing a11y_state_* labels.
+// No live Jump/Crouch/Sit cluster view exists on iOS
+// yet (WorldMovementPad is D-pad + run toggle only),
+// so this lands the decision policy + tests; the
+// cluster view binding world_posture_controls_cd
+// x11 is owed with that view, never faked here.
+struct HudPostureDisclosurePlan: Equatable {
+    var showExpander: Bool
+    var showVerticalRow: Bool
+    var showSitChip: Bool
+    var expanderMinHeight: Double
+}
+
+enum HudPostureDisclosurePolicy {
+    static let expanderMinHeight: Double = 44
+
+    static func plan(
+        isSeated: Bool,
+        isFlying: Bool,
+        isGroundSitting: Bool,
+        postureExpanded: Bool
+    ) -> HudPostureDisclosurePlan {
+        HudPostureDisclosurePlan(
+            showExpander: !isSeated && !isFlying,
+            showVerticalRow: !isSeated
+                && (isFlying || postureExpanded),
+            showSitChip: !isGroundSitting && !isFlying
+                && (isSeated || postureExpanded),
+            expanderMinHeight: expanderMinHeight)
     }
 }

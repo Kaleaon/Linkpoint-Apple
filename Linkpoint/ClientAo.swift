@@ -1316,7 +1316,7 @@ enum ClientAoCodec {
                     mouselookDisable = field7 == "true"
                     parsedSitMode =
                         ClientAoSitOverrideMode.fromKey(field8)
-                        ?? (sits ? .always : .off)
+                            ?? (sits ? .always : .off)
                 } else {
                     mouselookDisable = false
                     parsedSitMode = sits ? .always : .off

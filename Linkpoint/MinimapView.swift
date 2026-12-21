@@ -177,7 +177,9 @@ struct MinimapView: View {
                 minimapCanvas(
                     snapshot: snapshot,
                     tileImage: currentTileImage(
-                        for: snapshot))
+                        for: snapshot
+                    )
+                )
             } else {
                 Text(L10n.Shell.Minimap.notConnected.key)
                     .linkpointFont(.footnote)
@@ -910,7 +912,7 @@ struct MinimapView: View {
             return AnyView(
                 flagGlyph(at: point, label: waypoint.regionName
                     ?? L10n.Shell.Minimap.unknownRegion
-                        .localized(in: locale))
+                    .localized(in: locale))
             )
         }
         guard let selfPosition = snapshot.selfPosition else {
@@ -935,7 +937,8 @@ struct MinimapView: View {
                 at: (point.x, point.y),
                 label: MinimapDistanceLabel.waypointFlagLabel(
                     distanceMetres: distance,
-                    bearingDegrees: bearing, locale: locale)
+                    bearingDegrees: bearing, locale: locale
+                )
             )
         )
     }
@@ -1263,9 +1266,12 @@ struct MinimapView: View {
                                             "bearing": bearing,
                                             "badge": RadarElevationPolicy.badgeLabel(
                                                 deltaMeters: RadarElevationPolicy.elevationDeltaMeters(
-                                                    targetZ: marker.z, selfZ: selfPosition.z),
-                                                hideLocation: hideLocation, locale: locale),
-                                        ])
+                                                    targetZ: marker.z, selfZ: selfPosition.z
+                                                ),
+                                                hideLocation: hideLocation, locale: locale
+                                            ),
+                                        ]
+                                    )
                                 )
                                 .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)

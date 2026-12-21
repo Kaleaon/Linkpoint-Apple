@@ -15,24 +15,32 @@ final class SlurlAndMinimapTests: XCTestCase {
         let en = Locale(identifier: "en")
         XCTAssertEqual(
             L10n.Shell.Minimap.rotateWaitingHeading.localized(in: en),
-            "Waiting for camera heading — showing north-up.")
+            "Waiting for camera heading — showing north-up."
+        )
         XCTAssertEqual(
-            L10n.Shell.Minimap.leaderTag.localized(in: en), "LEADER")
+            L10n.Shell.Minimap.leaderTag.localized(in: en), "LEADER"
+        )
         XCTAssertEqual(
             L10n.Shell.Minimap.markerDistanceA11y.formatted(
                 in: en,
                 values: ["distance": "42", "bearing": "90",
-                               "direction": "E"]),
-            "42 metres away, 90 degrees E")
+                         "direction": "E"]
+            ),
+            "42 metres away, 90 degrees E"
+        )
         XCTAssertEqual(
             L10n.Shell.Minimap.canvasSpanA11y.formatted(
                 in: en,
-                values: ["span": "256", "orientation": "north-up"]),
-            "span 256 metres, north-up")
+                values: ["span": "256", "orientation": "north-up"]
+            ),
+            "span 256 metres, north-up"
+        )
         XCTAssertEqual(
             L10n.Shell.Minimap.nearestMarkerA11y.formatted(
-                in: en, values: ["label": "Ada"]),
-            "nearest marker: Ada")
+                in: en, values: ["label": "Ada"]
+            ),
+            "nearest marker: Ada"
+        )
         for key in [L10n.Shell.Minimap.rotateA11y,
                     L10n.Shell.Minimap.rangeRingsA11y,
                     L10n.Shell.Minimap.offMapClampedA11y,
@@ -60,7 +68,8 @@ final class SlurlAndMinimapTests: XCTestCase {
                 altitudeMark: .none, isLeader: false,
                 pingType: nil
             ).localizedKindWord(in: en),
-            "FRIEND")
+            "FRIEND"
+        )
         XCTAssertEqual(
             MinimapMarker(
                 id: "m", name: nil, kind: .waypointFlag,
@@ -69,19 +78,23 @@ final class SlurlAndMinimapTests: XCTestCase {
                 altitudeMark: .none, isLeader: false,
                 pingType: nil
             ).localizedKindWord(in: en),
-            "WAYPOINT")
+            "WAYPOINT"
+        )
         XCTAssertEqual(
             MinimapRangeRing(label: "Whisper", rangeMetres: 10)
                 .localizedLabel(in: en),
-            "Whisper")
+            "Whisper"
+        )
         XCTAssertEqual(
             MinimapRangeRing(label: "Shout", rangeMetres: 100)
                 .localizedLabel(in: en),
-            "Shout")
+            "Shout"
+        )
         XCTAssertEqual(
             MinimapRangeRing(label: "Custom", rangeMetres: 42)
                 .localizedLabel(in: en),
-            "Custom")
+            "Custom"
+        )
         for key in [L10n.Shell.Minimap.zoomClose,
                     L10n.Shell.Minimap.kindYou,
                     L10n.Shell.Minimap.ringChat] {
@@ -620,7 +633,8 @@ final class SlurlAndMinimapTests: XCTestCase {
         "z":1e30,"source":"mapTap","createdAtMs":1700000000000}
         """
         let decoded = try JSONDecoder().decode(
-            MinimapWaypoint.self, from: Data(json.utf8))
+            MinimapWaypoint.self, from: Data(json.utf8)
+        )
         XCTAssertEqual(decoded.x, 256)
         XCTAssertEqual(decoded.y, 0)
         XCTAssertEqual(decoded.z, 4095)
@@ -870,31 +884,46 @@ final class SlurlAndMinimapTests: XCTestCase {
         // Lock off: real names everywhere.
         XCTAssertEqual(
             marker(.other, name: "Ada").displayName(
-                hideResidentNames: false), "Ada")
+                hideResidentNames: false
+            ), "Ada"
+        )
         XCTAssertNil(marker(.other, name: nil).displayName(
-            hideResidentNames: false))
+            hideResidentNames: false
+        ))
         // Lock on: residents and ping senders anonymise,
         // self and waypoint flag keep their labels.
         XCTAssertEqual(
             marker(.other, name: "Ada").displayName(
-                hideResidentNames: true), "Resident")
+                hideResidentNames: true
+            ), "Resident"
+        )
         XCTAssertEqual(
             marker(.friend, name: nil).displayName(
-                hideResidentNames: true), "Resident")
+                hideResidentNames: true
+            ), "Resident"
+        )
         XCTAssertEqual(
             marker(.pingPin, name: "Ada").displayName(
-                hideResidentNames: true), "Resident")
+                hideResidentNames: true
+            ), "Resident"
+        )
         XCTAssertEqual(
             marker(.selfMarker, name: "Me").displayName(
-                hideResidentNames: true), "Me")
+                hideResidentNames: true
+            ), "Me"
+        )
         XCTAssertEqual(
             marker(.waypointFlag, name: "Flag").displayName(
-                hideResidentNames: true), "Flag")
+                hideResidentNames: true
+            ), "Flag"
+        )
         // Rows carry the gated name, distance/kind intact.
         let row = marker(.other, name: "Ada").textModeRow(
-            hideResidentNames: true)
+            hideResidentNames: true
+        )
         XCTAssertTrue(row?.hasPrefix(
-            "Resident — 12 m away · 90° ") == true)
+            "Resident — 12 m away · 90° "
+        ) == true)
         XCTAssertTrue(row?.hasSuffix("· RESIDENT") == true)
         XCTAssertFalse(row?.contains("Ada") == true)
         XCTAssertTrue(marker(.other, name: "Ada").textModeRow()?
@@ -925,12 +954,15 @@ final class SlurlAndMinimapTests: XCTestCase {
         // nil locale (existing tests) is unchanged.
         XCTAssertEqual(
             snap.statusLine(zoom: .medium, hasTiles: true, locale: en),
-            "live minimap · span 128 m · north-up")
+            "live minimap · span 128 m · north-up"
+        )
         XCTAssertEqual(
             snap.waypointRowText(locale: en),
-            snap.waypointRowText())
+            snap.waypointRowText()
+        )
         let deStatus = snap.statusLine(
-            zoom: .medium, hasTiles: true, locale: de)
+            zoom: .medium, hasTiles: true, locale: de
+        )
         XCTAssertTrue(deStatus.contains("Live-Minikarte"))
         XCTAssertTrue(deStatus.contains("Nord oben"))
         XCTAssertFalse(deStatus.contains("live minimap"))
@@ -942,9 +974,11 @@ final class SlurlAndMinimapTests: XCTestCase {
             pingType: nil
         )
         XCTAssertEqual(
-            marker.textModeRow(locale: en), marker.textModeRow())
+            marker.textModeRow(locale: en), marker.textModeRow()
+        )
         let deRow = marker.textModeRow(
-            hideResidentNames: true, locale: de)
+            hideResidentNames: true, locale: de
+        )
         XCTAssertTrue(deRow?.hasPrefix("Bewohner —") == true)
         XCTAssertTrue(deRow?.contains("entfernt") == true)
         XCTAssertTrue(deRow?.contains("BEWOHNER") == true)
@@ -952,7 +986,8 @@ final class SlurlAndMinimapTests: XCTestCase {
         XCTAssertFalse(deRow?.contains("Ada") == true)
         XCTAssertEqual(
             marker.displayName(hideResidentNames: true, locale: de),
-            "Bewohner")
+            "Bewohner"
+        )
     }
 
     func testRadarSummaryLocalized1522() {
@@ -981,11 +1016,13 @@ final class SlurlAndMinimapTests: XCTestCase {
             RadarAccessibility.summarizeRadar(
                 avatars: avatars, selfPosition: selfPos,
                 friendIds: [friendId], mutedIds: [blockedId]
-            ))
+            )
+        )
         XCTAssertEqual(
             enSummary,
             "Region radar: 2 avatars nearby, nearest 10 meters "
-                + "East, 1 friend, 1 blocked")
+                + "East, 1 friend, 1 blocked"
+        )
         let deSummary = RadarAccessibility.summarizeRadar(
             avatars: avatars, selfPosition: selfPos,
             friendIds: [friendId], mutedIds: [blockedId],
@@ -1000,18 +1037,23 @@ final class SlurlAndMinimapTests: XCTestCase {
             RadarAccessibility.summarizeRadar(
                 avatars: [], selfPosition: nil, locale: en
             ),
-            RadarAccessibility.emptySummary)
+            RadarAccessibility.emptySummary
+        )
         XCTAssertEqual(
             RadarAccessibility.compassBearing(
                 dx: 0, dy: 1, locale: de
             ),
-            "Norden")
+            "Norden"
+        )
         XCTAssertEqual(
-            RadarMarkerKind.friend.shapeName(in: de), "Raute")
+            RadarMarkerKind.friend.shapeName(in: de), "Raute"
+        )
         XCTAssertEqual(
-            RadarMarkerKind.blocked.spokenName(in: de), "Blockiert")
+            RadarMarkerKind.blocked.spokenName(in: de), "Blockiert"
+        )
         XCTAssertEqual(
-            RadarMarkerKind.resident.shapeName(in: nil), "Circle")
+            RadarMarkerKind.resident.shapeName(in: nil), "Circle"
+        )
     }
 
     func testLogoCrystalDescriptionsLocalized1523() {
@@ -1021,55 +1063,68 @@ final class SlurlAndMinimapTests: XCTestCase {
         // nil locale (existing callers) is unchanged.
         XCTAssertEqual(
             LinkpointLogoSpec.defaultContentDescription(in: en),
-            LinkpointLogoSpec.defaultContentDescription)
+            LinkpointLogoSpec.defaultContentDescription
+        )
         XCTAssertEqual(
             LinkpointLogoSpec.defaultFullContentDescription(in: nil),
-            "Linkpoint, SecondLife Communicator")
+            "Linkpoint, SecondLife Communicator"
+        )
         XCTAssertEqual(
             LinkpointLogoSpec.resolveContentDescription(
                 variant: .full,
-                contentDescription:
-                LinkpointLogoSpec.defaultContentDescription),
-            "Linkpoint, SecondLife Communicator")
+                contentDescription: LinkpointLogoSpec.defaultContentDescription
+            ),
+            "Linkpoint, SecondLife Communicator"
+        )
         XCTAssertNil(
             LinkpointLogoSpec.resolveContentDescription(
-                variant: .full, contentDescription: nil, locale: de))
+                variant: .full, contentDescription: nil, locale: de
+            )
+        )
         // German: default upgrades to the localized Full form,
         // the mark variant speaks the localized default, and
         // custom descriptions pass through untouched.
         XCTAssertEqual(
             LinkpointLogoSpec.resolveContentDescription(
                 variant: .full,
-                contentDescription:
-                LinkpointLogoSpec.defaultContentDescription,
-                locale: de),
-            "Linkpoint, SecondLife-Communicator")
+                contentDescription: LinkpointLogoSpec.defaultContentDescription,
+                locale: de
+            ),
+            "Linkpoint, SecondLife-Communicator"
+        )
         XCTAssertEqual(
             LinkpointLogoSpec.resolveContentDescription(
                 variant: .mark,
-                contentDescription:
-                LinkpointLogoSpec.defaultContentDescription,
-                locale: de),
-            "Linkpoint-Logo")
+                contentDescription: LinkpointLogoSpec.defaultContentDescription,
+                locale: de
+            ),
+            "Linkpoint-Logo"
+        )
         XCTAssertEqual(
             LinkpointLogoSpec.resolveContentDescription(
                 variant: .full,
-                contentDescription: "Custom label", locale: de),
-            "Custom label")
+                contentDescription: "Custom label", locale: de
+            ),
+            "Custom label"
+        )
         XCTAssertEqual(
             CrystalLoaderDefaults.defaultContentDescription(in: de),
-            "Wird geladen")
+            "Wird geladen"
+        )
         XCTAssertEqual(
             CrystalLoaderDefaults.defaultContentDescription(in: nil),
-            "Loading")
+            "Loading"
+        )
         XCTAssertEqual(
             LinkpointCrystalDefaults
                 .defaultContentDescription(in: de),
-            "Linkpoint-Kristall-Logo")
+            "Linkpoint-Kristall-Logo"
+        )
         XCTAssertEqual(
             TeleportCrystalHeroDefaults
                 .defaultContentDescription(in: en),
-            "Teleport transition progress")
+            "Teleport transition progress"
+        )
     }
 
     func testMinimapDistanceLabelsLocalized1524() {
@@ -1082,28 +1137,37 @@ final class SlurlAndMinimapTests: XCTestCase {
         // English and Latin-m locales render the same label.
         XCTAssertEqual(MinimapDistanceLabel.text(metres: 12.6), "13 m")
         XCTAssertEqual(
-            MinimapDistanceLabel.text(metres: 12.4, locale: en), "12 m")
+            MinimapDistanceLabel.text(metres: 12.4, locale: en), "12 m"
+        )
         XCTAssertEqual(
-            MinimapDistanceLabel.text(metres: 12.4, locale: de), "12 m")
+            MinimapDistanceLabel.text(metres: 12.4, locale: de), "12 m"
+        )
         // Locales whose metre symbol differs speak it.
         XCTAssertEqual(
             MinimapDistanceLabel.text(metres: 12.4, locale: ru),
-            "12 \u{043C}")
+            "12 \u{043C}"
+        )
         XCTAssertEqual(
             MinimapDistanceLabel.text(metres: 12.4, locale: ar),
-            "12 \u{0645}")
+            "12 \u{0645}"
+        )
         XCTAssertEqual(
             MinimapDistanceLabel.text(metres: 12.4, locale: zh),
-            "12 \u{7C73}")
+            "12 \u{7C73}"
+        )
         XCTAssertEqual(
             MinimapDistanceLabel.waypointFlagLabel(
-                distanceMetres: 12.4, bearingDegrees: 44.6),
-            "12 m \u{00B7} 45\u{00B0}")
+                distanceMetres: 12.4, bearingDegrees: 44.6
+            ),
+            "12 m \u{00B7} 45\u{00B0}"
+        )
         XCTAssertEqual(
             MinimapDistanceLabel.waypointFlagLabel(
                 distanceMetres: 12.4, bearingDegrees: 44.6,
-                locale: ru),
-            "12 \u{043C} \u{00B7} 45\u{00B0}")
+                locale: ru
+            ),
+            "12 \u{043C} \u{00B7} 45\u{00B0}"
+        )
     }
 
     func testMinimapStatusLineAndWaypointSlurlDestination() {

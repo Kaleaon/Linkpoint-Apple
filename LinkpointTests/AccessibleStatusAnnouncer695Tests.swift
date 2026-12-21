@@ -163,18 +163,22 @@ final class AccessibleStatusAnnouncer695Tests: XCTestCase {
         // Lock off: real name, empty keeps the fallback.
         XCTAssertEqual(shownamesDisplaySender(
             "Ada Resident", hideResidentNames: false,
-            emptyFallback: "—"), "Ada Resident")
+            emptyFallback: "—"
+        ), "Ada Resident")
         XCTAssertEqual(shownamesDisplaySender(
             "", hideResidentNames: false,
-            emptyFallback: "Unknown"), "Unknown")
+            emptyFallback: "Unknown"
+        ), "Unknown")
         // Lock on: anonymised, empty or not; the fallback
         // is never consulted while held.
         XCTAssertEqual(shownamesDisplaySender(
             "Ada Resident", hideResidentNames: true,
-            emptyFallback: "—"), "Resident")
+            emptyFallback: "—"
+        ), "Resident")
         XCTAssertEqual(shownamesDisplaySender(
             "", hideResidentNames: true,
-            emptyFallback: "Unknown"), "Resident")
+            emptyFallback: "Unknown"
+        ), "Resident")
     }
 
     func testTranscriptSenderNameGate1483() {
@@ -182,26 +186,31 @@ final class AccessibleStatusAnnouncer695Tests: XCTestCase {
         // Lock off: real name, empty keeps fallback.
         XCTAssertEqual(Transcript.displaySenderName(
             fromName: "Ada Resident", outgoing: false,
-            fallback: "Partner", hideResidentNames: false),
-            "Ada Resident")
+            fallback: "Partner", hideResidentNames: false
+        ),
+        "Ada Resident")
         XCTAssertEqual(Transcript.displaySenderName(
             fromName: "", outgoing: false,
-            fallback: "Partner", hideResidentNames: false),
-            "Partner")
+            fallback: "Partner", hideResidentNames: false
+        ),
+        "Partner")
         // Lock on: incoming anonymised and the real-name
         // fallback is never consulted; outgoing keeps name.
         XCTAssertEqual(Transcript.displaySenderName(
             fromName: "Ada Resident", outgoing: false,
-            fallback: "Ada Resident", hideResidentNames: true),
-            "Resident")
+            fallback: "Ada Resident", hideResidentNames: true
+        ),
+        "Resident")
         XCTAssertEqual(Transcript.displaySenderName(
             fromName: "", outgoing: false,
-            fallback: "Ada Resident", hideResidentNames: true),
-            "Resident")
+            fallback: "Ada Resident", hideResidentNames: true
+        ),
+        "Resident")
         XCTAssertEqual(Transcript.displaySenderName(
             fromName: "Me Myself", outgoing: true,
-            fallback: "Partner", hideResidentNames: true),
-            "Me Myself")
+            fallback: "Partner", hideResidentNames: true
+        ),
+        "Me Myself")
     }
 
     func testImGroupIdentitySwitchReplacesAnnouncer() {

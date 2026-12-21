@@ -69,6 +69,7 @@ enum PictureInPictureWorldToolsPolicy {
             activeTab: activeTab,
             settingEnabled: settingEnabled,
             deviceSupported: deviceSupported,
-            hasSampleBufferSource: hasSampleBufferSource)
+            hasSampleBufferSource: hasSampleBufferSource
+        )
     }
 }

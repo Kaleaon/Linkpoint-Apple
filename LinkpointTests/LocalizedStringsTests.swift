@@ -47,8 +47,7 @@ final class LocalizedStringsTests: XCTestCase {
             return nil
         }
         if let unit = locEntry["stringUnit"] as? [String: Any],
-            let value = unit["value"] as? String
-        {
+           let value = unit["value"] as? String {
             return value
         }
         // Plural entries carry variations instead of a plain
@@ -65,9 +64,8 @@ final class LocalizedStringsTests: XCTestCase {
         }
         for quantity in ["other"] + plural.keys.sorted() {
             if let variant = plural[quantity] as? [String: Any],
-                let unit = variant["stringUnit"] as? [String: Any],
-                let value = unit["value"] as? String
-            {
+               let unit = variant["stringUnit"] as? [String: Any],
+               let value = unit["value"] as? String {
                 return value
             }
         }
@@ -440,7 +438,6 @@ final class TravellerFallbackNameLabelsTests: XCTestCase {
     }
 }
 
-
 /// Mirror cycle 822 (iOS): planet viewport VoiceOver label
 /// vectors, mirroring Android `c2bf41dc` semantics.
 final class PlanetViewportDescriptionLabelsTests: XCTestCase {
@@ -530,7 +527,6 @@ final class PlanetViewportDescriptionLabelsTests: XCTestCase {
         )
     }
 }
-
 
 /// Session 1648 (iOS): expanded/collapsed VoiceOver state
 /// vectors, mirroring Android `19487cf3` semantics.

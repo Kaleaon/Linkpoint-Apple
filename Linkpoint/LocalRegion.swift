@@ -684,14 +684,12 @@ public struct LocalRegionStartFailureLabels: Equatable, Sendable {
     public var startTimeout: String
     /// Locale captured by `localized(in:)` for plural
     /// resolution; nil for hand-built/English labels.
-    public var localeIdentifier: String? = nil
+    public var localeIdentifier: String?
 
     public static let english = LocalRegionStartFailureLabels(
-        backgroundStart:
-            "Local Region cannot start while Linkpoint is in "
+        backgroundStart: "Local Region cannot start while Linkpoint is in "
             + "the background. Return to the app to resume.",
-        startTimeout:
-            "Local region simulator did not start within "
+        startTimeout: "Local region simulator did not start within "
             + "%lld seconds."
     )
 
@@ -730,8 +728,8 @@ public struct LocalRegionStartFailureLabels: Equatable, Sendable {
             )
             if !trimmed.isEmpty,
                trimmed
-                   != L10n.Shell.Login.localRegionStartTimeout
-                       .rawValue {
+               != L10n.Shell.Login.localRegionStartTimeout
+               .rawValue {
                 return resolved
             }
         }
@@ -768,8 +766,7 @@ public struct LocalRegionStartFailureLabels: Equatable, Sendable {
         )
         if trimmed.isEmpty
             || trimmed.hasPrefix("shell.login.local_region_")
-            || trimmed.hasPrefix("login_local_region_")
-        {
+            || trimmed.hasPrefix("login_local_region_") {
             return fallback
         }
         return value

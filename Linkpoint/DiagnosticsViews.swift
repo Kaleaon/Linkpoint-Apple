@@ -46,8 +46,7 @@ struct BugReportsView: View {
     /// description remains the pre-first-flush fallback.
     private var lastFlushText: String {
         if let outcome = lifecycleStore
-            .diagnosticsLastFlushOutcome
-        {
+            .diagnosticsLastFlushOutcome {
             return BugReportUploadLabels.summary(
                 for: outcome, in: locale
             )

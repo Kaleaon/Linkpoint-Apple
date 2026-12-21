@@ -277,24 +277,26 @@ public enum SharedMediaUrlValidator {
     }
 }
 
+private struct SharedMediaContentRuleTrigger: Encodable {
+    let urlFilter: String
+    let resourceType: [String]
+
+    enum CodingKeys: String, CodingKey {
+        case urlFilter = "url-filter"
+        case resourceType = "resource-type"
+    }
+}
+
 /// Pure-Foundation WebKit Content Blocker JSON builder that compiles
 /// `EndpointSecurityPolicy`, `SharedMediaPreferences`, and `ObjectMediaFace.whitelist`
 /// into ASCII-only `WKContentRuleList` rules covering all WebKit resource types
 /// (including `raw` for `fetch`, `XMLHttpRequest`, and `WebSocket`).
 public enum SharedMediaContentRuleListBuilder {
+    private typealias Trigger = SharedMediaContentRuleTrigger
+
     private struct Rule: Encodable {
         let trigger: Trigger
         let action: Action
-    }
-
-    private struct Trigger: Encodable {
-        let urlFilter: String
-        let resourceType: [String]
-
-        enum CodingKeys: String, CodingKey {
-            case urlFilter = "url-filter"
-            case resourceType = "resource-type"
-        }
     }
 
     private struct Action: Encodable {
