@@ -695,6 +695,8 @@ enum GroupAdminPowers {
     static let changeRoleAbilities: UInt64 = 1 << 10
     /// `GP_GROUP_CHANGE_IDENTITY` (`1 << 11`): Edit group charter, insignia, and enrollment.
     static let changeIdentity: UInt64 = 1 << 11
+    /// `GP_SESSION_MODERATOR` (`1 << 37`): Moderate group chat text and voice sessions.
+    static let sessionModerator: UInt64 = 1 << 37
     /// `GP_NOTICES_SEND` (`1 << 42`): Send group notices.
     static let sendNotices: UInt64 = GroupNoticePowers.sendNotices
     /// `GP_NOTICES_RECEIVE` (`1 << 43`): Receive group notices and view notice history.
@@ -765,6 +767,9 @@ struct GroupMembership: Identifiable, Equatable {
 
     /// Second Life `GP_GROUP_CHANGE_IDENTITY` group ability bit (`1 << 11`).
     static let changeIdentityPowerBit: UInt64 = GroupAdminPowers.changeIdentity
+
+    /// Second Life `GP_SESSION_MODERATOR` group ability bit (`1 << 37`).
+    static let sessionModeratorPowerBit: UInt64 = GroupAdminPowers.sessionModerator
 
     /// Second Life `GP_GROUP_BAN_ACCESS` group ability bit (`1 << 51`).
     static let banMembersPowerBit: UInt64 = GroupAdminPowers.banMembers
@@ -856,6 +861,12 @@ struct GroupMembership: Identifiable, Equatable {
         canEditGroupIdentity
     }
 
+    /// True when `powers` includes `GP_SESSION_MODERATOR` (`1 << 37`),
+    /// permitting text and voice moderation in group chat sessions.
+    var canModerateChat: Bool {
+        (powers & GroupAdminPowers.sessionModerator) != 0
+    }
+
     /// Projection consumed by `ParcelAdminGatingPolicy`.
     var parcelAdminGroup: ParcelAdminGroup {
         ParcelAdminGroup(id: id, powers: powers)
@@ -899,6 +910,350 @@ struct GroupMemberRow: Identifiable, Equatable, Sendable {
     var displayName: String {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? id.uuidString : trimmed
+    }
+}
+
+/// Source of the participant roster rendered in `GroupSessionView`.
+enum GroupSessionRosterSource: Equatable, Sendable {
+    /// Populated from live `ChatterBoxSessionAgentListUpdates` roster updates.
+    case live
+    /// Derived locally from active chat speakers, online group members, and
+    /// active voice speakers when live roster updates are unavailable.
+    case derivedFallback
+
+    var statusNote: String? {
+        switch self {
+        case .live:
+            return nil
+        case .derivedFallback:
+            return "Showing active speakers and online members (live session roster unavailable)."
+        }
+    }
+}
+
+/// One active participant row inside a group chat or conference IM session.
+struct GroupSessionParticipantRow: Identifiable, Equatable, Sendable {
+    let id: UUID
+    let displayName: String
+    let isModerator: Bool
+    let isTextMuted: Bool
+    let isVoiceMuted: Bool
+    let isSpeaking: Bool
+
+    init(
+        id: UUID,
+        displayName: String,
+        isModerator: Bool = false,
+        isTextMuted: Bool = false,
+        isVoiceMuted: Bool = false,
+        isSpeaking: Bool = false
+    ) {
+        self.id = id
+        self.displayName = displayName
+        self.isModerator = isModerator
+        self.isTextMuted = isTextMuted
+        self.isVoiceMuted = isVoiceMuted
+        self.isSpeaking = isSpeaking
+    }
+
+    /// Resolved display label honoring RLVa `@shownames=n` (`hideResidentNames`)
+    /// for remote residents while keeping the local resident's own name readable.
+    func resolvedDisplayName(hideResidentNames: Bool, isSelf: Bool = false) -> String {
+        if hideResidentNames, !isSelf {
+            return "Resident"
+        }
+        let trimmed = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? String(id.uuidString.prefix(8)) : trimmed
+    }
+}
+
+/// Moderation actions sent via Second Life's `ChatSessionRequest` capability.
+enum GroupChatModerationAction: String, CaseIterable, Equatable, Sendable {
+    case muteText
+    case allowText
+    case muteVoice
+    case allowVoice
+    case muteAllText
+    case allowAllText
+    case muteAllVoice
+    case allowAllVoice
+
+    /// True when this action targets the whole session (`session update`)
+    /// rather than a single resident (`mute update`).
+    var isSessionWide: Bool {
+        switch self {
+        case .muteAllText, .allowAllText, .muteAllVoice, .allowAllVoice:
+            return true
+        case .muteText, .allowText, .muteVoice, .allowVoice:
+            return false
+        }
+    }
+
+    /// Second Life `ChatSessionRequest` `method` string.
+    var wireMethod: String {
+        isSessionWide ? "session update" : "mute update"
+    }
+
+    /// LLSD channel key inside `mute_info` / `moderated_mode` (`"text"` or `"voice"`).
+    var wireChannel: String {
+        switch self {
+        case .muteText, .allowText, .muteAllText, .allowAllText:
+            return "text"
+        case .muteVoice, .allowVoice, .muteAllVoice, .allowAllVoice:
+            return "voice"
+        }
+    }
+
+    /// True when muting/restricting traffic; false when allowing traffic.
+    var isMute: Bool {
+        switch self {
+        case .muteText, .muteVoice, .muteAllText, .muteAllVoice:
+            return true
+        case .allowText, .allowVoice, .allowAllText, .allowAllVoice:
+            return false
+        }
+    }
+
+    var menuTitle: String {
+        switch self {
+        case .muteText: return "Mute Text"
+        case .allowText: return "Allow Text"
+        case .muteVoice: return "Mute Voice"
+        case .allowVoice: return "Allow Voice"
+        case .muteAllText: return "Mute All Text"
+        case .allowAllText: return "Allow All Text"
+        case .muteAllVoice: return "Mute All Voice"
+        case .allowAllVoice: return "Allow All Voice"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .muteText: return "text.bubble.fill"
+        case .allowText: return "text.bubble"
+        case .muteVoice: return "mic.slash.fill"
+        case .allowVoice: return "mic.fill"
+        case .muteAllText: return "nosign"
+        case .allowAllText: return "checkmark.bubble"
+        case .muteAllVoice: return "speaker.slash.fill"
+        case .allowAllVoice: return "speaker.wave.2.fill"
+        }
+    }
+
+    func successMessage(targetDisplayName: String?) -> String {
+        let trimmedTarget = targetDisplayName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedTarget: String
+        if let trimmedTarget, !trimmedTarget.isEmpty {
+            resolvedTarget = trimmedTarget
+        } else {
+            resolvedTarget = "resident"
+        }
+        switch self {
+        case .muteText:
+            return "Muted text for \(resolvedTarget)."
+        case .allowText:
+            return "Allowed text for \(resolvedTarget)."
+        case .muteVoice:
+            return "Muted voice for \(resolvedTarget)."
+        case .allowVoice:
+            return "Allowed voice for \(resolvedTarget)."
+        case .muteAllText:
+            return "Muted text for all participants."
+        case .allowAllText:
+            return "Allowed text for all participants."
+        case .muteAllVoice:
+            return "Muted voice for all participants."
+        case .allowAllVoice:
+            return "Allowed voice for all participants."
+        }
+    }
+}
+
+/// Outcome of a `ChatSessionRequest` group/conference moderation request.
+enum GroupChatModerationOutcome: Equatable, Sendable {
+    case succeeded(String)
+    case unavailable(String)
+    case failed(String)
+
+    var message: String {
+        switch self {
+        case .succeeded(let msg), .unavailable(let msg), .failed(let msg):
+            return msg
+        }
+    }
+
+    var isError: Bool {
+        switch self {
+        case .succeeded:
+            return false
+        case .unavailable, .failed:
+            return true
+        }
+    }
+}
+
+/// Pure-Swift participant roster merging and sorting for group and conference
+/// sessions. Prefers live `ChatterBoxSessionAgentListUpdates` rows when present
+/// and falls back cleanly to active chat speakers, online group members, and
+/// active voice speakers otherwise.
+enum GroupSessionParticipantRoster {
+    static func merge(
+        sessionId: UUID,
+        liveParticipants: [GroupSessionParticipantRow]?,
+        chatEntries: [GroupChatEntry],
+        onlineGroupMembers: [GroupMemberRow],
+        voiceParticipants: [VoiceParticipantRow],
+        selfAgentId: UUID? = nil,
+        selfDisplayName: String? = nil,
+        selfIsModerator: Bool = false
+    ) -> (rows: [GroupSessionParticipantRow], source: GroupSessionRosterSource) {
+        let voiceById: [UUID: VoiceParticipantRow] = Dictionary(
+            voiceParticipants.compactMap { row in
+                guard let uuid = UUID(uuidString: row.id) else { return nil }
+                return (uuid, row)
+            },
+            uniquingKeysWith: { first, _ in first }
+        )
+
+        if let liveParticipants, !liveParticipants.isEmpty {
+            let enriched = liveParticipants.map { row -> GroupSessionParticipantRow in
+                let voice = voiceById[row.id]
+                return GroupSessionParticipantRow(
+                    id: row.id,
+                    displayName: row.displayName,
+                    isModerator: row.isModerator,
+                    isTextMuted: row.isTextMuted,
+                    isVoiceMuted: row.isVoiceMuted || (voice?.muted == true),
+                    isSpeaking: row.isSpeaking || (voice?.speaking == true)
+                )
+            }
+            return (sort(enriched), .live)
+        }
+
+        var mergedById: [UUID: GroupSessionParticipantRow] = [:]
+
+        for entry in chatEntries where entry.groupId == sessionId {
+            guard let agentId = entry.fromId else { continue }
+            let trimmed = entry.fromName.trimmingCharacters(in: .whitespacesAndNewlines)
+            let name = trimmed.isEmpty ? String(agentId.uuidString.prefix(8)) : trimmed
+            if mergedById[agentId] == nil {
+                mergedById[agentId] = GroupSessionParticipantRow(
+                    id: agentId,
+                    displayName: name
+                )
+            }
+        }
+
+        for member in onlineGroupMembers where member.groupId == sessionId && member.isOnline {
+            let isMod = (member.agentPowers & GroupAdminPowers.sessionModerator) != 0 || member.isOwner
+            if let existing = mergedById[member.id] {
+                let bestName = existing.displayName.isEmpty ? member.displayName : existing.displayName
+                mergedById[member.id] = GroupSessionParticipantRow(
+                    id: member.id,
+                    displayName: bestName,
+                    isModerator: existing.isModerator || isMod,
+                    isTextMuted: existing.isTextMuted,
+                    isVoiceMuted: existing.isVoiceMuted,
+                    isSpeaking: existing.isSpeaking
+                )
+            } else {
+                mergedById[member.id] = GroupSessionParticipantRow(
+                    id: member.id,
+                    displayName: member.displayName,
+                    isModerator: isMod
+                )
+            }
+        }
+
+        for (agentId, voice) in voiceById where voice.speaking || mergedById[agentId] != nil {
+            if let existing = mergedById[agentId] {
+                mergedById[agentId] = GroupSessionParticipantRow(
+                    id: agentId,
+                    displayName: existing.displayName,
+                    isModerator: existing.isModerator,
+                    isTextMuted: existing.isTextMuted,
+                    isVoiceMuted: existing.isVoiceMuted || voice.muted,
+                    isSpeaking: existing.isSpeaking || voice.speaking
+                )
+            } else {
+                mergedById[agentId] = GroupSessionParticipantRow(
+                    id: agentId,
+                    displayName: voice.displayName,
+                    isVoiceMuted: voice.muted,
+                    isSpeaking: voice.speaking
+                )
+            }
+        }
+
+        if let selfAgentId {
+            let resolvedSelfName: String = {
+                if let name = selfDisplayName?.trimmingCharacters(in: .whitespacesAndNewlines),
+                   !name.isEmpty {
+                    return name
+                }
+                return mergedById[selfAgentId]?.displayName ?? "You"
+            }()
+            if let existing = mergedById[selfAgentId] {
+                mergedById[selfAgentId] = GroupSessionParticipantRow(
+                    id: selfAgentId,
+                    displayName: resolvedSelfName,
+                    isModerator: existing.isModerator || selfIsModerator,
+                    isTextMuted: existing.isTextMuted,
+                    isVoiceMuted: existing.isVoiceMuted,
+                    isSpeaking: existing.isSpeaking
+                )
+            } else if !mergedById.isEmpty {
+                mergedById[selfAgentId] = GroupSessionParticipantRow(
+                    id: selfAgentId,
+                    displayName: resolvedSelfName,
+                    isModerator: selfIsModerator
+                )
+            }
+        }
+
+        return (sort(Array(mergedById.values)), .derivedFallback)
+    }
+
+    private static func sort(_ rows: [GroupSessionParticipantRow]) -> [GroupSessionParticipantRow] {
+        rows.sorted { lhs, rhs in
+            if lhs.isSpeaking != rhs.isSpeaking { return lhs.isSpeaking }
+            if lhs.isModerator != rhs.isModerator { return lhs.isModerator }
+            let order = lhs.displayName.localizedCaseInsensitiveCompare(rhs.displayName)
+            if order != .orderedSame { return order == .orderedAscending }
+            return lhs.id.uuidString < rhs.id.uuidString
+        }
+    }
+}
+
+/// Pure-Swift moderator permission and menu gating rules (D-VMM-3: hidden
+/// completely for non-moderators, never disabled or greyed out).
+enum GroupChatModerationRules {
+    static func canModerateSession(
+        hasActiveSession: Bool,
+        isConference: Bool,
+        membership: GroupMembership?,
+        participants: [GroupSessionParticipantRow],
+        selfAgentId: UUID?
+    ) -> Bool {
+        guard hasActiveSession else { return false }
+        if let selfAgentId,
+           participants.first(where: { $0.id == selfAgentId })?.isModerator == true {
+            return true
+        }
+        if !isConference, membership?.canModerateChat == true {
+            return true
+        }
+        return false
+    }
+
+    static func perParticipantActions(canModerate: Bool) -> [GroupChatModerationAction] {
+        guard canModerate else { return [] }
+        return [.muteText, .allowText, .muteVoice, .allowVoice]
+    }
+
+    static func sessionWideActions(canModerate: Bool) -> [GroupChatModerationAction] {
+        guard canModerate else { return [] }
+        return [.muteAllText, .allowAllText, .muteAllVoice, .allowAllVoice]
     }
 }
 
@@ -1398,19 +1753,34 @@ func mergeGroupConversations(
     sessionNames: [UUID: String] = [:]
 ) -> [GroupConversationRow] {
     var rows: [GroupConversationRow] = []
+    rows.reserveCapacity(memberships.count)
     var seen: Set<UUID> = []
+    seen.reserveCapacity(memberships.count)
     for membership in memberships {
         rows.append(GroupConversationRow(id: membership.id, name: membership.name, isMember: true))
         seen.insert(membership.id)
     }
-    for extraId in activeSessionIds + chatSessionIds + notices.map(\.groupId) {
-        guard !seen.contains(extraId) else { continue }
-        seen.insert(extraId)
+    var firstNoticeNameByGroupId: [UUID: String] = [:]
+    firstNoticeNameByGroupId.reserveCapacity(notices.count)
+    for notice in notices where firstNoticeNameByGroupId[notice.groupId] == nil {
+        firstNoticeNameByGroupId[notice.groupId] = notice.groupName
+    }
+    func appendExtra(_ extraId: UUID) {
+        guard seen.insert(extraId).inserted else { return }
         let sessionName = sessionNames[extraId]?.trimmingCharacters(in: .whitespacesAndNewlines)
         let fallbackName = (sessionName?.isEmpty == false ? sessionName : nil)
-            ?? notices.first(where: { $0.groupId == extraId })?.groupName
+            ?? firstNoticeNameByGroupId[extraId]
             ?? "—"
         rows.append(GroupConversationRow(id: extraId, name: fallbackName, isMember: false))
+    }
+    for extraId in activeSessionIds {
+        appendExtra(extraId)
+    }
+    for extraId in chatSessionIds {
+        appendExtra(extraId)
+    }
+    for notice in notices {
+        appendExtra(notice.groupId)
     }
     return rows
 }

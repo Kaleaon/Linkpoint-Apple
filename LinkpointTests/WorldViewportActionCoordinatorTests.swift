@@ -881,8 +881,167 @@ final class WorldViewportActionCoordinatorTests: XCTestCase {
         XCTAssertTrue(resolved.isAvatar)
         XCTAssertTrue(resolved.isSelfAvatar)
         XCTAssertNil(resolved.paymentTarget)
-        XCTAssertEqual(resolved.avatarActions.map(\.kind), [.profile, .zoomIn, .inspect])
+        XCTAssertEqual(resolved.avatarActions.map(\.kind), [.profile, .sitOnGround, .zoomIn, .inspect])
         XCTAssertTrue(resolved.avatarActions.allSatisfy(\.isEnabled))
+
+        let sitAction = resolved.avatarActions.first { $0.kind == .sitOnGround }
+        XCTAssertEqual(sitAction?.label, "Sit on Ground")
+        XCTAssertEqual(sitAction?.l10nKey, "shell.text_mode.sit_on_ground")
+        XCTAssertEqual(sitAction?.accessibilityIdentifier, "world_pick_sit_on_ground_button")
+        XCTAssertNil(sitAction?.disabledReason)
+    }
+
+    func testSelfAvatarPickPolicyShowsStandUpWhenSeated() {
+        let selfId = UUID()
+        let selfPick = WorldPickResult(
+            localId: 121,
+            fullId: selfId,
+            label: "Self Resident",
+            isHudPrim: false,
+            isAvatar: true,
+            face: 0,
+            uv: .zero,
+            st: .zero,
+            worldPosition: SIMD3<Float>(5, 5, 22),
+            distanceMeters: 0.5
+        )
+
+        let resolved = WorldPickActionResolver.resolve(
+            pick: selfPick,
+            nearbyObjects: [],
+            avatarContext: WorldPickAvatarContext(
+                signedInAgentId: selfId,
+                isConnected: true,
+                isSeated: true
+            )
+        )
+
+        XCTAssertEqual(resolved.avatarActions.map(\.kind), [.profile, .standUp, .zoomIn, .inspect])
+        let standAction = resolved.avatarActions.first { $0.kind == .standUp }
+        XCTAssertEqual(standAction?.label, "Stand Up")
+        XCTAssertEqual(standAction?.l10nKey, "shell.text_mode.stand_up")
+        XCTAssertEqual(standAction?.accessibilityIdentifier, "world_pick_stand_up_button")
+        XCTAssertEqual(standAction?.isEnabled, true)
+        XCTAssertNil(standAction?.disabledReason)
+    }
+
+    func testSelfAvatarPickPolicyDisablesPostureActionsWhenOffline() {
+        let selfId = UUID()
+        let selfPick = WorldPickResult(
+            localId: 121,
+            fullId: selfId,
+            label: "Self Resident",
+            isHudPrim: false,
+            isAvatar: true,
+            face: 0,
+            uv: .zero,
+            st: .zero,
+            worldPosition: SIMD3<Float>(5, 5, 22),
+            distanceMeters: 0.5
+        )
+
+        let standingOffline = WorldPickActionResolver.resolve(
+            pick: selfPick,
+            nearbyObjects: [],
+            avatarContext: WorldPickAvatarContext(
+                signedInAgentId: selfId,
+                isConnected: false,
+                isSeated: false
+            )
+        )
+        let sitAction = standingOffline.avatarActions.first { $0.kind == .sitOnGround }
+        XCTAssertEqual(sitAction?.isEnabled, false)
+        XCTAssertEqual(sitAction?.disabledReason, "Connect to Second Life to sit on the ground.")
+
+        let seatedOffline = WorldPickActionResolver.resolve(
+            pick: selfPick,
+            nearbyObjects: [],
+            avatarContext: WorldPickAvatarContext(
+                signedInAgentId: selfId,
+                isConnected: false,
+                isSeated: true
+            )
+        )
+        let standAction = seatedOffline.avatarActions.first { $0.kind == .standUp }
+        XCTAssertEqual(standAction?.isEnabled, false)
+        XCTAssertEqual(standAction?.disabledReason, "Connect to Second Life to stand up.")
+    }
+
+    func testSelfAvatarPickPolicyEnforcesRlvaSitSitGroundAndUnsitLocks() {
+        let selfId = UUID()
+        let objectId = UUID()
+        let selfPick = WorldPickResult(
+            localId: 121,
+            fullId: selfId,
+            label: "Self Resident",
+            isHudPrim: false,
+            isAvatar: true,
+            face: 0,
+            uv: .zero,
+            st: .zero,
+            worldPosition: SIMD3<Float>(5, 5, 22),
+            distanceMeters: 0.5
+        )
+
+        var sitLockedStore = RlvaRestrictionStore(enabled: true)
+        _ = sitLockedStore.handle(object: objectId, behaviour: "sit", option: "", param: "n")
+        let sitRestrictions = RlvaRuntimeEnforcementCoordinator.runSitRestrictions(from: sitLockedStore)
+        XCTAssertFalse(RlvaRunSitLockPolicy.groundSitChipEnabled(restrictions: sitRestrictions))
+        let sitLockedResolved = WorldPickActionResolver.resolve(
+            pick: selfPick,
+            nearbyObjects: [],
+            avatarContext: WorldPickAvatarContext(
+                signedInAgentId: selfId,
+                isConnected: true,
+                isSeated: false,
+                canSitOnGround: RlvaRunSitLockPolicy.groundSitChipEnabled(restrictions: sitRestrictions),
+                canUnsit: sitRestrictions.canUnsit,
+                sitOnGroundDisabledReason: RlvaRuntimeEnforcementCoordinator.sitBlockedNotice(for: .sitLocked)
+            )
+        )
+        let sitLockedAction = sitLockedResolved.avatarActions.first { $0.kind == .sitOnGround }
+        XCTAssertEqual(sitLockedAction?.isEnabled, false)
+        XCTAssertEqual(sitLockedAction?.disabledReason, "Blocked by RLVa: sitting is restricted.")
+
+        var groundLockedStore = RlvaRestrictionStore(enabled: true)
+        _ = groundLockedStore.handle(object: objectId, behaviour: "sitground", option: "", param: "n")
+        let groundRestrictions = RlvaRuntimeEnforcementCoordinator.runSitRestrictions(from: groundLockedStore)
+        XCTAssertFalse(RlvaRunSitLockPolicy.groundSitChipEnabled(restrictions: groundRestrictions))
+        let groundLockedResolved = WorldPickActionResolver.resolve(
+            pick: selfPick,
+            nearbyObjects: [],
+            avatarContext: WorldPickAvatarContext(
+                signedInAgentId: selfId,
+                isConnected: true,
+                isSeated: false,
+                canSitOnGround: RlvaRunSitLockPolicy.groundSitChipEnabled(restrictions: groundRestrictions),
+                canUnsit: groundRestrictions.canUnsit,
+                sitOnGroundDisabledReason: RlvaRuntimeEnforcementCoordinator.sitBlockedNotice(for: .groundSitLocked)
+            )
+        )
+        let groundLockedAction = groundLockedResolved.avatarActions.first { $0.kind == .sitOnGround }
+        XCTAssertEqual(groundLockedAction?.isEnabled, false)
+        XCTAssertEqual(groundLockedAction?.disabledReason, "Blocked by RLVa: ground sitting is restricted.")
+
+        var unsitLockedStore = RlvaRestrictionStore(enabled: true)
+        _ = unsitLockedStore.handle(object: objectId, behaviour: "unsit", option: "", param: "n")
+        let unsitRestrictions = RlvaRuntimeEnforcementCoordinator.runSitRestrictions(from: unsitLockedStore)
+        XCTAssertFalse(unsitRestrictions.canUnsit)
+        let unsitLockedResolved = WorldPickActionResolver.resolve(
+            pick: selfPick,
+            nearbyObjects: [],
+            avatarContext: WorldPickAvatarContext(
+                signedInAgentId: selfId,
+                isConnected: true,
+                isSeated: true,
+                canSitOnGround: RlvaRunSitLockPolicy.groundSitChipEnabled(restrictions: unsitRestrictions),
+                canUnsit: unsitRestrictions.canUnsit,
+                standUpDisabledReason: RlvaRuntimeEnforcementCoordinator.sitBlockedNotice(for: .unsitLocked)
+            )
+        )
+        let unsitLockedAction = unsitLockedResolved.avatarActions.first { $0.kind == .standUp }
+        XCTAssertEqual(unsitLockedAction?.isEnabled, false)
+        XCTAssertEqual(unsitLockedAction?.disabledReason, "Blocked by RLVa: standing up is restricted.")
     }
 
     func testAvatarPickPolicyDisablesUuidDependentActionsWhenFullIdIsNil() {
@@ -923,6 +1082,8 @@ final class WorldViewportActionCoordinatorTests: XCTestCase {
             case .profile, .sendIm, .addFriend, .offerTeleport, .pay, .toggleMute, .derender, .derenderBlacklist:
                 XCTAssertFalse(action.isEnabled, "\(action.kind) should be disabled without UUID")
                 XCTAssertNotNil(action.disabledReason)
+            case .sitOnGround, .standUp:
+                XCTFail("Self-only posture action \(action.kind) should not appear for another resident")
             }
         }
     }
@@ -960,6 +1121,8 @@ final class WorldViewportActionCoordinatorTests: XCTestCase {
             case .sendIm, .addFriend, .offerTeleport, .pay, .toggleMute, .derender, .derenderBlacklist:
                 XCTAssertFalse(action.isEnabled, "\(action.kind) should be disabled when disconnected")
                 XCTAssertNotNil(action.disabledReason)
+            case .sitOnGround, .standUp:
+                XCTFail("Self-only posture action \(action.kind) should not appear for another resident")
             }
         }
     }

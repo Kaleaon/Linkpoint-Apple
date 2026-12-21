@@ -382,31 +382,23 @@ struct ObjectInteractionSheetView: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(TeleportStore.self) private var teleportStore
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
 
     @State private var metadata: WorldObjectMetadata?
     @State private var taskItems: [ShoppingTaskItem]?
-    @State private var copyBusy = false
     @State private var showingBuySheet = false
     @State private var showingSpendGuardrails = false
     @State private var spendGuardrailConfig = LindenSpendGuardrailConfig()
     @State private var paymentTarget: PaymentTarget?
     @State private var saleMetadata: ObjectSaleMetadata?
     @State private var loadingMetadata = false
-    @State private var contentsStatusMessage: String?
     @State private var actionFeedback: String?
-    @State private var pendingRemoveItem: ShoppingTaskItem?
     @State private var showingDeleteConfirm = false
     @State private var abuseReportPrefill: AbuseReportPrefill?
     @State private var objectMediaSnapshot: ObjectMediaSnapshot?
     @State private var presentedSharedMedia: ObjectMediaSnapshot?
-    @State private var editingScriptTarget: LSLEditorTarget?
-    @State private var showingAddInventoryPicker = false
-    @State private var readingContainedNotecard: ShoppingTaskItem?
-    @State private var containedNotecardBody: String?
-    @State private var containedNotecardLoading = false
-    @State private var containedNotecardError: String?
     @State private var muteBusy = false
 
     private var effectiveMetadata: WorldObjectMetadata {
@@ -468,43 +460,16 @@ struct ObjectInteractionSheetView: View {
         }
     }
 
-    private var canCopyContents: Bool {
-        capabilities.taskInventoryCopy || capabilities.taskInventory
-    }
-
-    private var canRemoveContents: Bool {
-        capabilities.taskInventoryRemove || capabilities.taskInventory
-    }
-
-    private var canInsertContents: Bool {
-        capabilities.taskInventoryInsert || capabilities.taskInventory
-    }
-
-    private var canCreateObjectScript: Bool {
-        capabilities.taskInventoryInsert || capabilities.scriptCompile || capabilities.taskInventory
-    }
-
-    private var contentsCapabilityNotice: String? {
-        guard canMutateContents else { return nil }
-        var missing: [String] = []
-        if !canInsertContents { missing.append("adding items") }
-        if !canRemoveContents { missing.append("removing items") }
-        guard !missing.isEmpty else { return nil }
-        return "This build does not support \(missing.joined(separator: " or ")) in object contents yet."
-    }
-
-    private var liveTaskInventoryItems: [ShoppingTaskItem] {
-        guard canMutateContents else { return [] }
-        return commerceInventoryStore.taskInventoryContents(localId: object.localId) ?? []
-    }
-
-    private func handleTaskInventoryResult(_ result: TaskInventoryActionResult) {
-        switch result {
-        case .succeeded(let message), .pendingBase(let message), .failed(let message):
-            contentsStatusMessage = message
-        case .noSession:
-            contentsStatusMessage = "Not connected to grid."
+    private var canModifyInspectedObject: Bool {
+        if let ownerId = resolvedOwnerId,
+           let selfId = commerceInventoryStore.selfId,
+           ownerId != selfId {
+            return (resolvedEveryoneMask & ObjectBuySheetLogic.permModify) != 0
         }
+        if resolvedOwnerMask != 0 {
+            return (resolvedOwnerMask & ObjectBuySheetLogic.permModify) != 0
+        }
+        return true
     }
 
     private var resolvedSaleType: Int {
@@ -612,62 +577,17 @@ struct ObjectInteractionSheetView: View {
     @ViewBuilder
     private var contentsSection: some View {
         Section {
-            ContentsActionsView(
-                items: capabilities.taskInventory ? (taskItems ?? []) : liveTaskInventoryItems,
-                copyBusy: copyBusy || !canMutateContents,
-                statusMessage: canMutateContents ? contentsStatusMessage : nil,
-                onCopyToInventory: {
-                    if capabilities.taskInventory {
-                        handleCopyAllToInventory()
-                    } else {
-                        handleTaskInventoryResult(
-                            commerceInventoryStore.copyTaskInventoryToInventory(localId: object.localId)
-                        )
-                    }
-                },
-                onCopyAndWear: {
-                    if capabilities.taskInventory {
-                        handleCopyAndWear()
-                    } else {
-                        handleTaskInventoryResult(
-                            commerceInventoryStore.copyTaskInventoryAndWear(localId: object.localId)
-                        )
-                    }
-                },
-                onCopyItem: { item in
-                    if capabilities.taskInventory {
-                        handleCopySingleItem(item)
-                    } else {
-                        handleTaskInventoryResult(
-                            commerceInventoryStore.copyTaskInventoryItem(localId: object.localId, item: item)
-                        )
-                    }
-                },
-                onRemoveItem: { item in
-                    if capabilities.taskInventory {
-                        pendingRemoveItem = item
-                    } else {
-                        handleTaskInventoryResult(
-                            commerceInventoryStore.removeTaskInventoryItem(localId: object.localId, item: item)
-                        )
-                    }
-                },
-                canCopyItems: canCopyContents,
-                canAddItems: canInsertContents,
-                canCreateScript: canCreateObjectScript,
-                canRemoveItems: canRemoveContents,
-                capabilityNotice: contentsCapabilityNotice,
-                onAddFromInventory: {
-                    showingAddInventoryPicker = true
-                },
-                onNewScript: {
-                    handleCreateNewScript()
-                },
-                onOpenItem: { item in
-                    handleOpenTaskItem(item)
+            ObjectContentsWorkspaceView(
+                localId: object.localId,
+                objectId: objectUUID,
+                objectTitle: objectTitle,
+                canModifyObject: canModifyInspectedObject,
+                showsCopyAndWear: true,
+                showsInlineStatusMessage: true,
+                onItemsLoaded: { items in
+                    taskItems = items
                 }
             )
-            .disabled(!canMutateContents)
         } header: {
             Text(L10n.Shell.Docked.contents.key)
                 .accessibilityAddTraits(.isHeader)
@@ -927,6 +847,41 @@ struct ObjectInteractionSheetView: View {
                     }
                     .buttonStyle(.bordered)
                     .frame(maxWidth: .infinity, minHeight: 48)
+                    if object.isAvatar, uuid != lifecycleStore.selfId {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(L10n.Shell.QuickPrefs.avatarRender.key)
+                                .linkpointFont(.subheadline)
+                                .fontWeight(.semibold)
+                            Picker(
+                                L10n.Shell.QuickPrefs.avatarRender.localized(in: locale),
+                                selection: Binding(
+                                    get: { renderingSettingsStore.avatarRenderSetting(for: uuid) },
+                                    set: { nextSetting in
+                                        let accepted = renderingSettingsStore.setAvatarRenderSetting(
+                                            nextSetting,
+                                            for: uuid,
+                                            name: objectTitle,
+                                            selfAvatarId: lifecycleStore.selfId
+                                        )
+                                        actionFeedback = accepted
+                                            ? "Set \(objectTitle) to \(nextSetting.label)."
+                                            : "Could not update render setting for \(objectTitle)."
+                                    }
+                                )
+                            ) {
+                                ForEach(AvatarRenderSetting.allCases, id: \.self) { setting in
+                                    Text(setting.label).tag(setting)
+                                }
+                            }
+                            .pickerStyle(.segmented)
+                            .frame(minHeight: 44)
+                            .accessibilityIdentifier("object_interaction_avatar_render_picker")
+                            Text(L10n.Shell.QuickPrefs.avatarRenderJellydollNote.key)
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.vertical, 4)
+                    }
                     HStack(spacing: 10) {
                         Button(L10n.Shell.Docked.derenderSession.key) {
                             let entry = AssetBlacklistEntry(
@@ -1153,37 +1108,12 @@ struct ObjectInteractionSheetView: View {
             }
             if capabilities.taskInventory {
                 taskItems = await commerceInventoryStore.loadTaskInventory(localId: object.localId) ?? []
-                contentsStatusMessage = nil
             } else if commerceInventoryStore.taskInventoryCapabilityStatus == .available {
                 commerceInventoryStore.requestTaskInventory(localId: object.localId)
                 taskItems = commerceInventoryStore.taskInventoryContents(localId: object.localId) ?? []
-                contentsStatusMessage = nil
             } else {
                 await refreshTaskContents()
             }
-        }
-        .alert(
-            L10n.Shell.Docked.removeTaskItemTitle.key,
-            isPresented: Binding(
-                get: { pendingRemoveItem != nil },
-                set: { if !$0 { pendingRemoveItem = nil } }
-            ),
-            presenting: pendingRemoveItem
-        ) { item in
-            Button(L10n.Shell.Common.remove.key, role: .destructive) {
-                handleRemoveItem(item)
-                pendingRemoveItem = nil
-            }
-            Button(L10n.Common.cancel.key, role: .cancel) {
-                pendingRemoveItem = nil
-            }
-        } message: { item in
-            Text(
-                L10n.Shell.Docked.removeTaskItemConfirm.formatted(
-                    in: locale,
-                    values: ["item": item.name, "object": objectTitle]
-                )
-            )
         }
         .alert(L10n.Shell.Docked.deleteInWorldObjectTitle.key, isPresented: $showingDeleteConfirm) {
             Button(L10n.Shell.Common.delete.key, role: .destructive) {
@@ -1289,49 +1219,6 @@ struct ObjectInteractionSheetView: View {
         .sheet(item: $paymentTarget) { target in
             LindenPaymentView(target: target, onDismiss: { paymentTarget = nil })
         }
-        .sheet(item: $editingScriptTarget) { target in
-            LSLEditorSheetView(target: target) {
-                editingScriptTarget = nil
-            }
-        }
-        .sheet(isPresented: $showingAddInventoryPicker) {
-            ContentsInventoryItemPickerSheet(
-                objectTitle: objectTitle,
-                onSelect: { item in
-                    showingAddInventoryPicker = false
-                    handleAddInventoryItem(item)
-                },
-                onDismiss: {
-                    showingAddInventoryPicker = false
-                }
-            )
-        }
-        .sheet(item: $readingContainedNotecard) { notecardItem in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    if containedNotecardLoading {
-                        AccessibleLoadingRow("Loading notecard…")
-                    } else if let containedNotecardError {
-                        Text(containedNotecardError)
-                            .linkpointFont(.subheadline)
-                            .foregroundStyle(.red)
-                            .linkpointPoliteStatus(containedNotecardError)
-                    } else {
-                        Text(containedNotecardBody ?? "")
-                            .linkpointFont(.body)
-                            .textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
-                .padding()
-            }
-            .linkpointSheetChrome(
-                title: notecardItem.name,
-                dismissLabel: L10n.Common.close,
-                dismissPlacement: .cancellationAction,
-                onDismiss: { readingContainedNotecard = nil }
-            )
-        }
         .linkpointSheetChrome(
             verbatimTitle: objectTitle,
             showsDismissButton: false
@@ -1361,253 +1248,13 @@ struct ObjectInteractionSheetView: View {
     private func refreshTaskContents() async {
         guard let objectUUID else {
             taskItems = []
-            contentsStatusMessage = "Viewing and editing object contents is not available in this build yet."
             return
         }
         if let items = await commerceInventoryStore.requestTaskInventory(objectId: objectUUID) {
             taskItems = items
-            contentsStatusMessage = items.isEmpty ? "No contained items reported for this object." : nil
         } else {
             taskItems = []
-            contentsStatusMessage = "Viewing and editing object contents is not available in this build yet."
         }
-    }
-
-    private func handleCopyAllToInventory() {
-        guard capabilities.taskInventory else {
-            contentsStatusMessage = "Copying object contents to Inventory is not available in this build yet."
-            return
-        }
-        guard let rootId = commerceInventoryStore.inventorySnapshot.rootId else {
-            contentsStatusMessage = "Inventory root folder is not loaded yet."
-            return
-        }
-        let ids = (taskItems ?? []).map(\.itemId)
-        guard !ids.isEmpty else {
-            contentsStatusMessage = "No task inventory items to copy."
-            return
-        }
-        copyBusy = true
-        Task {
-            let ok = await commerceInventoryStore.copyTaskInventory(
-                localId: object.localId,
-                destinationFolderId: rootId,
-                itemIds: ids
-            )
-            copyBusy = false
-            contentsStatusMessage = ok
-                ? "Copied \(ids.count) \(ids.count == 1 ? "item" : "items") to Inventory."
-                : "Could not copy contents from \(objectTitle)."
-        }
-    }
-
-    private func handleCopyAndWear() {
-        guard capabilities.taskInventory else {
-            contentsStatusMessage = "Copy & Wear is not available in this build yet."
-            return
-        }
-        let ids = (taskItems ?? []).map(\.itemId)
-        guard !ids.isEmpty else {
-            contentsStatusMessage = "No task inventory items to copy and wear."
-            return
-        }
-        copyBusy = true
-        Task {
-            let ok = await commerceInventoryStore.copyAndWearTaskInventory(
-                localId: object.localId,
-                objectName: objectTitle,
-                itemIds: ids
-            )
-            copyBusy = false
-            contentsStatusMessage = ok
-                ? "Copied and wore items from \(objectTitle)."
-                : "Could not copy and wear items from \(objectTitle)."
-        }
-    }
-
-    private func handleCopySingleItem(_ item: ShoppingTaskItem) {
-        guard capabilities.taskInventory else {
-            contentsStatusMessage = "Copying \(item.name) to Inventory is not available in this build yet."
-            return
-        }
-        guard let rootId = commerceInventoryStore.inventorySnapshot.rootId else {
-            contentsStatusMessage = "Inventory root folder is not loaded yet."
-            return
-        }
-        copyBusy = true
-        Task {
-            let ok = await commerceInventoryStore.copyTaskInventory(
-                localId: object.localId,
-                destinationFolderId: rootId,
-                itemIds: [item.itemId]
-            )
-            copyBusy = false
-            contentsStatusMessage = ok
-                ? "Copied \"\(item.name)\" to Inventory."
-                : "Could not copy \"\(item.name)\"."
-        }
-    }
-
-    private func handleRemoveItem(_ item: ShoppingTaskItem) {
-        guard canRemoveContents else {
-            contentsStatusMessage = "Removing \(item.name) from object contents is not available in this build yet."
-            return
-        }
-        copyBusy = true
-        Task {
-            let removed = await commerceInventoryStore.removeTaskInventoryItem(
-                localId: object.localId,
-                itemId: item.itemId
-            )
-            copyBusy = false
-            if removed {
-                taskItems?.removeAll { $0.itemId == item.itemId }
-                contentsStatusMessage = "Removed \"\(item.name)\" from \(objectTitle)."
-            } else {
-                contentsStatusMessage = "Could not remove \"\(item.name)\"."
-            }
-        }
-    }
-
-    private func handleAddInventoryItem(_ item: InventoryItemInfo) {
-        guard canInsertContents else {
-            contentsStatusMessage = "Adding items to object contents is not available in this build yet."
-            return
-        }
-        copyBusy = true
-        Task {
-            let inserted = await commerceInventoryStore.insertTaskInventoryItem(
-                localId: object.localId,
-                itemId: item.id
-            )
-            if inserted {
-                taskItems = await commerceInventoryStore.loadTaskInventory(localId: object.localId) ?? taskItems
-                contentsStatusMessage = "Added \"\(item.name)\" to \(objectTitle)."
-            } else {
-                contentsStatusMessage = "Could not add \"\(item.name)\" to \(objectTitle)."
-            }
-            copyBusy = false
-        }
-    }
-
-    private func handleCreateNewScript() {
-        guard canCreateObjectScript else {
-            contentsStatusMessage = "Creating scripts inside object contents is not available in this build yet."
-            return
-        }
-        let existingIds = Set((taskItems ?? []).map(\.itemId))
-        copyBusy = true
-        Task {
-            let created = await commerceInventoryStore.createTaskScript(localId: object.localId)
-            if created {
-                let refreshed = await commerceInventoryStore.loadTaskInventory(localId: object.localId) ?? []
-                taskItems = refreshed
-                contentsStatusMessage = "Created a new script in \(objectTitle)."
-                if let newScript = refreshed.first(where: { $0.isScript && !existingIds.contains($0.itemId) })
-                    ?? refreshed.last(where: \.isScript) {
-                    editingScriptTarget = .objectScript(
-                        localId: object.localId,
-                        objectName: objectTitle,
-                        item: newScript
-                    )
-                }
-            } else {
-                contentsStatusMessage = "Could not create a new script in \(objectTitle)."
-            }
-            copyBusy = false
-        }
-    }
-
-    private func handleOpenTaskItem(_ item: ShoppingTaskItem) {
-        if item.isScript {
-            editingScriptTarget = .objectScript(
-                localId: object.localId,
-                objectName: objectTitle,
-                item: item
-            )
-            return
-        }
-        if item.isNotecard {
-            readingContainedNotecard = item
-            containedNotecardBody = nil
-            containedNotecardError = nil
-            guard let assetId = item.assetId else {
-                containedNotecardLoading = false
-                containedNotecardError = "This contained notecard has no readable asset ID."
-                return
-            }
-            containedNotecardLoading = true
-            commerceInventoryStore.fetchNotecardText(assetId: assetId) { body, error in
-                Task { @MainActor in
-                    containedNotecardLoading = false
-                    if let error {
-                        containedNotecardError = error.localizedDescription
-                    } else {
-                        containedNotecardBody = body ?? ""
-                    }
-                }
-            }
-        }
-    }
-}
-
-/// Compact picker sheet for selecting an inventory item to insert into a rezzed object's contents.
-private struct ContentsInventoryItemPickerSheet: View {
-    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
-    @Environment(\.locale) private var locale
-    let objectTitle: String
-    let onSelect: (InventoryItemInfo) -> Void
-    let onDismiss: () -> Void
-
-    @State private var searchQuery = ""
-
-    private var matchingItems: [InventoryItemInfo] {
-        let allItems = commerceInventoryStore.inventorySnapshot.items.values.flatMap { $0 }
-        let trimmed = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        let filtered = trimmed.isEmpty
-            ? allItems
-            : allItems.filter { $0.name.localizedCaseInsensitiveContains(trimmed) }
-        return filtered.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-    }
-
-    var body: some View {
-        List {
-            if matchingItems.isEmpty {
-                Text(L10n.Shell.Ui.noMatchingInventoryItems.key)
-                    .linkpointFont(.subheadline)
-                    .foregroundStyle(.secondary)
-            } else {
-                ForEach(matchingItems) { item in
-                    Button {
-                        onSelect(item)
-                    } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: ObjectBuySheetLogic.taskItemSymbol(assetType: item.assetType))
-                                .foregroundStyle(.secondary)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(item.name)
-                                    .linkpointFont(.body)
-                                    .lineLimit(1)
-                                Text(InventoryActionLogic.assetTypeLabel(item.assetType))
-                                    .linkpointFont(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                        }
-                        .frame(minHeight: 44)
-                    }
-                    .accessibilityIdentifier("contents_picker_item")
-                }
-            }
-        }
-        .linkpointFormSurface()
-        .searchable(text: $searchQuery, prompt: "Search Inventory")
-        .linkpointSheetChrome(
-            title: L10n.Shell.Ui.addToObject.formatted(in: locale, ["name": objectTitle]),
-            dismissLabel: L10n.Common.cancel,
-            dismissPlacement: .cancellationAction,
-            onDismiss: onDismiss
-        )
     }
 }
 
@@ -2580,17 +2227,13 @@ struct DockedPoserPanelHost: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(SelfPoserPreset.allCases) { preset in
-                            let isSelected = cameraDirectorStore.activeSelfPoserPreset == preset
-                            Button {
+                            AccessibleFilterChip(
+                                label: presetLabel(preset).localized(in: locale),
+                                isSelected: cameraDirectorStore.activeSelfPoserPreset == preset,
+                                minHeight: minTouchTarget
+                            ) {
                                 cameraDirectorStore.applySelfPoserPreset(preset)
-                            } label: {
-                                Text(presetLabel(preset).key)
-                                    .linkpointFont(.subheadline)
-                                    .padding(.horizontal, 12)
-                                    .frame(minHeight: minTouchTarget)
                             }
-                            .buttonStyle(.bordered)
-                            .tint(isSelected ? .accentColor : .secondary)
                             .accessibilityIdentifier("poser_preset_\(preset.rawValue)")
                         }
                     }
@@ -2605,17 +2248,13 @@ struct DockedPoserPanelHost: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(SelfPoserJoint.allCases) { joint in
-                            let isSelected = selectedJoint == joint
-                            Button {
+                            AccessibleFilterChip(
+                                label: jointLabel(joint).localized(in: locale),
+                                isSelected: selectedJoint == joint,
+                                minHeight: minTouchTarget
+                            ) {
                                 selectedJoint = joint
-                            } label: {
-                                Text(jointLabel(joint).key)
-                                    .linkpointFont(.subheadline)
-                                    .padding(.horizontal, 12)
-                                    .frame(minHeight: minTouchTarget)
                             }
-                            .buttonStyle(.bordered)
-                            .tint(isSelected ? .accentColor : .secondary)
                             .accessibilityIdentifier("poser_joint_\(joint.rawValue)")
                         }
                     }
@@ -3301,6 +2940,9 @@ struct DockedPhotoToolsPanelHost: View {
                     .accessibilityAddTraits(.isHeader)
             }
 
+            cameraOpticsSection
+            exposureToneMappingSection
+            sunPositionSection
             depthOfFieldSection
             studioLightSection
 
@@ -3506,6 +3148,65 @@ struct DockedPhotoToolsPanelHost: View {
             y: 128,
             z: 25
         )
+    }
+
+    private var cameraOpticsSection: some View {
+        Section {
+            CameraOpticsControlsContent(
+                identifiers: CameraOpticsControlIdentifiers(
+                    fovSlider: "photo_tools_fov_slider",
+                    resetButton: "photo_tools_fov_reset_button"
+                ),
+                minTouchTarget: 44
+            )
+        } header: {
+            Text(L10n.Shell.Docked.photoToolsOpticsSection.key)
+                .accessibilityAddTraits(.isHeader)
+        } footer: {
+            Text(L10n.Shell.Docked.photoToolsOpticsFooter.key)
+                .linkpointFont(.footnote)
+        }
+    }
+
+    private var exposureToneMappingSection: some View {
+        Section {
+            ExposureToneMappingControlsContent(
+                identifiers: ExposureToneMappingControlIdentifiers(
+                    exposureSlider: "photo_tools_exposure_slider",
+                    toneMapperPicker: "photo_tools_tone_mapper_picker",
+                    resetButton: "photo_tools_grading_reset_button"
+                ),
+                minTouchTarget: 44
+            )
+        } header: {
+            Text(L10n.Shell.Docked.photoToolsGradingSection.key)
+                .accessibilityAddTraits(.isHeader)
+        } footer: {
+            Text(L10n.Shell.Docked.photoToolsGradingFooter.key)
+                .linkpointFont(.footnote)
+        }
+    }
+
+    private var sunPositionSection: some View {
+        Section {
+            SunPositionControlsContent(
+                identifiers: SunPositionControlIdentifiers(
+                    azimuthSlider: "photo_tools_sun_azimuth_slider",
+                    elevationSlider: "photo_tools_sun_elevation_slider",
+                    revertButton: "photo_tools_sun_revert_button"
+                ),
+                minTouchTarget: 44,
+                onRevert: {
+                    applyQuickSkyPreview(.region)
+                }
+            )
+        } header: {
+            Text(L10n.Shell.Docked.photoToolsSunSection.key)
+                .accessibilityAddTraits(.isHeader)
+        } footer: {
+            Text(L10n.Shell.Docked.photoToolsSunFooter.key)
+                .linkpointFont(.footnote)
+        }
     }
 
     private var depthOfFieldSection: some View {

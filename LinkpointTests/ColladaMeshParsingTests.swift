@@ -367,4 +367,250 @@ final class ColladaMeshParsingTests: XCTestCase {
             [0, 1, 2, -3]
         )
     }
+
+    // MARK: - Multi-LOD, Physics, Rigging & Fail-Closed LLMesh Encoding
+
+    private func makeSimpleTriangleModel(name: String, scale: Float = 1.0, rigged: Bool = false) -> ParsedModel {
+        let identity: [Float] = [
+            1, 0, 0, 0,
+            0, 1, 0, 0,
+            0, 0, 1, 0,
+            0, 0, 0, 1,
+        ]
+        let positions: [Float] = [
+            0, 0, 0,
+            scale, 0, 0,
+            0, scale, 0,
+        ]
+        let normals: [Float] = [
+            0, 0, 1,
+            0, 0, 1,
+            0, 0, 1,
+        ]
+        let uvs: [Float] = [0, 0, 1, 0, 0, 1]
+        let indices: [Int] = [0, 1, 2]
+        let skinJoints: [Int]? = rigged ? [0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0] : nil
+        let skinWeights: [Float]? = rigged ? [0.75, 0.25, 0, 0, 0.5, 0.5, 0, 0, 1.0, 0, 0, 0] : nil
+        let submesh = SubmeshInput(
+            name: name,
+            positions: positions,
+            normals: normals,
+            uvs: uvs,
+            indices: indices,
+            skinJoints: skinJoints,
+            skinWeights: skinWeights
+        )
+        let skin: MeshSkin? = rigged ? MeshSkin(
+            jointNames: ["mPelvis", "mTorso"],
+            bindShape: identity,
+            inverseBind: [identity, identity]
+        ) : nil
+        return ParsedModel(name: name, submeshes: [submesh], skin: skin)
+    }
+
+    func testEncodeToLlMeshMultiLodPhysicsConvexAndSkinHeaderOffsetsAndSizes() throws {
+        let high = makeSimpleTriangleModel(name: "RiggedCrate", scale: 2.0, rigged: true)
+        let medium = makeSimpleTriangleModel(name: "RiggedCrate_MED", scale: 2.0)
+        let low = makeSimpleTriangleModel(name: "RiggedCrate_LOW", scale: 2.0)
+        let lowest = makeSimpleTriangleModel(name: "RiggedCrate_LOWEST", scale: 2.0)
+        let physicsShape = makeSimpleTriangleModel(name: "RiggedCrate_PHYS", scale: 2.0)
+        let convexHull = try MeshUploadEncoder.generateBoundingBoxConvexHull(from: high)
+
+        let encoded = try MeshUploadEncoder.encodeToLlMeshWithBlockSizes(
+            high,
+            mediumLod: medium,
+            lowLod: low,
+            lowestLod: lowest,
+            physicsShape: physicsShape,
+            physicsConvex: convexHull,
+            skin: high.skin
+        )
+
+        XCTAssertGreaterThan(encoded.blockSizes.highLod, 0)
+        XCTAssertNotNil(encoded.blockSizes.mediumLod)
+        XCTAssertNotNil(encoded.blockSizes.lowLod)
+        XCTAssertNotNil(encoded.blockSizes.lowestLod)
+        XCTAssertNotNil(encoded.blockSizes.physicsShape)
+        XCTAssertNotNil(encoded.blockSizes.physicsConvex)
+        XCTAssertNotNil(encoded.blockSizes.skin)
+        XCTAssertEqual(encoded.blockSizes.totalBytes, encoded.data.count)
+
+        let headerAscii = String(decoding: encoded.data.prefix(512), as: UTF8.self)
+        for key in ["high_lod", "medium_lod", "low_lod", "lowest_lod", "physics_shape", "physics_convex", "skin"] {
+            XCTAssertTrue(headerAscii.contains(key), "LLMesh header missing expected section key '\(key)'")
+        }
+
+        // Verify total deflated payload matches sum of block sizes and sits after header.
+        let payloadSum = encoded.blockSizes.highLod
+            + (encoded.blockSizes.mediumLod ?? 0)
+            + (encoded.blockSizes.lowLod ?? 0)
+            + (encoded.blockSizes.lowestLod ?? 0)
+            + (encoded.blockSizes.physicsShape ?? 0)
+            + (encoded.blockSizes.physicsConvex ?? 0)
+            + (encoded.blockSizes.skin ?? 0)
+        XCTAssertGreaterThan(encoded.data.count, payloadSum)
+    }
+
+    func testGenerateBoundingBoxConvexHullProducesValidEightCornerHull() throws {
+        let model = makeSimpleTriangleModel(name: "Box", scale: 3.0)
+        let hull = try MeshUploadEncoder.generateBoundingBoxConvexHull(from: model)
+        XCTAssertEqual(hull.vertices.count, 8 * 3)
+        XCTAssertEqual(hull.min[0], 0, accuracy: 0.001)
+        XCTAssertEqual(hull.min[1], 0, accuracy: 0.001)
+        XCTAssertEqual(hull.max[0], 3.0, accuracy: 0.001)
+        XCTAssertEqual(hull.max[1], 3.0, accuracy: 0.001)
+    }
+
+    func testColladaRiggedMeshSkinParsingAndGlbRoundTrip() throws {
+        let riggedDae = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
+          <asset><up_axis>Z_UP</up_axis><unit meter="1.0"/></asset>
+          <library_geometries>
+            <geometry id="tri-mesh" name="RiggedTri">
+              <mesh>
+                <source id="tri-pos">
+                  <float_array id="tri-pos-arr" count="9">0 0 0 1 0 0 0 1 0</float_array>
+                  <technique_common><accessor source="#tri-pos-arr" count="3" stride="3"/></technique_common>
+                </source>
+                <vertices id="tri-verts">
+                  <input semantic="POSITION" source="#tri-pos"/>
+                </vertices>
+                <triangles count="1">
+                  <input semantic="VERTEX" source="#tri-verts" offset="0"/>
+                  <p>0 1 2</p>
+                </triangles>
+              </mesh>
+            </geometry>
+          </library_geometries>
+          <library_controllers>
+            <controller id="tri-skin-ctrl" name="RiggedTriSkin">
+              <skin source="#tri-mesh">
+                <bind_shape_matrix>1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1</bind_shape_matrix>
+                <source id="skin-joints">
+                  <Name_array id="skin-joints-arr" count="2">mPelvis mTorso</Name_array>
+                  <technique_common><accessor source="#skin-joints-arr" count="2" stride="1"/></technique_common>
+                </source>
+                <source id="skin-inv-bind">
+                  <float_array id="skin-inv-bind-arr" count="32">
+                    1 0 0 0  0 1 0 0  0 0 1 0  0 0 0 1
+                    1 0 0 0  0 1 0 1  0 0 1 0  0 0 0 1
+                  </float_array>
+                  <technique_common><accessor source="#skin-inv-bind-arr" count="2" stride="16"/></technique_common>
+                </source>
+                <source id="skin-weights">
+                  <float_array id="skin-weights-arr" count="4">1.0 0.75 0.25 0.5</float_array>
+                  <technique_common><accessor source="#skin-weights-arr" count="4" stride="1"/></technique_common>
+                </source>
+                <joints>
+                  <input semantic="JOINT" source="#skin-joints"/>
+                  <input semantic="INV_BIND_MATRIX" source="#skin-inv-bind"/>
+                </joints>
+                <vertex_weights count="3">
+                  <input semantic="JOINT" source="#skin-joints" offset="0"/>
+                  <input semantic="WEIGHT" source="#skin-weights" offset="1"/>
+                  <vcount>1 2 2</vcount>
+                  <v>0 0 0 1 1 2 0 3 1 3</v>
+                </vertex_weights>
+              </skin>
+            </controller>
+          </library_controllers>
+        </COLLADA>
+        """
+        let daeData = Data(riggedDae.utf8)
+
+        // Direct Collada -> glTF (.glb) conversion preserves MeshSkin + JOINTS_0/WEIGHTS_0.
+        let converted = try ColladaToGltfConverter.convert(daeData, fileName: "rigged.dae")
+        XCTAssertTrue(converted.parsedModel.hasRigging)
+        XCTAssertEqual(converted.parsedModel.skin?.jointNames, ["mPelvis", "mTorso"])
+        XCTAssertEqual(converted.parsedModel.skin?.inverseBind.count, 2)
+        // Row-major [0 1 0 1] on row 1 transposes to column 3, element 13 (y translation) = 1.
+        XCTAssertEqual(converted.parsedModel.skin?.inverseBind[1][13] ?? 0, 1.0, accuracy: 0.0001)
+        XCTAssertTrue(converted.gltfJson.contains("\"skins\""))
+        XCTAssertTrue(converted.gltfJson.contains("\"JOINTS_0\""))
+        XCTAssertTrue(converted.gltfJson.contains("\"WEIGHTS_0\""))
+
+        // Round-trip .glb through MeshUploadEncoder.parseGlb and encode LLMesh with skin block.
+        let roundTripped = try MeshUploadEncoder.parseGlb(converted.glbBytes, fileName: "rigged.glb")
+        XCTAssertTrue(roundTripped.hasRigging)
+        XCTAssertEqual(roundTripped.skin?.jointNames, ["mPelvis", "mTorso"])
+        XCTAssertEqual(roundTripped.submeshes[0].skinJoints?.count, 12)
+        XCTAssertEqual(roundTripped.submeshes[0].skinWeights?.count, 12)
+
+        let llMesh = try MeshUploadEncoder.encodeToLlMeshWithBlockSizes(
+            roundTripped,
+            skin: roundTripped.skin
+        )
+        XCTAssertNotNil(llMesh.blockSizes.skin)
+        XCTAssertGreaterThan(llMesh.blockSizes.skin ?? 0, 0)
+    }
+
+    func testEncodeToLlMeshFailsClosedOnVertexLimitAndMalformedSkinBuffers() {
+        let identity: [Float] = [
+            1, 0, 0, 0,
+            0, 1, 0, 0,
+            0, 0, 1, 0,
+            0, 0, 0, 1,
+        ]
+        // > 65,535 vertices must fail closed.
+        let hugePositions = [Float](repeating: 0, count: 65536 * 3)
+        let hugeModel = ParsedModel(
+            name: "TooBig",
+            submeshes: [SubmeshInput(name: "huge", positions: hugePositions, normals: [], uvs: [], indices: [0, 1, 2])]
+        )
+        XCTAssertThrowsError(try MeshUploadEncoder.encodeToLlMesh(hugeModel))
+
+        // Out-of-range joint index in skinJoints must fail closed.
+        let badJointSubmesh = SubmeshInput(
+            name: "bad",
+            positions: [0, 0, 0, 1, 0, 0, 0, 1, 0],
+            normals: [0, 0, 1, 0, 0, 1, 0, 0, 1],
+            uvs: [0, 0, 1, 0, 0, 1],
+            indices: [0, 1, 2],
+            skinJoints: [99, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            skinWeights: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]
+        )
+        let skin = MeshSkin(
+            jointNames: ["mPelvis"],
+            bindShape: identity,
+            inverseBind: [identity]
+        )
+        let badSkinModel = ParsedModel(name: "BadSkin", submeshes: [badJointSubmesh], skin: skin)
+        XCTAssertThrowsError(try MeshUploadEncoder.encodeToLlMesh(badSkinModel, skin: skin))
+    }
+
+    func testSingleFileColladaAndGlbUploadRegressionWithoutAuxiliaryFiles() throws {
+        let simpleDae = """
+        <COLLADA version="1.4.1">
+          <library_geometries>
+            <geometry id="g1" name="Simple">
+              <mesh>
+                <source id="p">
+                  <float_array id="pa" count="9">0 0 0 1 0 0 0 1 0</float_array>
+                  <technique_common><accessor source="#pa" count="3" stride="3"/></technique_common>
+                </source>
+                <vertices id="v"><input semantic="POSITION" source="#p"/></vertices>
+                <triangles count="1"><input semantic="VERTEX" source="#v" offset="0"/><p>0 1 2</p></triangles>
+              </mesh>
+            </geometry>
+          </library_geometries>
+        </COLLADA>
+        """
+        let daeInspection = try AssetUploadLogic.convertColladaToGltfAndPrepareMesh(
+            daeBytes: Data(simpleDae.utf8),
+            fileName: "simple.dae"
+        )
+        XCTAssertFalse(daeInspection.llMeshBytes.isEmpty)
+        XCTAssertNil(daeInspection.blockSizes.mediumLod)
+        XCTAssertNil(daeInspection.blockSizes.physicsConvex)
+        XCTAssertNil(daeInspection.blockSizes.skin)
+
+        let glbBytes = try XCTUnwrap(daeInspection.glbBytes)
+        let glbInspection = try AssetUploadLogic.prepareDirectGltfMesh(
+            bytes: glbBytes,
+            fileName: "simple.glb"
+        )
+        XCTAssertFalse(glbInspection.llMeshBytes.isEmpty)
+        XCTAssertEqual(glbInspection.parsedModel.submeshes.count, 1)
+    }
 }

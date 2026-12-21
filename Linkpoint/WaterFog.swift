@@ -52,9 +52,9 @@
 //   viewer would run `atmosFragLighting` there; the trunk has
 //   no such term — E-2 CLOSED). Below it the colour is
 //   multiplied by D and the linear fog colour × L is added.
-// - Shoreline / depth fade is CLOSED as a non-gap
-//   (`SHORELINE_FADE` never defined, fade = 1) — do not
-//   re-open it.
+// - Shoreline / depth fade is implemented via the shared sampleable
+//   refraction depth buffer (`uRefractionDepthMap`, `uShoreFadeDepth`,
+//   `uShoreFoamDepth`, `uShoreFoamStrength`) in `water.mat` and `water_lit.mat`.
 //
 // WHERE THE TERM LANDS (the shared compiled `.filamat` set —
 // README "Stack"; the `.mat` source lives in the Android repo
@@ -463,5 +463,40 @@ struct WaterFogBinding: Equatable {
             .float(name: "uWaterHeight", value: parameters.waterHeight),
             .float3(name: "uEyePos", value: eye),
         ]
+    }
+}
+
+/// Default shoreline feathering and procedural shallow-water foam parameters
+/// matching `materials/water.mat` and `materials/water_lit.mat`.
+enum WaterShorelineDefaults {
+    static let shoreFadeDepthMeters: Float = 0.35
+    static let shoreFoamDepthMeters: Float = 0.65
+    static let shoreFoamStrength: Float = 0.55
+}
+
+/// Pure-Swift directional shadow switching policy for water surfaces (`water.mat` vs `water_lit.mat`).
+struct WaterShadowSwitchState: Equatable {
+    let hasLitMaterial: Bool
+    private(set) var useLitWater: Bool = false
+
+    struct Decision: Equatable {
+        let useLitWater: Bool
+        let receiveShadows: Bool
+        let materialChanged: Bool
+    }
+
+    init(hasLitMaterial: Bool) {
+        self.hasLitMaterial = hasLitMaterial
+    }
+
+    mutating func resolve(shadowsActive: Bool, isUnderwater: Bool) -> Decision {
+        let desiredLit = hasLitMaterial && shadowsActive && !isUnderwater
+        let changed = desiredLit != useLitWater
+        useLitWater = desiredLit
+        return Decision(
+            useLitWater: desiredLit,
+            receiveShadows: desiredLit,
+            materialChanged: changed
+        )
     }
 }

@@ -57,11 +57,6 @@
 	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
-	<key>NSAppTransportSecurity</key>
-	<dict>
-		<key>NSAllowsLocalNetworking</key>
-		<true/>
-	</dict>
 	<key>NSCameraUsageDescription</key>
 	<string>Linkpoint uses the camera to capture square textures for Upload Studio and free local prim texture previews.</string>
 	<key>NSLocalNetworkUsageDescription</key>
