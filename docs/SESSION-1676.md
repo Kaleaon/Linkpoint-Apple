@@ -1,1 +1,25 @@
-# Session 1676 - people presence/follow labels\n\nAndroid delta since c0113309: b743a60d Italian\napostrophe escape, d3a3fda4 duplicate declaration\nremoval (no iOS contract), 9926675d localized people\npresence/follow labels - taken. Apple 67718976..\n0f6bfd9e was 18 Stitch merges (ARKit poser, Metal\nbillboards, chat digest) - iOS-origin contract out.\nCI on 0f6bfd9e at audit: ShellCheck failure class,\nAppetize pending, Swift Lint queued.\n\nCatalog shell.people.presence_online/offline,\nstatus_unknown, badge_blocked, follow, stop 6 keys\nx11 verbatim Android 9926675d (5447 -> 5453,\npre-existing semantically unchanged), typed\nL10n.Shell.People keys + allKeys,\nPeoplePresenceAndFollowLabels (822/830 degradation;\nunknown presence is its own label, never offline;\nblocked appends " - " style separator as Android),\nfriend row visible + VoiceOver presence localized\nin in-app locale. iOS FriendRow.online is\nnon-optional and the row has no blocked/follow\nsurface, so unknown/blocked/follow/stop are\npolicy-ready, disclosed. 4 XCTest.\nUNVERIFIED-ON-APPLE (no Xcode).\n
+# Session 1676 - people presence/follow labels
+
+Android delta since c0113309: b743a60d Italian
+apostrophe escape, d3a3fda4 duplicate declaration
+removal (no iOS contract), 9926675d localized people
+presence/follow labels - taken. Apple 67718976..
+0f6bfd9e was 18 Stitch merges (ARKit poser, Metal
+billboards, chat digest) - iOS-origin contract out.
+CI on 0f6bfd9e at audit: ShellCheck failure class,
+Appetize pending, Swift Lint queued.
+
+Catalog shell.people.presence_online/offline,
+status_unknown, badge_blocked, follow, stop 6 keys
+x11 verbatim Android 9926675d (5447 -> 5453,
+pre-existing semantically unchanged), typed
+L10n.Shell.People keys + allKeys,
+PeoplePresenceAndFollowLabels (822/830 degradation;
+unknown presence is its own label, never offline;
+blocked appends " - " style separator as Android),
+friend row visible + VoiceOver presence localized
+in in-app locale. iOS FriendRow.online is
+non-optional and the row has no blocked/follow
+surface, so unknown/blocked/follow/stop are
+policy-ready, disclosed. 4 XCTest.
+UNVERIFIED-ON-APPLE (no Xcode).
