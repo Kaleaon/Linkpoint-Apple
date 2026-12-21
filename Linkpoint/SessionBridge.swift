@@ -1317,6 +1317,7 @@ final class SessionBridge {
             guard let self else { return }
             let policy = self.lifecycleStore.endpointSecurityPolicy
             self.commerceInventoryStore.applyEndpointSecurityPolicy(policy)
+            self.renderingSettingsStore.updateEndpointSecurityPolicy(policy)
             self.socialChatStore.applyEndpointSecurityPolicy(policy)
             self.commerceInventoryStore.applyCapabilities(caps)
             self.renderingSettingsStore.applyCapabilities(caps)
@@ -5601,6 +5602,7 @@ final class SessionBridge {
         lifecycleStore.updateEndpointSecurityPolicy(allowsLocal: gridPolicy.allowsLocal)
         teleportStore.updateEndpointSecurityPolicy(gridPolicy)
         commerceInventoryStore.updateEndpointSecurityPolicy(gridPolicy)
+        renderingSettingsStore.updateEndpointSecurityPolicy(gridPolicy)
         inWorldAudioEngine.updateEndpointSecurityPolicy(gridPolicy)
 
         // CRITICAL (Requirement 4): subscribe ALL Kotlin StateFlow & SharedFlow
@@ -5671,7 +5673,8 @@ final class SessionBridge {
                     self.renderingSettingsStore.bindSession(
                         gridKey: grid.key,
                         name: name,
-                        selfAvatarId: agentUuid
+                        selfAvatarId: agentUuid,
+                        endpointSecurityPolicy: gridPolicy
                     )
                     session.setAlwaysRun(enabled: self.renderingSettingsStore.quickPrefsAlwaysRun)
                     self.cameraDirectorStore.bindSession(gridKey: grid.key, name: name)
