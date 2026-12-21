@@ -128,6 +128,7 @@ let package = Package(
                 "FilamentLegacyBumpCache.swift",
                 "FilamentMetalBridge.h",
                 "FilamentMetalBridge.mm",
+                "FilamentTextureUploads.swift",
                 "FilamentWorldRenderEngine.swift",
                 "FriendsScreenView.swift",
                 "GamepadMappingView.swift",
