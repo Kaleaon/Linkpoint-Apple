@@ -343,7 +343,9 @@ struct ObjectBuySheetView: View {
                                     .linkpointFont(.subheadline)
                                     .fontWeight(.semibold)
                                     .lineLimit(1)
-                                Text(item.subtitle)
+                                Text(item.subtitle(
+                                        labels: ObjectBuyNextOwnerPermLabels
+                                            .localized(in: locale)))
                                     .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)
@@ -726,7 +728,7 @@ struct ContentsActionsView: View {
                 Text(item.name)
                     .linkpointFont(.body)
                     .lineLimit(1)
-                Text("\(item.typeLabel) · \(item.permissionSummary)")
+                Text("\(item.typeLabel) · \(item.permissionSummary(labels: ObjectBuyNextOwnerPermLabels.localized(in: locale)))")
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
