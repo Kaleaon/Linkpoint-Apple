@@ -1417,3 +1417,159 @@ struct MapItemTypeLabels: Equatable {
         return trimmed
     }
 }
+
+// MARK: - WorldMapAccessibilityLabels (session 1717)
+
+/// Android 1eea9094: localized world-map accessibility
+/// descriptions and center YOU badge. The six
+/// world_map_* catalog keys are verbatim Android x11
+/// (specifiers converted %1$s -> %1$@, %n$d -> %n$lld);
+/// English defaults reproduce Android's previous raw
+/// text byte-for-byte. Semantics mirror Android
+/// MapScreenAccessibility: offline water wins over
+/// name/current, blank names fall back to coordinates
+/// (grid) or the unnamed tile, current appends via
+/// the current-region template. Blank, raw-key,
+/// control-character, or wrong-specifier catalog
+/// values degrade per-field to English. iOS world map
+/// is one canvas accessibility element with a summary
+/// (no 5x5 tile grid or YOU badge surface yet), so
+/// this is the seam that surface binds; the existing
+/// summary stays as-is, disclosed.
+struct WorldMapAccessibilityLabels: Equatable {
+    var centerBadgeYou = "YOU"
+    var gridDescription =
+        "5 by 5 region map centered on current region %1$@"
+    var tileCurrentRegion = "%1$@, current region"
+    var tileNamed = "%1$@, grid %2$lld, %3$lld"
+    var tileOfflineWater =
+        "Offline water tile at %1$lld, %2$lld"
+    var tileUnnamed = "Region at grid %1$lld, %2$lld"
+
+    static let english = WorldMapAccessibilityLabels()
+
+    static func localized(
+        in locale: Locale
+    ) -> WorldMapAccessibilityLabels {
+        resolve { $0.localized(in: locale) }
+    }
+
+    func gridDescription(
+        regionName: String?, gridX: Int, gridY: Int
+    ) -> String {
+        let label = Self.cleaned(regionName)
+            ?? "\(gridX), \(gridY)"
+        return String(format: gridDescription, label)
+    }
+
+    func tileDescription(
+        regionName: String?,
+        gridX: Int,
+        gridY: Int,
+        isCurrent: Bool,
+        isOnline: Bool
+    ) -> String {
+        if !isOnline {
+            return String(
+                format: tileOfflineWater, gridX, gridY)
+        }
+        let base: String
+        if let name = Self.cleaned(regionName) {
+            base = String(
+                format: tileNamed, name, gridX, gridY)
+        } else {
+            base = String(
+                format: tileUnnamed, gridX, gridY)
+        }
+        return isCurrent
+            ? String(format: tileCurrentRegion, base)
+            : base
+    }
+
+    private static func cleaned(
+        _ name: String?
+    ) -> String? {
+        let trimmed = name?.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        return (trimmed?.isEmpty == false) ? trimmed : nil
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> WorldMapAccessibilityLabels {
+        WorldMapAccessibilityLabels(
+            centerBadgeYou: plain(
+                localized(L10n.World.mapCenterBadgeYou),
+                key: L10n.World.mapCenterBadgeYou,
+                androidKey: "world_map_center_badge_you"
+            ) ?? english.centerBadgeYou,
+            gridDescription: template(
+                localized(L10n.World.mapGridDescription),
+                key: L10n.World.mapGridDescription,
+                androidKey: "world_map_grid_description",
+                specifiers: ["%1$@"]
+            ) ?? english.gridDescription,
+            tileCurrentRegion: template(
+                localized(L10n.World.mapTileCurrentRegion),
+                key: L10n.World.mapTileCurrentRegion,
+                androidKey: "world_map_tile_current_region",
+                specifiers: ["%1$@"]
+            ) ?? english.tileCurrentRegion,
+            tileNamed: template(
+                localized(L10n.World.mapTileNamed),
+                key: L10n.World.mapTileNamed,
+                androidKey: "world_map_tile_named",
+                specifiers: ["%1$@", "%2$lld", "%3$lld"]
+            ) ?? english.tileNamed,
+            tileOfflineWater: template(
+                localized(L10n.World.mapTileOfflineWater),
+                key: L10n.World.mapTileOfflineWater,
+                androidKey: "world_map_tile_offline_water",
+                specifiers: ["%1$lld", "%2$lld"]
+            ) ?? english.tileOfflineWater,
+            tileUnnamed: template(
+                localized(L10n.World.mapTileUnnamed),
+                key: L10n.World.mapTileUnnamed,
+                androidKey: "world_map_tile_unnamed",
+                specifiers: ["%1$lld", "%2$lld"]
+            ) ?? english.tileUnnamed
+        )
+    }
+
+    private static func plain(
+        _ value: String, key: L10nKey, androidKey: String
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              trimmed != key.rawValue,
+              trimmed != androidKey,
+              !trimmed.contains("%"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        return trimmed
+    }
+
+    private static func template(
+        _ value: String,
+        key: L10nKey,
+        androidKey: String,
+        specifiers: [String]
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              trimmed != key.rawValue,
+              trimmed != androidKey,
+              specifiers.allSatisfy({ trimmed.contains($0) }),
+              trimmed.filter({ $0 == "%" }).count
+                  == specifiers.count,
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        return trimmed
+    }
+}

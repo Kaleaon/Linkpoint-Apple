@@ -437691,6 +437691,432 @@
             }
           }
         }
+      },
+      "world_map_center_badge_you": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "أنت"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "DU"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "YOU"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "TÚ"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "VOUS"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "TU"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "あなた"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "나"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "VOCÊ"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "ВЫ"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "你"
+            }
+          }
+        }
+      },
+      "world_map_grid_description": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "خريطة منطقة 5×5 تتمحور حول المنطقة الحالية %1$@"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "5×5-Regionskarte, zentriert auf die aktuelle Region %1$@"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "5 by 5 region map centered on current region %1$@"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Mapa de regiones de 5 por 5 centrado en la región actual %1$@"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Carte de régions 5 sur 5 centrée sur la région actuelle %1$@"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Mappa di regioni 5 per 5 centrata sulla regione attuale %1$@"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "現在のリージョン %1$@ を中心とした 5×5 リージョンマップ"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "현재 리전 %1$@ 중심의 5×5 리전 지도"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Mapa de regiões 5 por 5 centrado na região atual %1$@"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Карта регионов 5×5 с центром в текущем регионе %1$@"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "以当前区域 %1$@ 为中心的 5×5 区域地图"
+            }
+          }
+        }
+      },
+      "world_map_tile_current_region": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "%1$@، المنطقة الحالية"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "%1$@, aktuelle Region"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "%1$@, current region"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "%1$@, región actual"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "%1$@, région actuelle"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "%1$@, regione attuale"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "%1$@、現在のリージョン"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "%1$@, 현재 리전"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "%1$@, região atual"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "%1$@, текущий регион"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "%1$@，当前区域"
+            }
+          }
+        }
+      },
+      "world_map_tile_named": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "%1$@، الشبكة %2$lld، %3$lld"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "%1$@, Raster %2$lld, %3$lld"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "%1$@, grid %2$lld, %3$lld"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "%1$@, cuadrícula %2$lld, %3$lld"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "%1$@, grille %2$lld, %3$lld"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "%1$@, griglia %2$lld, %3$lld"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "%1$@、グリッド %2$lld、%3$lld"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "%1$@, 그리드 %2$lld, %3$lld"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "%1$@, grade %2$lld, %3$lld"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "%1$@, сетка %2$lld, %3$lld"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "%1$@，网格 %2$lld，%3$lld"
+            }
+          }
+        }
+      },
+      "world_map_tile_offline_water": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "مربع ماء غير متصل عند %1$lld، %2$lld"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Offline-Wasserkachel bei %1$lld, %2$lld"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Offline water tile at %1$lld, %2$lld"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Casilla de agua sin conexión en %1$lld, %2$lld"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Tuile d'eau hors ligne à %1$lld, %2$lld"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Tessera d'acqua offline a %1$lld, %2$lld"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "%1$lld、%2$lld のオフライン水タイル"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "%1$lld, %2$lld의 오프라인 물 타일"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Bloco de água offline em %1$lld, %2$lld"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Автономная водная плитка на %1$lld, %2$lld"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "%1$lld、%2$lld 处的离线水域图块"
+            }
+          }
+        }
+      },
+      "world_map_tile_unnamed": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "منطقة عند الشبكة %1$lld، %2$lld"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Region bei Raster %1$lld, %2$lld"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Region at grid %1$lld, %2$lld"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Región en la cuadrícula %1$lld, %2$lld"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Région à la grille %1$lld, %2$lld"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Regione alla griglia %1$lld, %2$lld"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "グリッド %1$lld、%2$lld のリージョン"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "그리드 %1$lld, %2$lld의 리전"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Região na grade %1$lld, %2$lld"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Регион на сетке %1$lld, %2$lld"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "网格 %1$lld、%2$lld 处的区域"
+            }
+          }
+        }
       }
   },
   "version": "1.0"

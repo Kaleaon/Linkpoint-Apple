@@ -505,3 +505,79 @@ final class MapItemTypeLabelsTests: XCTestCase {
             labels.label(forItemType: 7), "Residents")
     }
 }
+
+final class WorldMapAccessibilityLabelsTests: XCTestCase {
+    func testEnglishGridAndBadge() {
+        let labels = WorldMapAccessibilityLabels.english
+        XCTAssertEqual(labels.centerBadgeYou, "YOU")
+        XCTAssertEqual(
+            labels.gridDescription(
+                regionName: " Ahern ", gridX: 1000,
+                gridY: 1000),
+            "5 by 5 region map centered on current "
+                + "region Ahern")
+        XCTAssertEqual(
+            labels.gridDescription(
+                regionName: "  ", gridX: 1000,
+                gridY: 1001),
+            "5 by 5 region map centered on current "
+                + "region 1000, 1001")
+        XCTAssertEqual(
+            labels.gridDescription(
+                regionName: nil, gridX: 1, gridY: 2),
+            "5 by 5 region map centered on current "
+                + "region 1, 2")
+    }
+
+    func testEnglishTileDescriptions() {
+        let labels = WorldMapAccessibilityLabels.english
+        XCTAssertEqual(
+            labels.tileDescription(
+                regionName: "Ahern", gridX: 1000,
+                gridY: 1000, isCurrent: false,
+                isOnline: true),
+            "Ahern, grid 1000, 1000")
+        XCTAssertEqual(
+            labels.tileDescription(
+                regionName: "Ahern", gridX: 1000,
+                gridY: 1000, isCurrent: true,
+                isOnline: true),
+            "Ahern, grid 1000, 1000, current region")
+        XCTAssertEqual(
+            labels.tileDescription(
+                regionName: nil, gridX: 3, gridY: 4,
+                isCurrent: true, isOnline: true),
+            "Region at grid 3, 4, current region")
+        XCTAssertEqual(
+            labels.tileDescription(
+                regionName: "Ahern", gridX: 3, gridY: 4,
+                isCurrent: true, isOnline: false),
+            "Offline water tile at 3, 4")
+    }
+
+    func testResolveDegradesPerField() {
+        let labels = WorldMapAccessibilityLabels.resolve {
+            key in
+            switch key {
+            case L10n.World.mapCenterBadgeYou:
+                return "DU"
+            case L10n.World.mapTileNamed:
+                return "%1$@, Raster %2$lld, %3$lld"
+            default:
+                return key.rawValue
+            }
+        }
+        XCTAssertEqual(labels.centerBadgeYou, "DU")
+        XCTAssertEqual(
+            labels.tileDescription(
+                regionName: "Ahern", gridX: 1, gridY: 2,
+                isCurrent: false, isOnline: true),
+            "Ahern, Raster 1, 2")
+        XCTAssertEqual(
+            labels.gridDescription(
+                regionName: nil, gridX: 1, gridY: 2),
+            WorldMapAccessibilityLabels.english
+                .gridDescription(
+                    regionName: nil, gridX: 1, gridY: 2))
+    }
+}
