@@ -744,4 +744,36 @@ final class VoiceParityCoordinator {
         lastSentSpatialFrame = next
         return next
     }
+
+    // MARK: - Mic recorder failure presentation
+
+    static func micCaptureDisplayMessage(
+        for error: Error?,
+        unavailableMessage: String
+    ) -> String? {
+        MicRecorderFailurePolicy.captureDisplayMessage(
+            for: error,
+            unavailableMessage: unavailableMessage
+        )
+    }
+
+    static func micPlaybackDisplayMessage(
+        for error: Error?,
+        playbackFailedMessage: String
+    ) -> String? {
+        MicRecorderFailurePolicy.playbackDisplayMessage(
+            for: error,
+            playbackFailedMessage: playbackFailedMessage
+        )
+    }
+
+    static func micEncodeDisplayMessage(
+        for error: Error?,
+        encodeFailedMessage: String
+    ) -> String? {
+        MicRecorderFailurePolicy.encodeDisplayMessage(
+            for: error,
+            encodeFailedMessage: encodeFailedMessage
+        )
+    }
 }

@@ -109,7 +109,7 @@
       }
     ]
   },
-  "max_unwired_policy_symbols": 1897,
+  "max_unwired_policy_symbols": 1895,
   "unwired_policy_symbols": {
     "Linkpoint/AgentWearablesCofSyncPolicy.swift": [
       "AgentWearablesCofSyncPolicy.decodedEntryCount",
@@ -621,7 +621,6 @@
       "GltfPbrShadowPolicy.defaultShadowDetail",
       "GltfPbrShadowPolicy.dielectricF0",
       "GltfPbrShadowPolicy.directLightScale",
-      "GltfPbrShadowPolicy.effectiveAlpha",
       "GltfPbrShadowPolicy.effectiveRoughness",
       "GltfPbrShadowPolicy.minLightDirectionLength",
       "GltfPbrShadowPolicy.minLightElevationRatio",
@@ -878,7 +877,6 @@
     ],
     "Linkpoint/LitBlendMaterialPolicy.swift": [
       "LitBlendMaterialPolicy.cameraInsideShouldHide",
-      "LitBlendMaterialPolicy.effectiveAlpha",
       "LitBlendMaterialPolicy.faceRequiresCpuSkinning",
       "LitBlendMaterialPolicy.isBlendShaderPath",
       "LitBlendMaterialPolicy.litBlendDescriptor",
