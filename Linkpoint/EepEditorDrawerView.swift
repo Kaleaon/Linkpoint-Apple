@@ -66,6 +66,16 @@ struct EepEditorDrawerView: View {
         }
         .onDisappear {
             clearAssetFocus()
+            sessionState.pauseDayCyclePlayback()
+        }
+        .task(id: sessionState.isPlayingDayCycle) {
+            guard sessionState.isPlayingDayCycle else { return }
+            while !Task.isCancelled && sessionState.isPlayingDayCycle {
+                try? await Task.sleep(nanoseconds: 100_000_000)
+                guard !Task.isCancelled && sessionState.isPlayingDayCycle else { break }
+                let payload = sessionState.stepDayCycle(by: 1.0 / 120.0)
+                onPreviewLocal(payload)
+            }
         }
         .alert(
             activeConfirmation?.title ?? "Apply EEP Environment?",
@@ -377,6 +387,18 @@ struct EepEditorDrawerView: View {
 
     @ViewBuilder
     private var dayCycleTabContent: some View {
+        let selectedTrack = sessionState.draft.selectedDayCycleTrack
+        let trackKeyframes = sessionState.draft.dayCycle.keyframes(for: selectedTrack)
+        let selectedKeyframe = sessionState.draft.selectedKeyframeId.flatMap { id in
+            sessionState.draft.dayCycle.keyframe(id: id, on: selectedTrack)
+        }
+        let matchingKeyframePresets = savedPresets.filter {
+            $0.target == selectedTrack.expectedPresetTarget
+        }
+        let matchingTrackPresets = savedPresets.filter {
+            $0.target == .dayCycle || $0.target == selectedTrack.expectedPresetTarget
+        }
+
         ThemedSectionTitle(title: "Day Cycle Mode & Scrubber")
         HStack(spacing: 8) {
             ThemedHudChip(
@@ -385,6 +407,7 @@ struct EepEditorDrawerView: View {
                 selected: !sessionState.draft.useFourPhaseCycle,
                 accessibilityId: "eep_mode_fixed",
                 onTap: {
+                    sessionState.pauseDayCyclePlayback()
                     let payload = sessionState.updateDraftAndPreview { $0.useFourPhaseCycle = false }
                     onPreviewLocal(payload)
                 }
@@ -392,7 +415,7 @@ struct EepEditorDrawerView: View {
             .frame(maxWidth: .infinity, minHeight: 44)
 
             ThemedHudChip(
-                label: "4-Phase Day Cycle",
+                label: L10n.Shell.Ui.eepDayCycleModeFiveTrack.localized(in: locale),
                 active: sessionState.draft.useFourPhaseCycle,
                 selected: sessionState.draft.useFourPhaseCycle,
                 accessibilityId: "eep_mode_daycycle",
@@ -402,6 +425,275 @@ struct EepEditorDrawerView: View {
                 }
             )
             .frame(maxWidth: .infinity, minHeight: 44)
+        }
+
+        // Five selectable altitude tracks: Water + Sky 1..4
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(EepDayCycleTrack.allCases) { track in
+                    let isSelected = selectedTrack == track
+                    ThemedHudChip(
+                        label: "\(track.label) · \(track.altitudeBandLabel)",
+                        active: isSelected,
+                        selected: isSelected,
+                        accessibilityId: track.accessibilityIdentifier,
+                        onTap: {
+                            clearAssetFocus()
+                            if let payload = sessionState.selectDayCycleTrack(track) {
+                                onPreviewLocal(payload)
+                            }
+                        }
+                    )
+                    .frame(minHeight: 44)
+                }
+            }
+        }
+        .accessibilityIdentifier("eep_daycycle_track_tabs")
+
+        // Interactive keyframe timeline with draggable markers (0.0...1.0)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(
+                    L10n.Shell.Ui.eepDayCycleFramesCount.formatted(
+                        in: locale,
+                        [
+                            "count": "\(sessionState.draft.dayCycle.totalFrameCount)",
+                            "max": "\(EepDayCycleLimits.frameMax)",
+                        ]
+                    )
+                )
+                .linkpointFont(.caption)
+                .foregroundStyle(
+                    sessionState.draft.dayCycle.isAtFrameLimit
+                        ? theme.scheme.error.color
+                        : .secondary
+                )
+                .accessibilityIdentifier("eep_daycycle_frame_count")
+
+                Spacer()
+
+                Text(EepDraftState.formatCycleHour(sessionState.draft.timeOfDayFraction))
+                    .linkpointFont(.caption)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("eep_daycycle_playhead_time")
+            }
+
+            dayCycleTimelineBar(
+                trackKeyframes: trackKeyframes,
+                selectedKeyframeId: selectedKeyframe?.id
+            )
+        }
+
+        if let feedback = sessionState.dayCycleInlineFeedback {
+            Text(feedback)
+                .linkpointFont(.footnote)
+                .foregroundStyle(theme.scheme.error.color)
+                .accessibilityIdentifier("eep_daycycle_feedback")
+        }
+
+        if let selectedKeyframe {
+            AccessibleLabeledSlider(
+                label: L10n.Shell.Ui.eepDayCycleKeyframePosition.localized(in: locale),
+                value: Binding(
+                    get: { selectedKeyframe.timeFraction },
+                    set: { next in
+                        if let payload = sessionState.moveDayCycleKeyframe(
+                            id: selectedKeyframe.id,
+                            to: next
+                        ) {
+                            onPreviewLocal(payload)
+                        }
+                    }
+                ),
+                range: EepRanges.unit,
+                unit: .multiplier,
+                formattedValueOverride: EepDraftState.formatCycleHour(selectedKeyframe.timeFraction)
+            )
+            .accessibilityIdentifier("eep_keyframe_time_slider")
+        }
+
+        // Keyframe actions: Add, Delete, Load Preset
+        HStack(spacing: 6) {
+            Button {
+                clearAssetFocus()
+                if let payload = sessionState.addDayCycleKeyframe() {
+                    onPreviewLocal(payload)
+                }
+            } label: {
+                Label(L10n.Shell.Ui.eepDayCycleAddKeyframe.key, systemImage: "plus.circle")
+                    .linkpointFont(.caption)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.bordered)
+            .disabled(sessionState.draft.dayCycle.isAtFrameLimit)
+            .accessibilityIdentifier("eep_keyframe_add")
+
+            Button {
+                clearAssetFocus()
+                if let payload = sessionState.deleteSelectedDayCycleKeyframe() {
+                    onPreviewLocal(payload)
+                }
+            } label: {
+                Label(L10n.Shell.Ui.eepDayCycleDeleteKeyframe.key, systemImage: "minus.circle")
+                    .linkpointFont(.caption)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.bordered)
+            .disabled(selectedKeyframe == nil)
+            .accessibilityIdentifier("eep_keyframe_delete")
+
+            Menu {
+                if matchingKeyframePresets.isEmpty {
+                    Text(L10n.Shell.Ui.eepDayCycleNoMatchingPresets.key)
+                } else {
+                    ForEach(matchingKeyframePresets) { preset in
+                        Button(preset.name) {
+                            clearAssetFocus()
+                            if let payload = sessionState.loadPresetIntoSelectedKeyframe(preset) {
+                                onPreviewLocal(payload)
+                            }
+                        }
+                    }
+                }
+            } label: {
+                Label(L10n.Shell.Ui.eepDayCycleLoadKeyframePreset.key, systemImage: "tray.and.arrow.down")
+                    .linkpointFont(.caption)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.bordered)
+            .disabled(selectedKeyframe == nil)
+            .accessibilityIdentifier("eep_keyframe_load_preset")
+        }
+
+        // Track actions: Clone, Load, Clear
+        HStack(spacing: 6) {
+            Menu {
+                ForEach(EepDayCycleTrack.skyTracks.filter { $0 != selectedTrack }) { sourceTrack in
+                    Button {
+                        clearAssetFocus()
+                        if let payload = sessionState.cloneDayCycleTrack(
+                            from: sourceTrack,
+                            to: selectedTrack
+                        ) {
+                            onPreviewLocal(payload)
+                        }
+                    } label: {
+                        Text(
+                            L10n.Shell.Ui.eepDayCycleCloneFromTrack.formatted(
+                                in: locale,
+                                ["track": "\(sourceTrack.label) (\(sourceTrack.altitudeBandLabel))"]
+                            )
+                        )
+                    }
+                }
+            } label: {
+                Label(L10n.Shell.Ui.eepDayCycleCloneTrack.key, systemImage: "doc.on.doc")
+                    .linkpointFont(.caption)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.bordered)
+            .disabled(selectedTrack.isWater)
+            .accessibilityIdentifier("eep_track_clone")
+
+            Menu {
+                if matchingTrackPresets.isEmpty {
+                    Text(L10n.Shell.Ui.eepDayCycleNoMatchingPresets.key)
+                } else {
+                    ForEach(matchingTrackPresets) { preset in
+                        Button(preset.name) {
+                            clearAssetFocus()
+                            if let payload = sessionState.loadPresetIntoSelectedTrack(preset) {
+                                onPreviewLocal(payload)
+                            }
+                        }
+                    }
+                }
+            } label: {
+                Label(L10n.Shell.Ui.eepDayCycleLoadTrack.key, systemImage: "square.and.arrow.down.on.square")
+                    .linkpointFont(.caption)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier("eep_track_load")
+
+            Button {
+                clearAssetFocus()
+                let payload = sessionState.clearSelectedDayCycleTrack()
+                onPreviewLocal(payload)
+            } label: {
+                Label(L10n.Shell.Ui.eepDayCycleClearTrack.key, systemImage: "trash")
+                    .linkpointFont(.caption)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.bordered)
+            .disabled(trackKeyframes.isEmpty)
+            .accessibilityIdentifier("eep_track_clear")
+        }
+
+        // Transport controls: Step Back, Play/Pause, Step Forward
+        HStack(spacing: 8) {
+            Button {
+                clearAssetFocus()
+                sessionState.pauseDayCyclePlayback()
+                let payload = sessionState.stepDayCycle(by: -EepDayCycleLimits.defaultPlaybackStepFraction)
+                onPreviewLocal(payload)
+            } label: {
+                Label(L10n.Shell.Ui.eepDayCycleStepBack.key, systemImage: "backward.frame.fill")
+                    .linkpointFont(.caption)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier("eep_daycycle_step_back")
+
+            Button {
+                clearAssetFocus()
+                if let payload = sessionState.toggleDayCyclePlayback() {
+                    onPreviewLocal(payload)
+                }
+            } label: {
+                Label(
+                    sessionState.isPlayingDayCycle
+                        ? L10n.Shell.Ui.eepDayCyclePause.key
+                        : L10n.Shell.Ui.eepDayCyclePlay.key,
+                    systemImage: sessionState.isPlayingDayCycle ? "pause.fill" : "play.fill"
+                )
+                .linkpointFont(.caption)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.borderedProminent)
+            .accessibilityIdentifier("eep_daycycle_play_pause")
+
+            Button {
+                clearAssetFocus()
+                sessionState.pauseDayCyclePlayback()
+                let payload = sessionState.stepDayCycle(by: EepDayCycleLimits.defaultPlaybackStepFraction)
+                onPreviewLocal(payload)
+            } label: {
+                Label(L10n.Shell.Ui.eepDayCycleStepForward.key, systemImage: "forward.frame.fill")
+                    .linkpointFont(.caption)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier("eep_daycycle_step_forward")
         }
 
         AccessibleLabeledSlider(
@@ -438,6 +730,78 @@ struct EepEditorDrawerView: View {
             )
         )
         .accessibilityIdentifier("eep_day_length")
+    }
+
+    private func dayCycleTimelineBar(
+        trackKeyframes: [EepDayCycleKeyframe],
+        selectedKeyframeId: String?
+    ) -> some View {
+        GeometryReader { geometry in
+            let width = max(geometry.size.width, 1.0)
+            let playheadX = CGFloat(EepRanges.clamp(sessionState.draft.timeOfDayFraction, to: EepRanges.unit)) * width
+
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(Color.secondary.opacity(0.25))
+                    .frame(height: 8)
+                    .frame(maxWidth: .infinity)
+
+                Rectangle()
+                    .fill(theme.scheme.primary.color)
+                    .frame(width: 2, height: 28)
+                    .offset(x: min(max(playheadX - 1, 0), width - 2))
+
+                ForEach(Array(trackKeyframes.enumerated()), id: \.element.id) { index, keyframe in
+                    let isSelected = keyframe.id == selectedKeyframeId
+                    let markerX = CGFloat(EepRanges.clamp(keyframe.timeFraction, to: EepRanges.unit)) * width
+                    let clampedX = min(max(markerX - 22, 0), max(width - 44, 0))
+
+                    Button {
+                        clearAssetFocus()
+                        if let payload = sessionState.selectDayCycleKeyframe(id: keyframe.id) {
+                            onPreviewLocal(payload)
+                        }
+                    } label: {
+                        Circle()
+                            .fill(isSelected ? theme.scheme.primary.color : Color.primary.opacity(0.85))
+                            .frame(width: isSelected ? 16 : 12, height: isSelected ? 16 : 12)
+                            .overlay(
+                                Circle()
+                                    .stroke(theme.scheme.onPrimary.color, lineWidth: isSelected ? 2 : 1)
+                            )
+                            .frame(width: 44, height: 44)
+                    }
+                    .buttonStyle(.plain)
+                    .offset(x: clampedX)
+                    .gesture(
+                        DragGesture(
+                            minimumDistance: 2,
+                            coordinateSpace: .named("eep_daycycle_timeline_space")
+                        )
+                        .onChanged { value in
+                            let fraction = Float(value.location.x / width)
+                            if let payload = sessionState.moveDayCycleKeyframe(
+                                id: keyframe.id,
+                                to: fraction
+                            ) {
+                                onPreviewLocal(payload)
+                            }
+                        }
+                    )
+                    .accessibilityLabel(
+                        L10n.Shell.Ui.eepDayCycleKeyframeMarkerA11y.formatted(
+                            in: locale,
+                            ["time": EepDraftState.formatCycleHour(keyframe.timeFraction)]
+                        )
+                    )
+                    .accessibilityIdentifier("eep_keyframe_marker_\(index)")
+                }
+            }
+            .coordinateSpace(name: "eep_daycycle_timeline_space")
+            .frame(height: 44)
+        }
+        .frame(height: 44)
+        .accessibilityIdentifier("eep_daycycle_timeline")
     }
 
     // MARK: - Shared Local Presets Section
@@ -678,8 +1042,10 @@ struct EepEditorDrawerView: View {
             value: Binding(
                 get: { sessionState.draft[keyPath: keyPath] },
                 set: { next in
+                    let activeTab = sessionState.activeTab
                     let payload = sessionState.updateDraftAndPreview { draft in
                         draft[keyPath: keyPath] = EepRanges.clamp(next, to: range)
+                        draft.syncSelectedKeyframeFromSliders(for: activeTab)
                     }
                     onPreviewLocal(payload)
                 }

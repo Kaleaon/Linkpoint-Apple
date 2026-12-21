@@ -62,10 +62,13 @@ enum WorldToolsMenuItem: Hashable, CaseIterable {
     case camera
     case quickTouch
     case pictureInPicture
+    case highlightTransparent
+    case beacons
     case rlva
     case inspect3D
     case buildStudio
     case poser
+    case poseStand
     case outfits
     case avatarHealth
     case mcpAgent
@@ -90,10 +93,13 @@ enum WorldToolsMenuItem: Hashable, CaseIterable {
         case .camera: return "world_camera_mode_chip"
         case .quickTouch: return "world_quick_touch_chip"
         case .pictureInPicture: return PictureInPictureWorldToolsPolicy.chipTestTag
+        case .highlightTransparent: return "world_highlight_transparent_chip"
+        case .beacons: return "world_beacons_chip"
         case .rlva: return "world_rlva_badge"
         case .inspect3D: return "world_inspect_3d_button"
         case .buildStudio: return "world_build_studio_chip"
         case .poser: return "world_poser_chip"
+        case .poseStand: return "world_pose_stand_chip"
         case .outfits: return "world_outfits_chip"
         case .avatarHealth: return "world_avatar_health_chip"
         case .mcpAgent: return "world_mcp_agent_chip"
@@ -112,10 +118,13 @@ enum WorldToolsMenuItem: Hashable, CaseIterable {
         case .camera: return "Camera"
         case .quickTouch: return "Quick-Touch"
         case .pictureInPicture: return "PiP"
+        case .highlightTransparent: return "Highlight Transparent"
+        case .beacons: return "Beacons"
         case .rlva: return "RLVa"
         case .inspect3D: return "Inspect 3D"
         case .buildStudio: return "Build Studio"
         case .poser: return "Poser"
+        case .poseStand: return "Pose Stand"
         case .outfits: return "Outfits"
         case .avatarHealth: return "Avatar Health"
         case .mcpAgent: return "MCP Agent"
@@ -140,10 +149,13 @@ enum WorldToolsMenuItem: Hashable, CaseIterable {
         case .camera: return WorldHudSymbols.camera
         case .quickTouch: return "bolt.fill"
         case .pictureInPicture: return "pip.fill"
+        case .highlightTransparent: return "eye.trianglebadge.exclamationmark"
+        case .beacons: return "antenna.radiowaves.left.and.right"
         case .rlva: return "shield.fill"
         case .inspect3D: return "ant.fill"
         case .buildStudio: return "hammer.fill"
         case .poser: return "figure.stand"
+        case .poseStand: return "figure.arms.open"
         case .outfits: return "tshirt.fill"
         case .avatarHealth: return "heart.text.square.fill"
         case .mcpAgent: return "cpu"
@@ -171,10 +183,13 @@ struct WorldToolsMenu: View {
         .camera,
         .quickTouch,
         .pictureInPicture,
+        .highlightTransparent,
+        .beacons,
         .rlva,
         .inspect3D,
         .buildStudio,
         .poser,
+        .poseStand,
         .outfits,
         .avatarHealth,
         .mcpAgent,
@@ -224,9 +239,10 @@ struct WorldToolsMenu: View {
     var visibleItems: [WorldToolsMenuItem] {
         var items: [WorldToolsMenuItem] = [.photo]
         if cockpit.canOpenEepEditor { items.append(.eepEditor) }
-        items.append(contentsOf: [.gestures, .search, .camera, .quickTouch, .pictureInPicture])
+        items.append(contentsOf: [.gestures, .search, .camera, .quickTouch, .pictureInPicture, .highlightTransparent, .beacons])
         if cockpit.buildStudioAvailable { items.append(.buildStudio) }
         if cockpit.poserAvailable { items.append(.poser) }
+        if cockpit.poseStandAvailable { items.append(.poseStand) }
         if cockpit.outfitsAvailable { items.append(.outfits) }
         if cockpit.avatarHealthAvailable { items.append(.avatarHealth) }
         if cockpit.rlvaEnabled { items.append(.rlva) }
@@ -322,6 +338,24 @@ struct WorldToolsMenu: View {
                 onTap: onTogglePictureInPicture
             )
             .frame(minHeight: max(48, PictureInPictureWorldToolsPolicy.minTouchTargetPt))
+        case .highlightTransparent:
+            ThemedHudChip(
+                label: L10n.Shell.Beacons.highlightTransparent.localized(in: locale),
+                systemImage: item.systemImage,
+                active: cockpit.highlightTransparentEnabled,
+                accessibilityId: item.testTag,
+                onTap: { onSelectItem(.highlightTransparent) }
+            )
+            .frame(minHeight: 48)
+        case .beacons:
+            ThemedHudChip(
+                label: L10n.Shell.Beacons.title.localized(in: locale),
+                systemImage: item.systemImage,
+                active: cockpit.hasActiveBeacon || cockpit.activeTool == .beacons,
+                accessibilityId: item.testTag,
+                onTap: { onSelectItem(.beacons) }
+            )
+            .frame(minHeight: 48)
         case .rlva:
             ThemedHudChip(
                 label: cockpit.rlvaRestrictionCount > 0
@@ -331,6 +365,16 @@ struct WorldToolsMenu: View {
                 active: cockpit.rlvaRestrictionCount > 0,
                 accessibilityId: item.testTag,
                 onTap: { onSelectItem(.rlva) }
+            )
+            .frame(minHeight: 48)
+        case .poseStand:
+            ThemedHudChip(
+                label: item.label,
+                subtitle: cockpit.poseStandActive ? "Active" : nil,
+                systemImage: item.systemImage,
+                active: cockpit.poseStandActive,
+                accessibilityId: item.testTag,
+                onTap: { onSelectItem(.poseStand) }
             )
             .frame(minHeight: 48)
         case .mcpKillSwitch:

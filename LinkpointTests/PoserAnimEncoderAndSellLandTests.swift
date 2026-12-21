@@ -406,7 +406,7 @@ final class PoserAnimEncoderAndSellLandTests: XCTestCase {
             .failure(.invalidAuthorizedBuyerUuid)
         )
 
-        let baseFlags = (1 << 0) | (1 << 1) // Allow Fly | Allow Scripts
+        let baseFlags: UInt32 = ParcelFlags.allowFly | ParcelFlags.allowOtherScripts
         let parcel = ParcelSnapshot(
             localId: 42,
             name: "Meadow Lot",

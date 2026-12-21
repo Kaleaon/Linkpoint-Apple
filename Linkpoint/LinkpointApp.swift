@@ -142,6 +142,7 @@ struct LinkpointApp: App {
                 .environment(shellCommandRouter)
                 .environment(viewerUriRouter)
                 .environment(bridge.parcelAudioPlayer)
+                .environment(bridge.parcelMediaFilterStore)
                 .environment(bridge.networkDataSaverMonitor)
                 .environment(bridge.localRegionRuntime)
                 .environment(bridge.launchModals)
@@ -1169,6 +1170,7 @@ struct LinkpointApp: App {
                                 locale: locale
                             ))
                             .linkpointFont(.headline)
+                            .linkpointHeading(.h1)
                             Text(
                                 L10n.Shell.AppShell.eepPresetLabel.formatted(
                                     in: locale,
@@ -1869,6 +1871,7 @@ struct LinkpointApp: App {
 /// mid-session (D-O2-1/D-O2-2).
 struct ContentView: View {
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(\.scenePhase) private var scenePhase
     /// c646 live session-recovery banner (SessionRecoveryPolicy645
@@ -1877,6 +1880,29 @@ struct ContentView: View {
         SessionRecoveryLiveController646()
     @State private var shellGroupTargetTrigger = 0
     @State private var dockedGroupTargetTrigger = 0
+    @State private var outboxReviewSheetOpen = false
+    @State private var outboxBannerDismissedForScope: String?
+    @State private var outboxPendingCount = 0
+
+    private var activeOutboxAccountScope: String {
+        if let scope = socialChatStore.offlineOutboxAccountScope, !scope.isEmpty {
+            return scope
+        }
+        return OfflineOutboxStore.canonicalAccountScope(
+            gridKey: lifecycleStore.lastGridKey,
+            accountName: lifecycleStore.rememberedName
+        )
+    }
+
+    private func refreshOutboxStateOnConnect() {
+        let scope = activeOutboxAccountScope
+        guard !scope.isEmpty else {
+            outboxPendingCount = 0
+            return
+        }
+        _ = OfflineOutboxStore.shared.recoverInterruptedSyncingItems(accountScope: scope)
+        outboxPendingCount = OfflineOutboxStore.shared.pendingCount(accountScope: scope)
+    }
 
     /// c739 root screen name for crash-context noting; the
     /// connected shell refines it per tab in SessionShellHost.
@@ -1891,13 +1917,43 @@ struct ContentView: View {
             if let activeSession = lifecycleStore.activeShellSession {
                 connectedShell(for: activeSession)
                     .safeAreaInset(edge: .top, spacing: 0) {
-                        if case .disconnected(let disconnected) = lifecycleStore.state {
-                            ReconnectRecoveryBannerView(disconnected: disconnected)
-                        } else {
-                            SessionRecoveryBannerView646(
-                                controller: sessionRecovery646
-                            )
+                        VStack(spacing: 0) {
+                            if case .disconnected(let disconnected) = lifecycleStore.state {
+                                ReconnectRecoveryBannerView(disconnected: disconnected)
+                            } else {
+                                SessionRecoveryBannerView646(
+                                    controller: sessionRecovery646
+                                )
+                                if case .connected = lifecycleStore.state,
+                                   outboxPendingCount > 0,
+                                   !activeOutboxAccountScope.isEmpty,
+                                   outboxBannerDismissedForScope != activeOutboxAccountScope {
+                                    OfflineOutboxReadyBannerView(
+                                        pendingCount: outboxPendingCount,
+                                        onReview: { outboxReviewSheetOpen = true },
+                                        onDismiss: { outboxBannerDismissedForScope = activeOutboxAccountScope }
+                                    )
+                                }
+                            }
                         }
+                    }
+                    .sheet(
+                        isPresented: $outboxReviewSheetOpen,
+                        onDismiss: {
+                            let scope = activeOutboxAccountScope
+                            outboxPendingCount = scope.isEmpty
+                                ? 0
+                                : OfflineOutboxStore.shared.pendingCount(accountScope: scope)
+                        }
+                    ) {
+                        OfflineOutboxReviewSheet(
+                            accountScope: activeOutboxAccountScope,
+                            onComplete: {
+                                outboxReviewSheetOpen = false
+                                outboxPendingCount = 0
+                            }
+                        )
+                        .linkpointScreenSurface()
                     }
             } else if lifecycleStore.isAutoReconnecting {
                 ReconnectingView(
@@ -1957,6 +2013,11 @@ struct ContentView: View {
         .onChange(of: lifecycleStore.state) { _, state in
             if case .connected = state {
                 sessionRecovery646.noteRecovered()
+                outboxBannerDismissedForScope = nil
+                refreshOutboxStateOnConnect()
+            } else if case .idle = state {
+                outboxPendingCount = 0
+                outboxBannerDismissedForScope = nil
             }
             AutoBugReporter.shared.noteCurrentScreen(rootScreenName)
         }
@@ -3563,6 +3624,7 @@ struct DockedSessionHost: View {
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(ShellCommandRouter.self) private var shellCommandRouter
+    @Environment(ParcelAudioPlayerController.self) private var parcelAudioPlayer
     let groupTargetTrigger: Int
 
     init(session: ConnectedSession, layoutPackKey: String, groupTargetTrigger: Int = 0) {
@@ -3608,6 +3670,14 @@ struct DockedSessionHost: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            if parcelAudioPlayer.playbackState.isPlayingOrLoading {
+                HStack {
+                    Spacer(minLength: 0)
+                    ParcelAudioHudControl(style: .chip, activeStreamOnly: true)
+                }
+                .padding(.horizontal, 12)
+                .padding(.top, 8)
+            }
             if !lifecycleStore.viewerNotices.isEmpty {
                 ViewerNoticeBannerView(
                     onRetry: { _ in lifecycleStore.retryViewerNotice() },
@@ -3696,6 +3766,8 @@ struct DockedSessionHost: View {
             case .openAnimationOverrider:
                 window.raisePanel("animation_override")
             case .captureSnapshot,
+                 .toggleWornHuds,
+                 .sitOnGround,
                  .standUp,
                  .cycleCameraMode,
                  .setCameraMode,
@@ -4048,6 +4120,7 @@ struct SessionShellHost: View {
     @Environment(SessionModalCoordinator.self) private var modalCoordinator
     @Environment(NavigationCoordinator.self) private var navigationCoordinator
     @Environment(ShellCommandRouter.self) private var shellCommandRouter
+    @Environment(ParcelAudioPlayerController.self) private var parcelAudioPlayer
     @Environment(\.locale) private var locale
 
     @State private var selectedTab: DesignPackTab = .chat
@@ -4157,16 +4230,26 @@ struct SessionShellHost: View {
     @State private var isWorldZenMode = false
 
     var body: some View {
-        AppContentDispatcherView(
-            layout: renderingSettingsStore.appearanceTheme.layout,
-            radar: radarInputs,
-            more: moreInputs,
-            shell: shellInputs,
-            initialTab: .chat,
-            selectedTab: $selectedTab,
-            isZenMode: $isWorldZenMode,
-            worldContent: { AnyView(worldTabView) }
-        )
+        VStack(spacing: 0) {
+            if selectedTab != .world, parcelAudioPlayer.playbackState.isPlayingOrLoading {
+                HStack {
+                    Spacer(minLength: 0)
+                    ParcelAudioHudControl(style: .chip, activeStreamOnly: true)
+                }
+                .padding(.horizontal, 12)
+                .padding(.top, 8)
+            }
+            AppContentDispatcherView(
+                layout: renderingSettingsStore.appearanceTheme.layout,
+                radar: radarInputs,
+                more: moreInputs,
+                shell: shellInputs,
+                initialTab: .chat,
+                selectedTab: $selectedTab,
+                isZenMode: $isWorldZenMode,
+                worldContent: { AnyView(worldTabView) }
+            )
+        }
         .background {
             WorldKeyCommandHostView(focusController: renderingSettingsStore.worldInputFocusController)
                 .frame(width: 0, height: 0)
@@ -4234,6 +4317,8 @@ struct SessionShellHost: View {
             case .openAnimationOverrider:
                 modalCoordinator.present(.tool(.clientAo))
             case .captureSnapshot,
+                 .toggleWornHuds,
+                 .sitOnGround,
                  .standUp,
                  .cycleCameraMode,
                  .setCameraMode,
@@ -4684,6 +4769,12 @@ struct UnavailableFeatureSheetView: View {
                 .keyboardShortcut("u", modifiers: [.command, .shift])
                 .disabled(!hasSession)
 
+                Button(L10n.Shell.AppShell.menuHideShowWornHuds.key) {
+                    shellCommandRouter.send(.toggleWornHuds)
+                }
+                .keyboardShortcut("h", modifiers: [.option, .shift])
+                .disabled(!hasSession)
+
                 Button(L10n.Shell.AppShell.diagnostics.key) {
                     shellCommandRouter.send(.openDiagnostics)
                 }
@@ -4710,6 +4801,12 @@ struct UnavailableFeatureSheetView: View {
                     shellCommandRouter.send(.captureSnapshot)
                 }
                 .keyboardShortcut("s", modifiers: [.command, .shift])
+                .disabled(!hasSession)
+
+                Button(L10n.Shell.TextMode.sitOnGround.key) {
+                    shellCommandRouter.send(.sitOnGround)
+                }
+                .keyboardShortcut("g", modifiers: [.command, .option])
                 .disabled(!hasSession)
 
                 Button(L10n.Shell.AppShell.menuStandUp.key) {
@@ -4916,6 +5013,7 @@ struct UnavailableFeatureSheetView: View {
                     Text(title)
                         .linkpointFont(.title3, weight: .semibold)
                         .foregroundStyle(.primary)
+                        .linkpointHeading(.h1)
 
                     Text(
                         L10n.Shell.AppShell.desktopWindowSignInPrompt.formatted(
@@ -4948,6 +5046,7 @@ struct UnavailableFeatureSheetView: View {
                         Text(selection.label)
                             .linkpointFont(.headline)
                             .lineLimit(1)
+                            .linkpointHeading(.h1)
                         Spacer()
                         Button(L10n.Shell.AppShell.chooseObject.key) {
                             shellCommandRouter.selectBuildStudioTarget(nil)

@@ -41,39 +41,102 @@ final class AccessibleHeadingAuditTests: XCTestCase {
     // MARK: - Scanner
 
     /// Non-heading inline values, button labels, status badges, and tab labels
-    /// that legitimately use `.font(.headline)` or `Text(theme.header(` without
-    /// introducing a visual section or panel (WCAG 2.2 SC 2.4.6 G130).
+    /// that legitimately use `.linkpointFont(.headline)`, `.linkpointFont(.title3)`,
+    /// `.font(.headline)`, or `Text(theme.header(` without introducing a visual
+    /// section or panel (WCAG 2.2 SC 2.4.6 G130, Failure F43).
     private static let nonHeadingAllowlist: [String: [String]] = [
+        "CalendarEventComposerView.swift": [
+            "Text(reminder.effectiveTitle)",
+        ],
         "DesignPackShells.swift": [
             "Text(theme.header(status.shortLabel))",
             "Text(theme.header(tab.localizedLabel(in: locale)))",
             "Text(theme.header(context.subtitle))",
         ],
         "DirectorViews.swift": [
-            "Text(\"K\\(track.keyframes.firstIndex",
+            "AppLocalization.string(\"director.keyframe_index\"",
+        ],
+        "DockedPanelHostViews.swift": [
+            "L10n.Shell.Docked.poserPublishLiveButton",
+            "L10n.Shell.Docked.poserPublishConfirmButton",
+        ],
+        "DockedSessionWindow.swift": [
+            "Text(title)",
         ],
         "GamepadMappingView.swift": [
             "Text(spec?.shortGlyph ?? button.displayLabel)",
         ],
+        "GridSearchView.swift": [
+            "Text(place.name)",
+            "Text(person.displayName)",
+            "Text(event.name)",
+            "Text(group.name)",
+            "Text(classified.name)",
+            "Text(land.name)",
+        ],
+        "GroupInfoHubView.swift": [
+            "Text(role.name)",
+        ],
+        "InventoryLinkManagerSheetView.swift": [
+            "Text(source.displayName)",
+            "Text(replacement.name)",
+        ],
         "LindenPaymentModal.swift": [
             "Text(recipientName)",
-            "Text(bridge.lindenBalance.map",
+            "commerceInventoryStore.lindenBalance.map",
+            "LindenPaymentModalDefaults.balancePillLabel(",
             "Text(signedAmount)",
+        ],
+        "LindenSpendGuardrailsSettingsView.swift": [
+            "ObjectBuySheetLogic.formatLinden(todayOutflowLinden)",
+            "ObjectBuySheetLogic.formatLinden(remaining)",
+        ],
+        "LinkpointApp.swift": [
+            "Text(item.title)",
+        ],
+        "MessagesView.swift": [
+            "Text(displayPartnerName)",
         ],
         "MoreHubStyle.swift": [
             "Text(MoreHubStyle.residentTitle(",
             "Text(theme.header(tile.localizedShortTitle(in: locale)))",
+        ],
+        "NotificationPresentationViews.swift": [
+            "Text(L10n.Shell.RegionRestart.teleportLandmark.key)",
+            "Text(L10n.Shell.RegionRestart.teleportHome.key)",
+            "Text(LocalizedStringKey(\"common.ok\"))",
+        ],
+        "ParcelInfoView.swift": [
+            "Text(confirmButtonLabel)",
+            "Text(L10n.Parcel.sellLandReviewButton.key)",
+            "Text(\"L$ \\(salePrice)\")",
+            "Text(buttonLabel)",
+            "Text(LandCommerceCopy.deedToGroupTitle)",
+        ],
+        "ResidentProfileSheet.swift": [
+            "Text(fallbackInitials)",
+        ],
+        "RlvaAuditSheetView.swift": [
+            "L10n.Shell.Common.enabled.localized(in: locale)",
+        ],
+        "RoutinesAndRulesView.swift": [
+            "Text(routine.name)",
+            "Text(rule.name)",
         ],
         "ShoppingSheetsViews.swift": [
             "Text(ObjectBuySheetLogic.priceFormatted(",
         ],
         "TeleportProgressView.swift": [
             "Text(session.phase.displayName)",
+            "Text(sheet.targetText)",
+        ],
+        "VoiceMixerView.swift": [
+            "Text(incoming.label)",
+            "voiceStore.voiceChannelLabel",
         ],
         "WorldMapView.swift": [
-            "Text(place.name)",
-            "Text(event.name)",
-            "Text(group.name)",
+            "Text(destination.name)",
+            "Text(entry.regionName)",
         ],
     ]
 
@@ -85,7 +148,27 @@ final class AccessibleHeadingAuditTests: XCTestCase {
         "ThemedToolChrome.swift",
     ]
 
-    /// Scans Swift source files for `.font(.headline)` or `Text(theme.header(`
+    private static let headingStylePatterns = [
+        ".linkpointFont(.headline",
+        ".linkpointFont(.title3",
+        ".font(.headline)",
+        "Text(theme.header(",
+    ]
+
+    private static let commentPrefixes = ["//", "/*", "*"]
+
+    private static let headingPrimitivePatterns = [
+        ".linkpointHeading(",
+        "AccessibleSectionHeader(",
+        ".accessibilityAddTraits(.isHeader)",
+    ]
+
+    private static let chainContinuationPrefixes = [".", "?", ":", ")", "&&", "||"]
+
+    private static let chainContinuationTokens = ["theme.scheme.", "MoreHubStyle."]
+
+    /// Scans Swift source files for `.linkpointFont(.headline`,
+    /// `.linkpointFont(.title3`, `.font(.headline)`, or `Text(theme.header(`
     /// usages that do not attach `.linkpointHeading(`, `AccessibleSectionHeader(`,
     /// or `.accessibilityAddTraits(.isHeader)`.
     static func findUnannotatedHeadingViolations(
@@ -101,16 +184,44 @@ final class AccessibleHeadingAuditTests: XCTestCase {
 
             for (index, rawLine) in lines.enumerated() {
                 let trimmed = rawLine.trimmingCharacters(in: .whitespaces)
-                if trimmed.hasPrefix("//") || trimmed.hasPrefix("/*") || trimmed.hasPrefix("*") {
+                if commentPrefixes.contains(where: { trimmed.hasPrefix($0) }) {
                     continue
                 }
 
-                let isHeadlineFont = trimmed.contains(".font(.headline)")
-                let isThemeHeaderText = trimmed.contains("Text(theme.header(")
-                guard isHeadlineFont || isThemeHeaderText else { continue }
+                guard headingStylePatterns.contains(where: { trimmed.contains($0) }) else {
+                    continue
+                }
+
+                // Walk backward through preceding modifiers on the same view to locate
+                // the owning declaration (skipping SF Symbol Image(systemName:) sizing
+                // and recognizing heading traits placed before .linkpointFont).
+                var hasPrecedingHeadingPrimitive = false
+                var ownerLine = trimmed
+                if trimmed.hasPrefix(".") {
+                    var backCursor = index - 1
+                    while backCursor >= 0 {
+                        let prevTrimmed = lines[backCursor].trimmingCharacters(in: .whitespaces)
+                        if prevTrimmed.isEmpty || prevTrimmed.hasPrefix("//") {
+                            backCursor -= 1
+                            continue
+                        }
+                        if prevTrimmed.hasPrefix(".") {
+                            if headingPrimitivePatterns.contains(where: { prevTrimmed.contains($0) }) {
+                                hasPrecedingHeadingPrimitive = true
+                            }
+                            backCursor -= 1
+                            continue
+                        }
+                        ownerLine = prevTrimmed
+                        break
+                    }
+                }
+                if ownerLine.contains("Image(systemName:") {
+                    continue
+                }
 
                 // Inspect the owning Text(...) declaration and its modifier chain.
-                let startLine = max(0, index - 2)
+                let startLine = max(0, index - 6)
                 let endLine = min(lines.count - 1, index + 10)
 
                 // Check if the owning Text(...) is in the explicit non-heading allowlist.
@@ -120,12 +231,9 @@ final class AccessibleHeadingAuditTests: XCTestCase {
                 }
 
                 // Walk forward through the modifier chain of this Text element.
-                var hasHeadingPrimitive = false
-                if rawLine.contains(".linkpointHeading(")
-                    || rawLine.contains("AccessibleSectionHeader(")
-                    || rawLine.contains(".accessibilityAddTraits(.isHeader)") {
-                    hasHeadingPrimitive = true
-                } else {
+                var hasHeadingPrimitive = hasPrecedingHeadingPrimitive
+                    || headingPrimitivePatterns.contains(where: { rawLine.contains($0) })
+                if !hasHeadingPrimitive {
                     var cursor = index + 1
                     while cursor <= endLine {
                         let nextTrimmed = lines[cursor].trimmingCharacters(in: .whitespaces)
@@ -133,20 +241,13 @@ final class AccessibleHeadingAuditTests: XCTestCase {
                             cursor += 1
                             continue
                         }
-                        if nextTrimmed.contains(".linkpointHeading(")
-                            || nextTrimmed.contains(".accessibilityAddTraits(.isHeader)") {
+                        if headingPrimitivePatterns.contains(where: { nextTrimmed.contains($0) }) {
                             hasHeadingPrimitive = true
                             break
                         }
                         // Stop when the modifier chain ends (a sibling view or closing brace starts).
-                        let continuesChain = nextTrimmed.hasPrefix(".")
-                            || nextTrimmed.hasPrefix("?")
-                            || nextTrimmed.hasPrefix(":")
-                            || nextTrimmed.hasPrefix(")")
-                            || nextTrimmed.hasPrefix("&&")
-                            || nextTrimmed.hasPrefix("||")
-                            || nextTrimmed.contains("theme.scheme.")
-                            || nextTrimmed.contains("MoreHubStyle.")
+                        let continuesChain = chainContinuationPrefixes.contains(where: { nextTrimmed.hasPrefix($0) })
+                            || chainContinuationTokens.contains(where: { nextTrimmed.contains($0) })
                         if !continuesChain {
                             break
                         }
@@ -234,6 +335,12 @@ final class AccessibleHeadingAuditTests: XCTestCase {
             "TeleportProgressView.swift",
             "AssetStreamingView.swift",
             "CrashReportPopup.swift",
+            "OutfitLookbookSheetView.swift",
+            "RoutinesAndRulesView.swift",
+            "EventKitCalendarCoordinator.swift",
+            "SnapshotPreviewSheetView.swift",
+            "WorldViewportHostView.swift",
+            "DesignPackShells.swift",
         ]
 
         for fileName in requiredFiles {
@@ -282,6 +389,42 @@ final class AccessibleHeadingAuditTests: XCTestCase {
                 .linkpointHeading(.h2)
         }
         """
+        let badLinkpointHeadlineSnippet = """
+        VStack {
+            Text("Empty State")
+                .linkpointFont(.headline)
+            Text("Body copy")
+        }
+        """
+        let badLinkpointTitle3Snippet = """
+        VStack {
+            Label("Sheet Title", systemImage: "tshirt.fill")
+                .linkpointFont(.title3, weight: .semibold)
+            Divider()
+        }
+        """
+        let goodLinkpointHeadlineSnippet = """
+        VStack {
+            Text("Empty State")
+                .linkpointFont(.headline)
+                .linkpointHeading(.h2)
+        }
+        """
+        let goodLinkpointTitle3Snippet = """
+        VStack {
+            Label("Sheet Title", systemImage: "tshirt.fill")
+                .linkpointFont(.title3, weight: .semibold)
+                .linkpointHeading(.h1)
+        }
+        """
+        let iconSnippet = """
+        VStack {
+            Image(systemName: "star.fill")
+                .linkpointFont(.title3)
+            Image(systemName: "exclamationmark.triangle.fill")
+                .linkpointFont(.headline)
+        }
+        """
         let goodComponentSnippet = """
         VStack {
             AccessibleSectionHeader("Section Title", useThemeHeaderCasing: true)
@@ -304,8 +447,25 @@ final class AccessibleHeadingAuditTests: XCTestCase {
         )
         XCTAssertEqual(
             Self.findUnannotatedHeadingViolations(
+                sources: [(name: "BadLinkpointHeadline.swift", content: badLinkpointHeadlineSnippet)],
+                allowlist: [:]
+            ).count,
+            1
+        )
+        XCTAssertEqual(
+            Self.findUnannotatedHeadingViolations(
+                sources: [(name: "BadLinkpointTitle3.swift", content: badLinkpointTitle3Snippet)],
+                allowlist: [:]
+            ).count,
+            1
+        )
+        XCTAssertEqual(
+            Self.findUnannotatedHeadingViolations(
                 sources: [
                     (name: "GoodMod.swift", content: goodModifierSnippet),
+                    (name: "GoodLinkpointHeadline.swift", content: goodLinkpointHeadlineSnippet),
+                    (name: "GoodLinkpointTitle3.swift", content: goodLinkpointTitle3Snippet),
+                    (name: "GoodIcon.swift", content: iconSnippet),
                     (name: "GoodComp.swift", content: goodComponentSnippet),
                 ],
                 allowlist: [:]

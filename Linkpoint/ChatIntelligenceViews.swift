@@ -100,7 +100,7 @@ struct ChatCatchUpDigestCard: View {
                         .linkpointFont(.subheadline)
                         .frame(minWidth: 44, minHeight: 44)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.linkpointFocusableCircle)
                 .accessibilityLabel(
                     expanded
                         ? L10n.Shell.ChatAi.digestCollapseA11y.key
@@ -115,7 +115,7 @@ struct ChatCatchUpDigestCard: View {
                         .linkpointFont(.subheadline)
                         .frame(minWidth: 44, minHeight: 44)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.linkpointFocusableCircle)
                 .accessibilityLabel(L10n.Shell.ChatAi.digestDismissA11y.key)
                 .accessibilityIdentifier("\(accessibilityPrefix)_dismiss")
             }
@@ -222,7 +222,7 @@ struct ChatCatchUpDigestCard: View {
                                 }
                                 .frame(minHeight: 44)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.linkpointFocusable)
                             .foregroundStyle(theme.scheme.primary.color)
                             .accessibilityLabel(L10n.Shell.ChatAi.digestOpenSlurlA11y.key)
                             .accessibilityIdentifier("\(accessibilityPrefix)_slurl_\(index)")
