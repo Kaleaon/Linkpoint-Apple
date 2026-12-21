@@ -114,13 +114,13 @@
 		<true/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>Linkpoint uses the front TrueDepth camera on-device to capture facial expressions for the Avatar Poser. Camera frames never leave your device.</string>
+	<string>Linkpoint uses the camera to capture square textures for Upload Studio and free local prim texture previews, and uses the front TrueDepth camera on-device to capture facial expressions for the Avatar Poser.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Linkpoint uses Face ID to unlock saved grid passwords stored securely in your device Keychain.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Linkpoint uses the local network to connect to on-device and LAN-hosted regions.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Linkpoint uses the microphone for spatial and group WebRTC voice chat in Second Life and OpenSimulator regions.</string>
+	<string>Linkpoint uses the microphone for spatial and group WebRTC voice chat and for recording short sound clips in Upload Studio.</string>
 	<key>NSMotionUsageDescription</key>
 	<string>Linkpoint uses headphone motion to anchor 3D in-world spatial audio as you turn your head.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>

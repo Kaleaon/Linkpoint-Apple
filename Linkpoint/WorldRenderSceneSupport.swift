@@ -501,6 +501,36 @@ final class WorldTextureUploadDriver<GpuTexture> {
         )
     }
 
+    /// Evict only the specified texture UUIDs from resident GPU textures and the
+    /// backing `SharedRenderResourcePool`, invoking `destroy` for each evicted GPU handle.
+    @discardableResult
+    func evictTextures(
+        _ ids: Set<UUID>,
+        destroy: ((_ id: UUID, _ texture: GpuTexture) -> Void)? = nil
+    ) -> Set<UUID> {
+        guard !ids.isEmpty else { return [] }
+        var evicted = Set<UUID>()
+        for id in ids {
+            if let removed = gpuTextures.removeValue(forKey: id) {
+                destroy?(id, removed)
+                evicted.insert(id)
+            }
+        }
+        let poolEvicted = resourcePool.evictTextures(ids)
+        return evicted.union(poolEvicted)
+    }
+
+    /// Evict all synthetic local textures from resident GPU textures and the backing pool.
+    @discardableResult
+    func evictLocalTextures(
+        destroy: ((_ id: UUID, _ texture: GpuTexture) -> Void)? = nil
+    ) -> Set<UUID> {
+        let localGpuIds = Set(gpuTextures.keys.filter { LocalTextureRegistry.isLocalTextureId($0) })
+        let evictedGpu = evictTextures(localGpuIds, destroy: destroy)
+        let evictedPool = resourcePool.evictLocalTextures()
+        return evictedGpu.union(evictedPool)
+    }
+
     /// Destroys resident GPU textures and clears the texture resource pool.
     func tearDown(destroy: ((GpuTexture) -> Void)? = nil) {
         if let destroy {
