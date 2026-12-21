@@ -9641,6 +9641,76 @@
         }
       }
     },
+    "commerce_object_buy_perm_no_transfer": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بدون تحويل"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Übertragung"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No transfer"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin transferencia"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pas de transfert"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nessun trasferimento"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "譲渡不可"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "양도 불가"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sem transferência"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Без передачи"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不可转让"
+          }
+        }
+      }
+    },
     "common.accept": {
       "localizations": {
         "ar": {
@@ -328948,13 +329018,13 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "خيار: Modify"
+            "value": "تعديل"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Option: Modify"
+            "value": "Ändern"
           }
         },
         "en": {
@@ -328966,7 +329036,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opción: Modify"
+            "value": "Modificar"
           }
         },
         "fr": {
@@ -328978,37 +329048,37 @@
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opzione: Modify"
+            "value": "Modifica"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "編集"
+            "value": "変更する"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "항목: Modify"
+            "value": "수정하기"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opção: Modify"
+            "value": "Modificar"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Параметр: Modify"
+            "value": "Изменять"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "选项：Modify"
+            "value": "修改"
           }
         }
       }
@@ -330292,13 +330362,13 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "خيار: Transfer"
+            "value": "التحويل"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Option: Transfer"
+            "value": "Übertragung"
           }
         },
         "en": {
@@ -330310,49 +330380,49 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opción: Transfer"
+            "value": "Transferencia"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Transférer"
+            "value": "Transfert"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opzione: Transfer"
+            "value": "Trasferisci"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "譲渡"
+            "value": "トランスファー"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "항목: Transfer"
+            "value": "전송"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opção: Transfer"
+            "value": "Transferência"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Параметр: Transfer"
+            "value": "Передавать"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "选项：Transfer"
+            "value": "转让"
           }
         }
       }
@@ -359356,13 +359426,13 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "خيار: Modify"
+            "value": "تعديل"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Option: Modify"
+            "value": "Ändern"
           }
         },
         "en": {
@@ -359374,7 +359444,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opción: Modify"
+            "value": "Modificar"
           }
         },
         "fr": {
@@ -359386,37 +359456,37 @@
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opzione: Modify"
+            "value": "Modifica"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "変更"
+            "value": "変更する"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "항목: Modify"
+            "value": "수정하기"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opção: Modify"
+            "value": "Modificar"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Параметр: Modify"
+            "value": "Изменять"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "选项：Modify"
+            "value": "修改"
           }
         }
       }
@@ -359426,13 +359496,13 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "خيار: Transfer"
+            "value": "التحويل"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Option: Transfer"
+            "value": "Übertragung"
           }
         },
         "en": {
@@ -359444,49 +359514,49 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opción: Transfer"
+            "value": "Transferencia"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Transférer"
+            "value": "Transfert"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opzione: Transfer"
+            "value": "Trasferisci"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "譲渡"
+            "value": "トランスファー"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "항목: Transfer"
+            "value": "전송"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opção: Transfer"
+            "value": "Transferência"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Параметр: Transfer"
+            "value": "Передавать"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "选项：Transfer"
+            "value": "转让"
           }
         }
       }
@@ -366459,7 +366529,7 @@
         }
       }
     },
-    "shell.docked.photo_tools_optics_section" : {
+    "shell.docked.photo_tools_optics_section": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
@@ -366530,7 +366600,7 @@
         }
       }
     },
-    "shell.docked.photo_tools_optics_footer" : {
+    "shell.docked.photo_tools_optics_footer": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
@@ -366601,7 +366671,7 @@
         }
       }
     },
-    "shell.docked.photo_tools_optics_reset" : {
+    "shell.docked.photo_tools_optics_reset": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
@@ -366672,7 +366742,7 @@
         }
       }
     },
-    "shell.docked.photo_tools_grading_section" : {
+    "shell.docked.photo_tools_grading_section": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
@@ -366743,7 +366813,7 @@
         }
       }
     },
-    "shell.docked.photo_tools_grading_footer" : {
+    "shell.docked.photo_tools_grading_footer": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
@@ -366814,7 +366884,7 @@
         }
       }
     },
-    "shell.docked.photo_tools_exposure" : {
+    "shell.docked.photo_tools_exposure": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
@@ -366885,7 +366955,7 @@
         }
       }
     },
-    "shell.docked.photo_tools_tone_mapper" : {
+    "shell.docked.photo_tools_tone_mapper": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
@@ -366956,7 +367026,7 @@
         }
       }
     },
-    "shell.docked.photo_tools_grading_reset" : {
+    "shell.docked.photo_tools_grading_reset": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
@@ -367027,7 +367097,7 @@
         }
       }
     },
-    "shell.docked.photo_tools_sun_section" : {
+    "shell.docked.photo_tools_sun_section": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
@@ -367098,7 +367168,7 @@
         }
       }
     },
-    "shell.docked.photo_tools_sun_footer" : {
+    "shell.docked.photo_tools_sun_footer": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
@@ -367169,7 +367239,7 @@
         }
       }
     },
-    "shell.docked.photo_tools_sun_revert" : {
+    "shell.docked.photo_tools_sun_revert": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
@@ -368088,6 +368158,645 @@
           "stringUnit": {
             "state": "translated",
             "value": "服务器权重"
+          }
+        }
+      }
+    },
+    "shell.inventory_ext.create_new_a11y": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create new item in folder"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crear nuevo elemento en la carpeta"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Créer un nouvel élément dans le dossier"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neues Objekt im Ordner erstellen"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crea nuovo elemento nella cartella"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Criar novo item na pasta"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создать новый объект в папке"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フォルダ内に新しいアイテムを作成"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "폴더에 새 항목 만들기"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在文件夹中新建项目"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إنشاء عنصر جديد في المجلد"
+          }
+        }
+      }
+    },
+    "shell.inventory_ext.create_new_action": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create New"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crear nuevo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Créer un nouvel élément"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neu erstellen"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crea nuovo"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Criar novo"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создать новый"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新規作成"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새로 만들기"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新建"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إنشاء جديد"
+          }
+        }
+      }
+    },
+    "shell.inventory_ext.new_body_parts": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Body Parts"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nuevas partes del cuerpo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nouvelles parties du corps"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue Körperteile"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nuove parti del corpo"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Novas partes do corpo"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новые части тела"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新しいボディパーツ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 신체 부위"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新建身体部位"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "أجزاء جسم جديدة"
+          }
+        }
+      }
+    },
+    "shell.inventory_ext.new_clothes": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Clothes"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nueva ropa"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nouveaux vêtements"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue Kleidung"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nuovi vestiti"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Novas roupas"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новая одежда"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新しい服"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 의상"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新建服装"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ملابس جديدة"
+          }
+        }
+      }
+    },
+    "shell.inventory_ext.new_day_cycle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Day Cycle"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nuevo ciclo diario"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nouveau cycle journalier"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuer Tageszyklus"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nuovo ciclo giornaliero"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Novo ciclo do dia"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новый цикл дня"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新しいデイサイクル"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 하루 주기"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新建日夜循环"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "دورة يوم جديدة"
+          }
+        }
+      }
+    },
+    "shell.inventory_ext.new_material": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Material"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nuevo material"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nouveau matériau"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neues Material"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nuovo materiale"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Novo material"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новый материал"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新しいマテリアル"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 재질"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新建材质"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مادة جديدة"
+          }
+        }
+      }
+    },
+    "shell.inventory_ext.new_settings": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Settings"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nueva configuración"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nouveaux paramètres"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue Einstellungen"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nuove impostazioni"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Novas configurações"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новые настройки"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新しい設定"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 환경 설정"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新建环境设置"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إعدادات جديدة"
+          }
+        }
+      }
+    },
+    "shell.inventory_ext.new_sky": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Sky"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nuevo cielo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nouveau ciel"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuer Himmel"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nuovo cielo"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Novo céu"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новое небо"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新しい空"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 하늘"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新建天空"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "سماء جديدة"
+          }
+        }
+      }
+    },
+    "shell.inventory_ext.new_water": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Water"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nueva agua"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nouvelle eau"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neues Wasser"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nuova acqua"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nova água"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новая вода"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新しい水"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 물"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新建水体"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مياه جديدة"
           }
         }
       }
