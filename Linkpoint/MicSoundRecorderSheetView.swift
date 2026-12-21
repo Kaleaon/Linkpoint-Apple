@@ -29,6 +29,11 @@ struct MicSoundRecorderSheetView: View {
 
     let onComplete: (_ wavData: Data, _ fileName: String) -> Void
 
+    /// Android upload_mic_* labels (s1680 catalog), in-app locale.
+    private var labels: MicRecorderLabels {
+        MicRecorderLabels.localized(in: locale)
+    }
+
     @State private var isRecording: Bool = false
     @State private var isPlayingPreview: Bool = false
     @State private var permissionDenied: Bool = false
@@ -125,6 +130,20 @@ struct MicSoundRecorderSheetView: View {
                 .linkpointFont(.headline)
                 .monospacedDigit()
                 .accessibilityIdentifier("mic_recorder_elapsed_text")
+                if isRecording {
+                    Text(
+                        labels.countdownText(
+                            remainingSeconds: Double(
+                                MicRecorderShellPolicy
+                                    .maximumCaptureSeconds
+                                    - Double(elapsedSeconds)))
+                    )
+                    .linkpointFont(.headline)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier(
+                        "mic_recorder_countdown_text")
+                }
             }
 
             GeometryReader { proxy in
@@ -186,6 +205,21 @@ struct MicSoundRecorderSheetView: View {
                     .frame(maxWidth: .infinity, minHeight: AccessibleControlsDefaults.minControlRowHeight)
                     .accessibilityIdentifier("mic_recorder_use_btn")
                 }
+
+                Button(labels.retake) {
+                    recorder.stopPreview()
+                    isPlayingPreview = false
+                    recordedWavData = nil
+                    elapsedSeconds = 0
+                    inputLevel = 0
+                    errorMessage = nil
+                }
+                .buttonStyle(.bordered)
+                .frame(
+                    maxWidth: .infinity,
+                    minHeight: AccessibleControlsDefaults
+                        .minControlRowHeight)
+                .accessibilityIdentifier("mic_recorder_retake_btn")
             }
         }
     }
@@ -236,7 +270,10 @@ struct MicSoundRecorderSheetView: View {
         } catch {
             isRecording = false
             restoreVoiceIfNeeded()
-            errorMessage = error.localizedDescription
+            errorMessage = MicRecorderFailurePolicy
+                .captureDisplayMessage(
+                    for: error,
+                    unavailableMessage: labels.unavailable)
         }
     }
 
@@ -244,7 +281,15 @@ struct MicSoundRecorderSheetView: View {
         let wavData = recorder.stopRecording()
         isRecording = false
         inputLevel = 0
-        recordedWavData = wavData
+        // Cycle-849 empty floor: a sub-0.5 s tap is an empty
+        // capture, not a reviewable clip (Android 6049d9a1).
+        if Double(elapsedSeconds)
+            < MicRecorderShellPolicy.minimumCaptureSeconds {
+            recordedWavData = nil
+            errorMessage = labels.emptyCapture
+        } else {
+            recordedWavData = wavData
+        }
         restoreVoiceIfNeeded()
     }
 
@@ -263,7 +308,10 @@ struct MicSoundRecorderSheetView: View {
             isPlayingPreview = true
         } catch {
             isPlayingPreview = false
-            errorMessage = error.localizedDescription
+            errorMessage = MicRecorderFailurePolicy
+                .playbackDisplayMessage(
+                    for: error,
+                    playbackFailedMessage: labels.playbackFailed)
         }
     }
 

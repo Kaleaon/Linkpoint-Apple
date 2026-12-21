@@ -428,9 +428,8 @@ enum VoiceParityPolicy {
 // errors carrying a caller-localized message; every other
 // (raw platform) failure resolves to a caller-localized generic
 // message, never its own description. Encode failure always
-// resolves to the generic encode-failed message. iOS has no mic
-// recorder surface yet (no MicRecorder/upload_mic at 131ed685),
-// so this is the policy the recorder shell binds when it lands:
+// The recorder sheet landed in Stitch PR #501 and binds
+// this policy (s1681):
 // AVAudioRecorder/AVAudioPlayer NSErrors are raw failures here,
 // Task cancellation is never surfaced as an error, and all
 // user-visible strings arrive caller-localized (no string is
@@ -618,9 +617,9 @@ enum MicRecorderShellPolicy {
 /// verbatim at 382c0ad3). English defaults reproduce the
 /// Android literals; blank, raw-key, control-character,
 /// or wrong-placeholder catalog values degrade per-field
-/// to English (cycle-822/830 shape). No recorder sheet
-/// exists on iOS yet — policy-ready beside the cycle-847
-/// failure policy and cycle-849 shell reducer.
+/// to English (cycle-822/830 shape). Bound by
+/// MicSoundRecorderSheetView (Stitch PR #501, s1681) beside
+/// the cycle-847 failure policy and cycle-849 shell reducer.
 struct MicRecorderLabels: Equatable {
     var countdown = "-%1$.1fs"
     var dialogTitle = "Record Sound Clip"
