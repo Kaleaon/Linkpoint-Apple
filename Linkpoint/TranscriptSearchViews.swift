@@ -26,7 +26,7 @@ struct TranscriptSearchHeaderButton: View {
                 )
                 .clipShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.linkpointFocusableCircle)
         .keyboardShortcut("f", modifiers: .command)
         .accessibilityLabel(
             isOpen
@@ -110,7 +110,7 @@ struct InlineTranscriptSearchBar: View {
                             .linkpointFont(.body)
                             .frame(minWidth: 48, minHeight: 48)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.linkpointFocusableCircle)
                     .disabled(!hasMatches)
                     .foregroundStyle(
                         hasMatches
@@ -125,7 +125,7 @@ struct InlineTranscriptSearchBar: View {
                             .linkpointFont(.body)
                             .frame(minWidth: 48, minHeight: 48)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.linkpointFocusableCircle)
                     .disabled(!hasMatches)
                     .foregroundStyle(
                         hasMatches
@@ -140,7 +140,7 @@ struct InlineTranscriptSearchBar: View {
                             .linkpointFont(.body)
                             .frame(minWidth: 48, minHeight: 48)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.linkpointFocusableCircle)
                     .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                     .accessibilityLabel(L10n.Shell.Chat.inlineSearchCloseA11y.key)
                     .accessibilityIdentifier("\(accessibilityIdentifierPrefix)_search_close")
@@ -156,7 +156,7 @@ struct InlineTranscriptSearchBar: View {
                         .foregroundStyle(theme.scheme.primary.color)
                         .frame(minHeight: 48)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.linkpointFocusable)
                     .accessibilityIdentifier("\(accessibilityIdentifierPrefix)_search_older_logs")
                 }
             }
@@ -196,7 +196,7 @@ struct InlineTranscriptSearchBar: View {
                         .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                         .frame(minWidth: 48, minHeight: 48)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.linkpointFocusableCircle)
                 .accessibilityLabel(L10n.Shell.Chat.inlineSearchClearA11y.key)
                 .accessibilityIdentifier("\(accessibilityIdentifierPrefix)_search_clear")
             }
@@ -285,7 +285,7 @@ struct ImInboxFilterBar: View {
                         .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                         .frame(minWidth: 48, minHeight: 48)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.linkpointFocusableCircle)
                 .accessibilityLabel(L10n.Shell.Chat.imInboxFilterClearA11y.key)
                 .accessibilityIdentifier("im_inbox_search_clear")
             }

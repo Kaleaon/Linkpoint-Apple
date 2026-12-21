@@ -441,3 +441,223 @@ enum SurfaceInfoTouchPolicy {
         return .drop
     }
 }
+
+// Mirror cycle 841 (iOS), staged c836/c840 — Android bd3483db quick-touch
+// RLVa reach feedback. iOS parameters: single-window touch shell,
+// banner + haptic feedback (UINotificationFeedbackGenerator at the
+// call site); no macOS menu/window parameters, no mac shell code.
+// Contract: an unknown/invalid RLVa max distance is never rendered
+// as a fabricated 0 m (unknown-vs-zero); a touch failure with RLVa
+// off is never blamed on RLVa; haptic fires only on success.
+enum QuickTouchRlvaFeedbackPolicy {
+    enum Feedback: Equatable {
+        case touchedFace(label: String, faceIndex: Int)
+        case touchBlockedRlvaMax(meters: Double)
+        case touchBlockedRlvaSimple
+        case unableToTouch(label: String)
+        case sittingOn(label: String)
+        case sitBlockedRlvaMax(meters: Double)
+        case sitBlockedRlva
+        case standBlockedRlva
+        case unableToSitOn(label: String)
+    }
+
+    struct Outcome: Equatable {
+        var feedback: Feedback
+        var performHaptic: Bool
+    }
+
+    /// A max distance is displayable only when known, finite, >= 0.
+    static func displayableMax(_ meters: Double?) -> Double? {
+        guard let meters, meters.isFinite, meters >= 0 else { return nil }
+        return meters
+    }
+
+    /// Touch branch after the RLVa reach pre-check and dispatch.
+    /// `blockedByRlva` is the pre-check verdict; `touched` is the
+    /// dispatch result when not blocked.
+    static func touchOutcome(
+        label: String,
+        faceIndex: Int,
+        rlvaEnabled: Bool,
+        blockedByRlva: Bool,
+        maxDistanceMeters: Double?,
+        touched: Bool
+    ) -> Outcome {
+        if rlvaEnabled && blockedByRlva {
+            if let max = displayableMax(maxDistanceMeters) {
+                return Outcome(feedback: .touchBlockedRlvaMax(meters: max),
+                               performHaptic: false)
+            }
+            return Outcome(feedback: .touchBlockedRlvaSimple,
+                           performHaptic: false)
+        }
+        if touched {
+            return Outcome(feedback: .touchedFace(label: label, faceIndex: faceIndex),
+                           performHaptic: true)
+        }
+        if rlvaEnabled {
+            return Outcome(feedback: .touchBlockedRlvaSimple,
+                           performHaptic: false)
+        }
+        return Outcome(feedback: .unableToTouch(label: label),
+                       performHaptic: false)
+    }
+
+    /// Sit branch after dispatch. Reach verdicts are consulted only
+    /// when RLVa is on and the generic sit/stand gates passed.
+    static func sitOutcome(
+        label: String,
+        rlvaEnabled: Bool,
+        canSit: Bool,
+        isSeated: Bool,
+        canUnsit: Bool,
+        blockedByDistance: Bool,
+        blockedBySitRestriction: Bool,
+        maxDistanceMeters: Double?,
+        sat: Bool
+    ) -> Outcome {
+        if sat {
+            return Outcome(feedback: .sittingOn(label: label),
+                           performHaptic: true)
+        }
+        guard rlvaEnabled else {
+            return Outcome(feedback: .unableToSitOn(label: label),
+                           performHaptic: false)
+        }
+        if !canSit {
+            return Outcome(feedback: .sitBlockedRlva, performHaptic: false)
+        }
+        if isSeated && !canUnsit {
+            return Outcome(feedback: .standBlockedRlva, performHaptic: false)
+        }
+        if blockedByDistance {
+            if let max = displayableMax(maxDistanceMeters) {
+                return Outcome(feedback: .sitBlockedRlvaMax(meters: max),
+                               performHaptic: false)
+            }
+            return Outcome(feedback: .sitBlockedRlva, performHaptic: false)
+        }
+        if blockedBySitRestriction {
+            return Outcome(feedback: .sitBlockedRlva, performHaptic: false)
+        }
+        return Outcome(feedback: .unableToSitOn(label: label),
+                       performHaptic: false)
+    }
+
+    /// Catalog key per feedback case (Android key names verbatim;
+    /// verify presence in Localizable.xcstrings at landing and add
+    /// only the missing ones — unable_to_touch is new in bd3483db).
+    static func catalogKey(for feedback: Feedback) -> String {
+        switch feedback {
+        case .touchedFace: return "world_screen_banner_touched_face"
+        case .touchBlockedRlvaMax: return "world_screen_banner_touch_blocked_rlva"
+        case .touchBlockedRlvaSimple: return "world_screen_banner_touch_blocked_rlva_simple"
+        case .unableToTouch: return "world_screen_banner_unable_to_touch"
+        case .sittingOn: return "world_screen_banner_sitting_on"
+        case .sitBlockedRlvaMax: return "world_action_sit_blocked_rlva_max"
+        case .sitBlockedRlva: return "world_action_sit_blocked_rlva"
+        case .standBlockedRlva: return "world_action_stand_blocked_rlva"
+        case .unableToSitOn: return "world_screen_banner_unable_to_sit_on"
+        }
+    }
+}
+
+// Mirror cycle 843 (iOS), staged c842 — dispatch layer over
+// the c841 QuickTouchRlvaFeedbackPolicy (policy-only until
+// now). iOS parameters only: touch, single-window sheet,
+// status section as the banner surface (already polite-
+// announced via linkpointPoliteStatus), VoiceOver via that
+// seam, haptic only after a connected dispatch. No macOS
+// shell/settings copied. Text mode has no RLVa reach
+// pre-check (the world pick path owns the far-touch gate),
+// so its verdict is .allowed and the bridge/store no-op
+// while disconnected becomes silentNoOp here: no dispatch,
+// no haptic, no blame. A future reach verdict feeds
+// .blocked(messageKey:) with a c841 catalog key and the
+// call site presents it without dispatching.
+enum QuickTouchVerdict: Equatable {
+    case allowed
+    case blocked(messageKey: String)
+}
+
+enum QuickTouchDispatchAction: Equatable {
+    /// Dispatch the touch, then fire the success haptic.
+    /// Order matters: haptic only after dispatch, and it
+    /// acknowledges dispatch, not simulator confirmation
+    /// (the iOS touch verb is fire-and-forget).
+    case dispatchThenSuccessHaptic
+    /// Present the localized blocked message; never
+    /// dispatch, never haptic.
+    case presentBlocked(messageKey: String)
+    /// Disconnected: present nothing, dispatch nothing.
+    case silentNoOp
+}
+
+enum QuickTouchDispatchPolicy {
+    static func decide(
+        connected: Bool,
+        verdict: QuickTouchVerdict
+    ) -> QuickTouchDispatchAction {
+        guard connected else { return .silentNoOp }
+        switch verdict {
+        case .allowed:
+            return .dispatchThenSuccessHaptic
+        case .blocked(let messageKey):
+            return .presentBlocked(messageKey: messageKey)
+        }
+    }
+}
+
+// Mirror cycle 846 (iOS).
+// RLVa verdict SOURCE resolver (c845 catch-up: "RLVa verdict
+// source (never fake)"; Android a95f8c19 unknown-vs-zero).
+// Pure Foundation. iOS parameters only: the snapshot is
+// captured per scene/session, app backgrounding ages it, and
+// a touch in the single window must never act on a stale or
+// absent restriction verdict. Downstream QuickTouch policy
+// (landed c841) owns reach/sit/message logic; this resolver
+// only decides whether a verdict exists at all.
+
+enum RlvaRestrictionVerdict: Equatable {
+    /// No trustworthy source: absent, stale, or malformed
+    /// snapshot. Never collapse this to disabled or to a
+    /// fabricated 0 m max reach.
+    case unknown
+    /// Source explicitly reports RLVa off. Any max-reach
+    /// value riding along is stale residue and is dropped.
+    case disabled
+    /// Source explicitly reports RLVa on. `maxReachMeters`
+    /// is nil when the source gave no displayable limit
+    /// (absent/NaN/infinite/negative): downstream shows the
+    /// generic blocked message, never "0 m".
+    case enabled(maxReachMeters: Double?)
+}
+
+enum RlvaRestrictionSourcePolicy {
+    /// Resolve a restriction snapshot into a verdict.
+    /// - enabled: nil when the source has not reported.
+    /// - maxReachMeters: raw source value, unvalidated.
+    /// - snapshotAgeSeconds: nil when capture time is
+    ///   unknown; negative/non-finite ages are malformed.
+    /// - maxAgeSeconds: freshness bound; an age exactly at
+    ///   the bound is still fresh. A non-positive or
+    ///   non-finite bound trusts nothing.
+    static func resolve(enabled: Bool?,
+                        maxReachMeters: Double?,
+                        snapshotAgeSeconds: Double?,
+                        maxAgeSeconds: Double) -> RlvaRestrictionVerdict {
+        guard maxAgeSeconds.isFinite, maxAgeSeconds > 0,
+              let age = snapshotAgeSeconds,
+              age.isFinite, age >= 0, age <= maxAgeSeconds,
+              let enabled else {
+            return .unknown
+        }
+        guard enabled else { return .disabled }
+        if let maxReachMeters, maxReachMeters.isFinite,
+           maxReachMeters >= 0 {
+            return .enabled(maxReachMeters: maxReachMeters)
+        }
+        return .enabled(maxReachMeters: nil)
+    }
+}

@@ -8,6 +8,8 @@
 // visible or when backgrounded/suppressed so idle GPU cost is zero.
 
 #if (canImport(UIKit) || canImport(AppKit)) && canImport(MetalKit)
+    import CoreGraphics
+    import CoreText
     import Foundation
     import Metal
     import MetalKit
@@ -18,6 +20,13 @@
     #elseif canImport(AppKit)
         import AppKit
     #endif
+
+    private struct MetalBillboardInstance {
+        var ndcCenter: SIMD2<Float>
+        var ndcHalfSize: SIMD2<Float>
+        var uvRect: SIMD4<Float>
+        var tintAlpha: SIMD4<Float>
+    }
 
     private struct MetalHudPrimUniforms {
         var mvpMatrix: simd_float4x4
@@ -108,6 +117,55 @@
         }
         return float4(rgb, baseCol.a);
     }
+
+    struct BillboardInstance {
+        float2 ndcCenter;
+        float2 ndcHalfSize;
+        float4 uvRect;
+        float4 tintAlpha;
+    };
+
+    struct BillboardVertexOut {
+        float4 position [[position]];
+        float2 uv;
+        float4 tintAlpha;
+    };
+
+    vertex BillboardVertexOut billboardQuadVertexShader(
+        uint vertexId [[vertex_id]],
+        uint instanceId [[instance_id]],
+        constant BillboardInstance* instances [[buffer(0)]]
+    ) {
+        constexpr float2 corners[4] = {
+            float2(-1.0, -1.0),
+            float2( 1.0, -1.0),
+            float2(-1.0,  1.0),
+            float2( 1.0,  1.0)
+        };
+        constexpr float2 cornerUVs[4] = {
+            float2(0.0, 1.0),
+            float2(1.0, 1.0),
+            float2(0.0, 0.0),
+            float2(1.0, 0.0)
+        };
+        BillboardInstance inst = instances[instanceId];
+        float2 corner = corners[vertexId];
+        float2 uvT = cornerUVs[vertexId];
+        BillboardVertexOut out;
+        out.position = float4(inst.ndcCenter + corner * inst.ndcHalfSize, 0.0, 1.0);
+        out.uv = mix(inst.uvRect.xy, inst.uvRect.zw, uvT);
+        out.tintAlpha = inst.tintAlpha;
+        return out;
+    }
+
+    fragment float4 billboardQuadFragmentShader(
+        BillboardVertexOut in [[stage_in]],
+        texture2d<float> atlasTex [[texture(0)]],
+        sampler linearSampler [[sampler(0)]]
+    ) {
+        float4 texel = atlasTex.sample(linearSampler, in.uv);
+        return texel * in.tintAlpha.a;
+    }
     """
 
     private struct HudMeshCacheKey: Hashable {
@@ -141,6 +199,264 @@
         let indexCount: Int
     }
 
+    /// Bounded Retina CoreText + CoreGraphics rasterizer and shelf-packed `MTLTexture` atlas
+    /// for 3D avatar name tags and multi-line `llSetText` floating object hover text.
+    private final class WorldBillboardTextureAtlas {
+        static let atlasDimension = 2048
+        static let maxCachedLabels = 192
+        static let maxLines = 8
+        static let maxLineWidthPt: CGFloat = 260.0
+        static let maxPixelWidth = 512
+        static let maxPixelHeight = 256
+
+        let atlasTexture: MTLTexture
+        private var packer = BillboardAtlasPacker<WorldBillboardTextureKey>(
+            atlasWidth: WorldBillboardTextureAtlas.atlasDimension,
+            atlasHeight: WorldBillboardTextureAtlas.atlasDimension,
+            maxEntries: WorldBillboardTextureAtlas.maxCachedLabels,
+            padding: 2
+        )
+
+        init?(device: MTLDevice) {
+            let desc = MTLTextureDescriptor.texture2DDescriptor(
+                pixelFormat: .rgba8Unorm,
+                width: Self.atlasDimension,
+                height: Self.atlasDimension,
+                mipmapped: false
+            )
+            desc.usage = [.shaderRead]
+            guard let tex = device.makeTexture(descriptor: desc) else {
+                return nil
+            }
+            atlasTexture = tex
+        }
+
+        func region(
+            for descriptor: WorldBillboardLabelDescriptor,
+            contentScale: CGFloat,
+            baseFontPointSize: CGFloat
+        ) -> (region: BillboardAtlasRegion, didReset: Bool)? {
+            if let cached = packer.lookup(descriptor.cacheKey) {
+                return (cached, false)
+            }
+            guard let raster = rasterize(
+                descriptor: descriptor,
+                contentScale: contentScale,
+                baseFontPointSize: baseFontPointSize
+            ) else {
+                return nil
+            }
+            guard let allocated = packer.allocate(
+                for: descriptor.cacheKey,
+                pixelWidth: raster.pixelWidth,
+                pixelHeight: raster.pixelHeight,
+                pointWidth: raster.pointWidth,
+                pointHeight: raster.pointHeight
+            ) else {
+                return nil
+            }
+            raster.rgbaBytes.withUnsafeBytes { rawBuf in
+                guard let base = rawBuf.baseAddress else { return }
+                atlasTexture.replace(
+                    region: MTLRegionMake2D(
+                        allocated.region.pixelX,
+                        allocated.region.pixelY,
+                        allocated.region.pixelWidth,
+                        allocated.region.pixelHeight
+                    ),
+                    mipmapLevel: 0,
+                    withBytes: base,
+                    bytesPerRow: raster.pixelWidth * 4
+                )
+            }
+            return (allocated.region, allocated.didResetAtlas)
+        }
+
+        func reset() {
+            packer.reset()
+        }
+
+        private struct RasterizedLabel {
+            let rgbaBytes: [UInt8]
+            let pixelWidth: Int
+            let pixelHeight: Int
+            let pointWidth: Float
+            let pointHeight: Float
+        }
+
+        private func rasterize(
+            descriptor: WorldBillboardLabelDescriptor,
+            contentScale: CGFloat,
+            baseFontPointSize: CGFloat
+        ) -> RasterizedLabel? {
+            let scale = min(max(contentScale, 1.0), 3.0)
+            let primarySize = min(max(baseFontPointSize, 10.0), 22.0)
+            let secondarySize = max(primarySize - 2.0, 9.0)
+
+            let primaryColor = CGColor(
+                red: CGFloat(min(max(descriptor.textColor.x, 0), 1)),
+                green: CGFloat(min(max(descriptor.textColor.y, 0), 1)),
+                blue: CGFloat(min(max(descriptor.textColor.z, 0), 1)),
+                alpha: 1.0
+            )
+            let secondaryColor = CGColor(red: 0.84, green: 0.88, blue: 0.94, alpha: 0.92)
+
+            let primaryFont = Self.platformFont(size: primarySize, bold: descriptor.kind == .avatarNameTag)
+            let secondaryFont = Self.platformFont(size: secondarySize, bold: false)
+
+            var rawLines: [(text: String, font: CTFont, color: CGColor)] = []
+            let splitPrimary = descriptor.primaryText
+                .components(separatedBy: .newlines)
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }
+            for line in splitPrimary.prefix(Self.maxLines) {
+                rawLines.append((line, primaryFont, primaryColor))
+            }
+            if let secondary = descriptor.secondaryText, !secondary.isEmpty, rawLines.count < Self.maxLines {
+                rawLines.append((secondary, secondaryFont, secondaryColor))
+            }
+            guard !rawLines.isEmpty else { return nil }
+
+            struct MeasuredLine {
+                let ctLine: CTLine
+                let width: CGFloat
+                let ascent: CGFloat
+                let descent: CGFloat
+                let leading: CGFloat
+                var lineHeight: CGFloat { ascent + descent + max(leading, 2.0) }
+            }
+
+            var measured: [MeasuredLine] = []
+            measured.reserveCapacity(rawLines.count)
+            var maxLineW: CGFloat = 0
+            var totalTextH: CGFloat = 0
+
+            for item in rawLines {
+                let attrs: [NSAttributedString.Key: Any] = [
+                    NSAttributedString.Key(kCTFontAttributeName as String): item.font,
+                    NSAttributedString.Key(kCTForegroundColorAttributeName as String): item.color,
+                ]
+                let attrStr = NSAttributedString(string: item.text, attributes: attrs)
+                var ctLine = CTLineCreateWithAttributedString(attrStr)
+                var ascent: CGFloat = 0
+                var descent: CGFloat = 0
+                var leading: CGFloat = 0
+                var width = CGFloat(CTLineGetTypographicBounds(ctLine, &ascent, &descent, &leading))
+                if width > Self.maxLineWidthPt {
+                    let ellipsisAttr = NSAttributedString(string: "…", attributes: attrs)
+                    let token = CTLineCreateWithAttributedString(ellipsisAttr)
+                    if let truncated = CTLineCreateTruncatedLine(ctLine, Double(Self.maxLineWidthPt), .end, token) {
+                        ctLine = truncated
+                        width = CGFloat(CTLineGetTypographicBounds(ctLine, &ascent, &descent, &leading))
+                    }
+                }
+                let entry = MeasuredLine(
+                    ctLine: ctLine,
+                    width: width,
+                    ascent: ascent,
+                    descent: descent,
+                    leading: leading
+                )
+                measured.append(entry)
+                maxLineW = max(maxLineW, width)
+                totalTextH += entry.lineHeight
+            }
+
+            let padX: CGFloat = descriptor.hasBackdrop ? 9.0 : 6.0
+            let padY: CGFloat = descriptor.hasBackdrop ? 5.0 : 4.0
+            let pointW = min(max(ceil(maxLineW + padX * 2.0), 16.0), CGFloat(Self.maxPixelWidth) / scale)
+            let pointH = min(max(ceil(totalTextH + padY * 2.0), 16.0), CGFloat(Self.maxPixelHeight) / scale)
+            let pixelW = min(max(Int(ceil(pointW * scale)), 16), Self.maxPixelWidth)
+            let pixelH = min(max(Int(ceil(pointH * scale)), 16), Self.maxPixelHeight)
+
+            var bytes = [UInt8](repeating: 0, count: pixelW * pixelH * 4)
+            let colorSpace = CGColorSpaceCreateDeviceRGB()
+            let bitmapInfo = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue)
+
+            let rendered: Bool = bytes.withUnsafeMutableBytes { rawBuf in
+                guard let base = rawBuf.baseAddress,
+                      let ctx = CGContext(
+                          data: base,
+                          width: pixelW,
+                          height: pixelH,
+                          bitsPerComponent: 8,
+                          bytesPerRow: pixelW * 4,
+                          space: colorSpace,
+                          bitmapInfo: bitmapInfo.rawValue
+                      ) else {
+                    return false
+                }
+                ctx.clear(CGRect(x: 0, y: 0, width: pixelW, height: pixelH))
+                ctx.scaleBy(x: CGFloat(pixelW) / pointW, y: CGFloat(pixelH) / pointH)
+                ctx.setAllowsAntialiasing(true)
+                ctx.setShouldAntialias(true)
+                ctx.setAllowsFontSmoothing(true)
+                ctx.setShouldSmoothFonts(true)
+
+                let pillRect = CGRect(x: 0.5, y: 0.5, width: pointW - 1.0, height: pointH - 1.0)
+                let radius: CGFloat = descriptor.hasBackdrop ? 7.0 : 5.0
+                let pillPath = CGPath(
+                    roundedRect: pillRect,
+                    cornerWidth: radius,
+                    cornerHeight: radius,
+                    transform: nil
+                )
+                if descriptor.hasBackdrop {
+                    ctx.setFillColor(CGColor(red: 0.05, green: 0.07, blue: 0.11, alpha: 0.74))
+                    ctx.addPath(pillPath)
+                    ctx.fillPath()
+                    ctx.setStrokeColor(CGColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 0.18))
+                    ctx.setLineWidth(0.75)
+                    ctx.addPath(pillPath)
+                    ctx.strokePath()
+                } else {
+                    ctx.setFillColor(CGColor(red: 0.04, green: 0.05, blue: 0.08, alpha: 0.46))
+                    ctx.addPath(pillPath)
+                    ctx.fillPath()
+                }
+
+                ctx.setShadow(
+                    offset: CGSize(width: 0, height: -0.75),
+                    blur: 1.5,
+                    color: CGColor(red: 0, green: 0, blue: 0, alpha: 0.85)
+                )
+
+                var cursorTopY = pointH - padY
+                for line in measured {
+                    let baselineY = cursorTopY - line.ascent
+                    let x = max((pointW - line.width) * 0.5, padX)
+                    ctx.textMatrix = .identity
+                    ctx.textPosition = CGPoint(x: x, y: baselineY)
+                    CTLineDraw(line.ctLine, ctx)
+                    cursorTopY -= line.lineHeight
+                }
+                return true
+            }
+
+            guard rendered else { return nil }
+            return RasterizedLabel(
+                rgbaBytes: bytes,
+                pixelWidth: pixelW,
+                pixelHeight: pixelH,
+                pointWidth: Float(pointW),
+                pointHeight: Float(pointH)
+            )
+        }
+
+        private static func platformFont(size: CGFloat, bold: Bool) -> CTFont {
+            #if canImport(UIKit)
+                let font = UIFont.systemFont(ofSize: size, weight: bold ? .semibold : .regular)
+                return font as CTFont
+            #elseif canImport(AppKit)
+                let font = NSFont.systemFont(ofSize: size, weight: bold ? .semibold : .regular)
+                return font as CTFont
+            #else
+                return CTFontCreateUIFontForLanguage(.system, size, nil)
+                    ?? CTFontCreateWithName("Helvetica" as CFString, size, nil)
+            #endif
+        }
+    }
+
     /// Shared transparent Metal renderer for multi-prim Second Life HUD linksets.
     final class MetalHudOverlayRenderer: NSObject, MTKViewDelegate {
         private static let maxCachedMeshes = 256
@@ -151,9 +467,12 @@
         private let commandQueue: MTLCommandQueue
         private let opaquePipeline: MTLRenderPipelineState
         private let alphaPipeline: MTLRenderPipelineState
+        private let billboardPipeline: MTLRenderPipelineState
         private let opaqueDepthState: MTLDepthStencilState
         private let alphaDepthState: MTLDepthStencilState
+        private let billboardDepthState: MTLDepthStencilState
         private let linearSampler: MTLSamplerState
+        private let clampLinearSampler: MTLSamplerState
         private let whiteTexture: MTLTexture
         private let fallbackCubeVertexBuffer: MTLBuffer
         private let fallbackCubeIndexBuffer: MTLBuffer
@@ -164,10 +483,12 @@
 
         private var meshCache: [HudMeshCacheKey: [HudSubmeshBuffers]] = [:]
         private var overlayGpuTextures: [UUID: MTLTexture] = [:]
+        private var billboardAtlas: WorldBillboardTextureAtlas?
         private let startTimeSeconds: TimeInterval = CACurrentMediaTime()
 
         private var isBackgroundPaused = false
         private var isSuppressedForSnapshot = false
+        private var isNameTagsSuppressedForSnapshot = false
         private var isDestroyed = false
         private var lifecycleObservers: [NSObjectProtocol] = []
 
@@ -218,12 +539,27 @@
 
             let alphaDesc = opaqueDesc.copy() as? MTLRenderPipelineDescriptor ?? opaqueDesc
 
+            let billboardDesc = MTLRenderPipelineDescriptor()
+            billboardDesc.vertexFunction = library.makeFunction(name: "billboardQuadVertexShader")
+            billboardDesc.fragmentFunction = library.makeFunction(name: "billboardQuadFragmentShader")
+            billboardDesc.colorAttachments[0].pixelFormat = colorFormat
+            billboardDesc.colorAttachments[0].isBlendingEnabled = true
+            billboardDesc.colorAttachments[0].rgbBlendOperation = .add
+            billboardDesc.colorAttachments[0].alphaBlendOperation = .add
+            billboardDesc.colorAttachments[0].sourceRGBBlendFactor = .one
+            billboardDesc.colorAttachments[0].destinationRGBBlendFactor = .oneMinusSourceAlpha
+            billboardDesc.colorAttachments[0].sourceAlphaBlendFactor = .one
+            billboardDesc.colorAttachments[0].destinationAlphaBlendFactor = .oneMinusSourceAlpha
+            billboardDesc.depthAttachmentPixelFormat = depthFormat
+
             guard let opaquePso = try? device.makeRenderPipelineState(descriptor: opaqueDesc),
-                  let alphaPso = try? device.makeRenderPipelineState(descriptor: alphaDesc) else {
+                  let alphaPso = try? device.makeRenderPipelineState(descriptor: alphaDesc),
+                  let billboardPso = try? device.makeRenderPipelineState(descriptor: billboardDesc) else {
                 return nil
             }
             opaquePipeline = opaquePso
             alphaPipeline = alphaPso
+            billboardPipeline = billboardPso
 
             let opaqueDepthDesc = MTLDepthStencilDescriptor()
             opaqueDepthDesc.depthCompareFunction = .lessEqual
@@ -231,20 +567,34 @@
             let alphaDepthDesc = MTLDepthStencilDescriptor()
             alphaDepthDesc.depthCompareFunction = .lessEqual
             alphaDepthDesc.isDepthWriteEnabled = false
+            let billboardDepthDesc = MTLDepthStencilDescriptor()
+            billboardDepthDesc.depthCompareFunction = .always
+            billboardDepthDesc.isDepthWriteEnabled = false
             guard let opaqueDs = device.makeDepthStencilState(descriptor: opaqueDepthDesc),
-                  let alphaDs = device.makeDepthStencilState(descriptor: alphaDepthDesc) else {
+                  let alphaDs = device.makeDepthStencilState(descriptor: alphaDepthDesc),
+                  let billboardDs = device.makeDepthStencilState(descriptor: billboardDepthDesc) else {
                 return nil
             }
             opaqueDepthState = opaqueDs
             alphaDepthState = alphaDs
+            billboardDepthState = billboardDs
 
             let sampDesc = MTLSamplerDescriptor()
             sampDesc.minFilter = .linear
             sampDesc.magFilter = .linear
             sampDesc.sAddressMode = .repeat
             sampDesc.tAddressMode = .repeat
-            guard let samp = device.makeSamplerState(descriptor: sampDesc) else { return nil }
+            let clampSampDesc = MTLSamplerDescriptor()
+            clampSampDesc.minFilter = .linear
+            clampSampDesc.magFilter = .linear
+            clampSampDesc.sAddressMode = .clampToEdge
+            clampSampDesc.tAddressMode = .clampToEdge
+            guard let samp = device.makeSamplerState(descriptor: sampDesc),
+                  let clampSamp = device.makeSamplerState(descriptor: clampSampDesc) else {
+                return nil
+            }
             linearSampler = samp
+            clampLinearSampler = clampSamp
 
             let whiteDesc = MTLTextureDescriptor.texture2DDescriptor(
                 pixelFormat: .rgba8Unorm,
@@ -325,6 +675,12 @@
             syncOverlayVisibility()
         }
 
+        func setNameTagsSuppressedForSnapshot(_ suppressed: Bool) {
+            guard isNameTagsSuppressedForSnapshot != suppressed else { return }
+            isNameTagsSuppressedForSnapshot = suppressed
+            syncOverlayVisibility()
+        }
+
         func pauseForBackground() {
             isBackgroundPaused = true
             syncOverlayVisibility()
@@ -343,12 +699,15 @@
             mtkView?.delegate = nil
             meshCache.removeAll()
             overlayGpuTextures.removeAll()
+            billboardAtlas?.reset()
+            billboardAtlas = nil
         }
 
         func syncOverlayVisibility() {
             guard let view = mtkView else { return }
-            let hasHuds = engine?.hasVisibleHuds ?? false
-            let shouldRender = !isDestroyed && !isBackgroundPaused && !isSuppressedForSnapshot && hasHuds
+            let hasHuds = !isSuppressedForSnapshot && (engine?.hasVisibleHuds ?? false)
+            let hasLabels = !isNameTagsSuppressedForSnapshot && (engine?.hasVisibleInWorldLabels ?? false)
+            let shouldRender = !isDestroyed && !isBackgroundPaused && (hasHuds || hasLabels)
             view.isHidden = !shouldRender
             view.isPaused = !shouldRender
         }
@@ -361,28 +720,87 @@
         }
 
         func draw(in view: MTKView) {
-            guard !isDestroyed, !isBackgroundPaused, !isSuppressedForSnapshot,
-                  let engine else {
+            guard !isDestroyed, !isBackgroundPaused, let engine else {
                 view.isPaused = true
                 view.isHidden = true
                 return
             }
+
+            let allowHuds = !isSuppressedForSnapshot
+            let allowLabels = !isNameTagsSuppressedForSnapshot
+            let hasEligibleLabels = allowLabels && engine.hasVisibleInWorldLabels
 
             let vpW = Float(max(view.bounds.width, 1.0))
             let vpH = Float(max(view.bounds.height, 1.0))
             let elapsed = max(CACurrentMediaTime() - startTimeSeconds, 0)
-            let plans = engine.visibleHudRenderPlans(
-                viewportSize: SIMD2<Float>(vpW, vpH),
-                elapsedSeconds: elapsed
-            )
+            let plans: [WorldHudRenderLinksetPlan] = allowHuds
+                ? engine.visibleHudRenderPlans(
+                    viewportSize: SIMD2<Float>(vpW, vpH),
+                    elapsedSeconds: elapsed
+                )
+                : []
 
-            guard !plans.isEmpty else {
+            guard !plans.isEmpty || hasEligibleLabels else {
                 view.isPaused = true
                 view.isHidden = true
                 return
             }
 
-            pumpSharedHudTextures(engine: engine)
+            let contentScale = Self.resolveContentScale(for: view)
+            let baseFontPointSize = Self.resolveDynamicBaseFontSize()
+            let projectedLabels: [ProjectedBillboardLabel] = hasEligibleLabels
+                ? WorldBillboardLabelProjector.collectAndProject(
+                    prims: engine.scenePrims,
+                    pose: engine.cameraPose,
+                    viewportSize: SIMD2<Float>(vpW, vpH),
+                    settings: engine.nameTagSettings,
+                    contentScale: Float(contentScale),
+                    baseFontPointSize: Float(baseFontPointSize)
+                )
+                : []
+
+            if !plans.isEmpty {
+                pumpSharedHudTextures(engine: engine)
+            }
+
+            var billboardInstances: [MetalBillboardInstance] = []
+            if !projectedLabels.isEmpty {
+                if billboardAtlas == nil {
+                    billboardAtlas = WorldBillboardTextureAtlas(device: device)
+                }
+                if let atlas = billboardAtlas {
+                    for attempt in 0 ..< 2 {
+                        billboardInstances.removeAll(keepingCapacity: true)
+                        billboardInstances.reserveCapacity(projectedLabels.count)
+                        var restartedForReset = false
+                        for label in projectedLabels {
+                            guard let lookup = atlas.region(
+                                for: label.descriptor,
+                                contentScale: contentScale,
+                                baseFontPointSize: baseFontPointSize
+                            ) else {
+                                continue
+                            }
+                            if lookup.didReset && !billboardInstances.isEmpty && attempt == 0 {
+                                restartedForReset = true
+                                break
+                            }
+                            let region = lookup.region
+                            let halfNdcW = region.pointWidth / vpW
+                            let halfNdcH = region.pointHeight / vpH
+                            billboardInstances.append(MetalBillboardInstance(
+                                ndcCenter: label.ndcCenter,
+                                ndcHalfSize: SIMD2<Float>(halfNdcW, halfNdcH),
+                                uvRect: region.uvRect,
+                                tintAlpha: SIMD4<Float>(1, 1, 1, label.descriptor.alpha)
+                            ))
+                        }
+                        if !restartedForReset {
+                            break
+                        }
+                    }
+                }
+            }
 
             guard let renderPass = view.currentRenderPassDescriptor,
                   let drawable = view.currentDrawable,
@@ -396,6 +814,40 @@
 
             guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: renderPass) else {
                 return
+            }
+
+            // 1. Draw in-world 3D name tags & floating hover text in a single GPU-instanced pass
+            //    sorted back-to-front so worn HUD prims composite cleanly above them.
+            if !billboardInstances.isEmpty, let atlas = billboardAtlas {
+                encoder.setRenderPipelineState(billboardPipeline)
+                encoder.setDepthStencilState(billboardDepthState)
+                encoder.setCullMode(.none)
+                encoder.setFragmentTexture(atlas.atlasTexture, index: 0)
+                encoder.setFragmentSamplerState(clampLinearSampler, index: 0)
+                billboardInstances.withUnsafeBytes { rawBuf in
+                    guard let base = rawBuf.baseAddress else { return }
+                    if rawBuf.count <= 4096 {
+                        encoder.setVertexBytes(base, length: rawBuf.count, index: 0)
+                        encoder.drawPrimitives(
+                            type: .triangleStrip,
+                            vertexStart: 0,
+                            vertexCount: 4,
+                            instanceCount: billboardInstances.count
+                        )
+                    } else if let instanceBuffer = device.makeBuffer(
+                        bytes: base,
+                        length: rawBuf.count,
+                        options: .storageModeShared
+                    ) {
+                        encoder.setVertexBuffer(instanceBuffer, offset: 0, index: 0)
+                        encoder.drawPrimitives(
+                            type: .triangleStrip,
+                            vertexStart: 0,
+                            vertexCount: 4,
+                            instanceCount: billboardInstances.count
+                        )
+                    }
+                }
             }
 
             let aspect = max(vpW / vpH, 0.1)
@@ -533,6 +985,27 @@
         }
 
         // MARK: - Projection & Geometry Helpers
+
+        private static func resolveContentScale(for view: MTKView) -> CGFloat {
+            #if canImport(UIKit)
+                return max(view.contentScaleFactor, 1.0)
+            #elseif canImport(AppKit)
+                return max(view.window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2.0, 1.0)
+            #else
+                return 2.0
+            #endif
+        }
+
+        private static func resolveDynamicBaseFontSize() -> CGFloat {
+            #if canImport(UIKit)
+                let scaled = UIFontMetrics(forTextStyle: .footnote).scaledValue(for: 13.0)
+                return min(max(scaled, 11.0), 22.0)
+            #elseif canImport(AppKit)
+                return 13.0
+            #else
+                return 13.0
+            #endif
+        }
 
         /// Maps ortho view space `(viewX in [-aspect, +aspect], viewY in [-1, +1], viewZ)`
         /// to Metal clip space `(ndcX in [-1, 1], ndcY in [-1, 1], ndcZ in [0, 1])` where

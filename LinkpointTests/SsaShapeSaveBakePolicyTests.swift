@@ -152,6 +152,24 @@ final class SsaShapeSaveBakePolicyTests: XCTestCase {
         XCTAssertFalse(SsaShapeSaveBakePolicy.chipActions(slotCode: 0).takeOff)
         XCTAssertTrue(SsaShapeSaveBakePolicy.chipActions(slotCode: 4).takeOff)
         XCTAssertEqual(SsaShapeSaveBakePolicy.viewerAssetParam(isBodyPart: true), "bodypart_id")
+        XCTAssertEqual(SsaShapeSaveBakePolicy.viewerAssetParam(isBodyPart: false), "clothing_id")
         XCTAssertEqual(SsaShapeSaveBakePolicy.minTouchTargetPt, 44)
+    }
+
+    func testChipActionsAndAssetTypesForAll17WearableSlots() {
+        for slotCode in 0 ... 16 {
+            let actions = SsaShapeSaveBakePolicy.chipActions(slotCode: slotCode)
+            XCTAssertTrue(actions.editInShapeStudio, "Slot \(slotCode) should be editable")
+            if slotCode <= 3 {
+                XCTAssertFalse(actions.takeOff, "Mandatory body part \(slotCode) must not allow take-off")
+                XCTAssertEqual(SsaShapeSaveBakePolicy.newAssetType(forSlotCode: slotCode), "bodypart")
+                XCTAssertEqual(SsaShapeSaveBakePolicy.newAssetTypeCode(forSlotCode: slotCode), 13)
+            } else {
+                XCTAssertTrue(actions.takeOff, "Clothing/BoM slot \(slotCode) must allow take-off")
+                XCTAssertEqual(SsaShapeSaveBakePolicy.newAssetType(forSlotCode: slotCode), "clothing")
+                XCTAssertEqual(SsaShapeSaveBakePolicy.newAssetTypeCode(forSlotCode: slotCode), 5)
+            }
+        }
+        XCTAssertFalse(SsaShapeSaveBakePolicy.chipActions(slotCode: 99).editInShapeStudio)
     }
 }

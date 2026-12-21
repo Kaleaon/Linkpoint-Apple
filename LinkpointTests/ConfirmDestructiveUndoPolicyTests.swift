@@ -13,7 +13,7 @@ final class ConfirmDestructiveUndoPolicyTests: XCTestCase {
     typealias P = ConfirmDestructiveUndoPolicy
 
     func testCatalogCoversAllAndroidConfirmActions() {
-        XCTAssertEqual(ConfirmDestructiveAction.allCases.count, 21)
+        XCTAssertEqual(ConfirmDestructiveAction.allCases.count, 29)
         XCTAssertEqual(UndoableResetAction.allCases.count, 6)
         for action in ConfirmDestructiveAction.allCases {
             let spec = P.spec(for: action, name: "X", secondary: "grid", count: 2)
@@ -103,6 +103,71 @@ final class ConfirmDestructiveUndoPolicyTests: XCTestCase {
         XCTAssertEqual(resetTheme.title, "Reset Custom Theme?")
         XCTAssertEqual(resetTheme.confirmLabel, "Reset Theme")
         XCTAssertEqual(resetTheme.confirmAccessibilityId, "custom_theme_reset_confirm")
+
+        let returnOneOwner = P.spec(
+            for: .returnParcelSelectedOwners,
+            name: "Sunset Meadow",
+            count: 1,
+            primCount: 1
+        )
+        XCTAssertEqual(returnOneOwner.title, "Return Selected Owners' Objects?")
+        XCTAssertEqual(
+            returnOneOwner.message,
+            "Returns 1 prim owned by 1 selected owner on \"Sunset Meadow\" back to their owners' inventories. This cannot be undone."
+        )
+        XCTAssertEqual(returnOneOwner.confirmLabel, "Return Objects")
+        XCTAssertEqual(returnOneOwner.confirmAccessibilityId, "parcel_confirm_return_selected_owners")
+
+        let returnManyOwners = P.spec(
+            for: .returnParcelSelectedOwners,
+            name: "Sunset Meadow",
+            count: 3,
+            primCount: 42
+        )
+        XCTAssertEqual(
+            returnManyOwners.message,
+            "Returns 42 prims owned by 3 selected owners on \"Sunset Meadow\" back to their owners' inventories. This cannot be undone."
+        )
+
+        let clearDestinations = P.spec(for: .clearLoginDestinationHistory)
+        XCTAssertEqual(clearDestinations.title, "Clear Login Destination History?")
+        XCTAssertEqual(clearDestinations.confirmLabel, "Clear History")
+        XCTAssertEqual(clearDestinations.confirmAccessibilityId, "privacy_clear_login_destinations_confirm")
+        XCTAssertEqual(clearDestinations.dismissAccessibilityId, "confirm_destructive_dismiss")
+
+        let clearGridWeb = P.spec(for: .clearGridWebData, name: "second-life")
+        XCTAssertEqual(clearGridWeb.title, "Clear Grid Web Data?")
+        XCTAssertTrue(clearGridWeb.message.contains("second-life"))
+        XCTAssertEqual(clearGridWeb.confirmLabel, "Clear Web Data")
+        XCTAssertEqual(clearGridWeb.confirmAccessibilityId, "sound_settings_shared_media_clear_grid_data_confirm")
+
+        let resetSpend = P.spec(for: .resetSpendGuardrails)
+        XCTAssertEqual(resetSpend.title, "Reset Spend Guardrails?")
+        XCTAssertEqual(resetSpend.confirmLabel, "Reset to Defaults")
+        XCTAssertEqual(resetSpend.confirmAccessibilityId, "spend_guardrails_reset_confirm")
+
+        let unlinkPrims = P.spec(for: .unlinkSelectedPrims, name: "Linkset Chair", count: 3)
+        XCTAssertEqual(unlinkPrims.title, "Unlink Selected Prims?")
+        XCTAssertTrue(unlinkPrims.message.contains("3 selected prims"))
+        XCTAssertEqual(unlinkPrims.confirmLabel, "Unlink")
+        XCTAssertEqual(unlinkPrims.confirmAccessibilityId, "build_obj_unlink_confirm")
+
+        let resetAllPoser = P.spec(for: .resetAllPoserOverrides)
+        XCTAssertEqual(resetAllPoser.title, "Reset All Pose Overrides?")
+        XCTAssertEqual(resetAllPoser.confirmLabel, "Reset All")
+        XCTAssertEqual(resetAllPoser.confirmAccessibilityId, "poser_reset_all_confirm")
+
+        let muteResident = P.spec(for: .muteResident, name: "Spammer Resident")
+        XCTAssertEqual(muteResident.title, "Mute Resident?")
+        XCTAssertTrue(muteResident.message.contains("Spammer Resident"))
+        XCTAssertEqual(muteResident.confirmLabel, "Mute")
+        XCTAssertEqual(muteResident.confirmAccessibilityId, "radar_mute_resident_confirm")
+
+        let derenderAvatar = P.spec(for: .derenderAvatar, name: "Noisy Avatar")
+        XCTAssertEqual(derenderAvatar.title, "Derender Avatar?")
+        XCTAssertTrue(derenderAvatar.message.contains("Noisy Avatar"))
+        XCTAssertEqual(derenderAvatar.confirmLabel, "Derender")
+        XCTAssertEqual(derenderAvatar.confirmAccessibilityId, "radar_derender_avatar_confirm")
     }
 
     func testUndoMessagesAndConstants() {

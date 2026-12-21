@@ -909,6 +909,7 @@ enum WorldVirtualNodeActivation {
         }
 
         private var nodeCache = WorldNodeCache()
+        private var invalidationThrottle = VirtualNodeInvalidationThrottle()
         private var childElements: [Int: WorldAccessibilityElement] = [:]
         private var hostElement: WorldViewportAccessibilityElement?
         private var windowObservers: [NSObjectProtocol] = []
@@ -1026,7 +1027,13 @@ enum WorldVirtualNodeActivation {
         /// on ANY HUD transform change — select, scale, reset,
         /// AND drag-pan (spec trap T11) — and whenever the scene
         /// targets re-select (at most 1 Hz).
-        func invalidateVirtualNodes() {
+        func invalidateVirtualNodes(
+            reason: VirtualNodeInvalidationReason = .hudGesture,
+            now: TimeInterval = ProcessInfo.processInfo.systemUptime
+        ) {
+            guard invalidationThrottle.shouldInvalidate(reason: reason, now: now) else {
+                return
+            }
             nodeCache.invalidate()
             childElements.removeAll()
             hostElement = nil
@@ -1328,6 +1335,7 @@ enum WorldVirtualNodeActivation {
         var virtualNodeClickHandler: ((WorldVirtualNode, CGSize) -> Bool)?
 
         private var nodeCache = WorldNodeCache()
+        private var invalidationThrottle = VirtualNodeInvalidationThrottle()
         private var childElements: [Int: WorldAccessibilityElement] = [:]
         private var hostElement: WorldViewportAccessibilityElement?
         private var windowObservers: [NSObjectProtocol] = []
@@ -1382,7 +1390,13 @@ enum WorldVirtualNodeActivation {
             return best
         }
 
-        func invalidateVirtualNodes() {
+        func invalidateVirtualNodes(
+            reason: VirtualNodeInvalidationReason = .hudGesture,
+            now: TimeInterval = ProcessInfo.processInfo.systemUptime
+        ) {
+            guard invalidationThrottle.shouldInvalidate(reason: reason, now: now) else {
+                return
+            }
             nodeCache.invalidate()
             childElements.removeAll()
             hostElement = nil

@@ -135,7 +135,6 @@ private struct LocalChatPaneView: View {
     @Environment(ChatAutoReplaceStore.self) private var injectedAutoReplaceStore: ChatAutoReplaceStore?
     @Environment(\.locale) private var locale
     @State private var draft = ""
-    @State private var history = ChatInputHistoryBuffer()
     @State private var recalledText: String?
     @State private var chatMode: LocalChatMode = .say
     @State private var channel: Int32 = 0
@@ -359,6 +358,28 @@ private struct LocalChatPaneView: View {
                     .accessibilityIdentifier("local_chat_emote_button")
                     .accessibilityLabel(L10n.Shell.Chat.emotePrefixA11y.key)
 
+                    if !socialChatStore.localChatInputHistory.isEmpty {
+                        Menu {
+                            ForEach(
+                                Array(socialChatStore.localChatInputHistory.recentLines.enumerated()),
+                                id: \.offset
+                            ) { _, line in
+                                Button {
+                                    applyRecentLine(line)
+                                } label: {
+                                    Text(verbatim: line)
+                                }
+                            }
+                        } label: {
+                            Label(L10n.Shell.Chat.recentLines.key, systemImage: "clock.arrow.circlepath")
+                                .linkpointFont(.subheadline)
+                        }
+                        .buttonStyle(.bordered)
+                        .frame(minHeight: 48)
+                        .accessibilityIdentifier("local_chat_recent_lines_menu")
+                        .accessibilityLabel(L10n.Shell.Chat.recentLinesA11y.key)
+                    }
+
                     #if canImport(Translation)
                         if #available(iOS 17.4, macOS 14.4, visionOS 2.0, *) {
                             Button {
@@ -394,9 +415,9 @@ private struct LocalChatPaneView: View {
                 .padding(.horizontal, 12)
             }
 
-            if history.canRecallPrevious || history.canRecallNext {
+            if socialChatStore.localChatInputHistory.canStepUp || socialChatStore.localChatInputHistory.canStepDown {
                 HStack(spacing: 8) {
-                    if history.isRecalling {
+                    if socialChatStore.localChatInputHistory.isNavigating {
                         Text(verbatim: L10n.Shell.Chat.historyRecalling.localized(in: locale))
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
@@ -410,7 +431,7 @@ private struct LocalChatPaneView: View {
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .frame(minWidth: 44, minHeight: 44)
-                    .disabled(!history.canRecallPrevious)
+                    .disabled(!socialChatStore.localChatInputHistory.canStepUp)
                     .accessibilityIdentifier("local_chat_history_recall_prev")
                     .accessibilityLabel(L10n.Shell.Chat.historyPreviousA11y.key)
                     Button {
@@ -421,7 +442,7 @@ private struct LocalChatPaneView: View {
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .frame(minWidth: 44, minHeight: 44)
-                    .disabled(!history.canRecallNext)
+                    .disabled(!socialChatStore.localChatInputHistory.canStepDown)
                     .accessibilityIdentifier("local_chat_history_recall_next")
                     .accessibilityLabel(L10n.Shell.Chat.historyNextA11y.key)
                 }
@@ -499,22 +520,26 @@ private struct LocalChatPaneView: View {
     // the keyboard inside the safe area; hardware Up/Down in
     // the single-line field; manual edit cancels recall so a
     // later Next never overwrites the resident's edit.
+    private func applyRecentLine(_ line: String) {
+        socialChatStore.localChatInputHistory.noteManualEdit()
+        recalledText = nil
+        autoReplaceController.syncExternalText(line)
+        draft = line
+        composerFocused = true
+    }
+
     private func recallPrevious() {
-        var updated = history
-        guard let recalled = updated.recallPrevious(currentDraft: draft) else { return }
-        history = updated
+        guard let recalled = socialChatStore.localChatInputHistory.stepUp(currentDraft: draft) else { return }
         recalledText = recalled
-        draft = recalled
         autoReplaceController.syncExternalText(recalled)
+        draft = recalled
     }
 
     private func recallNext() {
-        var updated = history
-        guard let recalled = updated.recallNext() else { return }
-        history = updated
-        recalledText = history.isRecalling ? recalled : nil
-        draft = recalled
+        guard let recalled = socialChatStore.localChatInputHistory.stepDown() else { return }
+        recalledText = socialChatStore.localChatInputHistory.isNavigating ? recalled : nil
         autoReplaceController.syncExternalText(recalled)
+        draft = recalled
     }
 
     private func historyKey(previous: Bool) -> KeyPress.Result {
@@ -524,20 +549,21 @@ private struct LocalChatPaneView: View {
         )
         guard allowed else { return .ignored }
         if previous {
-            guard history.canRecallPrevious else { return .ignored }
+            guard socialChatStore.localChatInputHistory.canStepUp else { return .ignored }
             recallPrevious()
         } else {
-            guard history.canRecallNext else { return .ignored }
+            guard socialChatStore.localChatInputHistory.canStepDown else { return .ignored }
             recallNext()
         }
         return .handled
     }
 
     private func cancelHistoryRecallIfEdited(_ effective: String) {
-        guard history.isRecalling, let recalledText, effective != recalledText else { return }
-        var updated = history
-        updated.cancelRecall()
-        history = updated
+        guard socialChatStore.localChatInputHistory.isNavigating,
+              let recalledText,
+              effective != recalledText
+        else { return }
+        socialChatStore.localChatInputHistory.noteManualEdit()
         self.recalledText = nil
     }
 
@@ -552,9 +578,7 @@ private struct LocalChatPaneView: View {
         socialChatStore.sendChatLine(line, mode: chatMode, channel: channel) { outcome in
             switch outcome {
             case .sent, .consumed, .macro, .navigationHandled, .navigationNotice:
-                var updated = history
-                updated.record(line)
-                history = updated
+                socialChatStore.localChatInputHistory.record(line)
                 recalledText = nil
             case .notConnected, .empty:
                 break

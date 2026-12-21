@@ -75,32 +75,42 @@ struct PooledTextureData: Equatable {
     let levels: [Data]
     var isPreviewMip: Bool
     var targetMaxDimension: Int
+    var pixelFormat: TexturePixelFormat
+
+    init(
+        width: Int,
+        height: Int,
+        hasAlpha: Bool,
+        levels: [Data],
+        isPreviewMip: Bool,
+        targetMaxDimension: Int,
+        pixelFormat: TexturePixelFormat = .rgba8
+    ) {
+        self.width = width
+        self.height = height
+        self.hasAlpha = hasAlpha
+        self.levels = levels
+        self.isPreviewMip = isPreviewMip
+        self.targetMaxDimension = targetMaxDimension
+        self.pixelFormat = pixelFormat
+    }
 
     /// Expected GPU mip levels for the larger side
     /// (log2(max(w, h)) + 1, at least 1).
     func expectedGpuMipLevels() -> Int {
-        let m = max(max(width, height), 1)
-        return Int(floor(log2(Double(m)))) + 1
+        TextureCompressionBytes.mipLevelCount(width: width, height: height)
     }
 
-    /// GPU bytes of an uploaded texture (Android `TextureEviction`
-    /// rule as amended in c6c98df0): the sum of the CPU levels when
-    /// a chain is provided, else the computed RGBA8 hardware mipmap
-    /// pyramid down to 1x1.
+    /// GPU bytes of an uploaded texture (format-aware mip pyramid via
+    /// `TextureCompressionBytes.gpuBytes`, or the sum of CPU levels when
+    /// a multi-level chain is already materialized).
     func gpuBytes() -> Int64 {
         if levels.count > 1 || (width <= 1 && height <= 1) {
             return levels.reduce(0) { $0 + Int64($1.count) }
         }
-        var sum: Int64 = 0
-        var w = max(width, 1)
-        var h = max(height, 1)
-        while true {
-            sum += Int64(w) * Int64(h) * 4
-            if w <= 1 && h <= 1 { break }
-            w = max(w / 2, 1)
-            h = max(h / 2, 1)
-        }
-        return sum
+        return TextureCompressionBytes.gpuBytes(
+            width: width, height: height, format: pixelFormat
+        )
     }
 }
 
@@ -178,19 +188,16 @@ enum TexturePixelPacking {
     static func topDownLevel0(
         rgba: Data, width: Int, height: Int
     ) -> Data {
-        let rowBytes = width * 4
-        guard height > 1, rgba.count == rowBytes * height else {
+        guard UploadedCpuEvictionPolicy.shouldFlipRows(
+            width: width, height: height, level0Bytes: rgba.count
+        ) else {
             return rgba
         }
-        var out = Data(count: rgba.count)
-        for y in 0 ..< height {
-            let srcRow = height - 1 - y
-            out.replaceSubrange(
-                y * rowBytes ..< (y + 1) * rowBytes,
-                with: rgba[srcRow * rowBytes ..< (srcRow + 1) * rowBytes]
+        return Data(
+            UploadedCpuEvictionPolicy.flippedRows(
+                Array(rgba), width: width, height: height
             )
-        }
-        return out
+        )
     }
 }
 
@@ -359,6 +366,7 @@ struct SharedRenderPoolStats {
     let streamingQueued: Int
     let streamingActive: Int
     let readyForGpuCount: Int
+    let readyForGpuBytes: Int64
     let asyncStreamsCompleted: Int64
     let asyncPrefetchesCompleted: Int64
     let failedStreams: Int64
@@ -370,16 +378,21 @@ struct SharedRenderPoolStats {
 /// textures, tessellated/mirrored CPU geometry, and pre-packed Metal
 /// buffer slabs (Android `SharedRenderResourcePool`, Metal-only).
 final class SharedRenderResourcePool {
-    static let minPoolBytes: Int64 = 1024
-    static let defaultMaxTexturePoolBytes: Int64 = 128 * 1024 * 1024
-    static let defaultMaxGeometryPoolBytes: Int64 = 96 * 1024 * 1024
+    static let minPoolBytes: Int64 = UploadedCpuEvictionPolicy.minPoolBytes
+    static let defaultMaxTexturePoolBytes: Int64 = UploadedCpuEvictionPolicy.defaultMaxTexturePoolBytes
+    static let defaultMaxGeometryPoolBytes: Int64 = UploadedCpuEvictionPolicy.defaultMaxGeometryPoolBytes
+    static let defaultMaxRiggedGeometryPoolBytes: Int64 =
+        UploadedCpuEvictionPolicy.defaultMaxRiggedGeometryPoolBytes
     private static let textureObjectOverheadBytes: Int64 = 128
 
     private let textureLock = NSLock()
     private let geometryLock = NSLock()
+    private let pinLock = NSLock()
 
     private(set) var maxTexturePoolBytes: Int64
     private(set) var maxGeometryPoolBytes: Int64
+    private(set) var maxRiggedGeometryPoolBytes: Int64
+    private var retainForReuploadPinDepth: Int = 0
 
     /// LRU order: least-recently-used first. Access-ordered in O(1)
     /// via `IndexedLRU` (Android `LinkedHashMap` access-order).
@@ -453,22 +466,57 @@ final class SharedRenderResourcePool {
         return _packedHits
     }
 
+    var isRetainForReuploadPinned: Bool {
+        pinLock.lock(); defer { pinLock.unlock() }
+        return UploadedCpuEvictionPolicy.isPinned(depth: retainForReuploadPinDepth)
+    }
+
+    func beginRetainForReuploadPin() {
+        pinLock.lock(); defer { pinLock.unlock() }
+        retainForReuploadPinDepth = UploadedCpuEvictionPolicy.pinDepth(
+            afterBegin: retainForReuploadPinDepth
+        )
+    }
+
+    func endRetainForReuploadPin() {
+        pinLock.lock(); defer { pinLock.unlock() }
+        retainForReuploadPinDepth = UploadedCpuEvictionPolicy.pinDepth(
+            afterEnd: retainForReuploadPinDepth
+        )
+    }
+
     init(
         maxTexturePoolBytes: Int64 = defaultMaxTexturePoolBytes,
-        maxGeometryPoolBytes: Int64 = defaultMaxGeometryPoolBytes
+        maxGeometryPoolBytes: Int64 = defaultMaxGeometryPoolBytes,
+        maxRiggedGeometryPoolBytes: Int64 = defaultMaxRiggedGeometryPoolBytes
     ) {
-        self.maxTexturePoolBytes = max(maxTexturePoolBytes,
-                                       SharedRenderResourcePool.minPoolBytes)
-        self.maxGeometryPoolBytes = max(maxGeometryPoolBytes,
-                                        SharedRenderResourcePool.minPoolBytes)
+        self.maxTexturePoolBytes = UploadedCpuEvictionPolicy.coercedCap(maxTexturePoolBytes)
+        self.maxGeometryPoolBytes = UploadedCpuEvictionPolicy.coercedCap(maxGeometryPoolBytes)
+        self.maxRiggedGeometryPoolBytes = UploadedCpuEvictionPolicy.coercedCap(
+            maxRiggedGeometryPoolBytes
+        )
     }
 
     /// Update shared texture & geometry RAM budgets proportionally
-    /// to Settings -> VRAM Budget (Android formula verbatim).
+    /// to Settings -> VRAM Budget.
     func updateVramBudgetMb(_ vramBudgetMb: Int) {
-        let clampedMb = Int64(min(max(vramBudgetMb, 64), 1024))
-        let nextTexCap = min(max(clampedMb / 2, 32), 256) * 1024 * 1024
-        let nextGeomCap = min(max(clampedMb / 3, 32), 192) * 1024 * 1024
+        let clampedMb = min(max(vramBudgetMb, 64), 1024)
+        applyEffectiveVramBudgetMb(clampedMb)
+    }
+
+    /// Update shared texture & geometry RAM budgets capped at 40% of a
+    /// caller-supplied unified-memory budget (`RendererCrashSafetyPolicy`).
+    func updateVramBudgetMb(_ vramBudgetMb: Int, memoryBudgetBytes: Int64) {
+        let effectiveMb = effectiveVramBudgetMb(
+            requestedMb: vramBudgetMb,
+            memoryBudgetBytes: memoryBudgetBytes
+        )
+        applyEffectiveVramBudgetMb(effectiveMb)
+    }
+
+    private func applyEffectiveVramBudgetMb(_ effectiveMb: Int) {
+        let nextTexCap = Int64(RenderPoolBudgetSplit.textureCapMb(effectiveMb: effectiveMb)) * 1024 * 1024
+        let nextGeomCap = Int64(RenderPoolBudgetSplit.geometryCapMb(effectiveMb: effectiveMb)) * 1024 * 1024
         maxTexturePoolBytes = nextTexCap
         maxGeometryPoolBytes = nextGeomCap
         textureLock.lock()
@@ -477,6 +525,96 @@ final class SharedRenderResourcePool {
         geometryLock.lock()
         evictGeometryToBudgetLocked(nextGeomCap)
         geometryLock.unlock()
+    }
+
+    /// Evict a texture's CPU copy after GPU upload completes (no-op while
+    /// retain-for-reupload pinned). Always notifies `textureStreamer` when
+    /// unpinned even if the entry was already absent.
+    @discardableResult
+    func consumeAfterGpuUpload(id: UUID) -> Bool {
+        let pinned = isRetainForReuploadPinned
+        textureLock.lock()
+        let entryBytes = textureEntries[id]?.totalBytes
+        let result = UploadedCpuEvictionPolicy.consumeTexture(
+            pinned: pinned,
+            entryBytes: entryBytes,
+            poolBytes: _texturePoolBytes
+        )
+        if result.removed {
+            textureEntries.removeValue(forKey: id)
+            textureOrder.remove(id)
+            _texturePoolBytes = result.poolBytes
+        }
+        textureLock.unlock()
+        if result.notifyStreamer {
+            textureStreamer.onTextureConsumed(id: id)
+        }
+        return result.removed
+    }
+
+    /// Evict an unpinned texture without notifying the streamer (used by
+    /// ready-for-GPU queue overflow eviction).
+    @discardableResult
+    func evictUnpinnedTexture(id: UUID) -> Bool {
+        let pinned = isRetainForReuploadPinned
+        textureLock.lock(); defer { textureLock.unlock() }
+        let entryBytes = textureEntries[id]?.totalBytes
+        let result = UploadedCpuEvictionPolicy.evictUnpinnedTexture(
+            pinned: pinned,
+            entryBytes: entryBytes,
+            poolBytes: _texturePoolBytes
+        )
+        if result.removed {
+            textureEntries.removeValue(forKey: id)
+            textureOrder.remove(id)
+            _texturePoolBytes = result.poolBytes
+        }
+        return result.removed
+    }
+
+    /// Evict CPU geometry after GPU upload. When `keepCpuFacesForSkinning` is
+    /// true, packed Metal slabs are dropped while retaining CPU faces bounded
+    /// by `min(maxGeometryPoolBytes, maxRiggedGeometryPoolBytes)`.
+    @discardableResult
+    func consumeGeometryAfterGpuUpload(
+        key: SharedGeometryKey,
+        keepCpuFacesForSkinning: Bool = false
+    ) -> Bool {
+        let pinned = isRetainForReuploadPinned
+        geometryLock.lock(); defer { geometryLock.unlock() }
+        let existing = geometryEntries[key]
+        let decision = UploadedCpuEvictionPolicy.consumeGeometry(
+            pinned: pinned,
+            present: existing != nil,
+            keepCpuFacesForSkinning: keepCpuFacesForSkinning,
+            cpuBytes: existing?.cpuBytes ?? 0,
+            packedBytes: existing?.metalPackedBytes ?? 0,
+            poolBytes: _geometryPoolBytes,
+            maxGeometryPoolBytes: maxGeometryPoolBytes,
+            maxRiggedGeometryPoolBytes: maxRiggedGeometryPoolBytes
+        )
+        switch decision {
+        case .refused:
+            return false
+        case let .removedWhole(poolBytes):
+            geometryEntries.removeValue(forKey: key)
+            geometryOrder.remove(key)
+            _geometryPoolBytes = poolBytes
+            return true
+        case let .keptCpuFaces(poolBytes, evictCap):
+            existing?.metalPacked = nil
+            existing?.metalPackedBytes = 0
+            _geometryPoolBytes = poolBytes
+            if let evictCap {
+                evictGeometryToBudgetLocked(evictCap, protectKey: key)
+            }
+            return true
+        case let .keptEntryRemovedOverCap(poolBytes):
+            geometryEntries.removeValue(forKey: key)
+            geometryOrder.remove(key)
+            _geometryPoolBytes = poolBytes
+            return true
+        }
     }
 
     /// Retrieve a pooled decoded texture without re-decoding or
@@ -818,6 +956,7 @@ final class SharedRenderResourcePool {
             streamingQueued: streamStats.queuedCount,
             streamingActive: streamStats.activeCount,
             readyForGpuCount: streamStats.readyForGpuCount,
+            readyForGpuBytes: streamStats.readyForGpuBytes,
             asyncStreamsCompleted: streamStats.asyncStreamsCompleted,
             asyncPrefetchesCompleted: streamStats.asyncPrefetchesCompleted,
             failedStreams: streamStats.failedStreams

@@ -92,6 +92,7 @@ enum WorldCockpitTool: Equatable {
     case ao
     case eepEditor
     case places
+    case beacons
 }
 
 // MARK: - State (pure, testable)
@@ -146,9 +147,11 @@ struct WorldCockpitState: Equatable {
     /// a developer-mode setting lands — Inspect 3D hides.
     var developerMode: Bool = false
     /// A render-filter override is active (Android
-    /// `renderFilterState.hasActiveOverrides`). False until
-    /// the renderer leg feeds it.
+    /// `renderFilterState.hasActiveOverrides`). True when Highlight
+    /// Transparent or any Beacon category is active.
     var hasActiveRenderFilterOverrides: Bool = false
+    /// Highlight Transparent debug overlay is active.
+    var highlightTransparentEnabled: Bool = false
     /// Diagnostic pick mode on (Android `diagnosticPickMode`).
     /// False until the diagnostics leg feeds it.
     var diagnosticPickMode: Bool = false
@@ -164,6 +167,12 @@ struct WorldCockpitState: Equatable {
     /// Defaults to false so at-rest cockpit tests stay unchanged;
     /// `WorldViewportHostController` enables it when attached.
     var poserAvailable: Bool = false
+    /// Built-in Pose Stand availability for WorldToolsMenu.
+    /// Defaults to false so at-rest cockpit tests stay unchanged;
+    /// `WorldViewportHostController` enables it when attached.
+    var poseStandAvailable: Bool = false
+    /// Whether built-in Pose Stand mode is currently active.
+    var poseStandActive: Bool = false
     /// Docked Outfit Lookbook availability for WorldToolsMenu.
     /// Defaults to false so at-rest cockpit tests stay unchanged;
     /// `WorldViewportHostController` enables it when attached.
@@ -272,6 +281,7 @@ struct WorldCockpitChip: View {
     var systemImage: String
     var active: Bool = false
     var accessibilityId: String
+    var accessibilityValue: String?
     var onTap: () -> Void
 
     var body: some View {
@@ -280,6 +290,7 @@ struct WorldCockpitChip: View {
             systemImage: systemImage,
             active: active,
             accessibilityId: accessibilityId,
+            accessibilityValue: accessibilityValue,
             onTap: onTap
         )
         // The 48 pt cockpit floor stays at the CALL SITE:
@@ -300,6 +311,10 @@ struct WorldCockpitChip: View {
 struct WorldEssentialsCockpit: View {
     @Environment(\.linkpointTheme) private var theme
     @Binding var state: WorldCockpitState
+
+    /// Optional accessibility-focus binding from the host viewport so closing
+    /// a non-modal HUD drawer restores VoiceOver focus to its trigger chip.
+    var focusedTriggerId: AccessibilityFocusState<String?>.Binding?
 
     /// Open the voice controls (`VoiceMixerView`). When nil on iOS,
     /// tapping the Voice chip presents `VoiceMixerView` directly.
@@ -357,6 +372,7 @@ struct WorldEssentialsCockpit: View {
                     accessibilityId: "world_quick_prefs_chip",
                     onTap: { state.toggleTool(.quickPrefs) }
                 )
+                .optionalAccessibilityFocused(focusedTriggerId, equals: "world_quick_prefs_chip")
                 WorldCockpitChip(
                     label: state.aoChipLabel,
                     systemImage: "figure.run",
@@ -364,6 +380,7 @@ struct WorldEssentialsCockpit: View {
                     accessibilityId: "world_ao_chip",
                     onTap: { state.toggleTool(.ao) }
                 )
+                .optionalAccessibilityFocused(focusedTriggerId, equals: "world_ao_chip")
                 WorldCockpitChip(
                     label: "Places",
                     systemImage: "mappin.and.ellipse",
@@ -371,6 +388,7 @@ struct WorldEssentialsCockpit: View {
                     accessibilityId: "world_places_chip",
                     onTap: { state.toggleTool(.places) }
                 )
+                .optionalAccessibilityFocused(focusedTriggerId, equals: "world_places_chip")
                 WorldCockpitChip(
                     label: "Tools",
                     systemImage: "square.grid.2x2.fill",
@@ -378,6 +396,7 @@ struct WorldEssentialsCockpit: View {
                     accessibilityId: "world_tools_menu_chip",
                     onTap: { state.toggleTool(.toolsMenu) }
                 )
+                .optionalAccessibilityFocused(focusedTriggerId, equals: "world_tools_menu_chip")
                 if state.xrPillsVisible {
                     WorldCockpitChip(
                         label: "Recenter XR",
@@ -501,5 +520,19 @@ enum ViewportLifecycleState: Equatable {
     /// Resets the lifecycle back to `.initializing` for an explicit retry or detach.
     mutating func resetForRetry() {
         self = .initializing
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func optionalAccessibilityFocused(
+        _ binding: AccessibilityFocusState<String?>.Binding?,
+        equals value: String?
+    ) -> some View {
+        if let binding {
+            accessibilityFocused(binding, equals: value)
+        } else {
+            self
+        }
     }
 }
