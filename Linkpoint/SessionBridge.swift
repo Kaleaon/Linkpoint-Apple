@@ -8795,6 +8795,8 @@ final class SessionBridge {
             // presence stay silent, and unknown never
             // overwrites the last known state.
             if let self {
+                var friendUuidSet: Set<UUID> = []
+                friendUuidSet.reserveCapacity(list.count)
                 var cued = false
                 var friendUuidSet: Set<UUID> = []
                 friendUuidSet.reserveCapacity(list.count)
@@ -12471,14 +12473,15 @@ final class SessionBridge {
             let avatarIsFriend: Bool
             if obj.isAvatar {
                 if isSelfAvatar {
-                    resolvedAvatarDisplayName = connected.displayName
+                    resolvedAvatarDisplayName = resolvedAvatarDetails?.displayName ?? connected.displayName
                     resolvedAvatarUsername = resolvedAvatarDetails?.username
+                    avatarIsFriend = false
                 } else {
                     resolvedAvatarDisplayName = resolvedAvatarDetails?.displayName
                         ?? fullId.flatMap { commerceInventoryStore.knownAgentNames[$0] }
                     resolvedAvatarUsername = resolvedAvatarDetails?.username
+                    avatarIsFriend = fullId.map { cachedFriendIds.contains($0) } ?? false
                 }
-                avatarIsFriend = fullId.map { cachedFriendIds.contains($0) } ?? false
             } else {
                 resolvedAvatarDisplayName = nil
                 resolvedAvatarUsername = nil

@@ -1228,6 +1228,8 @@ protocol WorldRenderEngine: AnyObject {
     var stereoPreviewEnabled: Bool { get set }
     var hudOverlayRevision: UInt64 { get }
     var hasVisibleHuds: Bool { get }
+    var nameTagSettings: WorldBillboardLabelSettings { get set }
+    var hasVisibleInWorldLabels: Bool { get }
     var resourcePool: SharedRenderResourcePool { get }
     var skyConfig: WorldSkyConfig { get set }
     var scenePrims: [WorldRenderPrim] { get }
@@ -3585,6 +3587,21 @@ class BaseWorldRenderEngine: WorldRenderEngine {
             && !hudLayout.suppressedByRlva
             && !hudLayout.suppressedByUser
             && !visibleHudLinksets().isEmpty
+    }
+
+    var nameTagSettings: WorldBillboardLabelSettings = .defaultSettings {
+        didSet {
+            if nameTagSettings != oldValue {
+                noteHudOverlayChanged()
+            }
+        }
+    }
+
+    var hasVisibleInWorldLabels: Bool {
+        WorldBillboardLabelProjector.hasEligibleLabels(
+            prims: scenePrims,
+            settings: nameTagSettings
+        )
     }
 
     /// Shared decoded CPU texture & geometry pool reused by Filament, Reduced Metal, and the HUD overlay.
