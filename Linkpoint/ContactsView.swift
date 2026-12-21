@@ -349,6 +349,28 @@ struct ContactsView: View {
                         )
                 )
                 .accessibilityIdentifier("contact_edit_\(entry.id)")
+
+                if ContactsDeleteLabels.showsDeleteButton(
+                    isFriend: entry.isFriend,
+                    hasLocalContact: entry.localContact != nil
+                ), let local = entry.localContact {
+                    Button {
+                        store.delete(ids: [local.id])
+                    } label: {
+                        Image(systemName: "trash")
+                            .foregroundStyle(.secondary)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(
+                        ContactsDeleteLabels
+                            .localized(in: locale)
+                            .label(name: entry.displayName)
+                    )
+                    .accessibilityIdentifier(
+                        "contact_delete_\(entry.id)")
+                }
             }
             .frame(minHeight: rowMinHeight, alignment: .leading)
 
@@ -542,5 +564,75 @@ private struct ContactEditorSheet: View {
             showsDismissButton: false
         )
         .accessibilityIdentifier("contact_editor_sheet")
+    }
+}
+
+
+// MARK: - ContactsDeleteLabels (session 1723)
+
+/// Android e32c4bef: the contact-row delete icon's
+/// content description is the name-specific localized
+/// social_contacts_delete_cd (x11) instead of hardcoded
+/// English "Delete", matching its send-IM/open-profile
+/// siblings. iOS local-only contacts were swipe-delete
+/// only (onDelete), with no visible delete affordance
+/// for VoiceOver/keyboard users to discover; the row
+/// now also carries a trash button for exactly the
+/// rows swipe-delete covers (local-only, never grid
+/// friends whose local entry is just a note), labelled
+/// through this seam in the in-app locale. Blank,
+/// raw-key, placeholder-less, or control-character
+/// catalog values degrade to English.
+struct ContactsDeleteLabels: Equatable {
+    var deleteTemplate = "Delete contact {name}"
+
+    static let english = ContactsDeleteLabels()
+
+    static func localized(
+        in locale: Locale
+    ) -> ContactsDeleteLabels {
+        resolve { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> ContactsDeleteLabels {
+        ContactsDeleteLabels(
+            deleteTemplate: template(
+                localized(
+                    L10n.Shell.Contacts.deleteContactNameA11y)
+            ) ?? english.deleteTemplate)
+    }
+
+    func label(name: String) -> String {
+        deleteTemplate.replacingOccurrences(
+            of: "{name}", with: name)
+    }
+
+    /// Exactly the onDelete scope: local-only rows.
+    static func showsDeleteButton(
+        isFriend: Bool, hasLocalContact: Bool
+    ) -> Bool {
+        !isFriend && hasLocalContact
+    }
+
+    private static func template(
+        _ value: String
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              trimmed != L10n.Shell.Contacts
+                  .deleteContactNameA11y.rawValue,
+              trimmed != "social_contacts_delete_cd",
+              trimmed.components(
+                  separatedBy: "{name}").count == 2,
+              !trimmed.contains("%"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters
+                      .contains($0)
+              })
+        else { return nil }
+        return trimmed
     }
 }

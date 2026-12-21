@@ -1774,6 +1774,7 @@ extension LocalizedStrings.Shell {
         public static let addToContactSet = L10nKey(rawValue: "shell.contacts.add_to_contact_set")
         public static let clearAlias = L10nKey(rawValue: "shell.contacts.clear_alias")
         public static let createContactSet = L10nKey(rawValue: "shell.contacts.create_contact_set")
+        public static let deleteContactNameA11y = L10nKey(rawValue: "shell.contacts.delete_contact_name_a11y")
         public static let deleteContactSet = L10nKey(rawValue: "shell.contacts.delete_contact_set")
         public static let deleteContactSetTitle = L10nKey(rawValue: "shell.contacts.delete_contact_set_title")
         public static let deleteSet = L10nKey(rawValue: "shell.contacts.delete_set")
@@ -1818,6 +1819,7 @@ extension LocalizedStrings.Shell {
             addToContactSet,
             clearAlias,
             createContactSet,
+            deleteContactNameA11y,
             deleteContactSet,
             deleteContactSetTitle,
             deleteSet,

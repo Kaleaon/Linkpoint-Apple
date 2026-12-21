@@ -346,3 +346,52 @@ final class MoreViewsModelsTests: XCTestCase {
         XCTAssertFalse(readOnlyState.returnEnabled)
     }
 }
+
+
+final class ContactsDeleteLabelsTests: XCTestCase {
+    func testEnglishLabelNamesTheContact() {
+        XCTAssertEqual(
+            ContactsDeleteLabels.english.label(
+                name: "Alice Resident"),
+            "Delete contact Alice Resident")
+    }
+
+    func testResolveUsesLocalizedTemplate() {
+        let labels = ContactsDeleteLabels.resolve { _ in
+            "Kontakt {name} löschen"
+        }
+        XCTAssertEqual(
+            labels.label(name: "Alice"),
+            "Kontakt Alice löschen")
+    }
+
+    func testResolveDegradesToEnglish() {
+        for bad in ["", "  ",
+                    "shell.contacts.delete_contact_name_a11y",
+                    "social_contacts_delete_cd",
+                    "Delete contact",
+                    "Delete %1$s {name}"] {
+            let labels = ContactsDeleteLabels.resolve {
+                _ in bad
+            }
+            XCTAssertEqual(
+                labels, ContactsDeleteLabels.english,
+                "bad value: \(bad)")
+        }
+    }
+
+    func testDeleteButtonScopeMatchesSwipeDelete() {
+        XCTAssertTrue(ContactsDeleteLabels
+            .showsDeleteButton(
+                isFriend: false, hasLocalContact: true))
+        XCTAssertFalse(ContactsDeleteLabels
+            .showsDeleteButton(
+                isFriend: true, hasLocalContact: true))
+        XCTAssertFalse(ContactsDeleteLabels
+            .showsDeleteButton(
+                isFriend: false, hasLocalContact: false))
+        XCTAssertFalse(ContactsDeleteLabels
+            .showsDeleteButton(
+                isFriend: true, hasLocalContact: false))
+    }
+}
