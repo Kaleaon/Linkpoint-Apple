@@ -784,3 +784,43 @@ final class SlashCommandUsageLabelsTests: XCTestCase {
             SlashCommandUsageLabels.english.usageFlr)
     }
 }
+
+
+final class GesturesEnabledChatTriggerTests: XCTestCase {
+    private func route(
+        _ line: String, enabled: Bool
+    ) -> LocalChatPipelineRoute<String> {
+        let triggers = [LocalChatGestureTrigger(
+            itemId: UUID(), trigger: "/wave",
+            replaceWith: "waves hello!")]
+        return LocalChatPipeline.classify(
+            line: line, luaPrefix: "/lua",
+            speechRange: .say, channel: 0,
+            cmdLineEnabled: true,
+            gestureTriggers: triggers,
+            gesturesEnabled: enabled,
+            lookupCommand: { _ in nil })
+    }
+
+    func testDisabledGesturesDoNotExpandTrigger() {
+        XCTAssertEqual(
+            route("/wave everyone", enabled: false),
+            .chat(text: "/wave everyone", chatType: 1,
+                  channel: 0, matchedGestureItemId: nil))
+    }
+
+    func testEnabledGesturesStillExpandTrigger() {
+        guard case .chat(let text, _, _, let matched) =
+            route("/wave everyone", enabled: true)
+        else { return XCTFail("expected chat route") }
+        XCTAssertEqual(text, "waves hello! everyone")
+        XCTAssertNotNil(matched)
+    }
+
+    func testDisabledGesturesKeepChatTypeTrigger() {
+        XCTAssertEqual(
+            route("/shout /wave", enabled: false),
+            .chat(text: "/wave", chatType: 2,
+                  channel: 0, matchedGestureItemId: nil))
+    }
+}

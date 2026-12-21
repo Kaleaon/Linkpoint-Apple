@@ -4499,7 +4499,10 @@ final class SessionBridge {
                 cmdLine: self.socialChatStore.cmdLinePreferences,
                 speechRange: speechRange,
                 channel: channel,
-                gestureTriggers: self.socialChatStore.gestureTriggers
+                gestureTriggers: self.socialChatStore.gestureTriggers,
+                gesturesEnabled: UserDefaults.standard
+                    .object(forKey: "gestures_enabled")
+                    as? Bool ?? true
             ) {
             case .empty:
                 completion(.empty)

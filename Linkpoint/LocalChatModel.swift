@@ -322,8 +322,14 @@ enum LocalChatPipeline {
         channel: Int = 0,
         cmdLineEnabled: Bool,
         gestureTriggers: [LocalChatGestureTrigger] = [],
+        gesturesEnabled: Bool = true,
         lookupCommand: (String) -> Command?
     ) -> LocalChatPipelineRoute<Command> {
+        // c856: gestures_enabled off suppresses step-4
+        // expansion entirely (Android areGesturesEnabled
+        // gate); the line sends verbatim, no gesture id.
+        let effectiveTriggers = gesturesEnabled
+            ? gestureTriggers : []
         let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty { return .empty }
         if !luaPrefix.isEmpty && trimmed.hasPrefix(luaPrefix) {
@@ -339,7 +345,7 @@ enum LocalChatPipeline {
             return .empty
         case .triggered(let resolvedText, let chatType, let resolvedChannel):
             // Step 4: Gesture expansion after chat-type/channel triggers.
-            let expanded = LocalChatGestureExpander.expand(text: resolvedText, triggers: gestureTriggers)
+            let expanded = LocalChatGestureExpander.expand(text: resolvedText, triggers: effectiveTriggers)
             return .chat(
                 text: expanded.text,
                 chatType: chatType,
@@ -348,7 +354,7 @@ enum LocalChatPipeline {
             )
         case .passthrough(let resolvedText, let chatType, let resolvedChannel):
             // Step 4: Gesture expansion before step 5 CmdLine matching.
-            let expanded = LocalChatGestureExpander.expand(text: resolvedText, triggers: gestureTriggers)
+            let expanded = LocalChatGestureExpander.expand(text: resolvedText, triggers: effectiveTriggers)
             let candidateText = expanded.text
 
             // Step 5: CmdLine word matching runs ONLY on channel 0.

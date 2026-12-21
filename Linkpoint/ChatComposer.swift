@@ -94,7 +94,8 @@ enum ChatComposer {
         cmdLine: CmdLinePreferences,
         speechRange: LocalChatSpeechRange = .say,
         channel: Int = 0,
-        gestureTriggers: [LocalChatGestureTrigger] = []
+        gestureTriggers: [LocalChatGestureTrigger] = [],
+        gesturesEnabled: Bool = true
     ) -> ChatComposerRoute {
         switch LocalChatPipeline.classify(
             line: line,
@@ -103,6 +104,7 @@ enum ChatComposer {
             channel: channel,
             cmdLineEnabled: cmdLine.enabled,
             gestureTriggers: gestureTriggers,
+            gesturesEnabled: gesturesEnabled,
             lookupCommand: { cmdLine.commandForWord($0) }
         ) {
         case .empty:
