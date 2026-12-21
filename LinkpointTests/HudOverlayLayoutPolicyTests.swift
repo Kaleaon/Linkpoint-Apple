@@ -442,3 +442,38 @@ final class HudCockpitGatePolicyTests: XCTestCase {
             HudCockpitGatePolicy.restoreChipMinHeight, 44)
     }
 }
+
+final class HudCockpitGateHostWiringTests: XCTestCase {
+    func testDecodedHiddenPrimariesGateAndChip() {
+        let stored: [String: Bool] = [
+            HudClusterVisibilityPolicy.topEssentialsBarKey: false,
+            HudClusterVisibilityPolicy.bottomChatBarKey: false,
+        ]
+        let settings = HudClusterVisibilityPolicy.decode {
+            stored[$0]
+        }
+        let plan = HudCockpitGatePolicy.plan(
+            settings: settings, zenActive: false,
+            pickActive: false)
+        XCTAssertFalse(plan.showTopEssentialsBar)
+        XCTAssertTrue(plan.showMovementPad)
+        XCTAssertTrue(plan.showActionCluster)
+        XCTAssertFalse(plan.showBottomChatBar)
+        XCTAssertTrue(plan.restoreChipVisible)
+        XCTAssertEqual(plan.hiddenPrimaryCount, 2)
+    }
+
+    func testZenHidesChipButKeepsCount() {
+        var settings = HudClusterVisibilitySettings.default
+        settings.showMovementPad = false
+        let plan = HudCockpitGatePolicy.plan(
+            settings: settings, zenActive: true,
+            pickActive: false)
+        XCTAssertFalse(plan.showMovementPad)
+        XCTAssertFalse(plan.restoreChipVisible)
+        XCTAssertEqual(plan.hiddenPrimaryCount, 1)
+        let restored = HudCockpitGatePolicy.applyingRestore(
+            to: settings)
+        XCTAssertTrue(restored.showMovementPad)
+    }
+}

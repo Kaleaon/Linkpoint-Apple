@@ -1135,6 +1135,18 @@ struct WorldViewportHostView: View {
     private var performanceMonitorEnabled: Bool = RenderStatsHudPolicy.defaultPerformanceMonitorEnabled
     @AppStorage(WorldHudLayoutState.userHudHiddenDefaultsKey)
     private var hideWornHudsLive: Bool = false
+    @AppStorage(HudClusterVisibilityPolicy.topEssentialsBarKey)
+    private var hudShowTopEssentialsBar: Bool = true
+    @AppStorage(HudClusterVisibilityPolicy.movementPadKey)
+    private var hudShowMovementPad: Bool = true
+    @AppStorage(HudClusterVisibilityPolicy.actionClusterKey)
+    private var hudShowActionCluster: Bool = true
+    @AppStorage(HudClusterVisibilityPolicy.bottomChatBarKey)
+    private var hudShowBottomChatBar: Bool = true
+    @AppStorage(HudClusterVisibilityPolicy.miniMapKey)
+    private var hudShowMiniMap: Bool = false
+    @AppStorage(HudClusterVisibilityPolicy.lagMeterKey)
+    private var hudShowLagMeter: Bool = false
     @State private var statsHudExpanded = false
     #if canImport(UIKit)
         @State private var showingSnapshotPreviewSheet = false
@@ -1168,8 +1180,27 @@ struct WorldViewportHostView: View {
     var showChatBar: Bool = true
     var bottomClearance: CGFloat?
 
+    /// Live HUD cluster gate (Android 2679861b, policy
+    /// c853): QuickPrefs visibility flags + zen + pick.
+    private var hudGatePlan: HudCockpitGatePlan {
+        HudCockpitGatePolicy.plan(
+            settings: HudClusterVisibilitySettings(
+                showTopEssentialsBar: hudShowTopEssentialsBar,
+                showMovementPad: hudShowMovementPad,
+                showActionCluster: hudShowActionCluster,
+                showBottomChatBar: hudShowBottomChatBar,
+                showMiniMap: hudShowMiniMap,
+                performanceMonitorEnabled:
+                    performanceMonitorEnabled,
+                showRenderStats: showRenderStats,
+                showLagMeter: hudShowLagMeter),
+            zenActive: controller.cockpit.zenMode,
+            pickActive: controller.selectedPick != nil)
+    }
+
     private var isChatBarVisible: Bool {
-        showChatBar && !controller.cockpit.zenMode && !suppressInterfaceUIForSnapshot
+        showChatBar && hudGatePlan.showBottomChatBar
+            && !suppressInterfaceUIForSnapshot
     }
 
     private var shouldShowWorldControlsOverlay: Bool {
@@ -2474,7 +2505,7 @@ struct WorldViewportHostView: View {
             // Top bar: Essentials cockpit (hidden in Zen) + Zen toggle (always reachable TopEnd)
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .top, spacing: 8) {
-                    if !controller.cockpit.zenMode {
+                    if hudGatePlan.showTopEssentialsBar {
                         WorldEssentialsCockpit(
                             state: $controller.cockpit,
                             focusedTriggerId: $focusedCockpitTriggerId,
@@ -2486,6 +2517,30 @@ struct WorldViewportHostView: View {
                         )
                     } else {
                         Spacer(minLength: 0)
+                    }
+
+                    if hudGatePlan.restoreChipVisible,
+                       !suppressInterfaceUIForSnapshot {
+                        Button {
+                            hudShowTopEssentialsBar = true
+                            hudShowMovementPad = true
+                            hudShowActionCluster = true
+                            hudShowBottomChatBar = true
+                        } label: {
+                            Label(
+                                HudClusterVisibilityLabels
+                                    .localized(in: locale).showAll,
+                                systemImage: "eye")
+                                .linkpointFont(
+                                    .caption, weight: .semibold)
+                                .padding(.horizontal, 10)
+                                .frame(
+                                    minHeight: HudCockpitGatePolicy
+                                        .restoreChipMinHeight)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier(
+                            "world_hud_restore_chip")
                     }
 
                     // SplitCockpitHeaderPolicy.reopenPlan is the split-cockpit
@@ -2559,7 +2614,7 @@ struct WorldViewportHostView: View {
                     perfMonitorEnabled: performanceMonitorEnabled,
                     showRenderStats: showRenderStats
                 )
-                if !controller.cockpit.zenMode && statsHudSurface != .hidden {
+                if hudGatePlan.showPerformanceOverlays && statsHudSurface != .hidden {
                     worldRenderStatsHudOverlay(surface: statsHudSurface)
                         .padding(.horizontal, 10)
                 }
@@ -2766,25 +2821,30 @@ struct WorldViewportHostView: View {
             // anchored to their safe-area edges so neither slides
             // under a landscape notch. Degenerate geometry keeps
             // the previous uncapped row.
-            if !controller.cockpit.zenMode {
+            if hudGatePlan.showMovementPad
+                || hudGatePlan.showActionCluster {
                 GeometryReader { proxy in
                     let caps = bottomSlotCaps(proxy: proxy)
                     VStack {
                         Spacer(minLength: 0)
                         HStack(alignment: .bottom, spacing: 8) {
-                            WorldMovementPad(
-                                bottomClearance: effectiveBottomClearance,
-                                hardwareInputActive: renderingSettingsStore.worldInputController.axes.hardwareActive,
-                                joystickHorizontalMode: MovementPreferences.horizontalMode()
-                            )
-                            .frame(maxWidth: caps.pad, alignment: .leading)
+                            if hudGatePlan.showMovementPad {
+                                WorldMovementPad(
+                                    bottomClearance: effectiveBottomClearance,
+                                    hardwareInputActive: renderingSettingsStore.worldInputController.axes.hardwareActive,
+                                    joystickHorizontalMode: MovementPreferences.horizontalMode()
+                                )
+                                .frame(maxWidth: caps.pad, alignment: .leading)
+                            }
                             Spacer(minLength: caps.gap)
-                            WorldBottomEndCluster(
-                                state: $controller.bottomEnd,
-                                actions: bottomEndActions
-                            )
-                            .frame(maxWidth: caps.action, alignment: .trailing)
-                            .padding(.bottom, max(effectiveBottomClearance - 12, 0))
+                            if hudGatePlan.showActionCluster {
+                                WorldBottomEndCluster(
+                                    state: $controller.bottomEnd,
+                                    actions: bottomEndActions
+                                )
+                                .frame(maxWidth: caps.action, alignment: .trailing)
+                                .padding(.bottom, max(effectiveBottomClearance - 12, 0))
+                            }
                         }
                         .frame(maxWidth: .infinity)
                     }
