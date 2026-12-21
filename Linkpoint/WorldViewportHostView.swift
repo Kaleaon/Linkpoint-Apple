@@ -550,6 +550,7 @@ final class WorldViewportHostController {
         cockpit.poseStandActive = aoAdapter.runtime.poseStandActive
         cockpit.outfitsAvailable = true
         cockpit.avatarHealthAvailable = true
+        cockpit.soundExplorerAvailable = true
         cockpit.mcpAgentAvailable = true
         cockpit.rlvaEnabled = commerceStore.rlvaRestrictions.enabled
         cockpit.rlvaRestrictionCount = WorldViewportActionCoordinator
@@ -1105,6 +1106,7 @@ struct WorldViewportHostView: View {
     @State private var showingPoseStandSheet = false
     @State private var showingOutfitLookbookSheet = false
     @State private var showingAvatarHealthSheet = false
+    @State private var showingSoundExplorerSheet = false
     @State private var showingMcpControlCenterSheet = false
     @State private var buildStudioTarget: BuildStudioTarget?
     @State private var showingGridOptionsPopover = false
@@ -1898,6 +1900,10 @@ struct WorldViewportHostView: View {
             }
             .sheet(isPresented: $showingAvatarHealthSheet) {
                 AvatarHealthSheetView()
+            }
+            .sheet(isPresented: $showingSoundExplorerSheet) {
+                SoundExplorerView()
+                    .linkpointScreenSurface()
             }
             .sheet(isPresented: $showingPoseStandSheet) {
                 PoseStandSheetView()
@@ -3769,6 +3775,8 @@ struct WorldViewportHostView: View {
             showingOutfitLookbookSheet = true
         case .presentAvatarHealthSheet:
             showingAvatarHealthSheet = true
+        case .presentSoundExplorerSheet:
+            showingSoundExplorerSheet = true
         case .presentMcpControlCenter:
             showingMcpControlCenterSheet = true
         case .triggerMcpKillSwitch:
