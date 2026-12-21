@@ -2886,7 +2886,7 @@ struct WorldViewportHostView: View {
                         .stroke(theme.scheme.outlineVariant.color.opacity(0.5), lineWidth: 1)
                 )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.linkpointFocusable(cornerRadius: 10))
             .accessibilityElement(children: .combine)
             .accessibilityLabel(lagSummary)
             .accessibilityHint(lagHint)

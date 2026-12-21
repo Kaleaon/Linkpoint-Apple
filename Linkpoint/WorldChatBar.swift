@@ -292,7 +292,7 @@
                     .foregroundStyle(scheme.onSurface.color)
                     .frame(minWidth: 48, minHeight: 48)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.linkpointFocusableCircle)
             .accessibilityLabel(L10n.Shell.Chat.recentLinesA11y.key)
             .accessibilityIdentifier(WorldChatBarGeometry.recentLinesTestTag)
         }

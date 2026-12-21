@@ -2038,7 +2038,7 @@ private struct ParcelObjectOwnersSheetView: View {
             .frame(minHeight: 44, alignment: .leading)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.linkpointFocusableRectangle)
         .disabled(!selectable)
     }
 
