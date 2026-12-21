@@ -344,7 +344,8 @@ struct ShoppingTaskItem: Equatable, Identifiable {
     ) -> String {
         let ownerAccess = canModify ? "Mod" : "No-Mod"
         let next = ObjectBuySheetLogic.formatNextOwnerPerms(
-            mask: nextOwnerMask, labels: labels)
+            mask: nextOwnerMask, labels: labels
+        )
         return "\(ownerAccess) · Next: \(next)"
     }
 
@@ -352,7 +353,8 @@ struct ShoppingTaskItem: Equatable, Identifiable {
         labels: ObjectBuyNextOwnerPermLabels = .english
     ) -> String {
         let perms = ObjectBuySheetLogic.formatNextOwnerPerms(
-            mask: nextOwnerMask, labels: labels)
+            mask: nextOwnerMask, labels: labels
+        )
         return "\(typeLabel) · \(perms)"
     }
 }
@@ -804,8 +806,7 @@ struct ObjectBuyNextOwnerPermLabels: Equatable {
                     L10n.Shell.Upload.objectBuyPermNoTransfer
                 ),
                 key: L10n.Shell.Upload.objectBuyPermNoTransfer,
-                androidKey:
-                    "commerce_object_buy_perm_no_transfer"
+                androidKey: "commerce_object_buy_perm_no_transfer"
             ) ?? english.noTransfer
         )
     }

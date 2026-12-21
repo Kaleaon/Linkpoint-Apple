@@ -119,6 +119,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     func resetWorldOverlayLabelSettings(defaults: UserDefaults = .standard) {
         updateWorldOverlayLabelSettings(.default, defaults: defaults)
     }
+
     /// Native iOS `SceneStore` conforming to `SceneCullIndex`, populated from
     /// active region object updates and queried by `SharedSceneCuller` and LOD debug.
     @ObservationIgnored let sceneStore = SceneStore()
@@ -338,6 +339,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         next.clearAll()
         setBeaconSettings(next)
     }
+
     #if !SWIFT_PACKAGE
         // LodDebugSnapshot lives in LodDebugOverlay.swift, excluded from
         // the SwiftPM LinkpointCore target (Package.swift); the Xcode app

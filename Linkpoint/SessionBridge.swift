@@ -14299,13 +14299,13 @@ extension SessionBridge {
                     if !cachedPicks.isEmpty {
                         return cachedPicks
                     }
-                    return (try? await session.requestPicks(avatarId: coreId)) ?? []
+                    return await (try? session.requestPicks(avatarId: coreId)) ?? []
                 }()
                 async let classifiedsTask: [linkpoint_base.ClassifiedSummary] = {
                     if !cachedClassifieds.isEmpty {
                         return cachedClassifieds
                     }
-                    return (try? await session.requestClassifieds(avatarId: coreId)) ?? []
+                    return await (try? session.requestClassifieds(avatarId: coreId)) ?? []
                 }()
 
                 let properties = try await propertiesTask
@@ -14320,7 +14320,7 @@ extension SessionBridge {
 
                 let detailWork: [LiveProfileDetailWorkItem] =
                     corePicks.prefix(ResidentProfileDetailBatcher.maxDetailItems).map { .pick($0) }
-                    + coreClassifieds.prefix(ResidentProfileDetailBatcher.maxDetailItems).map { .classified($0) }
+                        + coreClassifieds.prefix(ResidentProfileDetailBatcher.maxDetailItems).map { .classified($0) }
 
                 let detailResults = await ResidentProfileDetailBatcher.mapOrdered(
                     detailWork,

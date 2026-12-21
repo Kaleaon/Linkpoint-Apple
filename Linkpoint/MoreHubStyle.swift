@@ -1852,11 +1852,13 @@ struct MoreHubView: View {
                 guard !isSearching else { return }
                 collapsedSections =
                     MoreHubSectionCollapsePolicy.toggled(
-                        section, in: collapsedSections)
+                        section, in: collapsedSections
+                    )
             } label: {
                 HStack(spacing: 8) {
                     MoreSectionTitleView(
-                        title: section.localizedTitle(in: locale))
+                        title: section.localizedTitle(in: locale)
+                    )
                     Spacer()
                     Image(
                         systemName: expanded
@@ -1864,7 +1866,8 @@ struct MoreHubView: View {
                     )
                     .linkpointFont(MoreHubStyle.chevronSize)
                     .foregroundStyle(
-                        theme.scheme.onSurfaceVariant.color)
+                        theme.scheme.onSurfaceVariant.color
+                    )
                     .accessibilityHidden(true)
                 }
                 .frame(minHeight: 44)
@@ -1874,9 +1877,9 @@ struct MoreHubView: View {
             .accessibilityValue(
                 expanded
                     ? L10n.Shell.Accessibility.stateExpanded
-                        .localized(in: locale)
+                    .localized(in: locale)
                     : L10n.Shell.Accessibility.stateCollapsed
-                        .localized(in: locale)
+                    .localized(in: locale)
             )
             .accessibilityIdentifier(
                 "more_section_toggle_"
@@ -2073,7 +2076,7 @@ private struct AnyShape: Shape {
 /// Android's always-visible pending-outbox row.
 enum MoreHubSectionCollapsePolicy {
     static let defaultCollapsedSections: Set<MoreSection> = [
-        .viewerSystem
+        .viewerSystem,
     ]
 
     static func isExpanded(

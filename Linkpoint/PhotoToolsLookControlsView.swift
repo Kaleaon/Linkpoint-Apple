@@ -22,46 +22,18 @@ func resolvedPhotoToolsThermalResolution(
 struct CameraOpticsControlIdentifiers {
     let fovSlider: String
     let resetButton: String
-
-    init(
-        fovSlider: String,
-        resetButton: String
-    ) {
-        self.fovSlider = fovSlider
-        self.resetButton = resetButton
-    }
 }
 
 struct ExposureToneMappingControlIdentifiers {
     let exposureSlider: String
     let toneMapperPicker: String
     let resetButton: String
-
-    init(
-        exposureSlider: String,
-        toneMapperPicker: String,
-        resetButton: String
-    ) {
-        self.exposureSlider = exposureSlider
-        self.toneMapperPicker = toneMapperPicker
-        self.resetButton = resetButton
-    }
 }
 
 struct SunPositionControlIdentifiers {
     let azimuthSlider: String
     let elevationSlider: String
     let revertButton: String
-
-    init(
-        azimuthSlider: String,
-        elevationSlider: String,
-        revertButton: String
-    ) {
-        self.azimuthSlider = azimuthSlider
-        self.elevationSlider = elevationSlider
-        self.revertButton = revertButton
-    }
 }
 
 struct DepthOfFieldControlIdentifiers {

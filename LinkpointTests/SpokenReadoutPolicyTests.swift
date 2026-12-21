@@ -462,6 +462,7 @@ final class SpokenReadoutPolicyTests: XCTestCase {
                 spokenActivations += 1
                 return true
             }
+
             func deactivateSessionNotifyOthers() {}
         }
 

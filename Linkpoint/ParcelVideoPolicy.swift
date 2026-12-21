@@ -335,7 +335,7 @@ public enum ParcelVideoUrlGuard {
         if let rawMime = contentType?
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .lowercased(),
-            !rawMime.isEmpty {
+           !rawMime.isEmpty {
             let baseMime = rawMime.split(separator: ";").first.map(String.init) ?? rawMime
             if hlsMimeTypes.contains(baseMime) {
                 return true

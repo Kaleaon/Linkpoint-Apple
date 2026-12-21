@@ -211,23 +211,21 @@ enum BeaconOverlayEvaluator {
             guard !prim.isAvatar, !isHudAttachmentPoint(prim.attachmentPoint) else {
                 continue
             }
-            for category in orderedEnabled {
-                if matches(
-                    prim: prim,
+            for category in orderedEnabled where matches(
+                prim: prim,
+                category: category,
+                particleEmitterLocalIds: emitterIds,
+                activeSoundObjectIds: activeSoundObjectIds
+            ) {
+                results.append(BeaconTargetMatch(
+                    localId: prim.localId,
+                    position: prim.position,
+                    scale: prim.scale,
+                    rotation: prim.rotation,
                     category: category,
-                    particleEmitterLocalIds: emitterIds,
-                    activeSoundObjectIds: activeSoundObjectIds
-                ) {
-                    results.append(BeaconTargetMatch(
-                        localId: prim.localId,
-                        position: prim.position,
-                        scale: prim.scale,
-                        rotation: prim.rotation,
-                        category: category,
-                        color: category.color
-                    ))
-                    break
-                }
+                    color: category.color
+                ))
+                break
             }
         }
         return results

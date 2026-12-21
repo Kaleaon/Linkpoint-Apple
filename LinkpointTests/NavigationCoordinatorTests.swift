@@ -1421,10 +1421,8 @@ final class NavigationCoordinatorTests: XCTestCase {
             // Baseline: synchronous main-thread PlatformImage(data:) decoding over 256 tiles.
             let baselineStart = ContinuousClock.now
             var baselineDecoded = 0
-            for _ in 0 ..< 256 {
-                if PlatformImage(data: pngData) != nil {
-                    baselineDecoded += 1
-                }
+            for _ in 0 ..< 256 where PlatformImage(data: pngData) != nil {
+                baselineDecoded += 1
             }
             let baselineDuration = baselineStart.duration(to: .now)
             XCTAssertEqual(baselineDecoded, 256)
@@ -1443,10 +1441,8 @@ final class NavigationCoordinatorTests: XCTestCase {
             let lookupStart = ContinuousClock.now
             var hitCount = 0
             for _ in 0 ..< frameCount {
-                for coord in coords {
-                    if loader.cachedImage(x: coord.x, y: coord.y, mapServerURL: server) != nil {
-                        hitCount += 1
-                    }
+                for coord in coords where loader.cachedImage(x: coord.x, y: coord.y, mapServerURL: server) != nil {
+                    hitCount += 1
                 }
             }
             let lookupDuration = lookupStart.duration(to: .now)

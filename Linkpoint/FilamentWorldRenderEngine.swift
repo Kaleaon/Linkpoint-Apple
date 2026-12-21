@@ -734,12 +734,12 @@
             self.textureCompressionProfile = probedCompression
             let whitePixel = Data([255, 255, 255, 255])
             guard let tex2D = FilamentTextureUploads.upload2D(
-                bridge: createdBridge,
-                width: 1,
-                height: 1,
-                rgba: whitePixel,
-                generateMipmaps: false
-            ),
+                      bridge: createdBridge,
+                      width: 1,
+                      height: 1,
+                      rgba: whitePixel,
+                      generateMipmaps: false
+                  ),
                   let cubeWhite = FilamentTextureUploads.createSolidWhiteCubemap(
                       bridge: createdBridge
                   ) else {
@@ -1965,9 +1965,9 @@
             }
             guard !isDestroyed else { return nil }
             guard let pkg = try? FilamentMaterialCatalog.loadPrecompiledBundle(
-                name: name,
-                from: materialBundle
-            ),
+                      name: name,
+                      from: materialBundle
+                  ),
                   let created = try? bridge.createMaterial(withPackageData: pkg.data) else {
                 return nil
             }
@@ -2002,15 +2002,15 @@
                 ? .mask
                 : (isBlended ? .blend : .opaque)
             if LitBlendMaterialPolicy.shouldHighlightTransparentFace(
-                highlightTransparent: highlightTransparentEnabled,
-                hud: false,
-                isMirror: isMirror,
-                faceAlpha: appearance.color.w,
-                resolvedAlpha: resolvedAlpha,
-                fullbright: appearance.fullbright,
-                glow: appearance.glow,
-                allowLitBlend: allowLitBlend
-            ),
+                   highlightTransparent: highlightTransparentEnabled,
+                   hud: false,
+                   isMirror: isMirror,
+                   faceAlpha: appearance.color.w,
+                   resolvedAlpha: resolvedAlpha,
+                   fullbright: appearance.fullbright,
+                   glow: appearance.glow,
+                   allowLitBlend: allowLitBlend
+               ),
                let highlightMat = ensureMaterialLoaded(LitBlendMaterialPolicy.highlightTransparentShaderPath) {
                 return (
                     highlightMat,

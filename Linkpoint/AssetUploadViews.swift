@@ -48,7 +48,7 @@ struct AssetUploadView: View {
     @State private var imagePreviews: [UUID: PlatformImage] = [:]
     /// Nil until the user edits it: the untouched default
     /// resolves localized at use time (session 1668).
-    @State private var defaultDescriptionText: String? = nil
+    @State private var defaultDescriptionText: String?
     @State private var permModify: Bool = true
     @State private var permCopy: Bool = true
     @State private var permTransfer: Bool = true
@@ -148,8 +148,8 @@ struct AssetUploadView: View {
                 selectedItem?.assetDescription
                     ?? defaultDescriptionText
                     ?? UploadDefaultAndThumbnailAssetLabels
-                        .localized(in: locale)
-                        .defaultAssetDescription
+                    .localized(in: locale)
+                    .defaultAssetDescription
             },
             set: { newValue in
                 let clamped = AssetUploadQueueItem.clampDescription(newValue)
@@ -712,8 +712,8 @@ struct AssetUploadView: View {
             fallbackKind: kind,
             defaultDescription: defaultDescriptionText
                 ?? UploadDefaultAndThumbnailAssetLabels
-                    .localized(in: locale)
-                    .defaultAssetDescription,
+                .localized(in: locale)
+                .defaultAssetDescription,
             replaceExisting: false
         )
         if let firstId = insertedIds.first, let firstItem = queue.item(for: firstId) {
@@ -1599,17 +1599,17 @@ struct ColladaToGltfPipelineCard: View {
     @Binding var applyUnitScale: Bool
     @Binding var showGltfJson: Bool
     var isPreparingGlbExport: Bool = false
-    var meshQuote: NewFileAgentInventoryQuote? = nil
+    var meshQuote: NewFileAgentInventoryQuote?
     var isCalculatingFee: Bool = false
     var canCalculateFee: Bool = false
-    var configError: String? = nil
+    var configError: String?
     let onConvert: () -> Void
     let onSaveGlb: () -> Void
-    var onPickTierFile: ((MeshLodTier) -> Void)? = nil
-    var onClearTierFile: ((MeshLodTier) -> Void)? = nil
-    var onSelectPhysicsMode: ((MeshPhysicsMode) -> Void)? = nil
-    var onToggleSkinWeights: ((Bool) -> Void)? = nil
-    var onCalculateFee: (() -> Void)? = nil
+    var onPickTierFile: ((MeshLodTier) -> Void)?
+    var onClearTierFile: ((MeshLodTier) -> Void)?
+    var onSelectPhysicsMode: ((MeshPhysicsMode) -> Void)?
+    var onToggleSkinWeights: ((Bool) -> Void)?
+    var onCalculateFee: (() -> Void)?
     @Environment(\.locale) private var locale
 
     var body: some View {

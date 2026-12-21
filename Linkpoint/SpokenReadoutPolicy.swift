@@ -699,8 +699,7 @@ public struct SpokenReadoutQueue: Equatable, Sendable {
             if existing.redacted { continue }
             if existing.senderKey == senderKey,
                existing.channel == channel,
-               (nowMs - existing.enqueuedAtMs) <= coalesceWindowMs
-            {
+               (nowMs - existing.enqueuedAtMs) <= coalesceWindowMs {
                 let mergedBody = "\(existing.bodyText). \(incomingBody)"
                 let mergedSpoken = SpokenReadoutPolicy.formatSenderBody(
                     senderName: existing.senderName,
