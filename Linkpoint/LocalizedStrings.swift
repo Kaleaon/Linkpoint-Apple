@@ -3428,7 +3428,21 @@ extension LocalizedStrings.Shell {
         public static let avatarRenderClearAllMessage = L10nKey(rawValue: "shell.quick_prefs.avatar_render_clear_all_message")
         public static let commuteReadout = L10nKey(rawValue: "shell.quick_prefs.commute_readout")
         public static let spokenReadoutToggle = L10nKey(rawValue: "shell.quick_prefs.spoken_readout_toggle")
-        public static let allKeys: [L10nKey] = [alwaysRun, batterySaver30Fps, cameraPresets, flightMode, glowBloom, maxAvatarComplexity, movementControls, presence, reset000m, skyChoiceIsSavedFor, skyLighting, statusOnlyAutoReplyTexts, thisPresetIsRecordedFor, customBadge, disableCameraConstraints, gyroSensitivity, handheldGyroLook, hudEdgePadding, hudScale, avatarRender, avatarRenderExceptions, avatarRenderOverridesComplexity, avatarRenderJellydollNote, avatarRenderFilterMode, avatarRenderEmptyHint, avatarRenderNormally, avatarRenderSavedOverrides, avatarRenderClearAll, avatarRenderClearAllTitle, avatarRenderResetAllAction, avatarRenderClearAllMessage, commuteReadout, spokenReadoutToggle]
+        public static let hudVisibilitySectionTitle = L10nKey(rawValue: "hud_visibility_section_title")
+        public static let hudVisibilityTopBarTitle = L10nKey(rawValue: "hud_visibility_top_bar_title")
+        public static let hudVisibilityTopBarSummary = L10nKey(rawValue: "hud_visibility_top_bar_summary")
+        public static let hudVisibilityMovementPadTitle = L10nKey(rawValue: "hud_visibility_movement_pad_title")
+        public static let hudVisibilityMovementPadSummary = L10nKey(rawValue: "hud_visibility_movement_pad_summary")
+        public static let hudVisibilityActionClusterTitle = L10nKey(rawValue: "hud_visibility_action_cluster_title")
+        public static let hudVisibilityActionClusterSummary = L10nKey(rawValue: "hud_visibility_action_cluster_summary")
+        public static let hudVisibilityBottomChatBarTitle = L10nKey(rawValue: "hud_visibility_bottom_chat_bar_title")
+        public static let hudVisibilityBottomChatBarSummary = L10nKey(rawValue: "hud_visibility_bottom_chat_bar_summary")
+        public static let hudVisibilityMinimapTitle = L10nKey(rawValue: "hud_visibility_minimap_title")
+        public static let hudVisibilityMinimapSummary = L10nKey(rawValue: "hud_visibility_minimap_summary")
+        public static let hudVisibilityPerformanceTitle = L10nKey(rawValue: "hud_visibility_performance_title")
+        public static let hudVisibilityPerformanceSummary = L10nKey(rawValue: "hud_visibility_performance_summary")
+        public static let hudVisibilityShowAllButton = L10nKey(rawValue: "hud_visibility_show_all_button")
+        public static let allKeys: [L10nKey] = [alwaysRun, batterySaver30Fps, cameraPresets, flightMode, glowBloom, maxAvatarComplexity, movementControls, presence, reset000m, skyChoiceIsSavedFor, skyLighting, statusOnlyAutoReplyTexts, thisPresetIsRecordedFor, customBadge, disableCameraConstraints, gyroSensitivity, handheldGyroLook, hudEdgePadding, hudScale, avatarRender, avatarRenderExceptions, avatarRenderOverridesComplexity, avatarRenderJellydollNote, avatarRenderFilterMode, avatarRenderEmptyHint, avatarRenderNormally, avatarRenderSavedOverrides, avatarRenderClearAll, avatarRenderClearAllTitle, avatarRenderResetAllAction, avatarRenderClearAllMessage, commuteReadout, spokenReadoutToggle, hudVisibilitySectionTitle, hudVisibilityTopBarTitle, hudVisibilityTopBarSummary, hudVisibilityMovementPadTitle, hudVisibilityMovementPadSummary, hudVisibilityActionClusterTitle, hudVisibilityActionClusterSummary, hudVisibilityBottomChatBarTitle, hudVisibilityBottomChatBarSummary, hudVisibilityMinimapTitle, hudVisibilityMinimapSummary, hudVisibilityPerformanceTitle, hudVisibilityPerformanceSummary, hudVisibilityShowAllButton]
     }
 
     public enum Radar {

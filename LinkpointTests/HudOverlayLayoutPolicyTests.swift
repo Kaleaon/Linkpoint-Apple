@@ -304,3 +304,56 @@ final class HudClusterVisibilityPolicyTests: XCTestCase {
             "Show All HUD")
     }
 }
+
+final class HudClusterVisibilityLabelsTests: XCTestCase {
+    func testResolveUsesLocalizedValues() {
+        let labels = HudClusterVisibilityLabels.resolve {
+            "L:" + $0.rawValue
+        }
+        XCTAssertEqual(
+            labels.sectionTitle,
+            "L:hud_visibility_section_title")
+        XCTAssertEqual(
+            labels.showAll,
+            "L:hud_visibility_show_all_button")
+        XCTAssertEqual(
+            labels.miniMapTitle,
+            "L:hud_visibility_minimap_title")
+    }
+
+    func testResolveDegradesPerFieldToEnglish() {
+        let labels = HudClusterVisibilityLabels.resolve {
+            switch $0.rawValue {
+            case "hud_visibility_section_title":
+                return "  "
+            case "hud_visibility_top_bar_title":
+                return $0.rawValue
+            case "hud_visibility_movement_pad_title":
+                return "Pad %1$@"
+            case "hud_visibility_minimap_title":
+                return "Map\u{7}"
+            default:
+                return "OK " + $0.rawValue
+            }
+        }
+        let english = HudClusterVisibilityLabels.english
+        XCTAssertEqual(labels.sectionTitle, english.sectionTitle)
+        XCTAssertEqual(labels.topBarTitle, english.topBarTitle)
+        XCTAssertEqual(
+            labels.movementPadTitle, english.movementPadTitle)
+        XCTAssertEqual(labels.miniMapTitle, english.miniMapTitle)
+        XCTAssertEqual(
+            labels.showAll,
+            "OK hud_visibility_show_all_button")
+    }
+
+    func testEnglishDefaultsMatchAndroid() {
+        let english = HudClusterVisibilityLabels.english
+        XCTAssertEqual(english.sectionTitle, "2D HUD Visibility")
+        XCTAssertEqual(english.topBarTitle, "Top Essentials Bar")
+        XCTAssertEqual(
+            english.performanceSummary,
+            "Render stats, FPS monitor, and lag meter")
+        XCTAssertEqual(english.showAll, "Show All HUD")
+    }
+}
