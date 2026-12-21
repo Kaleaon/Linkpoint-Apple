@@ -273,7 +273,7 @@ final class MicRecorderShellPolicyTests: XCTestCase {
     }
 
     func testCapAndUpload() {
-        let near = P.State(phase: .recording, capturedSeconds: 119)
+        let near = P.State(phase: .recording, capturedSeconds: 29)
         let capped = P.reduce(near, .tick(seconds: 10))
         XCTAssertEqual(capped.phase, .reviewing)
         XCTAssertEqual(capped.capturedSeconds, P.maximumCaptureSeconds)
@@ -288,5 +288,43 @@ final class MicRecorderShellPolicyTests: XCTestCase {
         XCTAssertEqual(P.reduce(P.State(phase: .recording, capturedSeconds: 9),
                                 .cancelTapped), P.State())
         XCTAssertEqual(P.reduce(P.State(), .uploadTapped).phase, .idle)
+    }
+}
+
+final class MicRecorderLabelsTests: XCTestCase {
+    func testEnglishDefaultsAndCapParity() {
+        let labels = MicRecorderLabels.english
+        XCTAssertEqual(labels.dialogTitle, "Record Sound Clip")
+        XCTAssertEqual(labels.elapsed, "%1$.1fs / 30.0s")
+        XCTAssertEqual(labels.elapsedText(capturedSeconds: 3),
+                       "3.0s / 30.0s")
+        XCTAssertEqual(labels.countdownText(remainingSeconds: 2.5),
+                       "-2.5s")
+        XCTAssertEqual(labels.readFailedText(code: 7),
+                       "Microphone read failed (error 7).")
+        // Android hint/elapsed state a 30s SL/OpenSim maximum.
+        XCTAssertEqual(
+            MicRecorderShellPolicy.maximumCaptureSeconds, 30)
+    }
+
+    func testResolveDegradesPerField() {
+        let labels = MicRecorderLabels.resolve { key in
+            switch key.rawValue {
+            case "upload_mic_dialog_title":
+                return "Soundclip aufnehmen"
+            case "upload_mic_elapsed":
+                return "%1$@ / 30.0s"
+            case "upload_mic_read_failed":
+                return "Mikrofon-Lesefehler (Fehler %1$lld)."
+            default:
+                return key.rawValue
+            }
+        }
+        XCTAssertEqual(labels.dialogTitle, "Soundclip aufnehmen")
+        XCTAssertEqual(labels.elapsed, "%1$.1fs / 30.0s")
+        XCTAssertEqual(labels.readFailedText(code: 3),
+                       "Mikrofon-Lesefehler (Fehler 3).")
+        XCTAssertEqual(labels.start, "Start Recording")
+        XCTAssertEqual(labels.stop, "Stop")
     }
 }

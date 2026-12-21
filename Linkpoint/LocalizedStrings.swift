@@ -3847,6 +3847,29 @@ extension LocalizedStrings.Shell {
         public static let loopOut = L10nKey(rawValue: "shell.upload.loop_out")
         public static let loopOutPercent = L10nKey(rawValue: "shell.upload.loop_out_percent")
         public static let materials = L10nKey(rawValue: "shell.upload.materials")
+        public static let micCountdown = L10nKey(rawValue: "upload_mic_countdown")
+        public static let micDialogTitle = L10nKey(rawValue: "upload_mic_dialog_title")
+        public static let micDiscardBody = L10nKey(rawValue: "upload_mic_discard_body")
+        public static let micDiscardConfirm = L10nKey(rawValue: "upload_mic_discard_confirm")
+        public static let micDiscardKeep = L10nKey(rawValue: "upload_mic_discard_keep")
+        public static let micDiscardTitle = L10nKey(rawValue: "upload_mic_discard_title")
+        public static let micElapsed = L10nKey(rawValue: "upload_mic_elapsed")
+        public static let micEmptyCapture = L10nKey(rawValue: "upload_mic_empty_capture")
+        public static let micEncodeFailed = L10nKey(rawValue: "upload_mic_encode_failed")
+        public static let micEncoding = L10nKey(rawValue: "upload_mic_encoding")
+        public static let micHint = L10nKey(rawValue: "upload_mic_hint")
+        public static let micLevelLabel = L10nKey(rawValue: "upload_mic_level_label")
+        public static let micPermissionDenied = L10nKey(rawValue: "upload_mic_permission_denied")
+        public static let micPlay = L10nKey(rawValue: "upload_mic_play")
+        public static let micPlaybackFailed = L10nKey(rawValue: "upload_mic_playback_failed")
+        public static let micPlaybackProgress = L10nKey(rawValue: "upload_mic_playback_progress")
+        public static let micReadFailed = L10nKey(rawValue: "upload_mic_read_failed")
+        public static let micRetake = L10nKey(rawValue: "upload_mic_retake")
+        public static let micStart = L10nKey(rawValue: "upload_mic_start")
+        public static let micStop = L10nKey(rawValue: "upload_mic_stop")
+        public static let micStopPlay = L10nKey(rawValue: "upload_mic_stop_play")
+        public static let micUnavailable = L10nKey(rawValue: "upload_mic_unavailable")
+        public static let micUseClip = L10nKey(rawValue: "upload_mic_use_clip")
         public static let metallic = L10nKey(rawValue: "shell.upload.metallic")
         public static let modify = L10nKey(rawValue: "shell.upload.modify")
         public static let nameIsLimitedTo63 = L10nKey(rawValue: "shell.upload.name_is_limited_to_63")
@@ -3883,7 +3906,7 @@ extension LocalizedStrings.Shell {
         public static let meshLandImpact = L10nKey(rawValue: "shell.upload.mesh_land_impact")
         public static let meshQuoteWithoutWeights = L10nKey(rawValue: "shell.upload.mesh_quote_without_weights")
         public static let meshCalculateFeeHint = L10nKey(rawValue: "shell.upload.mesh_calculate_fee_hint")
-        public static let allKeys: [L10nKey] = [alphaMode, animationSettings, applyUnitScale, baseColor, bitDepth, cancelRemaining, channels, characters, clearQueue, clearUploaded, conversion, convertToYUp, convertedFromCollada, copyUuid, defaultAssetDescription, defaultAssetName, description, destinationFolder, dimensions, dimensionsAreNotPowerOf, easeIn, easeOut, expressionEmote, facialExpression, file, frames, geometry, gltfBinary, handPose, joints, kind, lindenBalance, lines, llmeshPayload, loopAnimation, loopIn, loopInPercent, loopOut, loopOutPercent, materials, metallic, modify, nameIsLimitedTo63, nextOwnerPermissions, objectBuyPermNoTransfer, pickFiles, pickPhoto, pickPhotos, preFlight, priority, queueTitle, removeItem, removeQueueItem, retryFailed, retryFailedCount, retryRemaining, roughness, sampleRate, saveGlb, sourceAxisUnit, tapConvertDaeGltf2, transfer, uploadReceipts, useCurrentFolder, meshPhysicsMode, meshBoundingBoxHullHint, meshIncludeSkinWeights, meshJointsDetected, meshNoJointWeights, meshQuotedUploadFee, meshDownloadWeight, meshPhysicsWeight, meshServerWeight, meshLandImpact, meshQuoteWithoutWeights, meshCalculateFeeHint, errorDecodeImageFile, errorOpenImageFile, errorSelectedFileEmpty]
+        public static let allKeys: [L10nKey] = [alphaMode, animationSettings, applyUnitScale, baseColor, bitDepth, cancelRemaining, channels, characters, clearQueue, clearUploaded, conversion, convertToYUp, convertedFromCollada, copyUuid, defaultAssetDescription, defaultAssetName, description, destinationFolder, dimensions, dimensionsAreNotPowerOf, easeIn, easeOut, expressionEmote, facialExpression, file, frames, geometry, gltfBinary, handPose, joints, kind, lindenBalance, lines, llmeshPayload, loopAnimation, loopIn, loopInPercent, loopOut, loopOutPercent, materials, micCountdown, micDialogTitle, micDiscardBody, micDiscardConfirm, micDiscardKeep, micDiscardTitle, micElapsed, micEmptyCapture, micEncodeFailed, micEncoding, micHint, micLevelLabel, micPermissionDenied, micPlay, micPlaybackFailed, micPlaybackProgress, micReadFailed, micRetake, micStart, micStop, micStopPlay, micUnavailable, micUseClip, metallic, modify, nameIsLimitedTo63, nextOwnerPermissions, objectBuyPermNoTransfer, pickFiles, pickPhoto, pickPhotos, preFlight, priority, queueTitle, removeItem, removeQueueItem, retryFailed, retryFailedCount, retryRemaining, roughness, sampleRate, saveGlb, sourceAxisUnit, tapConvertDaeGltf2, transfer, uploadReceipts, useCurrentFolder, meshPhysicsMode, meshBoundingBoxHullHint, meshIncludeSkinWeights, meshJointsDetected, meshNoJointWeights, meshQuotedUploadFee, meshDownloadWeight, meshPhysicsWeight, meshServerWeight, meshLandImpact, meshQuoteWithoutWeights, meshCalculateFeeHint, errorDecodeImageFile, errorOpenImageFile, errorSelectedFileEmpty]
     }
 
     public enum Voice {

@@ -546,10 +546,10 @@ enum MicRecorderShellPolicy {
     /// the cycle-847 empty-capture failure instead of uploading
     /// a tap-noise clip.
     static let minimumCaptureSeconds: Double = 0.5
-    /// Hard cap so a forgotten recorder cannot grow unbounded
-    /// in a background-limited app; reaching it finalizes to
-    /// review exactly like Stop.
-    static let maximumCaptureSeconds: Double = 120
+    /// Hard cap: Android upload_mic_hint/elapsed state a
+    /// 30 s maximum for Second Life / OpenSim; reaching it
+    /// finalizes to review exactly like Stop.
+    static let maximumCaptureSeconds: Double = 30
 
     static func reduce(_ state: State, _ event: Event) -> State {
         var next = state
@@ -609,5 +609,172 @@ enum MicRecorderShellPolicy {
             break
         }
         return next
+    }
+}
+
+// MARK: - MicRecorderLabels (session 1680)
+
+/// Android 6049d9a1 upload_mic_* catalog (23 keys x11,
+/// verbatim at 382c0ad3). English defaults reproduce the
+/// Android literals; blank, raw-key, control-character,
+/// or wrong-placeholder catalog values degrade per-field
+/// to English (cycle-822/830 shape). No recorder sheet
+/// exists on iOS yet — policy-ready beside the cycle-847
+/// failure policy and cycle-849 shell reducer.
+struct MicRecorderLabels: Equatable {
+    var countdown = "-%1$.1fs"
+    var dialogTitle = "Record Sound Clip"
+    var discardBody =
+        "Closing now will discard your unsaved sound clip."
+    var discardConfirm = "Discard"
+    var discardKeep = "Keep Recording"
+    var discardTitle = "Discard recording?"
+    var elapsed = "%1$.1fs / 30.0s"
+    var emptyCapture =
+        "No audio was captured. Check your microphone and try again."
+    var encodeFailed = "Could not encode the recorded clip."
+    var encoding = "Encoding…"
+    var hint =
+        "44.1 kHz mono PCM · 30s maximum for Second Life / OpenSim"
+    var levelLabel = "Input Level"
+    var permissionDenied =
+        "Microphone permission is required to record a sound clip. "
+        + "You can still choose a .wav or .ogg file without "
+        + "microphone permission."
+    var play = "Play Preview"
+    var playbackFailed = "Could not play back the recorded clip."
+    var playbackProgress = "Playback Progress"
+    var readFailed = "Microphone read failed (error %1$lld)."
+    var retake = "Retake"
+    var start = "Start Recording"
+    var stop = "Stop"
+    var stopPlay = "Stop Preview"
+    var unavailable =
+        "Microphone audio recorder could not be initialized."
+    var useClip = "Use Recording"
+
+    static let english = MicRecorderLabels()
+
+    static func localized(in locale: Locale) -> MicRecorderLabels {
+        resolve { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> MicRecorderLabels {
+        typealias K = L10n.Shell.Upload
+        return MicRecorderLabels(
+            countdown: templated(
+                localized(K.micCountdown), key: K.micCountdown,
+                placeholder: "%1$.1f") ?? english.countdown,
+            dialogTitle: plain(
+                localized(K.micDialogTitle), key: K.micDialogTitle)
+                ?? english.dialogTitle,
+            discardBody: plain(
+                localized(K.micDiscardBody), key: K.micDiscardBody)
+                ?? english.discardBody,
+            discardConfirm: plain(
+                localized(K.micDiscardConfirm),
+                key: K.micDiscardConfirm) ?? english.discardConfirm,
+            discardKeep: plain(
+                localized(K.micDiscardKeep), key: K.micDiscardKeep)
+                ?? english.discardKeep,
+            discardTitle: plain(
+                localized(K.micDiscardTitle), key: K.micDiscardTitle)
+                ?? english.discardTitle,
+            elapsed: templated(
+                localized(K.micElapsed), key: K.micElapsed,
+                placeholder: "%1$.1f") ?? english.elapsed,
+            emptyCapture: plain(
+                localized(K.micEmptyCapture), key: K.micEmptyCapture)
+                ?? english.emptyCapture,
+            encodeFailed: plain(
+                localized(K.micEncodeFailed), key: K.micEncodeFailed)
+                ?? english.encodeFailed,
+            encoding: plain(
+                localized(K.micEncoding), key: K.micEncoding)
+                ?? english.encoding,
+            hint: plain(
+                localized(K.micHint), key: K.micHint) ?? english.hint,
+            levelLabel: plain(
+                localized(K.micLevelLabel), key: K.micLevelLabel)
+                ?? english.levelLabel,
+            permissionDenied: plain(
+                localized(K.micPermissionDenied),
+                key: K.micPermissionDenied)
+                ?? english.permissionDenied,
+            play: plain(
+                localized(K.micPlay), key: K.micPlay) ?? english.play,
+            playbackFailed: plain(
+                localized(K.micPlaybackFailed),
+                key: K.micPlaybackFailed) ?? english.playbackFailed,
+            playbackProgress: plain(
+                localized(K.micPlaybackProgress),
+                key: K.micPlaybackProgress)
+                ?? english.playbackProgress,
+            readFailed: templated(
+                localized(K.micReadFailed), key: K.micReadFailed,
+                placeholder: "%1$lld") ?? english.readFailed,
+            retake: plain(
+                localized(K.micRetake), key: K.micRetake)
+                ?? english.retake,
+            start: plain(
+                localized(K.micStart), key: K.micStart)
+                ?? english.start,
+            stop: plain(
+                localized(K.micStop), key: K.micStop) ?? english.stop,
+            stopPlay: plain(
+                localized(K.micStopPlay), key: K.micStopPlay)
+                ?? english.stopPlay,
+            unavailable: plain(
+                localized(K.micUnavailable), key: K.micUnavailable)
+                ?? english.unavailable,
+            useClip: plain(
+                localized(K.micUseClip), key: K.micUseClip)
+                ?? english.useClip
+        )
+    }
+
+    func countdownText(remainingSeconds: Double) -> String {
+        String(format: countdown, max(remainingSeconds, 0))
+    }
+
+    func elapsedText(capturedSeconds: Double) -> String {
+        String(format: elapsed, max(capturedSeconds, 0))
+    }
+
+    func readFailedText(code: Int) -> String {
+        String(format: readFailed, code)
+    }
+
+    private static func plain(
+        _ value: String, key: L10nKey
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              trimmed != key.rawValue,
+              !trimmed.contains("%"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        return trimmed
+    }
+
+    private static func templated(
+        _ value: String, key: L10nKey, placeholder: String
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard trimmed != key.rawValue,
+              trimmed.components(separatedBy: placeholder).count == 2,
+              trimmed.replacingOccurrences(
+                  of: placeholder, with: "").contains("%") == false,
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        return trimmed
     }
 }
