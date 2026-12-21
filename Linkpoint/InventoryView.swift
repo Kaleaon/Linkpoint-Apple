@@ -2106,7 +2106,7 @@ private struct InventoryPaneView: View {
         case 21: return L10n.Shell.InventoryExt.chipGesture.localized(in: locale)
         case 10: return L10n.Shell.InventoryExt.chipScript.localized(in: locale)
         case 1: return L10n.Shell.InventoryExt.chipSound.localized(in: locale)
-        default: return InventoryActionLogic.assetTypeLabel(chip.assetType)
+        default: return AssetTypeLabels.localized(in: locale).inventoryLabel(for: chip.assetType)
         }
     }
 
@@ -3309,6 +3309,7 @@ private struct InventoryFolderRow: View {
 }
 
 private struct InventoryItemRow: View {
+    @Environment(\.locale) private var locale
     let item: InventoryItemInfo
     let snapshot: InventorySnapshot
     let showLocation: Bool
@@ -3323,7 +3324,7 @@ private struct InventoryItemRow: View {
     let onOpenActions: () -> Void
 
     private var subtitle: String {
-        var parts = [InventoryActionLogic.assetTypeLabel(item.assetType)]
+        var parts = [AssetTypeLabels.localized(in: locale).inventoryLabel(for: item.assetType)]
         if showLocation {
             parts.append(snapshot.folderBreadcrumb(item.parentId))
         }
@@ -3344,7 +3345,7 @@ private struct InventoryItemRow: View {
     var body: some View {
         AccessibleActionRow(
             accessibilityLabel: InventoryMultiSelectBulkPolicy.rowAccessibilityLabel(
-                name: "\(InventoryActionLogic.assetTypeLabel(item.assetType)), \(item.name)",
+                name: "\(AssetTypeLabels.localized(in: locale).inventoryLabel(for: item.assetType)), \(item.name)",
                 isSelected: isSelected,
                 inMultiSelectMode: isSelecting
             ),
@@ -3466,7 +3467,7 @@ private struct InventoryActionSheetView: View {
             let kind = caps.isProtectedSystemFolder ? "System folder" : "Folder"
             return "\(kind) · \(snapshot.folderBreadcrumb(folder.id))"
         case .item(let item):
-            return "\(InventoryActionLogic.assetTypeLabel(item.assetType)) · \(snapshot.folderBreadcrumb(item.parentId))"
+            return "\(AssetTypeLabels.localized(in: locale).inventoryLabel(for: item.assetType)) · \(snapshot.folderBreadcrumb(item.parentId))"
         }
     }
 
@@ -4539,7 +4540,7 @@ private struct InventoryGiveSheetView: View {
                     Text(item.name)
                         .linkpointFont(.headline)
                         .linkpointHeading(.h2)
-                    Text(InventoryActionLogic.assetTypeLabel(item.assetType))
+                    Text(AssetTypeLabels.localized(in: locale).inventoryLabel(for: item.assetType))
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 }

@@ -1768,9 +1768,13 @@ struct AssetTypeLabels: Equatable {
     var callingCard = "Calling Card"
     var clothing = "Clothing"
     var folder = "Folder"
+    var folderLink = "Folder link"
     var gesture = "Gesture"
     var item = "Item"
+    var itemWithCode = "Item (%1$lld)"
     var landmark = "Landmark"
+    var link = "Link"
+    var linkSuffix = "%1$@ link"
     var material = "Material"
     var mesh = "Mesh"
     var notecard = "Notecard"
@@ -1809,10 +1813,39 @@ struct AssetTypeLabels: Equatable {
         }
     }
 
+    /// Android f1e04ced inventory label: link and
+    /// folder-link types, Folder/Material, and
+    /// unknown types as Item (code).
+    func inventoryLabel(for assetType: Int) -> String {
+        switch assetType {
+        case 24: return link
+        case 25: return folderLink
+        case 0, 1, 2, 3, 5, 6, 7, 8, 10, 11, 13,
+             20, 21, 49, 56, 57:
+            return label(for: assetType)
+        default:
+            return itemWithCode.replacingOccurrences(
+                of: "%1$lld", with: String(assetType))
+        }
+    }
+
+    /// AT_LINK label once the effective type is
+    /// known (Android link_suffix template).
+    func linkLabel(
+        effectiveAssetType: Int
+    ) -> String {
+        if effectiveAssetType == 24 { return link }
+        return linkSuffix.replacingOccurrences(
+            of: "%1$@",
+            with: inventoryLabel(
+                for: effectiveAssetType))
+    }
+
     static func resolve(
         localized: (L10nKey) -> String
     ) -> AssetTypeLabels {
         typealias K = L10n.Shell.NotecardAssetType
+        typealias I = L10n.Shell.InventoryAssetType
         return AssetTypeLabels(
             animation: plain(
                 localized(K.animation), key: K.animation
@@ -1830,15 +1863,30 @@ struct AssetTypeLabels: Equatable {
             folder: plain(
                 localized(K.folder), key: K.folder
             ) ?? english.folder,
+            folderLink: plain(
+                localized(I.folderLink),
+                key: I.folderLink
+            ) ?? english.folderLink,
             gesture: plain(
                 localized(K.gesture), key: K.gesture
             ) ?? english.gesture,
             item: plain(
                 localized(K.item), key: K.item
             ) ?? english.item,
+            itemWithCode: template(
+                localized(I.itemWithCode),
+                key: I.itemWithCode, placeholder: "%1$lld"
+            ) ?? english.itemWithCode,
             landmark: plain(
                 localized(K.landmark), key: K.landmark
             ) ?? english.landmark,
+            link: plain(
+                localized(I.link), key: I.link
+            ) ?? english.link,
+            linkSuffix: template(
+                localized(I.linkSuffix),
+                key: I.linkSuffix, placeholder: "%1$@"
+            ) ?? english.linkSuffix,
             material: plain(
                 localized(K.material), key: K.material
             ) ?? english.material,
@@ -1864,6 +1912,26 @@ struct AssetTypeLabels: Equatable {
                 localized(K.texture), key: K.texture
             ) ?? english.texture
         )
+    }
+
+    private static func template(
+        _ value: String, key: L10nKey,
+        placeholder: String
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        let parts = trimmed.components(
+            separatedBy: placeholder)
+        guard parts.count == 2,
+              trimmed != key.rawValue,
+              !parts.joined().contains("%"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters
+                      .contains($0)
+              })
+        else { return nil }
+        return trimmed
     }
 
     private static func plain(

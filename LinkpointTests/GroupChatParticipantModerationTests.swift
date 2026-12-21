@@ -390,3 +390,50 @@ final class AssetTypeLabelsTests: XCTestCase {
         XCTAssertEqual(labels.label(for: 99), "Item")
     }
 }
+
+
+final class InventoryAssetTypeLabelsTests: XCTestCase {
+    func testInventoryEnglishLabels() {
+        let labels = AssetTypeLabels.english
+        XCTAssertEqual(labels.inventoryLabel(for: 6), "Object")
+        XCTAssertEqual(labels.inventoryLabel(for: 8), "Folder")
+        XCTAssertEqual(labels.inventoryLabel(for: 11), "Script")
+        XCTAssertEqual(labels.inventoryLabel(for: 24), "Link")
+        XCTAssertEqual(
+            labels.inventoryLabel(for: 25), "Folder link")
+        XCTAssertEqual(
+            labels.inventoryLabel(for: 57), "Material")
+        XCTAssertEqual(
+            labels.inventoryLabel(for: 99), "Item (99)")
+        XCTAssertEqual(
+            labels.inventoryLabel(for: -1), "Item (-1)")
+    }
+
+    func testLinkSuffixLabel() {
+        let labels = AssetTypeLabels.english
+        XCTAssertEqual(
+            labels.linkLabel(effectiveAssetType: 6),
+            "Object link")
+        XCTAssertEqual(
+            labels.linkLabel(effectiveAssetType: 24), "Link")
+    }
+
+    func testInventoryTemplatesDegradePerField() {
+        let labels = AssetTypeLabels.resolve { key in
+            switch key.rawValue {
+            case "inventory_asset_type_link": return "Lien"
+            case "inventory_asset_type_item_with_code":
+                return "no placeholder"
+            case "inventory_asset_type_link_suffix":
+                return "Lien : %1$@ %1$@"
+            default: return key.rawValue
+            }
+        }
+        XCTAssertEqual(labels.inventoryLabel(for: 24), "Lien")
+        XCTAssertEqual(
+            labels.inventoryLabel(for: 99), "Item (99)")
+        XCTAssertEqual(
+            labels.linkLabel(effectiveAssetType: 6),
+            "Object link")
+    }
+}
