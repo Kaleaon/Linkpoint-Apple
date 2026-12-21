@@ -109,7 +109,7 @@
       }
     ]
   },
-  "max_unwired_policy_symbols": 1901,
+  "max_unwired_policy_symbols": 1896,
   "unwired_policy_symbols": {
     "Linkpoint/AgentWearablesCofSyncPolicy.swift": [
       "AgentWearablesCofSyncPolicy.decodedEntryCount",
@@ -688,7 +688,6 @@
       "HoverHeightSyncPolicy.defaultBoundingSize",
       "HoverHeightSyncPolicy.isSane",
       "HoverHeightSyncPolicy.minBoundingAxis",
-      "HoverHeightSyncPolicy.resolvedHover",
       "HoverHeightSyncPolicy.resolvedHoverLimit",
       "HoverHeightSyncPolicy.serverVisualParamsReceived"
     ],
@@ -1436,9 +1435,6 @@
       "PbrMaterialUnifyPolicy.riggedFaceRequiresCpuSkinning",
       "PbrMaterialUnifyPolicy.sharedIncludeNames"
     ],
-    "Linkpoint/PeopleResidentFallbackPolicy.swift": [
-      "PeoplePresenceAndFollowLabels.followLabel"
-    ],
     "Linkpoint/PictureInPicturePolicy.swift": [
       "PictureInPicturePolicy.aspectRatioDenominator",
       "PictureInPicturePolicy.aspectRatioNumerator",
@@ -2173,9 +2169,6 @@
       "VoiceMirrorGate.isQuarantined"
     ],
     "Linkpoint/VoiceParityPolicy.swift": [
-      "MicRecorderFailurePolicy.captureDisplayMessage",
-      "MicRecorderFailurePolicy.encodeDisplayMessage",
-      "MicRecorderFailurePolicy.playbackDisplayMessage",
       "VoiceParityPolicy.audioStreamId",
       "VoiceParityPolicy.audioTrackId",
       "VoiceParityPolicy.cameraForwardMinLength",

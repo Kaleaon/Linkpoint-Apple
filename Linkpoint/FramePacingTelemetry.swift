@@ -791,242 +791,242 @@ enum SceneDiagnosticsFormatter {
         }
         return json
     }
+}
 
-    // MARK: - Schema v1 JSON DTOs (explicit null encoding)
+// MARK: - Schema v1 JSON DTOs (explicit null encoding)
 
-    private struct JsonVec3: Encodable {
-        let x: Float
-        let y: Float
-        let z: Float
+private struct JsonVec3: Encodable {
+    let x: Float
+    let y: Float
+    let z: Float
+}
+
+private struct JsonCameraState: Encodable {
+    let mode: String
+    let fovDegrees: Float
+    let drawDistanceMeters: Float
+    let eye: JsonVec3
+    let lookAt: JsonVec3
+}
+
+private struct JsonSceneCounts: Encodable {
+    let drawn: Int
+    let inSightTotal: Int
+    let regionObjects: Int
+    let avatars: Int
+    let attachments: Int
+    let particles: Int
+    let lights: Int
+}
+
+private struct JsonEnvironmentLayers: Encodable {
+    let skyEnabled: Bool
+    let cloudsActive: Bool
+    let starsActive: Bool
+    let terrainActive: Bool
+    let waterActive: Bool
+}
+
+private struct JsonRenderPipelineTelemetry: Encodable {
+    let backendLabel: String
+    let postProcessingEnabled: Bool
+    let toneMapping: String
+    let bloomEnabled: Bool
+    let bloomStrength: Float
+    let bloomLevels: Int
+    let bloomHighlightClamp: Float
+    let viewFogEnabled: Bool
+    let viewFogIblColor: Bool
+    let dynamicResolutionEnabled: Bool
+    let maxRenderScalePercent: Int
+    let auroraSkyActive: Bool
+    let godRaysActive: Bool
+    let godRaysStrength: Float
+    let refractionPassActive: Bool
+    let shaderVariantsWarmed: Int
+    let shaderVariantsScheduled: Int
+}
+
+private struct JsonFramePercentiles: Encodable {
+    let p50Ms: Float
+    let p95Ms: Float
+    let p99Ms: Float
+}
+
+private struct JsonFramePhases: Encodable {
+    let syncMs: Float
+    let avatarSkinMs: Float
+    let uiMs: Float
+    let swapMs: Float
+}
+
+private struct JsonDrawLoad: Encodable {
+    let drawCalls: Int
+    let triangleCount: Int
+    let kTris: Float
+}
+
+private struct JsonMemoryAccounting: Encodable {
+    let textureMb: Int
+    let geometryMb: Int
+    let shadowBufferMb: Int
+    let trackedGpuMb: Int
+    let nativePssMb: Int?
+    let graphicsPssMb: Int?
+    let totalPssMb: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case textureMb
+        case geometryMb
+        case shadowBufferMb
+        case trackedGpuMb
+        case nativePssMb
+        case graphicsPssMb
+        case totalPssMb
     }
 
-    private struct JsonCameraState: Encodable {
-        let mode: String
-        let fovDegrees: Float
-        let drawDistanceMeters: Float
-        let eye: JsonVec3
-        let lookAt: JsonVec3
-    }
-
-    private struct JsonSceneCounts: Encodable {
-        let drawn: Int
-        let inSightTotal: Int
-        let regionObjects: Int
-        let avatars: Int
-        let attachments: Int
-        let particles: Int
-        let lights: Int
-    }
-
-    private struct JsonEnvironmentLayers: Encodable {
-        let skyEnabled: Bool
-        let cloudsActive: Bool
-        let starsActive: Bool
-        let terrainActive: Bool
-        let waterActive: Bool
-    }
-
-    private struct JsonRenderPipelineTelemetry: Encodable {
-        let backendLabel: String
-        let postProcessingEnabled: Bool
-        let toneMapping: String
-        let bloomEnabled: Bool
-        let bloomStrength: Float
-        let bloomLevels: Int
-        let bloomHighlightClamp: Float
-        let viewFogEnabled: Bool
-        let viewFogIblColor: Bool
-        let dynamicResolutionEnabled: Bool
-        let maxRenderScalePercent: Int
-        let auroraSkyActive: Bool
-        let godRaysActive: Bool
-        let godRaysStrength: Float
-        let refractionPassActive: Bool
-        let shaderVariantsWarmed: Int
-        let shaderVariantsScheduled: Int
-    }
-
-    private struct JsonFramePercentiles: Encodable {
-        let p50Ms: Float
-        let p95Ms: Float
-        let p99Ms: Float
-    }
-
-    private struct JsonFramePhases: Encodable {
-        let syncMs: Float
-        let avatarSkinMs: Float
-        let uiMs: Float
-        let swapMs: Float
-    }
-
-    private struct JsonDrawLoad: Encodable {
-        let drawCalls: Int
-        let triangleCount: Int
-        let kTris: Float
-    }
-
-    private struct JsonMemoryAccounting: Encodable {
-        let textureMb: Int
-        let geometryMb: Int
-        let shadowBufferMb: Int
-        let trackedGpuMb: Int
-        let nativePssMb: Int?
-        let graphicsPssMb: Int?
-        let totalPssMb: Int?
-
-        enum CodingKeys: String, CodingKey {
-            case textureMb
-            case geometryMb
-            case shadowBufferMb
-            case trackedGpuMb
-            case nativePssMb
-            case graphicsPssMb
-            case totalPssMb
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(textureMb, forKey: .textureMb)
+        try container.encode(geometryMb, forKey: .geometryMb)
+        try container.encode(shadowBufferMb, forKey: .shadowBufferMb)
+        try container.encode(trackedGpuMb, forKey: .trackedGpuMb)
+        if let nativePssMb {
+            try container.encode(nativePssMb, forKey: .nativePssMb)
+        } else {
+            try container.encodeNil(forKey: .nativePssMb)
         }
-
-        func encode(to encoder: Encoder) throws {
-            var container = encoder.container(keyedBy: CodingKeys.self)
-            try container.encode(textureMb, forKey: .textureMb)
-            try container.encode(geometryMb, forKey: .geometryMb)
-            try container.encode(shadowBufferMb, forKey: .shadowBufferMb)
-            try container.encode(trackedGpuMb, forKey: .trackedGpuMb)
-            if let nativePssMb {
-                try container.encode(nativePssMb, forKey: .nativePssMb)
-            } else {
-                try container.encodeNil(forKey: .nativePssMb)
-            }
-            if let graphicsPssMb {
-                try container.encode(graphicsPssMb, forKey: .graphicsPssMb)
-            } else {
-                try container.encodeNil(forKey: .graphicsPssMb)
-            }
-            if let totalPssMb {
-                try container.encode(totalPssMb, forKey: .totalPssMb)
-            } else {
-                try container.encodeNil(forKey: .totalPssMb)
-            }
+        if let graphicsPssMb {
+            try container.encode(graphicsPssMb, forKey: .graphicsPssMb)
+        } else {
+            try container.encodeNil(forKey: .graphicsPssMb)
+        }
+        if let totalPssMb {
+            try container.encode(totalPssMb, forKey: .totalPssMb)
+        } else {
+            try container.encodeNil(forKey: .totalPssMb)
         }
     }
+}
 
-    private struct JsonFramePerformanceTelemetry: Encodable {
-        let fps: Int
-        let targetFps: Int
-        let meanFrameMs: Float
-        let percentiles: JsonFramePercentiles
-        let jankFrames: Int
-        let sampleCount: Int
-        let uiToSwapMs: Float
-        let source: String
-        let phases: JsonFramePhases
-        let drawLoad: JsonDrawLoad
-        let memory: JsonMemoryAccounting
+private struct JsonFramePerformanceTelemetry: Encodable {
+    let fps: Int
+    let targetFps: Int
+    let meanFrameMs: Float
+    let percentiles: JsonFramePercentiles
+    let jankFrames: Int
+    let sampleCount: Int
+    let uiToSwapMs: Float
+    let source: String
+    let phases: JsonFramePhases
+    let drawLoad: JsonDrawLoad
+    let memory: JsonMemoryAccounting
+}
+
+private struct JsonMaterialStatus: Encodable {
+    let name: String
+    let source: String
+    let sizeBytes: Int
+    let compileMs: Int64
+    let error: String?
+}
+
+private struct JsonLabelCount: Encodable {
+    let tag: String
+    let count: Int
+}
+
+private struct JsonSceneObject: Encodable {
+    let localId: Int64
+    let fullId: String?
+    let displayName: String
+    let category: String
+    let renderState: String
+    let distanceMeters: Float
+    let screenFillPercent: Float
+    let inFrustum: Bool
+    let cameraInsideBounds: Bool
+    let geometryKind: String
+    let lod: String?
+    let skinningMode: String
+    let suspectScore: Int
+    let labels: [String]
+    let faceCount: Int
+}
+
+private struct JsonThermalGovernorTelemetry: Encodable {
+    let budgetTier: String
+    let emaFrameTimeMs: Float
+    let targetFrameTimeMs: Float
+    let thermalPressure: String
+    let thermalHeadroom: Float?
+    let thermalHeadroomTier: String
+    let effectiveBatterySaver: Bool
+    let androidGameMode: String
+    let preferPowerEfficiency: Bool
+    let gpuOverloaded: Bool
+}
+
+private struct JsonSceneDiagnosticsReport: Encodable {
+    let schemaVersion: Int
+    let timestampMs: Int64
+    let timestampUtc: String
+    let regionName: String
+    let waterHeight: Float
+    let camera: JsonCameraState
+    let counts: JsonSceneCounts
+    let environment: JsonEnvironmentLayers
+    let pipeline: JsonRenderPipelineTelemetry?
+    let frameTelemetry: JsonFramePerformanceTelemetry?
+    let thermalGovernor: JsonThermalGovernorTelemetry?
+    let materialStatuses: [JsonMaterialStatus]
+    let labelSummary: [JsonLabelCount]
+    let objects: [JsonSceneObject]
+
+    enum CodingKeys: String, CodingKey {
+        case schemaVersion
+        case timestampMs
+        case timestampUtc
+        case regionName
+        case waterHeight
+        case camera
+        case counts
+        case environment
+        case pipeline
+        case frameTelemetry
+        case thermalGovernor
+        case materialStatuses
+        case labelSummary
+        case objects
     }
 
-    private struct JsonMaterialStatus: Encodable {
-        let name: String
-        let source: String
-        let sizeBytes: Int
-        let compileMs: Int64
-        let error: String?
-    }
-
-    private struct JsonLabelCount: Encodable {
-        let tag: String
-        let count: Int
-    }
-
-    private struct JsonSceneObject: Encodable {
-        let localId: Int64
-        let fullId: String?
-        let displayName: String
-        let category: String
-        let renderState: String
-        let distanceMeters: Float
-        let screenFillPercent: Float
-        let inFrustum: Bool
-        let cameraInsideBounds: Bool
-        let geometryKind: String
-        let lod: String?
-        let skinningMode: String
-        let suspectScore: Int
-        let labels: [String]
-        let faceCount: Int
-    }
-
-    private struct JsonThermalGovernorTelemetry: Encodable {
-        let budgetTier: String
-        let emaFrameTimeMs: Float
-        let targetFrameTimeMs: Float
-        let thermalPressure: String
-        let thermalHeadroom: Float?
-        let thermalHeadroomTier: String
-        let effectiveBatterySaver: Bool
-        let androidGameMode: String
-        let preferPowerEfficiency: Bool
-        let gpuOverloaded: Bool
-    }
-
-    private struct JsonSceneDiagnosticsReport: Encodable {
-        let schemaVersion: Int
-        let timestampMs: Int64
-        let timestampUtc: String
-        let regionName: String
-        let waterHeight: Float
-        let camera: JsonCameraState
-        let counts: JsonSceneCounts
-        let environment: JsonEnvironmentLayers
-        let pipeline: JsonRenderPipelineTelemetry?
-        let frameTelemetry: JsonFramePerformanceTelemetry?
-        let thermalGovernor: JsonThermalGovernorTelemetry?
-        let materialStatuses: [JsonMaterialStatus]
-        let labelSummary: [JsonLabelCount]
-        let objects: [JsonSceneObject]
-
-        enum CodingKeys: String, CodingKey {
-            case schemaVersion
-            case timestampMs
-            case timestampUtc
-            case regionName
-            case waterHeight
-            case camera
-            case counts
-            case environment
-            case pipeline
-            case frameTelemetry
-            case thermalGovernor
-            case materialStatuses
-            case labelSummary
-            case objects
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(schemaVersion, forKey: .schemaVersion)
+        try container.encode(timestampMs, forKey: .timestampMs)
+        try container.encode(timestampUtc, forKey: .timestampUtc)
+        try container.encode(regionName, forKey: .regionName)
+        try container.encode(waterHeight, forKey: .waterHeight)
+        try container.encode(camera, forKey: .camera)
+        try container.encode(counts, forKey: .counts)
+        try container.encode(environment, forKey: .environment)
+        if let pipeline {
+            try container.encode(pipeline, forKey: .pipeline)
+        } else {
+            try container.encodeNil(forKey: .pipeline)
         }
-
-        func encode(to encoder: Encoder) throws {
-            var container = encoder.container(keyedBy: CodingKeys.self)
-            try container.encode(schemaVersion, forKey: .schemaVersion)
-            try container.encode(timestampMs, forKey: .timestampMs)
-            try container.encode(timestampUtc, forKey: .timestampUtc)
-            try container.encode(regionName, forKey: .regionName)
-            try container.encode(waterHeight, forKey: .waterHeight)
-            try container.encode(camera, forKey: .camera)
-            try container.encode(counts, forKey: .counts)
-            try container.encode(environment, forKey: .environment)
-            if let pipeline {
-                try container.encode(pipeline, forKey: .pipeline)
-            } else {
-                try container.encodeNil(forKey: .pipeline)
-            }
-            if let frameTelemetry {
-                try container.encode(frameTelemetry, forKey: .frameTelemetry)
-            } else {
-                try container.encodeNil(forKey: .frameTelemetry)
-            }
-            if let thermalGovernor {
-                try container.encode(thermalGovernor, forKey: .thermalGovernor)
-            } else {
-                try container.encodeNil(forKey: .thermalGovernor)
-            }
-            try container.encode(materialStatuses, forKey: .materialStatuses)
-            try container.encode(labelSummary, forKey: .labelSummary)
-            try container.encode(objects, forKey: .objects)
+        if let frameTelemetry {
+            try container.encode(frameTelemetry, forKey: .frameTelemetry)
+        } else {
+            try container.encodeNil(forKey: .frameTelemetry)
         }
+        if let thermalGovernor {
+            try container.encode(thermalGovernor, forKey: .thermalGovernor)
+        } else {
+            try container.encodeNil(forKey: .thermalGovernor)
+        }
+        try container.encode(materialStatuses, forKey: .materialStatuses)
+        try container.encode(labelSummary, forKey: .labelSummary)
+        try container.encode(objects, forKey: .objects)
     }
 }

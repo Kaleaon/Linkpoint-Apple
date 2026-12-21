@@ -568,7 +568,8 @@ enum MicRecorderShellPolicy {
         case (.recording, .tick(let seconds)):
             let clean = seconds.isFinite ? max(seconds, 0) : 0
             next.capturedSeconds = min(
-                state.capturedSeconds + clean, maximumCaptureSeconds)
+                state.capturedSeconds + clean, maximumCaptureSeconds
+            )
             if next.capturedSeconds >= maximumCaptureSeconds {
                 next.phase = .reviewing
             }
@@ -639,8 +640,8 @@ struct MicRecorderLabels: Equatable {
     var levelLabel = "Input Level"
     var permissionDenied =
         "Microphone permission is required to record a sound clip. "
-        + "You can still choose a .wav or .ogg file without "
-        + "microphone permission."
+            + "You can still choose a .wav or .ogg file without "
+            + "microphone permission."
     var play = "Play Preview"
     var playbackFailed = "Could not play back the recorded clip."
     var playbackProgress = "Playback Progress"
@@ -666,71 +667,94 @@ struct MicRecorderLabels: Equatable {
         return MicRecorderLabels(
             countdown: templated(
                 localized(K.micCountdown), key: K.micCountdown,
-                placeholder: "%1$.1f") ?? english.countdown,
+                placeholder: "%1$.1f"
+            ) ?? english.countdown,
             dialogTitle: plain(
-                localized(K.micDialogTitle), key: K.micDialogTitle)
+                localized(K.micDialogTitle), key: K.micDialogTitle
+            )
                 ?? english.dialogTitle,
             discardBody: plain(
-                localized(K.micDiscardBody), key: K.micDiscardBody)
+                localized(K.micDiscardBody), key: K.micDiscardBody
+            )
                 ?? english.discardBody,
             discardConfirm: plain(
                 localized(K.micDiscardConfirm),
-                key: K.micDiscardConfirm) ?? english.discardConfirm,
+                key: K.micDiscardConfirm
+            ) ?? english.discardConfirm,
             discardKeep: plain(
-                localized(K.micDiscardKeep), key: K.micDiscardKeep)
+                localized(K.micDiscardKeep), key: K.micDiscardKeep
+            )
                 ?? english.discardKeep,
             discardTitle: plain(
-                localized(K.micDiscardTitle), key: K.micDiscardTitle)
+                localized(K.micDiscardTitle), key: K.micDiscardTitle
+            )
                 ?? english.discardTitle,
             elapsed: templated(
                 localized(K.micElapsed), key: K.micElapsed,
-                placeholder: "%1$.1f") ?? english.elapsed,
+                placeholder: "%1$.1f"
+            ) ?? english.elapsed,
             emptyCapture: plain(
-                localized(K.micEmptyCapture), key: K.micEmptyCapture)
+                localized(K.micEmptyCapture), key: K.micEmptyCapture
+            )
                 ?? english.emptyCapture,
             encodeFailed: plain(
-                localized(K.micEncodeFailed), key: K.micEncodeFailed)
+                localized(K.micEncodeFailed), key: K.micEncodeFailed
+            )
                 ?? english.encodeFailed,
             encoding: plain(
-                localized(K.micEncoding), key: K.micEncoding)
+                localized(K.micEncoding), key: K.micEncoding
+            )
                 ?? english.encoding,
             hint: plain(
-                localized(K.micHint), key: K.micHint) ?? english.hint,
+                localized(K.micHint), key: K.micHint
+            ) ?? english.hint,
             levelLabel: plain(
-                localized(K.micLevelLabel), key: K.micLevelLabel)
+                localized(K.micLevelLabel), key: K.micLevelLabel
+            )
                 ?? english.levelLabel,
             permissionDenied: plain(
                 localized(K.micPermissionDenied),
-                key: K.micPermissionDenied)
+                key: K.micPermissionDenied
+            )
                 ?? english.permissionDenied,
             play: plain(
-                localized(K.micPlay), key: K.micPlay) ?? english.play,
+                localized(K.micPlay), key: K.micPlay
+            ) ?? english.play,
             playbackFailed: plain(
                 localized(K.micPlaybackFailed),
-                key: K.micPlaybackFailed) ?? english.playbackFailed,
+                key: K.micPlaybackFailed
+            ) ?? english.playbackFailed,
             playbackProgress: plain(
                 localized(K.micPlaybackProgress),
-                key: K.micPlaybackProgress)
+                key: K.micPlaybackProgress
+            )
                 ?? english.playbackProgress,
             readFailed: templated(
                 localized(K.micReadFailed), key: K.micReadFailed,
-                placeholder: "%1$lld") ?? english.readFailed,
+                placeholder: "%1$lld"
+            ) ?? english.readFailed,
             retake: plain(
-                localized(K.micRetake), key: K.micRetake)
+                localized(K.micRetake), key: K.micRetake
+            )
                 ?? english.retake,
             start: plain(
-                localized(K.micStart), key: K.micStart)
+                localized(K.micStart), key: K.micStart
+            )
                 ?? english.start,
             stop: plain(
-                localized(K.micStop), key: K.micStop) ?? english.stop,
+                localized(K.micStop), key: K.micStop
+            ) ?? english.stop,
             stopPlay: plain(
-                localized(K.micStopPlay), key: K.micStopPlay)
+                localized(K.micStopPlay), key: K.micStopPlay
+            )
                 ?? english.stopPlay,
             unavailable: plain(
-                localized(K.micUnavailable), key: K.micUnavailable)
+                localized(K.micUnavailable), key: K.micUnavailable
+            )
                 ?? english.unavailable,
             useClip: plain(
-                localized(K.micUseClip), key: K.micUseClip)
+                localized(K.micUseClip), key: K.micUseClip
+            )
                 ?? english.useClip
         )
     }
@@ -751,7 +775,8 @@ struct MicRecorderLabels: Equatable {
         _ value: String, key: L10nKey
     ) -> String? {
         let trimmed = value.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard !trimmed.isEmpty,
               trimmed != key.rawValue,
               !trimmed.contains("%"),
@@ -766,11 +791,13 @@ struct MicRecorderLabels: Equatable {
         _ value: String, key: L10nKey, placeholder: String
     ) -> String? {
         let trimmed = value.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard trimmed != key.rawValue,
               trimmed.components(separatedBy: placeholder).count == 2,
               trimmed.replacingOccurrences(
-                  of: placeholder, with: "").contains("%") == false,
+                  of: placeholder, with: ""
+              ).contains("%") == false,
               !trimmed.unicodeScalars.contains(where: {
                   CharacterSet.controlCharacters.contains($0)
               })

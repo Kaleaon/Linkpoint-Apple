@@ -776,4 +776,15 @@ final class VoiceParityCoordinator {
             encodeFailedMessage: encodeFailedMessage
         )
     }
+
+    static func micReadFailedDisplayMessage(
+        code: Int,
+        locale: Locale = .current
+    ) -> String {
+        MicRecorderLabels.localized(in: locale).readFailedText(code: code)
+    }
+
+    static var micCaptureDurationBounds: ClosedRange<Double> {
+        MicRecorderShellPolicy.minimumCaptureSeconds ... MicRecorderShellPolicy.maximumCaptureSeconds
+    }
 }

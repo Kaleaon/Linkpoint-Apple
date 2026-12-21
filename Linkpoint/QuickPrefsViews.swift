@@ -517,7 +517,7 @@ enum QuickPrefsMath {
                             .frame(maxWidth: .infinity, minHeight: 44)
                         }
                         .buttonStyle(.bordered)
-                        .tint(readoutState.isMuted ? .orange : .accentColor)
+                        .tint(readoutState.isMuted ? theme.statusColor(.warning) : .accentColor)
                         .accessibilityIdentifier("quick_prefs_spoken_readout_mute")
                     }
                 }

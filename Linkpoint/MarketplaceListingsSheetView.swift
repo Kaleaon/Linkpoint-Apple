@@ -453,10 +453,10 @@ struct MarketplaceListingsSheetView: View {
         let color: Color
         if listing.isActive {
             key = L10n.Shell.MarketplaceListings.statusActiveBadge.key
-            color = .green
+            color = theme.statusColor(.success)
         } else if listing.isAssociated {
             key = L10n.Shell.MarketplaceListings.statusInactiveBadge.key
-            color = .orange
+            color = theme.statusColor(.warning)
         } else {
             key = L10n.Shell.MarketplaceListings.statusUnassociatedBadge.key
             color = .secondary
@@ -479,7 +479,7 @@ struct MarketplaceListingsSheetView: View {
                     systemImage: "checkmark.seal.fill"
                 )
                 .linkpointFont(.body)
-                .foregroundStyle(.green)
+                .foregroundStyle(theme.statusColor(.success))
                 .padding()
                 .accessibilityIdentifier("marketplace_validation_passed")
             } else {
@@ -493,7 +493,7 @@ struct MarketplaceListingsSheetView: View {
                         .foregroundStyle(
                             issue.severity == .error
                                 ? theme.scheme.error.color
-                                : .orange
+                                : theme.statusColor(.warning)
                         )
                         .accessibilityHidden(true)
                         Text(issue.message)

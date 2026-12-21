@@ -304,7 +304,8 @@ final class MicRecorderLabelsTests: XCTestCase {
                        "Microphone read failed (error 7).")
         // Android hint/elapsed state a 30s SL/OpenSim maximum.
         XCTAssertEqual(
-            MicRecorderShellPolicy.maximumCaptureSeconds, 30)
+            MicRecorderShellPolicy.maximumCaptureSeconds, 30
+        )
     }
 
     func testResolveDegradesPerField() {

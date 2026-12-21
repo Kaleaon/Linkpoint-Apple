@@ -106,13 +106,17 @@ final class ChatInputHistoryTests: XCTestCase {
 
     func testInlineRecallTriggerGating() {
         XCTAssertTrue(ChatComposerAssistPolicy.showsInlineRecallTrigger(
-            hasHistory: true, isRecalling: false, draftIsEmpty: true))
+            hasHistory: true, isRecalling: false, draftIsEmpty: true
+        ))
         XCTAssertFalse(ChatComposerAssistPolicy.showsInlineRecallTrigger(
-            hasHistory: false, isRecalling: false, draftIsEmpty: true))
+            hasHistory: false, isRecalling: false, draftIsEmpty: true
+        ))
         XCTAssertFalse(ChatComposerAssistPolicy.showsInlineRecallTrigger(
-            hasHistory: true, isRecalling: true, draftIsEmpty: true))
+            hasHistory: true, isRecalling: true, draftIsEmpty: true
+        ))
         XCTAssertFalse(ChatComposerAssistPolicy.showsInlineRecallTrigger(
-            hasHistory: true, isRecalling: false, draftIsEmpty: false))
+            hasHistory: true, isRecalling: false, draftIsEmpty: false
+        ))
     }
 
     func testBufferHasHistory() {
