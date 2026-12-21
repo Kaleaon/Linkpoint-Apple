@@ -3391,15 +3391,36 @@ enum NotecardFetchSession {
         URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
     }
 
-    /// Downloads LSL script source via `ViewerAsset?lsltext_id=<uuid>` using the
-    /// supplied redirect-guarded ephemeral `URLSession`. Callers own the session's
-    /// lifecycle (for example `notecardSessionHolder.currentSession`), so this
-    /// helper never invalidates `session`.
+    /// Executes a notecard or capability asset request through
+    /// `PinnedHttpTransport`, enforcing resolved-IP DNS pinning and
+    /// `HttpResponseCapPolicy` streaming bounds.
+    static func boundedData(
+        for request: URLRequest,
+        policy: EndpointSecurityPolicy = .publicOnly,
+        maxResponseBytes: Int = HttpResponseCapPolicy.defaultMaxResponseBytes,
+        resolver: @escaping (String) throws -> [PinnedAddress] = PinnedDnsResolver.resolve
+    ) async throws -> (Data, URLResponse) {
+        let transport = PinnedHttpTransport(
+            endpointPolicy: policy,
+            resolver: resolver
+        )
+        let (data, response) = try await transport.execute(
+            request: request,
+            maxResponseBytes: maxResponseBytes
+        )
+        return (data, response)
+    }
+
+    /// Downloads LSL script source via `ViewerAsset?lsltext_id=<uuid>`.
+    /// Routes through `PinnedHttpTransport` by default; when a `URLSession` is
+    /// explicitly supplied (for example in `URLProtocol`-stubbed tests), uses
+    /// that redirect-guarded session without invalidating it.
     static func fetchScriptSource(
         assetId: UUID,
         viewerAssetCapUrl: String,
         policy: EndpointSecurityPolicy,
-        session: URLSession
+        session: URLSession? = nil,
+        resolver: @escaping (String) throws -> [PinnedAddress] = PinnedDnsResolver.resolve
     ) async throws -> String {
         guard (try? policy.validateUrl(viewerAssetCapUrl)) != nil,
               var components = URLComponents(string: viewerAssetCapUrl) else {
@@ -3413,10 +3434,20 @@ enum NotecardFetchSession {
             throw InventoryBridgeError.badCapUrl
         }
         let request = makeRequest(url: url)
-        let (data, response) = try await session.boundedData(
-            for: request,
-            maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
-        )
+        let (data, response): (Data, URLResponse)
+        if let session {
+            (data, response) = try await session.boundedData(
+                for: request,
+                maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+            )
+        } else {
+            (data, response) = try await boundedData(
+                for: request,
+                policy: policy,
+                maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes,
+                resolver: resolver
+            )
+        }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200 ..< 300).contains(status) else {
             throw InventoryBridgeError.notecardFetchFailed(status)

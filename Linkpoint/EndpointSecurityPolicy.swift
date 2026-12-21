@@ -854,30 +854,63 @@ public enum EndpointPolicySessionFactory {
     }
 }
 
-/// Thread-safe holder for a lifecycle-managed ephemeral `URLSession` bound to
-/// an `EndpointSecurityPolicy`. Cleanly invalidates replaced sessions on policy
-/// switch, logout, and `deinit` so stale redirect policies never persist.
+/// Thread-safe holder for a lifecycle-managed pinned HTTP transport and ephemeral
+/// `URLSession` bound to an `EndpointSecurityPolicy`. Cleanly invalidates replaced
+/// transports and sessions on policy switch, logout, and `deinit` so stale
+/// redirect or DNS-pinning policies never persist.
 public final class EndpointPolicySessionHolder: @unchecked Sendable {
     private let lock = NSLock()
     private let timeoutIntervalForRequest: TimeInterval?
     private let timeoutIntervalForResource: TimeInterval?
+    private let transportFactory: (EndpointSecurityPolicy, TimeInterval) -> PinnedHttpTransport
     private let targetUrlValidator: EndpointPolicyRedirectDelegate.TargetUrlValidator?
     private let protocolClasses: [AnyClass]?
     private var policy: EndpointSecurityPolicy
     private var session: URLSession
+    private var pinnedTransport: PinnedHttpTransport
 
-    public init(
+    public convenience init(
         policy: EndpointSecurityPolicy = .publicOnly,
         timeoutIntervalForRequest: TimeInterval? = nil,
         timeoutIntervalForResource: TimeInterval? = nil,
         targetUrlValidator: EndpointPolicyRedirectDelegate.TargetUrlValidator? = nil,
-        protocolClasses: [AnyClass]? = nil
+        protocolClasses: [AnyClass]? = nil,
+        resolver: @escaping (String) throws -> [PinnedAddress] = PinnedDnsResolver.resolve
+    ) {
+        self.init(
+            policy: policy,
+            timeoutIntervalForRequest: timeoutIntervalForRequest,
+            timeoutIntervalForResource: timeoutIntervalForResource,
+            targetUrlValidator: targetUrlValidator,
+            protocolClasses: protocolClasses,
+            transportFactory: { activePolicy, timeout in
+                PinnedHttpTransport(
+                    endpointPolicy: activePolicy,
+                    defaultTimeoutInterval: timeout,
+                    resolver: resolver
+                )
+            }
+        )
+    }
+
+    init(
+        policy: EndpointSecurityPolicy = .publicOnly,
+        timeoutIntervalForRequest: TimeInterval? = nil,
+        timeoutIntervalForResource: TimeInterval? = nil,
+        targetUrlValidator: EndpointPolicyRedirectDelegate.TargetUrlValidator? = nil,
+        protocolClasses: [AnyClass]? = nil,
+        transportFactory: @escaping (EndpointSecurityPolicy, TimeInterval) -> PinnedHttpTransport
     ) {
         self.policy = policy
         self.timeoutIntervalForRequest = timeoutIntervalForRequest
         self.timeoutIntervalForResource = timeoutIntervalForResource
         self.targetUrlValidator = targetUrlValidator
         self.protocolClasses = protocolClasses
+        self.transportFactory = transportFactory
+        let effectiveTimeout = timeoutIntervalForResource
+            ?? timeoutIntervalForRequest
+            ?? PinnedHttpTransport.defaultTimeoutSeconds
+        self.pinnedTransport = transportFactory(policy, effectiveTimeout)
         self.session = Self.makeSession(
             policy: policy,
             timeoutIntervalForRequest: timeoutIntervalForRequest,
@@ -888,6 +921,7 @@ public final class EndpointPolicySessionHolder: @unchecked Sendable {
     }
 
     deinit {
+        pinnedTransport.cancelAll()
         session.invalidateAndCancel()
     }
 
@@ -928,16 +962,25 @@ public final class EndpointPolicySessionHolder: @unchecked Sendable {
         currentSession.configuration
     }
 
-    /// Updates the active policy, invalidating the prior `URLSession` and
-    /// creating a fresh redirect-guarded session when the policy changes.
+    private var defaultTimeoutInterval: TimeInterval {
+        timeoutIntervalForResource
+            ?? timeoutIntervalForRequest
+            ?? PinnedHttpTransport.defaultTimeoutSeconds
+    }
+
+    /// Updates the active policy, cancelling in-flight pinned connections,
+    /// invalidating the prior `URLSession`, and creating a fresh pinned
+    /// transport and redirect-guarded session when the policy changes.
     public func updatePolicy(_ newPolicy: EndpointSecurityPolicy) {
         lock.lock()
         guard newPolicy != policy else {
             lock.unlock()
             return
         }
-        let previous = session
+        let previousSession = session
+        let previousTransport = pinnedTransport
         policy = newPolicy
+        pinnedTransport = transportFactory(newPolicy, defaultTimeoutInterval)
         session = Self.makeSession(
             policy: newPolicy,
             timeoutIntervalForRequest: timeoutIntervalForRequest,
@@ -946,15 +989,19 @@ public final class EndpointPolicySessionHolder: @unchecked Sendable {
             protocolClasses: protocolClasses
         )
         lock.unlock()
-        previous.invalidateAndCancel()
+        previousTransport.cancelAll()
+        previousSession.invalidateAndCancel()
     }
 
-    /// Always invalidates the current `URLSession` and creates a fresh one
-    /// bound to `policy` (called on logout or grid switch).
+    /// Always cancels active pinned connections, invalidates the current
+    /// `URLSession`, and creates fresh instances bound to `policy` (called on
+    /// logout or grid switch).
     public func resetAndInvalidate(policy newPolicy: EndpointSecurityPolicy = .publicOnly) {
         lock.lock()
-        let previous = session
+        let previousSession = session
+        let previousTransport = pinnedTransport
         policy = newPolicy
+        pinnedTransport = transportFactory(newPolicy, defaultTimeoutInterval)
         session = Self.makeSession(
             policy: newPolicy,
             timeoutIntervalForRequest: timeoutIntervalForRequest,
@@ -963,11 +1010,12 @@ public final class EndpointPolicySessionHolder: @unchecked Sendable {
             protocolClasses: protocolClasses
         )
         lock.unlock()
-        previous.invalidateAndCancel()
+        previousTransport.cancelAll()
+        previousSession.invalidateAndCancel()
     }
 
     /// Defense-in-depth GET request validating `url` against the active policy
-    /// before dispatching through the redirect-guarded ephemeral `URLSession`
+    /// before dispatching through the pinned `Network.framework` HTTP transport
     /// with `HttpResponseCapPolicy.defaultMaxResponseBytes` enforced.
     public func data(from url: URL) async throws -> (Data, URLResponse) {
         try await boundedData(
@@ -977,7 +1025,7 @@ public final class EndpointPolicySessionHolder: @unchecked Sendable {
     }
 
     /// Defense-in-depth request validating `request.url` against the active policy
-    /// before dispatching through the redirect-guarded ephemeral `URLSession`
+    /// before dispatching through the pinned `Network.framework` HTTP transport
     /// with `HttpResponseCapPolicy.defaultMaxResponseBytes` enforced.
     public func data(for request: URLRequest) async throws -> (Data, URLResponse) {
         try await boundedData(
@@ -987,39 +1035,58 @@ public final class EndpointPolicySessionHolder: @unchecked Sendable {
     }
 
     /// Defense-in-depth GET request validating `url` against the active policy
-    /// and enforcing `HttpResponseCapPolicy` via streaming `boundedData`.
+    /// and enforcing DNS pinning plus `HttpResponseCapPolicy` streaming caps.
+    /// When custom `protocolClasses` are injected for `URLProtocol`-stubbed
+    /// unit tests, dispatches through the redirect-guarded `URLSession`.
     func boundedData(
         from url: URL,
         maxResponseBytes: Int = HttpResponseCapPolicy.defaultMaxResponseBytes
     ) async throws -> (Data, URLResponse) {
-        let (activePolicy, activeSession) = snapshot()
+        let (activePolicy, activeSession, activeTransport) = snapshotState()
         try activePolicy.validateUrl(url.absoluteString)
-        return try await activeSession.boundedData(
-            from: url,
+        if protocolClasses != nil {
+            return try await activeSession.boundedData(
+                from: url,
+                maxResponseBytes: maxResponseBytes
+            )
+        }
+        let (data, response) = try await activeTransport.execute(
+            url: url,
+            method: "GET",
             maxResponseBytes: maxResponseBytes
         )
+        return (data, response)
     }
 
     /// Defense-in-depth request validating `request.url` against the active policy
-    /// and enforcing `HttpResponseCapPolicy` via streaming `boundedData`.
+    /// and enforcing DNS pinning plus `HttpResponseCapPolicy` streaming caps.
+    /// When custom `protocolClasses` are injected for `URLProtocol`-stubbed
+    /// unit tests, dispatches through the redirect-guarded `URLSession`.
     func boundedData(
         for request: URLRequest,
         maxResponseBytes: Int = HttpResponseCapPolicy.defaultMaxResponseBytes
     ) async throws -> (Data, URLResponse) {
-        let (activePolicy, activeSession) = snapshot()
+        let (activePolicy, activeSession, activeTransport) = snapshotState()
         guard let url = request.url else {
             throw EndpointBlockedError("Request is missing a URL")
         }
         try activePolicy.validateUrl(url.absoluteString)
-        return try await activeSession.boundedData(
-            for: request,
+        if protocolClasses != nil {
+            return try await activeSession.boundedData(
+                for: request,
+                maxResponseBytes: maxResponseBytes
+            )
+        }
+        let (data, response) = try await activeTransport.execute(
+            request: request,
             maxResponseBytes: maxResponseBytes
         )
+        return (data, response)
     }
 
-    private func snapshot() -> (EndpointSecurityPolicy, URLSession) {
+    private func snapshotState() -> (EndpointSecurityPolicy, URLSession, PinnedHttpTransport) {
         lock.lock()
         defer { lock.unlock() }
-        return (policy, session)
+        return (policy, session, pinnedTransport)
     }
 }
