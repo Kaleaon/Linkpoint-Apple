@@ -2461,6 +2461,56 @@ final class SessionBridge {
                 Task { @MainActor in completion(createdUUID, error) }
             }
         }
+        commerceInventoryStore.onCreateUdpWearable = { [weak self] folderId, params, transactionId, callbackId in
+            guard let self, let session = self.session, let agentId = self.commerceInventoryStore.selfId else {
+                throw InventoryBridgeError.noSession
+            }
+            let beforeIds = Set(
+                (self.commerceInventoryStore.inventorySnapshot.items[folderId] ?? []).map(\.id)
+            )
+            let packet = RadarWire.createInventoryItem(
+                agentId: agentId,
+                sessionId: InventoryStreaming.nullUuid,
+                folderId: folderId,
+                transactionId: transactionId,
+                callbackId: callbackId,
+                nextOwnerMask: UInt32(AssetUploadLogic.fullPermissionsMask),
+                assetType: params.assetType,
+                invType: params.invType,
+                wearableType: params.wearableTypeCode,
+                name: params.name,
+                description: params.description
+            )
+            let sent = Self.sendRawUdpPacket(on: session, messageId: packet.id, body: packet.body)
+            guard sent else {
+                throw InventoryBridgeError.wearableCreateUnavailable
+            }
+            let timing = WearableUdpPersistencePolicy.Timing.standard
+            for attempt in 0 ..< timing.fallbackPollAttempts {
+                guard let delayMs = timing.fallbackDelayMs(attempt: attempt) else { break }
+                try? await Task.sleep(for: .milliseconds(delayMs))
+                guard self.session != nil else {
+                    throw InventoryBridgeError.noSession
+                }
+                await self.commerceInventoryStore.refreshFolderBestEffort(folderId)
+                let folderItems = (self.commerceInventoryStore.inventorySnapshot.items[folderId] ?? []).map {
+                    WearableUdpPersistencePolicy.FolderItem(itemId: $0.id, assetType: $0.assetType)
+                }
+                switch WearableUdpPersistencePolicy.fallbackCandidate(
+                    folderItems: folderItems,
+                    beforeIds: beforeIds,
+                    assetType: params.assetType
+                ) {
+                case .accepted(let realItemId):
+                    return realItemId
+                case .ambiguous:
+                    return nil
+                case .keepPolling:
+                    continue
+                }
+            }
+            return nil
+        }
         let fetchParsedNotecard: (
             UUID,
             String,
@@ -10632,6 +10682,31 @@ final class SessionBridge {
         }
 
         return false
+    }
+
+    private static func sendRawUdpPacket(
+        on session: ViewerSession,
+        messageId: UInt32,
+        body: Data
+    ) -> Bool {
+        let obj = session as NSObject
+        let rawUdpSelector = NSSelectorFromString("sendRawUdpMessageId:body:reliable:zerocoded:")
+        guard obj.responds(to: rawUdpSelector) else {
+            return false
+        }
+        let imp = obj.method(for: rawUdpSelector)
+        typealias SendRawUdpIMP = @convention(c) (
+            AnyObject, Selector, UInt32, NSData, ObjCBool, ObjCBool
+        ) -> ObjCBool
+        let function = unsafeBitCast(imp, to: SendRawUdpIMP.self)
+        return function(
+            obj,
+            rawUdpSelector,
+            messageId,
+            body as NSData,
+            ObjCBool(true),
+            ObjCBool(true)
+        ).boolValue
     }
 
     private static func invokeCreateTaskScript(

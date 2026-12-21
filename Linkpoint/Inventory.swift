@@ -1393,6 +1393,7 @@ struct InventoryActionCapabilities: Equatable {
     let isProtectedSystemFolder: Bool
     let isTrashRootFolder: Bool
     let canCreateSubfolder: Bool
+    let canCreateItems: Bool
     let canRename: Bool
     let canMove: Bool
     let canMoveToTrash: Bool
@@ -1502,7 +1503,8 @@ enum InventoryActionLogic {
     static func capabilitiesFor(
         state: InventorySnapshot,
         target: InventoryTarget,
-        clipboard: InventoryClipboardItem? = nil
+        clipboard: InventoryClipboardItem? = nil,
+        isReadOnly: Bool = false
     ) -> InventoryActionCapabilities {
         let trashId = state.trashFolderId()
         switch target {
@@ -1511,7 +1513,8 @@ enum InventoryActionLogic {
             let isTrashRoot = folder.typeDefault == 14 || (trashId != nil && folder.id == trashId)
             let inTrash = state.isFolderInTrash(folder.id)
             let inCurrentOutfit = state.isCurrentOutfitFolder(folder.id)
-            let canReceivePaste = !isTrashRoot && !inTrash && !inCurrentOutfit
+            let isWritableFolder = !isTrashRoot && !inTrash && !inCurrentOutfit
+            let canReceivePaste = isWritableFolder
             let canPaste = canReceivePaste && (clipboard?.canPasteCopy ?? false)
             let canPasteAsLink = canReceivePaste
                 && resolvePasteLinkTarget(state: state, clipboard: clipboard) != nil
@@ -1519,7 +1522,8 @@ enum InventoryActionLogic {
             return InventoryActionCapabilities(
                 isProtectedSystemFolder: protectedFolder,
                 isTrashRootFolder: isTrashRoot,
-                canCreateSubfolder: !isTrashRoot && !inTrash && !inCurrentOutfit,
+                canCreateSubfolder: isWritableFolder,
+                canCreateItems: isWritableFolder && !isReadOnly,
                 canRename: !protectedFolder && !inCurrentOutfit,
                 canMove: !protectedFolder && !inCurrentOutfit,
                 canMoveToTrash: !protectedFolder && !inCurrentOutfit && trashId != nil && !inTrash && !isTrashRoot,
@@ -1547,11 +1551,13 @@ enum InventoryActionLogic {
                     || item.assetType == assetObject)
             let canRezInWorld = canUseItemActions && item.assetType == assetObject
             let canToggleGestureActive = canUseItemActions && item.assetType == assetGesture
+            let parentWritable = !inCurrentOutfit
+                && (trashId == nil || !state.isInSubtree(item.parentId, trashId!))
             return InventoryActionCapabilities(
                 isProtectedSystemFolder: false,
                 isTrashRootFolder: false,
-                canCreateSubfolder: !inCurrentOutfit
-                    && (trashId == nil || !state.isInSubtree(item.parentId, trashId!)),
+                canCreateSubfolder: parentWritable,
+                canCreateItems: parentWritable && !isReadOnly,
                 canRename: !inCurrentOutfit,
                 canMove: !inCurrentOutfit,
                 canMoveToTrash: !inCurrentOutfit && trashId != nil && !inTrash,
@@ -2005,6 +2011,38 @@ enum InventoryActionLogic {
             && !state.isCurrentOutfitFolder(currentFolderId)
     }
 
+    /// True when the Inventory toolbar should expose the unified Create New menu
+    /// for `currentFolderId`. Blocks creation in Trash, Current Outfit,
+    /// multi-select mode, global search, Recent view, and read-only states.
+    static func canCreateInCurrentFolder(
+        state: InventorySnapshot,
+        currentFolderId: UUID?,
+        isGlobalSearch: Bool,
+        isRecentView: Bool,
+        isMultiSelectMode: Bool,
+        isReadOnly: Bool = false
+    ) -> Bool {
+        guard !isMultiSelectMode, !isReadOnly, let currentFolderId else {
+            return false
+        }
+        guard canShowCreationControls(
+            state: state,
+            currentFolderId: currentFolderId,
+            isGlobalSearch: isGlobalSearch,
+            isRecentView: isRecentView
+        ) else {
+            return false
+        }
+        if let folder = state.folders[currentFolderId] {
+            return capabilitiesFor(
+                state: state,
+                target: .folder(folder),
+                isReadOnly: isReadOnly
+            ).canCreateItems
+        }
+        return true
+    }
+
     /// The folder outfit banner (Replace / Add) shows only
     /// when the folder holds wearables and is outside Trash
     /// and Current Outfit (PR #609 InfoScreens banner gate).
@@ -2046,6 +2084,7 @@ struct InventoryActionSheetVisibility: Equatable {
     let showsPaste: Bool
     let showsPasteAsLink: Bool
     let showsRestoreFromTrash: Bool
+    let showsCreateNew: Bool
 
     var showsEmptyTrash: Bool { emptyTrashRowCount > 0 }
 
@@ -2071,7 +2110,8 @@ struct InventoryActionSheetVisibility: Equatable {
                 showsCopy: false,
                 showsPaste: capabilities.canPaste && supportsCopyInventoryItem,
                 showsPasteAsLink: capabilities.canPasteAsLink && supportsCreateInventoryLink,
-                showsRestoreFromTrash: capabilities.canRestoreFromTrash
+                showsRestoreFromTrash: capabilities.canRestoreFromTrash,
+                showsCreateNew: capabilities.canCreateItems
             )
         case .item(let item):
             let showsEditNotecard = item.assetType == InventoryActionLogic.assetNotecard
@@ -2092,9 +2132,216 @@ struct InventoryActionSheetVisibility: Equatable {
                 showsCopy: capabilities.canCopy,
                 showsPaste: false,
                 showsPasteAsLink: false,
-                showsRestoreFromTrash: capabilities.canRestoreFromTrash
+                showsRestoreFromTrash: capabilities.canRestoreFromTrash,
+                showsCreateNew: capabilities.canCreateItems
             )
         }
+    }
+}
+
+// MARK: - Unified Create New menu hierarchy & default payloads
+
+/// Unified Create New hierarchy matching Firestorm Viewer and Official Second Life
+/// Viewer `menu_inventory_add.xml`.
+enum InventoryCreateItemKind: Equatable, Hashable, Sendable {
+    case folder
+    case script
+    case notecard
+    case gesture
+    case material
+    case clothing(WearableResolutionPolicy.Slot)
+    case bodyPart(WearableResolutionPolicy.Slot)
+    case settings(EepSettingsKind)
+
+    static let clothingSlots: [WearableResolutionPolicy.Slot] =
+        WearableResolutionPolicy.Slot.allCases.filter { !$0.isBodyPart }
+
+    static let bodyPartSlots: [WearableResolutionPolicy.Slot] =
+        WearableResolutionPolicy.Slot.allCases.filter(\.isBodyPart)
+
+    static let settingKinds: [EepSettingsKind] = EepSettingsKind.allCases
+
+    var defaultName: String {
+        switch self {
+        case .folder:
+            return "New Folder"
+        case .script:
+            return LSLEditorRules.defaultNewScriptName
+        case .notecard:
+            return "New Notecard"
+        case .gesture:
+            return "New Gesture"
+        case .material:
+            return "New Material"
+        case .clothing(let slot), .bodyPart(let slot):
+            return "New \(slot.label)"
+        case .settings(let kind):
+            switch kind {
+            case .sky: return "New Sky"
+            case .water: return "New Water"
+            case .dayCycle: return "New Day Cycle"
+            }
+        }
+    }
+
+    /// Wearables must use the acknowledged UDP `CreateInventoryItem` pipeline
+    /// (`WearableUdpPersistencePolicy.usesNewFileAgentInventory(isWearable:)`).
+    var usesUdpCreateInventoryItem: Bool {
+        switch self {
+        case .clothing, .bodyPart:
+            return !WearableUdpPersistencePolicy.usesNewFileAgentInventory(isWearable: true)
+        default:
+            return false
+        }
+    }
+
+    /// True when the Inventory workspace should immediately open a dedicated
+    /// editor sheet after creating this asset type.
+    var opensEditorOnCreate: Bool {
+        switch self {
+        case .notecard, .script, .gesture:
+            return true
+        default:
+            return false
+        }
+    }
+}
+
+/// Pure-Swift default payload builders for Create New inventory assets.
+enum InventoryCreatePayloadBuilder {
+    /// Builds a valid glTF 2.0 PBR material JSON payload (`assetMaterial = 57`)
+    /// matching `ParsedGltfMaterial` and `AssetUploadLogic.inspectMaterial`.
+    static func defaultMaterialGltfPayload(name: String = "New Material") -> Data {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedName = trimmed.isEmpty ? "New Material" : trimmed
+        let document: [String: Any] = [
+            "asset": [
+                "version": "2.0",
+            ],
+            "materials": [
+                [
+                    "name": resolvedName,
+                    "pbrMetallicRoughness": [
+                        "baseColorFactor": [1.0, 1.0, 1.0, 1.0],
+                        "metallicFactor": 0.0,
+                        "roughnessFactor": 1.0,
+                    ],
+                    "emissiveFactor": [0.0, 0.0, 0.0],
+                    "alphaMode": "OPAQUE",
+                    "alphaCutoff": 0.5,
+                ],
+            ],
+        ]
+        if let data = try? JSONSerialization.data(withJSONObject: document, options: [.sortedKeys]) {
+            return data
+        }
+        let fallback = #"{"asset":{"version":"2.0"},"materials":[{"alphaCutoff":0.5,"alphaMode":"OPAQUE","emissiveFactor":[0,0,0],"name":"New Material","pbrMetallicRoughness":{"baseColorFactor":[1,1,1,1],"metallicFactor":0,"roughnessFactor":1}}]}"#
+        return Data(fallback.utf8)
+    }
+
+    /// Builds a valid Second Life EEP Settings LLSD XML payload (`assetSettings = 56`)
+    /// for Sky, Water, or Day Cycle environment settings.
+    static func defaultEepSettingsLlsdPayload(kind: EepSettingsKind, name: String? = nil) -> Data {
+        let trimmed = (name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedName: String
+        if trimmed.isEmpty {
+            switch kind {
+            case .sky: resolvedName = "New Sky"
+            case .water: resolvedName = "New Water"
+            case .dayCycle: resolvedName = "New Day Cycle"
+            }
+        } else {
+            resolvedName = trimmed
+        }
+        let escapedName = LlsdXmlCodec.xmlEscape(resolvedName)
+        let xml: String
+        switch kind {
+        case .sky:
+            xml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <llsd><map>
+              <key>type</key><string>sky</string>
+              <key>name</key><string>\(escapedName)</string>
+              <key>sunlight_color</key><array><real>0.734</real><real>0.782</real><real>0.900</real><real>1.0</real></array>
+              <key>ambient</key><array><real>0.25</real><real>0.25</real><real>0.25</real><real>1.0</real></array>
+              <key>blue_horizon</key><array><real>0.25</real><real>0.38</real><real>0.55</real><real>1.0</real></array>
+              <key>blue_density</key><array><real>0.24</real><real>0.38</real><real>0.64</real><real>1.0</real></array>
+              <key>haze_horizon</key><real>0.19</real>
+              <key>haze_density</key><real>0.70</real>
+              <key>cloud_shadow</key><real>0.27</real>
+              <key>cloud_scale</key><real>0.42</real>
+              <key>gamma</key><real>1.0</real>
+              <key>star_brightness</key><real>0.0</real>
+              <key>moon_brightness</key><real>0.5</real>
+              <key>probe_ambiance</key><real>1.0</real>
+            </map></llsd>
+            """
+        case .water:
+            xml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <llsd><map>
+              <key>type</key><string>water</string>
+              <key>name</key><string>\(escapedName)</string>
+              <key>water_fog_color</key><array><real>0.0157</real><real>0.149</real><real>0.251</real><real>1.0</real></array>
+              <key>water_fog_density</key><real>16.0</real>
+              <key>under_water_fog_mod</key><real>0.25</real>
+              <key>fresnel_scale</key><real>0.40</real>
+              <key>fresnel_offset</key><real>0.50</real>
+              <key>blur_multiplier</key><real>0.04</real>
+              <key>scale_above</key><real>0.03</real>
+              <key>scale_below</key><real>0.20</real>
+              <key>wave1_direction</key><array><real>1.05</real><real>-0.42</real></array>
+              <key>wave2_direction</key><array><real>1.11</real><real>-1.16</real></array>
+            </map></llsd>
+            """
+        case .dayCycle:
+            let dayLength = Int(EepSettingsPolicy.defaultDayLengthSeconds)
+            let dayOffset = Int(EepSettingsPolicy.defaultDayOffsetSeconds)
+            xml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <llsd><map>
+              <key>type</key><string>daycycle</string>
+              <key>name</key><string>\(escapedName)</string>
+              <key>day_length</key><integer>\(dayLength)</integer>
+              <key>day_offset</key><integer>\(dayOffset)</integer>
+              <key>tracks</key><array>
+                <array><map><key>key_name</key><string>water:default</string><key>time</key><real>0.0</real></map></array>
+                <array><map><key>key_name</key><string>sky:default</string><key>time</key><real>0.0</real></map></array>
+              </array>
+              <key>frames</key><map>
+                <key>water:default</key><map>
+                  <key>type</key><string>water</string>
+                  <key>name</key><string>Default Water</string>
+                  <key>water_fog_color</key><array><real>0.0157</real><real>0.149</real><real>0.251</real><real>1.0</real></array>
+                  <key>water_fog_density</key><real>16.0</real>
+                </map>
+                <key>sky:default</key><map>
+                  <key>type</key><string>sky</string>
+                  <key>name</key><string>Default Sky</string>
+                  <key>sunlight_color</key><array><real>0.734</real><real>0.782</real><real>0.900</real><real>1.0</real></array>
+                  <key>blue_horizon</key><array><real>0.25</real><real>0.38</real><real>0.55</real><real>1.0</real></array>
+                </map>
+              </map>
+            </map></llsd>
+            """
+        }
+        return Data(xml.utf8)
+    }
+
+    /// Maps a wearable slot to validated UDP `CreateInventoryItem` wire parameters.
+    static func wearableCreateParameters(
+        slot: WearableResolutionPolicy.Slot,
+        name: String? = nil,
+        description: String = ""
+    ) -> WearableUdpPersistencePolicy.CreateParameters? {
+        let trimmed = (name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedName = trimmed.isEmpty ? "New \(slot.label)" : trimmed
+        return WearableUdpPersistencePolicy.createParameters(
+            isBodyPart: slot.isBodyPart,
+            wearableTypeCode: slot.code,
+            name: resolvedName,
+            description: description
+        )
     }
 }
 
