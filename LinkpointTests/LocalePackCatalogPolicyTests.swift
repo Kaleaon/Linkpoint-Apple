@@ -120,6 +120,34 @@ final class LocalePackCatalogPolicyTests: XCTestCase {
         XCTAssertEqual(P.migrationPlan(storedTag: "pt-PT"), .preserveUnsupported("pt-PT"))
     }
 
+    func testSpeechLanguageTagResolutionAcrossAllElevenLocales() {
+        for entry in P.all {
+            XCTAssertEqual(P.speechLanguageTag(for: entry.tag), entry.tag)
+            XCTAssertEqual(P.speechLanguageTag(for: entry.bundleLocalization), entry.tag)
+            XCTAssertEqual(
+                P.speechLanguageTag(for: Locale(identifier: entry.bundleLocalization)),
+                entry.tag
+            )
+        }
+        // Legacy and regional variants normalize to canonical BCP-47 speech tags.
+        XCTAssertEqual(P.speechLanguageTag(for: "zh-Hans"), "zh-CN")
+        XCTAssertEqual(P.speechLanguageTag(for: "zh-Hans-CN"), "zh-CN")
+        XCTAssertEqual(P.speechLanguageTag(for: "pt"), "pt-BR")
+        XCTAssertEqual(P.speechLanguageTag(for: "pt_BR"), "pt-BR")
+        XCTAssertEqual(P.speechLanguageTag(for: "es_MX"), "es")
+        XCTAssertEqual(P.speechLanguageTag(for: "ar_SA@numbers=latn"), "ar")
+        XCTAssertEqual(P.speechLanguageTag(for: "ja_JP@calendar=japanese"), "ja")
+
+        // Valid unsupported BCP-47 tags are preserved hyphenated; blank/malformed return nil.
+        XCTAssertEqual(P.speechLanguageTag(for: "nl_NL"), "nl-NL")
+        XCTAssertEqual(P.speechLanguageTag(for: "zh-Hant"), "zh-Hant")
+        XCTAssertEqual(P.speechLanguageTag(for: "pt-PT"), "pt-PT")
+        XCTAssertNil(P.speechLanguageTag(for: nil))
+        XCTAssertNil(P.speechLanguageTag(for: ""))
+        XCTAssertNil(P.speechLanguageTag(for: "   "))
+        XCTAssertNil(P.speechLanguageTag(for: "not a tag!"))
+    }
+
     func testPlaceholderSignature() {
         XCTAssertEqual(P.placeholderSignature("Hi %1$@, %2$d%%"),
                        ["%1$@", "%2$d"])

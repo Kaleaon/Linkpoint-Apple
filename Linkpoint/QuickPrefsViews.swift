@@ -1008,7 +1008,7 @@ enum QuickPrefsMath {
         // MARK: HUD Cluster Visibility (cycle 850)
 
         private var hudVisibilityControls: some View {
-            let labels = HudClusterVisibilityLabels.english
+            let labels = HudClusterVisibilityLabels.localized(in: locale)
             return VStack(alignment: .leading, spacing: 4) {
                 AccessibleSectionHeader(labels.sectionTitle)
                 hudVisibilityToggle(

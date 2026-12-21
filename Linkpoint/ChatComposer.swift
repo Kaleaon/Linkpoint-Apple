@@ -57,8 +57,11 @@ enum OmnifilterImportOutcome {
 /// pure classification, testable without a session. The bridge
 /// performs the side effects (macro run / core `sendChatLine`).
 enum ChatComposerRoute: Equatable {
-    /// Blank after trim (or bare trigger with no body) — nothing happens.
+    /// Blank after trim (or bare /me) — nothing happens.
     case empty
+    /// Bare speech/channel trigger — surface the localized
+    /// usage message locally, never send (s1692).
+    case usageError(message: String)
     /// A `/lua` macro line — runs through `runMacroCommand`, never chat.
     case macro
     /// A CmdLine candidate on channel 0 — the first word is a configured
@@ -94,7 +97,9 @@ enum ChatComposer {
         cmdLine: CmdLinePreferences,
         speechRange: LocalChatSpeechRange = .say,
         channel: Int = 0,
-        gestureTriggers: [LocalChatGestureTrigger] = []
+        gestureTriggers: [LocalChatGestureTrigger] = [],
+        gesturesEnabled: Bool = true,
+        locale: Locale? = nil
     ) -> ChatComposerRoute {
         switch LocalChatPipeline.classify(
             line: line,
@@ -103,10 +108,16 @@ enum ChatComposer {
             channel: channel,
             cmdLineEnabled: cmdLine.enabled,
             gestureTriggers: gestureTriggers,
+            gesturesEnabled: gesturesEnabled,
+            usageLabels: locale.map {
+                SlashCommandUsageLabels.localized(in: $0)
+            } ?? .english,
             lookupCommand: { cmdLine.commandForWord($0) }
         ) {
         case .empty:
             return .empty
+        case .usageError(let message):
+            return .usageError(message: message)
         case .macro:
             return .macro
         case .cmdLineCandidate(let command, let text, let chatType, let resolvedChannel, let matchedGestureItemId):

@@ -31,6 +31,8 @@ private struct OutfitsContentView: View {
     @Environment(\.linkpointTheme) private var theme
 
     @State private var selectedOutfitFolder: InventoryFolderInfo?
+    @State private var selectedOutfitLoadState: AsyncLoadState<Void> = .idle
+    @State private var selectedOutfitRefreshNonce = 0
     @State private var showingSaveOutfitAlert = false
     @State private var newOutfitName = ""
     @State private var renamingOutfitFolder: InventoryFolderInfo?
@@ -323,11 +325,33 @@ private struct OutfitsContentView: View {
                     .accessibilityIdentifier("outfits_display_mode_toggle")
                 }
 
+                if controller.outfitsLoadState.isRetryable {
+                    AsyncLoadStateView(
+                        state: controller.outfitsLoadState,
+                        accessibilityIdentifierPrefix: "outfits_load",
+                        onRetry: {
+                            Task { await controller.refreshOutfitsInventory() }
+                        }
+                    ) { _ in
+                        EmptyView()
+                    }
+                } else if lookbookEntries.isEmpty && controller.outfitsLoadState.kind == .loading {
+                    AsyncLoadStateView(
+                        state: controller.outfitsLoadState,
+                        accessibilityIdentifierPrefix: "outfits_load"
+                    ) { _ in
+                        EmptyView()
+                    }
+                    .frame(minHeight: 48)
+                }
+
                 if lookbookEntries.isEmpty {
-                    Text(lookbookFilter == .pinned ? L10n.Shell.Outfits.noPinnedOutfits.localized(in: locale) : L10n.Shell.Outfits.noSavedOutfits.localized(in: locale))
-                        .linkpointFont(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .frame(minHeight: 48)
+                    if !controller.outfitsLoadState.isRetryable && controller.outfitsLoadState.kind != .loading {
+                        Text(lookbookFilter == .pinned ? L10n.Shell.Outfits.noPinnedOutfits.localized(in: locale) : L10n.Shell.Outfits.noSavedOutfits.localized(in: locale))
+                            .linkpointFont(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .frame(minHeight: 48)
+                    }
                 } else if displayMode == .grid {
                     LazyVGrid(columns: lookbookGridColumns, spacing: 10) {
                         ForEach(lookbookEntries) { entry in
@@ -648,6 +672,10 @@ private struct OutfitsContentView: View {
             .linkpointScreenSurface()
             .presentationDetents([.medium, .large])
         }
+        .onChange(of: selectedOutfitFolder?.id) { _, _ in
+            selectedOutfitLoadState = .idle
+            selectedOutfitRefreshNonce = 0
+        }
         .sheet(item: $selectedOutfitFolder) { folder in
             let replaceOutcome = commerceInventoryStore.evaluateFolderWearAction(
                 folder: folder,
@@ -678,6 +706,10 @@ private struct OutfitsContentView: View {
                 canRefreshThumbnail: true,
                 livePacketsAvailable: controller.supportsLiveWearablePackets,
                 folderGateSummary: folderOutcomeSummary(replaceOutcome),
+                folderLoadState: selectedOutfitLoadState,
+                onRetryFolderLoad: {
+                    selectedOutfitRefreshNonce += 1
+                },
                 onReplace: {
                     selectedOutfitFolder = nil
                     _ = commerceInventoryStore.planWearOutfitFolder(folderId: folder.id)
@@ -746,9 +778,28 @@ private struct OutfitsContentView: View {
             )
             .linkpointScreenSurface()
             .presentationDetents([.medium, .large])
-            .task(id: folder.id) {
-                if !commerceInventoryStore.inventorySnapshot.loaded.contains(folder.id) {
-                    try? await commerceInventoryStore.fetchInventoryFolder(id: folder.id)
+            .task(id: "\(folder.id.uuidString)-\(selectedOutfitRefreshNonce)") {
+                let shouldFetch = selectedOutfitRefreshNonce > 0
+                    || !commerceInventoryStore.inventorySnapshot.loaded.contains(folder.id)
+                guard shouldFetch else {
+                    selectedOutfitLoadState = .loaded(())
+                    return
+                }
+                let previousState = selectedOutfitLoadState
+                selectedOutfitLoadState = .loading(label: "Loading outfit items…")
+                do {
+                    try await commerceInventoryStore.fetchInventoryFolder(id: folder.id)
+                    if Task.isCancelled {
+                        selectedOutfitLoadState = previousState.kind == .loading ? .idle : previousState
+                        return
+                    }
+                    selectedOutfitLoadState = .loaded(())
+                } catch is CancellationError {
+                    selectedOutfitLoadState = previousState.kind == .loading ? .idle : previousState
+                } catch {
+                    selectedOutfitLoadState = .error(
+                        message: "Could not load items for this outfit. Check your connection and try again."
+                    )
                 }
             }
         }
@@ -1676,6 +1727,8 @@ private struct OutfitActionSheetView: View {
     let canRefreshThumbnail: Bool
     let livePacketsAvailable: Bool
     let folderGateSummary: String?
+    let folderLoadState: AsyncLoadState<Void>
+    let onRetryFolderLoad: () -> Void
     let onReplace: () -> Void
     let onAdd: () -> Void
     let onTakeOffOutfit: () -> Void
@@ -1843,7 +1896,23 @@ private struct OutfitActionSheetView: View {
                 }
                 .accessibilityIdentifier("outfits_sheet_add_item")
 
-                if folderItems.isEmpty {
+                if folderLoadState.isRetryable {
+                    AsyncLoadStateView(
+                        state: folderLoadState,
+                        accessibilityIdentifierPrefix: "outfits_sheet_items",
+                        onRetry: onRetryFolderLoad
+                    ) { _ in
+                        EmptyView()
+                    }
+                } else if folderLoadState.kind == .loading && folderItems.isEmpty {
+                    AsyncLoadStateView(
+                        state: folderLoadState,
+                        accessibilityIdentifierPrefix: "outfits_sheet_items"
+                    ) { _ in
+                        EmptyView()
+                    }
+                    .frame(minHeight: 44)
+                } else if folderItems.isEmpty {
                     Text(L10n.Shell.Outfits.noItemsInOutfit.key)
                         .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)

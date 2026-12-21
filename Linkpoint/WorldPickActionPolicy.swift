@@ -114,6 +114,7 @@ struct WorldPickResolvedActions: Equatable {
     let isAvatar: Bool
     let showTouch: Bool
     let showBuild: Bool
+    let showScanSign: Bool
     let clickAction: WorldClickAction
     let isForSale: Bool
     let saleType: Int
@@ -255,6 +256,7 @@ enum WorldPickActionResolver {
             isAvatar: isAvatar,
             showTouch: !isAvatar,
             showBuild: !isAvatar,
+            showScanSign: !isAvatar,
             clickAction: clickAction,
             isForSale: isForSale,
             saleType: resolvedSaleType,
@@ -582,6 +584,123 @@ struct WorldBuildSelectionState: Equatable, Sendable {
         primaryLocalId = nil
         selectedLocalIds.removeAll()
     }
+
+    /// Resolves the ordered linkset parts (root first, then child prims sorted by `localId` ascending)
+    /// containing `selectedLocalId`.
+    ///
+    /// Stops parent traversal at missing parents, cycles, or avatar roots (`isAvatar == true`) so worn
+    /// attachments never traverse into the wearing avatar or sibling attachments.
+    static func resolveLinksetParts(
+        for selectedLocalId: Int64,
+        in nodesByLocalId: [Int64: WorldLinksetPrimNode]
+    ) -> [WorldLinksetPart] {
+        guard selectedLocalId > 0,
+              let selectedNode = nodesByLocalId[selectedLocalId],
+              !selectedNode.isAvatar
+        else {
+            return []
+        }
+
+        // Traverse parentId chain up to the linkset root.
+        var rootId = selectedLocalId
+        var visitedAncestors: Set<Int64> = [selectedLocalId]
+        while let current = nodesByLocalId[rootId], current.parentId > 0 {
+            let parentId = current.parentId
+            guard !visitedAncestors.contains(parentId),
+                  let parent = nodesByLocalId[parentId],
+                  !parent.isAvatar
+            else {
+                break
+            }
+            visitedAncestors.insert(parentId)
+            rootId = parentId
+        }
+
+        guard let rootNode = nodesByLocalId[rootId] else {
+            return []
+        }
+
+        // Build children adjacency for non-avatar prims so we can collect all descendants of `rootId`.
+        var childrenByParent: [Int64: [WorldLinksetPrimNode]] = [:]
+        for node in nodesByLocalId.values where !node.isAvatar && node.parentId > 0 {
+            childrenByParent[node.parentId, default: []].append(node)
+        }
+
+        var collectedIds: Set<Int64> = [rootId]
+        var queue: [Int64] = [rootId]
+        var childNodes: [WorldLinksetPrimNode] = []
+        while !queue.isEmpty {
+            let parentId = queue.removeFirst()
+            for child in childrenByParent[parentId] ?? [] {
+                guard !collectedIds.contains(child.localId) else { continue }
+                collectedIds.insert(child.localId)
+                childNodes.append(child)
+                queue.append(child.localId)
+            }
+        }
+
+        childNodes.sort { $0.localId < $1.localId }
+
+        var parts: [WorldLinksetPart] = [
+            WorldLinksetPart(
+                localId: rootNode.localId,
+                name: normalizedPartName(rootNode),
+                linkNumber: 1,
+                isRoot: true
+            ),
+        ]
+        parts.reserveCapacity(1 + childNodes.count)
+        for (offset, child) in childNodes.enumerated() {
+            parts.append(
+                WorldLinksetPart(
+                    localId: child.localId,
+                    name: normalizedPartName(child),
+                    linkNumber: offset + 2,
+                    isRoot: false
+                )
+            )
+        }
+        return parts
+    }
+
+    /// Steps forward (`delta > 0`) or backward (`delta < 0`) with wrap-around across ordered linkset parts.
+    /// Returns `nil` for empty or single-prim linksets.
+    static func stepLinkedPart(
+        in parts: [WorldLinksetPart],
+        currentLocalId: Int64,
+        delta: Int
+    ) -> WorldLinksetPart? {
+        guard parts.count > 1 else { return nil }
+        guard let currentIndex = parts.firstIndex(where: { $0.localId == currentLocalId }) else {
+            return parts.first
+        }
+        let count = parts.count
+        let nextIndex = ((currentIndex + delta) % count + count) % count
+        return parts[nextIndex]
+    }
+
+    private static func normalizedPartName(_ node: WorldLinksetPrimNode) -> String {
+        let trimmed = node.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "Prim \(node.localId)" : trimmed
+    }
+}
+
+/// Lightweight prim node used by `WorldBuildSelectionState.resolveLinksetParts(for:in:)`.
+struct WorldLinksetPrimNode: Equatable, Sendable {
+    let localId: Int64
+    let parentId: Int64
+    let name: String
+    let isAvatar: Bool
+}
+
+/// One ordered prim entry inside a resolved Second Life linkset (root is `linkNumber == 1`).
+struct WorldLinksetPart: Identifiable, Equatable, Sendable {
+    let localId: Int64
+    let name: String
+    let linkNumber: Int
+    let isRoot: Bool
+
+    var id: Int64 { localId }
 }
 
 // MARK: - RLVa Audit Snapshot

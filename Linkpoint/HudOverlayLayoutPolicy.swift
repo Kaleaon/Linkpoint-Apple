@@ -529,8 +529,9 @@ enum HudClusterVisibilityPolicy {
     }
 }
 
-/// Android hud_visibility_* English verbatim (2679861b);
-/// catalog x11 queued, same pattern as MicRecorderLabels.
+/// Android hud_visibility_* verbatim (2679861b), catalog
+/// x11 landed s1682; per-field degradation as in
+/// MicRecorderLabels.
 struct HudClusterVisibilityLabels: Equatable {
     var sectionTitle = "2D HUD Visibility"
     var topBarTitle = "Top Essentials Bar"
@@ -554,4 +555,232 @@ struct HudClusterVisibilityLabels: Equatable {
     var showAll = "Show All HUD"
 
     static let english = HudClusterVisibilityLabels()
+
+    static func localized(in locale: Locale)
+        -> HudClusterVisibilityLabels
+    {
+        resolve { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> HudClusterVisibilityLabels {
+        typealias K = L10n.Shell.QuickPrefs
+        return HudClusterVisibilityLabels(
+            sectionTitle: plain(
+                localized(K.hudVisibilitySectionTitle),
+                key: K.hudVisibilitySectionTitle)
+                ?? english.sectionTitle,
+            topBarTitle: plain(
+                localized(K.hudVisibilityTopBarTitle),
+                key: K.hudVisibilityTopBarTitle)
+                ?? english.topBarTitle,
+            topBarSummary: plain(
+                localized(K.hudVisibilityTopBarSummary),
+                key: K.hudVisibilityTopBarSummary)
+                ?? english.topBarSummary,
+            movementPadTitle: plain(
+                localized(K.hudVisibilityMovementPadTitle),
+                key: K.hudVisibilityMovementPadTitle)
+                ?? english.movementPadTitle,
+            movementPadSummary: plain(
+                localized(K.hudVisibilityMovementPadSummary),
+                key: K.hudVisibilityMovementPadSummary)
+                ?? english.movementPadSummary,
+            actionClusterTitle: plain(
+                localized(K.hudVisibilityActionClusterTitle),
+                key: K.hudVisibilityActionClusterTitle)
+                ?? english.actionClusterTitle,
+            actionClusterSummary: plain(
+                localized(K.hudVisibilityActionClusterSummary),
+                key: K.hudVisibilityActionClusterSummary)
+                ?? english.actionClusterSummary,
+            bottomChatBarTitle: plain(
+                localized(K.hudVisibilityBottomChatBarTitle),
+                key: K.hudVisibilityBottomChatBarTitle)
+                ?? english.bottomChatBarTitle,
+            bottomChatBarSummary: plain(
+                localized(K.hudVisibilityBottomChatBarSummary),
+                key: K.hudVisibilityBottomChatBarSummary)
+                ?? english.bottomChatBarSummary,
+            miniMapTitle: plain(
+                localized(K.hudVisibilityMinimapTitle),
+                key: K.hudVisibilityMinimapTitle)
+                ?? english.miniMapTitle,
+            miniMapSummary: plain(
+                localized(K.hudVisibilityMinimapSummary),
+                key: K.hudVisibilityMinimapSummary)
+                ?? english.miniMapSummary,
+            performanceTitle: plain(
+                localized(K.hudVisibilityPerformanceTitle),
+                key: K.hudVisibilityPerformanceTitle)
+                ?? english.performanceTitle,
+            performanceSummary: plain(
+                localized(K.hudVisibilityPerformanceSummary),
+                key: K.hudVisibilityPerformanceSummary)
+                ?? english.performanceSummary,
+            showAll: plain(
+                localized(K.hudVisibilityShowAllButton),
+                key: K.hudVisibilityShowAllButton)
+                ?? english.showAll
+        )
+    }
+
+    private static func plain(
+        _ value: String, key: L10nKey
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              trimmed != key.rawValue,
+              !trimmed.contains("%"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters
+                      .contains($0)
+              })
+        else { return nil }
+        return trimmed
+    }
+}
+
+// Mirror cycle 853 (iOS): gate the live cockpit
+// clusters on HudClusterVisibilitySettings (c850) + restore chip.
+// Origin: Android 2679861b per-cluster HUD visibility, whose live
+// gating is zen-first (chat bar: !zen && pick == nil &&
+// showBottomChatBar; top column: !zen && (showTopEssentialsBar ||
+// stats)). iOS landed the settings model + QuickPrefs toggles
+// (c850 8bffcf9c) and the hud_visibility_* catalog x11 (s1682
+// a62d8259), but nothing consumes the flags in the cockpit yet --
+// that consumption, plus an escape-hatch restore chip, is the
+// c850/s1682 catch-up this policy closes (staged c852 under
+// the s1684 lock, landed c853). Policy seam only: live mounts
+// and chip rendering are the next wiring chunk.
+//
+// iOS parameters (translation, not copy): single-window touch
+// cockpit, no menu bar to recover hidden chrome from -- so when
+// any primary cluster is flag-hidden outside zen, a 44 pt restore
+// chip (label: existing hud_visibility show-all string, no new
+// catalog keys) stays reachable in the safe area; tapping it is
+// Show All (primaries back, opt-in Mini-Map/Performance kept).
+// Zen suppresses clusters AND the chip: zen has its own exit
+// surface and must not be fought by a restore affordance. A pick
+// (object/avatar selection) suppresses only the bottom chat bar,
+// exactly as Android, and never counts as a hidden primary for
+// the chip. Hidden clusters never shrink the safe area.
+
+struct HudCockpitGatePlan: Equatable {
+    var showTopEssentialsBar: Bool
+    var showMovementPad: Bool
+    var showActionCluster: Bool
+    var showBottomChatBar: Bool
+    var showMiniMap: Bool
+    var showPerformanceOverlays: Bool
+    var restoreChipVisible: Bool
+    var hiddenPrimaryCount: Int
+}
+
+enum HudCockpitGatePolicy {
+    /// Minimum restore-chip touch target (iOS 44 pt floor).
+    static let restoreChipMinHeight: Double = 44
+
+    static func plan(
+        settings: HudClusterVisibilitySettings,
+        zenActive: Bool,
+        pickActive: Bool
+    ) -> HudCockpitGatePlan {
+        let hiddenPrimaryCount = [
+            settings.showTopEssentialsBar,
+            settings.showMovementPad,
+            settings.showActionCluster,
+            settings.showBottomChatBar,
+        ].filter { !$0 }.count
+        guard !zenActive else {
+            return HudCockpitGatePlan(
+                showTopEssentialsBar: false,
+                showMovementPad: false,
+                showActionCluster: false,
+                showBottomChatBar: false,
+                showMiniMap: false,
+                showPerformanceOverlays: false,
+                restoreChipVisible: false,
+                hiddenPrimaryCount: hiddenPrimaryCount)
+        }
+        return HudCockpitGatePlan(
+            showTopEssentialsBar: settings.showTopEssentialsBar,
+            showMovementPad: settings.showMovementPad,
+            showActionCluster: settings.showActionCluster,
+            showBottomChatBar: settings.showBottomChatBar
+                && !pickActive,
+            showMiniMap: settings.showMiniMap,
+            showPerformanceOverlays:
+                settings.showPerformanceOverlays,
+            restoreChipVisible: hiddenPrimaryCount > 0,
+            hiddenPrimaryCount: hiddenPrimaryCount)
+    }
+
+    /// Restore-chip tap == Show All: primary clusters back,
+    /// opt-in Mini-Map/Performance flags preserved (c850
+    /// withAllPrimaryClustersShown semantics, Android
+    /// showAllHudClusters).
+    static func applyingRestore(
+        to settings: HudClusterVisibilitySettings
+    ) -> HudClusterVisibilitySettings {
+        settings.withAllPrimaryClustersShown()
+    }
+}
+
+
+// Mirror cycle 855 (iOS): live Mini-Map cockpit mount.
+// The opt-in hud_show_minimap flag (c850) fed the gate
+// plan (c853/s1686) and WorldHudSlotArchitecture already
+// decided zen/sheet/pick suppression, but nothing in the
+// host ever mounted on either signal -- the flag was
+// dead. This policy is the single mount decision: the
+// gate plan AND the slot architecture AND not capturing
+// a snapshot. iOS parameters: single window, safe-area
+// top-trailing chip at the 44 pt touch floor opening
+// the minimap sheet; mirror c857 replaced the chip
+// with the 256 pt corner canvas overlay (D-U79-2),
+// expand button keeping the sheet one tap away.
+struct HudMiniMapMountPlan: Equatable {
+    var mounted: Bool
+    var chipMinHeight: Double
+    var canvasSide: Double
+}
+
+enum HudMiniMapMountPolicy {
+    static let chipMinHeight: Double = 44
+    /// D-U79-2 corner canvas side (256 pt design
+    /// square over the 3D view).
+    static let canvasSide: Double = 256
+
+    /// iOS parameters: the 256 pt square never
+    /// exceeds the safe-area width minus the
+    /// host's 8 pt horizontal padding each side;
+    /// non-finite width means unconstrained.
+    static func canvasSide(
+        availableWidth: Double
+    ) -> Double {
+        guard availableWidth.isFinite else {
+            return canvasSide
+        }
+        return min(
+            canvasSide,
+            max(0, availableWidth - 16))
+    }
+
+    static func plan(
+        gateShowMiniMap: Bool,
+        slotOverlayAllowed: Bool,
+        suppressForSnapshotCapture: Bool,
+        availableWidth: Double = .infinity
+    ) -> HudMiniMapMountPlan {
+        HudMiniMapMountPlan(
+            mounted: gateShowMiniMap
+                && slotOverlayAllowed
+                && !suppressForSnapshotCapture,
+            chipMinHeight: chipMinHeight,
+            canvasSide: canvasSide(
+                availableWidth: availableWidth))
+    }
 }

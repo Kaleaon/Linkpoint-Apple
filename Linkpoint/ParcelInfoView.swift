@@ -2076,7 +2076,24 @@ private struct ParcelAccessListSheetView: View {
             }
 
             Section {
-                if activeEntries.isEmpty {
+                if teleportStore.parcelAccessListsLoadState.isRetryable {
+                    AsyncLoadStateView(
+                        state: teleportStore.parcelAccessListsLoadState,
+                        accessibilityIdentifierPrefix: "parcel_access_lists",
+                        onRetry: {
+                            Task { await teleportStore.refreshParcelAccessLists() }
+                        }
+                    ) { _ in
+                        EmptyView()
+                    }
+                } else if teleportStore.parcelAccessListsLoadState.kind == .loading && activeEntries.isEmpty {
+                    AsyncLoadStateView(
+                        state: teleportStore.parcelAccessListsLoadState,
+                        accessibilityIdentifierPrefix: "parcel_access_lists"
+                    ) { _ in
+                        EmptyView()
+                    }
+                } else if activeEntries.isEmpty {
                     Text(AppLocalization.string("parcel.no_entries_in_list", locale: locale, placeholders: ["tab": selectedTab.labelKey.localized(in: locale)]))
                         .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)

@@ -164,6 +164,9 @@ struct LinkpointApp: App {
                 // `.environment(\.locale)`.
                 .environment(\.locale, bridge.renderingSettingsStore.appLocale)
                 .environment(\.layoutDirection, bridge.renderingSettingsStore.appLayoutDirection)
+                .onChange(of: bridge.renderingSettingsStore.appSpeechLanguageTag) { _, newTag in
+                    LinkpointAccessibilityAnnouncer.activeSpeechLanguageTag = newTag
+                }
                 // CRT host pref (mirror cycle 353, Root.kt:76,81):
                 // the shared pref feeds the environment value.
                 .environment(\.crtEffectsEnabled, crtEffects.isEnabled)
@@ -3141,6 +3144,14 @@ struct UnifiedSettingsHubView: View {
     @State private var powerStatus: IOSBackgroundPowerStatus = currentIOSBackgroundPowerStatus()
     @State private var navigationPath: [SettingsDestination]
     @State private var searchQuery: String = ""
+    @State private var collapsedSectionIds: Set<String> =
+        SettingsHubSectionCollapsePolicy
+            .defaultCollapsedSectionIds
+
+    private var isSearchingSettings: Bool {
+        !MoreHubSearch.normalizedTokens(
+            from: searchQuery, locale: locale).isEmpty
+    }
 
     init(
         session: ConnectedSession,
@@ -3460,35 +3471,7 @@ struct UnifiedSettingsHubView: View {
                             .accessibilityIdentifier("settings_hub_search_empty")
                     } else {
                         ForEach(filteredSections) { section in
-                            if let panelKey = section.panelKey {
-                                Section(section.headerKey.key) {
-                                    ForEach(section.rows) { row in
-                                        settingsRow(
-                                            title: row.title,
-                                            subtitle: row.subtitle,
-                                            systemImage: row.systemImage,
-                                            role: row.role,
-                                            destination: row.destination,
-                                            accessibilityId: row.accessibilityId
-                                        )
-                                    }
-                                }
-                                .id(panelKey.rawValue)
-                                .accessibilityIdentifier(panelKey.rawValue)
-                            } else {
-                                Section(section.headerKey.key) {
-                                    ForEach(section.rows) { row in
-                                        settingsRow(
-                                            title: row.title,
-                                            subtitle: row.subtitle,
-                                            systemImage: row.systemImage,
-                                            role: row.role,
-                                            destination: row.destination,
-                                            accessibilityId: row.accessibilityId
-                                        )
-                                    }
-                                }
-                            }
+                            settingsHubSection(section)
                         }
                     }
                 }
@@ -3530,8 +3513,93 @@ struct UnifiedSettingsHubView: View {
         .accessibilityIdentifier("unified_settings_hub_view")
     }
 
+    @ViewBuilder
+    private func settingsHubSection(
+        _ section: SettingsSectionDescriptor
+    ) -> some View {
+        let expanded =
+            SettingsHubSectionCollapsePolicy.isExpanded(
+                section.id,
+                collapsedSectionIds: collapsedSectionIds,
+                isSearching: isSearchingSettings)
+        if let panelKey = section.panelKey {
+            Section {
+                if expanded {
+                    settingsSectionRows(section)
+                }
+            } header: {
+                settingsSectionHeader(
+                    section, expanded: expanded)
+            }
+            .id(panelKey.rawValue)
+            .accessibilityIdentifier(panelKey.rawValue)
+        } else {
+            Section {
+                if expanded {
+                    settingsSectionRows(section)
+                }
+            } header: {
+                settingsSectionHeader(
+                    section, expanded: expanded)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func settingsSectionRows(
+        _ section: SettingsSectionDescriptor
+    ) -> some View {
+        ForEach(section.rows) { row in
+            settingsRow(
+                title: row.title,
+                subtitle: row.subtitle,
+                systemImage: row.systemImage,
+                role: row.role,
+                destination: row.destination,
+                accessibilityId: row.accessibilityId
+            )
+        }
+    }
+
+    private func settingsSectionHeader(
+        _ section: SettingsSectionDescriptor,
+        expanded: Bool
+    ) -> some View {
+        Button {
+            guard !isSearchingSettings else { return }
+            collapsedSectionIds =
+                SettingsHubSectionCollapsePolicy.toggled(
+                    section.id, in: collapsedSectionIds)
+        } label: {
+            HStack(spacing: 8) {
+                Text(section.headerKey.key)
+                Spacer()
+                Image(
+                    systemName: expanded
+                        ? "chevron.up" : "chevron.down"
+                )
+                .accessibilityHidden(true)
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.linkpointFocusableRectangle)
+        .accessibilityValue(
+            expanded
+                ? L10n.Shell.Accessibility.stateExpanded
+                    .localized(in: locale)
+                : L10n.Shell.Accessibility.stateCollapsed
+                    .localized(in: locale)
+        )
+        .accessibilityIdentifier(
+            "settings_section_toggle_" + section.id)
+    }
+
     private func consumeScrollTargetIfNeeded(using proxy: ScrollViewProxy) {
         guard let panel = socialChatStore.consumePendingSettingsScrollTarget() else { return }
+        collapsedSectionIds =
+            SettingsHubSectionCollapsePolicy.expanding(
+                panel.rawValue, in: collapsedSectionIds)
         withAnimation {
             proxy.scrollTo(panel.rawValue, anchor: .top)
         }

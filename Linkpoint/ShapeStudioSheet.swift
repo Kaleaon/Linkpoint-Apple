@@ -1220,10 +1220,15 @@ struct ShapeStudioSheet: View {
         }
         editorState.onWearableLoading(slotCode: slot.code)
 
-        if let canonical = await commerceInventoryStore.fetchWornWearableAsset(
+        let canonical = await commerceInventoryStore.fetchWornWearableAsset(
             slot: slot,
             assetId: worn.assetId
-        ) {
+        )
+        if Task.isCancelled {
+            return
+        }
+
+        if let canonical {
             var syncedParams = canonical.applyToVisualParams(
                 base: currentParams,
                 specs: ShapeSliderCatalog.allWearableSliderSpecs

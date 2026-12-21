@@ -672,3 +672,167 @@ final class GestureLoadedMetadataPolicyTests: XCTestCase {
         )
     }
 }
+
+final class WorldGesturesQuickPlayLabelsTests: XCTestCase {
+    private func templated(_ key: L10nKey) -> String {
+        var value = "L:" + key.rawValue
+        if key.rawValue.hasSuffix("_cd")
+            || key.rawValue.contains("fallback")
+            || key.rawValue.contains("hotkey")
+            || key.rawValue.contains("matches")
+            || key.rawValue.contains("sort_chip")
+            || key.rawValue.contains("trigger_prefix") {
+            value += " %1$@"
+        }
+        if key.rawValue.contains("section") {
+            value += " (%1$lld)"
+        }
+        return value
+    }
+
+    func testResolveUsesLocalizedValues() {
+        let labels = WorldGesturesQuickPlayLabels.resolve {
+            templated($0)
+        }
+        XCTAssertEqual(
+            labels.openManager,
+            "L:world_gestures_open_manager")
+        XCTAssertEqual(labels.title, "L:world_gestures_title")
+    }
+
+    func testResolveDegradesPerFieldToEnglish() {
+        let labels = WorldGesturesQuickPlayLabels.resolve {
+            switch $0.rawValue {
+            case "world_gestures_open_manager":
+                return "  "
+            case "world_gestures_title":
+                return $0.rawValue
+            case "world_gestures_play_cd":
+                return "Play without placeholder"
+            case "world_gestures_active_section":
+                return "Active (%1$lld) (%1$lld)"
+            default:
+                return templated($0)
+            }
+        }
+        let english = WorldGesturesQuickPlayLabels.english
+        XCTAssertEqual(labels.openManager, english.openManager)
+        XCTAssertEqual(labels.title, english.title)
+        XCTAssertEqual(labels.playCd, english.playCd)
+        XCTAssertEqual(
+            labels.activeSection, english.activeSection)
+        XCTAssertEqual(
+            labels.enabledLabel,
+            "L:world_gestures_enabled_label")
+    }
+
+    func testEnglishDefaultsAndRenderHelpers() {
+        let english = WorldGesturesQuickPlayLabels.english
+        XCTAssertEqual(
+            english.openManager, "Open Gestures manager")
+        XCTAssertEqual(
+            english.activeSectionTitle(count: 3),
+            "Active Gestures (3)")
+        XCTAssertEqual(
+            english.inventorySectionTitle(count: 12),
+            "Inventory Gestures (12)")
+        XCTAssertEqual(
+            english.playCdLabel(name: "Wave"), "Play Wave")
+    }
+}
+
+
+final class WorldGesturesQuickPlayPolicyTests: XCTestCase {
+    private func gesture(
+        id: String, name: String, active: Bool,
+        trigger: String? = nil, replaceWith: String? = nil,
+        description: String = ""
+    ) -> TextModeGesture {
+        TextModeGesture(
+            id: id, name: name, description: description,
+            isActive: active, trigger: trigger,
+            replaceWith: replaceWith)
+    }
+
+    func testSectionsAndMuteGating() {
+        let all = [
+            gesture(id: "a", name: "Wave", active: true),
+            gesture(id: "b", name: "Bow", active: false),
+        ]
+        XCTAssertEqual(
+            WorldGesturesQuickPlayPolicy
+                .activeGestures(all).map(\.id), ["a"])
+        XCTAssertEqual(
+            WorldGesturesQuickPlayPolicy
+                .inventoryGestures(all).count, 2)
+        XCTAssertTrue(WorldGesturesQuickPlayPolicy
+            .showsDisabledBanner(gesturesEnabled: false))
+        XCTAssertFalse(WorldGesturesQuickPlayPolicy
+            .showsDisabledBanner(gesturesEnabled: true))
+        XCTAssertFalse(WorldGesturesQuickPlayPolicy
+            .playEnabled(gesturesEnabled: false))
+        XCTAssertTrue(WorldGesturesQuickPlayPolicy
+            .playEnabled(gesturesEnabled: true))
+    }
+
+    func testDisplayNameFallbacks() {
+        let labels = WorldGesturesQuickPlayLabels.english
+        XCTAssertEqual(
+            WorldGesturesQuickPlayPolicy.displayName(
+                gesture(id: "123456789", name: " Wave ",
+                        active: true),
+                labels: labels),
+            "Wave")
+        XCTAssertEqual(
+            WorldGesturesQuickPlayPolicy.displayName(
+                gesture(id: "123456789", name: " ",
+                        active: true, trigger: "/wave"),
+                labels: labels),
+            "/wave")
+        XCTAssertEqual(
+            WorldGesturesQuickPlayPolicy.displayName(
+                gesture(id: "123456789", name: "",
+                        active: true),
+                labels: labels),
+            "Gesture 12345678")
+    }
+
+    func testSubtitles() {
+        let labels = WorldGesturesQuickPlayLabels.english
+        XCTAssertEqual(
+            WorldGesturesQuickPlayPolicy.activeSubtitle(
+                gesture(id: "a", name: "Wave", active: true,
+                        trigger: "/wave",
+                        replaceWith: "waves"),
+                labels: labels),
+            "Trigger: /wave · waves")
+        XCTAssertEqual(
+            WorldGesturesQuickPlayPolicy.inventorySubtitle(
+                gesture(id: "b", name: "Bow", active: false),
+                labels: labels),
+            "Inactive gesture")
+        XCTAssertEqual(
+            WorldGesturesQuickPlayPolicy.inventorySubtitle(
+                gesture(id: "b", name: "Bow", active: false,
+                        description: "A bow"),
+                labels: labels),
+            "A bow")
+    }
+}
+
+
+final class GesturesManagerMuteGatingTests: XCTestCase {
+    func testManagerPlayAndBannerAreInverse() {
+        // GesturesView binds the same policy as the
+        // quick-play sheet: muted shows the banner and
+        // disables Play; enabled hides it and allows Play.
+        XCTAssertTrue(WorldGesturesQuickPlayPolicy
+            .showsDisabledBanner(gesturesEnabled: false))
+        XCTAssertFalse(WorldGesturesQuickPlayPolicy
+            .playEnabled(gesturesEnabled: false))
+        XCTAssertFalse(WorldGesturesQuickPlayPolicy
+            .showsDisabledBanner(gesturesEnabled: true))
+        XCTAssertTrue(WorldGesturesQuickPlayPolicy
+            .playEnabled(gesturesEnabled: true))
+    }
+}

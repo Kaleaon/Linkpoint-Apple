@@ -2132,3 +2132,78 @@ enum MoreHubSectionCollapsePolicy {
         return next
     }
 }
+
+
+// MARK: - SettingsHubSectionCollapsePolicy (session 1691)
+
+/// Android e2997c0d declutter slice 12: Settings opens as
+/// a scannable list of headers -- only Appearance starts
+/// expanded, every other panel starts collapsed; search,
+/// deep links, and header taps still reach every body.
+/// iOS parameters: the hub is push-navigation sections of
+/// destination rows (UnifiedSettingsHubView), not inline
+/// panels, so the section ids are the hub's own
+/// (appearance_interface leads, mirroring Android's
+/// Appearance panel; there is no brand-header section).
+/// Searching forces every section expanded so matches are
+/// never hidden; a pending scroll target (deep link)
+/// expands its panel section before scrolling.
+enum SettingsHubSectionCollapsePolicy {
+    static let defaultExpandedSectionId =
+        "appearance_interface"
+
+    static let defaultCollapsedSectionIds: Set<String> = [
+        "settings_notifications_panel",
+        "settings_connection_panel",
+        "settings_graphics_panel",
+        "controls_voice_privacy",
+        "account_system",
+    ]
+
+    static func isExpanded(
+        _ sectionId: String,
+        collapsedSectionIds: Set<String>,
+        isSearching: Bool
+    ) -> Bool {
+        isSearching
+            || !collapsedSectionIds.contains(sectionId)
+    }
+
+    static func visibleRows<Row>(
+        _ rows: [Row],
+        sectionId: String,
+        collapsedSectionIds: Set<String>,
+        isSearching: Bool
+    ) -> [Row] {
+        if isExpanded(
+            sectionId,
+            collapsedSectionIds: collapsedSectionIds,
+            isSearching: isSearching
+        ) {
+            return rows
+        }
+        return []
+    }
+
+    static func toggled(
+        _ sectionId: String,
+        in collapsedSectionIds: Set<String>
+    ) -> Set<String> {
+        var next = collapsedSectionIds
+        if next.contains(sectionId) {
+            next.remove(sectionId)
+        } else {
+            next.insert(sectionId)
+        }
+        return next
+    }
+
+    static func expanding(
+        _ sectionId: String,
+        in collapsedSectionIds: Set<String>
+    ) -> Set<String> {
+        var next = collapsedSectionIds
+        next.remove(sectionId)
+        return next
+    }
+}
