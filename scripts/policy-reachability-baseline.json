@@ -1,6 +1,6 @@
 {
   "description": "Strict ratchet allowlist of unwired Linkpoint/**/*Policy.swift files. Remove entries as they gain live callers; never add new unwired policies.",
-  "max_unwired_policies": 15,
+  "max_unwired_policies": 9,
   "unwired_policies": {
     "Linkpoint/AgentPositionPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -26,12 +26,6 @@
       "kind": "zero-caller",
       "reason": "linkpoint-base EventQueue backoff and watchdog liveness loop"
     },
-    "Linkpoint/FilamentUploadGradingPolicy.swift": {
-      "owner_wave": "wave-3-rendering",
-      "disposition": "deferred-renderer-pass",
-      "kind": "zero-caller",
-      "reason": "Filament Metal texture upload color grading pass"
-    },
     "Linkpoint/InventoryFetchFallbackPolicy.swift": {
       "owner_wave": "wave-3-inventory-appearance",
       "disposition": "deferred-base-export",
@@ -50,12 +44,6 @@
       "kind": "zero-caller",
       "reason": "linkpoint-base U-67 AISv3 inventory skeleton record parser"
     },
-    "Linkpoint/LocalWorldGroundedTerrainPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "disposition": "deferred-local-world-runtime",
-      "kind": "zero-caller",
-      "reason": "LocalRegion.swift currently models a flat 24 m plane and lacks a seeded fBm heightAt sampler and LocalWorldSession radial-step loop (cycle 580)"
-    },
     "Linkpoint/MapReplyArbitrationPolicy.swift": {
       "owner_wave": "wave-3-world-state",
       "disposition": "deferred-base-export",
@@ -67,30 +55,6 @@
       "disposition": "deferred-ui-wiring",
       "kind": "zero-caller",
       "reason": "InventoryAssetPickerSheetView still filters synchronously in the view body; wire PickerFilterGenerationGate when that filter moves off the main actor (mirror cycle 824/825, Android 5176cc1e)"
-    },
-    "Linkpoint/RendererCrashSafetyPolicy.swift": {
-      "owner_wave": "wave-3-rendering",
-      "disposition": "deferred-renderer-pass",
-      "kind": "zero-caller",
-      "reason": "Native Filament Metal renderer lifecycle crash guard"
-    },
-    "Linkpoint/SceneDirtyMotionPolicy.swift": {
-      "owner_wave": "wave-3-rendering",
-      "disposition": "deferred-renderer-pass",
-      "kind": "zero-caller",
-      "reason": "Native Filament Metal dirty-object transform sync loop"
-    },
-    "Linkpoint/TextureCompressionPolicy.swift": {
-      "owner_wave": "wave-3-rendering",
-      "disposition": "deferred-renderer-pass",
-      "kind": "zero-caller",
-      "reason": "Filament Metal ASTC/ETC2 hardware texture compression pipeline"
-    },
-    "Linkpoint/UploadedCpuEvictionPolicy.swift": {
-      "owner_wave": "wave-3-rendering",
-      "disposition": "deferred-renderer-pass",
-      "kind": "zero-caller",
-      "reason": "Metal GPU texture upload completion callback for CPU buffer eviction"
     }
   },
   "required_policy_symbols": {
@@ -145,7 +109,7 @@
       }
     ]
   },
-  "max_unwired_policy_symbols": 1901,
+  "max_unwired_policy_symbols": 1898,
   "unwired_policy_symbols": {
     "Linkpoint/AgentWearablesCofSyncPolicy.swift": [
       "AgentWearablesCofSyncPolicy.decodedEntryCount",
@@ -595,7 +559,6 @@
       "FilamentRendererSafetyPolicy.maxCascades",
       "FilamentRendererSafetyPolicy.nullHandle",
       "FilamentRendererSafetyPolicy.rebindSlots",
-      "FilamentRendererSafetyPolicy.reclaimUnused",
       "FilamentRendererSafetyPolicy.replacementPlan",
       "FilamentRendererSafetyPolicy.residentSlots",
       "FilamentRendererSafetyPolicy.resolveResident",
@@ -1669,7 +1632,6 @@
       "LlMeshD448.inverseBindAccepted",
       "LlMeshD448.validTriangles",
       "MetalSkinningD448.metalSnippet",
-      "MetalSkinningD448.normalizedWeights",
       "MetalSkinningD448.skinMatrix",
       "MetalSkinningD448.usesIdentity",
       "MetalSkinningD448.weightSumEpsilon",
@@ -2252,7 +2214,6 @@
     ],
     "Linkpoint/WearableLinkFetchPolicy.swift": [
       "WearableLinkFetchPolicy.couldNotLoadNotice",
-      "WearableLinkFetchPolicy.effectiveAssetId",
       "WearableLinkFetchPolicy.fetchBatchSize",
       "WearableLinkFetchPolicy.fetchBatches",
       "WearableLinkFetchPolicy.fetchInventory2Cap",

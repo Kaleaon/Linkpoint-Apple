@@ -1,6 +1,6 @@
 {
   "entry": "Linkpoint/LinkpointApp.swift",
-  "max_deferred_files": 15,
+  "max_deferred_files": 9,
   "deferred_files": {
     "Linkpoint/AgentPositionPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -22,11 +22,6 @@
       "reason_category": "ffi_blocked",
       "dependency": "linkpoint-base EventQueue backoff and watchdog liveness loop"
     },
-    "Linkpoint/FilamentUploadGradingPolicy.swift": {
-      "owner_wave": "wave-3-rendering",
-      "reason_category": "ffi_blocked",
-      "dependency": "Filament Metal texture upload color grading pass"
-    },
     "Linkpoint/InventoryFetchFallbackPolicy.swift": {
       "owner_wave": "wave-3-inventory-appearance",
       "reason_category": "ffi_blocked",
@@ -42,11 +37,6 @@
       "reason_category": "ffi_blocked",
       "dependency": "linkpoint-base U-67 AISv3 inventory skeleton record parser"
     },
-    "Linkpoint/LocalWorldGroundedTerrainPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "reason_category": "ffi_blocked",
-      "dependency": "LocalRegion.swift currently models a flat 24 m plane and lacks a seeded fBm heightAt sampler and LocalWorldSession radial-step loop (cycle 580)"
-    },
     "Linkpoint/MapReplyArbitrationPolicy.swift": {
       "owner_wave": "wave-3-world-state",
       "reason_category": "ffi_blocked",
@@ -56,26 +46,6 @@
       "owner_wave": "wave-3-inventory-appearance",
       "reason_category": "ui_wiring_pending",
       "dependency": "InventoryAssetPickerSheetView still filters synchronously in the view body; wire PickerFilterGenerationGate when that filter moves off the main actor (mirror cycle 824/825, Android 5176cc1e)"
-    },
-    "Linkpoint/RendererCrashSafetyPolicy.swift": {
-      "owner_wave": "wave-3-rendering",
-      "reason_category": "ffi_blocked",
-      "dependency": "Native Filament Metal renderer lifecycle crash guard"
-    },
-    "Linkpoint/SceneDirtyMotionPolicy.swift": {
-      "owner_wave": "wave-3-rendering",
-      "reason_category": "ffi_blocked",
-      "dependency": "Native Filament Metal dirty-object transform sync loop"
-    },
-    "Linkpoint/TextureCompressionPolicy.swift": {
-      "owner_wave": "wave-3-rendering",
-      "reason_category": "ffi_blocked",
-      "dependency": "Filament Metal ASTC/ETC2 hardware texture compression pipeline"
-    },
-    "Linkpoint/UploadedCpuEvictionPolicy.swift": {
-      "owner_wave": "wave-3-rendering",
-      "reason_category": "ffi_blocked",
-      "dependency": "Metal GPU texture upload completion callback for CPU buffer eviction"
     }
   }
 }
