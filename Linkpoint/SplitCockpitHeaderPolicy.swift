@@ -62,7 +62,7 @@ enum SplitCockpitHeaderPolicy {
     /// Android `SplitCockpitPane` (10 panes, order verbatim).
     enum Pane: String, CaseIterable, Equatable {
         case chat, people, inventory, map, search
-        case outfits, voice, objects, parcel, sound
+        case outfits, voice, objects, parcel, regionEstate, sound
 
         var label: String {
             switch self {
@@ -75,6 +75,7 @@ enum SplitCockpitHeaderPolicy {
             case .voice: return "Voice"
             case .objects: return "Objects"
             case .parcel: return "Parcel"
+            case .regionEstate: return "Region"
             case .sound: return "Sound"
             }
         }
@@ -90,7 +91,7 @@ enum SplitCockpitHeaderPolicy {
     enum Destination: Equatable {
         case chat, peopleHub, inventory, map, gridSearch
         case outfitsAppearance, voiceControls, areaSearch
-        case parcelAdmin, sound
+        case parcelAdmin, regionEstate, sound
     }
 
     static func destination(for pane: Pane) -> Destination {
@@ -104,6 +105,7 @@ enum SplitCockpitHeaderPolicy {
         case .voice: return .voiceControls
         case .objects: return .areaSearch
         case .parcel: return .parcelAdmin
+        case .regionEstate: return .regionEstate
         case .sound: return .sound
         }
     }

@@ -782,6 +782,7 @@ final class SessionBridge {
 
     private let directoryGateway: any DirectorySearchGateway
     private let parcelAdminGateway: any ParcelAdminGateway
+    private let regionEstateGateway: any RegionEstateGateway
     private let gatewayAnchor: SessionGatewayAnchor
 
     private final class SessionGatewayAnchor {
@@ -799,6 +800,7 @@ final class SessionBridge {
         streamingGateway: (any AssetStreamingGateway)? = nil,
         directoryGateway: (any DirectorySearchGateway)? = nil,
         parcelAdminGateway: (any ParcelAdminGateway)? = nil,
+        regionEstateGateway: (any RegionEstateGateway)? = nil,
         residentProfileGateway: (any ResidentProfileGateway)? = nil,
         objectPropertiesGateway: (any ObjectPropertiesGateway)? = nil,
         objectCommerceGateway: (any ObjectCommerceGateway)? = nil,
@@ -970,6 +972,10 @@ final class SessionBridge {
             ?? LinkpointBaseParcelAdminGateway(
                 sessionProvider: { anchor.bridge?.session }
             )
+        let resolvedRegionEstate: any RegionEstateGateway = regionEstateGateway
+            ?? LinkpointBaseRegionEstateGateway(
+                sessionProvider: { anchor.bridge?.session }
+            )
         let httpProfileGateway = LiveAgentProfileGateway(
             capabilityUrlProvider: { anchor.bridge?.lifecycleStore.sessionCapabilities["AgentProfile"] },
             endpointPolicyProvider: { anchor.bridge?.lifecycleStore.endpointSecurityPolicy ?? .publicOnly },
@@ -982,6 +988,7 @@ final class SessionBridge {
 
         self.directoryGateway = resolvedDirectory
         self.parcelAdminGateway = resolvedParcelAdmin
+        self.regionEstateGateway = resolvedRegionEstate
         self.lifecycleStore = lifecycle
         self.teleportStore = teleport
         self.voiceStore = VoiceStore(recordingConsentGateway: resolvedRecordingConsent)
@@ -1752,6 +1759,40 @@ final class SessionBridge {
             guard let self else { return .failed("Session unavailable.") }
             return self.parcelAdminGateway.abandonParcel(
                 request,
+                authority: authority,
+                hasSession: self.session != nil
+            )
+        }
+        teleportStore.requestRegionInfoHandler = { [weak self] in
+            guard let self else { return .failed("Session unavailable.") }
+            return await self.regionEstateGateway.requestRegionInfo(
+                hasSession: self.session != nil
+            )
+        }
+        teleportStore.sendEstateOwnerMessageHandler = { [weak self] method, params, authority, requiredAction in
+            guard let self else { return .failed("Session unavailable.") }
+            return self.regionEstateGateway.sendEstateOwnerMessage(
+                method: method,
+                params: params,
+                authority: authority,
+                requiredAction: requiredAction,
+                hasSession: self.session != nil
+            )
+        }
+        teleportStore.requestTopObjectsHandler = { [weak self] kind, filter, authority in
+            guard let self else { return .failed("Session unavailable.") }
+            return await self.regionEstateGateway.requestTopObjects(
+                kind: kind,
+                filter: filter,
+                authority: authority,
+                hasSession: self.session != nil
+            )
+        }
+        teleportStore.returnTopObjectsHandler = { [weak self] taskIds, ownerId, authority in
+            guard let self else { return .failed("Session unavailable.") }
+            return self.regionEstateGateway.returnTopObjects(
+                taskIds: taskIds,
+                ownerId: ownerId,
                 authority: authority,
                 hasSession: self.session != nil
             )

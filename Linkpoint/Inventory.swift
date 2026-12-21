@@ -419,6 +419,18 @@ struct InventorySnapshot: Equatable, Sendable {
         folders.values.first { $0.typeDefault == SsaShapeSaveBakePolicy.newTypeDefaultFolder }?.id
     }
 
+    /// Returns the Clothing system folder (`FT_CLOTHING = 5`),
+    /// if present in the folder skeleton.
+    func clothingFolderId() -> UUID? {
+        folders.values.first { $0.typeDefault == SsaShapeSaveBakePolicy.newClothingTypeDefaultFolder }?.id
+    }
+
+    /// Returns the target system folder for saving a wearable copy:
+    /// Body Parts (`FT_BODYPART = 13`) for slots 0–3, Clothing (`FT_CLOTHING = 5`) for slots 4–16.
+    func wearableFolderId(for slot: WearableResolutionPolicy.Slot) -> UUID? {
+        slot.isBodyPart ? bodyPartsFolderId() : clothingFolderId()
+    }
+
     /// Looks up an `InventoryItemInfo` by item UUID across all loaded folders.
     func findItem(id: UUID) -> InventoryItemInfo? {
         itemById[id]

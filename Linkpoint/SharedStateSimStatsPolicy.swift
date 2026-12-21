@@ -2194,3 +2194,73 @@ struct InventoryClipboardPasteAndTextureClipLabels: Equatable {
         return trimmed
     }
 }
+
+// MARK: - ProfileClassifiedAndUuidClipLabels (session 1675)
+
+/// Android 4474993e: blank classified-ad title falls
+/// back to the localized default title instead of a
+/// validation error, and the resident-UUID clipboard
+/// entry carries a localized clip label. English
+/// defaults reproduce the Android literals; blank,
+/// raw-key, placeholder-bearing, or control-character
+/// catalog values degrade per-field to English
+/// (cycle-822/830 shape). iOS pasteboard has no clip
+/// label surface, so the label rides the copy button's
+/// accessibility value (texture-clip precedent, s1669).
+struct ProfileClassifiedAndUuidClipLabels: Equatable {
+    var classifiedDefaultTitle = "Classified Ad"
+    var residentUuidClipLabel = "Resident UUID"
+
+    static let english = ProfileClassifiedAndUuidClipLabels()
+
+    static func localized(
+        in locale: Locale
+    ) -> ProfileClassifiedAndUuidClipLabels {
+        resolve { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> ProfileClassifiedAndUuidClipLabels {
+        ProfileClassifiedAndUuidClipLabels(
+            classifiedDefaultTitle: plain(
+                localized(L10n.Profile.classifiedDefaultTitle),
+                key: L10n.Profile.classifiedDefaultTitle,
+                androidKey:
+                    "social_profile_classified_ad_default_title"
+            ) ?? english.classifiedDefaultTitle,
+            residentUuidClipLabel: plain(
+                localized(L10n.Profile.residentUuidClipLabel),
+                key: L10n.Profile.residentUuidClipLabel,
+                androidKey:
+                    "social_profile_resident_uuid_clip_label"
+            ) ?? english.residentUuidClipLabel
+        )
+    }
+
+    /// Android trim + ifBlank: a non-blank title is
+    /// kept trimmed, a blank one takes the default.
+    func classifiedTitle(input: String) -> String {
+        let trimmed = input.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        return trimmed.isEmpty ? classifiedDefaultTitle : trimmed
+    }
+
+    private static func plain(
+        _ value: String, key: L10nKey, androidKey: String
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        guard !trimmed.isEmpty,
+              trimmed != key.rawValue,
+              trimmed != androidKey,
+              !trimmed.contains("%"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        return trimmed
+    }
+}
