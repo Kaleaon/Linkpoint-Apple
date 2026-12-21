@@ -502,6 +502,10 @@ final class WorldViewportHostController {
             engine.disableCameraConstraints = renderingStore.disableCameraConstraints
             engine.skyConfig = renderingStore.resolvedWorldSkyConfig
             engine.applyGraphicsSettings(renderingStore.graphicsRenderPreferences.snapshot())
+            engine.updateInspectionOverlays(
+                highlightTransparent: renderingStore.highlightTransparentEnabled,
+                beacons: renderingStore.beaconSettings
+            )
             engine.updateAvatarRenderOverrides(renderingStore.avatarRenderOverrides)
             engine.setHudSuppressedByRlva(
                 RlvaUiGateDecision.decide(store: commerceStore.rlvaRestrictions).hudHidden
@@ -536,6 +540,9 @@ final class WorldViewportHostController {
             .rlvaAuditSnapshot(from: commerceStore.rlvaRestrictions)
             .totalRestrictionCount
         cockpit.rlvaCanSetEnvironment = commerceStore.rlvaRestrictions.canSetEnvironment()
+        cockpit.highlightTransparentEnabled = renderingStore.highlightTransparentEnabled
+        cockpit.hasActiveBeacon = renderingStore.hasActiveBeacon
+        cockpit.hasActiveRenderFilterOverrides = renderingStore.hasActiveRenderFilterOverrides
         focusController?.overlayOpen = isBlockingOverlayOpen
     }
 
@@ -1120,6 +1127,27 @@ struct WorldViewportHostView: View {
                     handleToolsMenuItem(.photo)
                 }
             )
+            renderingSettingsStore.worldInputController.onAction = { action in
+                switch action {
+                case .toggleHud:
+                    controller.cockpit.zenMode.toggle()
+                    if controller.cockpit.zenMode {
+                        controller.resetOverlaysForZenMode()
+                    }
+                case .toggleHighlightTransparent:
+                    renderingSettingsStore.toggleHighlightTransparent()
+                case .toggleBeacons:
+                    if controller.cockpit.activeTool == .beacons {
+                        controller.cockpit.closeTool()
+                    } else {
+                        controller.cockpit.zenMode = false
+                        controller.selectedPick = nil
+                        controller.cockpit.activeTool = .beacons
+                    }
+                default:
+                    break
+                }
+            }
             onZenModeChanged?(controller.cockpit.zenMode)
             onWorldZenModeChanged?(controller.cockpit.zenMode)
             syncGyroTracking(sceneActive: scenePhase == .active)
@@ -1141,6 +1169,7 @@ struct WorldViewportHostView: View {
             _ = pipForegroundTracker.sceneBecameHidden()
             pipAnnouncementTracker.reset()
             renderingSettingsStore.clearViewportPhotoToolActions()
+            renderingSettingsStore.worldInputController.onAction = nil
             onZenModeChanged?(false)
             onWorldZenModeChanged?(false)
             controller.detach()
@@ -1265,6 +1294,12 @@ struct WorldViewportHostView: View {
                 syncHostFromStores()
             }
             .onChange(of: renderingSettingsStore.eepLocalPreview) { _, _ in
+                syncHostFromStores()
+            }
+            .onChange(of: renderingSettingsStore.highlightTransparentEnabled) { _, _ in
+                syncHostFromStores()
+            }
+            .onChange(of: renderingSettingsStore.beaconSettings) { _, _ in
                 syncHostFromStores()
             }
             .onChange(of: renderingSettingsStore.showLodDebug) { _, isEnabled in
@@ -2279,7 +2314,10 @@ struct WorldViewportHostView: View {
                             state: $controller.cockpit,
                             focusedTriggerId: $focusedCockpitTriggerId,
                             onOpenVoiceControls: onOpenVoiceControls,
-                            onStandUp: standUp
+                            onStandUp: standUp,
+                            onClearBeacon: {
+                                renderingSettingsStore.clearAllBeacons()
+                            }
                         )
                     } else {
                         Spacer(minLength: 0)
@@ -3538,6 +3576,12 @@ struct WorldViewportHostView: View {
             pipEnabled = PictureInPictureWorldToolsPolicy
                 .requestedEnabled(current: pipEnabled)
             syncPictureInPictureEligibility()
+        case .toggleHighlightTransparent:
+            renderingSettingsStore.toggleHighlightTransparent()
+        case .openBeaconsPanel:
+            controller.cockpit.zenMode = false
+            controller.selectedPick = nil
+            controller.cockpit.activeTool = .beacons
         case .presentRlvaAuditSheet:
             showingRlvaAuditSheet = true
         case .presentDiagnosticsSheet:
