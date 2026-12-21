@@ -920,6 +920,55 @@ final class OutfitLookbookStore {
         }
     }
 
+    /// Read-only local lookbook projection for disconnected browsing in `OfflineCompanionHubView`.
+    struct OfflineLookbookFolderEntry: Identifiable, Equatable, Sendable {
+        let folderId: UUID
+        let isPinned: Bool
+        let thumbnailURL: URL?
+
+        var id: UUID { folderId }
+    }
+
+    /// Lists locally pinned and/or thumbnail-cached outfit folder IDs for `(gridKey, name)`
+    /// without mutating `activeAccount` or touching any network session.
+    func offlineLookbookFolders(gridKey: String, name: String) -> [OfflineLookbookFolderEntry] {
+        let trimmedGrid = gridKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedGrid.isEmpty, !trimmedName.isEmpty else { return [] }
+
+        let pinned = loadPinnedIds(gridKey: trimmedGrid, name: trimmedName)
+        var thumbnailsById: [UUID: URL] = [:]
+        if let dir = fileStore.accountDirectory(gridKey: trimmedGrid, name: trimmedName),
+           let urls = try? fileManager.contentsOfDirectory(
+               at: dir,
+               includingPropertiesForKeys: [.isRegularFileKey],
+               options: [.skipsHiddenFiles]
+           ) {
+            for url in urls {
+                if let folderId = Self.folderId(fromThumbnailFileName: url.lastPathComponent),
+                   thumbnailsById[folderId] == nil {
+                    thumbnailsById[folderId] = url
+                }
+            }
+        }
+
+        let allIds = pinned.union(thumbnailsById.keys)
+        return allIds
+            .map { folderId in
+                OfflineLookbookFolderEntry(
+                    folderId: folderId,
+                    isPinned: pinned.contains(folderId),
+                    thumbnailURL: thumbnailsById[folderId]
+                )
+            }
+            .sorted { lhs, rhs in
+                if lhs.isPinned != rhs.isPinned {
+                    return lhs.isPinned && !rhs.isPinned
+                }
+                return lhs.folderId.uuidString < rhs.folderId.uuidString
+            }
+    }
+
     // MARK: - Private Helpers
 
     private func loadPinnedIds(gridKey: String, name: String) -> Set<UUID> {

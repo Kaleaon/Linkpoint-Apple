@@ -1187,6 +1187,12 @@
             hudEntitiesDirty = true
         }
 
+        override func setHudSuppressedByUser(_ suppressed: Bool) {
+            guard hudLayout.suppressedByUser != suppressed else { return }
+            super.setHudSuppressedByUser(suppressed)
+            hudEntitiesDirty = true
+        }
+
         /// Renders a native offscreen 3D frame at the requested custom dimensions via
         /// Filament's offscreen `LPFilamentRenderTarget` + async `readPixels` without
         /// altering the live viewport swapchain or blocking the main thread on readback.
