@@ -722,3 +722,65 @@ final class WorldChatChannelLabelPolicyTests: XCTestCase {
             WorldChatChannelLabels.english.channelTemplate)
     }
 }
+
+final class SlashCommandUsageLabelsTests: XCTestCase {
+    func testEnglishDispatch() {
+        let labels = SlashCommandUsageLabels.english
+        XCTAssertEqual(
+            labels.errorMessage(
+                token: "gth", prefix: "/", trimmed: "/gth"),
+            "Usage: /gth <altitude>")
+        XCTAssertEqual(
+            labels.errorMessage(
+                token: "gtp", prefix: "", trimmed: "gtp 1"),
+            "Usage: gtp <x> <y> [z]")
+        XCTAssertEqual(
+            labels.errorMessage(
+                token: "teleport", prefix: "/",
+                trimmed: "/teleport"),
+            "Usage: /tp x y [z] or /tp Region/x/y/z")
+        XCTAssertEqual(
+            labels.errorMessage(
+                token: "shout", prefix: "/", trimmed: "/shout"),
+            "Usage: /shout <message>")
+        XCTAssertEqual(
+            labels.errorMessage(
+                token: "7", prefix: "/", trimmed: "/7"),
+            "Enter a message after /7")
+        XCTAssertEqual(
+            labels.errorMessage(
+                token: "bogus", prefix: "/",
+                trimmed: "/bogus x"),
+            "Invalid slash command: /bogus x")
+        XCTAssertEqual(
+            labels.errorMessage(
+                token: "calc", prefix: "/", trimmed: "/calc 1+",
+                calcDetail: "bad token"),
+            "Invalid expression: bad token")
+        XCTAssertEqual(
+            labels.errorMessage(
+                token: "calc", prefix: "/", trimmed: "/calc"),
+            "Usage: /calc <expression>")
+    }
+
+    func testResolveDegradesPerField() {
+        let labels = SlashCommandUsageLabels.resolve {
+            switch $0.rawValue {
+            case "world_chat_error_usage_gth":
+                return "Verwendung: %1$@gth <Hoehe>"
+            case "world_chat_error_usage_tp":
+                return "broken %1$@"
+            default:
+                return $0.rawValue
+            }
+        }
+        XCTAssertEqual(
+            labels.usageGth, "Verwendung: %1$@gth <Hoehe>")
+        XCTAssertEqual(
+            labels.usageTp,
+            SlashCommandUsageLabels.english.usageTp)
+        XCTAssertEqual(
+            labels.usageFlr,
+            SlashCommandUsageLabels.english.usageFlr)
+    }
+}

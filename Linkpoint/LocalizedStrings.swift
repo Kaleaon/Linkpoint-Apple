@@ -702,6 +702,24 @@ public enum LocalizedStrings {
         public static let screenBannerUnableToTouch = L10nKey(rawValue: "world_screen_banner_unable_to_touch")
         public static let chatChannelLabel = L10nKey(rawValue: "world_chat_channel_label")
         public static let chatInputDescriptionCd = L10nKey(rawValue: "world_chat_input_description_cd")
+        public static let chatErrorInvalidExpression = L10nKey(rawValue: "world_chat_error_invalid_expression")
+        public static let chatErrorInvalidSlashCommand = L10nKey(rawValue: "world_chat_error_invalid_slash_command")
+        public static let chatErrorUsageCalc = L10nKey(rawValue: "world_chat_error_usage_calc")
+        public static let chatErrorUsageCao = L10nKey(rawValue: "world_chat_error_usage_cao")
+        public static let chatErrorUsageClrchat = L10nKey(rawValue: "world_chat_error_usage_clrchat")
+        public static let chatErrorUsageDd = L10nKey(rawValue: "world_chat_error_usage_dd")
+        public static let chatErrorUsageFlr = L10nKey(rawValue: "world_chat_error_usage_flr")
+        public static let chatErrorUsageFollow = L10nKey(rawValue: "world_chat_error_usage_follow")
+        public static let chatErrorUsageGth = L10nKey(rawValue: "world_chat_error_usage_gth")
+        public static let chatErrorUsageGtp = L10nKey(rawValue: "world_chat_error_usage_gtp")
+        public static let chatErrorUsageLookat = L10nKey(rawValue: "world_chat_error_usage_lookat")
+        public static let chatErrorUsageMapto = L10nKey(rawValue: "world_chat_error_usage_mapto")
+        public static let chatErrorUsageMessageAfterChannel = L10nKey(rawValue: "world_chat_error_usage_message_after_channel")
+        public static let chatErrorUsageMessageCommand = L10nKey(rawValue: "world_chat_error_usage_message_command")
+        public static let chatErrorUsageTp = L10nKey(rawValue: "world_chat_error_usage_tp")
+        public static let chatErrorUsageTp2 = L10nKey(rawValue: "world_chat_error_usage_tp2")
+        public static let chatErrorUsageTp2cam = L10nKey(rawValue: "world_chat_error_usage_tp2cam")
+        public static let chatErrorUsageTph = L10nKey(rawValue: "world_chat_error_usage_tph")
         public static let clearTarget = L10nKey(rawValue: "world.clear_target")
         public static let closeHud = L10nKey(rawValue: "world.close_hud")
         public static let closeNavMenu = L10nKey(rawValue: "world.close_nav_menu")
@@ -735,7 +753,7 @@ public enum LocalizedStrings {
         public static let toggleRun = L10nKey(rawValue: "world.toggle_run")
         public static let viewportIosOnly = L10nKey(rawValue: "world.viewport_ios_only")
         public static let viewportUnavailable = L10nKey(rawValue: "world.viewport.unavailable")
-        public static let allKeys: [L10nKey] = [actionSitBlockedRlva, actionSitBlockedRlvaMax, actionStandBlockedRlva, screenBannerSittingOn, screenBannerTouchBlockedRlva, screenBannerTouchBlockedRlvaSimple, screenBannerTouchedFace, screenBannerUnableToSitOn, screenBannerUnableToTouch, chatChannelLabel, chatInputDescriptionCd, clearTarget, closeHud, closeNavMenu, closePanel, closeTargetPicker, donePickingHuds, flyDown, flyUp, hideTouchControls, hudBringToFront, hudBringToFrontNamed, hudFrontBadge, moveBackward, moveForward, moveLeft, moveRight, openHudPicker, openNavMenu, openTargetPicker, orbitDown, orbitLeft, orbitRight, orbitUp, payAmount, pieMenuHint, resetView, showTouchControls, takeSnapshot, toggleCameraHud, toggleMode, toggleRun, viewportIosOnly, viewportUnavailable]
+        public static let allKeys: [L10nKey] = [actionSitBlockedRlva, actionSitBlockedRlvaMax, actionStandBlockedRlva, screenBannerSittingOn, screenBannerTouchBlockedRlva, screenBannerTouchBlockedRlvaSimple, screenBannerTouchedFace, screenBannerUnableToSitOn, screenBannerUnableToTouch, chatChannelLabel, chatInputDescriptionCd, chatErrorInvalidExpression, chatErrorInvalidSlashCommand, chatErrorUsageCalc, chatErrorUsageCao, chatErrorUsageClrchat, chatErrorUsageDd, chatErrorUsageFlr, chatErrorUsageFollow, chatErrorUsageGth, chatErrorUsageGtp, chatErrorUsageLookat, chatErrorUsageMapto, chatErrorUsageMessageAfterChannel, chatErrorUsageMessageCommand, chatErrorUsageTp, chatErrorUsageTp2, chatErrorUsageTp2cam, chatErrorUsageTph, clearTarget, closeHud, closeNavMenu, closePanel, closeTargetPicker, donePickingHuds, flyDown, flyUp, hideTouchControls, hudBringToFront, hudBringToFrontNamed, hudFrontBadge, moveBackward, moveForward, moveLeft, moveRight, openHudPicker, openNavMenu, openTargetPicker, orbitDown, orbitLeft, orbitRight, orbitUp, payAmount, pieMenuHint, resetView, showTouchControls, takeSnapshot, toggleCameraHud, toggleMode, toggleRun, viewportIosOnly, viewportUnavailable]
     }
 
     public enum Shell {}
