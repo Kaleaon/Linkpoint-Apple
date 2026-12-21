@@ -740,10 +740,11 @@ struct ResidentProfileSheet: View {
                         accessibilityIdentifierPrefix: "profile_picks",
                         onRetry: {
                             socialChatStore.refreshProfile(id: profile.id, fallbackName: resolvedName)
+                        },
+                        content: { _ in
+                            EmptyView()
                         }
-                    ) { _ in
-                        EmptyView()
-                    }
+                    )
                 } else if profile.picksLoadState.kind == .loading && profile.picks.isEmpty {
                     AsyncLoadStateView(
                         state: profile.picksLoadState,
@@ -830,10 +831,11 @@ struct ResidentProfileSheet: View {
                         accessibilityIdentifierPrefix: "profile_classifieds",
                         onRetry: {
                             socialChatStore.refreshProfile(id: profile.id, fallbackName: resolvedName)
+                        },
+                        content: { _ in
+                            EmptyView()
                         }
-                    ) { _ in
-                        EmptyView()
-                    }
+                    )
                 } else if profile.classifiedsLoadState.kind == .loading && profile.classifieds.isEmpty {
                     AsyncLoadStateView(
                         state: profile.classifiedsLoadState,

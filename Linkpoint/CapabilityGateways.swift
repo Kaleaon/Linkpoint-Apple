@@ -1273,7 +1273,7 @@ enum ResidentProfileDetailBatcher {
                 let item = items[index]
                 nextIndex += 1
                 group.addTask {
-                    (index, await operation(item))
+                    await (index, operation(item))
                 }
             }
 
@@ -1284,7 +1284,7 @@ enum ResidentProfileDetailBatcher {
                     let item = items[indexToRun]
                     nextIndex += 1
                     group.addTask {
-                        (indexToRun, await operation(item))
+                        await (indexToRun, operation(item))
                     }
                 }
             }

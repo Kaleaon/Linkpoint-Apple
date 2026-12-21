@@ -2042,6 +2042,18 @@ enum AppContentDispatcher {
         width >= DesignPackShellDispatch.wideWidthThreshold
     }
 
+    /// Declutter slice 5 (#2444, Android c383a0f6):
+    /// secondary header actions collapse below 840 pt
+    /// (or text scale > 1.3), independently of isWide
+    /// (680), which still drives split layout.
+    static func collapseSecondaryHeaderActions(
+        width: CGFloat, textScale: CGFloat
+    ) -> Bool {
+        ReflowOverflowPolicy.shouldCollapseHeaderActions(
+            availableWidth: Double(width),
+            textScale: Double(textScale))
+    }
+
     /// Pure, testable shell-context builder: the dispatcher
     /// supplies `selectedTab`, `isWide`, and `presenceStatus`
     /// (from the MORE arm's inputs); everything else comes
@@ -2184,6 +2196,7 @@ extension EnvironmentValues {
         @Environment(NavigationCoordinator.self) private var navigation
         @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
         @Environment(McpBridgeCoordinator.self) private var mcpCoordinator: McpBridgeCoordinator?
+        @Environment(\.linkpointTextScale) private var textScale
 
         var layout: LayoutPack
         var radar: RadarMountInputs = RadarMountInputs()
@@ -2281,7 +2294,8 @@ extension EnvironmentValues {
                     availableWidth: Double(proxy.size.width),
                     cockpitEnabled: splitCockpitEnabled
                 )
-                let resolvedShell = resolvedShellInputs(isWide: wide)
+                let resolvedShell = resolvedShellInputs(
+                    width: proxy.size.width)
                 let context = AppContentDispatcher.makeShellContext(
                     shell: resolvedShell,
                     selectedTab: activeTab,
@@ -2404,12 +2418,17 @@ extension EnvironmentValues {
             }
         }
 
-        private func resolvedShellInputs(isWide: Bool) -> AppContentShellInputs {
+        private func resolvedShellInputs(
+            width: CGFloat
+        ) -> AppContentShellInputs {
             var copy = shell
             copy.canGoBack = navigation.canGoBack
             copy.canGoForward = navigation.canGoForward
             copy.voiceHostPresent = lifecycleStore.activeShellSession != nil
-            copy.collapseSecondaryHeaderActions = !isWide
+            copy.collapseSecondaryHeaderActions =
+                AppContentDispatcher
+                .collapseSecondaryHeaderActions(
+                    width: width, textScale: textScale)
             copy.voiceInputs = SplitCockpitHeaderPolicy.voiceInputs(from: voiceStore)
             copy.onOpenMyProfile = {
                 socialChatStore.openMyProfile(

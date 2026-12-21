@@ -2372,14 +2372,14 @@ final class WorldMapGridSearchTeleportTests: XCTestCase {
             store.worldMapTileStore.storeTileData(pngData, x: 1000, y: 1000, zoomLevel: 1)
 
             // First call decodes off @MainActor and caches the PlatformImage.
-            let first = try XCTUnwrap(await store.loadMapTileImage(x: 1000, y: 1000, zoomLevel: 1))
+            let first = try await XCTUnwrap(store.loadMapTileImage(x: 1000, y: 1000, zoomLevel: 1))
             let afterFirst = counter.snapshot()
             XCTAssertEqual(afterFirst.total, 1)
             XCTAssertEqual(afterFirst.mainThread, 0)
             XCTAssertEqual(store.cachedMapTileImageCount, 1)
 
             // Second call returns the exact cached PlatformImage without re-decoding.
-            let second = try XCTUnwrap(await store.loadMapTileImage(x: 1000, y: 1000, zoomLevel: 1))
+            let second = try await XCTUnwrap(store.loadMapTileImage(x: 1000, y: 1000, zoomLevel: 1))
             XCTAssertTrue(first === second)
             XCTAssertEqual(counter.snapshot().total, 1)
 

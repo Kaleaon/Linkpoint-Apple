@@ -550,14 +550,17 @@ final class EventReminderStoreTests: XCTestCase {
         XCTAssertFalse(reminder.isExpired(now: Date(timeIntervalSince1970: 0)))
         XCTAssertTrue(reminder.countdownLabel(
             now: Date(timeIntervalSince1970: 0),
-            locale: Locale(identifier: "en_US")).hasPrefix("In "))
+            locale: Locale(identifier: "en_US")
+        ).hasPrefix("In "))
         XCTAssertEqual(reminder.snoozed().snoozeCount, Int.max)
         XCTAssertEqual(
             EventReminderStore.computeFireTimeUtcMs(
                 startTimeUtcMs: Int64.min,
                 leadTimeMinutes: Int.max,
-                nowUtcMs: Int64.max),
-            Int64.max)
+                nowUtcMs: Int64.max
+            ),
+            Int64.max
+        )
         // Ordinary values are unchanged.
         let normal = ScheduledEventReminder(
             id: "event_normal",

@@ -172,7 +172,8 @@ enum ObjectBuySheetLogic {
         price: Int, locale: Locale = .current
     ) -> String {
         BidiIsolationPolicy.isolateLtr(
-            "L$\(formatLinden(price))", locale: locale)
+            "L$\(formatLinden(price))", locale: locale
+        )
     }
 
     static func balanceFormatted(
@@ -180,7 +181,8 @@ enum ObjectBuySheetLogic {
     ) -> String {
         balance.map {
             BidiIsolationPolicy.isolateLtr(
-                "L$\(formatLinden($0))", locale: locale)
+                "L$\(formatLinden($0))", locale: locale
+            )
         } ?? "—"
     }
 
@@ -188,7 +190,8 @@ enum ObjectBuySheetLogic {
         balance: Int?, price: Int, locale: Locale = .current
     ) -> String {
         guard let remaining = remainingBalance(
-            balance: balance, price: price) else {
+            balance: balance, price: price
+        ) else {
             return "—"
         }
         // Negating Int.min traps; strip formatLinden's sign.
@@ -341,7 +344,8 @@ struct ShoppingTaskItem: Equatable, Identifiable {
     ) -> String {
         let ownerAccess = canModify ? "Mod" : "No-Mod"
         let next = ObjectBuySheetLogic.formatNextOwnerPerms(
-            mask: nextOwnerMask, labels: labels)
+            mask: nextOwnerMask, labels: labels
+        )
         return "\(ownerAccess) · Next: \(next)"
     }
 
@@ -349,7 +353,8 @@ struct ShoppingTaskItem: Equatable, Identifiable {
         labels: ObjectBuyNextOwnerPermLabels = .english
     ) -> String {
         let perms = ObjectBuySheetLogic.formatNextOwnerPerms(
-            mask: nextOwnerMask, labels: labels)
+            mask: nextOwnerMask, labels: labels
+        )
         return "\(typeLabel) · \(perms)"
     }
 }
@@ -801,8 +806,7 @@ struct ObjectBuyNextOwnerPermLabels: Equatable {
                     L10n.Shell.Upload.objectBuyPermNoTransfer
                 ),
                 key: L10n.Shell.Upload.objectBuyPermNoTransfer,
-                androidKey:
-                    "commerce_object_buy_perm_no_transfer"
+                androidKey: "commerce_object_buy_perm_no_transfer"
             ) ?? english.noTransfer
         )
     }

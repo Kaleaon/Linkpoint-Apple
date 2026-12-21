@@ -116,7 +116,8 @@ struct GesturesView: View {
     private var noticesSection: some View {
         if WorldGesturesQuickPlayPolicy
             .showsDisabledBanner(
-                gesturesEnabled: gesturesEnabled) {
+                gesturesEnabled: gesturesEnabled
+            ) {
             Section {
                 Text(WorldGesturesQuickPlayLabels
                     .localized(in: locale)
@@ -124,7 +125,8 @@ struct GesturesView: View {
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier(
-                        "gestures_manager_disabled_banner")
+                        "gestures_manager_disabled_banner"
+                    )
             }
         }
         if socialChatStore.textModePreferences.noAssetFetch {
@@ -221,7 +223,8 @@ struct GesturesView: View {
             .linkpointTouchTarget()
             .disabled(!WorldGesturesQuickPlayPolicy
                 .playEnabled(
-                    gesturesEnabled: gesturesEnabled))
+                    gesturesEnabled: gesturesEnabled
+                ))
             .accessibilityLabel(L10n.Shell.Ui.playGesture.formatted(in: locale, ["v1": "\(gesture.name)"]))
         }
         .padding(.vertical, 2)
@@ -317,8 +320,7 @@ struct WorldGesturesQuickPlayLabels {
     static let english = WorldGesturesQuickPlayLabels()
 
     static func localized(in locale: Locale)
-        -> WorldGesturesQuickPlayLabels
-    {
+        -> WorldGesturesQuickPlayLabels {
         resolve { $0.localized(in: locale) }
     }
 
@@ -330,181 +332,216 @@ struct WorldGesturesQuickPlayLabels {
             activateCd: template(
                 localized(K.gesturesActivateCd),
                 key: K.gesturesActivateCd,
-                required: ["%1$@"])
+                required: ["%1$@"]
+            )
                 ?? english.activateCd,
             activeSection: template(
                 localized(K.gesturesActiveSection),
                 key: K.gesturesActiveSection,
-                required: ["%1$lld"])
+                required: ["%1$lld"]
+            )
                 ?? english.activeSection,
             bulkActivate: template(
                 localized(K.gesturesBulkActivate),
                 key: K.gesturesBulkActivate,
-                required: [])
+                required: []
+            )
                 ?? english.bulkActivate,
             bulkDeactivate: template(
                 localized(K.gesturesBulkDeactivate),
                 key: K.gesturesBulkDeactivate,
-                required: [])
+                required: []
+            )
                 ?? english.bulkDeactivate,
             bulkDeselectAll: template(
                 localized(K.gesturesBulkDeselectAll),
                 key: K.gesturesBulkDeselectAll,
-                required: [])
+                required: []
+            )
                 ?? english.bulkDeselectAll,
             bulkSelectAll: template(
                 localized(K.gesturesBulkSelectAll),
                 key: K.gesturesBulkSelectAll,
-                required: [])
+                required: []
+            )
                 ?? english.bulkSelectAll,
             clearSearchCd: template(
                 localized(K.gesturesClearSearchCd),
                 key: K.gesturesClearSearchCd,
-                required: [])
+                required: []
+            )
                 ?? english.clearSearchCd,
             deactivateCd: template(
                 localized(K.gesturesDeactivateCd),
                 key: K.gesturesDeactivateCd,
-                required: ["%1$@"])
+                required: ["%1$@"]
+            )
                 ?? english.deactivateCd,
             disabledBanner: template(
                 localized(K.gesturesDisabledBanner),
                 key: K.gesturesDisabledBanner,
-                required: [])
+                required: []
+            )
                 ?? english.disabledBanner,
             doneSelecting: template(
                 localized(K.gesturesDoneSelecting),
                 key: K.gesturesDoneSelecting,
-                required: [])
+                required: []
+            )
                 ?? english.doneSelecting,
             enabledLabel: template(
                 localized(K.gesturesEnabledLabel),
                 key: K.gesturesEnabledLabel,
-                required: [])
+                required: []
+            )
                 ?? english.enabledLabel,
             fallbackName: template(
                 localized(K.gesturesFallbackName),
                 key: K.gesturesFallbackName,
-                required: ["%1$@"])
+                required: ["%1$@"]
+            )
                 ?? english.fallbackName,
             filterActiveOnly: template(
                 localized(K.gesturesFilterActiveOnly),
                 key: K.gesturesFilterActiveOnly,
-                required: [])
+                required: []
+            )
                 ?? english.filterActiveOnly,
             filterAll: template(
                 localized(K.gesturesFilterAll),
                 key: K.gesturesFilterAll,
-                required: [])
+                required: []
+            )
                 ?? english.filterAll,
             hotkeyBadgeCd: template(
                 localized(K.gesturesHotkeyBadgeCd),
                 key: K.gesturesHotkeyBadgeCd,
-                required: ["%1$@"])
+                required: ["%1$@"]
+            )
                 ?? english.hotkeyBadgeCd,
             inactiveGesture: template(
                 localized(K.gesturesInactiveGesture),
                 key: K.gesturesInactiveGesture,
-                required: [])
+                required: []
+            )
                 ?? english.inactiveGesture,
             inventorySection: template(
                 localized(K.gesturesInventorySection),
                 key: K.gesturesInventorySection,
-                required: ["%1$lld"])
+                required: ["%1$lld"]
+            )
                 ?? english.inventorySection,
             loadingAsset: template(
                 localized(K.gesturesLoadingAsset),
                 key: K.gesturesLoadingAsset,
-                required: [])
+                required: []
+            )
                 ?? english.loadingAsset,
             noActiveGesturesYetActivate: template(
                 localized(K.gesturesNoActiveGesturesYetActivate),
                 key: K.gesturesNoActiveGesturesYetActivate,
-                required: [])
+                required: []
+            )
                 ?? english.noActiveGesturesYetActivate,
             noSearchMatches: template(
                 localized(K.gesturesNoSearchMatches),
                 key: K.gesturesNoSearchMatches,
-                required: ["%1$@"])
+                required: ["%1$@"]
+            )
                 ?? english.noSearchMatches,
             openManager: template(
                 localized(K.gesturesOpenManager),
                 key: K.gesturesOpenManager,
-                required: [])
+                required: []
+            )
                 ?? english.openManager,
             openYourGesturesFolderIn: template(
                 localized(K.gesturesOpenYourGesturesFolderIn),
                 key: K.gesturesOpenYourGesturesFolderIn,
-                required: [])
+                required: []
+            )
                 ?? english.openYourGesturesFolderIn,
             playCd: template(
                 localized(K.gesturesPlayCd),
                 key: K.gesturesPlayCd,
-                required: ["%1$@"])
+                required: ["%1$@"]
+            )
                 ?? english.playCd,
             searchPlaceholder: template(
                 localized(K.gesturesSearchPlaceholder),
                 key: K.gesturesSearchPlaceholder,
-                required: [])
+                required: []
+            )
                 ?? english.searchPlaceholder,
             selectAction: template(
                 localized(K.gesturesSelectAction),
                 key: K.gesturesSelectAction,
-                required: [])
+                required: []
+            )
                 ?? english.selectAction,
             selectItemCd: template(
                 localized(K.gesturesSelectItemCd),
                 key: K.gesturesSelectItemCd,
-                required: ["%1$@"])
+                required: ["%1$@"]
+            )
                 ?? english.selectItemCd,
             sortActiveFirst: template(
                 localized(K.gesturesSortActiveFirst),
                 key: K.gesturesSortActiveFirst,
-                required: [])
+                required: []
+            )
                 ?? english.sortActiveFirst,
             sortAz: template(
                 localized(K.gesturesSortAz),
                 key: K.gesturesSortAz,
-                required: [])
+                required: []
+            )
                 ?? english.sortAz,
             sortChip: template(
                 localized(K.gesturesSortChip),
                 key: K.gesturesSortChip,
-                required: ["%1$@"])
+                required: ["%1$@"]
+            )
                 ?? english.sortChip,
             title: template(
                 localized(K.gesturesTitle),
                 key: K.gesturesTitle,
-                required: [])
+                required: []
+            )
                 ?? english.title,
             triggerPrefix: template(
                 localized(K.gesturesTriggerPrefix),
                 key: K.gesturesTriggerPrefix,
-                required: ["%1$@"])
+                required: ["%1$@"]
+            )
                 ?? english.triggerPrefix
         )
     }
 
     func activeSectionTitle(count: Int) -> String {
         activeSection.replacingOccurrences(
-            of: "%1$lld", with: String(count))
+            of: "%1$lld", with: String(count)
+        )
     }
 
     func inventorySectionTitle(count: Int) -> String {
         inventorySection.replacingOccurrences(
-            of: "%1$lld", with: String(count))
+            of: "%1$lld", with: String(count)
+        )
     }
 
     func playCdLabel(name: String) -> String {
         playCd.replacingOccurrences(
-            of: "%1$@", with: name)
+            of: "%1$@", with: name
+        )
     }
 
     private static func template(
         _ value: String, key: L10nKey, required: [String]
     ) -> String? {
         let trimmed = value.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard !trimmed.isEmpty, trimmed != key.rawValue,
               !trimmed.unicodeScalars.contains(where: {
                   CharacterSet.controlCharacters
@@ -514,16 +551,17 @@ struct WorldGesturesQuickPlayLabels {
         var rest = trimmed
         for placeholder in required {
             guard rest.components(
-                separatedBy: placeholder).count == 2
+                separatedBy: placeholder
+            ).count == 2
             else { return nil }
             rest = rest.replacingOccurrences(
-                of: placeholder, with: "")
+                of: placeholder, with: ""
+            )
         }
         guard !rest.contains("%") else { return nil }
         return trimmed
     }
 }
-
 
 /// Quick-play sheet row/section decisions (Android
 /// WorldGesturesSheetContent): active section is the
@@ -559,14 +597,17 @@ enum WorldGesturesQuickPlayPolicy {
         labels: WorldGesturesQuickPlayLabels
     ) -> String {
         let name = gesture.name.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         if !name.isEmpty { return name }
         if let trigger = gesture.trigger?.trimmingCharacters(
-            in: .whitespacesAndNewlines), !trigger.isEmpty {
+            in: .whitespacesAndNewlines
+        ), !trigger.isEmpty {
             return trigger
         }
         return labels.fallbackName.replacingOccurrences(
-            of: "%1$@", with: String(gesture.id.prefix(8)))
+            of: "%1$@", with: String(gesture.id.prefix(8))
+        )
     }
 
     static func activeSubtitle(
@@ -575,20 +616,24 @@ enum WorldGesturesQuickPlayPolicy {
     ) -> String {
         var parts: [String] = []
         if let trigger = gesture.trigger?.trimmingCharacters(
-            in: .whitespacesAndNewlines), !trigger.isEmpty {
+            in: .whitespacesAndNewlines
+        ), !trigger.isEmpty {
             parts.append(labels.triggerPrefix
                 .replacingOccurrences(
-                    of: "%1$@", with: trigger))
+                    of: "%1$@", with: trigger
+                ))
         }
         if let replaceWith = gesture.replaceWith?
             .trimmingCharacters(
-                in: .whitespacesAndNewlines),
-            !replaceWith.isEmpty {
+                in: .whitespacesAndNewlines
+            ),
+           !replaceWith.isEmpty {
             parts.append(replaceWith)
         }
         if parts.isEmpty {
             return gesture.description.trimmingCharacters(
-                in: .whitespacesAndNewlines)
+                in: .whitespacesAndNewlines
+            )
         }
         return parts.joined(separator: " · ")
     }
@@ -599,7 +644,8 @@ enum WorldGesturesQuickPlayPolicy {
     ) -> String {
         let description = gesture.description
             .trimmingCharacters(
-                in: .whitespacesAndNewlines)
+                in: .whitespacesAndNewlines
+            )
         return description.isEmpty
             ? labels.inactiveGesture : description
     }
@@ -640,25 +686,30 @@ struct WorldGesturesQuickPlayView: View {
             Section {
                 AccessibleSwitchRow(
                     title: labels.enabledLabel,
-                    isOn: $gesturesEnabled)
+                    isOn: $gesturesEnabled
+                )
                 if WorldGesturesQuickPlayPolicy
                     .showsDisabledBanner(
-                        gesturesEnabled: gesturesEnabled) {
+                        gesturesEnabled: gesturesEnabled
+                    ) {
                     Text(labels.disabledBanner)
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier(
-                            "world_gestures_disabled_banner")
+                            "world_gestures_disabled_banner"
+                        )
                 }
                 if let status {
                     AccessibleStatusBanner(
-                        status, role: .error, font: .footnote)
+                        status, role: .error, font: .footnote
+                    )
                 }
             }
 
             Section(
                 header: Text(labels.activeSectionTitle(
-                    count: activeGestures.count))
+                    count: activeGestures.count
+                ))
             ) {
                 if activeGestures.isEmpty {
                     Text(labels.noActiveGesturesYetActivate)
@@ -673,7 +724,8 @@ struct WorldGesturesQuickPlayView: View {
 
             Section(
                 header: Text(labels.inventorySectionTitle(
-                    count: gestures.count))
+                    count: gestures.count
+                ))
             ) {
                 if gestures.isEmpty {
                     Text(labels.openYourGesturesFolderIn)
@@ -682,7 +734,8 @@ struct WorldGesturesQuickPlayView: View {
                 } else {
                     ForEach(gestures) { gesture in
                         quickPlayRow(
-                            gesture, isActive: gesture.isActive)
+                            gesture, isActive: gesture.isActive
+                        )
                     }
                 }
             }
@@ -693,7 +746,8 @@ struct WorldGesturesQuickPlayView: View {
                 }
                 .frame(minHeight: 44)
                 .accessibilityIdentifier(
-                    "world_gestures_open_manager")
+                    "world_gestures_open_manager"
+                )
             }
         }
         .linkpointFormSurface()
@@ -712,7 +766,8 @@ struct WorldGesturesQuickPlayView: View {
             reloadGestures()
         }
         .linkpointSheetChrome(
-            title: L10n.Shell.Connected.gestures)
+            title: L10n.Shell.Connected.gestures
+        )
     }
 
     private func quickPlayRow(
@@ -722,9 +777,9 @@ struct WorldGesturesQuickPlayView: View {
             .displayName(gesture, labels: labels)
         let subtitle = isActive
             ? WorldGesturesQuickPlayPolicy
-                .activeSubtitle(gesture, labels: labels)
+            .activeSubtitle(gesture, labels: labels)
             : WorldGesturesQuickPlayPolicy
-                .inventorySubtitle(gesture, labels: labels)
+            .inventorySubtitle(gesture, labels: labels)
         return HStack(alignment: .center, spacing: 10) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(name)
@@ -740,7 +795,8 @@ struct WorldGesturesQuickPlayView: View {
             Spacer(minLength: 4)
             Button {
                 _ = commerceInventoryStore.playGesture(
-                    itemId: gesture.id)
+                    itemId: gesture.id
+                )
             } label: {
                 Image(systemName: "play.fill")
             }
@@ -749,12 +805,14 @@ struct WorldGesturesQuickPlayView: View {
             .linkpointTouchTarget()
             .disabled(!WorldGesturesQuickPlayPolicy
                 .playEnabled(
-                    gesturesEnabled: gesturesEnabled))
+                    gesturesEnabled: gesturesEnabled
+                ))
             .accessibilityLabel(labels.playCdLabel(name: name))
             if let itemId = gesture.itemId {
                 Button {
                     toggleActive(
-                        itemId: itemId, active: !isActive)
+                        itemId: itemId, active: !isActive
+                    )
                 } label: {
                     Image(systemName: isActive
                         ? "xmark" : "plus")
@@ -766,8 +824,10 @@ struct WorldGesturesQuickPlayView: View {
                     (isActive
                         ? labels.deactivateCd
                         : labels.activateCd)
-                    .replacingOccurrences(
-                        of: "%1$@", with: name))
+                        .replacingOccurrences(
+                            of: "%1$@", with: name
+                        )
+                )
             }
         }
         .padding(.vertical, 2)
@@ -775,7 +835,8 @@ struct WorldGesturesQuickPlayView: View {
 
     private func reloadGestures() {
         gestures = commerceInventoryStore.gestures(
-            triggers: socialChatStore.gestureTriggers)
+            triggers: socialChatStore.gestureTriggers
+        )
     }
 
     private func toggleActive(itemId: UUID, active: Bool) {

@@ -819,8 +819,7 @@ final class UiSoundCachePublishPolicyTests: XCTestCase {
         let escaped = KeywordAlertMatcher.compile(
             config: KeywordAlertConfig(
                 enabled: true,
-                rawKeywords:
-                "L$100, [VIP], live music, music",
+                rawKeywords: "L$100, [VIP], live music, music",
                 includeAvatarName: false,
                 wholeWordsOnly: true
             )

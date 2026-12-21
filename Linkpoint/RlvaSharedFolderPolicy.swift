@@ -1042,7 +1042,8 @@ struct RlvaUiGateDecision: Equatable {
         locale: Locale? = nil
     ) -> String? {
         let key = hudTouchBlockedNoticeKey(
-            store: store, hudObjectId: hudObjectId)
+            store: store, hudObjectId: hudObjectId
+        )
         let english = key == L10n.Shell.Rlva.hudHiddenNotice
             ? "HUDs are hidden by an RLVa restriction (@showhud)."
             : "Touching this HUD is blocked by an RLVa restriction (@touchhud)."
@@ -1056,7 +1057,8 @@ struct RlvaUiGateDecision: Equatable {
         noticeText(
             key: worldTouchBlockedNoticeKey(store: store),
             english: "Touching objects is blocked by an RLVa restriction (@touchall).",
-            locale: locale)
+            locale: locale
+        )
     }
 
     static func sendImBlockedNotice(
@@ -1067,7 +1069,8 @@ struct RlvaUiGateDecision: Equatable {
         noticeText(
             key: sendImBlockedNoticeKey(store: store, targetId: targetId),
             english: "Sending IMs is blocked by an RLVa restriction (@sendim).",
-            locale: locale)
+            locale: locale
+        )
     }
 
     static func receiveImBlockedNotice(
@@ -1078,7 +1081,8 @@ struct RlvaUiGateDecision: Equatable {
         noticeText(
             key: receiveImBlockedNoticeKey(store: store, senderId: senderId),
             english: "Receiving IMs is blocked by an RLVa restriction (@recvim).",
-            locale: locale)
+            locale: locale
+        )
     }
 
     static func inventoryBlockedNotice(
@@ -1088,7 +1092,8 @@ struct RlvaUiGateDecision: Equatable {
         noticeText(
             key: inventoryBlockedNoticeKey(store: store),
             english: "Inventory is hidden by an RLVa restriction (@showinv).",
-            locale: locale)
+            locale: locale
+        )
     }
 
     static func worldMapBlockedNotice(
@@ -1098,7 +1103,8 @@ struct RlvaUiGateDecision: Equatable {
         noticeText(
             key: worldMapBlockedNoticeKey(store: store),
             english: "The world map is hidden by an RLVa restriction (@showworldmap).",
-            locale: locale)
+            locale: locale
+        )
     }
 
     static func teleportLureBlockedNotice(
@@ -1108,9 +1114,11 @@ struct RlvaUiGateDecision: Equatable {
     ) -> String? {
         noticeText(
             key: teleportLureBlockedNoticeKey(
-                store: store, senderId: senderId),
+                store: store, senderId: senderId
+            ),
             english: "Accepting teleport lures is blocked by an RLVa restriction (@tplure).",
-            locale: locale)
+            locale: locale
+        )
     }
 
     /// Resident name as it may be displayed under

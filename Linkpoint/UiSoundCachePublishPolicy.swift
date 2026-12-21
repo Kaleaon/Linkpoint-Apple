@@ -313,8 +313,8 @@ final class UiSoundCacheStore: @unchecked Sendable {
         for name in names {
             let path = directory.appendingPathComponent(name).path
             if let attrs = try? fileManager.attributesOfItem(
-                atPath: path
-            ), let size = attrs[.size] as? NSNumber,
+                   atPath: path
+               ), let size = attrs[.size] as? NSNumber,
                (attrs[.type] as? FileAttributeType) == .typeRegular {
                 total += size.int64Value
             }
@@ -371,8 +371,8 @@ final class UiSoundCacheStore: @unchecked Sendable {
     static func isValidMonoWavFile(at url: URL) -> Bool {
         let fileManager = FileManager.default
         guard let attrs = try? fileManager.attributesOfItem(
-            atPath: url.path
-        ), let size = (attrs[.size] as? NSNumber)?.int64Value,
+                  atPath: url.path
+              ), let size = (attrs[.size] as? NSNumber)?.int64Value,
               size > Int64(wavHeaderBytes),
               let handle = try? FileHandle(forReadingFrom: url)
         else { return false }
@@ -1018,16 +1018,6 @@ struct KeywordAlertMatcher: Equatable {
     let effectiveKeywords: [String]
     private let pattern: NSRegularExpression?
 
-    private init(
-        config: KeywordAlertConfig,
-        effectiveKeywords: [String],
-        pattern: NSRegularExpression?
-    ) {
-        self.config = config
-        self.effectiveKeywords = effectiveKeywords
-        self.pattern = pattern
-    }
-
     /// Android equality: config + effective
     /// keywords; the compiled pattern is derived.
     static func == (
@@ -1036,7 +1026,7 @@ struct KeywordAlertMatcher: Equatable {
     ) -> Bool {
         lhs.config == rhs.config
             && lhs.effectiveKeywords
-                == rhs.effectiveKeywords
+            == rhs.effectiveKeywords
     }
 
     /// True if alerts are enabled, `scope` is
@@ -1046,7 +1036,7 @@ struct KeywordAlertMatcher: Equatable {
         scope: KeywordAlertScope
     ) -> Bool {
         guard config.enabled,
-            config.isScopeEnabled(scope)
+              config.isScopeEnabled(scope)
         else { return false }
         return matchesCompiled(text)
     }
@@ -1058,7 +1048,7 @@ struct KeywordAlertMatcher: Equatable {
         scope: KeywordAlertScope
     ) -> [KeywordMatchSpan] {
         guard config.enabled,
-            config.isScopeEnabled(scope)
+              config.isScopeEnabled(scope)
         else { return [] }
         return findMatchesCompiled(text)
     }
@@ -1169,8 +1159,8 @@ struct KeywordAlertMatcher: Equatable {
                     in: .whitespacesAndNewlines
                 )
             if let cleanAvatar,
-                !cleanAvatar.isEmpty,
-                cleanAvatar != "\u{2014}" {
+               !cleanAvatar.isEmpty,
+               cleanAvatar != "\u{2014}" {
                 addTerm(cleanAvatar)
                 let suffix = " resident"
                 if cleanAvatar.lowercased()

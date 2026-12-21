@@ -496,10 +496,12 @@ final class TeleportDefaultMessageLabelsTests: XCTestCase {
         }
         XCTAssertEqual(
             labels.offer,
-            "L:social_teleport_default_offer_message")
+            "L:social_teleport_default_offer_message"
+        )
         XCTAssertEqual(
             labels.request,
-            "L:social_teleport_default_request_message")
+            "L:social_teleport_default_request_message"
+        )
     }
 
     func testResolveDegradesPerFieldToEnglish() {
@@ -513,10 +515,12 @@ final class TeleportDefaultMessageLabelsTests: XCTestCase {
         }
         XCTAssertEqual(
             labels.offer,
-            TeleportDefaultMessageLabels.english.offer)
+            TeleportDefaultMessageLabels.english.offer
+        )
         XCTAssertEqual(
             labels.request,
-            TeleportDefaultMessageLabels.english.request)
+            TeleportDefaultMessageLabels.english.request
+        )
     }
 
     func testResolvedFallsBackOnlyWhenBlank() {
@@ -525,12 +529,15 @@ final class TeleportDefaultMessageLabelsTests: XCTestCase {
         XCTAssertEqual(labels.resolvedOffer(message: "  "), "Join me")
         XCTAssertEqual(
             labels.resolvedOffer(message: "Come see this"),
-            "Come see this")
+            "Come see this"
+        )
         XCTAssertEqual(
             labels.resolvedRequest(message: nil),
-            "Could you send me a teleport?")
+            "Could you send me a teleport?"
+        )
         XCTAssertEqual(
             labels.resolvedRequest(message: "TP please"),
-            "TP please")
+            "TP please"
+        )
     }
 }

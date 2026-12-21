@@ -725,7 +725,8 @@ final class NotificationPresentationCoordinatorTests: XCTestCase {
         XCTAssertEqual(scheduler.timers.count, 1)
         XCTAssertEqual(
             scheduler.timers[0].delayMs,
-            NotificationPresentationCoordinator.quickReplyToastAutoDismissMs)
+            NotificationPresentationCoordinator.quickReplyToastAutoDismissMs
+        )
 
         // A different follow-up line in the same conversation inside
         // the coalesce window folds into the visible card: latest
@@ -742,7 +743,8 @@ final class NotificationPresentationCoordinatorTests: XCTestCase {
         XCTAssertTrue(scheduler.timers[0].cancelled)
         XCTAssertEqual(
             scheduler.timers[1].delayMs,
-            NotificationPresentationCoordinator.quickReplyToastAutoDismissMs)
+            NotificationPresentationCoordinator.quickReplyToastAutoDismissMs
+        )
 
         // Pause/resume keeps the quick-reply TTL.
         coordinator.pauseToastAutoDismiss(id: "im-1")
@@ -750,14 +752,16 @@ final class NotificationPresentationCoordinatorTests: XCTestCase {
         XCTAssertEqual(scheduler.timers.count, 3)
         XCTAssertEqual(
             scheduler.timers[2].delayMs,
-            NotificationPresentationCoordinator.quickReplyToastAutoDismissMs)
+            NotificationPresentationCoordinator.quickReplyToastAutoDismissMs
+        )
 
         // Dismiss-only alerts keep the 6-second TTL.
         coordinator.onLiveNotification(alertRecord(id: "a1", body: "Ping"))
         XCTAssertEqual(scheduler.timers.count, 4)
         XCTAssertEqual(
             scheduler.timers[3].delayMs,
-            NotificationPresentationCoordinator.defaultToastAutoDismissMs)
+            NotificationPresentationCoordinator.defaultToastAutoDismissMs
+        )
     }
 
     func testProtectedCapDropsNewToastInsteadOfEvictingPaused() {

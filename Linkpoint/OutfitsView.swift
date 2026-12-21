@@ -429,10 +429,11 @@ private struct OutfitsContentView: View {
                         accessibilityIdentifierPrefix: "outfits_load",
                         onRetry: {
                             Task { await controller.refreshOutfitsInventory() }
+                        },
+                        content: { _ in
+                            EmptyView()
                         }
-                    ) { _ in
-                        EmptyView()
-                    }
+                    )
                 } else if lookbookEntries.isEmpty && controller.outfitsLoadState.kind == .loading {
                     AsyncLoadStateView(
                         state: controller.outfitsLoadState,

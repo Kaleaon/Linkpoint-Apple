@@ -194,10 +194,12 @@ enum LocalChatTriggerParser {
                 return .usageError(message:
                     SlashBareTriggerUsagePolicy.message(
                         forTrimmedLine: trimmedLine,
-                        labels: usageLabels)
-                    ?? usageLabels.errorMessage(
-                        token: "whisper", prefix: "/",
-                        trimmed: trimmedLine))
+                        labels: usageLabels
+                    )
+                        ?? usageLabels.errorMessage(
+                            token: "whisper", prefix: "/",
+                            trimmed: trimmedLine
+                        ))
             }
             return .triggered(
                 text: remainder,
@@ -209,10 +211,12 @@ enum LocalChatTriggerParser {
                 return .usageError(message:
                     SlashBareTriggerUsagePolicy.message(
                         forTrimmedLine: trimmedLine,
-                        labels: usageLabels)
-                    ?? usageLabels.errorMessage(
-                        token: "say", prefix: "/",
-                        trimmed: trimmedLine))
+                        labels: usageLabels
+                    )
+                        ?? usageLabels.errorMessage(
+                            token: "say", prefix: "/",
+                            trimmed: trimmedLine
+                        ))
             }
             return .triggered(
                 text: remainder,
@@ -224,10 +228,12 @@ enum LocalChatTriggerParser {
                 return .usageError(message:
                     SlashBareTriggerUsagePolicy.message(
                         forTrimmedLine: trimmedLine,
-                        labels: usageLabels)
-                    ?? usageLabels.errorMessage(
-                        token: "shout", prefix: "/",
-                        trimmed: trimmedLine))
+                        labels: usageLabels
+                    )
+                        ?? usageLabels.errorMessage(
+                            token: "shout", prefix: "/",
+                            trimmed: trimmedLine
+                        ))
             }
             return .triggered(
                 text: remainder,
@@ -246,10 +252,12 @@ enum LocalChatTriggerParser {
                 return .usageError(message:
                     SlashBareTriggerUsagePolicy.message(
                         forTrimmedLine: trimmedLine,
-                        labels: usageLabels)
-                    ?? usageLabels.errorMessage(
-                        token: token, prefix: "/",
-                        trimmed: trimmedLine))
+                        labels: usageLabels
+                    )
+                        ?? usageLabels.errorMessage(
+                            token: token, prefix: "/",
+                            trimmed: trimmedLine
+                        ))
             }
             return .triggered(
                 text: remainder,

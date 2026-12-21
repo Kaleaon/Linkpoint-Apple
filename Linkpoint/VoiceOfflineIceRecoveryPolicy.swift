@@ -116,23 +116,27 @@ enum VoiceOfflineIceRecoveryPolicy {
         guard isCurrentSession else {
             return IceFailureDecision(
                 shouldEmitIceFailed: false,
-                action: .ignoreStaleSession)
+                action: .ignoreStaleSession
+            )
         }
         guard generationCurrent else {
             return IceFailureDecision(
                 shouldEmitIceFailed: true,
-                action: .emitOnly)
+                action: .emitOnly
+            )
         }
         if !isOnlineAtParkInstant {
             return IceFailureDecision(
                 shouldEmitIceFailed: true,
-                action: .parkOffline)
+                action: .parkOffline
+            )
         }
         if currentAttempt < maxAttempts {
             if retryAlreadyTriggered {
                 return IceFailureDecision(
                     shouldEmitIceFailed: true,
-                    action: .alreadyRetrying)
+                    action: .alreadyRetrying
+                )
             }
             return IceFailureDecision(
                 shouldEmitIceFailed: true,
@@ -140,11 +144,14 @@ enum VoiceOfflineIceRecoveryPolicy {
                     nextAttempt: currentAttempt + 1,
                     immediateTurnRetry: currentAttempt == 0
                         && !startedWithCachedIceServers
-                        && hasCachedIceServers))
+                        && hasCachedIceServers
+                )
+            )
         }
         return IceFailureDecision(
             shouldEmitIceFailed: true,
-            action: .terminateContinuity)
+            action: .terminateContinuity
+        )
     }
 
     /// The session-event collector must not re-handle

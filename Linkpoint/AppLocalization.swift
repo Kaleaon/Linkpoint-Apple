@@ -567,11 +567,12 @@ enum AppLocalization {
     private static let rawCatalogStrings: [String: Any]? = {
         #if SWIFT_PACKAGE
             guard let url = Bundle.module.url(
-                forResource: "Localizable", withExtension: "xcstrings"),
-                let data = try? Data(contentsOf: url),
-                let root = try? JSONSerialization.jsonObject(with: data)
-                    as? [String: Any],
-                let strings = root["strings"] as? [String: Any]
+                      forResource: "Localizable", withExtension: "xcstrings"
+                  ),
+                  let data = try? Data(contentsOf: url),
+                  let root = try? JSONSerialization.jsonObject(with: data)
+                  as? [String: Any],
+                  let strings = root["strings"] as? [String: Any]
             else { return nil }
             return strings
         #else

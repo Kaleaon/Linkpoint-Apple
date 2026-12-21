@@ -505,25 +505,32 @@ final class RadarScreenTests: XCTestCase {
         // (renders "—" / omitted), huge saturates instead of
         // trapping in Int(rounded()). Android b03adaae.
         XCTAssertEqual(
-            RadarDistanceRounding.displayRoundedMeters(distanceMeters: 0), 0)
+            RadarDistanceRounding.displayRoundedMeters(distanceMeters: 0), 0
+        )
         XCTAssertEqual(
-            RadarDistanceRounding.displayRoundedMeters(distanceMeters: 14.4), 14)
+            RadarDistanceRounding.displayRoundedMeters(distanceMeters: 14.4), 14
+        )
         XCTAssertEqual(
-            RadarDistanceRounding.displayRoundedMeters(distanceMeters: 14.5), 15)
+            RadarDistanceRounding.displayRoundedMeters(distanceMeters: 14.5), 15
+        )
         XCTAssertNil(RadarDistanceRounding.displayRoundedMeters(distanceMeters: -5))
         XCTAssertNil(RadarDistanceRounding.displayRoundedMeters(distanceMeters: .nan))
         XCTAssertNil(
-            RadarDistanceRounding.displayRoundedMeters(distanceMeters: .infinity))
+            RadarDistanceRounding.displayRoundedMeters(distanceMeters: .infinity)
+        )
         XCTAssertEqual(
             RadarDistanceRounding.displayRoundedMeters(distanceMeters: 1e30),
-            Int.max)
+            Int.max
+        )
         XCTAssertNil(RadarDistanceRounding.saturatingRoundedMeters(.nan))
         XCTAssertEqual(
-            RadarDistanceRounding.saturatingRoundedMeters(-1e30), Int.min)
+            RadarDistanceRounding.saturatingRoundedMeters(-1e30), Int.min
+        )
         XCTAssertEqual(MinimapDistanceLabel.text(metres: -5), "\u{2014}")
         XCTAssertEqual(MinimapDistanceLabel.text(metres: .nan), "\u{2014}")
         XCTAssertEqual(
-            MinimapDistanceLabel.text(metres: 1e30), "\(Int.max) m")
+            MinimapDistanceLabel.text(metres: 1e30), "\(Int.max) m"
+        )
     }
 
     func testReminderToneBannerRoleMapping() {

@@ -1,8 +1,8 @@
 // Linkpoint for iOS — Unit tests for wired Metal renderer, resource pool,
 // grounded local-world terrain, and unified shape editor policies.
 
-import XCTest
 @testable import LinkpointCore
+import XCTest
 
 final class RendererAndTerrainPolicyWiringTests: XCTestCase {
     // MARK: - TextureCompressionPolicy wiring

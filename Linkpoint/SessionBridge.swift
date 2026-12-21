@@ -14696,7 +14696,7 @@ extension SessionBridge {
                         return (cachedPicks, nil, false)
                     }
                     do {
-                        return (try await session.requestPicks(avatarId: coreId), nil, false)
+                        return await (try session.requestPicks(avatarId: coreId), nil, false)
                     } catch is CancellationError {
                         return ([], nil, true)
                     } catch {
@@ -14708,7 +14708,7 @@ extension SessionBridge {
                         return (cachedClassifieds, nil, false)
                     }
                     do {
-                        return (try await session.requestClassifieds(avatarId: coreId), nil, false)
+                        return await (try session.requestClassifieds(avatarId: coreId), nil, false)
                     } catch is CancellationError {
                         return ([], nil, true)
                     } catch {
@@ -14735,7 +14735,7 @@ extension SessionBridge {
 
                 let detailWork: [LiveProfileDetailWorkItem] =
                     corePicks.prefix(ResidentProfileDetailBatcher.maxDetailItems).map { .pick($0) }
-                    + coreClassifieds.prefix(ResidentProfileDetailBatcher.maxDetailItems).map { .classified($0) }
+                        + coreClassifieds.prefix(ResidentProfileDetailBatcher.maxDetailItems).map { .classified($0) }
 
                 let detailResults = await ResidentProfileDetailBatcher.mapOrdered(
                     detailWork,

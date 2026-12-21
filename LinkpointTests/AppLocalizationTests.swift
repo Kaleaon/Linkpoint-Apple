@@ -743,68 +743,89 @@ final class BidiIsolationPolicyTests: XCTestCase {
     func testIsolateLtrWrapsOnlyInRtl() {
         XCTAssertEqual(
             BidiIsolationPolicy.isolateLtr("L$ 250", locale: arabic),
-            "\u{2066}L$ 250\u{2069}")
+            "\u{2066}L$ 250\u{2069}"
+        )
         XCTAssertEqual(
             BidiIsolationPolicy.isolateLtr("L$ 250", locale: english),
-            "L$ 250")
+            "L$ 250"
+        )
         XCTAssertEqual(
-            BidiIsolationPolicy.isolateLtr("", locale: arabic), "")
+            BidiIsolationPolicy.isolateLtr("", locale: arabic), ""
+        )
     }
 
     func testIsolateLtrDoesNotDoubleWrap() {
         let wrapped = "\u{2066}L$ 250\u{2069}"
         XCTAssertEqual(
             BidiIsolationPolicy.isolateLtr(wrapped, locale: arabic),
-            wrapped)
+            wrapped
+        )
     }
 
     func testIsolateBidiUsesFsiAndAcceptsAnyOuterIsolate() {
         XCTAssertEqual(
             BidiIsolationPolicy.isolateBidi("Kaleaon", locale: arabic),
-            "\u{2068}Kaleaon\u{2069}")
+            "\u{2068}Kaleaon\u{2069}"
+        )
         for opener in ["\u{2066}", "\u{2067}", "\u{2068}"] {
             let wrapped = "\(opener)Kaleaon\u{2069}"
             XCTAssertEqual(
                 BidiIsolationPolicy.isolateBidi(
-                    wrapped, locale: arabic),
-                wrapped)
+                    wrapped, locale: arabic
+                ),
+                wrapped
+            )
         }
         XCTAssertEqual(
             BidiIsolationPolicy.isolateBidi("Kaleaon", locale: english),
-            "Kaleaon")
+            "Kaleaon"
+        )
     }
 
     func testHasOuterIsolateRejectsEarlyCloseAndUnbalanced() {
         XCTAssertFalse(BidiIsolationPolicy.hasOuterIsolate(
-            "\u{2066}a\u{2069}b\u{2069}", opening: nil))
+            "\u{2066}a\u{2069}b\u{2069}", opening: nil
+        ))
         XCTAssertFalse(BidiIsolationPolicy.hasOuterIsolate(
-            "\u{2066}a", opening: nil))
+            "\u{2066}a", opening: nil
+        ))
         XCTAssertFalse(BidiIsolationPolicy.hasOuterIsolate(
-            "a\u{2069}", opening: nil))
+            "a\u{2069}", opening: nil
+        ))
         XCTAssertTrue(BidiIsolationPolicy.hasOuterIsolate(
             "\u{2066}a\u{2068}b\u{2069}c\u{2069}",
-            opening: BidiIsolationPolicy.lri))
+            opening: BidiIsolationPolicy.lri
+        ))
     }
 
     func testCommerceLabelsIsolateOnlyInRtl() {
         XCTAssertEqual(
             ObjectBuySheetLogic.priceFormatted(
-                price: 250, locale: arabic),
-            "\u{2066}L$250\u{2069}")
+                price: 250, locale: arabic
+            ),
+            "\u{2066}L$250\u{2069}"
+        )
         XCTAssertEqual(
             ObjectBuySheetLogic.priceFormatted(
-                price: 250, locale: english),
-            "L$250")
+                price: 250, locale: english
+            ),
+            "L$250"
+        )
         XCTAssertEqual(
             ObjectBuySheetLogic.balanceFormatted(
-                balance: nil, locale: arabic),
-            "—")
+                balance: nil, locale: arabic
+            ),
+            "—"
+        )
         XCTAssertEqual(
             ObjectBuySheetLogic.remainingFormatted(
-                balance: 0, price: 250, locale: arabic),
-            "\u{2066}-L$250\u{2069}")
+                balance: 0, price: 250, locale: arabic
+            ),
+            "\u{2066}-L$250\u{2069}"
+        )
         XCTAssertEqual(
             ObjectBuySheetLogic.formatLinden(Int.min),
-            "-9,223,372,036,854,775,808")
+            "-9,223,372,036,854,775,808"
+        )
     }
 }

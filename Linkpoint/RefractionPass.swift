@@ -156,7 +156,7 @@ struct RefractionPassEngine {
     /// Optional target builder returning the offscreen target along with both its
     /// colour texture and sampleable depth texture (`DEPTH_ATTACHMENT | SAMPLEABLE`).
     /// When provided, `RefractionPass` prefers this closure over `createTarget`.
-    var createTargetWithDepth: ((AnyObject, Int, Int) -> (target: AnyObject, colourTexture: AnyObject, depthTexture: AnyObject)?)? = nil
+    var createTargetWithDepth: ((AnyObject, Int, Int) -> (target: AnyObject, colourTexture: AnyObject, depthTexture: AnyObject)?)?
     /// Render one view into its target, between
     /// beginFrame and endFrame (the trunk's
     /// `Renderer.render(view)`).

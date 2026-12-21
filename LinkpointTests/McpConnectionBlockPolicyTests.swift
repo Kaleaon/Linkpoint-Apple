@@ -17,7 +17,8 @@ final class McpConnectionBlockPolicyTests: XCTestCase {
             transport: McpConnectionBlockPolicy.transportHttp,
             endpointUrl: "https://tunnel.example.org/mcp",
             bearerToken: "bearer-1234567890",
-            serverRunning: true)
+            serverRunning: true
+        )
         XCTAssertTrue(block.contains("Status: READY"))
         XCTAssertTrue(block.contains("Endpoint: https://tunnel.example.org/mcp"))
         XCTAssertTrue(block.contains("Authorization: Bearer bearer-1234567890"))
@@ -34,7 +35,8 @@ final class McpConnectionBlockPolicyTests: XCTestCase {
             transport: McpConnectionBlockPolicy.transportRelay,
             endpointUrl: "wss://relay.example.org/relay/room?role=client",
             bearerToken: "bearer-1234567890",
-            serverRunning: true)
+            serverRunning: true
+        )
         XCTAssertTrue(block.contains("Status: READY"))
         XCTAssertTrue(block.contains("Authorization: Bearer <Token>"))
         XCTAssertTrue(block.contains("Relay: wss://relay.example.org/relay/room"))
@@ -47,7 +49,8 @@ final class McpConnectionBlockPolicyTests: XCTestCase {
             transport: McpConnectionBlockPolicy.transportRelay,
             endpointUrl: "wss://your-relay.example.com/mcp-relay",
             bearerToken: "bearer-1234567890",
-            serverRunning: true)
+            serverRunning: true
+        )
         XCTAssertTrue(block.contains("Status: NOT READY YET"))
         XCTAssertTrue(block.contains("placeholder"))
         XCTAssertFalse(block.contains("Status: READY"))
@@ -58,7 +61,8 @@ final class McpConnectionBlockPolicyTests: XCTestCase {
             transport: McpConnectionBlockPolicy.transportHttp,
             endpointUrl: "http://127.0.0.1:8765/mcp",
             bearerToken: "bearer-1234567890",
-            serverRunning: false)
+            serverRunning: false
+        )
         XCTAssertTrue(block.contains("Status: NOT READY YET"))
         XCTAssertTrue(block.contains("not started yet"))
         XCTAssertTrue(block.contains("not over the internet"))
@@ -71,7 +75,8 @@ final class McpConnectionBlockPolicyTests: XCTestCase {
             transport: McpConnectionBlockPolicy.transportHttp,
             endpointUrl: "http://127.0.0.1:8765/mcp",
             bearerToken: "  ",
-            serverRunning: true)
+            serverRunning: true
+        )
         XCTAssertTrue(block.contains("Status: NOT READY YET"))
         XCTAssertTrue(block.contains("no Bearer token"))
         XCTAssertFalse(block.contains("Authorization: Bearer"))
@@ -82,7 +87,8 @@ final class McpConnectionBlockPolicyTests: XCTestCase {
             transport: McpConnectionBlockPolicy.transportHttp,
             endpointUrl: "https://192.168.1.40:8765/mcp",
             bearerToken: "bearer-1234567890",
-            serverRunning: true)
+            serverRunning: true
+        )
         XCTAssertTrue(block.contains("Status: NOT READY YET"))
         XCTAssertTrue(block.contains("not over the internet"))
         XCTAssertTrue(block.contains("Internet WSS Relay"))
@@ -96,7 +102,8 @@ final class McpConnectionBlockPolicyTests: XCTestCase {
                 transport: McpConnectionBlockPolicy.transportHttp,
                 endpointUrl: localUrl,
                 bearerToken: "bearer-1234567890",
-                serverRunning: true)
+                serverRunning: true
+            )
             XCTAssertTrue(localBlock.contains("Status: NOT READY YET"))
             XCTAssertTrue(localBlock.contains("not over the internet"))
         }
@@ -104,34 +111,47 @@ final class McpConnectionBlockPolicyTests: XCTestCase {
             transport: McpConnectionBlockPolicy.transportHttp,
             endpointUrl: "wss://relay.example.org/relay/room",
             bearerToken: "bearer-1234567890",
-            serverRunning: true)
+            serverRunning: true
+        )
         XCTAssertTrue(publicBlock.contains("Status: READY"))
     }
 
     func testClientRelayEndpointFlipsAppRoleToClient() {
         XCTAssertEqual(
             McpConnectionBlockPolicy.clientRelayEndpoint(
-                "wss://relay.example.org/relay/room123?role=app"),
-            "wss://relay.example.org/relay/room123?role=client")
+                "wss://relay.example.org/relay/room123?role=app"
+            ),
+            "wss://relay.example.org/relay/room123?role=client"
+        )
         XCTAssertEqual(
             McpConnectionBlockPolicy.clientRelayEndpoint(
-                "wss://relay.example.org/relay/room123"),
-            "wss://relay.example.org/relay/room123?role=client")
+                "wss://relay.example.org/relay/room123"
+            ),
+            "wss://relay.example.org/relay/room123?role=client"
+        )
     }
 
     func testPlaceholderDetectionCoversScreenStandIns() {
         XCTAssertTrue(McpConnectionBlockPolicy.isPlaceholderEndpoint(""))
         XCTAssertTrue(
             McpConnectionBlockPolicy.isPlaceholderEndpoint(
-                "https://<wifi-ip>:8765/mcp"))
+                "https://<wifi-ip>:8765/mcp"
+            )
+        )
         XCTAssertTrue(
             McpConnectionBlockPolicy.isPlaceholderEndpoint(
-                "https://your-tunnel.example.com/mcp"))
+                "https://your-tunnel.example.com/mcp"
+            )
+        )
         XCTAssertFalse(
             McpConnectionBlockPolicy.isPlaceholderEndpoint(
-                "http://127.0.0.1:8765/mcp"))
+                "http://127.0.0.1:8765/mcp"
+            )
+        )
         XCTAssertFalse(
             McpConnectionBlockPolicy.isPlaceholderEndpoint(
-                "wss://relay.example.org/relay/room"))
+                "wss://relay.example.org/relay/room"
+            )
+        )
     }
 }

@@ -67,6 +67,7 @@
   ],
   "perLocale": {
     "es": [
+      "inventory_properties_sale_original",
       "screen.chat",
       "screen.radar",
       "shell.app_shell.eep_preset_label",
@@ -204,6 +205,7 @@
       "common.details",
       "common.offline",
       "common.online",
+      "inventory_properties_sale_original",
       "login.grid",
       "more_outfits_short",
       "screen.cache",
@@ -306,6 +308,7 @@
       "common.item",
       "common.offline",
       "common.online",
+      "inventory_properties_sale_original",
       "screen.cache",
       "screen.login",
       "screen.radar",
@@ -350,7 +353,8 @@
       "shell.docked.coord_z",
       "shell.help.report_issue_on_github",
       "shell.inventory_ext.teleport_destination_label",
-      "typed.radar_band.out_of_range_ring"
+      "typed.radar_band.out_of_range_ring",
+      "world_chat_channel_label"
     ],
     "ru": [
       "shell.appearance.color_swatch_a11y_label"

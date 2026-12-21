@@ -189,7 +189,6 @@ public enum MapSearchTeleportPolicy {
         return "Teleport to \"" + regionName + "\" failed: " + r
     }
 
-
     // MapBlockReply merge: store blocks with x>0||y>0 keyed (x,y);
     // complete a name-lookup waiter only on match, canonical sentinel
     // (0,0,blank), no target, or empty reply after active window.
@@ -262,15 +261,13 @@ public enum MapSearchTeleportPolicy {
         for region in onlineRegions.prefix(maxRegions) {
             let handle = regionHandle(gridX: region.gx, gridY: region.gy)
             for category in allowedCategories {
-                for wireType in category.requestWireTypes(for: accountMaturity) {
-                    if cache.shouldRequest(
-                        regionHandle: handle,
-                        category: category,
-                        wireItemType: wireType,
-                        at: date
-                    ) {
-                        planned.append((regionHandle: handle, category: category, wireItemType: wireType))
-                    }
+                for wireType in category.requestWireTypes(for: accountMaturity) where cache.shouldRequest(
+                    regionHandle: handle,
+                    category: category,
+                    wireItemType: wireType,
+                    at: date
+                ) {
+                    planned.append((regionHandle: handle, category: category, wireItemType: wireType))
                 }
             }
         }

@@ -10,7 +10,8 @@ final class PeopleResidentFallbackPolicyTests: XCTestCase {
     private func name(_ value: String?, hide: Bool = false) -> String {
         PeopleResidentFallbackPolicy.displayName(
             value, hideNames: hide,
-            residentFallback: "Resident", aResidentFallback: "A resident")
+            residentFallback: "Resident", aResidentFallback: "A resident"
+        )
     }
 
     func testPresentNameWins() {

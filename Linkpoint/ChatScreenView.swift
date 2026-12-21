@@ -120,8 +120,8 @@ struct ChatScreenView: View {
                 ForEach(
                     ChatChromeOverflowPolicy.overflowItems(
                         segment: selectedSegment,
-                        translationAvailable:
-                            translationAvailable),
+                        translationAvailable: translationAvailable
+                    ),
                     id: \.self
                 ) { item in
                     switch item {
@@ -133,13 +133,15 @@ struct ChatScreenView: View {
                         } label: {
                             Label(
                                 L10n.Shell.Chat.logsButton.key,
-                                systemImage:
-                                    "doc.text.magnifyingglass")
+                                systemImage: "doc.text.magnifyingglass"
+                            )
                         }
                         .accessibilityIdentifier(
-                            "chat_screen_logs_button")
+                            "chat_screen_logs_button"
+                        )
                         .accessibilityLabel(
-                            L10n.Shell.Chat.logsA11y.key)
+                            L10n.Shell.Chat.logsA11y.key
+                        )
                     case .translate:
                         Button {
                             socialChatStore
@@ -150,16 +152,20 @@ struct ChatScreenView: View {
                                 systemImage: socialChatStore
                                     .translateIncomingChat
                                     ? "checkmark"
-                                    : "character.bubble")
+                                    : "character.bubble"
+                            )
                         }
                         .accessibilityIdentifier(
-                            "local_chat_translate_toggle")
+                            "local_chat_translate_toggle"
+                        )
                         .accessibilityLabel(
-                            L10n.Settings.translateChat.key)
+                            L10n.Settings.translateChat.key
+                        )
                         .accessibilityAddTraits(
                             socialChatStore
                                 .translateIncomingChat
-                                ? .isSelected : [])
+                                ? .isSelected : []
+                        )
                     }
                 }
             } label: {
@@ -170,9 +176,11 @@ struct ChatScreenView: View {
             .buttonStyle(.bordered)
             .frame(minHeight: 48)
             .accessibilityIdentifier(
-                "chat_screen_chrome_overflow")
+                "chat_screen_chrome_overflow"
+            )
             .accessibilityLabel(
-                L10n.Shell.Ui.moreActions.key)
+                L10n.Shell.Ui.moreActions.key
+            )
 
             NotificationBellButton()
         }
@@ -436,7 +444,6 @@ private struct LocalChatPaneView: View {
                         .accessibilityIdentifier("local_chat_recent_lines_menu")
                         .accessibilityLabel(L10n.Shell.Chat.recentLinesA11y.key)
                     }
-
                 }
                 .padding(.horizontal, 12)
             }
@@ -794,15 +801,13 @@ private struct LocalChatTranscriptView: View {
                         LocalChatRowView(
                             line: line,
                             hideResidentNames: hideResidentNames,
-                            keywordMatcher:
-                            KeywordAlertMatcher.compile(
+                            keywordMatcher: KeywordAlertMatcher.compile(
                                 config: voiceStore
                                     .keywordAlertConfig,
                                 avatarName: lifecycleStore
                                     .signedInDisplayName
                             ),
-                            keywordHighlightStyle:
-                            voiceStore.keywordAlertConfig
+                            keywordHighlightStyle: voiceStore.keywordAlertConfig
                                 .highlightStyle,
                             searchQuery: activeSearchQuery,
                             activeSearchMatch: activeSearchMatch,
@@ -1149,8 +1154,7 @@ private struct LocalChatRowView: View {
                     if keywordMatched {
                         KeywordAlertBadgeView(
                             style: keywordHighlightStyle,
-                            identifier:
-                            "chat_keyword_alert_badge_\(line.id)"
+                            identifier: "chat_keyword_alert_badge_\(line.id)"
                         )
                     }
                     timestampView
@@ -1167,12 +1171,10 @@ private struct LocalChatRowView: View {
                                         SharedLinkListView
                                             .displayLabel(
                                                 for: span,
-                                                resolvedName:
-                                                linkLabelProvider?(
+                                                resolvedName: linkLabelProvider?(
                                                     span
                                                 ),
-                                                isLoading:
-                                                isLinkLoadingProvider?(
+                                                isLoading: isLinkLoadingProvider?(
                                                     span
                                                 ) ?? false
                                             )
@@ -1200,7 +1202,7 @@ private struct LocalChatRowView: View {
                         ? Color.accentColor.opacity(0.15)
                         : keywordMatched
                         ? keywordHighlightColor
-                            .opacity(0.12)
+                        .opacity(0.12)
                         : Color.clear
                 )
                 .clipShape(RoundedRectangle(cornerRadius: 6))
@@ -1300,7 +1302,6 @@ private struct LocalChatRowView: View {
             .foregroundStyle(.secondary)
     }
 }
-
 
 /// Declutter slice 3 (#2444, Android 2f648f67): the
 /// chat header keeps presence + notifications visible;

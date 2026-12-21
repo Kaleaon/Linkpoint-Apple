@@ -206,7 +206,8 @@ public struct ScheduledEventReminder: Identifiable, Codable, Equatable, Sendable
         self.durationMinutes = clampedDuration
         self.leadTimeMinutes = clampedLead
         self.fireTimeUtcMs = fireTimeUtcMs ?? saturatingSubtractMs(
-            startTimeUtcMs, saturatingMinutesToMs(clampedLead))
+            startTimeUtcMs, saturatingMinutesToMs(clampedLead)
+        )
         self.snoozeCount = max(snoozeCount, 0)
         self.source = source
     }
@@ -221,7 +222,8 @@ public struct ScheduledEventReminder: Identifiable, Codable, Equatable, Sendable
 
     public var endTimeUtcMs: Int64 {
         saturatingAddMs(
-            startTimeUtcMs, saturatingMinutesToMs(max(durationMinutes, 15)))
+            startTimeUtcMs, saturatingMinutesToMs(max(durationMinutes, 15))
+        )
     }
 
     public var endDate: Date {
@@ -261,7 +263,8 @@ public struct ScheduledEventReminder: Identifiable, Codable, Equatable, Sendable
         let nowMs = Int64((now.timeIntervalSince1970 * 1_000.0).rounded())
         var copy = self
         copy.fireTimeUtcMs = saturatingAddMs(
-            nowMs, saturatingMinutesToMs(clampedMinutes))
+            nowMs, saturatingMinutesToMs(clampedMinutes)
+        )
         copy.snoozeCount = snoozeCount == Int.max ? Int.max : snoozeCount + 1
         return copy
     }

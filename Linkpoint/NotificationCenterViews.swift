@@ -548,13 +548,13 @@ struct ScriptDebitCautionModalView: View {
                                 ),
                             object: prompt.objectName.isEmpty
                                 ? L10n.Shell.Notifications
-                                    .scriptedObject
-                                    .localized(in: locale)
+                                .scriptedObject
+                                .localized(in: locale)
                                 : prompt.objectName,
                             owner: prompt.objectOwner.isEmpty
                                 ? L10n.Shell.Notifications
-                                    .unknownOwner
-                                    .localized(in: locale)
+                                .unknownOwner
+                                .localized(in: locale)
                                 : prompt.objectOwner,
                             body: NotificationCenterPolicy
                                 .cautionBody(

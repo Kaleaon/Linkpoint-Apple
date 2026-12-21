@@ -1,8 +1,9 @@
 // Mirror cycle 498 — reflow / overflow policy tests.
-// Android origin: PR #257 ReflowAndOverflowUiTest boundary cases
-// (320/360/419 collapse; 420 at 1.0 and 1.3 stays expanded; 480 at
-// 1.35 and 840 at 2.0 collapse), translated to iOS points / Dynamic
-// Type scale, plus the defect fixes documented in the policy file.
+// Android origin: PR #257 ReflowAndOverflowUiTest boundary cases,
+// updated by declutter slice 5 (c383a0f6: 420/720/839 collapse;
+// 840 at 1.0 and 1.3 stays expanded; 480 at 1.35 and 840 at 2.0
+// collapse), translated to iOS points / Dynamic Type scale, plus
+// the defect fixes documented in the policy file.
 
 import XCTest
 #if canImport(LinkpointCore)
@@ -16,14 +17,17 @@ final class ReflowOverflowPolicyTests: XCTestCase {
         XCTAssertTrue(ReflowOverflowPolicy.shouldCollapseHeaderActions(availableWidth: 320, textScale: 1.0))
         XCTAssertTrue(ReflowOverflowPolicy.shouldCollapseHeaderActions(availableWidth: 360, textScale: 1.0))
         XCTAssertTrue(ReflowOverflowPolicy.shouldCollapseHeaderActions(availableWidth: 419, textScale: 1.0))
+        XCTAssertTrue(ReflowOverflowPolicy.shouldCollapseHeaderActions(availableWidth: 420, textScale: 1.0))
+        XCTAssertTrue(ReflowOverflowPolicy.shouldCollapseHeaderActions(availableWidth: 720, textScale: 1.15))
+        XCTAssertTrue(ReflowOverflowPolicy.shouldCollapseHeaderActions(availableWidth: 839, textScale: 1.0))
         XCTAssertTrue(ReflowOverflowPolicy.shouldCollapseHeaderActions(availableWidth: 480, textScale: 1.35))
         XCTAssertTrue(ReflowOverflowPolicy.shouldCollapseHeaderActions(availableWidth: 840, textScale: 2.0))
     }
 
     func testStaysExpandedOnWideWidthAtNormalTextScale() {
-        XCTAssertFalse(ReflowOverflowPolicy.shouldCollapseHeaderActions(availableWidth: 420, textScale: 1.0))
-        XCTAssertFalse(ReflowOverflowPolicy.shouldCollapseHeaderActions(availableWidth: 420, textScale: 1.3))
-        XCTAssertFalse(ReflowOverflowPolicy.shouldCollapseHeaderActions(availableWidth: 720, textScale: 1.15))
+        XCTAssertFalse(ReflowOverflowPolicy.shouldCollapseHeaderActions(availableWidth: 840, textScale: 1.0))
+        XCTAssertFalse(ReflowOverflowPolicy.shouldCollapseHeaderActions(availableWidth: 840, textScale: 1.3))
+        XCTAssertFalse(ReflowOverflowPolicy.shouldCollapseHeaderActions(availableWidth: 1280, textScale: 1.15))
     }
 
     func testUnmeasuredWidthCollapsesFailSafe() {
@@ -34,9 +38,9 @@ final class ReflowOverflowPolicyTests: XCTestCase {
     }
 
     func testTextScaleIsClamped() {
-        XCTAssertFalse(ReflowOverflowPolicy.shouldCollapseHeaderActions(availableWidth: 720, textScale: 0.5))
-        XCTAssertFalse(ReflowOverflowPolicy.shouldCollapseHeaderActions(availableWidth: 720, textScale: .nan))
-        XCTAssertFalse(ReflowOverflowPolicy.shouldCollapseHeaderActions(availableWidth: 720, textScale: .infinity))
+        XCTAssertFalse(ReflowOverflowPolicy.shouldCollapseHeaderActions(availableWidth: 840, textScale: 0.5))
+        XCTAssertFalse(ReflowOverflowPolicy.shouldCollapseHeaderActions(availableWidth: 840, textScale: .nan))
+        XCTAssertFalse(ReflowOverflowPolicy.shouldCollapseHeaderActions(availableWidth: 840, textScale: .infinity))
     }
 
     private func headerActions() -> [ReflowOverflowAction] {

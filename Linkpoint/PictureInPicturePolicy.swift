@@ -309,8 +309,7 @@ public struct PictureInPictureAnnouncementLabels: Equatable, Sendable {
         )
         if trimmed.isEmpty
             || trimmed.hasPrefix("shell.pip.")
-            || trimmed.hasPrefix("pip_announcement")
-        {
+            || trimmed.hasPrefix("pip_announcement") {
             return fallback
         }
         return raw

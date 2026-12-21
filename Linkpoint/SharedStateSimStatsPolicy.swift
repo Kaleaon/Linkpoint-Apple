@@ -2011,8 +2011,7 @@ struct UploadDefaultAndThumbnailAssetLabels: Equatable {
                     L10n.Shell.Upload.defaultAssetDescription
                 ),
                 key: L10n.Shell.Upload.defaultAssetDescription,
-                androidKey:
-                    "commerce_upload_default_asset_description"
+                androidKey: "commerce_upload_default_asset_description"
             ) ?? english.defaultAssetDescription,
             thumbnailAssetName: template(
                 localized(L10n.Shell.Thumbnail.uploadAssetName),
@@ -2139,8 +2138,7 @@ struct InventoryClipboardPasteAndTextureClipLabels: Equatable {
                 ),
                 key: L10n.Shell.InventoryExt
                     .clipboardPasteAsLinkFailed,
-                androidKey:
-                    "inventory_clipboard_paste_as_link_failed"
+                androidKey: "inventory_clipboard_paste_as_link_failed"
             ) ?? english.pasteAsLinkFailed,
             textureUuidClipLabel: plain(
                 localized(
@@ -2226,14 +2224,12 @@ struct ProfileClassifiedAndUuidClipLabels: Equatable {
             classifiedDefaultTitle: plain(
                 localized(L10n.Profile.classifiedDefaultTitle),
                 key: L10n.Profile.classifiedDefaultTitle,
-                androidKey:
-                    "social_profile_classified_ad_default_title"
+                androidKey: "social_profile_classified_ad_default_title"
             ) ?? english.classifiedDefaultTitle,
             residentUuidClipLabel: plain(
                 localized(L10n.Profile.residentUuidClipLabel),
                 key: L10n.Profile.residentUuidClipLabel,
-                androidKey:
-                    "social_profile_resident_uuid_clip_label"
+                androidKey: "social_profile_resident_uuid_clip_label"
             ) ?? english.residentUuidClipLabel
         )
     }

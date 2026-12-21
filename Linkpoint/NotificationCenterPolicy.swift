@@ -711,8 +711,7 @@ struct NotificationBellAndCalendarChooserLabels: Equatable {
             notifications: plain(
                 localized(L10n.Shell.Notifications.title),
                 key: L10n.Shell.Notifications.title,
-                androidKey:
-                    "shell_notification_center_notifications"
+                androidKey: "shell_notification_center_notifications"
             ) ?? english.notifications,
             unreadTemplate: template(
                 localized(L10n.Shell.Notifications.bellUnreadCd),
@@ -726,8 +725,7 @@ struct NotificationBellAndCalendarChooserLabels: Equatable {
                 ),
                 key: L10n.Shell.Notifications
                     .bellSecurityWarningCd,
-                androidKey:
-                    "shell_notification_bell_security_warning_cd"
+                androidKey: "shell_notification_bell_security_warning_cd"
             ) ?? english.securityWarning,
             doNotDisturb: plain(
                 localized(
@@ -735,16 +733,14 @@ struct NotificationBellAndCalendarChooserLabels: Equatable {
                 ),
                 key: L10n.Shell.Notifications
                     .bellDoNotDisturbCd,
-                androidKey:
-                    "shell_notification_bell_do_not_disturb_cd"
+                androidKey: "shell_notification_bell_do_not_disturb_cd"
             ) ?? english.doNotDisturb,
             saveEventChooserTitle: plain(
                 localized(
                     L10n.Shell.Calendar.saveEventChooserTitle
                 ),
                 key: L10n.Shell.Calendar.saveEventChooserTitle,
-                androidKey:
-                    "social_calendar_save_event_chooser_title"
+                androidKey: "social_calendar_save_event_chooser_title"
             ) ?? english.saveEventChooserTitle
         )
     }
@@ -841,8 +837,7 @@ struct ScriptCautionAndGroupNoticeLabels: Equatable {
                 ),
                 key: L10n.Shell.Notifications
                     .scriptCautionAnnouncement,
-                androidKey:
-                    "social_script_caution_announcement"
+                androidKey: "social_script_caution_announcement"
             ) ?? english.announcementTemplate,
             groupNoticeFallback: plain(
                 localized(
@@ -851,8 +846,7 @@ struct ScriptCautionAndGroupNoticeLabels: Equatable {
                 ),
                 key: L10n.Shell.Notifications
                     .groupNoticeFallback,
-                androidKey:
-                    "social_info_group_notice_fallback"
+                androidKey: "social_info_group_notice_fallback"
             ) ?? english.groupNoticeFallback
         )
     }
@@ -921,7 +915,7 @@ struct ScriptCautionAndGroupNoticeLabels: Equatable {
             in: .whitespacesAndNewlines
         )
         var stripped = trimmed
-        for n in 1...4 {
+        for n in 1 ... 4 {
             let token = "%\(n)$@"
             guard trimmed.components(
                 separatedBy: token

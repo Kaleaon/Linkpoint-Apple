@@ -157,7 +157,8 @@ public enum RegionRestartCountdownPolicy {
         return .restarting(
             regionName: region,
             durationSeconds: durationSeconds(input: input,
-                                             combined: combined))
+                                             combined: combined)
+        )
     }
 
     /// Param name wins, then a name in the text, then the
@@ -166,7 +167,8 @@ public enum RegionRestartCountdownPolicy {
                            combined: String) -> String? {
         let lowered = Dictionary(
             input.params.map { ($0.key.lowercased(), $0.value) },
-            uniquingKeysWith: { first, _ in first })
+            uniquingKeysWith: { first, _ in first }
+        )
         for key in regionNameKeys {
             if let value = lowered[key]?
                 .trimmingCharacters(in: .whitespacesAndNewlines),
@@ -201,7 +203,8 @@ public enum RegionRestartCountdownPolicy {
                                 combined: String) -> Int? {
         let lowered = Dictionary(
             input.params.map { ($0.key.lowercased(), $0.value) },
-            uniquingKeysWith: { first, _ in first })
+            uniquingKeysWith: { first, _ in first }
+        )
         for key in explicitSecondKeys {
             if let raw = lowered[key] {
                 return validatedSeconds(raw, multiplier: 1)
@@ -226,8 +229,9 @@ public enum RegionRestartCountdownPolicy {
     static func validatedSeconds(_ raw: String,
                                  multiplier: Double) -> Int? {
         guard let value = Double(
-            raw.trimmingCharacters(in: .whitespaces)),
-            value.isFinite, value >= 0 else { return nil }
+                  raw.trimmingCharacters(in: .whitespaces)
+              ),
+              value.isFinite, value >= 0 else { return nil }
         let seconds = value * multiplier
         guard seconds.isFinite,
               seconds <= Double(maxDurationSeconds) else { return nil }
@@ -383,14 +387,16 @@ public enum RegionRestartStateMachine {
         case .restarting(let region, let duration):
             let restartAt = duration.map { seconds -> Int64 in
                 let (value, overflow) = nowMs.addingReportingOverflow(
-                    Int64(seconds) * 1000)
+                    Int64(seconds) * 1000
+                )
                 return overflow ? Int64.max : value
             }
             guard let current else {
                 return .updated(RegionRestartState(
                     regionName: region, restartAtMs: restartAt,
                     rawMessage: rawMessage,
-                    notificationId: notificationId, modal: modal))
+                    notificationId: notificationId, modal: modal
+                ))
             }
             if let region, let active = current.regionName,
                !sameRegion(region, active) {
@@ -399,7 +405,9 @@ public enum RegionRestartStateMachine {
                     state: RegionRestartState(
                         regionName: region, restartAtMs: restartAt,
                         rawMessage: rawMessage,
-                        notificationId: notificationId, modal: modal))
+                        notificationId: notificationId, modal: modal
+                    )
+                )
             }
             // Same region (or unnamed follow-up): update the
             // SAME notification in place, modal OR-ed.
@@ -408,7 +416,8 @@ public enum RegionRestartStateMachine {
                 restartAtMs: restartAt ?? current.restartAtMs,
                 rawMessage: rawMessage,
                 notificationId: current.notificationId,
-                modal: current.modal || modal))
+                modal: current.modal || modal
+            ))
         }
     }
 
@@ -469,14 +478,16 @@ public enum RegionRestartStateMachine {
 
     private static func isNonBlank(_ value: String?) -> Bool {
         !(value ?? "").trimmingCharacters(
-            in: .whitespacesAndNewlines).isEmpty
+            in: .whitespacesAndNewlines
+        ).isEmpty
     }
 
     private static func normalizedId(
         _ value: String?
     ) -> String? {
         let trimmed = (value ?? "").trimmingCharacters(
-            in: .whitespacesAndNewlines).lowercased()
+            in: .whitespacesAndNewlines
+        ).lowercased()
         return trimmed.isEmpty ? nil : trimmed
     }
 
@@ -490,9 +501,11 @@ public enum RegionRestartStateMachine {
 
     static func sameRegion(_ lhs: String, _ rhs: String) -> Bool {
         lhs.trimmingCharacters(
-            in: .whitespacesAndNewlines).lowercased()
+            in: .whitespacesAndNewlines
+        ).lowercased()
             == rhs.trimmingCharacters(
-                in: .whitespacesAndNewlines).lowercased()
+                in: .whitespacesAndNewlines
+            ).lowercased()
     }
 }
 
@@ -525,7 +538,8 @@ public enum RegionRestartEvacuationPolicy {
         name: String, fallbackName: String
     ) -> String {
         let trimmed = name.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         return trimmed.isEmpty ? fallbackName : trimmed
     }
 
@@ -558,7 +572,7 @@ public enum RegionRestartEvacuationPolicy {
                 return lhs.element.isFavourite
             }
             return lhs.offset < rhs.offset
-}.map { $0.element }
+        }.map { $0.element }
     }
 
     private static func isBetter(

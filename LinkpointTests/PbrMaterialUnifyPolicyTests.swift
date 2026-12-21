@@ -288,26 +288,31 @@ final class PbrMaterialUnifyPolicyTests: XCTestCase {
                            Warmup.skinnedSceneVariantMask)
             XCTAssertEqual(
                 Warmup.variantMask(for: name, ssrEnabled: true, vsmEnabled: true),
-                Warmup.skinnedSceneVariantMask | Warmup.ssr | Warmup.vsm)
+                Warmup.skinnedSceneVariantMask | Warmup.ssr | Warmup.vsm
+            )
         }
         // The 2-pass blend never takes VSM, even under PCSS.
         XCTAssertEqual(
             Warmup.variantMask(for: "prim_lit_blend_2pass",
                                ssrEnabled: true, vsmEnabled: true),
-            Warmup.skinnedSceneVariantMask | Warmup.ssr)
+            Warmup.skinnedSceneVariantMask | Warmup.ssr
+        )
         // Unskinned scene + unknown names share the scene mask.
         for name in ["terrain", "prim_mirror", "something_new"] {
             XCTAssertEqual(
                 Warmup.variantMask(for: name, vsmEnabled: true),
-                Warmup.sceneVariantMask | Warmup.vsm)
+                Warmup.sceneVariantMask | Warmup.vsm
+            )
         }
         // Unlit prims: fog + skinning, SSR/VSM ignored.
         XCTAssertEqual(
             Warmup.variantMask(for: "prim_blend", ssrEnabled: true, vsmEnabled: true),
-            Warmup.fog | Warmup.skinning)
+            Warmup.fog | Warmup.skinning
+        )
         // STE / motion-vector bits are never warmed.
         XCTAssertEqual(
             Warmup.variantMask(for: "prim_lit", ssrEnabled: true, vsmEnabled: true)
-                & 0x180, 0)
+                & 0x180, 0
+        )
     }
 }
