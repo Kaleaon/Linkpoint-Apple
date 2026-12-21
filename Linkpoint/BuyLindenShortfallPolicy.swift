@@ -71,6 +71,7 @@ enum BuyLindenPlacement: Equatable {
     case paymentEntry
     case paymentConfirm
     case buyLandShortfall
+    case paidGroupInviteShortfall
 
     var accessibilityIdentifier: String {
         switch self {
@@ -84,6 +85,8 @@ enum BuyLindenPlacement: Equatable {
             return "payment_confirm_buy_l_button"
         case .buyLandShortfall:
             return "buy_land_buy_l_button"
+        case .paidGroupInviteShortfall:
+            return "paid_group_invite_buy_l_button"
         }
     }
 }
@@ -231,6 +234,20 @@ enum BuyLindenShortfallPolicy {
               let url = validatedURL(raw: rawBuyCurrencyURL)
         else { return nil }
         return offer(url: url, placement: .buyLandShortfall)
+    }
+
+    /// Paid group invite offer: shown when a verified balance is below
+    /// the enrollment fee and the active grid provides a valid HTTPS
+    /// currency URL.
+    static func paidGroupInviteOffer(
+        fee: Int,
+        balance: Int?,
+        rawBuyCurrencyURL: String?
+    ) -> BuyLindenOffer? {
+        guard shortfall(price: fee, balance: balance) != nil,
+              let url = validatedURL(raw: rawBuyCurrencyURL)
+        else { return nil }
+        return offer(url: url, placement: .paidGroupInviteShortfall)
     }
 
     /// L$ still needed, or nil when unknown/covered.

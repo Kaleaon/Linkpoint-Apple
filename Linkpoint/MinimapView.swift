@@ -61,6 +61,7 @@ import SwiftUI
 /// The live minimap strip + WAYPOINT row (U-79, M2).
 struct MinimapView: View {
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointReduceTransparency) private var reduceTransparency
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(NavigationCoordinator.self) private var navigation
@@ -149,9 +150,10 @@ struct MinimapView: View {
             VStack(alignment: .leading, spacing: 16) {
                 if let snapshot = teleportStore.minimapSnapshot {
                     let rotated = isRotationActive(for: snapshot)
-                    let hasTile = currentTileImage(for: snapshot) != nil
+                    let tileImage = currentTileImage(for: snapshot)
+                    let hasTile = tileImage != nil
                     zoomRow(snapshot: snapshot)
-                    minimapCanvas(snapshot: snapshot)
+                    minimapCanvas(snapshot: snapshot, tileImage: tileImage)
                     waypointRow(snapshot: snapshot)
                     slurlDestinationRow
                     let status = snapshot.statusLine(
@@ -291,7 +293,7 @@ struct MinimapView: View {
         theme.mapCartographicPalette.waterChromeAccent(theme.extra.warn).color
     }
 
-    private func minimapCanvas(snapshot: MinimapSnapshot) -> some View {
+    private func minimapCanvas(snapshot: MinimapSnapshot, tileImage: PlatformImage?) -> some View {
         let heading = activeHeadingDegrees(for: snapshot)
         let mapPalette = theme.mapCartographicPalette
         return GeometryReader { proxy in
@@ -301,7 +303,7 @@ struct MinimapView: View {
                 // on OpenSim/local grids or while loading.
                 RoundedRectangle(cornerRadius: 8)
                     .fill(mapPalette.waterRGB.color)
-                if let tileImage = currentTileImage(for: snapshot) {
+                if let tileImage {
                     let tileScale = 256.0 / zoom.spanMetres
                     let tileSizePx = size * tileScale
                     let selfOffsetX = snapshot.selfPosition.map { (128.0 - $0.x) * (size / zoom.spanMetres) } ?? 0
@@ -331,7 +333,7 @@ struct MinimapView: View {
                     Text(region)
                         .linkpointFont(.caption)
                         .foregroundStyle(mapPalette.overlayInk.color)
-                        .minimapOverlayLabelScrim(mapPalette)
+                        .minimapOverlayLabelScrim(mapPalette, theme: theme, reduceTransparency: reduceTransparency)
                         .position(x: size / 2, y: 16)
                         .accessibilityHidden(true)
                 }
@@ -381,7 +383,7 @@ struct MinimapView: View {
                         .linkpointFont(.caption2)
                         .fontWeight(.bold)
                         .foregroundStyle(mapPalette.overlayInk.color)
-                        .minimapOverlayLabelScrim(mapPalette)
+                        .minimapOverlayLabelScrim(mapPalette, theme: theme, reduceTransparency: reduceTransparency)
                         .position(x: size / 2, y: size / 2 + 18)
                 }
             }
@@ -429,7 +431,7 @@ struct MinimapView: View {
                 Text(ring.localizedLabel(in: locale))
                     .linkpointFont(.caption2)
                     .foregroundStyle(mapPalette.overlayInk.color)
-                    .minimapOverlayLabelScrim(mapPalette)
+                    .minimapOverlayLabelScrim(mapPalette, theme: theme, reduceTransparency: reduceTransparency)
                     .position(x: centre + 3, y: centre - radius + 11)
             }
         }
@@ -546,7 +548,7 @@ struct MinimapView: View {
                         Text(MinimapDistanceLabel.text(metres: distance, locale: locale))
                             .linkpointFont(.caption2)
                             .foregroundStyle(mapPalette.overlayInk.color)
-                            .minimapOverlayLabelScrim(mapPalette)
+                            .minimapOverlayLabelScrim(mapPalette, theme: theme, reduceTransparency: reduceTransparency)
                             .offset(y: 14)
                     }
                 }
@@ -613,7 +615,7 @@ struct MinimapView: View {
                             .linkpointFont(.caption2)
                             .fontWeight(.bold)
                             .foregroundStyle(mapPalette.overlayInk.color)
-                            .minimapOverlayLabelScrim(mapPalette)
+                            .minimapOverlayLabelScrim(mapPalette, theme: theme, reduceTransparency: reduceTransparency)
                     }
                 }
             )
@@ -645,7 +647,7 @@ struct MinimapView: View {
                     Text(MinimapDistanceLabel.text(metres: distance, locale: locale))
                         .linkpointFont(.caption2)
                         .foregroundStyle(mapPalette.overlayInk.color)
-                        .minimapOverlayLabelScrim(mapPalette)
+                        .minimapOverlayLabelScrim(mapPalette, theme: theme, reduceTransparency: reduceTransparency)
                         .offset(y: 14)
                 }
             }
@@ -1103,13 +1105,17 @@ struct MinimapView: View {
 /// edge distance, ping type) rides this scrim.
 private extension View {
     func minimapOverlayLabelScrim(
-        _ palette: MapCartographicPalette
+        _ palette: MapCartographicPalette,
+        theme: LinkpointTheme,
+        reduceTransparency: Bool
     ) -> some View {
         padding(.horizontal, 4)
             .padding(.vertical, 1)
             .background(
-                palette.overlayScrimRGB.color.opacity(
-                    MapCartographicPalette.labelScrimAlpha
+                theme.scrimSurfaceColor(
+                    palette.overlayScrimRGB,
+                    opacity: MapCartographicPalette.labelScrimAlpha,
+                    reduceTransparency: reduceTransparency
                 )
             )
             .clipShape(RoundedRectangle(cornerRadius: 4))

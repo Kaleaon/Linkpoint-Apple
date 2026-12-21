@@ -164,6 +164,12 @@ struct WorldCockpitState: Equatable {
     /// Defaults to false so at-rest cockpit tests stay unchanged;
     /// `WorldViewportHostController` enables it when attached.
     var poserAvailable: Bool = false
+    /// Built-in Pose Stand availability for WorldToolsMenu.
+    /// Defaults to false so at-rest cockpit tests stay unchanged;
+    /// `WorldViewportHostController` enables it when attached.
+    var poseStandAvailable: Bool = false
+    /// Whether built-in Pose Stand mode is currently active.
+    var poseStandActive: Bool = false
     /// Docked Outfit Lookbook availability for WorldToolsMenu.
     /// Defaults to false so at-rest cockpit tests stay unchanged;
     /// `WorldViewportHostController` enables it when attached.
@@ -272,6 +278,7 @@ struct WorldCockpitChip: View {
     var systemImage: String
     var active: Bool = false
     var accessibilityId: String
+    var accessibilityValue: String?
     var onTap: () -> Void
 
     var body: some View {
@@ -280,6 +287,7 @@ struct WorldCockpitChip: View {
             systemImage: systemImage,
             active: active,
             accessibilityId: accessibilityId,
+            accessibilityValue: accessibilityValue,
             onTap: onTap
         )
         // The 48 pt cockpit floor stays at the CALL SITE:

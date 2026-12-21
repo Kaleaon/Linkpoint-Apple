@@ -375,4 +375,167 @@ final class NotificationCenterPolicyTests: XCTestCase {
         XCTAssertTrue(caps.forceScriptControlRelease)
         XCTAssertTrue(caps.supportsLiveNotificationProtocols)
     }
+
+    // MARK: - NotificationBellAndCalendarChooserLabels (session 1670)
+
+    func testNotificationBellAndCalendarChooserLabels() {
+        let english =
+            NotificationBellAndCalendarChooserLabels.english
+        XCTAssertEqual(
+            english.bellLabel(
+                unread: 0, hasCaution: false,
+                doNotDisturb: false
+            ),
+            "Notifications"
+        )
+        XCTAssertEqual(
+            english.bellLabel(
+                unread: 2, hasCaution: true,
+                doNotDisturb: true
+            ),
+            "Notifications, 2 unread, "
+                + "security warning pending, "
+                + "Do Not Disturb enabled"
+        )
+        XCTAssertEqual(english.saveEventChooserTitle, "Save event")
+        XCTAssertEqual(
+            P.bellAccessibilityLabel(
+                unread: 2, hasCaution: true,
+                doNotDisturb: true
+            ),
+            english.bellLabel(
+                unread: 2, hasCaution: true,
+                doNotDisturb: true
+            )
+        )
+        let german =
+            NotificationBellAndCalendarChooserLabels
+                .resolve { key in
+                    if key == L10n.Shell.Notifications.title {
+                        return "Mitteilungen"
+                    }
+                    if key
+                        == L10n.Shell.Notifications.bellUnreadCd {
+                        return "%1$lld ungelesen"
+                    }
+                    if key
+                        == L10n.Shell.Notifications
+                            .bellSecurityWarningCd {
+                        return "Sicherheitswarnung ausstehend"
+                    }
+                    if key
+                        == L10n.Shell.Notifications
+                            .bellDoNotDisturbCd {
+                        return "Nicht st\u{00F6}ren aktiviert"
+                    }
+                    if key
+                        == L10n.Shell.Calendar
+                            .saveEventChooserTitle {
+                        return "Termin speichern"
+                    }
+                    return key.rawValue
+                }
+        XCTAssertEqual(
+            german.bellLabel(
+                unread: 3, hasCaution: false,
+                doNotDisturb: false
+            ),
+            "Mitteilungen, 3 ungelesen"
+        )
+        XCTAssertEqual(
+            german.saveEventChooserTitle, "Termin speichern"
+        )
+        // Raw-key / placeholder-broken values degrade.
+        let broken =
+            NotificationBellAndCalendarChooserLabels
+                .resolve { key in
+                    key
+                        == L10n.Shell.Notifications.bellUnreadCd
+                        ? "ungelesen"
+                        : key.rawValue
+                }
+        XCTAssertEqual(broken, .english)
+        for key in [
+            L10n.Shell.Notifications.bellDoNotDisturbCd,
+            L10n.Shell.Notifications.bellSecurityWarningCd,
+            L10n.Shell.Notifications.bellUnreadCd,
+        ] {
+            XCTAssertTrue(
+                L10n.Shell.Notifications.allKeys.contains(key)
+            )
+        }
+        XCTAssertTrue(
+            L10n.Shell.Calendar.allKeys.contains(
+                L10n.Shell.Calendar.saveEventChooserTitle
+            )
+        )
+    }
+}
+
+final class ScriptCautionAndGroupNoticeLabelsTests: XCTestCase {
+    func testEnglishAnnouncementAndFallback() {
+        let labels = ScriptCautionAndGroupNoticeLabels.english
+        XCTAssertEqual(
+            labels.announcement(
+                title: "Allow script to take your L$?",
+                object: "Tip Jar", owner: "Kal",
+                body: "Only allow trusted owners."
+            ),
+            "Allow script to take your L$? from Tip Jar, "
+                + "owner Kal. Only allow trusted owners."
+        )
+        XCTAssertEqual(
+            labels.groupNoticeSourceLabel(title: "  "),
+            "Group Notice"
+        )
+        XCTAssertEqual(
+            labels.groupNoticeSourceLabel(title: "Party"),
+            "Party"
+        )
+    }
+    func testLocalizedResolveAndLiteralArgs() {
+        let german = ScriptCautionAndGroupNoticeLabels
+            .resolve { key in
+                if key == L10n.Shell.Notifications
+                    .scriptCautionAnnouncement {
+                    return "%1$@ von %2$@, "
+                        + "Eigent\u{00FC}mer %3$@. %4$@"
+                }
+                if key == L10n.Shell.Notifications
+                    .groupNoticeFallback {
+                    return "Gruppenmitteilung"
+                }
+                return key.rawValue
+            }
+        XCTAssertEqual(
+            german.announcement(
+                title: "%2$@", object: "Objekt",
+                owner: "Kal", body: "Warnung"
+            ),
+            "%2$@ von Objekt, Eigent\u{00FC}mer Kal. Warnung"
+        )
+        XCTAssertEqual(
+            german.groupNoticeSourceLabel(title: ""),
+            "Gruppenmitteilung"
+        )
+    }
+    func testBrokenValuesDegradeToEnglish() {
+        let broken = ScriptCautionAndGroupNoticeLabels
+            .resolve { key in
+                key == L10n.Shell.Notifications
+                    .scriptCautionAnnouncement
+                    ? "%1$@ from %2$@"
+                    : key.rawValue
+            }
+        XCTAssertEqual(broken, .english)
+        for key in [
+            L10n.Shell.Notifications
+                .scriptCautionAnnouncement,
+            L10n.Shell.Notifications.groupNoticeFallback,
+        ] {
+            XCTAssertTrue(
+                L10n.Shell.Notifications.allKeys.contains(key)
+            )
+        }
+    }
 }

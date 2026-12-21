@@ -10,6 +10,11 @@
 // - Enforces `SharedMediaUrlValidator` (EndpointSecurityPolicy, face whitelists,
 //   user allowed/blocked domains) before initial load and on every
 //   `WKNavigationDelegate` navigation/redirect.
+// - Compiles and attaches a `WKContentRuleList` built by
+//   `SharedMediaContentRuleListBuilder` to `configuration.userContentController`
+//   before loading so subresource requests (`fetch`, XHR, WebSocket, img, script,
+//   media) cannot bypass endpoint or domain policies, failing closed if rule
+//   compilation fails.
 // - Detaches from `GridWebStoreRegistry` on dismissal so deferred store deletions
 //   complete cleanly.
 // - Respects `WorldToolInsetSurface.sharedMediaSheet` keyboard avoidance and
@@ -129,9 +134,21 @@ final class SharedMediaWebController {
     var blockedReason: String?
     var loadErrorMessage: String?
 
+    private struct PendingLoadRequest {
+        let rawUrl: String
+        let face: ObjectMediaFace?
+        let endpointPolicy: EndpointSecurityPolicy
+        let preferences: SharedMediaPreferences
+        let preferReload: Bool
+    }
+
     @ObservationIgnored weak var webView: WKWebView?
     @ObservationIgnored let viewID: String = "shared-media-\(UUID().uuidString.lowercased())"
     @ObservationIgnored private var isDetached = false
+    @ObservationIgnored private var activeRuleListIdentifier: String?
+    @ObservationIgnored private var inFlightRuleListIdentifier: String?
+    @ObservationIgnored private var ruleCompilationGeneration: UInt64 = 0
+    @ObservationIgnored private var pendingLoadRequest: PendingLoadRequest?
 
     func load(
         rawUrl: String,
@@ -146,13 +163,22 @@ final class SharedMediaWebController {
             preferences: preferences
         )
         switch decision {
-        case .allowed(let url, let host):
-            blockedReason = nil
-            loadErrorMessage = nil
-            currentUrlString = url.absoluteString
-            currentHost = host
-            webView?.load(URLRequest(url: url))
+        case .allowed:
+            let request = PendingLoadRequest(
+                rawUrl: rawUrl,
+                face: face,
+                endpointPolicy: endpointPolicy,
+                preferences: preferences,
+                preferReload: false
+            )
+            compileAndAttachRulesThenPerform(
+                pendingLoad: request,
+                face: face,
+                endpointPolicy: endpointPolicy,
+                preferences: preferences
+            )
         case .blocked(let reason):
+            pendingLoadRequest = nil
             blockedReason = reason
             loadErrorMessage = nil
             isLoading = false
@@ -182,20 +208,166 @@ final class SharedMediaWebController {
             preferences: preferences
         )
         switch decision {
+        case .allowed:
+            let request = PendingLoadRequest(
+                rawUrl: target,
+                face: face,
+                endpointPolicy: endpointPolicy,
+                preferences: preferences,
+                preferReload: true
+            )
+            compileAndAttachRulesThenPerform(
+                pendingLoad: request,
+                face: face,
+                endpointPolicy: endpointPolicy,
+                preferences: preferences
+            )
+        case .blocked(let reason):
+            pendingLoadRequest = nil
+            blockedReason = reason
+            isLoading = false
+            webView?.stopLoading()
+        }
+    }
+
+    func updateContentRules(
+        face: ObjectMediaFace?,
+        endpointPolicy: EndpointSecurityPolicy,
+        preferences: SharedMediaPreferences
+    ) {
+        if !currentUrlString.isEmpty {
+            let decision = SharedMediaUrlValidator.validate(
+                currentUrlString,
+                face: face,
+                endpointPolicy: endpointPolicy,
+                preferences: preferences
+            )
+            if case .blocked(let reason) = decision {
+                pendingLoadRequest = nil
+                blockedReason = reason
+                loadErrorMessage = nil
+                isLoading = false
+                webView?.stopLoading()
+            }
+        }
+        compileAndAttachRulesThenPerform(
+            pendingLoad: nil,
+            face: face,
+            endpointPolicy: endpointPolicy,
+            preferences: preferences
+        )
+    }
+
+    func clearContentRules(from webView: WKWebView) {
+        ruleCompilationGeneration += 1
+        activeRuleListIdentifier = nil
+        inFlightRuleListIdentifier = nil
+        pendingLoadRequest = nil
+        webView.configuration.userContentController.removeAllContentRuleLists()
+    }
+
+    private func compileAndAttachRulesThenPerform(
+        pendingLoad: PendingLoadRequest?,
+        face: ObjectMediaFace?,
+        endpointPolicy: EndpointSecurityPolicy,
+        preferences: SharedMediaPreferences
+    ) {
+        let encodedRuleList = SharedMediaContentRuleListBuilder.buildJSON(
+            face: face,
+            endpointPolicy: endpointPolicy,
+            preferences: preferences
+        )
+        let identifier = SharedMediaContentRuleListBuilder.ruleListIdentifier(
+            face: face,
+            endpointPolicy: endpointPolicy,
+            preferences: preferences
+        )
+
+        if activeRuleListIdentifier == identifier {
+            if let pendingLoad {
+                executeValidatedLoad(pendingLoad)
+            }
+            return
+        }
+
+        if inFlightRuleListIdentifier == identifier {
+            if let pendingLoad {
+                pendingLoadRequest = pendingLoad
+            }
+            return
+        }
+
+        ruleCompilationGeneration += 1
+        let generation = ruleCompilationGeneration
+        inFlightRuleListIdentifier = identifier
+        pendingLoadRequest = pendingLoad
+        activeRuleListIdentifier = nil
+        webView?.stopLoading()
+
+        WKContentRuleListStore.default().compileContentRuleList(
+            forIdentifier: identifier,
+            encodedContentRuleList: encodedRuleList
+        ) { [weak self] ruleList, error in
+            Task { @MainActor in
+                guard let self, self.ruleCompilationGeneration == generation else {
+                    return
+                }
+                self.inFlightRuleListIdentifier = nil
+                guard let webView = self.webView else {
+                    self.pendingLoadRequest = nil
+                    return
+                }
+                guard error == nil, let compiledRuleList = ruleList else {
+                    self.failClosedRuleCompilation()
+                    return
+                }
+                webView.configuration.userContentController.removeAllContentRuleLists()
+                webView.configuration.userContentController.add(compiledRuleList)
+                self.activeRuleListIdentifier = identifier
+                let nextLoad = self.pendingLoadRequest
+                self.pendingLoadRequest = nil
+                if let nextLoad {
+                    self.executeValidatedLoad(nextLoad)
+                }
+            }
+        }
+    }
+
+    private func executeValidatedLoad(_ request: PendingLoadRequest) {
+        let decision = SharedMediaUrlValidator.validate(
+            request.rawUrl,
+            face: request.face,
+            endpointPolicy: request.endpointPolicy,
+            preferences: request.preferences
+        )
+        switch decision {
         case .allowed(let url, let host):
             blockedReason = nil
             loadErrorMessage = nil
             currentUrlString = url.absoluteString
             currentHost = host
-            if webView?.url != nil {
+            if request.preferReload, webView?.url != nil {
                 webView?.reload()
             } else {
                 webView?.load(URLRequest(url: url))
             }
         case .blocked(let reason):
             blockedReason = reason
+            loadErrorMessage = nil
             isLoading = false
+            webView?.stopLoading()
         }
+    }
+
+    private func failClosedRuleCompilation() {
+        webView?.stopLoading()
+        webView?.configuration.userContentController.removeAllContentRuleLists()
+        activeRuleListIdentifier = nil
+        inFlightRuleListIdentifier = nil
+        pendingLoadRequest = nil
+        blockedReason = "Unable to enforce Shared Media subresource security rules."
+        loadErrorMessage = nil
+        isLoading = false
     }
 
     func detachIfNeeded(from store: SharedMediaStore) {
@@ -359,14 +531,25 @@ final class SharedMediaWebViewCoordinator: NSObject, WKNavigationDelegate {
         }
 
         func updateUIView(_: WKWebView, context: Context) {
+            let policyChanged = context.coordinator.activeFace != activeFace
+                || context.coordinator.endpointPolicy != endpointPolicy
+                || context.coordinator.preferences != preferences
             context.coordinator.activeFace = activeFace
             context.coordinator.endpointPolicy = endpointPolicy
             context.coordinator.preferences = preferences
+            if policyChanged {
+                controller.updateContentRules(
+                    face: activeFace,
+                    endpointPolicy: endpointPolicy,
+                    preferences: preferences
+                )
+            }
         }
 
         static func dismantleUIView(_ webView: WKWebView, coordinator: SharedMediaWebViewCoordinator) {
             webView.stopLoading()
             webView.navigationDelegate = nil
+            coordinator.controller.clearContentRules(from: webView)
             coordinator.controller.webView = nil
         }
 
@@ -429,14 +612,25 @@ final class SharedMediaWebViewCoordinator: NSObject, WKNavigationDelegate {
         }
 
         func updateNSView(_: WKWebView, context: Context) {
+            let policyChanged = context.coordinator.activeFace != activeFace
+                || context.coordinator.endpointPolicy != endpointPolicy
+                || context.coordinator.preferences != preferences
             context.coordinator.activeFace = activeFace
             context.coordinator.endpointPolicy = endpointPolicy
             context.coordinator.preferences = preferences
+            if policyChanged {
+                controller.updateContentRules(
+                    face: activeFace,
+                    endpointPolicy: endpointPolicy,
+                    preferences: preferences
+                )
+            }
         }
 
         static func dismantleNSView(_ webView: WKWebView, coordinator: SharedMediaWebViewCoordinator) {
             webView.stopLoading()
             webView.navigationDelegate = nil
+            coordinator.controller.clearContentRules(from: webView)
             coordinator.controller.webView = nil
         }
 
@@ -734,6 +928,7 @@ struct SharedMediaSheetView: View {
                 .accessibilityHidden(true)
             Text(L10n.Settings.sharedMedia.key)
                 .linkpointFont(.headline)
+                .linkpointHeading(.h2)
             Text(L10n.Shell.SharedMedia.disabledMessage.key)
                 .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)

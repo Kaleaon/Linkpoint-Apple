@@ -441,3 +441,124 @@ enum SurfaceInfoTouchPolicy {
         return .drop
     }
 }
+
+// Mirror cycle 841 (iOS), staged c836/c840 — Android bd3483db quick-touch
+// RLVa reach feedback. iOS parameters: single-window touch shell,
+// banner + haptic feedback (UINotificationFeedbackGenerator at the
+// call site); no macOS menu/window parameters, no mac shell code.
+// Contract: an unknown/invalid RLVa max distance is never rendered
+// as a fabricated 0 m (unknown-vs-zero); a touch failure with RLVa
+// off is never blamed on RLVa; haptic fires only on success.
+enum QuickTouchRlvaFeedbackPolicy {
+    enum Feedback: Equatable {
+        case touchedFace(label: String, faceIndex: Int)
+        case touchBlockedRlvaMax(meters: Double)
+        case touchBlockedRlvaSimple
+        case unableToTouch(label: String)
+        case sittingOn(label: String)
+        case sitBlockedRlvaMax(meters: Double)
+        case sitBlockedRlva
+        case standBlockedRlva
+        case unableToSitOn(label: String)
+    }
+
+    struct Outcome: Equatable {
+        var feedback: Feedback
+        var performHaptic: Bool
+    }
+
+    /// A max distance is displayable only when known, finite, >= 0.
+    static func displayableMax(_ meters: Double?) -> Double? {
+        guard let meters, meters.isFinite, meters >= 0 else { return nil }
+        return meters
+    }
+
+    /// Touch branch after the RLVa reach pre-check and dispatch.
+    /// `blockedByRlva` is the pre-check verdict; `touched` is the
+    /// dispatch result when not blocked.
+    static func touchOutcome(
+        label: String,
+        faceIndex: Int,
+        rlvaEnabled: Bool,
+        blockedByRlva: Bool,
+        maxDistanceMeters: Double?,
+        touched: Bool
+    ) -> Outcome {
+        if rlvaEnabled && blockedByRlva {
+            if let max = displayableMax(maxDistanceMeters) {
+                return Outcome(feedback: .touchBlockedRlvaMax(meters: max),
+                               performHaptic: false)
+            }
+            return Outcome(feedback: .touchBlockedRlvaSimple,
+                           performHaptic: false)
+        }
+        if touched {
+            return Outcome(feedback: .touchedFace(label: label, faceIndex: faceIndex),
+                           performHaptic: true)
+        }
+        if rlvaEnabled {
+            return Outcome(feedback: .touchBlockedRlvaSimple,
+                           performHaptic: false)
+        }
+        return Outcome(feedback: .unableToTouch(label: label),
+                       performHaptic: false)
+    }
+
+    /// Sit branch after dispatch. Reach verdicts are consulted only
+    /// when RLVa is on and the generic sit/stand gates passed.
+    static func sitOutcome(
+        label: String,
+        rlvaEnabled: Bool,
+        canSit: Bool,
+        isSeated: Bool,
+        canUnsit: Bool,
+        blockedByDistance: Bool,
+        blockedBySitRestriction: Bool,
+        maxDistanceMeters: Double?,
+        sat: Bool
+    ) -> Outcome {
+        if sat {
+            return Outcome(feedback: .sittingOn(label: label),
+                           performHaptic: true)
+        }
+        guard rlvaEnabled else {
+            return Outcome(feedback: .unableToSitOn(label: label),
+                           performHaptic: false)
+        }
+        if !canSit {
+            return Outcome(feedback: .sitBlockedRlva, performHaptic: false)
+        }
+        if isSeated && !canUnsit {
+            return Outcome(feedback: .standBlockedRlva, performHaptic: false)
+        }
+        if blockedByDistance {
+            if let max = displayableMax(maxDistanceMeters) {
+                return Outcome(feedback: .sitBlockedRlvaMax(meters: max),
+                               performHaptic: false)
+            }
+            return Outcome(feedback: .sitBlockedRlva, performHaptic: false)
+        }
+        if blockedBySitRestriction {
+            return Outcome(feedback: .sitBlockedRlva, performHaptic: false)
+        }
+        return Outcome(feedback: .unableToSitOn(label: label),
+                       performHaptic: false)
+    }
+
+    /// Catalog key per feedback case (Android key names verbatim;
+    /// verify presence in Localizable.xcstrings at landing and add
+    /// only the missing ones — unable_to_touch is new in bd3483db).
+    static func catalogKey(for feedback: Feedback) -> String {
+        switch feedback {
+        case .touchedFace: return "world_screen_banner_touched_face"
+        case .touchBlockedRlvaMax: return "world_screen_banner_touch_blocked_rlva"
+        case .touchBlockedRlvaSimple: return "world_screen_banner_touch_blocked_rlva_simple"
+        case .unableToTouch: return "world_screen_banner_unable_to_touch"
+        case .sittingOn: return "world_screen_banner_sitting_on"
+        case .sitBlockedRlvaMax: return "world_action_sit_blocked_rlva_max"
+        case .sitBlockedRlva: return "world_action_sit_blocked_rlva"
+        case .standBlockedRlva: return "world_action_stand_blocked_rlva"
+        case .unableToSitOn: return "world_screen_banner_unable_to_sit_on"
+        }
+    }
+}

@@ -20,12 +20,12 @@ final class MaterialBundlePolicyTests: XCTestCase {
     typealias P = MaterialBundlePolicy
 
     func testCatalogIsThe20CanonicalMaterials() {
-        XCTAssertEqual(P.catalog.count, 21)
-        XCTAssertEqual(Set(P.catalog).count, 21)
+        XCTAssertEqual(P.catalog.count, 22)
+        XCTAssertEqual(Set(P.catalog).count, 22)
         XCTAssertEqual(P.catalog.first, "aurora_sky")
         XCTAssertEqual(P.catalog.last, "weather_precip")
         for name in ["prim_lit", "prim_lit_blend", "prim_lit_mask", "sky", "water",
-                     "clouds", "god_rays", "stars", "terrain"] {
+                     "water_lit", "clouds", "god_rays", "stars", "terrain"] {
             XCTAssertTrue(P.catalog.contains(name), name)
         }
         XCTAssertEqual(P.sourcePath("sky"), "materials/sky.mat")
@@ -60,7 +60,7 @@ final class MaterialBundlePolicyTests: XCTestCase {
 
     func testIncludesExpandedBeforeCompile() {
         XCTAssertEqual(P.includes, ["atmosphere.glsl"])
-        XCTAssertEqual(P.includeUsers, ["clouds", "sky", "water"])
+        XCTAssertEqual(P.includeUsers, ["clouds", "sky", "water", "water_lit"])
         XCTAssertEqual(P.includeDirectory, "materials/include")
         XCTAssertEqual(P.includeDirectivePrefix, "//!include")
     }
