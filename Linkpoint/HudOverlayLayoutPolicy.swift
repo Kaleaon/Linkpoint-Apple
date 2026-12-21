@@ -784,3 +784,44 @@ enum HudMiniMapMountPolicy {
                 availableWidth: availableWidth))
     }
 }
+
+// Session 1695 (iOS): HUD posture progressive
+// disclosure (Android 624b7af2, PR #2420 HUD chrome
+// clusters; mirror c860 stage landed). Standing on
+// the ground, Jump/Crouch/Sit collapse behind one
+// expander so the default action cluster is
+// single-row; flying auto-expands the vertical row;
+// seated shows the Sit/stand row without an
+// expander. iOS parameters: single-window safe-area
+// touch cluster, >=44pt expander, VoiceOver expanded/
+// collapsed state via existing a11y_state_* labels.
+// No live Jump/Crouch/Sit cluster view exists on iOS
+// yet (WorldMovementPad is D-pad + run toggle only),
+// so this lands the decision policy + tests; the
+// cluster view binding world_posture_controls_cd
+// x11 is owed with that view, never faked here.
+struct HudPostureDisclosurePlan: Equatable {
+    var showExpander: Bool
+    var showVerticalRow: Bool
+    var showSitChip: Bool
+    var expanderMinHeight: Double
+}
+
+enum HudPostureDisclosurePolicy {
+    static let expanderMinHeight: Double = 44
+
+    static func plan(
+        isSeated: Bool,
+        isFlying: Bool,
+        isGroundSitting: Bool,
+        postureExpanded: Bool
+    ) -> HudPostureDisclosurePlan {
+        HudPostureDisclosurePlan(
+            showExpander: !isSeated && !isFlying,
+            showVerticalRow: !isSeated
+                && (isFlying || postureExpanded),
+            showSitChip: !isGroundSitting && !isFlying
+                && (isSeated || postureExpanded),
+            expanderMinHeight: expanderMinHeight)
+    }
+}
