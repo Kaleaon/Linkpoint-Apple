@@ -333,3 +333,148 @@ enum OverlayAlertAccessibilityPolicy {
         }
     }
 #endif
+
+
+// MARK: - GriefGuardDetailLabels (session 1728)
+
+/// Android 00d6df02 (PR #2614) localized the Grief Guard
+/// incident detail line: typed GriefGuardIncidentDetail
+/// (ParticleFlood / SoundSpam / AvatarCrasherArc /
+/// AvatarAttachmentBurst) rendered through 5 plurals + 1
+/// window-seconds string, x11 locales, in the HUD banner
+/// and incident card. iOS has no GriefGuard surface yet
+/// (code search GriefGuard / grief_guard = 0 at
+/// 84ee77f7); this is the seam that surface binds, no
+/// caller claimed. Catalog values are verbatim Android
+/// @00d6df02 (s1727 fragment extract); specifiers move
+/// to AppLocalization.plural order (count selects the
+/// CLDR category as argument 1, grouped numbers ride as
+/// stringArguments so Android's locale-grouped rendering
+/// is preserved, window-seconds uses the {seconds}
+/// placeholder). Blank, raw-key, or leftover-specifier
+/// renders degrade per-field to grouped English. The
+/// signed burst delta stays LTR-isolated for RTL
+/// locales, budget shows only when positive, negatives
+/// clamp to zero — all as Android.
+enum GriefGuardIncidentDetail: Equatable {
+    case particleFlood(
+        spriteCount: Int, budgetSharePercent: Int?)
+    case soundSpam(
+        triggeredCount: Int, windowSeconds: Int64)
+    case avatarCrasherArc(
+        arcScore: Int, attachmentCount: Int)
+    case avatarAttachmentBurst(burstDelta: Int)
+}
+
+enum GriefGuardDetailLabels {
+    static func label(
+        _ detail: GriefGuardIncidentDetail,
+        locale: Locale
+    ) -> String {
+        switch detail {
+        case let .particleFlood(count, budget):
+            let n = max(0, count)
+            if let budget, budget > 0 {
+                let rendered = AppLocalization.plural(
+                    L10n.World.griefGuardDetailParticleFloodBudget
+                        .rawValue,
+                    count: n, locale: locale,
+                    stringArguments: [
+                        grouped(n, locale),
+                        grouped(budget, locale)])
+                return sanitized(
+                    rendered,
+                    key: L10n.World
+                        .griefGuardDetailParticleFloodBudget,
+                    english: "\(grouped(n, locale)) sprites "
+                        + "(\(grouped(budget, locale))% budget)")
+            }
+            let rendered = AppLocalization.plural(
+                L10n.World.griefGuardDetailParticleFlood
+                    .rawValue,
+                count: n, locale: locale,
+                stringArguments: [grouped(n, locale)])
+            return sanitized(
+                rendered,
+                key: L10n.World.griefGuardDetailParticleFlood,
+                english: n == 1
+                    ? "1 sprite"
+                    : "\(grouped(n, locale)) sprites")
+        case let .soundSpam(count, windowSeconds):
+            let n = max(0, count)
+            let seconds = Int(max(0, windowSeconds))
+            let window = sanitized(
+                AppLocalization.string(
+                    L10n.World.griefGuardDetailWindowSeconds
+                        .rawValue,
+                    locale: locale,
+                    placeholders: [
+                        "seconds": grouped(seconds, locale)]),
+                key: L10n.World.griefGuardDetailWindowSeconds,
+                english: "\(grouped(seconds, locale))s")
+            let rendered = AppLocalization.plural(
+                L10n.World.griefGuardDetailSoundSpam.rawValue,
+                count: n, locale: locale,
+                stringArguments: [grouped(n, locale), window])
+            return sanitized(
+                rendered,
+                key: L10n.World.griefGuardDetailSoundSpam,
+                english: n == 1
+                    ? "1 trigger/\(window)"
+                    : "\(grouped(n, locale)) triggers/\(window)")
+        case let .avatarCrasherArc(score, count):
+            let n = max(0, count)
+            let rendered = AppLocalization.plural(
+                L10n.World.griefGuardDetailCrasherArc.rawValue,
+                count: n, locale: locale,
+                stringArguments: [
+                    grouped(max(0, score), locale),
+                    grouped(n, locale)])
+            return sanitized(
+                rendered,
+                key: L10n.World.griefGuardDetailCrasherArc,
+                english: "ARC \(grouped(max(0, score), locale)) "
+                    + "(\(grouped(n, locale)) "
+                    + (n == 1 ? "attachment)" : "attachments)"))
+        case let .avatarAttachmentBurst(delta):
+            let n = max(0, delta)
+            let signed = "\u{2066}+"
+                + grouped(n, locale) + "\u{2069}"
+            let rendered = AppLocalization.plural(
+                L10n.World.griefGuardDetailAttachmentBurst
+                    .rawValue,
+                count: n, locale: locale,
+                stringArguments: [signed])
+            return sanitized(
+                rendered,
+                key: L10n.World.griefGuardDetailAttachmentBurst,
+                english: "\(signed) "
+                    + (n == 1 ? "attachment" : "attachments"))
+        }
+    }
+
+    static func sanitized(
+        _ rendered: String, key: L10nKey, english: String
+    ) -> String {
+        let trimmed = rendered.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              trimmed != key.rawValue,
+              !trimmed.contains("%1$"),
+              !trimmed.contains("%2$"),
+              !trimmed.contains("%3$"),
+              !trimmed.contains("{seconds}")
+        else { return english }
+        return trimmed
+    }
+
+    private static func grouped(
+        _ value: Int, _ locale: Locale
+    ) -> String {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        formatter.locale = locale
+        return formatter.string(
+            from: NSNumber(value: value)) ?? String(value)
+    }
+}

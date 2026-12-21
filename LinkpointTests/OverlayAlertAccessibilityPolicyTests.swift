@@ -269,3 +269,89 @@ final class OverlayAlertAccessibilityPolicyTests: XCTestCase {
         XCTAssertNotNil(gate.announcement(for: alertRecord()))
     }
 }
+
+
+final class GriefGuardDetailLabelsTests: XCTestCase {
+    private let en = Locale(identifier: "en_US")
+
+    func testParticleFloodGroupedEnglish() {
+        XCTAssertEqual(
+            GriefGuardDetailLabels.label(
+                .particleFlood(
+                    spriteCount: 1200,
+                    budgetSharePercent: nil),
+                locale: en),
+            "1,200 sprites")
+        XCTAssertEqual(
+            GriefGuardDetailLabels.label(
+                .particleFlood(
+                    spriteCount: 1, budgetSharePercent: nil),
+                locale: en),
+            "1 sprite")
+    }
+
+    func testParticleFloodBudgetOnlyWhenPositive() {
+        XCTAssertEqual(
+            GriefGuardDetailLabels.label(
+                .particleFlood(
+                    spriteCount: 10, budgetSharePercent: 42),
+                locale: en),
+            "10 sprites (42% budget)")
+        XCTAssertEqual(
+            GriefGuardDetailLabels.label(
+                .particleFlood(
+                    spriteCount: 10, budgetSharePercent: 0),
+                locale: en),
+            "10 sprites")
+    }
+
+    func testSoundSpamWindow() {
+        XCTAssertEqual(
+            GriefGuardDetailLabels.label(
+                .soundSpam(triggeredCount: 30, windowSeconds: 2),
+                locale: en),
+            "30 triggers/2s")
+    }
+
+    func testCrasherArc() {
+        XCTAssertEqual(
+            GriefGuardDetailLabels.label(
+                .avatarCrasherArc(
+                    arcScore: 250000, attachmentCount: 38),
+                locale: en),
+            "ARC 250,000 (38 attachments)")
+    }
+
+    func testAttachmentBurstSignedIsolated() {
+        XCTAssertEqual(
+            GriefGuardDetailLabels.label(
+                .avatarAttachmentBurst(burstDelta: 18),
+                locale: en),
+            "\u{2066}+18\u{2069} attachments")
+    }
+
+    func testNegativeCountsClamped() {
+        XCTAssertEqual(
+            GriefGuardDetailLabels.label(
+                .soundSpam(
+                    triggeredCount: -3, windowSeconds: -1),
+                locale: en),
+            "0 triggers/0s")
+    }
+
+    func testSanitizedDegradation() {
+        let key = L10n.World.griefGuardDetailParticleFlood
+        for bad in ["", "  ", key.rawValue,
+                    "%2$@ sprites", "{seconds}s"] {
+            XCTAssertEqual(
+                GriefGuardDetailLabels.sanitized(
+                    bad, key: key, english: "5 sprites"),
+                "5 sprites", bad)
+        }
+        XCTAssertEqual(
+            GriefGuardDetailLabels.sanitized(
+                "5 sprites (42% budget)", key: key,
+                english: "fallback"),
+            "5 sprites (42% budget)")
+    }
+}
