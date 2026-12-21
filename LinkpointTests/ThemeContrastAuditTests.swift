@@ -444,4 +444,267 @@ final class ThemeContrastAuditTests: XCTestCase {
             }
         }
     }
+
+    func testSemanticStatusTokensMeetWcagAAAndAAAContrastAcrossAllPalettesAndPresets() {
+        for palette in Palettes.all {
+            for highContrast in [false, true] {
+                let theme = LinkpointTheme.resolve(
+                    paletteKey: palette.key,
+                    layoutKey: LayoutPacks.default.key,
+                    highContrast: highContrast
+                )
+                let expectedTextMin = highContrast ? ColorContrast.wcagAAAText : ColorContrast.wcagAAText
+                let expectedChromeMin = highContrast ? ColorContrast.wcagHighContrastChrome : ColorContrast.wcagAAChrome
+
+                for preset in AccessibilityColourblindPreset.allCases {
+                    for role in LinkpointStatusRole.allCases {
+                        let tokens = theme.statusTokens(
+                            for: role,
+                            colourblindPreset: preset,
+                            highContrast: highContrast
+                        )
+                        let tag = "\(palette.key) hc=\(highContrast) preset=\(preset.rawValue) role=\(role.rawValue)"
+
+                        let fgRatio = ColorContrast.contrastRatio(tokens.foreground, theme.scheme.surface)
+                        XCTAssertGreaterThanOrEqual(
+                            fgRatio,
+                            expectedTextMin,
+                            "statusTokens.foreground failed for \(tag): \(fgRatio)"
+                        )
+
+                        let chromeRatio = ColorContrast.contrastRatio(tokens.chrome, theme.scheme.surface)
+                        XCTAssertGreaterThanOrEqual(
+                            chromeRatio,
+                            expectedChromeMin,
+                            "statusTokens.chrome failed for \(tag): \(chromeRatio)"
+                        )
+
+                        let containerFgRatio = ColorContrast.contrastRatio(
+                            tokens.containerForeground,
+                            tokens.containerBackground
+                        )
+                        XCTAssertGreaterThanOrEqual(
+                            containerFgRatio,
+                            expectedTextMin,
+                            "statusTokens.containerForeground failed for \(tag): \(containerFgRatio)"
+                        )
+
+                        let borderSurfaceRatio = ColorContrast.contrastRatio(
+                            tokens.containerBorder,
+                            theme.scheme.surface
+                        )
+                        XCTAssertGreaterThanOrEqual(
+                            borderSurfaceRatio,
+                            expectedChromeMin,
+                            "statusTokens.containerBorder vs surface failed for \(tag): \(borderSurfaceRatio)"
+                        )
+
+                        let borderContainerRatio = ColorContrast.contrastRatio(
+                            tokens.containerBorder,
+                            tokens.containerBackground
+                        )
+                        XCTAssertGreaterThanOrEqual(
+                            borderContainerRatio,
+                            expectedChromeMin,
+                            "statusTokens.containerBorder vs container failed for \(tag): \(borderContainerRatio)"
+                        )
+
+                        let onSolidRatio = ColorContrast.contrastRatio(tokens.onSolid, tokens.foreground)
+                        XCTAssertGreaterThanOrEqual(
+                            onSolidRatio,
+                            expectedTextMin,
+                            "statusTokens.onSolid failed for \(tag): \(onSolidRatio)"
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    func testSemanticStatusOkabeItoRemappingAppliesToStatusRolesAndPreservesNeutral() {
+        for role in LinkpointStatusRole.allCases {
+            XCTAssertNil(AccessibilityCueColors.statusRGB(for: role, preset: .off))
+        }
+        for preset in AccessibilityColourblindPreset.allCases where preset != .off {
+            XCTAssertEqual(
+                AccessibilityCueColors.statusRGB(for: .positive, preset: preset),
+                LinkpointRGB(hex: 0xFF009E73)
+            )
+            XCTAssertEqual(
+                AccessibilityCueColors.statusRGB(for: .warning, preset: preset),
+                LinkpointRGB(hex: 0xFFE69F00)
+            )
+            XCTAssertEqual(
+                AccessibilityCueColors.statusRGB(for: .error, preset: preset),
+                LinkpointRGB(hex: 0xFFD55E00)
+            )
+            XCTAssertNil(AccessibilityCueColors.statusRGB(for: .neutral, preset: preset))
+        }
+    }
+
+    func testStatusBadgeColorsHonorHighContrastAndColourblindPresetsAcrossAllPalettes() {
+        for palette in Palettes.all {
+            let theme = LinkpointTheme.resolve(
+                paletteKey: palette.key,
+                layoutKey: LayoutPacks.default.key,
+                highContrast: true
+            )
+            for preset in AccessibilityColourblindPreset.allCases {
+                for tone in StatusBadgeTone.allCases {
+                    let colors = AccessibleControlsDefaults.resolveStatusBadgeColors(
+                        tone: tone,
+                        surface: theme.scheme.surface,
+                        surfaceVariant: theme.scheme.surfaceVariant,
+                        onSurface: theme.scheme.onSurface,
+                        onSurfaceVariant: theme.scheme.onSurfaceVariant,
+                        primary: theme.scheme.primary,
+                        error: theme.scheme.error,
+                        ok: theme.extra.ok,
+                        warn: theme.extra.warn,
+                        outlineVariant: theme.scheme.outlineVariant,
+                        highContrast: true,
+                        colourblindPreset: preset
+                    )
+                    let tag = "\(palette.key) preset=\(preset.rawValue) tone=\(tone)"
+                    XCTAssertGreaterThanOrEqual(
+                        ColorContrast.contrastRatio(colors.textTint, colors.effectiveBackground),
+                        ColorContrast.wcagAAAText,
+                        "High-contrast badge textTint failed for \(tag)"
+                    )
+                    XCTAssertGreaterThanOrEqual(
+                        ColorContrast.contrastRatio(colors.iconTint, colors.effectiveBackground),
+                        ColorContrast.wcagHighContrastChrome,
+                        "High-contrast badge iconTint failed for \(tag)"
+                    )
+                    XCTAssertGreaterThanOrEqual(
+                        ColorContrast.contrastRatio(colors.borderColor, theme.scheme.surface),
+                        ColorContrast.wcagHighContrastChrome,
+                        "High-contrast badge border vs surface failed for \(tag)"
+                    )
+                    XCTAssertGreaterThanOrEqual(
+                        ColorContrast.contrastRatio(colors.borderColor, colors.effectiveBackground),
+                        ColorContrast.wcagHighContrastChrome,
+                        "High-contrast badge border vs container failed for \(tag)"
+                    )
+                }
+            }
+        }
+    }
+
+    func testResolvedSurfaceAlphaReturnsOpaqueWhenReduceTransparencyOrGlassDisabled() {
+        let glassEnabledTheme = LinkpointTheme.resolve(
+            paletteKey: nil,
+            layoutKey: nil,
+            glassEffectsEnabled: true
+        )
+        let glassDisabledTheme = LinkpointTheme.resolve(
+            paletteKey: nil,
+            layoutKey: nil,
+            glassEffectsEnabled: false
+        )
+
+        XCTAssertEqual(
+            glassEnabledTheme.resolvedSurfaceAlpha(0.78, reduceTransparency: false),
+            0.78,
+            accuracy: 0.0001
+        )
+        XCTAssertEqual(
+            glassEnabledTheme.resolvedSurfaceAlpha(0.78, reduceTransparency: true),
+            1.0,
+            accuracy: 0.0001
+        )
+        XCTAssertEqual(
+            glassDisabledTheme.resolvedSurfaceAlpha(0.78, reduceTransparency: false),
+            1.0,
+            accuracy: 0.0001
+        )
+        XCTAssertEqual(
+            glassDisabledTheme.resolvedSurfaceAlpha(0.65, reduceTransparency: true),
+            1.0,
+            accuracy: 0.0001
+        )
+    }
+
+    func testOpaqueBarAndScrimSurfaceHelpersMeetWcagAAContrastAcrossAllPalettesAndLayouts() {
+        for palette in Palettes.all {
+            for layout in LayoutPacks.all {
+                let glassTheme = LinkpointTheme.resolve(
+                    paletteKey: palette.key,
+                    layoutKey: layout.key,
+                    glassEffectsEnabled: true
+                )
+                let opaqueTheme = LinkpointTheme.resolve(
+                    paletteKey: palette.key,
+                    layoutKey: layout.key,
+                    glassEffectsEnabled: false
+                )
+
+                // Exercise translucentBarStyle and scrimSurfaceColor under both modes.
+                _ = glassTheme.translucentBarStyle(reduceTransparency: false)
+                _ = glassTheme.translucentBarStyle(reduceTransparency: true)
+                _ = opaqueTheme.translucentBarStyle(reduceTransparency: false)
+
+                let mapPalette = opaqueTheme.mapCartographicPalette
+                _ = glassTheme.scrimSurfaceColor(
+                    mapPalette.overlayScrimRGB,
+                    opacity: MapCartographicPalette.labelScrimAlpha,
+                    reduceTransparency: false
+                )
+                _ = glassTheme.scrimSurfaceColor(
+                    mapPalette.overlayScrimRGB,
+                    opacity: MapCartographicPalette.labelScrimAlpha,
+                    reduceTransparency: true
+                )
+                _ = opaqueTheme.scrimSurfaceColor(
+                    opaqueTheme.scheme.scrim,
+                    opacity: 0.65,
+                    reduceTransparency: false
+                )
+
+                XCTAssertEqual(
+                    glassTheme.resolvedSurfaceAlpha(MapCartographicPalette.labelScrimAlpha, reduceTransparency: true),
+                    1.0,
+                    accuracy: 0.0001
+                )
+                XCTAssertEqual(
+                    opaqueTheme.resolvedSurfaceAlpha(0.65, reduceTransparency: false),
+                    1.0,
+                    accuracy: 0.0001
+                )
+
+                // Opaque bar fallback uses scheme.surface with scheme.onSurface text (WCAG 2.2 SC 1.4.3).
+                let barTextRatio = ColorContrast.contrastRatio(
+                    opaqueTheme.scheme.onSurface,
+                    opaqueTheme.scheme.surface
+                )
+                XCTAssertGreaterThanOrEqual(
+                    barTextRatio,
+                    ColorContrast.wcagAAText,
+                    "Opaque bar text contrast failed for \(palette.key) + \(layout.key): \(barTextRatio)"
+                )
+
+                // Opaque scrim fallback renders overlayScrimRGB at alpha 1.0 under overlayInk (WCAG 2.2 SC 1.4.3).
+                let scrimTextRatio = ColorContrast.contrastRatio(
+                    mapPalette.overlayInk,
+                    mapPalette.overlayScrimRGB
+                )
+                XCTAssertGreaterThanOrEqual(
+                    scrimTextRatio,
+                    ColorContrast.wcagAAText,
+                    "Opaque map scrim text contrast failed for \(palette.key) + \(layout.key): \(scrimTextRatio)"
+                )
+
+                // Opaque LiquidGlass rim stroke uses outlineVariant against surfaceContainerHigh (WCAG 2.2 SC 1.4.11).
+                let rimContrastRatio = ColorContrast.contrastRatio(
+                    opaqueTheme.scheme.outlineVariant,
+                    opaqueTheme.scheme.surface
+                )
+                XCTAssertGreaterThanOrEqual(
+                    rimContrastRatio,
+                    ColorContrast.wcagAAChrome,
+                    "Opaque outlineVariant contrast failed for \(palette.key) + \(layout.key): \(rimContrastRatio)"
+                )
+            }
+        }
+    }
 }

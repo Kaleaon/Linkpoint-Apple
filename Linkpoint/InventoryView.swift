@@ -32,14 +32,144 @@
 
 import SwiftUI
 
-/// The inventory workspace: folder navigation, global search, and
-/// the organisation actions for one folder or item at a time.
+/// The inventory workspace host: enforces RLVa `@showinv=n` across all
+/// open windows and split panes, and optionally renders two independent
+/// `InventoryPaneView` instances side by side on wide layouts (iPad and
+/// wide macOS windows) while preserving single-pane layout on compact iPhone.
 struct InventoryView: View {
     @Environment(\.locale) private var locale
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    #if !os(macOS)
+        @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    #endif
+
+    var embeddedInNavigationStack: Bool = false
+    var paneId: UUID = UUID()
+    var allowsDualPane: Bool = true
+
+    @State private var isDualPaneEnabled = false
+    @State private var secondaryPaneId = UUID()
+    @State private var hostWidth: Double = 0
+    @State private var primaryFolderId: UUID?
+    @State private var secondaryFolderId: UUID?
+
+    private var isCompactHorizontal: Bool {
+        #if os(macOS)
+            return false
+        #else
+            return horizontalSizeClass == .compact
+        #endif
+    }
+
+    private var canShowDualPane: Bool {
+        allowsDualPane && InventoryDualPanePolicy.supportsDualPane(
+            availableWidth: hostWidth,
+            isCompactHorizontalSizeClass: isCompactHorizontal
+        )
+    }
+
+    private var rlvaBlockedNotice: String? {
+        RlvaUiGateDecision.inventoryBlockedNotice(
+            store: commerceInventoryStore.rlvaRestrictions,
+            locale: locale
+        )
+    }
+
+    var body: some View {
+        Group {
+            if let rlvaBlockedNotice {
+                VStack(spacing: 12) {
+                    AccessibleStatusBanner(
+                        rlvaBlockedNotice,
+                        role: .warning
+                    )
+                    .padding(.horizontal)
+                    Spacer()
+                }
+                .padding(.top, 12)
+                .accessibilityIdentifier("rlva_inventory_blocked")
+                .linkpointSheetChrome(
+                    verbatimTitle: "Inventory",
+                    embeddedInNavigationStack: embeddedInNavigationStack,
+                    showsDismissButton: false
+                )
+            } else if canShowDualPane && isDualPaneEnabled {
+                HStack(spacing: 0) {
+                    InventoryPaneView(
+                        embeddedInNavigationStack: embeddedInNavigationStack,
+                        paneId: paneId,
+                        canToggleDualPane: true,
+                        isDualPaneActive: true,
+                        otherPaneFolderId: secondaryFolderId,
+                        onToggleDualPane: { isDualPaneEnabled = false },
+                        onCurrentFolderChange: { primaryFolderId = $0 }
+                    )
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .accessibilityIdentifier("inventory_primary_pane")
+
+                    Divider()
+
+                    InventoryPaneView(
+                        embeddedInNavigationStack: true,
+                        paneId: secondaryPaneId,
+                        canToggleDualPane: false,
+                        isDualPaneActive: true,
+                        otherPaneFolderId: primaryFolderId,
+                        onToggleDualPane: { isDualPaneEnabled = false },
+                        onCurrentFolderChange: { secondaryFolderId = $0 }
+                    )
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .accessibilityIdentifier("inventory_secondary_pane")
+                }
+            } else {
+                InventoryPaneView(
+                    embeddedInNavigationStack: embeddedInNavigationStack,
+                    paneId: paneId,
+                    canToggleDualPane: canShowDualPane,
+                    isDualPaneActive: false,
+                    otherPaneFolderId: nil,
+                    onToggleDualPane: { isDualPaneEnabled = true },
+                    onCurrentFolderChange: { primaryFolderId = $0 }
+                )
+            }
+        }
+        .background {
+            GeometryReader { proxy in
+                Color.clear
+                    .onAppear {
+                        hostWidth = Double(proxy.size.width)
+                    }
+                    .onChange(of: proxy.size.width) { _, width in
+                        hostWidth = Double(width)
+                    }
+            }
+        }
+        .onChange(of: canShowDualPane) { _, supported in
+            if !supported && isDualPaneEnabled {
+                isDualPaneEnabled = false
+            }
+        }
+    }
+}
+
+/// One independent inventory pane: folder navigation, scoped search,
+/// permission/creator/link filters, and organisation actions.
+private struct InventoryPaneView: View {
+    @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointReduceTransparency) private var reduceTransparency
     @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
     @Environment(\.linkpointReduceMotion) private var linkpointReduceMotion
+    #if os(macOS)
+        @Environment(\.openWindow) private var openWindow
+    #endif
     var embeddedInNavigationStack: Bool = false
+    let paneId: UUID
+    let canToggleDualPane: Bool
+    let isDualPaneActive: Bool
+    let otherPaneFolderId: UUID?
+    let onToggleDualPane: () -> Void
+    let onCurrentFolderChange: (UUID?) -> Void
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(VoiceStore.self) private var voiceStore
     @Environment(SocialChatStore.self) private var socialChatStore
@@ -47,8 +177,11 @@ struct InventoryView: View {
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(ViewerUriRouter.self) private var viewerUriRouter
     @Environment(NavigationCoordinator.self) private var navigation
+    @Environment(ShellCommandRouter.self) private var shellCommandRouter
     @State private var path: [UUID] = []
     @State private var filterQuery = ""
+    @State private var filterState = InventoryFilterState()
+    @State private var showFilterSheet = false
     @State private var highlightedEntryId: UUID?
     @State private var pendingScrollTargetId: UUID?
     @State private var highlightClearTask: Task<Void, Never>?
@@ -108,9 +241,9 @@ struct InventoryView: View {
     @State private var deepSearchTotal = 0
     @State private var deepSearchCompleted = 0
     @State private var deepSearchErrors = 0
-    // Primary tap modals: landmark teleport confirmation and the
+    // Primary tap modals: About Landmark inspector sheet and the
     // notecard UTF-8 reader.
-    @State private var confirmLandmarkTeleport: InventoryItemInfo?
+    @State private var inspectingLandmark: InventoryItemInfo?
     @State private var readingNotecard: InventoryItemInfo?
     @State private var notecardBody: String?
     @State private var notecardEditContext: NotecardEmbeddedItemsPolicy.EditContext?
@@ -122,9 +255,11 @@ struct InventoryView: View {
     @State private var previewingTexture: InventoryItemInfo?
     @State private var notecardEditorMode: NotecardEditMode?
     @State private var editingScriptTarget: LSLEditorTarget?
+    @State private var editingGestureItem: InventoryItemInfo?
     @State private var attachmentPickerItem: InventoryItemInfo?
     @State private var attachmentPickerModel = OutfitActionPolicy.AttachmentPicker(itemName: "")
     @State private var presentedMarketplace: MarketplaceSheetURL?
+    @State private var showMarketplaceListingsSheet = false
 
     private var isDeepSearching: Bool { deepSearchTask != nil }
 
@@ -159,6 +294,7 @@ struct InventoryView: View {
                 window: recentWindow,
                 selectedAssetTypes: selectedAssetTypes,
                 query: filterQuery,
+                filter: filterState,
                 sortOrder: sortOrder
             )
             return InventoryVisibleEntries(isGlobalSearch: false, folders: [], items: recent)
@@ -168,15 +304,31 @@ struct InventoryView: View {
         }
         let resolved: InventoryVisibleEntries
         if viewMode == .received && path.isEmpty {
+            var receivedFilter = filterState
+            receivedFilter.tab = .inbox
             resolved = InventoryTabsPolicy.resolveVisibleEntries(
                 state: snapshot,
                 currentFolderId: current,
                 query: filterQuery,
-                filter: InventoryFilterState(tab: .inbox)
+                filter: receivedFilter,
+                selfId: commerceInventoryStore.selfId
+            )
+        } else if viewMode == .all && filterState.hasActiveItemFilter {
+            var allFilter = filterState
+            allFilter.tab = .all
+            resolved = InventoryTabsPolicy.resolveVisibleEntries(
+                state: snapshot,
+                currentFolderId: current,
+                query: filterQuery,
+                filter: allFilter,
+                selfId: commerceInventoryStore.selfId
             )
         } else {
             resolved = InventoryActionLogic.resolveVisibleEntries(
-                state: snapshot, currentFolderId: current, query: filterQuery
+                state: snapshot,
+                currentFolderId: current,
+                query: filterQuery,
+                searchScope: filterState.searchScope
             )
         }
         let base = filterVisibleEntries(
@@ -187,6 +339,8 @@ struct InventoryView: View {
         let sortedItems = commerceInventoryStore.filterAndSortInventoryItems(
             base.items,
             selectedAssetTypes: selectedAssetTypes,
+            filter: filterState,
+            query: filterQuery,
             sortOrder: sortOrder
         )
         return InventoryVisibleEntries(
@@ -246,11 +400,27 @@ struct InventoryView: View {
         .onAppear {
             guard rlvaBlockedNotice == nil else { return }
             commerceInventoryStore.refreshInventorySnapshot()
-            commerceInventoryStore.currentInventoryFolderId = current
+            commerceInventoryStore.updateInventoryFolderIfFocused(
+                paneId: paneId,
+                folderId: current
+            )
+            onCurrentFolderChange(current)
         }
         .onChange(of: current) { _, newFolderId in
-            commerceInventoryStore.currentInventoryFolderId = newFolderId
+            commerceInventoryStore.updateInventoryFolderIfFocused(
+                paneId: paneId,
+                folderId: newFolderId
+            )
+            onCurrentFolderChange(newFolderId)
         }
+        .simultaneousGesture(
+            TapGesture().onEnded {
+                commerceInventoryStore.setFocusedInventoryPane(
+                    paneId,
+                    folderId: current
+                )
+            }
+        )
         .onDisappear {
             cancelDeepSearch()
             cancelBulkTask()
@@ -264,18 +434,17 @@ struct InventoryView: View {
         .task(id: "\(readingNotecard?.id.uuidString ?? "none")-\(notecardReloadNonce)") {
             await loadNotecardIfNeeded()
         }
-        .onChange(of: commerceInventoryStore.inventorySnapshot) { _, snap in
+        .onChange(of: commerceInventoryStore.inventoryRevision) { _, _ in
+            let snap = commerceInventoryStore.inventorySnapshot
             // Keep the navigation path valid if a parent folder
             // was moved or deleted (trunk LaunchedEffect).
             let validPrefix = Array(path.prefix(while: { snap.folders[$0] != nil }))
             if validPrefix.count != path.count {
                 path = validPrefix
             }
-            var validIds = Set(snap.folders.keys)
-            for list in snap.items.values {
-                for item in list { validIds.insert(item.id) }
+            if !multiSelectState.selectedIds.isEmpty {
+                multiSelectState = multiSelectState.retainingValid(in: snap)
             }
-            multiSelectState = multiSelectState.retainingValid(validIds)
         }
         .onChange(
             of: commerceInventoryStore.unpackProgress
@@ -342,9 +511,25 @@ struct InventoryView: View {
                 },
                 onPrimaryLandmarkTeleport: { item in
                     activeSheetTarget = nil
+                    navigation.teleportToLandmark(id: item.id.uuidString, name: item.name)
+                },
+                onAboutLandmark: { item in
+                    activeSheetTarget = nil
                     deferModalPresentation {
-                        confirmLandmarkTeleport = item
+                        inspectingLandmark = item
                     }
+                },
+                onShowLandmarkOnMap: { item in
+                    activeSheetTarget = nil
+                    showLandmarkOnMap(item)
+                },
+                onCopyLandmarkSlurl: { item in
+                    activeSheetTarget = nil
+                    copyLandmarkSlurl(item)
+                },
+                onToggleLandmarkFavorite: { item in
+                    activeSheetTarget = nil
+                    toggleLandmarkFavorite(item)
                 },
                 onPrimaryReadNotecard: { item in
                     activeSheetTarget = nil
@@ -353,11 +538,10 @@ struct InventoryView: View {
                         readingNotecard = item
                     }
                 },
-                onCreateSubfolder: { parentId in
+                onCreateEntry: { parentId, kind in
                     activeSheetTarget = nil
                     deferModalPresentation {
-                        newFolderName = ""
-                        createFolderParentId = parentId
+                        handleCreateEntry(kind, in: parentId)
                     }
                 },
                 onRename: { target in
@@ -495,6 +679,26 @@ struct InventoryView: View {
                             editingThumbnailTarget = .item(item)
                         }
                     }
+                },
+                otherPaneDestination: isDualPaneActive ? otherPaneFolderId.flatMap { snapshot.folders[$0] } : nil,
+                onMoveToOtherPane: { target, destinationId in
+                    activeSheetTarget = nil
+                    runMutation("move") { done in
+                        switch target {
+                        case .folder(let folder):
+                            commerceInventoryStore.moveInventoryFolder(
+                                folderId: folder.id,
+                                newParentId: destinationId,
+                                completion: done
+                            )
+                        case .item(let item):
+                            commerceInventoryStore.moveInventoryItem(
+                                itemId: item.id,
+                                newFolderId: destinationId,
+                                completion: done
+                            )
+                        }
+                    }
                 }
             )
         }
@@ -552,9 +756,13 @@ struct InventoryView: View {
                 .presentationDetents([.medium, .large])
             }
             .sheet(item: $attachmentPickerItem) { item in
-                InventoryAttachmentPickerSheet(
-                    item: item,
+                AttachmentPointPickerSheet(
+                    title: L10n.Shell.InventoryExt.attachItemTitle.formatted(
+                        in: locale,
+                        ["item": attachmentPickerModel.itemName]
+                    ),
                     picker: $attachmentPickerModel,
+                    accessibilityPrefix: "inventory_attach",
                     onSelectPoint: { pointId in
                         let addMode = attachmentPickerModel.addMode
                         attachmentPickerItem = nil
@@ -748,27 +956,16 @@ struct InventoryView: View {
 
     private var bodyStage3: some View {
         AnyView(bodyStage2)
-            .alert(L10n.Shell.InventoryExt.teleportToLandmarkTitle.key, isPresented: Binding(
-                get: { confirmLandmarkTeleport != nil },
-                set: { if !$0 { confirmLandmarkTeleport = nil } }
-            )) {
-                Button(L10n.Screen.teleport.key) {
-                    guard let landmark = confirmLandmarkTeleport else { return }
-                    confirmLandmarkTeleport = nil
-                    navigation.teleportToLandmark(id: landmark.id.uuidString, name: landmark.name)
-                }
-                .disabled(confirmLandmarkTeleport?.assetId == nil)
-                Button(L10n.Common.cancel.key, role: .cancel) { confirmLandmarkTeleport = nil }
-            } message: {
-                if let landmark = confirmLandmarkTeleport {
-                    if landmark.assetId == nil {
-                        Text(L10n.Shell.Inventory.thisLandmarkHasNoDestination.key)
-                    } else if !landmark.description.isEmpty {
-                        Text(landmark.description)
-                    } else {
-                        Text(L10n.Shell.Inventory.confirmToStartTeleportingTo.key)
+            .sheet(item: $inspectingLandmark) { landmark in
+                InventoryLandmarkInspectorSheet(
+                    landmark: landmark,
+                    onDismiss: { inspectingLandmark = nil },
+                    onNotice: { message in
+                        bulkSummaryMessage = message
                     }
-                }
+                )
+                .linkpointScreenSurface()
+                .presentationDetents([.medium, .large])
             }
     }
 
@@ -918,6 +1115,11 @@ struct InventoryView: View {
                     editingScriptTarget = nil
                 }
             }
+            .sheet(item: $editingGestureItem) { item in
+                GestureEditorSheetView(item: item, initialDocument: .empty) {
+                    commerceInventoryStore.refreshInventorySnapshot()
+                }
+            }
             .sheet(
                 item: $presentedMarketplace,
                 onDismiss: {
@@ -928,6 +1130,18 @@ struct InventoryView: View {
                     MarketplaceSafariSheetContainer(url: sheetURL.url)
                 }
             )
+            .sheet(isPresented: $showFilterSheet) {
+                InventoryFilterSheetView(
+                    filterState: $filterState,
+                    onReset: {
+                        filterState = filterState.resettingItemFilters()
+                        selectedAssetTypes = []
+                    }
+                )
+            }
+            .sheet(isPresented: $showMarketplaceListingsSheet) {
+                MarketplaceListingsSheetView()
+            }
     }
 
     private var inventoryBody: some View {
@@ -953,6 +1167,9 @@ struct InventoryView: View {
                 filterTabRow
             }
             assetTypeChipsRow
+            if filterState.activeFilterCount > 0 || !selectedAssetTypes.isEmpty {
+                activeFilterChipsRow
+            }
             if let error {
                 ActionErrorBanner(
                     message: error,
@@ -1028,6 +1245,23 @@ struct InventoryView: View {
                     .linkpointLoadingStatus(mutationBusy ? "Updating inventory" : "Loading inventory")
             }
             Spacer()
+            if commerceInventoryStore.isMarketplaceSlmSupported {
+                Button {
+                    showMarketplaceListingsSheet = true
+                } label: {
+                    Label(
+                        L10n.Shell.MarketplaceListings.openWorkspaceAction.key,
+                        systemImage: "storefront"
+                    )
+                    .linkpointFont(.subheadline, weight: .semibold)
+                    .frame(minHeight: CGFloat(MarketplacePolicy.minTouchHeight))
+                    .padding(.horizontal, 8)
+                }
+                .buttonStyle(.bordered)
+                .disabled(mutationBusy)
+                .accessibilityLabel(L10n.Shell.MarketplaceListings.openWorkspaceA11y.key)
+                .accessibilityIdentifier("inventory_marketplace_listings_button")
+            }
             if viewMode == .received && path.isEmpty,
                let offer = MarketplacePolicy.offer(
                    url: commerceInventoryStore.marketplaceUrl,
@@ -1124,6 +1358,62 @@ struct InventoryView: View {
                 }
             }
             if !multiSelectState.isMultiSelectMode {
+                let activeCount = filterState.activeFilterCount + selectedAssetTypes.count
+                Button {
+                    showFilterSheet = true
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(
+                            systemName: activeCount > 0
+                                ? "line.3.horizontal.decrease.circle.fill"
+                                : "line.3.horizontal.decrease.circle"
+                        )
+                        if activeCount > 0 {
+                            Text("\(activeCount)")
+                                .linkpointFont(.caption2, weight: .semibold)
+                        }
+                    }
+                    .frame(
+                        minWidth: CGFloat(InventoryRecentGivePolicy.minimumTouchTargetPoints),
+                        minHeight: CGFloat(InventoryRecentGivePolicy.minimumTouchTargetPoints)
+                    )
+                }
+                .accessibilityLabel(L10n.Shell.InventoryExt.filterButton.key)
+                .accessibilityIdentifier("inventory_filter_button")
+            }
+            if !multiSelectState.isMultiSelectMode && (canToggleDualPane || isDualPaneActive) {
+                Button {
+                    onToggleDualPane()
+                } label: {
+                    Image(systemName: isDualPaneActive ? "rectangle.split.2x1.fill" : "rectangle.split.2x1")
+                        .frame(
+                            minWidth: CGFloat(InventoryRecentGivePolicy.minimumTouchTargetPoints),
+                            minHeight: CGFloat(InventoryRecentGivePolicy.minimumTouchTargetPoints)
+                        )
+                }
+                .accessibilityLabel(
+                    isDualPaneActive
+                        ? L10n.Shell.InventoryExt.splitViewExitA11y.key
+                        : L10n.Shell.InventoryExt.splitViewEnterA11y.key
+                )
+                .accessibilityIdentifier("inventory_split_view_toggle")
+            }
+            #if os(macOS)
+                if !multiSelectState.isMultiSelectMode {
+                    Button {
+                        openWindow(id: LinkpointDesktopWindow.inventory.id, value: UUID())
+                    } label: {
+                        Image(systemName: "plus.rectangle.on.rectangle")
+                            .frame(
+                                minWidth: CGFloat(InventoryRecentGivePolicy.minimumTouchTargetPoints),
+                                minHeight: CGFloat(InventoryRecentGivePolicy.minimumTouchTargetPoints)
+                            )
+                    }
+                    .accessibilityLabel(L10n.Shell.InventoryExt.newInventoryWindow.key)
+                    .accessibilityIdentifier("inventory_new_window_button")
+                }
+            #endif
+            if !multiSelectState.isMultiSelectMode {
                 Button {
                     linkManagerRequest = LinkManagerLaunchRequest(
                         initialTab: .brokenLinks,
@@ -1136,16 +1426,26 @@ struct InventoryView: View {
                 .accessibilityLabel(L10n.Shell.LinkManager.auditBrokenLinksA11y.key)
                 .accessibilityIdentifier("inventory_toolbar_broken_links")
             }
-            if !isTrash && !multiSelectState.isMultiSelectMode {
-                Button {
-                    newFolderName = ""
-                    createFolderParentId = current
+            if let targetFolderId = current,
+               InventoryActionLogic.canCreateInCurrentFolder(
+                   state: snapshot,
+                   currentFolderId: targetFolderId,
+                   isGlobalSearch: visible.isGlobalSearch,
+                   isRecentView: viewMode == .recent,
+                   isMultiSelectMode: multiSelectState.isMultiSelectMode,
+                   isReadOnly: !commerceInventoryStore.hasActiveSession
+               ) {
+                Menu {
+                    InventoryCreateNewMenuContent { kind in
+                        handleCreateEntry(kind, in: targetFolderId)
+                    }
                 } label: {
-                    Image(systemName: "folder.badge.plus")
+                    Image(systemName: "plus")
                         .frame(minWidth: 44, minHeight: 44)
                 }
-                .accessibilityLabel(L10n.Shell.Inventory.newFolder.key)
-                .accessibilityIdentifier("inventory_new_folder")
+                .disabled(mutationBusy)
+                .accessibilityLabel(L10n.Shell.InventoryExt.createNewA11y.key)
+                .accessibilityIdentifier("inventory_create_new_menu")
             }
             Button {
                 if multiSelectState.isMultiSelectMode {
@@ -1175,30 +1475,62 @@ struct InventoryView: View {
     }
 
     private func searchField(isGlobalSearch: Bool) -> some View {
-        VStack(spacing: 4) {
-            HStack {
-                Image(systemName: "magnifyingglass")
-                    .foregroundStyle(.secondary)
-                    .accessibilityHidden(true)
-                TextField(L10n.Shell.Inventory.searchLoadedFoldersItems.key, text: $filterQuery)
-                    .linkpointFont(.body)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                if !filterQuery.isEmpty {
-                    Button {
-                        filterQuery = ""
-                        cancelDeepSearch()
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(.secondary)
-                            .frame(minWidth: 44, minHeight: 44)
+        let minTouch = CGFloat(InventoryRecentGivePolicy.minimumTouchTargetPoints)
+        return VStack(spacing: 4) {
+            HStack(spacing: 8) {
+                HStack {
+                    Image(systemName: "magnifyingglass")
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                    TextField(L10n.Shell.Inventory.searchLoadedFoldersItems.key, text: $filterQuery)
+                        .linkpointFont(.body)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    if !filterQuery.isEmpty {
+                        Button {
+                            filterQuery = ""
+                            cancelDeepSearch()
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundStyle(.secondary)
+                                .frame(minWidth: minTouch, minHeight: minTouch)
+                        }
+                        .accessibilityLabel(L10n.Inventory.clearSearch.key)
                     }
-                    .accessibilityLabel(L10n.Inventory.clearSearch.key)
                 }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+
+                Menu {
+                    ForEach(InventorySearchScope.allCases, id: \.self) { scope in
+                        Button {
+                            filterState.searchScope = scope
+                        } label: {
+                            HStack {
+                                Text(searchScopeLabel(scope))
+                                if filterState.searchScope == scope {
+                                    Image(systemName: "checkmark")
+                                }
+                            }
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(searchScopeLabel(filterState.searchScope))
+                            .linkpointFont(.caption)
+                            .lineLimit(1)
+                        Image(systemName: "chevron.down")
+                            .linkpointFont(.caption2)
+                            .accessibilityHidden(true)
+                    }
+                    .padding(.horizontal, 10)
+                    .frame(minWidth: minTouch, minHeight: minTouch)
+                    .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                }
+                .accessibilityLabel(L10n.Shell.InventoryExt.filterSearchBySection.key)
+                .accessibilityIdentifier("inventory_search_scope_menu")
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
             .padding(.horizontal, 16)
 
             if isGlobalSearch {
@@ -1208,9 +1540,132 @@ struct InventoryView: View {
         .padding(.bottom, 4)
     }
 
+    private func searchScopeLabel(_ scope: InventorySearchScope) -> String {
+        switch scope {
+        case .all: return L10n.Shell.InventoryExt.modeAll.localized(in: locale)
+        case .name: return L10n.Shell.InventoryExt.searchScopeName.localized(in: locale)
+        case .description: return L10n.Shell.InventoryExt.searchScopeDescription.localized(in: locale)
+        case .creator: return L10n.Shell.InventoryExt.searchScopeCreator.localized(in: locale)
+        case .uuid: return L10n.Shell.InventoryExt.searchScopeUuid.localized(in: locale)
+        }
+    }
+
+    private var activeFilterChipsRow: some View {
+        let minTouch = CGFloat(InventoryRecentGivePolicy.minimumTouchTargetPoints)
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(
+                    [InventoryPermissionFilter.modifiable, .copyable, .transferable].filter {
+                        filterState.permissionFilters.contains($0)
+                    },
+                    id: \.self
+                ) { permission in
+                    let label = permissionFilterLabel(permission)
+                    activeFilterChip(
+                        label: label,
+                        identifier: "inventory_active_filter_\(permission)"
+                    ) {
+                        filterState.permissionFilters.remove(permission)
+                    }
+                }
+                if filterState.creatorFilter != .all {
+                    activeFilterChip(
+                        label: creatorFilterLabel(filterState.creatorFilter),
+                        identifier: "inventory_active_filter_creator"
+                    ) {
+                        filterState.creatorFilter = .all
+                    }
+                }
+                if filterState.linkFilter != .include {
+                    activeFilterChip(
+                        label: linkFilterLabel(filterState.linkFilter),
+                        identifier: "inventory_active_filter_links"
+                    ) {
+                        filterState.linkFilter = .include
+                    }
+                }
+                if filterState.searchScope != .all {
+                    activeFilterChip(
+                        label: searchScopeLabel(filterState.searchScope),
+                        identifier: "inventory_active_filter_scope"
+                    ) {
+                        filterState.searchScope = .all
+                    }
+                }
+                Button {
+                    filterState = filterState.resettingItemFilters()
+                    selectedAssetTypes = []
+                } label: {
+                    Text(L10n.Shell.InventoryExt.filterReset.key)
+                        .linkpointFont(.caption, weight: .semibold)
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: minTouch)
+                        .background(theme.scheme.error.color.opacity(0.12), in: Capsule())
+                        .foregroundStyle(theme.scheme.error.color)
+                }
+                .buttonStyle(.linkpointFocusableCapsule)
+                .accessibilityIdentifier("inventory_filter_reset")
+            }
+            .padding(.horizontal, 16)
+        }
+        .padding(.bottom, 4)
+    }
+
+    private func activeFilterChip(
+        label: String,
+        identifier: String,
+        onRemove: @escaping () -> Void
+    ) -> some View {
+        let minTouch = CGFloat(InventoryRecentGivePolicy.minimumTouchTargetPoints)
+        return Button(action: onRemove) {
+            HStack(spacing: 6) {
+                Text(label)
+                    .linkpointFont(.caption)
+                Image(systemName: "xmark.circle.fill")
+                    .linkpointFont(.caption)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, 12)
+            .frame(minHeight: minTouch)
+            .background(Color.accentColor.opacity(0.16), in: Capsule())
+            .foregroundStyle(Color.accentColor)
+        }
+        .buttonStyle(.linkpointFocusableCapsule)
+        .accessibilityLabel(
+            L10n.Shell.InventoryExt.filterRemoveChipA11y.formatted(
+                in: locale,
+                ["filter": label]
+            )
+        )
+        .accessibilityIdentifier(identifier)
+    }
+
+    private func permissionFilterLabel(_ permission: InventoryPermissionFilter) -> String {
+        switch permission {
+        case .modifiable: return L10n.Shell.InventoryExt.filterModify.localized(in: locale)
+        case .copyable: return L10n.Shell.InventoryExt.filterCopy.localized(in: locale)
+        case .transferable: return L10n.Shell.InventoryExt.filterTransfer.localized(in: locale)
+        }
+    }
+
+    private func creatorFilterLabel(_ filter: InventoryCreatorFilter) -> String {
+        switch filter {
+        case .all: return L10n.Shell.InventoryExt.modeAll.localized(in: locale)
+        case .createdByMe: return L10n.Shell.InventoryExt.filterCreatorMe.localized(in: locale)
+        case .createdByOthers: return L10n.Shell.InventoryExt.filterCreatorOthers.localized(in: locale)
+        }
+    }
+
+    private func linkFilterLabel(_ filter: InventoryLinkFilter) -> String {
+        switch filter {
+        case .include: return L10n.Shell.InventoryExt.filterLinksInclude.localized(in: locale)
+        case .hide: return L10n.Shell.InventoryExt.filterLinksHide.localized(in: locale)
+        case .onlyLinks: return L10n.Shell.InventoryExt.filterLinksOnly.localized(in: locale)
+        }
+    }
+
     @ViewBuilder
     private var deepSearchBanner: some View {
-        let unloadedCount = InventoryDeepSearchLogic.unloadedFolderIds(in: snapshot).count
         if isDeepSearching {
             HStack(spacing: 10) {
                 ProgressView()
@@ -1258,25 +1713,28 @@ struct InventoryView: View {
                     ? L10n.Shell.InventoryExt.searchingUnloadedFolders.localized(in: locale)
                     : nil
             )
-        } else if unloadedCount > 0 {
-            let unloadedLabel = unloadedCount == 1
-                ? L10n.Shell.InventoryExt.searchUnloadedOne.localized(in: locale)
-                : L10n.Shell.InventoryExt.searchUnloadedMany.formatted(in: locale, ["count": "\(unloadedCount)"])
-            HStack {
-                Button {
-                    startDeepSearch()
-                } label: {
-                    Label(
-                        unloadedLabel,
-                        systemImage: "arrow.down.circle"
-                    )
-                    .linkpointFont(.subheadline)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        } else {
+            let unloadedCount = InventoryDeepSearchLogic.unloadedFolderCount(in: snapshot)
+            if unloadedCount > 0 {
+                let unloadedLabel = unloadedCount == 1
+                    ? L10n.Shell.InventoryExt.searchUnloadedOne.localized(in: locale)
+                    : L10n.Shell.InventoryExt.searchUnloadedMany.formatted(in: locale, ["count": "\(unloadedCount)"])
+                HStack {
+                    Button {
+                        startDeepSearch()
+                    } label: {
+                        Label(
+                            unloadedLabel,
+                            systemImage: "arrow.down.circle"
+                        )
+                        .linkpointFont(.subheadline)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    }
+                    .accessibilityLabel(unloadedLabel)
+                    .accessibilityIdentifier("inventory_deep_search_start")
                 }
-                .accessibilityLabel(unloadedLabel)
-                .accessibilityIdentifier("inventory_deep_search_start")
+                .padding(.horizontal, 16)
             }
-            .padding(.horizontal, 16)
         }
     }
 
@@ -1406,6 +1864,35 @@ struct InventoryView: View {
                             )
                             .accessibilityIdentifier("inventory_bulk_copy")
                         }
+                        if isDualPaneActive,
+                           let destId = otherPaneFolderId,
+                           !selectedTargets.isEmpty,
+                           InventoryMultiSelectBulkPolicy.isValidBulkMoveDestination(
+                               snapshot: snapshot,
+                               targets: selectedTargets,
+                               destinationId: destId
+                           ) {
+                            Button {
+                                runBulkAction(.move, destinationId: destId)
+                            } label: {
+                                Label(
+                                    L10n.Shell.InventoryExt.moveToOtherPane.key,
+                                    systemImage: "arrow.left.arrow.right.square"
+                                )
+                                .linkpointFont(.subheadline)
+                                .padding(.horizontal, 12)
+                                .frame(minWidth: minTouch, minHeight: minTouch)
+                                .background(
+                                    Color.secondary.opacity(0.12),
+                                    in: Capsule()
+                                )
+                            }
+                            .buttonStyle(.linkpointFocusableCapsule)
+                            .foregroundStyle(Color.accentColor)
+                            .disabled(plan.isRunning)
+                            .accessibilityLabel(L10n.Shell.InventoryExt.moveToOtherPane.key)
+                            .accessibilityIdentifier("inventory_bulk_move_to_other_pane")
+                        }
                         ForEach(plan.enabledActions, id: \.self) { action in
                             Button(role: action == .deleteToTrash ? .destructive : nil) {
                                 handleBulkActionTap(action)
@@ -1433,7 +1920,7 @@ struct InventoryView: View {
                 }
             }
         }
-        .background(.bar)
+        .background(theme.translucentBarStyle(reduceTransparency: reduceTransparency))
     }
 
     private func bulkActionIcon(_ action: InventoryBulkAction) -> String {
@@ -1791,7 +2278,9 @@ struct InventoryView: View {
     ) -> some View {
         ForEach(visible.folders) { folder in
             let isProtected = InventoryMultiSelectBulkPolicy.isProtectedForBulk(
-                snapshot: snapshot, folder: folder
+                snapshot: snapshot,
+                folder: folder,
+                activeMarketplaceVersionFolderIds: commerceInventoryStore.activeMarketplaceVersionFolderIds
             )
             InventoryFolderRow(
                 folder: folder,
@@ -2002,7 +2491,7 @@ struct InventoryView: View {
     private func handlePrimaryItemTap(_ item: InventoryItemInfo) {
         switch InventoryActionLogic.primaryTapDecision(item) {
         case .openLandmarkTeleportConfirm:
-            confirmLandmarkTeleport = item
+            inspectingLandmark = item
         case .openNotecardReader:
             notecardReloadNonce = 0
             readingNotecard = item
@@ -2032,6 +2521,44 @@ struct InventoryView: View {
                     error = err.localizedDescription
                 } else {
                     commerceInventoryStore.refreshInventorySnapshot()
+                }
+            }
+        }
+    }
+
+    private func handleCreateEntry(_ kind: InventoryCreateItemKind, in folderId: UUID) {
+        switch kind {
+        case .folder:
+            newFolderName = ""
+            createFolderParentId = folderId
+        case .notecard:
+            notecardEditorMode = .create(folderId: folderId)
+        case .script, .gesture, .material, .clothing, .bodyPart, .settings:
+            guard !mutationBusy else { return }
+            mutationBusy = true
+            error = nil
+            canRetryInventoryLoad = false
+            Task { @MainActor in
+                defer { mutationBusy = false }
+                do {
+                    let result = try await commerceInventoryStore.createInventoryEntry(
+                        kind: kind,
+                        in: folderId
+                    )
+                    commerceInventoryStore.refreshInventorySnapshot()
+                    if case .item(let created) = result {
+                        highlightedEntryId = created.id
+                        switch kind {
+                        case .script:
+                            editingScriptTarget = .inventoryScript(item: created)
+                        case .gesture:
+                            editingGestureItem = created
+                        default:
+                            break
+                        }
+                    }
+                } catch {
+                    self.error = error.localizedDescription
                 }
             }
         }
@@ -2069,7 +2596,11 @@ struct InventoryView: View {
                 .pasteClipboardItems(into: folderId)
             mutationBusy = false
             if result.pasted == 0, let err = result.error {
-                error = err.localizedDescription
+                error = InventoryClipboardPasteAndTextureClipLabels
+                    .localized(in: locale)
+                    .pasteFailureMessage(
+                        detail: err.localizedDescription
+                    )
             } else if result.pasted == 1 {
                 bulkSummaryMessage = L10n.Shell.InventoryExt
                     .pastedIntoFolderNotice.formatted(
@@ -2112,7 +2643,11 @@ struct InventoryView: View {
                         ["count": String(count), "folder": folderName]
                     )
             case .failure(let err):
-                error = err.localizedDescription
+                error = InventoryClipboardPasteAndTextureClipLabels
+                    .localized(in: locale)
+                    .pasteAsLinkFailureMessage(
+                        detail: err.localizedDescription
+                    )
             }
         }
     }
@@ -2255,6 +2790,14 @@ struct InventoryView: View {
         switch action {
         case .move:
             guard let destinationId else { return "Missing destination folder." }
+            if case .folder(let folder) = target,
+               !snapshot.isValidMarketplaceMove(
+                   folderId: folder.id,
+                   destinationParentId: destinationId,
+                   activeVersionFolderIds: commerceInventoryStore.activeMarketplaceVersionFolderIds
+               ) {
+                return "Protected Marketplace folders cannot be moved to this destination."
+            }
             let err: Error? = await withCheckedContinuation { continuation in
                 switch target {
                 case .folder(let folder):
@@ -2270,6 +2813,13 @@ struct InventoryView: View {
             return err?.localizedDescription
 
         case .deleteToTrash:
+            if case .folder(let folder) = target,
+               snapshot.isMarketplaceProtectedFolder(
+                   folder.id,
+                   activeVersionFolderIds: commerceInventoryStore.activeMarketplaceVersionFolderIds
+               ) {
+                return "Protected Marketplace folders cannot be moved to Trash."
+            }
             let err: Error? = await withCheckedContinuation { continuation in
                 switch target {
                 case .folder(let folder):
@@ -2336,16 +2886,29 @@ struct InventoryView: View {
         deepSearchTask = Task { @MainActor in
             var attempted = Set<UUID>()
             let maxConcurrent = InventoryDeepSearchLogic.maxConcurrentFetches
+            var waveQueue = initialQueue
+            var waveCursor = 0
 
             while !Task.isCancelled {
-                let pending = InventoryDeepSearchLogic.unloadedFolderIds(
-                    in: commerceInventoryStore.inventorySnapshot,
-                    excluding: attempted
+                let currentSnapshot = commerceInventoryStore.inventorySnapshot
+                let batch = InventoryDeepSearchLogic.nextWaveBatch(
+                    from: waveQueue,
+                    cursor: &waveCursor,
+                    in: currentSnapshot,
+                    attempted: &attempted,
+                    limit: maxConcurrent
                 )
-                if pending.isEmpty { break }
-                deepSearchTotal = max(deepSearchTotal, deepSearchCompleted + pending.count)
-                let batch = Array(pending.prefix(maxConcurrent))
-                for id in batch { attempted.insert(id) }
+                if batch.isEmpty {
+                    let nextWave = InventoryDeepSearchLogic.unloadedFolderIds(
+                        in: currentSnapshot,
+                        excluding: attempted
+                    )
+                    if nextWave.isEmpty { break }
+                    deepSearchTotal = max(deepSearchTotal, deepSearchCompleted + nextWave.count)
+                    waveQueue = nextWave
+                    waveCursor = 0
+                    continue
+                }
 
                 await withTaskGroup(of: Error?.self) { group in
                     for folderId in batch {
@@ -2586,8 +3149,9 @@ struct InventoryView: View {
                 readingNotecard = nil
                 notecardEditContext = nil
             }
+            let embeddedLandmark = embeddedItem.toInventoryItemInfo(parentId: InventoryStreaming.nullUuid)
             deferModalPresentation {
-                confirmLandmarkTeleport = syntheticItem
+                inspectingLandmark = embeddedLandmark
             }
         case .openNotecard:
             readingNotecard = syntheticItem
@@ -2596,6 +3160,67 @@ struct InventoryView: View {
         case .promptCopyToInventory:
             break
         }
+    }
+
+    private var activeGridHost: String? {
+        let customUrl = lifecycleStore.lastCustomGridUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !customUrl.isEmpty,
+              let host = URL(string: customUrl)?.host,
+              !host.isEmpty
+        else {
+            return nil
+        }
+        return host
+    }
+
+    private func showLandmarkOnMap(_ item: InventoryItemInfo) {
+        if let info = LandmarkOrganizationPolicy.resolveCachedOrHintDestination(
+            item: item,
+            snapshot: snapshot,
+            cachedDestinations: commerceInventoryStore.cachedLandmarkDestinations,
+            gridHost: activeGridHost
+        ) {
+            _ = navigation.focusWorldMap(
+                destination: info.destination,
+                label: item.name,
+                regionHandle: info.regionHandle
+            )
+            shellCommandRouter.send(.openWorldMap)
+            return
+        }
+        deferModalPresentation {
+            inspectingLandmark = item
+        }
+    }
+
+    private func copyLandmarkSlurl(_ item: InventoryItemInfo) {
+        if let info = LandmarkOrganizationPolicy.resolveCachedOrHintDestination(
+            item: item,
+            snapshot: snapshot,
+            cachedDestinations: commerceInventoryStore.cachedLandmarkDestinations,
+            gridHost: activeGridHost
+        ) {
+            PlatformBridge.copyToClipboard(info.slurl)
+            bulkSummaryMessage = L10n.Shell.Places.slurlCopied.localized(in: locale)
+            return
+        }
+        deferModalPresentation {
+            inspectingLandmark = item
+        }
+    }
+
+    private func toggleLandmarkFavorite(_ item: InventoryItemInfo) {
+        guard LandmarkOrganizationPolicy.canToggleLandmarkFavorite(item, in: snapshot) else { return }
+        let favorites = commerceInventoryStore.landmarkFavoritesStore
+        let resolved = snapshot.resolveLinkedItem(item)
+        let targetId = favorites.isPinned(item.id.uuidString)
+            ? item.id.uuidString
+            : (favorites.isPinned(resolved.id.uuidString) ? resolved.id.uuidString : item.id.uuidString)
+        let wasPinned = favorites.isPinned(targetId)
+        favorites.togglePin(itemId: targetId)
+        bulkSummaryMessage = wasPinned
+            ? L10n.Shell.Places.unpinnedFavoriteFeedback.localized(in: locale)
+            : L10n.Shell.Places.pinnedFavoriteFeedback.localized(in: locale)
     }
 
     private func copyEmbeddedNotecardItem(
@@ -2772,8 +3397,12 @@ private struct InventoryActionSheetView: View {
     let onToggleGestureActive: (InventoryItemInfo, Bool) -> Void
     let onEmptyTrashRequest: (InventoryFolderInfo) -> Void
     let onPrimaryLandmarkTeleport: (InventoryItemInfo) -> Void
+    let onAboutLandmark: (InventoryItemInfo) -> Void
+    let onShowLandmarkOnMap: (InventoryItemInfo) -> Void
+    let onCopyLandmarkSlurl: (InventoryItemInfo) -> Void
+    let onToggleLandmarkFavorite: (InventoryItemInfo) -> Void
     let onPrimaryReadNotecard: (InventoryItemInfo) -> Void
-    let onCreateSubfolder: (UUID) -> Void
+    let onCreateEntry: (UUID, InventoryCreateItemKind) -> Void
     let onRename: (InventoryTarget) -> Void
     let onMove: (InventoryTarget) -> Void
     let onMoveToTrash: (InventoryTarget) -> Void
@@ -2802,6 +3431,8 @@ private struct InventoryActionSheetView: View {
     let onPasteAsLink: (UUID) -> Void
     let onRestoreFromTrash: (InventoryTarget) -> Void
     let onChangeThumbnail: (InventoryTarget) -> Void
+    let otherPaneDestination: InventoryFolderInfo?
+    let onMoveToOtherPane: ((InventoryTarget, UUID) -> Void)?
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
@@ -2810,7 +3441,9 @@ private struct InventoryActionSheetView: View {
         InventoryActionLogic.capabilitiesFor(
             state: snapshot,
             target: target,
-            clipboard: clipboard
+            clipboard: clipboard,
+            activeMarketplaceVersionFolderIds: commerceInventoryStore.activeMarketplaceVersionFolderIds,
+            isReadOnly: !commerceInventoryStore.hasActiveSession
         )
     }
 
@@ -2994,6 +3627,63 @@ private struct InventoryActionSheetView: View {
                             onPrimaryLandmarkTeleport(item)
                         } label: {
                             Label(L10n.Shell.Inventory.teleportToLandmark.key, systemImage: "mappin")
+                                .frame(minHeight: 44)
+                        }
+                        .disabled(item.assetId == nil)
+                        .accessibilityLabel(L10n.Shell.Inventory.teleportToLandmark.key)
+                        .accessibilityIdentifier("inventory_sheet_landmark_teleport")
+
+                        Button {
+                            onAboutLandmark(item)
+                        } label: {
+                            Label(L10n.Shell.Places.aboutLandmark.key, systemImage: "info.circle")
+                                .frame(minHeight: 44)
+                        }
+                        .accessibilityLabel(L10n.Shell.Places.aboutLandmark.key)
+                        .accessibilityIdentifier("inventory_sheet_landmark_about")
+
+                        Button {
+                            onShowLandmarkOnMap(item)
+                        } label: {
+                            Label(L10n.Shell.Places.showOnMap.key, systemImage: "map")
+                                .frame(minHeight: 44)
+                        }
+                        .accessibilityLabel(L10n.Shell.Places.showOnMap.key)
+                        .accessibilityIdentifier("inventory_sheet_landmark_show_on_map")
+
+                        Button {
+                            onCopyLandmarkSlurl(item)
+                        } label: {
+                            Label(L10n.Shell.Places.copySlurl.key, systemImage: "doc.on.doc")
+                                .frame(minHeight: 44)
+                        }
+                        .accessibilityLabel(L10n.Shell.Places.copySlurl.key)
+                        .accessibilityIdentifier("inventory_sheet_landmark_copy_slurl")
+
+                        if LandmarkOrganizationPolicy.canToggleLandmarkFavorite(item, in: snapshot) {
+                            let resolvedLandmark = snapshot.resolveLinkedItem(item)
+                            let isPinnedFavorite = commerceInventoryStore.landmarkFavoritesStore.isPinned(
+                                item.id.uuidString
+                            ) || commerceInventoryStore.landmarkFavoritesStore.isPinned(
+                                resolvedLandmark.id.uuidString
+                            )
+                            Button {
+                                onToggleLandmarkFavorite(item)
+                            } label: {
+                                Label(
+                                    isPinnedFavorite
+                                        ? L10n.Shell.Places.unpinFromFavorites.key
+                                        : L10n.Shell.Places.pinToFavorites.key,
+                                    systemImage: isPinnedFavorite ? "star.slash" : "star"
+                                )
+                                .frame(minHeight: 44)
+                            }
+                            .accessibilityLabel(
+                                isPinnedFavorite
+                                    ? L10n.Shell.Places.unpinFromFavorites.key
+                                    : L10n.Shell.Places.pinToFavorites.key
+                            )
+                            .accessibilityIdentifier("inventory_sheet_landmark_favorite")
                         }
                     case InventoryActionLogic.assetNotecard:
                         Button {
@@ -3168,17 +3858,23 @@ private struct InventoryActionSheetView: View {
                     .accessibilityHint(L10n.Shell.Thumbnail.changeThumbnailHint.key)
                     .accessibilityIdentifier("inventory_sheet_change_thumbnail")
                 }
-                if caps.canCreateSubfolder {
-                    Button {
-                        let parentId: UUID
+                if baseVisibility.showsCreateNew {
+                    let parentId: UUID = {
                         switch target {
-                        case .folder(let folder): parentId = folder.id
-                        case .item(let item): parentId = item.parentId
+                        case .folder(let folder): return folder.id
+                        case .item(let item): return item.parentId
                         }
-                        onCreateSubfolder(parentId)
+                    }()
+                    Menu {
+                        InventoryCreateNewMenuContent { kind in
+                            onCreateEntry(parentId, kind)
+                        }
                     } label: {
-                        Label(L10n.Shell.Inventory.newFolder.key, systemImage: "folder.badge.plus")
+                        Label(L10n.Shell.InventoryExt.createNewAction.key, systemImage: "plus.circle")
+                            .frame(minHeight: 44)
                     }
+                    .accessibilityLabel(L10n.Shell.InventoryExt.createNewA11y.key)
+                    .accessibilityIdentifier("inventory_sheet_create_new")
                 }
                 if caps.canRename {
                     Button {
@@ -3188,6 +3884,27 @@ private struct InventoryActionSheetView: View {
                     }
                 }
                 if caps.canMove {
+                    if let otherDest = otherPaneDestination,
+                       let onMoveToOtherPane,
+                       InventoryDualPanePolicy.canMoveToOtherPane(
+                           state: snapshot,
+                           target: target,
+                           destinationFolderId: otherDest.id
+                       ) {
+                        Button {
+                            onMoveToOtherPane(target, otherDest.id)
+                        } label: {
+                            Label(
+                                L10n.Shell.InventoryExt.moveToOtherPaneNamed.formatted(
+                                    in: locale,
+                                    ["folder": otherDest.name]
+                                ),
+                                systemImage: "arrow.left.arrow.right.square"
+                            )
+                            .frame(minHeight: CGFloat(InventoryRecentGivePolicy.minimumTouchTargetPoints))
+                        }
+                        .accessibilityIdentifier("inventory_sheet_move_to_other_pane")
+                    }
                     Button {
                         onMove(target)
                     } label: {
@@ -3258,6 +3975,83 @@ private struct InventoryActionSheetView: View {
     }
 }
 
+/// Shared Create New menu content matching Firestorm Viewer and Official Second Life
+/// Viewer `menu_inventory_add.xml` across both the Inventory toolbar and folder action sheet.
+private struct InventoryCreateNewMenuContent: View {
+    let onSelect: (InventoryCreateItemKind) -> Void
+
+    var body: some View {
+        Button {
+            onSelect(.folder)
+        } label: {
+            Label(L10n.Shell.Inventory.newFolder.key, systemImage: "folder.badge.plus")
+        }
+        Divider()
+        Button {
+            onSelect(.script)
+        } label: {
+            Label(L10n.Shell.Ui.newScript.key, systemImage: "chevron.left.forwardslash.chevron.right")
+        }
+        Button {
+            onSelect(.notecard)
+        } label: {
+            Label(L10n.Shell.Inventory.notecardNewTitle.key, systemImage: "doc.text")
+        }
+        Button {
+            onSelect(.gesture)
+        } label: {
+            Label(L10n.Shell.Gestures.newGesture.key, systemImage: "hand.wave")
+        }
+        Button {
+            onSelect(.material)
+        } label: {
+            Label(L10n.Shell.InventoryExt.newMaterial.key, systemImage: "paintpalette")
+        }
+        Divider()
+        Menu {
+            ForEach(InventoryCreateItemKind.clothingSlots, id: \.self) { slot in
+                Button {
+                    onSelect(.clothing(slot))
+                } label: {
+                    Text(slot.labelKey.key)
+                }
+            }
+        } label: {
+            Label(L10n.Shell.InventoryExt.newClothes.key, systemImage: "tshirt")
+        }
+        Menu {
+            ForEach(InventoryCreateItemKind.bodyPartSlots, id: \.self) { slot in
+                Button {
+                    onSelect(.bodyPart(slot))
+                } label: {
+                    Text(slot.labelKey.key)
+                }
+            }
+        } label: {
+            Label(L10n.Shell.InventoryExt.newBodyParts.key, systemImage: "figure.stand")
+        }
+        Menu {
+            Button {
+                onSelect(.settings(.sky))
+            } label: {
+                Label(L10n.Shell.InventoryExt.newSky.key, systemImage: "sun.max")
+            }
+            Button {
+                onSelect(.settings(.water))
+            } label: {
+                Label(L10n.Shell.InventoryExt.newWater.key, systemImage: "drop")
+            }
+            Button {
+                onSelect(.settings(.dayCycle))
+            } label: {
+                Label(L10n.Shell.InventoryExt.newDayCycle.key, systemImage: "clock")
+            }
+        } label: {
+            Label(L10n.Shell.InventoryExt.newSettings.key, systemImage: "sun.horizon")
+        }
+    }
+}
+
 // MARK: - Move destination picker
 
 /// Identifies a single-target or bulk move request for the move picker sheet.
@@ -3282,6 +4076,7 @@ private struct InventoryMovePickerView: View {
     @Binding var searchQuery: String
     let onPick: (InventoryFolderInfo) -> Void
     let onCancel: () -> Void
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
 
     private var currentParentId: UUID? {
         switch request {
@@ -3312,7 +4107,10 @@ private struct InventoryMovePickerView: View {
         let eligible: [InventoryFolderInfo]
         switch request {
         case .single(.folder(let folder)):
-            eligible = snapshot.eligibleMoveTargets(movingFolderId: folder.id)
+            eligible = snapshot.eligibleMoveTargets(
+                movingFolderId: folder.id,
+                activeMarketplaceVersionFolderIds: commerceInventoryStore.activeMarketplaceVersionFolderIds
+            )
         case .single(.item):
             eligible = snapshot.eligibleMoveTargets(movingFolderId: nil)
         case .bulk(let selection):
@@ -3660,102 +4458,6 @@ private struct InventoryNotecardReaderView: View {
     }
 }
 
-// MARK: - Attachment point picker sheet
-
-private struct InventoryAttachmentPickerSheet: View {
-    @Environment(\.locale) private var locale
-    let item: InventoryItemInfo
-    @Binding var picker: OutfitActionPolicy.AttachmentPicker
-    let onSelectPoint: (Int) -> Void
-    let onCancel: () -> Void
-
-    var body: some View {
-        List {
-            Section {
-                Picker(L10n.Shell.InventoryExt.attachModePicker.key, selection: $picker.addMode) {
-                    Text(L10n.Shell.InventoryExt.addAction.key).tag(true)
-                    Text(L10n.Shell.InventoryExt.replaceAction.key).tag(false)
-                }
-                .pickerStyle(.segmented)
-                .frame(minHeight: 44)
-                .accessibilityIdentifier("inventory_attach_mode_picker")
-
-                Text(picker.helperFallback)
-                    .linkpointFont(.caption)
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("inventory_attach_mode_helper")
-            } header: {
-                Text(L10n.Shell.InventoryExt.modeHeader.key)
-            }
-
-            Section(L10n.Shell.InventoryExt.bodyPointsSection.key) {
-                ForEach(OutfitActionPolicy.bodyAttachmentPoints) { point in
-                    Button {
-                        onSelectPoint(point.id)
-                    } label: {
-                        HStack {
-                            Text(point.label)
-                                .linkpointFont(.body)
-                                .foregroundStyle(.primary)
-                            Spacer()
-                            if let encoded = picker.encoded(pointId: point.id) {
-                                Text(
-                                    picker.addMode
-                                        ? L10n.Shell.InventoryExt.addAction.key
-                                        : L10n.Shell.InventoryExt.replaceAction.key
-                                )
-                                .linkpointFont(.caption)
-                                .foregroundStyle(.secondary)
-                                .accessibilityHidden(true)
-                                .accessibilityValue("\(encoded)")
-                            }
-                        }
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("inventory_attach_point_\(point.id)")
-                }
-            }
-
-            Section(L10n.Shell.InventoryExt.hudPointsSection.key) {
-                ForEach(OutfitActionPolicy.hudAttachmentPoints) { point in
-                    Button {
-                        onSelectPoint(point.id)
-                    } label: {
-                        HStack {
-                            Text(point.label)
-                                .linkpointFont(.body)
-                                .foregroundStyle(.primary)
-                            Spacer()
-                            Text(
-                                picker.addMode
-                                    ? L10n.Shell.InventoryExt.addAction.key
-                                    : L10n.Shell.InventoryExt.replaceAction.key
-                            )
-                            .linkpointFont(.caption)
-                            .foregroundStyle(.secondary)
-                            .accessibilityHidden(true)
-                        }
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("inventory_attach_point_\(point.id)")
-                }
-            }
-        }
-        .linkpointFormSurface()
-        .linkpointFont(.body)
-        .linkpointSheetChrome(
-            title: L10n.Shell.InventoryExt.attachItemTitle.formatted(in: locale, ["item": picker.itemName]),
-            dismissLabel: L10n.Common.cancel,
-            dismissPlacement: .cancellationAction,
-            onDismiss: onCancel
-        )
-    }
-}
-
 // MARK: - Wearables notice banner
 
 private struct InventoryWearablesNoticeBanner: View {
@@ -3778,6 +4480,7 @@ private struct InventoryWearablesNoticeBanner: View {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 4)
+            .linkpointPoliteStatus(notice)
             .accessibilityIdentifier("inventory_wearables_notice_banner")
         }
     }
@@ -3788,6 +4491,9 @@ private struct InventoryWearablesNoticeBanner: View {
 private struct InventoryGiveSheetView: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
     let item: InventoryItemInfo
     let friends: [FriendRow]
     let nearbyResidents: [NearbyResidentRow]
@@ -3902,7 +4608,7 @@ private struct InventoryGiveSheetView: View {
                 Section {
                     Text(sendError)
                         .linkpointFont(.footnote)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast))
                         .accessibilityIdentifier("inventory_give_error_text")
                 }
             }
@@ -4099,6 +4805,116 @@ private struct InventoryBulkSharePickerSheet: View {
             dismissLabel: L10n.Common.cancel,
             dismissPlacement: .cancellationAction,
             onDismiss: onCancel
+        )
+    }
+}
+
+// MARK: - Unified Filter Sheet
+
+private struct InventoryFilterSheetView: View {
+    @Environment(\.locale) private var locale
+    @Environment(\.dismiss) private var dismiss
+    @Binding var filterState: InventoryFilterState
+    let onReset: () -> Void
+
+    private var minTouch: CGFloat {
+        CGFloat(InventoryRecentGivePolicy.minimumTouchTargetPoints)
+    }
+
+    private func permissionBinding(_ permission: InventoryPermissionFilter) -> Binding<Bool> {
+        Binding(
+            get: { filterState.permissionFilters.contains(permission) },
+            set: { enabled in
+                if enabled {
+                    filterState.permissionFilters.insert(permission)
+                } else {
+                    filterState.permissionFilters.remove(permission)
+                }
+            }
+        )
+    }
+
+    var body: some View {
+        List {
+            Section(L10n.Shell.InventoryExt.filterPermissionsSection.key) {
+                AccessibleSwitchRow(
+                    title: L10n.Shell.InventoryExt.filterModify.localized(in: locale),
+                    isOn: permissionBinding(.modifiable),
+                    accessibilityIdentifier: "inventory_filter_modify_toggle"
+                )
+                AccessibleSwitchRow(
+                    title: L10n.Shell.InventoryExt.filterCopy.localized(in: locale),
+                    isOn: permissionBinding(.copyable),
+                    accessibilityIdentifier: "inventory_filter_copy_toggle"
+                )
+                AccessibleSwitchRow(
+                    title: L10n.Shell.InventoryExt.filterTransfer.localized(in: locale),
+                    isOn: permissionBinding(.transferable),
+                    accessibilityIdentifier: "inventory_filter_transfer_toggle"
+                )
+            }
+
+            Section(L10n.Shell.InventoryExt.filterCreatorSection.key) {
+                Picker(
+                    L10n.Shell.InventoryExt.filterCreatorSection.key,
+                    selection: $filterState.creatorFilter
+                ) {
+                    Text(L10n.Shell.InventoryExt.modeAll.key).tag(InventoryCreatorFilter.all)
+                    Text(L10n.Shell.InventoryExt.filterCreatorMe.key).tag(InventoryCreatorFilter.createdByMe)
+                    Text(L10n.Shell.InventoryExt.filterCreatorOthers.key).tag(InventoryCreatorFilter.createdByOthers)
+                }
+                .pickerStyle(.segmented)
+                .frame(minHeight: minTouch)
+                .accessibilityIdentifier("inventory_filter_creator_picker")
+            }
+
+            Section(L10n.Shell.InventoryExt.filterLinksSection.key) {
+                Picker(
+                    L10n.Shell.InventoryExt.filterLinksSection.key,
+                    selection: $filterState.linkFilter
+                ) {
+                    Text(L10n.Shell.InventoryExt.filterLinksInclude.key).tag(InventoryLinkFilter.include)
+                    Text(L10n.Shell.InventoryExt.filterLinksHide.key).tag(InventoryLinkFilter.hide)
+                    Text(L10n.Shell.InventoryExt.filterLinksOnly.key).tag(InventoryLinkFilter.onlyLinks)
+                }
+                .pickerStyle(.segmented)
+                .frame(minHeight: minTouch)
+                .accessibilityIdentifier("inventory_filter_links_picker")
+            }
+
+            Section(L10n.Shell.InventoryExt.filterSearchBySection.key) {
+                Picker(
+                    L10n.Shell.InventoryExt.filterSearchBySection.key,
+                    selection: $filterState.searchScope
+                ) {
+                    Text(L10n.Shell.InventoryExt.modeAll.key).tag(InventorySearchScope.all)
+                    Text(L10n.Shell.InventoryExt.searchScopeName.key).tag(InventorySearchScope.name)
+                    Text(L10n.Shell.InventoryExt.searchScopeDescription.key).tag(InventorySearchScope.description)
+                    Text(L10n.Shell.InventoryExt.searchScopeCreator.key).tag(InventorySearchScope.creator)
+                    Text(L10n.Shell.InventoryExt.searchScopeUuid.key).tag(InventorySearchScope.uuid)
+                }
+                .frame(minHeight: minTouch)
+                .accessibilityIdentifier("inventory_filter_search_scope_picker")
+            }
+
+            Section {
+                Button(role: .destructive) {
+                    onReset()
+                } label: {
+                    Text(L10n.Shell.InventoryExt.filterReset.key)
+                        .frame(maxWidth: .infinity, minHeight: minTouch)
+                }
+                .disabled(filterState.activeFilterCount == 0)
+                .accessibilityIdentifier("inventory_filter_sheet_reset")
+            }
+        }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .linkpointSheetChrome(
+            title: L10n.Shell.InventoryExt.filterSheetTitle,
+            dismissLabel: L10n.Shell.Common.done,
+            dismissPlacement: .confirmationAction,
+            onDismiss: { dismiss() }
         )
     }
 }

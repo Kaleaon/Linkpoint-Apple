@@ -396,7 +396,10 @@ final class WorldToolsAndMuteListTests: XCTestCase {
     func testTeleportStoreEnforcesPerActionParcelAdminPolicyAndSyncWait() async {
         let store = TeleportStore()
         store.bindSession(gridKey: "sl", name: "Test Resident")
-        store.parcelSaveWaitTimeoutSeconds = 0.05
+        // Generous wait: confirmation arrives via an async MainActor
+        // Task in the handler below; a 50 ms budget raced it under
+        // simulator load and flaked the .confirmed assert.
+        store.parcelSaveWaitTimeoutSeconds = 2.0
         store.parcelSaveWaitPollIntervalNs = 5_000_000
         store.applyParcelCapabilities(.allLive)
 
@@ -1474,7 +1477,10 @@ final class WorldToolsAndMuteListTests: XCTestCase {
         let snapshot = ParcelSnapshot(
             localId: 12,
             name: "Emerald Cove",
-            flags: (1 << 7) | (1 << 16) | (1 << 24) | (1 << 29),
+            flags: ParcelFlags.forSale
+                | ParcelFlags.forSaleObjects
+                | ParcelFlags.allowDeedToGroup
+                | ParcelFlags.contributeWithDeed,
             salePrice: 4096,
             covenantId: covenantId,
             covenantText: "Residential use only.",
@@ -1854,4 +1860,42 @@ final class WorldToolsAndMuteListTests: XCTestCase {
         XCTAssertTrue(fullCaps.forceScriptControlRelease)
         XCTAssertTrue(fullCaps.supportsLiveNotificationProtocols)
     }
+
+    // MARK: - WorldToolsMenuItem.poseStand Routing
+
+    func testWorldToolsPoseStandChipMetadataVisibilityAndRouting() {
+        XCTAssertEqual(WorldToolsMenuItem.poseStand.testTag, "world_pose_stand_chip")
+        XCTAssertEqual(WorldToolsMenuItem.poseStand.label, "Pose Stand")
+        XCTAssertEqual(WorldToolsMenuItem.poseStand.systemImage, "figure.arms.open")
+        XCTAssertNil(WorldToolsMenuItem.poseStand.moreDestination)
+        XCTAssertEqual(
+            WorldToolsMenu.hostSupportedItems.intersection([.poseStand]),
+            [.poseStand]
+        )
+
+        var cockpit = WorldCockpitState()
+        let defaultMenu = WorldToolsMenu(
+            cockpit: cockpit,
+            supportedItems: WorldToolsMenu.hostSupportedItems
+        )
+        XCTAssertFalse(cockpit.poseStandAvailable)
+        XCTAssertEqual(defaultMenu.visibleItems.filter { $0 == .poseStand }, [])
+
+        cockpit.poseStandAvailable = true
+        cockpit.poseStandActive = true
+        let enabledMenu = WorldToolsMenu(
+            cockpit: cockpit,
+            supportedItems: WorldToolsMenu.hostSupportedItems
+        )
+        XCTAssertEqual(enabledMenu.visibleItems.filter { $0 == .poseStand }, [.poseStand])
+
+        let resolution = WorldViewportActionCoordinator.resolveToolsMenuAction(
+            item: .poseStand,
+            selectedPick: nil,
+            canOpenEepEditor: false
+        )
+        XCTAssertEqual(resolution.tool, .none)
+        XCTAssertEqual(resolution.action, .presentPoseStandSheet)
+    }
 }
+

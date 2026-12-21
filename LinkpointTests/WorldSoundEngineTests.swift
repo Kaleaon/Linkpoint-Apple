@@ -1,5 +1,8 @@
 import Foundation
 import XCTest
+#if canImport(FoundationNetworking)
+    import FoundationNetworking
+#endif
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
 #else
@@ -307,6 +310,39 @@ final class WorldSoundEngineTests: XCTestCase {
         }
         XCTAssertEqual(diskClip.samples.count, 288)
         XCTAssertEqual(fetchCount.value, 1)
+    }
+
+    @MainActor
+    func testAssetPipelineDefaultSessionUsesEphemeralRedirectDelegateAndResetsOnCancel() async {
+        let pipeline = WorldSoundAssetPipeline(
+            capabilityUrlProvider: { "https://asset-cdn.secondlife.com/cap/sound" },
+            policyProvider: { .publicOnly },
+            isAssetFetchAllowed: { false }
+        )
+
+        XCTAssertNil(pipeline.soundSessionConfiguration?.urlCache)
+        XCTAssertNil(pipeline.soundSessionConfiguration?.httpCookieStorage)
+        XCTAssertEqual(pipeline.soundSessionConfiguration?.httpShouldSetCookies, false)
+        XCTAssertEqual(
+            pipeline.soundSessionConfiguration?.requestCachePolicy,
+            .reloadIgnoringLocalCacheData
+        )
+        let delegate = pipeline.soundSessionDelegate as? EndpointPolicyRedirectDelegate
+        XCTAssertEqual(delegate?.policy, .publicOnly)
+
+        // Text-mode / No-Asset-Fetch short-circuits before any network I/O.
+        let blocked = await pipeline.loadClip(soundId: UUID())
+        if case .failure(.assetFetchDisabled) = blocked {
+            // Expected.
+        } else {
+            XCTFail("Expected .assetFetchDisabled")
+        }
+
+        pipeline.updateEndpointSecurityPolicy(.allowLocal)
+        XCTAssertEqual((pipeline.soundSessionDelegate as? EndpointPolicyRedirectDelegate)?.policy, .allowLocal)
+
+        pipeline.cancelInFlight()
+        XCTAssertEqual((pipeline.soundSessionDelegate as? EndpointPolicyRedirectDelegate)?.policy, .publicOnly)
     }
 
     // MARK: - 6. Hybrid HRTFHQ (8 Voices + Overflow) & 250 ms Crossfade

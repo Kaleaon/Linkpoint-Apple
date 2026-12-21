@@ -40,13 +40,21 @@ struct AssetUploadView: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
 
     let initialFolderId: UUID?
+    let prequeuedFiles: [(Data, String)]
+    let onUploadCompleted: (([UploadedAssetReceipt]) -> Void)?
 
-    @State private var kind: UploadAssetKind = .mesh
+    @State private var kind: UploadAssetKind
+    @State private var didEnqueueInitialFiles: Bool = false
     @State private var queue = AssetUploadQueueState()
     @State private var imagePreviews: [UUID: PlatformImage] = [:]
-    @State private var defaultDescriptionText: String = "Uploaded from Linkpoint"
+    /// Nil until the user edits it: the untouched default
+    /// resolves localized at use time (session 1668).
+    @State private var defaultDescriptionText: String? = nil
     @State private var permModify: Bool = true
     @State private var permCopy: Bool = true
     @State private var permTransfer: Bool = true
@@ -61,6 +69,8 @@ struct AssetUploadView: View {
     @State private var applyUnitScale: Bool = true
     @State private var showPhotoPicker: Bool = false
     @State private var showDocumentPicker: Bool = false
+    @State private var showCameraCapture: Bool = false
+    @State private var showMicRecorder: Bool = false
     @State private var showGlbSaver: Bool = false
     @State private var isLoadingFile: Bool = false
     @State private var loadTask: Task<Void, Never>?
@@ -69,6 +79,15 @@ struct AssetUploadView: View {
     @State private var glbExportTask: Task<Void, Never>?
     @State private var showGltfJson: Bool = false
     @State private var pendingBatchConfirmation: PendingBatchUploadConfirmation?
+    @State private var pickingMeshTier: MeshTierPickerTarget?
+    @State private var quotingMeshItemId: UUID?
+    @State private var meshConfigError: String?
+
+    private struct MeshTierPickerTarget: Identifiable {
+        let id = UUID()
+        let itemId: UUID
+        let tier: MeshLodTier
+    }
 
     private struct PendingQuotedUploadItem: Identifiable {
         let id: UUID
@@ -86,8 +105,16 @@ struct AssetUploadView: View {
         let summary: AssetUploadBatchQuoteSummary
     }
 
-    init(initialFolderId: UUID? = nil) {
+    init(
+        initialFolderId: UUID? = nil,
+        initialKind: UploadAssetKind = .mesh,
+        prequeuedFiles: [(Data, String)] = [],
+        onUploadCompleted: (([UploadedAssetReceipt]) -> Void)? = nil
+    ) {
         self.initialFolderId = initialFolderId
+        self.prequeuedFiles = prequeuedFiles
+        self.onUploadCompleted = onUploadCompleted
+        _kind = State(initialValue: initialKind)
     }
 
     private var selectedItem: AssetUploadQueueItem? {
@@ -133,7 +160,13 @@ struct AssetUploadView: View {
 
     private var selectedDescriptionBinding: Binding<String> {
         Binding(
-            get: { selectedItem?.assetDescription ?? defaultDescriptionText },
+            get: {
+                selectedItem?.assetDescription
+                    ?? defaultDescriptionText
+                    ?? UploadDefaultAndThumbnailAssetLabels
+                        .localized(in: locale)
+                        .defaultAssetDescription
+            },
             set: { newValue in
                 let clamped = AssetUploadQueueItem.clampDescription(newValue)
                 defaultDescriptionText = clamped
@@ -156,6 +189,9 @@ struct AssetUploadView: View {
     }
 
     private var uploadCostLabel: String {
+        if !queue.meshItemsNeedingQuote.isEmpty {
+            return "Quote Required"
+        }
         let readyCount = queue.readyItems.count
         let fee = queue.estimatedTotalCostLinden
         if readyCount > 1 {
@@ -163,6 +199,9 @@ struct AssetUploadView: View {
         }
         if readyCount == 1 {
             return fee > 0 ? "L$\(fee)" : "Free"
+        }
+        if activeKind.requiresServerFeeQuote {
+            return "Server Quoted"
         }
         let fallbackFee = activeKind.expectedUploadCostLinden
         return fallbackFee > 0 ? "L$\(fallbackFee)" : "Free"
@@ -299,6 +338,49 @@ struct AssetUploadView: View {
                 }
             )
         }
+        .sheet(isPresented: $showCameraCapture) {
+            CameraTextureCaptureSheetView { pngData, fileName in
+                errorText = nil
+                kind = .image
+                enqueuePickedFiles([(pngData, fileName)])
+            }
+        }
+        .sheet(isPresented: $showMicRecorder) {
+            MicSoundRecorderSheetView { wavData, fileName in
+                errorText = nil
+                kind = .sound
+                enqueuePickedFiles([(wavData, fileName)])
+            }
+        }
+        .onAppear {
+            if !didEnqueueInitialFiles, !prequeuedFiles.isEmpty {
+                didEnqueueInitialFiles = true
+                enqueuePickedFiles(prequeuedFiles)
+            }
+        }
+        .sheet(item: $pickingMeshTier) { target in
+            DocumentPickerView(
+                onBeginLoading: {
+                    meshConfigError = nil
+                },
+                onPickBatch: { files in
+                    pickingMeshTier = nil
+                    guard let first = files.first else { return }
+                    Task {
+                        await attachMeshTierFile(
+                            itemId: target.itemId,
+                            tier: target.tier,
+                            bytes: first.data,
+                            fileName: first.fileName
+                        )
+                    }
+                },
+                onError: { message in
+                    pickingMeshTier = nil
+                    meshConfigError = message
+                }
+            )
+        }
         .sheet(
             isPresented: $showGlbSaver,
             onDismiss: {
@@ -379,8 +461,30 @@ struct AssetUploadView: View {
                     applyUnitScale: $applyUnitScale,
                     showGltfJson: $showGltfJson,
                     isPreparingGlbExport: isPreparingGlbExport,
+                    meshQuote: selectedItem.meshQuote,
+                    isCalculatingFee: quotingMeshItemId == selectedItem.id,
+                    canCalculateFee: selectedItem.isReadyForGridUpload
+                        && commerceInventoryStore.hasUploadCapability
+                        && !uploading
+                        && quotingMeshItemId == nil,
+                    configError: meshConfigError,
                     onConvert: { Task { await runConversion(for: selectedItem.id) } },
-                    onSaveGlb: { startGlbExport() }
+                    onSaveGlb: { startGlbExport() },
+                    onPickTierFile: { tier in
+                        pickingMeshTier = MeshTierPickerTarget(itemId: selectedItem.id, tier: tier)
+                    },
+                    onClearTierFile: { tier in
+                        clearMeshTierFile(itemId: selectedItem.id, tier: tier)
+                    },
+                    onSelectPhysicsMode: { mode in
+                        updateMeshPhysicsMode(itemId: selectedItem.id, mode: mode)
+                    },
+                    onToggleSkinWeights: { enabled in
+                        updateMeshSkinWeights(itemId: selectedItem.id, enabled: enabled)
+                    },
+                    onCalculateFee: {
+                        Task { await requestMeshFeeQuote(for: selectedItem.id) }
+                    }
                 )
             }
             nameAndDescription
@@ -412,7 +516,13 @@ struct AssetUploadView: View {
     private var capabilityPill: some View {
         HStack(spacing: 6) {
             Image(systemName: commerceInventoryStore.hasUploadCapability ? "checkmark.circle.fill" : "xmark.circle.fill")
-                .foregroundStyle(commerceInventoryStore.hasUploadCapability ? .green : .orange)
+                .foregroundStyle(
+                    theme.statusChromeColor(
+                        commerceInventoryStore.hasUploadCapability ? .positive : .warning,
+                        colourblindPreset: colourblindPreset,
+                        highContrast: highContrast
+                    )
+                )
                 .accessibilityHidden(true)
             Text(commerceInventoryStore.hasUploadCapability
                 ? "Grid upload capability available"
@@ -460,6 +570,19 @@ struct AssetUploadView: View {
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         .disabled(isLoadingFile || uploading)
                         .accessibilityIdentifier("upload_pick_photo_btn")
+
+                    Button(L10n.Shell.LocalCapture.capturePhoto.key) { showCameraCapture = true }
+                        .buttonStyle(.bordered)
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        .disabled(isLoadingFile || uploading)
+                        .accessibilityIdentifier("upload_capture_photo_btn")
+                }
+                if kind == .sound {
+                    Button(L10n.Shell.LocalCapture.recordSound.key) { showMicRecorder = true }
+                        .buttonStyle(.borderedProminent)
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        .disabled(isLoadingFile || uploading)
+                        .accessibilityIdentifier("upload_record_sound_btn")
                 }
                 Button(queue.isEmpty ? (kind == .image ? "Pick Files…" : "Pick Files") : "Add More Files…") {
                     showDocumentPicker = true
@@ -558,7 +681,13 @@ struct AssetUploadView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                .disabled(!queue.hasReadyItems || uploading || isLoadingFile || !commerceInventoryStore.hasUploadCapability)
+                .disabled(
+                    !queue.canSubmitPrimaryUpload
+                        || uploading
+                        || isLoadingFile
+                        || quotingMeshItemId != nil
+                        || !commerceInventoryStore.hasUploadCapability
+                )
                 .accessibilityIdentifier("upload_submit_btn")
 
                 if queue.hasFailedItems, !uploading {
@@ -636,7 +765,10 @@ struct AssetUploadView: View {
         let insertedIds = queue.enqueue(
             files: mappedFiles,
             fallbackKind: kind,
-            defaultDescription: defaultDescriptionText,
+            defaultDescription: defaultDescriptionText
+                ?? UploadDefaultAndThumbnailAssetLabels
+                    .localized(in: locale)
+                    .defaultAssetDescription,
             replaceExisting: false
         )
         if let firstId = insertedIds.first, let firstItem = queue.item(for: firstId) {
@@ -841,6 +973,124 @@ struct AssetUploadView: View {
         }
     }
 
+    // MARK: - Mesh LOD, physics, rigging & live fee quote
+
+    private func attachMeshTierFile(
+        itemId: UUID,
+        tier: MeshLodTier,
+        bytes: Data,
+        fileName: String
+    ) async {
+        do {
+            let parsedTier = try await Task.detached(priority: .userInitiated) {
+                try AssetUploadLogic.parseAuxiliaryMeshTier(bytes: bytes, fileName: fileName)
+            }.value
+            await MainActor.run {
+                guard let item = queue.item(for: itemId),
+                      case let .mesh(existing) = item.inspection else { return }
+                var config = existing.configuration
+                switch tier {
+                case .medium: config.mediumLod = parsedTier
+                case .low: config.lowLod = parsedTier
+                case .lowest: config.lowestLod = parsedTier
+                case .physics:
+                    config.customPhysics = parsedTier
+                    config.physicsMode = .customFile
+                }
+                applyMeshConfiguration(itemId: itemId, configuration: config)
+            }
+        } catch {
+            await MainActor.run {
+                meshConfigError = error.localizedDescription
+            }
+        }
+    }
+
+    private func clearMeshTierFile(itemId: UUID, tier: MeshLodTier) {
+        guard let item = queue.item(for: itemId),
+              case let .mesh(existing) = item.inspection else { return }
+        var config = existing.configuration
+        switch tier {
+        case .medium: config.mediumLod = nil
+        case .low: config.lowLod = nil
+        case .lowest: config.lowestLod = nil
+        case .physics:
+            config.customPhysics = nil
+            if config.physicsMode == .customFile {
+                config.physicsMode = .none
+            }
+        }
+        applyMeshConfiguration(itemId: itemId, configuration: config)
+    }
+
+    private func updateMeshPhysicsMode(itemId: UUID, mode: MeshPhysicsMode) {
+        guard let item = queue.item(for: itemId),
+              case let .mesh(existing) = item.inspection else { return }
+        var config = existing.configuration
+        config.physicsMode = mode
+        applyMeshConfiguration(itemId: itemId, configuration: config)
+    }
+
+    private func updateMeshSkinWeights(itemId: UUID, enabled: Bool) {
+        guard let item = queue.item(for: itemId),
+              case let .mesh(existing) = item.inspection else { return }
+        var config = existing.configuration
+        config.includeSkinWeights = enabled && existing.parsedModel.hasRigging
+        applyMeshConfiguration(itemId: itemId, configuration: config)
+    }
+
+    private func applyMeshConfiguration(itemId: UUID, configuration: MeshUploadConfiguration) {
+        meshConfigError = nil
+        errorText = nil
+        statusNotice = nil
+        invalidatePendingConfirmation()
+        do {
+            try queue.updateMeshConfiguration(id: itemId, configuration: configuration)
+        } catch {
+            meshConfigError = error.localizedDescription
+        }
+    }
+
+    private func requestMeshFeeQuote(for itemId: UUID) async {
+        guard let item = queue.item(for: itemId),
+              item.kind == .mesh,
+              item.isReadyForGridUpload else { return }
+        quotingMeshItemId = itemId
+        meshConfigError = nil
+        errorText = nil
+        statusNotice = nil
+        balanceShortfallMessage = nil
+        queue.markQuoting(id: itemId)
+        defer {
+            quotingMeshItemId = nil
+        }
+
+        let nextOwnerMask = AssetUploadLogic.nextOwnerPermissionsMask(
+            modify: permModify,
+            copy: permCopy,
+            transfer: permTransfer
+        )
+        let targetFolderId = resolvedCurrentFolderId
+        do {
+            let quote = try await commerceInventoryStore.requestAssetUploadQuote(
+                kind: item.kind,
+                name: item.assetName,
+                description: item.assetDescription,
+                nextOwnerMask: nextOwnerMask,
+                targetFolderId: targetFolderId,
+                inspection: item.inspection,
+                fileName: item.fileName,
+                rawBytes: item.rawBytes
+            )
+            queue.markQuoted(id: itemId, uploadPrice: quote.uploadPrice, quote: quote)
+            let feeText = quote.uploadPrice > 0 ? "L$\(quote.uploadPrice)" : "L$0 (Free)"
+            statusNotice = "Server quoted \(feeText) for \(item.displayName) — review weights and tap Upload to confirm."
+        } catch {
+            queue.markFailed(id: itemId, error: error.localizedDescription)
+            meshConfigError = error.localizedDescription
+        }
+    }
+
     // MARK: - Two-phase batch upload execution
 
     private func retryFailedItems() async {
@@ -874,22 +1124,26 @@ struct AssetUploadView: View {
         var failedQuoteCount = 0
 
         for (index, item) in candidates.enumerated() {
-            batchProgressText = "Quoting \(index + 1) of \(candidates.count): \(item.displayName)…"
-            queue.markQuoting(id: item.id)
-
             do {
                 let preparedPayload = try await prepareUploadPayload(for: item)
-                let quote = try await commerceInventoryStore.requestAssetUploadQuote(
-                    kind: item.kind,
-                    name: item.assetName,
-                    description: item.assetDescription,
-                    nextOwnerMask: nextOwnerMask,
-                    targetFolderId: targetFolderId,
-                    inspection: item.inspection,
-                    fileName: item.fileName,
-                    rawBytes: item.rawBytes
-                )
-                queue.markQuoted(id: item.id, uploadPrice: quote.uploadPrice)
+                let quote: NewFileAgentInventoryQuote
+                if item.kind.requiresServerFeeQuote, let existingQuote = item.meshQuote {
+                    quote = existingQuote
+                } else {
+                    batchProgressText = "Quoting \(index + 1) of \(candidates.count): \(item.displayName)…"
+                    queue.markQuoting(id: item.id)
+                    quote = try await commerceInventoryStore.requestAssetUploadQuote(
+                        kind: item.kind,
+                        name: item.assetName,
+                        description: item.assetDescription,
+                        nextOwnerMask: nextOwnerMask,
+                        targetFolderId: targetFolderId,
+                        inspection: item.inspection,
+                        fileName: item.fileName,
+                        rawBytes: item.rawBytes
+                    )
+                    queue.markQuoted(id: item.id, uploadPrice: quote.uploadPrice, quote: quote)
+                }
                 quotedItems.append(
                     PendingQuotedUploadItem(
                         id: item.id,
@@ -928,7 +1182,8 @@ struct AssetUploadView: View {
         }
 
         let pending = PendingBatchUploadConfirmation(items: quotedItems, summary: summary)
-        if summary.requiresConfirmation {
+        let containsMesh = quotedItems.contains { $0.kind.requiresServerFeeQuote }
+        if summary.requiresConfirmation || containsMesh {
             pendingBatchConfirmation = pending
             statusNotice = quotedItems.count == 1
                 ? "Server quoted L$\(summary.totalQuotedPrice) — confirm to complete upload."
@@ -976,6 +1231,11 @@ struct AssetUploadView: View {
                 failedCount += 1
                 queue.markFailed(id: item.id, error: error.localizedDescription)
             }
+        }
+
+        if succeededCount > 0 {
+            let batchReceipts = Array(receipts.prefix(succeededCount))
+            onUploadCompleted?(batchReceipts)
         }
 
         if pending.items.count == 1, succeededCount == 1, let firstReceipt = receipts.first {
@@ -1057,6 +1317,8 @@ struct AssetUploadView: View {
 
 private struct AssetUploadQueueCard: View {
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
     @Environment(\.locale) private var locale
     let queue: AssetUploadQueueState
     let uploading: Bool
@@ -1143,7 +1405,7 @@ private struct AssetUploadQueueCard: View {
                     if let error = item.status.failureMessage ?? item.effectiveValidationError {
                         Text(error)
                             .linkpointFont(.caption)
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(theme.statusColor(.warning, colourblindPreset: colourblindPreset, highContrast: highContrast))
                     }
                 }
                 .padding(.horizontal, 10)
@@ -1393,14 +1655,25 @@ enum AssetGlbExporter {
 
 struct ColladaToGltfPipelineCard: View {
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
     let mesh: AssetInspection.Mesh?
     let stage: MeshConversionStage
     @Binding var convertToYUp: Bool
     @Binding var applyUnitScale: Bool
     @Binding var showGltfJson: Bool
     var isPreparingGlbExport: Bool = false
+    var meshQuote: NewFileAgentInventoryQuote? = nil
+    var isCalculatingFee: Bool = false
+    var canCalculateFee: Bool = false
+    var configError: String? = nil
     let onConvert: () -> Void
     let onSaveGlb: () -> Void
+    var onPickTierFile: ((MeshLodTier) -> Void)? = nil
+    var onClearTierFile: ((MeshLodTier) -> Void)? = nil
+    var onSelectPhysicsMode: ((MeshPhysicsMode) -> Void)? = nil
+    var onToggleSkinWeights: ((Bool) -> Void)? = nil
+    var onCalculateFee: (() -> Void)? = nil
     @Environment(\.locale) private var locale
 
     var body: some View {
@@ -1423,7 +1696,7 @@ struct ColladaToGltfPipelineCard: View {
                 if !diagnostics.isHealthy {
                     Text(AppLocalization.string("upload.mesh.preflight_warning", locale: locale, placeholders: ["anomalies": diagnostics.anomalies.map { $0.label }.joined(separator: " · ")]))
                         .linkpointFont(.callout)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(theme.statusColor(.warning, colourblindPreset: colourblindPreset, highContrast: highContrast))
                 } else {
                     Text(AppLocalization.string("upload.mesh.preflight_summary", locale: locale, placeholders: ["summary": diagnostics.summaryMessage]))
                         .linkpointFont(.callout)
@@ -1447,6 +1720,20 @@ struct ColladaToGltfPipelineCard: View {
             if isPreparingGlbExport {
                 AccessibleLoadingRow("Preparing .glb export…", font: .footnote)
             }
+            if let mesh {
+                Divider()
+                lodTierPickersSection(mesh)
+                Divider()
+                physicsShapeSection(mesh)
+                Divider()
+                riggingSection(mesh)
+                Divider()
+                feeQuoteSection(mesh)
+            }
+            if let configError {
+                AccessibleStatusBanner(configError, role: .error, font: .callout)
+                    .accessibilityIdentifier("upload_mesh_config_error")
+            }
             if let result = mesh?.conversionResult {
                 telemetryRows(result)
                 if showGltfJson {
@@ -1464,6 +1751,154 @@ struct ColladaToGltfPipelineCard: View {
         }
         .padding(12)
         .linkpointCardSurface()
+    }
+
+    private func lodTierPickersSection(_ mesh: AssetInspection.Mesh) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            AccessibleSectionHeader("Level of Detail (LOD)")
+            ForEach([MeshLodTier.medium, MeshLodTier.low, MeshLodTier.lowest]) { tier in
+                tierPickerRow(tier: tier, source: mesh.configuration.tierSource(for: tier))
+            }
+        }
+    }
+
+    private func physicsShapeSection(_ mesh: AssetInspection.Mesh) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            AccessibleSectionHeader("Physics Shape")
+            Picker(
+                L10n.Shell.Upload.meshPhysicsMode.localized(in: locale),
+                selection: Binding(
+                    get: { mesh.configuration.physicsMode },
+                    set: { onSelectPhysicsMode?($0) }
+                )
+            ) {
+                ForEach(MeshPhysicsMode.allCases) { mode in
+                    Text(mode.displayLabel).tag(mode)
+                }
+            }
+            .pickerStyle(.menu)
+            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+            .accessibilityIdentifier("upload_mesh_physics_mode_picker")
+
+            tierPickerRow(
+                tier: .physics,
+                source: mesh.configuration.customPhysics
+            )
+            if mesh.configuration.physicsMode == .boundingBoxHull {
+                Text(L10n.Shell.Upload.meshBoundingBoxHullHint.localized(in: locale))
+                    .linkpointFont(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func riggingSection(_ mesh: AssetInspection.Mesh) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            AccessibleSectionHeader("Rigging & Skin Weights")
+            AccessibleSwitchRow(
+                title: L10n.Shell.Upload.meshIncludeSkinWeights.localized(in: locale),
+                isOn: Binding(
+                    get: { mesh.configuration.includeSkinWeights },
+                    set: { onToggleSkinWeights?($0) }
+                ),
+                accessibilityIdentifier: "upload_mesh_skin_weights_toggle"
+            )
+            .disabled(!mesh.parsedModel.hasRigging)
+            if let skin = mesh.parsedModel.skin {
+                Text(
+                    L10n.Shell.Upload.meshJointsDetected.formatted(
+                        in: locale,
+                        ["count": "\(skin.jointNames.count)"]
+                    )
+                )
+                .linkpointFont(.caption)
+                .foregroundStyle(.secondary)
+            } else {
+                Text(L10n.Shell.Upload.meshNoJointWeights.localized(in: locale))
+                    .linkpointFont(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func feeQuoteSection(_ mesh: AssetInspection.Mesh) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            AccessibleSectionHeader("Upload Fee & Land Impact")
+            LabeledContent(L10n.Shell.Upload.llmeshPayload.key, value: AssetUploadLogic.formatByteSize(mesh.llMeshBytes.count))
+                .linkpointFont(.callout)
+            if let quote = meshQuote {
+                LabeledContent(
+                    L10n.Shell.Upload.meshQuotedUploadFee.key,
+                    value: quote.uploadPrice > 0 ? "L$\(quote.uploadPrice)" : "L$0 (Free)"
+                )
+                .linkpointFont(.callout)
+                .accessibilityIdentifier("upload_mesh_quoted_fee")
+                if let weights = quote.landImpactWeights {
+                    if let download = weights.downloadWeight {
+                        LabeledContent(L10n.Shell.Upload.meshDownloadWeight.key, value: String(format: "%.1f", download))
+                            .linkpointFont(.callout)
+                    }
+                    if let physics = weights.physicsWeight {
+                        LabeledContent(L10n.Shell.Upload.meshPhysicsWeight.key, value: String(format: "%.1f", physics))
+                            .linkpointFont(.callout)
+                    }
+                    if let server = weights.serverWeight {
+                        LabeledContent(L10n.Shell.Upload.meshServerWeight.key, value: String(format: "%.1f", server))
+                            .linkpointFont(.callout)
+                    }
+                    LabeledContent(L10n.Shell.Upload.meshLandImpact.key, value: String(format: "%.1f", weights.landImpact))
+                        .linkpointFont(.callout)
+                        .accessibilityIdentifier("upload_mesh_land_impact")
+                } else {
+                    Text(L10n.Shell.Upload.meshQuoteWithoutWeights.localized(in: locale))
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            } else {
+                Text(L10n.Shell.Upload.meshCalculateFeeHint.localized(in: locale))
+                    .linkpointFont(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if isCalculatingFee {
+                AccessibleLoadingRow("Calculating weights & fee…", font: .footnote)
+            } else {
+                Button(meshQuote == nil ? "Calculate Weights & Fee" : "Recalculate Weights & Fee") {
+                    onCalculateFee?()
+                }
+                .buttonStyle(.bordered)
+                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                .disabled(!canCalculateFee)
+                .accessibilityIdentifier("upload_mesh_calculate_fee_btn")
+            }
+        }
+    }
+
+    private func tierPickerRow(tier: MeshLodTier, source: MeshTierSource?) -> some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(tier.displayLabel)
+                    .linkpointFont(.callout)
+                Text(source?.fileName ?? "Not set")
+                    .linkpointFont(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer()
+            Button(source == nil ? "Pick" : "Replace") {
+                onPickTierFile?(tier)
+            }
+            .buttonStyle(.bordered)
+            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+            .accessibilityIdentifier("upload_mesh_pick_\(tier.rawValue)")
+            if source != nil {
+                Button(L10n.Common.clear.key) {
+                    onClearTierFile?(tier)
+                }
+                .buttonStyle(.bordered)
+                .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                .accessibilityIdentifier("upload_mesh_clear_\(tier.rawValue)")
+            }
+        }
     }
 
     private func stepPill(_ n: Int, label: String, active: Bool) -> some View {
@@ -1497,6 +1932,9 @@ struct ColladaToGltfPipelineCard: View {
 
 struct NonMeshAssetInspectionCard: View {
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
     let inspection: AssetInspection
     let imagePreview: PlatformImage?
 
@@ -1518,7 +1956,7 @@ struct NonMeshAssetInspectionCard: View {
                 if !img.isPowerOfTwo {
                     Text(L10n.Shell.Upload.dimensionsAreNotPowerOf.key)
                         .linkpointFont(.callout)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(theme.statusColor(.warning, colourblindPreset: colourblindPreset, highContrast: highContrast))
                 }
             case let .animation(anim):
                 LabeledContent(L10n.Shell.Common.format.key, value: anim.formatLabel)
@@ -1559,7 +1997,9 @@ struct NonMeshAssetInspectionCard: View {
     }
 
     private func warningText(_ warning: String) -> some View {
-        Text(warning).linkpointFont(.callout).foregroundStyle(.orange)
+        Text(warning)
+            .linkpointFont(.callout)
+            .foregroundStyle(theme.statusColor(.warning, colourblindPreset: colourblindPreset, highContrast: highContrast))
     }
 }
 

@@ -1,0 +1,550 @@
+// Linkpoint for iOS & macOS — 3D avatar name tag & in-world hover text billboard system.
+//
+// Pure-Swift settings, projection, culling/fade, back-to-front sorting, and bounded
+// shelf-packed LRU atlas bookkeeping shared by `WorldRenderEngine`, `RenderingSettingsStore`,
+// and `MetalHudOverlayRenderer`.
+
+import Foundation
+import simd
+
+/// Display mode for floating 3D avatar name tags above residents in the viewport.
+enum NameTagDisplayMode: String, CaseIterable, Codable, Equatable, Hashable, Identifiable {
+    case off
+    case othersOnly
+    case all
+
+    var id: String { rawValue }
+}
+
+/// Accent color tint applied to avatar name tags for friends.
+enum FriendNameTagColor: String, CaseIterable, Codable, Equatable, Hashable, Identifiable {
+    case gold
+    case green
+    case cyan
+    case lavender
+
+    var id: String { rawValue }
+
+    var rgb: SIMD3<Float> {
+        switch self {
+        case .gold:
+            return SIMD3<Float>(1.0, 0.84, 0.28)
+        case .green:
+            return SIMD3<Float>(0.36, 0.90, 0.52)
+        case .cyan:
+            return SIMD3<Float>(0.32, 0.86, 0.98)
+        case .lavender:
+            return SIMD3<Float>(0.76, 0.62, 1.0)
+        }
+    }
+}
+
+/// Persisted visibility and distance settings for 3D name tags and floating object hover text.
+struct WorldBillboardLabelSettings: Codable, Equatable, Hashable {
+    static let minMaxDistanceMeters: Float = 8.0
+    static let maxMaxDistanceMeters: Float = 256.0
+    static let defaultMaxDistanceMeters: Float = 64.0
+    static let defaultSettings = WorldBillboardLabelSettings()
+
+    var nameTagMode: NameTagDisplayMode = .othersOnly
+    var showUsername: Bool = true
+    var showDistance: Bool = true
+    var friendColor: FriendNameTagColor = .gold
+    var showHoverText: Bool = true
+    var maxDistanceMeters: Float = WorldBillboardLabelSettings.defaultMaxDistanceMeters
+
+    var isAnyLabelEnabled: Bool {
+        nameTagMode != .off || showHoverText
+    }
+
+    func clamped() -> WorldBillboardLabelSettings {
+        var copy = self
+        copy.maxDistanceMeters = min(
+            max(copy.maxDistanceMeters, Self.minMaxDistanceMeters),
+            Self.maxMaxDistanceMeters
+        )
+        return copy
+    }
+}
+
+/// Kind of 3D in-world billboard label.
+enum WorldBillboardLabelKind: Int, Equatable, Hashable {
+    case avatarNameTag
+    case hoverText
+}
+
+/// Quantized texture cache key so distance fade alpha changes reuse the cached rasterized glyph slab.
+struct WorldBillboardTextureKey: Equatable, Hashable {
+    var kind: WorldBillboardLabelKind
+    var primaryText: String
+    var secondaryText: String?
+    var colorR8: UInt8
+    var colorG8: UInt8
+    var colorB8: UInt8
+    var scaleBucket: Int
+    var fontSizeBucket: Int
+
+    init(
+        kind: WorldBillboardLabelKind,
+        primaryText: String,
+        secondaryText: String?,
+        color: SIMD3<Float>,
+        contentScale: Float,
+        baseFontPointSize: Float
+    ) {
+        self.kind = kind
+        self.primaryText = primaryText
+        self.secondaryText = secondaryText
+        colorR8 = UInt8(min(max((color.x * 255.0).rounded(), 0), 255))
+        colorG8 = UInt8(min(max((color.y * 255.0).rounded(), 0), 255))
+        colorB8 = UInt8(min(max((color.z * 255.0).rounded(), 0), 255))
+        scaleBucket = max(Int((contentScale * 10.0).rounded()), 10)
+        fontSizeBucket = max(Int((baseFontPointSize * 10.0).rounded()), 80)
+    }
+}
+
+/// Formatted 3D billboard label ready for atlas lookup and GPU instancing.
+struct WorldBillboardLabelDescriptor: Equatable, Hashable {
+    var entityId: Int64
+    var kind: WorldBillboardLabelKind
+    var primaryText: String
+    var secondaryText: String?
+    var textColor: SIMD3<Float>
+    var alpha: Float
+    var hasBackdrop: Bool
+    var cacheKey: WorldBillboardTextureKey
+}
+
+/// Camera-projected 3D billboard label in Metal NDC space (`x, y in [-1, 1]`, `depth in [0, 1]`).
+struct ProjectedBillboardLabel: Equatable {
+    var descriptor: WorldBillboardLabelDescriptor
+    var ndcCenter: SIMD2<Float>
+    var ndcDepth: Float
+    var distanceMeters: Float
+    var viewDepth: Float
+}
+
+/// Pure-Swift 3D anchor projection, distance culling/fade, and back-to-front sorting for
+/// in-world avatar name tags and non-HUD `llSetText` floating text labels.
+enum WorldBillboardLabelProjector {
+    static let maxVisibleLabels = 128
+    static let minCameraDistanceMeters: Float = 0.25
+    static let fadeStartFraction: Float = 0.78
+    static let frustumMarginNdc: Float = 1.35
+    static let defaultAvatarLabelColor = SIMD3<Float>(0.96, 0.97, 1.0)
+
+    /// Fast O(N) check used to keep `MetalHudOverlayRenderer` paused when zero worn HUDs
+    /// and zero eligible in-world labels exist in the current scene.
+    static func hasEligibleLabels(
+        prims: [WorldRenderPrim],
+        settings: WorldBillboardLabelSettings
+    ) -> Bool {
+        guard settings.isAnyLabelEnabled else { return false }
+        for prim in prims {
+            if prim.isWaterPrim { continue }
+            if !prim.isAvatar && isHudAttachmentPoint(prim.attachmentPoint) { continue }
+            if prim.isAvatar {
+                if settings.nameTagMode == .all || (settings.nameTagMode == .othersOnly && !prim.isSelfAvatar) {
+                    return true
+                }
+            } else if settings.showHoverText,
+                      prim.hoverTextAlpha > 0.01,
+                      let rawText = prim.hoverText,
+                      !rawText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                      !WaterPrim.isWaterMarker(rawText) {
+                return true
+            }
+        }
+        return false
+    }
+
+    /// Projects eligible in-world avatar name tags and non-HUD hover text prims into Metal NDC,
+    /// applying distance culling, smooth fade-out near `maxDistanceMeters`, and back-to-front sorting.
+    static func collectAndProject(
+        prims: [WorldRenderPrim],
+        pose: WorldEngineCameraPose,
+        viewportSize: SIMD2<Float>,
+        settings: WorldBillboardLabelSettings,
+        contentScale: Float = 2.0,
+        baseFontPointSize: Float = 13.0
+    ) -> [ProjectedBillboardLabel] {
+        let clampedSettings = settings.clamped()
+        guard clampedSettings.isAnyLabelEnabled,
+              viewportSize.x > 0,
+              viewportSize.y > 0 else {
+            return []
+        }
+
+        let aspect = max(viewportSize.x / viewportSize.y, 0.1)
+        let viewMat = WorldCameraMath.viewMatrix(pose: pose)
+        let projMat = WorldCameraMath.perspectiveMatrix(
+            fovDegrees: pose.fovDegrees,
+            aspect: aspect
+        )
+        let viewProj = projMat * viewMat
+        let maxDist = clampedSettings.maxDistanceMeters
+        let fadeStart = maxDist * fadeStartFraction
+
+        var results: [ProjectedBillboardLabel] = []
+        results.reserveCapacity(min(prims.count, maxVisibleLabels))
+
+        for prim in prims {
+            if prim.isWaterPrim { continue }
+            if !prim.isAvatar && isHudAttachmentPoint(prim.attachmentPoint) { continue }
+
+            if prim.isAvatar {
+                guard clampedSettings.nameTagMode != .off else { continue }
+                if clampedSettings.nameTagMode == .othersOnly && prim.isSelfAvatar { continue }
+
+                let headOffsetZ = max(abs(prim.scale.z) * 0.5, 0.85) + 0.32
+                let anchor = prim.position + SIMD3<Float>(0, 0, headOffsetZ)
+                let dist = simd_length(anchor - pose.eye)
+                guard dist >= minCameraDistanceMeters, dist <= maxDist else { continue }
+
+                guard let projected = projectAnchor(anchor, viewMat: viewMat, viewProj: viewProj) else {
+                    continue
+                }
+
+                let fade = distanceFade(distance: dist, fadeStart: fadeStart, maxDistance: maxDist)
+                guard fade > 0.01 else { continue }
+
+                let primaryRaw = (prim.avatarDisplayName ?? prim.name)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                let primaryText = primaryRaw.isEmpty ? "Resident #\(prim.localId)" : primaryRaw
+
+                var secondaryParts: [String] = []
+                if clampedSettings.showUsername,
+                   let rawUsername = prim.avatarUsername?.trimmingCharacters(in: .whitespacesAndNewlines),
+                   !rawUsername.isEmpty,
+                   rawUsername.caseInsensitiveCompare(primaryText) != .orderedSame {
+                    secondaryParts.append(rawUsername)
+                }
+                if clampedSettings.showDistance {
+                    secondaryParts.append("\(Int(dist.rounded())) m")
+                }
+                let secondaryText = secondaryParts.isEmpty ? nil : secondaryParts.joined(separator: " · ")
+
+                let color = prim.isFriend ? clampedSettings.friendColor.rgb : defaultAvatarLabelColor
+                let key = WorldBillboardTextureKey(
+                    kind: .avatarNameTag,
+                    primaryText: primaryText,
+                    secondaryText: secondaryText,
+                    color: color,
+                    contentScale: contentScale,
+                    baseFontPointSize: baseFontPointSize
+                )
+                let descriptor = WorldBillboardLabelDescriptor(
+                    entityId: prim.localId,
+                    kind: .avatarNameTag,
+                    primaryText: primaryText,
+                    secondaryText: secondaryText,
+                    textColor: color,
+                    alpha: fade,
+                    hasBackdrop: true,
+                    cacheKey: key
+                )
+                results.append(ProjectedBillboardLabel(
+                    descriptor: descriptor,
+                    ndcCenter: projected.ndcCenter,
+                    ndcDepth: projected.ndcDepth,
+                    distanceMeters: dist,
+                    viewDepth: projected.viewDepth
+                ))
+            } else if clampedSettings.showHoverText,
+                      prim.hoverTextAlpha > 0.01,
+                      let rawText = prim.hoverText {
+                let trimmed = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmed.isEmpty, !WaterPrim.isWaterMarker(trimmed) else { continue }
+
+                let topOffsetZ = max(abs(prim.scale.z) * 0.5, 0.15) + 0.22
+                let anchor = prim.position + SIMD3<Float>(0, 0, topOffsetZ)
+                let dist = simd_length(anchor - pose.eye)
+                guard dist >= minCameraDistanceMeters, dist <= maxDist else { continue }
+
+                guard let projected = projectAnchor(anchor, viewMat: viewMat, viewProj: viewProj) else {
+                    continue
+                }
+
+                let fade = distanceFade(distance: dist, fadeStart: fadeStart, maxDistance: maxDist)
+                let effectiveAlpha = min(max(prim.hoverTextAlpha, 0), 1) * fade
+                guard effectiveAlpha > 0.01 else { continue }
+
+                let color = SIMD3<Float>(
+                    min(max(prim.hoverTextColor.x, 0), 1),
+                    min(max(prim.hoverTextColor.y, 0), 1),
+                    min(max(prim.hoverTextColor.z, 0), 1)
+                )
+                let key = WorldBillboardTextureKey(
+                    kind: .hoverText,
+                    primaryText: trimmed,
+                    secondaryText: nil,
+                    color: color,
+                    contentScale: contentScale,
+                    baseFontPointSize: baseFontPointSize
+                )
+                let descriptor = WorldBillboardLabelDescriptor(
+                    entityId: prim.localId,
+                    kind: .hoverText,
+                    primaryText: trimmed,
+                    secondaryText: nil,
+                    textColor: color,
+                    alpha: effectiveAlpha,
+                    hasBackdrop: false,
+                    cacheKey: key
+                )
+                results.append(ProjectedBillboardLabel(
+                    descriptor: descriptor,
+                    ndcCenter: projected.ndcCenter,
+                    ndcDepth: projected.ndcDepth,
+                    distanceMeters: dist,
+                    viewDepth: projected.viewDepth
+                ))
+            }
+        }
+
+        // Keep nearest labels if scene exceeds maxVisibleLabels, then sort back-to-front for alpha compositing.
+        if results.count > maxVisibleLabels {
+            results.sort { lhs, rhs in
+                if lhs.viewDepth != rhs.viewDepth {
+                    return lhs.viewDepth < rhs.viewDepth
+                }
+                return lhs.descriptor.entityId < rhs.descriptor.entityId
+            }
+            results.removeLast(results.count - maxVisibleLabels)
+        }
+
+        results.sort { lhs, rhs in
+            if lhs.viewDepth != rhs.viewDepth {
+                return lhs.viewDepth > rhs.viewDepth
+            }
+            return lhs.descriptor.entityId < rhs.descriptor.entityId
+        }
+        return results
+    }
+
+    private static func distanceFade(
+        distance: Float,
+        fadeStart: Float,
+        maxDistance: Float
+    ) -> Float {
+        if distance <= fadeStart {
+            return 1.0
+        }
+        let span = max(maxDistance - fadeStart, 0.001)
+        return min(max(1.0 - (distance - fadeStart) / span, 0.0), 1.0)
+    }
+
+    private static func projectAnchor(
+        _ worldPoint: SIMD3<Float>,
+        viewMat: simd_float4x4,
+        viewProj: simd_float4x4
+    ) -> (ndcCenter: SIMD2<Float>, ndcDepth: Float, viewDepth: Float)? {
+        let p4 = SIMD4<Float>(worldPoint.x, worldPoint.y, worldPoint.z, 1.0)
+        let viewPos = viewMat * p4
+        let viewDepth = -viewPos.z
+        guard viewDepth > 0.05 else { return nil }
+
+        let clip = viewProj * p4
+        guard clip.w > 0.001 else { return nil }
+
+        let invW = 1.0 / clip.w
+        let ndcX = clip.x * invW
+        let ndcY = clip.y * invW
+        let ndcZ = clip.z * invW
+        guard ndcZ >= 0.0, ndcZ <= 1.0,
+              abs(ndcX) <= frustumMarginNdc,
+              abs(ndcY) <= frustumMarginNdc else {
+            return nil
+        }
+        return (SIMD2<Float>(ndcX, ndcY), ndcZ, viewDepth)
+    }
+}
+
+/// Allocated rectangular region inside the bounded billboard texture atlas.
+struct BillboardAtlasRegion: Equatable {
+    var pixelX: Int
+    var pixelY: Int
+    var pixelWidth: Int
+    var pixelHeight: Int
+    var pointWidth: Float
+    var pointHeight: Float
+    var uvRect: SIMD4<Float>
+}
+
+/// Pure-Swift bounded shelf-packed LRU atlas allocator.
+/// Guarantees fixed GPU texture dimensions and evicts stale entries cleanly when the entry
+/// budget or shelf space is exhausted.
+struct BillboardAtlasPacker<Key: Hashable> {
+    struct AllocationResult: Equatable {
+        var region: BillboardAtlasRegion
+        var didResetAtlas: Bool
+    }
+
+    private struct Entry {
+        var region: BillboardAtlasRegion
+        var lastUsedTick: UInt64
+    }
+
+    private struct Shelf {
+        var y: Int
+        var height: Int
+        var nextX: Int
+    }
+
+    let atlasWidth: Int
+    let atlasHeight: Int
+    let maxEntries: Int
+    let padding: Int
+
+    private var entries: [Key: Entry] = [:]
+    private var shelves: [Shelf] = []
+    private var nextShelfY: Int = 0
+    private var tick: UInt64 = 0
+
+    init(
+        atlasWidth: Int = 2048,
+        atlasHeight: Int = 2048,
+        maxEntries: Int = 192,
+        padding: Int = 2
+    ) {
+        self.atlasWidth = max(atlasWidth, 64)
+        self.atlasHeight = max(atlasHeight, 64)
+        self.maxEntries = max(maxEntries, 1)
+        self.padding = max(padding, 0)
+    }
+
+    var entryCount: Int { entries.count }
+
+    mutating func lookup(_ key: Key) -> BillboardAtlasRegion? {
+        guard var entry = entries[key] else { return nil }
+        tick &+= 1
+        entry.lastUsedTick = tick
+        entries[key] = entry
+        return entry.region
+    }
+
+    mutating func allocate(
+        for key: Key,
+        pixelWidth: Int,
+        pixelHeight: Int,
+        pointWidth: Float,
+        pointHeight: Float
+    ) -> AllocationResult? {
+        if let existing = lookup(key) {
+            return AllocationResult(region: existing, didResetAtlas: false)
+        }
+        let clampedW = min(max(pixelWidth, 1), atlasWidth)
+        let clampedH = min(max(pixelHeight, 1), atlasHeight)
+        var didReset = false
+
+        if entries.count >= maxEntries {
+            reset()
+            didReset = true
+        }
+
+        if let slot = placeInShelf(width: clampedW, height: clampedH) {
+            let region = makeRegion(
+                x: slot.x,
+                y: slot.y,
+                pixelWidth: clampedW,
+                pixelHeight: clampedH,
+                pointWidth: pointWidth,
+                pointHeight: pointHeight
+            )
+            tick &+= 1
+            entries[key] = Entry(region: region, lastUsedTick: tick)
+            return AllocationResult(region: region, didResetAtlas: didReset)
+        }
+
+        // Atlas shelves are full — reset and pack into fresh top shelf so GPU memory stays strictly bounded.
+        reset()
+        didReset = true
+        guard let slot = placeInShelf(width: clampedW, height: clampedH) else {
+            return nil
+        }
+        let region = makeRegion(
+            x: slot.x,
+            y: slot.y,
+            pixelWidth: clampedW,
+            pixelHeight: clampedH,
+            pointWidth: pointWidth,
+            pointHeight: pointHeight
+        )
+        tick &+= 1
+        entries[key] = Entry(region: region, lastUsedTick: tick)
+        return AllocationResult(region: region, didResetAtlas: didReset)
+    }
+
+    /// Evicts the least-recently-used entries when only cache metadata trimming is needed.
+    @discardableResult
+    mutating func evictLeastRecentlyUsed(keepingAtMost limit: Int) -> [Key] {
+        let clampedLimit = max(limit, 0)
+        guard entries.count > clampedLimit else { return [] }
+        let sorted = entries.sorted { lhs, rhs in
+            lhs.value.lastUsedTick < rhs.value.lastUsedTick
+        }
+        let dropCount = entries.count - clampedLimit
+        var removed: [Key] = []
+        removed.reserveCapacity(dropCount)
+        for pair in sorted.prefix(dropCount) {
+            entries.removeValue(forKey: pair.key)
+            removed.append(pair.key)
+        }
+        return removed
+    }
+
+    mutating func reset() {
+        entries.removeAll(keepingCapacity: true)
+        shelves.removeAll(keepingCapacity: true)
+        nextShelfY = 0
+    }
+
+    private mutating func placeInShelf(width: Int, height: Int) -> (x: Int, y: Int)? {
+        let paddedW = width + padding
+        let paddedH = height + padding
+
+        for index in shelves.indices {
+            if shelves[index].height >= height,
+               shelves[index].height <= height + 24,
+               shelves[index].nextX + width <= atlasWidth {
+                let x = shelves[index].nextX
+                let y = shelves[index].y
+                shelves[index].nextX += paddedW
+                return (x, y)
+            }
+        }
+
+        guard nextShelfY + height <= atlasHeight, width <= atlasWidth else {
+            return nil
+        }
+        let y = nextShelfY
+        shelves.append(Shelf(y: y, height: height, nextX: paddedW))
+        nextShelfY += paddedH
+        return (0, y)
+    }
+
+    private func makeRegion(
+        x: Int,
+        y: Int,
+        pixelWidth: Int,
+        pixelHeight: Int,
+        pointWidth: Float,
+        pointHeight: Float
+    ) -> BillboardAtlasRegion {
+        let invW = 1.0 / Float(atlasWidth)
+        let invH = 1.0 / Float(atlasHeight)
+        let uMin = Float(x) * invW
+        let vMin = Float(y) * invH
+        let uMax = Float(x + pixelWidth) * invW
+        let vMax = Float(y + pixelHeight) * invH
+        return BillboardAtlasRegion(
+            pixelX: x,
+            pixelY: y,
+            pixelWidth: pixelWidth,
+            pixelHeight: pixelHeight,
+            pointWidth: pointWidth,
+            pointHeight: pointHeight,
+            uvRect: SIMD4<Float>(uMin, vMin, uMax, vMax)
+        )
+    }
+}
