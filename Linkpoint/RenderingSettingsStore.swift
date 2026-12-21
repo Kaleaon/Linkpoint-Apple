@@ -2621,19 +2621,23 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     /// frozen-frame capture into `SnapshotPreviewSheetView`.
     @ObservationIgnored var onOpenEepEnvironmentStudio: (() -> Void)?
     @ObservationIgnored var onCaptureViewportSnapshot: (() -> Void)?
+    @ObservationIgnored var onOpenVisualLens: (() -> Void)?
 
     func bindViewportPhotoToolActions(
         onOpenEepStudio: @escaping () -> Void,
-        onCaptureSnapshot: @escaping () -> Void
+        onCaptureSnapshot: @escaping () -> Void,
+        onOpenVisualLens: (() -> Void)? = nil
     ) {
         onOpenEepEnvironmentStudio = onOpenEepStudio
         onCaptureViewportSnapshot = onCaptureSnapshot
+        self.onOpenVisualLens = onOpenVisualLens
         viewportPhotoToolsAvailable = true
     }
 
     func clearViewportPhotoToolActions() {
         onOpenEepEnvironmentStudio = nil
         onCaptureViewportSnapshot = nil
+        onOpenVisualLens = nil
         viewportPhotoToolsAvailable = false
     }
 
@@ -2647,6 +2651,13 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     @discardableResult
     func requestCaptureViewportSnapshot() -> Bool {
         guard let handler = onCaptureViewportSnapshot else { return false }
+        handler()
+        return true
+    }
+
+    @discardableResult
+    func requestOpenVisualLens() -> Bool {
+        guard let handler = onOpenVisualLens else { return false }
         handler()
         return true
     }

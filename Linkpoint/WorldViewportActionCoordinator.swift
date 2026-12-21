@@ -8,6 +8,7 @@ import simd
 /// Action resolved from tapping a chip in `WorldToolsMenu`.
 enum WorldViewportToolAction: Equatable {
     case presentSnapshotPreview
+    case presentVisualLens
     case openDockedEepEditor
     case presentGesturesSheet
     case presentSearchSheet
@@ -75,7 +76,7 @@ enum WorldViewportActionCoordinator {
             return .poser
         case .avatarHealth:
             return .avatarHealth
-        case .gestures, .search, .camera, .quickTouch, .pictureInPicture, .highlightTransparent, .beacons, .inspect3D, .poseStand, .outfits, .soundExplorer, .mcpAgent, .mcpKillSwitch:
+        case .gestures, .search, .camera, .quickTouch, .pictureInPicture, .highlightTransparent, .beacons, .inspect3D, .poseStand, .outfits, .soundExplorer, .mcpAgent, .mcpKillSwitch, .visualLens:
             return .none
         }
     }
@@ -102,6 +103,8 @@ enum WorldViewportActionCoordinator {
         switch item {
         case .photo:
             action = .presentSnapshotPreview
+        case .visualLens:
+            action = .presentVisualLens
         case .eepEditor:
             action = canOpenEepEditor ? .openDockedEepEditor : .unavailable
         case .gestures:

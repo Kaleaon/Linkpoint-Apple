@@ -5586,7 +5586,114 @@ extension LocalizedStrings.Shell {
         public static let allKeys: [L10nKey] = [accountLabel, addOutfitMode, bannerReviewAction, bannerTitle, composeImAction, composeNotecardAction, composeOutfitAction, deleteAction, editAction, emptyChat, emptyLookbook, emptyOutbox, encryptionUnavailable, errorEmptyContent, errorNotecardTooLarge, errorQueueFull, hubButton, hubButtonWithCount, hubTitle, imBodyLabel, imNoPeers, imPeerLabel, imReplyTitle, notecardBodyLabel, notecardDescriptionLabel, notecardTitleLabel, outfitFolderIdLabel, outfitModeAdd, outfitModeReplace, outfitPinnedBadge, outfitTitleLabel, queueAction, replaceOutfitMode, reviewApprovalNotice, reviewSendAction, reviewSendingStatus, reviewSummary, reviewTitle, saveAction, staleBadge, statusFailed, statusPending, statusSyncing, tabChat, tabLookbook, tabOutbox]
     }
 
-    public static var allKeys: [L10nKey] { [Accessibility.allKeys, AutoReplace.allKeys, Backup.allKeys, Beacons.allKeys, Places.allKeys, LinkManager.allKeys, RegionRestart.allKeys, RegionEstate.allKeys, Mcp.allKeys, People.allKeys, AvatarHealth.allKeys, AbuseReport.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, BugReport.allKeys, BuildStudio.allKeys, BuyLandValidation.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, ChatAi.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, Groups.allKeys, Help.allKeys, Inventory.allKeys, InventoryExt.allKeys, Language.allKeys, LocalCapture.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Logo.allKeys, MarketplaceListings.allKeys, MediaFilter.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, Notifications.allKeys, OfflineOutbox.allKeys, Omnifilter.allKeys, Onboarding.allKeys, Outfits.allKeys, Payment.allKeys, Pip.allKeys, PrivacyShield.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDialog.allKeys, SidePane.allKeys, ShapeStudio.allKeys, SharedMedia.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Thumbnail.allKeys, Typed.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
+    public enum VisualLens {
+        public static let title = L10nKey(rawValue: "shell.visual_lens.title")
+        public static let scanSign = L10nKey(rawValue: "shell.visual_lens.scan_sign")
+        public static let scanSignA11y = L10nKey(rawValue: "shell.visual_lens.scan_sign_a11y")
+        public static let launchFromPhotoTools = L10nKey(rawValue: "shell.visual_lens.launch_from_photo_tools")
+        public static let sourcePrimTexture = L10nKey(rawValue: "shell.visual_lens.source_prim_texture")
+        public static let sourceViewportCrop = L10nKey(rawValue: "shell.visual_lens.source_viewport_crop")
+        public static let switchToPrimTexture = L10nKey(rawValue: "shell.visual_lens.switch_to_prim_texture")
+        public static let switchToViewportCrop = L10nKey(rawValue: "shell.visual_lens.switch_to_viewport_crop")
+        public static let rescanCrop = L10nKey(rawValue: "shell.visual_lens.rescan_crop")
+        public static let scanning = L10nKey(rawValue: "shell.visual_lens.scanning")
+        public static let emptyMessage = L10nKey(rawValue: "shell.visual_lens.empty_message")
+        public static let tryViewportCrop = L10nKey(rawValue: "shell.visual_lens.try_viewport_crop")
+        public static let errorCaptureFailed = L10nKey(rawValue: "shell.visual_lens.error_capture_failed")
+        public static let errorCropFailed = L10nKey(rawValue: "shell.visual_lens.error_crop_failed")
+        public static let errorEnginesFailed = L10nKey(rawValue: "shell.visual_lens.error_engines_failed")
+        public static let partialOcrFailed = L10nKey(rawValue: "shell.visual_lens.partial_ocr_failed")
+        public static let partialQrFailed = L10nKey(rawValue: "shell.visual_lens.partial_qr_failed")
+        public static let retryScan = L10nKey(rawValue: "shell.visual_lens.retry_scan")
+        public static let recaptureViewport = L10nKey(rawValue: "shell.visual_lens.recapture_viewport")
+        public static let sectionActions = L10nKey(rawValue: "shell.visual_lens.section_actions")
+        public static let sectionText = L10nKey(rawValue: "shell.visual_lens.section_text")
+        public static let copyText = L10nKey(rawValue: "shell.visual_lens.copy_text")
+        public static let copyLink = L10nKey(rawValue: "shell.visual_lens.copy_link")
+        public static let shareText = L10nKey(rawValue: "shell.visual_lens.share_text")
+        public static let copiedNotice = L10nKey(rawValue: "shell.visual_lens.copied_notice")
+        public static let translateText = L10nKey(rawValue: "shell.visual_lens.translate_text")
+        public static let translating = L10nKey(rawValue: "shell.visual_lens.translating")
+        public static let showOriginal = L10nKey(rawValue: "shell.visual_lens.show_original")
+        public static let showTranslation = L10nKey(rawValue: "shell.visual_lens.show_translation")
+        public static let translationUnavailable = L10nKey(rawValue: "shell.visual_lens.translation_unavailable")
+        public static let cropTitle = L10nKey(rawValue: "shell.visual_lens.crop_title")
+        public static let cropHint = L10nKey(rawValue: "shell.visual_lens.crop_hint")
+        public static let cropSurfaceA11y = L10nKey(rawValue: "shell.visual_lens.crop_surface_a11y")
+        public static let cropMoveLeft = L10nKey(rawValue: "shell.visual_lens.crop_move_left")
+        public static let cropMoveRight = L10nKey(rawValue: "shell.visual_lens.crop_move_right")
+        public static let cropMoveUp = L10nKey(rawValue: "shell.visual_lens.crop_move_up")
+        public static let cropMoveDown = L10nKey(rawValue: "shell.visual_lens.crop_move_down")
+        public static let cropExpand = L10nKey(rawValue: "shell.visual_lens.crop_expand")
+        public static let cropShrink = L10nKey(rawValue: "shell.visual_lens.crop_shrink")
+        public static let cropReset = L10nKey(rawValue: "shell.visual_lens.crop_reset")
+        public static let cropScan = L10nKey(rawValue: "shell.visual_lens.crop_scan")
+        public static let cropCancel = L10nKey(rawValue: "shell.visual_lens.crop_cancel")
+        public static let fallbackNonStandardUv = L10nKey(rawValue: "shell.visual_lens.fallback_non_standard_uv")
+        public static let fallbackAnimatedTexture = L10nKey(rawValue: "shell.visual_lens.fallback_animated_texture")
+        public static let fallbackSharedMedia = L10nKey(rawValue: "shell.visual_lens.fallback_shared_media")
+        public static let fallbackTextureUnavailable = L10nKey(rawValue: "shell.visual_lens.fallback_texture_unavailable")
+        public static let actionOpenSlurl = L10nKey(rawValue: "shell.visual_lens.action_open_slurl")
+        public static let actionOpenViewerUri = L10nKey(rawValue: "shell.visual_lens.action_open_viewer_uri")
+        public static let actionOpenWebUrl = L10nKey(rawValue: "shell.visual_lens.action_open_web_url")
+        public static let actionCopyQr = L10nKey(rawValue: "shell.visual_lens.action_copy_qr")
+        public static let actionCopyPairing = L10nKey(rawValue: "shell.visual_lens.action_copy_pairing")
+        public static let allKeys: [L10nKey] = [
+            title,
+            scanSign,
+            scanSignA11y,
+            launchFromPhotoTools,
+            sourcePrimTexture,
+            sourceViewportCrop,
+            switchToPrimTexture,
+            switchToViewportCrop,
+            rescanCrop,
+            scanning,
+            emptyMessage,
+            tryViewportCrop,
+            errorCaptureFailed,
+            errorCropFailed,
+            errorEnginesFailed,
+            partialOcrFailed,
+            partialQrFailed,
+            retryScan,
+            recaptureViewport,
+            sectionActions,
+            sectionText,
+            copyText,
+            copyLink,
+            shareText,
+            copiedNotice,
+            translateText,
+            translating,
+            showOriginal,
+            showTranslation,
+            translationUnavailable,
+            cropTitle,
+            cropHint,
+            cropSurfaceA11y,
+            cropMoveLeft,
+            cropMoveRight,
+            cropMoveUp,
+            cropMoveDown,
+            cropExpand,
+            cropShrink,
+            cropReset,
+            cropScan,
+            cropCancel,
+            fallbackNonStandardUv,
+            fallbackAnimatedTexture,
+            fallbackSharedMedia,
+            fallbackTextureUnavailable,
+            actionOpenSlurl,
+            actionOpenViewerUri,
+            actionOpenWebUrl,
+            actionCopyQr,
+            actionCopyPairing,
+        ]
+    }
+
+    public static var allKeys: [L10nKey] { [Accessibility.allKeys, AutoReplace.allKeys, Backup.allKeys, Beacons.allKeys, Places.allKeys, LinkManager.allKeys, RegionRestart.allKeys, RegionEstate.allKeys, Mcp.allKeys, People.allKeys, AvatarHealth.allKeys, AbuseReport.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, BugReport.allKeys, BuildStudio.allKeys, BuyLandValidation.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, ChatAi.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, Groups.allKeys, Help.allKeys, Inventory.allKeys, InventoryExt.allKeys, Language.allKeys, LocalCapture.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Logo.allKeys, MarketplaceListings.allKeys, MediaFilter.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, Notifications.allKeys, OfflineOutbox.allKeys, Omnifilter.allKeys, Onboarding.allKeys, Outfits.allKeys, Payment.allKeys, Pip.allKeys, PrivacyShield.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDialog.allKeys, SidePane.allKeys, ShapeStudio.allKeys, SharedMedia.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Thumbnail.allKeys, Typed.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, VisualLens.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
 }
 
 public extension String {

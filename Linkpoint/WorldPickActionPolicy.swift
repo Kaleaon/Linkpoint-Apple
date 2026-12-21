@@ -114,6 +114,7 @@ struct WorldPickResolvedActions: Equatable {
     let isAvatar: Bool
     let showTouch: Bool
     let showBuild: Bool
+    let showScanSign: Bool
     let clickAction: WorldClickAction
     let isForSale: Bool
     let saleType: Int
@@ -255,6 +256,7 @@ enum WorldPickActionResolver {
             isAvatar: isAvatar,
             showTouch: !isAvatar,
             showBuild: !isAvatar,
+            showScanSign: !isAvatar,
             clickAction: clickAction,
             isForSale: isForSale,
             saleType: resolvedSaleType,
