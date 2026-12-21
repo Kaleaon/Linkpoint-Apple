@@ -102,6 +102,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     /// Native iOS `SceneStore` conforming to `SceneCullIndex`, populated from
     /// active region object updates and queried by `SharedSceneCuller` and LOD debug.
     @ObservationIgnored let sceneStore = SceneStore()
+    private(set) var selfAttachmentsRevision: Int = 0
     /// Latest camera eye position reported by `WorldViewportHostController` for LOD histograms.
     @ObservationIgnored private(set) var latestCameraPosition = SIMD3<Float>(128, 128, 22)
     /// Session and persisted object/avatar derender blacklist store (Mirror Cycle 529).
@@ -1141,9 +1142,16 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         sceneStore.remove(localId: localId)
     }
 
+    /// Replace the resolved self-worn attachment index and bump the observable revision.
+    func replaceSelfAttachments(_ records: [SelfWornAttachmentRecord]) {
+        sceneStore.replaceSelfAttachments(records)
+        selfAttachmentsRevision &+= 1
+    }
+
     /// Clear all region objects on region change or logout.
     func clearSceneStore() {
         sceneStore.clear()
+        selfAttachmentsRevision &+= 1
         clearSimTelemetry()
     }
 
