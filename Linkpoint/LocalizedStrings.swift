@@ -5460,6 +5460,33 @@ extension LocalizedStrings.Shell {
         public static let allKeys: [L10nKey] = [accountLabel, addOutfitMode, bannerReviewAction, bannerTitle, composeImAction, composeNotecardAction, composeOutfitAction, deleteAction, editAction, emptyChat, emptyLookbook, emptyOutbox, encryptionUnavailable, errorEmptyContent, errorNotecardTooLarge, errorQueueFull, hubButton, hubButtonWithCount, hubTitle, imBodyLabel, imNoPeers, imPeerLabel, imReplyTitle, notecardBodyLabel, notecardDescriptionLabel, notecardTitleLabel, outfitFolderIdLabel, outfitModeAdd, outfitModeReplace, outfitPinnedBadge, outfitTitleLabel, queueAction, replaceOutfitMode, reviewApprovalNotice, reviewSendAction, reviewSendingStatus, reviewSummary, reviewTitle, saveAction, staleBadge, statusFailed, statusPending, statusSyncing, tabChat, tabLookbook, tabOutbox]
     }
 
+    public enum ScriptDebug {
+        public static let allTab = L10nKey(rawValue: "shell.script_debug.all_tab")
+        public static let attachmentResourcesUnavailable = L10nKey(rawValue: "shell.script_debug.attachment_resources_unavailable")
+        public static let attachmentsSection = L10nKey(rawValue: "shell.script_debug.attachments_section")
+        public static let clearAction = L10nKey(rawValue: "shell.script_debug.clear_action")
+        public static let consoleTitle = L10nKey(rawValue: "shell.script_debug.console_title")
+        public static let copiedNotice = L10nKey(rawValue: "shell.script_debug.copied_notice")
+        public static let copyAction = L10nKey(rawValue: "shell.script_debug.copy_action")
+        public static let emptyState = L10nKey(rawValue: "shell.script_debug.empty_state")
+        public static let infoTitle = L10nKey(rawValue: "shell.script_debug.info_title")
+        public static let infoUnavailableBanner = L10nKey(rawValue: "shell.script_debug.info_unavailable_banner")
+        public static let landResourcesUnavailable = L10nKey(rawValue: "shell.script_debug.land_resources_unavailable")
+        public static let loadingInfo = L10nKey(rawValue: "shell.script_debug.loading_info")
+        public static let memoryLabel = L10nKey(rawValue: "shell.script_debug.memory_label")
+        public static let noScriptedObjects = L10nKey(rawValue: "shell.script_debug.no_scripted_objects")
+        public static let openFromEditor = L10nKey(rawValue: "shell.script_debug.open_from_editor")
+        public static let ownerSayBadge = L10nKey(rawValue: "shell.script_debug.owner_say_badge")
+        public static let parcelSection = L10nKey(rawValue: "shell.script_debug.parcel_section")
+        public static let refreshAction = L10nKey(rawValue: "shell.script_debug.refresh_action")
+        public static let routeOwnerSaySummary = L10nKey(rawValue: "shell.script_debug.route_owner_say_summary")
+        public static let routeOwnerSayTitle = L10nKey(rawValue: "shell.script_debug.route_owner_say_title")
+        public static let unavailableBanner = L10nKey(rawValue: "shell.script_debug.unavailable_banner")
+        public static let urlCountBadge = L10nKey(rawValue: "shell.script_debug.url_count_badge")
+        public static let urlsLabel = L10nKey(rawValue: "shell.script_debug.urls_label")
+        public static let allKeys: [L10nKey] = [allTab, attachmentResourcesUnavailable, attachmentsSection, clearAction, consoleTitle, copiedNotice, copyAction, emptyState, infoTitle, infoUnavailableBanner, landResourcesUnavailable, loadingInfo, memoryLabel, noScriptedObjects, openFromEditor, ownerSayBadge, parcelSection, refreshAction, routeOwnerSaySummary, routeOwnerSayTitle, unavailableBanner, urlCountBadge, urlsLabel]
+    }
+
     public enum VisualLens {
         public static let title = L10nKey(rawValue: "shell.visual_lens.title")
         public static let scanSign = L10nKey(rawValue: "shell.visual_lens.scan_sign")
@@ -5567,7 +5594,7 @@ extension LocalizedStrings.Shell {
         ]
     }
 
-    public static var allKeys: [L10nKey] { [Accessibility.allKeys, AnimationExplorer.allKeys, AutoReplace.allKeys, Backup.allKeys, Beacons.allKeys, Places.allKeys, LinkManager.allKeys, RegionRestart.allKeys, RegionEstate.allKeys, Mcp.allKeys, People.allKeys, AvatarHealth.allKeys, AbuseReport.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, BugReport.allKeys, BuildStudio.allKeys, BuyLandValidation.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, ChatAi.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Experiences.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, Groups.allKeys, Help.allKeys, Inventory.allKeys, InventoryExt.allKeys, Language.allKeys, LocalCapture.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Logo.allKeys, MarketplaceListings.allKeys, MediaFilter.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, Notifications.allKeys, OfflineOutbox.allKeys, Omnifilter.allKeys, Onboarding.allKeys, Outfits.allKeys, Payment.allKeys, Pip.allKeys, PrivacyShield.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDialog.allKeys, SidePane.allKeys, ShapeStudio.allKeys, SharedMedia.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Thumbnail.allKeys, Typed.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, VisualLens.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
+    public static var allKeys: [L10nKey] { [Accessibility.allKeys, AnimationExplorer.allKeys, AutoReplace.allKeys, Backup.allKeys, Beacons.allKeys, Places.allKeys, LinkManager.allKeys, RegionRestart.allKeys, RegionEstate.allKeys, Mcp.allKeys, People.allKeys, AvatarHealth.allKeys, AbuseReport.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, BugReport.allKeys, BuildStudio.allKeys, BuyLandValidation.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, ChatAi.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Experiences.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, Groups.allKeys, Help.allKeys, Inventory.allKeys, InventoryExt.allKeys, Language.allKeys, LocalCapture.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Logo.allKeys, MarketplaceListings.allKeys, MediaFilter.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, Notifications.allKeys, OfflineOutbox.allKeys, Omnifilter.allKeys, Onboarding.allKeys, Outfits.allKeys, Payment.allKeys, Pip.allKeys, PrivacyShield.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDebug.allKeys, ScriptDialog.allKeys, SidePane.allKeys, ShapeStudio.allKeys, SharedMedia.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Thumbnail.allKeys, Typed.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, VisualLens.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
 }
 
 extension LocalizedStrings.Shell.Typed {
@@ -5683,7 +5710,11 @@ extension LocalizedStrings.Shell.Typed {
         public static let automationSubtitle = L10nKey(rawValue: "typed.tool_hub.automation_subtitle")
         public static let mcpAgentTitle = L10nKey(rawValue: "typed.tool_hub.mcp_agent_title")
         public static let mcpAgentSubtitle = L10nKey(rawValue: "typed.tool_hub.mcp_agent_subtitle")
-        public static let allKeys: [L10nKey] = [settings, controlsAndCamera, diagnosticsAndTools, logsAndAutomation, cameraTitle, cameraSubtitle, directorTitle, directorSubtitle, aoTitle, aoSubtitle, chatLogsTitle, chatLogsSubtitle, automationTitle, automationSubtitle, mcpAgentTitle, mcpAgentSubtitle]
+        public static let scriptDebugTitle = L10nKey(rawValue: "typed.tool_hub.script_debug_title")
+        public static let scriptDebugSubtitle = L10nKey(rawValue: "typed.tool_hub.script_debug_subtitle")
+        public static let scriptInfoTitle = L10nKey(rawValue: "typed.tool_hub.script_info_title")
+        public static let scriptInfoSubtitle = L10nKey(rawValue: "typed.tool_hub.script_info_subtitle")
+        public static let allKeys: [L10nKey] = [settings, controlsAndCamera, diagnosticsAndTools, logsAndAutomation, cameraTitle, cameraSubtitle, directorTitle, directorSubtitle, aoTitle, aoSubtitle, chatLogsTitle, chatLogsSubtitle, automationTitle, automationSubtitle, mcpAgentTitle, mcpAgentSubtitle, scriptDebugTitle, scriptDebugSubtitle, scriptInfoTitle, scriptInfoSubtitle]
     }
 
     public enum EnumLabel {

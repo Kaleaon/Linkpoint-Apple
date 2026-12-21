@@ -50,6 +50,7 @@ final class SessionBridge {
     let eventReminderStore = EventReminderStore()
     let eventReminderNotificationCoordinator = EventReminderNotificationCoordinator()
     let mcpBridgeCoordinator = McpBridgeCoordinator()
+    let scriptDebugStore = ScriptDebugStore()
     let chatIntelligenceController: ChatIntelligenceController
 
     /// App Store update controller (mirror cycle 76).
@@ -6078,6 +6079,7 @@ final class SessionBridge {
         renderingSettingsStore.resetForLogout()
         experienceStore.resetForSessionChange()
         lifecycleStore.resetForLogout()
+        scriptDebugStore.resetForDisconnect()
         chatIntelligenceController.resetSessionState()
     }
 
@@ -8047,6 +8049,9 @@ final class SessionBridge {
         var groupedInputs: [String: [BackgroundSessionGroupInput]] = [:]
 
         for entry in chatRows {
+            if entry.chatType == 6 {
+                continue
+            }
             if entry.kind == linkpoint_base.ChatKind.im,
                let sessionId = entry.sessionId,
                let groupId = UUID(uuidString: "\(sessionId)"),
@@ -8891,6 +8896,19 @@ final class SessionBridge {
         teleportStore.applyParcelCapabilities(baseCaps)
         socialChatStore.applyMuteCapabilities(baseCaps)
         renderingSettingsStore.applyBaseCapabilities(baseCaps)
+        scriptDebugStore.updateCapabilities(baseCaps)
+        scriptDebugStore.onClearRemoteDebugLog = { [weak self, weak session] in
+            guard let self, let session, self.session === session else { return }
+            let obj = session as NSObject
+            let sel = NSSelectorFromString("clearScriptDebugMessages")
+            if obj.responds(to: sel) {
+                obj.perform(sel)
+            }
+        }
+        scriptDebugStore.onRefreshScriptInfo = { [weak self, weak session] in
+            guard let self, let session, self.session === session else { return nil }
+            return await self.fetchScriptResourceSummary(for: session)
+        }
 
         // 0a. c648: base recoveryState StateFlow (linkpoint-base
         // PR #33) -> c646 banner. Probed dynamically: the
@@ -8900,6 +8918,7 @@ final class SessionBridge {
         startBaseRecoveryCollector648(for: session)
         startSimStatsCollectors(for: session)
         startLiveSimulatorAlertCollectors(for: session)
+        startScriptDebugCollector(for: session)
 
         // 0. ConnectionState StateFlow (feeds foreground health checks & live disconnect-edge recovery)
         FlowBridge.collectStateFlow(
@@ -9685,7 +9704,7 @@ final class SessionBridge {
             let suppressedRecvimIds = self?.suppressedRecvimChatEntryIds ?? []
             let mentionName = self?.lifecycleStore.signedInDisplayName
             let localEntries = list.compactMap { entry -> LocalChatEntry? in
-                if suppressedIds.contains(entry.id) {
+                if suppressedIds.contains(entry.id) || entry.chatType == 6 {
                     return nil
                 }
                 let localKind: LocalChatKind
@@ -10576,6 +10595,172 @@ final class SessionBridge {
     /// c648: collect `session.recoveryState` if this base build
     /// exposes it, extracting plain snapshots for the shell
     /// mapper. Field access is dynamic for the same reason.
+    /// Dynamically probes `ViewerSession.scriptDebugMessages` `StateFlow` so older
+    /// XCFramework builds compile cleanly while newer builds stream `CHAT_TYPE_DEBUG_MSG`
+    /// and `llOwnerSay` entries into `scriptDebugStore` filtered by `muteStore`.
+    private func startScriptDebugCollector(for session: ViewerSession) {
+        let sessionObj = session as NSObject
+        for key in LinkpointBaseCapabilities.scriptDebugStreamSelectors {
+            guard sessionObj.responds(to: NSSelectorFromString(key)) else { continue }
+            guard let stateFlow = sessionObj.value(forKey: key) as? Kotlinx_coroutines_coreStateFlow else {
+                continue
+            }
+            FlowBridge.collectStateFlow(
+                stateFlow,
+                as: NSArray.self,
+                in: flowSubscriptions
+            ) { [weak self] list in
+                guard let self, self.session === session, let list else { return }
+                let mapped = list.compactMap { element -> ScriptDebugEntry? in
+                    guard let obj = element as? NSObject else { return nil }
+                    return Self.projectScriptDebugEntry(obj)
+                }
+                self.scriptDebugStore.ingest(mapped, muteStore: self.socialChatStore.muteStore)
+            }
+            break
+        }
+    }
+
+    private static func projectScriptDebugEntry(_ obj: NSObject) -> ScriptDebugEntry? {
+        func field(_ key: String) -> Any? {
+            obj.responds(to: NSSelectorFromString(key)) ? obj.value(forKey: key) : nil
+        }
+        guard let idNum = field("id") as? NSNumber else { return nil }
+        let objectIdStr = field("objectId").map { "\($0)" } ?? ""
+        let objectId = UUID(uuidString: objectIdStr) ?? UUID()
+        let ownerId = field("ownerId").flatMap { UUID(uuidString: "\($0)") }
+        let objectName = (field("objectName") as? String) ?? ""
+        let message = (field("message") as? String) ?? ""
+        let timestampMs = (field("timestampMs") as? NSNumber)?.int64Value
+            ?? Int64(Date().timeIntervalSince1970 * 1000)
+        let posX = (field("positionX") as? NSNumber)?.floatValue ?? 0
+        let posY = (field("positionY") as? NSNumber)?.floatValue ?? 0
+        let posZ = (field("positionZ") as? NSNumber)?.floatValue ?? 0
+        let coordinates: ScriptDebugCoordinates?
+        if posX != 0 || posY != 0 || posZ != 0 {
+            coordinates = ScriptDebugCoordinates(positionX: posX, positionY: posY, positionZ: posZ)
+        } else {
+            coordinates = nil
+        }
+        let isOwnerSay = (field("isOwnerSay") as? NSNumber)?.boolValue ?? false
+        return ScriptDebugEntry(
+            id: idNum.int64Value,
+            objectId: objectId,
+            ownerId: ownerId,
+            objectName: objectName,
+            message: message,
+            timestampMs: timestampMs,
+            coordinates: coordinates,
+            isOwnerSay: isOwnerSay
+        )
+    }
+
+    private func fetchScriptResourceSummary(for session: ViewerSession) async -> ScriptInfoSnapshot? {
+        let obj = session as NSObject
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+
+        let withParcelSel = NSSelectorFromString("requestScriptResourceSummaryParcelId:completionHandler:")
+        if obj.responds(to: withParcelSel) {
+            let imp = obj.method(for: withParcelSel)
+            typealias SummaryWithParcelIMP = @convention(c) (
+                AnyObject,
+                Selector,
+                AnyObject?,
+                @escaping @convention(block) (AnyObject?, Error?) -> Void
+            ) -> Void
+            let function = unsafeBitCast(imp, to: SummaryWithParcelIMP.self)
+            let raw: AnyObject? = await withCheckedContinuation { continuation in
+                function(obj, withParcelSel, nil) { result, _ in
+                    continuation.resume(returning: result)
+                }
+            }
+            if let summaryObj = raw as? NSObject {
+                return Self.projectScriptInfoSnapshot(summaryObj, updatedAtMs: nowMs)
+            }
+            return nil
+        }
+
+        let noArgSel = NSSelectorFromString("requestScriptResourceSummaryWithCompletionHandler:")
+        if obj.responds(to: noArgSel) {
+            let imp = obj.method(for: noArgSel)
+            typealias SummaryNoArgIMP = @convention(c) (
+                AnyObject,
+                Selector,
+                @escaping @convention(block) (AnyObject?, Error?) -> Void
+            ) -> Void
+            let function = unsafeBitCast(imp, to: SummaryNoArgIMP.self)
+            let raw: AnyObject? = await withCheckedContinuation { continuation in
+                function(obj, noArgSel) { result, _ in
+                    continuation.resume(returning: result)
+                }
+            }
+            if let summaryObj = raw as? NSObject {
+                return Self.projectScriptInfoSnapshot(summaryObj, updatedAtMs: nowMs)
+            }
+            return nil
+        }
+
+        return nil
+    }
+
+    private static func projectScriptInfoSnapshot(
+        _ obj: NSObject,
+        updatedAtMs: Int64
+    ) -> ScriptInfoSnapshot {
+        func field(_ key: String) -> Any? {
+            obj.responds(to: NSSelectorFromString(key)) ? obj.value(forKey: key) : nil
+        }
+        func projectObjects(_ raw: Any?) -> [ScriptResourceObjectItem] {
+            guard let array = raw as? NSArray else { return [] }
+            return array.compactMap { element -> ScriptResourceObjectItem? in
+                guard let item = element as? NSObject else { return nil }
+                func itemField(_ key: String) -> Any? {
+                    item.responds(to: NSSelectorFromString(key)) ? item.value(forKey: key) : nil
+                }
+                let id = itemField("id").flatMap { UUID(uuidString: "\($0)") } ?? UUID()
+                let name = (itemField("name") as? String) ?? "Object"
+                let memoryBytes = (itemField("memoryBytes") as? NSNumber)?.intValue ?? 0
+                let urlCount = (itemField("urlCount") as? NSNumber)?.intValue ?? 0
+                let location = itemField("location") as? String
+                return ScriptResourceObjectItem(
+                    id: id,
+                    name: name,
+                    memoryBytes: memoryBytes,
+                    urlCount: urlCount,
+                    location: location
+                )
+            }
+        }
+
+        let parcelName = field("parcelName") as? String
+        let landAvailable = (field("landResourcesAvailable") as? NSNumber)?.boolValue ?? false
+        let parcelBudget = ScriptResourceBudget(
+            available: landAvailable,
+            usedMemoryBytes: (field("parcelMemoryUsedBytes") as? NSNumber)?.intValue ?? 0,
+            availableMemoryBytes: (field("parcelMemoryAvailableBytes") as? NSNumber)?.intValue ?? 0,
+            usedUrls: (field("parcelUrlsUsed") as? NSNumber)?.intValue ?? 0,
+            availableUrls: (field("parcelUrlsAvailable") as? NSNumber)?.intValue ?? 0,
+            objects: projectObjects(field("parcelObjects"))
+        )
+        let attachmentAvailable = (field("attachmentResourcesAvailable") as? NSNumber)?.boolValue ?? false
+        let attachmentBudget = ScriptResourceBudget(
+            available: attachmentAvailable,
+            usedMemoryBytes: (field("attachmentMemoryUsedBytes") as? NSNumber)?.intValue ?? 0,
+            availableMemoryBytes: (field("attachmentMemoryAvailableBytes") as? NSNumber)?.intValue ?? 0,
+            usedUrls: (field("attachmentUrlsUsed") as? NSNumber)?.intValue ?? 0,
+            availableUrls: (field("attachmentUrlsAvailable") as? NSNumber)?.intValue ?? 0,
+            objects: projectObjects(field("attachmentObjects"))
+        )
+        let errorMessage = field("errorMessage") as? String
+        return ScriptInfoSnapshot(
+            parcelName: parcelName,
+            parcel: parcelBudget,
+            attachments: attachmentBudget,
+            updatedAtMs: updatedAtMs,
+            errorMessage: errorMessage
+        )
+    }
+
     private func startBaseRecoveryCollector648(for session: ViewerSession) {
         let obj = session as NSObject
         guard obj.responds(to: NSSelectorFromString("recoveryState")) else { return }
@@ -11559,7 +11744,7 @@ final class SessionBridge {
         }
         let obj = session as NSObject
         switch target {
-        case .objectScript(let localId, _, _):
+        case .objectScript(let localId, _, _, _):
             for selectorName in [
                 "updateScriptTaskLocalId:itemId:source:running:mono:completionHandler:",
                 "saveScriptTaskLocalId:itemId:source:running:mono:completionHandler:",

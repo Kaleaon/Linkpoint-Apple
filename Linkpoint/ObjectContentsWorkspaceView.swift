@@ -469,7 +469,8 @@ struct ObjectContentsWorkspaceView: View {
                     editingScriptTarget = .objectScript(
                         localId: localId,
                         objectName: objectTitle,
-                        item: newScript
+                        item: newScript,
+                        objectId: objectId
                     )
                 }
             } else {
@@ -584,7 +585,8 @@ struct ObjectContentsWorkspaceView: View {
             editingScriptTarget = .objectScript(
                 localId: localId,
                 objectName: objectTitle,
-                item: item
+                item: item,
+                objectId: objectId
             )
             return
         }

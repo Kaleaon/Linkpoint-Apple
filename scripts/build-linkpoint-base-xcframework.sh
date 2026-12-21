@@ -602,6 +602,19 @@ if [ -f "$ANIMATION_EXPLORER_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
   fi
 fi
 
+# Apply staged script debug console & script info patch
+# (CHAT_TYPE_DEBUG_MSG / llOwnerSay capture into scriptDebugMessages StateFlow,
+# LandResources and AttachmentResources capability queries) if upstream
+# linkpoint-base has not landed them yet (idempotent).
+SCRIPT_DEBUG_INFO_PATCH="$REPO_ROOT/docs/linkpoint-base-script-debug-and-info.patch"
+if [ -f "$SCRIPT_DEBUG_INFO_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+  if ! grep -q "fun requestScriptResourceSummary(" "$VIEWER_SESSION_KT"; then
+    echo "Applying staged script debug and info patch to $BASE"
+    git -C "$BASE" apply --check "$SCRIPT_DEBUG_INFO_PATCH"
+    git -C "$BASE" apply "$SCRIPT_DEBUG_INFO_PATCH"
+  fi
+fi
+
 # Stock Kotlin/Native 2.4.21 does not ship xrosArm64()/xrosSimulatorArm64()
 # Gradle DSL targets (see docs/MIRROR-CYCLE-634.md). Because linkpoint-base's
 # appleMain uses only Foundation/CoreFoundation/CFNetwork/POSIX, we can

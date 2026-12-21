@@ -65,6 +65,8 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
     public var liveScriptQuestion: Bool
     public var revokeScriptPermissions: Bool
     public var forceScriptControlRelease: Bool
+    public var scriptDebugStream: Bool
+    public var scriptResourceInfo: Bool
 
     // Group Notices
     public var sendGroupNotice: Bool
@@ -137,6 +139,8 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         liveScriptQuestion: Bool = false,
         revokeScriptPermissions: Bool = false,
         forceScriptControlRelease: Bool = false,
+        scriptDebugStream: Bool = false,
+        scriptResourceInfo: Bool = false,
         sendGroupNotice: Bool = false,
         requestGroupNotices: Bool = false,
         setGroupAcceptNotices: Bool = false,
@@ -199,6 +203,8 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         self.liveScriptQuestion = liveScriptQuestion
         self.revokeScriptPermissions = revokeScriptPermissions
         self.forceScriptControlRelease = forceScriptControlRelease
+        self.scriptDebugStream = scriptDebugStream
+        self.scriptResourceInfo = scriptResourceInfo
         self.sendGroupNotice = sendGroupNotice
         self.requestGroupNotices = requestGroupNotices
         self.setGroupAcceptNotices = setGroupAcceptNotices
@@ -265,6 +271,8 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         liveScriptQuestion: true,
         revokeScriptPermissions: true,
         forceScriptControlRelease: true,
+        scriptDebugStream: true,
+        scriptResourceInfo: true,
         sendGroupNotice: true,
         requestGroupNotices: true,
         setGroupAcceptNotices: true,
@@ -327,6 +335,17 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         "forceScriptControlRelease",
         "sendForceScriptControlRelease",
         "releaseScriptControls",
+    ]
+
+    public static let scriptDebugStreamSelectors: [String] = [
+        "scriptDebugMessages",
+        "scriptDebugStream",
+    ]
+
+    public static let scriptResourceInfoSelectors: [String] = [
+        "requestScriptResourceSummaryParcelId:completionHandler:",
+        "requestScriptResourceSummaryWithCompletionHandler:",
+        "fetchScriptResourceSummaryParcelId:completionHandler:",
     ]
 
     public var supportsSlice1Unpack: Bool {
@@ -564,6 +583,8 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
             liveScriptQuestion: hasAny(scriptQuestionEventSelectors) && hasAny(scriptAnswerYesSelectors),
             revokeScriptPermissions: hasAny(revokeScriptPermissionsSelectors),
             forceScriptControlRelease: hasAny(forceScriptControlReleaseSelectors),
+            scriptDebugStream: hasAny(scriptDebugStreamSelectors),
+            scriptResourceInfo: hasAny(scriptResourceInfoSelectors),
             sendGroupNotice: hasAny([
                 "sendGroupNoticeGroupId:subject:body:attachmentItemId:",
             ]),

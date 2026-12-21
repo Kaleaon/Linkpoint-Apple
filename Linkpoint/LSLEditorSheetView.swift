@@ -8,6 +8,8 @@ import SwiftUI
 struct LSLEditorSheetView: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(ScriptDebugStore.self) private var scriptDebugStore
+    @Environment(SessionModalCoordinator.self) private var modalCoordinator: SessionModalCoordinator?
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
@@ -635,6 +637,25 @@ struct LSLEditorSheetView: View {
                 .disabled(!canSaveCompile)
                 .accessibilityHint(mutatingDisabledHint ?? "")
                 .accessibilityIdentifier("lsl_editor_save_compile_button")
+
+                if target.isObjectScript {
+                    Button {
+                        scriptDebugStore.focusObject(
+                            id: target.objectId,
+                            fallbackName: target.containerLabel
+                        )
+                        onDismiss()
+                        modalCoordinator?.present(.tool(.scriptDebugConsole))
+                    } label: {
+                        Label(
+                            L10n.Shell.ScriptDebug.openFromEditor.key,
+                            systemImage: "ladybug"
+                        )
+                        .frame(minHeight: CGFloat(SimulatorConnectionGatePolicy.minTouchTargetPt))
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("lsl_editor_open_script_debug_button")
+                }
             }
         }
     }
@@ -787,7 +808,7 @@ struct LSLEditorSheetView: View {
             let fetched = try await commerceInventoryStore.fetchScriptSource(target: target)
             initialSource = fetched
             sourceText = fetched
-            if case .objectScript(let localId, _, let item) = target,
+            if case .objectScript(let localId, _, let item, _) = target,
                let runningState = await commerceInventoryStore.requestScriptRunning(
                    localId: localId,
                    itemId: item.itemId
@@ -801,7 +822,7 @@ struct LSLEditorSheetView: View {
     }
 
     private func handleToggleRunning(_ newValue: Bool) {
-        guard case .objectScript(let localId, _, let item) = target else { return }
+        guard case .objectScript(let localId, _, let item, _) = target else { return }
         let outcome = SimulatorConnectionGatePolicy.run(
             state: { connectionState },
             scene: sceneActivity,
@@ -848,7 +869,7 @@ struct LSLEditorSheetView: View {
     }
 
     private func handleResetScript() {
-        guard case .objectScript(let localId, _, let item) = target else { return }
+        guard case .objectScript(let localId, _, let item, _) = target else { return }
         let outcome = SimulatorConnectionGatePolicy.run(
             state: { connectionState },
             scene: sceneActivity,
