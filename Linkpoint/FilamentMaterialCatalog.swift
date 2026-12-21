@@ -20,14 +20,16 @@ import simd
 
 // MARK: - Core 13 Material Names & Validated Package
 
-/// Canonical set of 15 shared Filament 1.81.0 material packages bundled in the iOS app.
+/// Canonical set of 17 shared Filament 1.81.0 material packages bundled in the iOS app.
 enum FilamentMaterialName: String, CaseIterable, Equatable, Hashable {
+    case beacon
     case clouds
     case flat
     case particle
     case particleAdd = "particle_add"
     case prim
     case primBlend = "prim_blend"
+    case primBlendHighlight = "prim_blend_highlight"
     case primLit = "prim_lit"
     case primLitBlend = "prim_lit_blend"
     case primLitMask = "prim_lit_mask"
