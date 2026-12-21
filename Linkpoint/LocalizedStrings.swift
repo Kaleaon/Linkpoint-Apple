@@ -2542,7 +2542,16 @@ extension LocalizedStrings.Shell {
         public static let window30Days = L10nKey(rawValue: "shell.inventory_ext.window_30_days")
         public static let window7Days = L10nKey(rawValue: "shell.inventory_ext.window_7_days")
         public static let windowSinceLogin = L10nKey(rawValue: "shell.inventory_ext.window_since_login")
-        public static let allKeys: [L10nKey] = [activateGesture, addAction, attachAction, attachItemTitle, attachModePicker, bodyPointsSection, cancelDeepSearch, chipAnimation, chipClothing, chipGesture, chipLandmark, chipNotecard, chipObject, chipScript, chipSound, chipTexture, clipboardPasteAsLinkFailed, clipboardPasteFailed, copiedToClipboardNotice, copiedManyToClipboardNotice, copyAction, copyItemA11y, deactivateGesture, deletePermanentlyMessage, deletePermanentlyTitle, deleteSelectedA11y, deleteSelectedManyMessage, deleteSelectedOneMessage, deleteSelectedTitle, deliveryCheckSection, detachAction, doneSelectingA11y, emptyTrashAction, emptyTrashEllipsis, emptyTrashMessage, emptyTrashTitle, filterA11y, friendOnlineSubtitle, friendSubtitle, giveDeniedInTrash, giveDeniedInvalidRecipient, giveDeniedIsLink, giveDeniedNoTransfer, giveDeniedNotConnected, giveDeniedSelf, giveItemAction, giveItemUnavailable, giveNoCopyConfirm, giveNoCopyMessage, giveNoCopyTitle, giveReadyToOffer, giveToRecipientAction, giveToResidentEllipsis, giveToResidentTitle, hudPointsSection, insideFolder, inventoryMode, inventoryRootFallback, itemSection, modeAll, modeHeader, modeReceived, modeRecent, moveAction, moveSelectedA11y, moveToTrashManyMessage, moveToTrashOneMessage, moveToTrashTitle, nearbySubtitle, noRecipientsAvailable, notecardEmpty, pasteAction, pasteAsLinkAction, pasteAsLinkIntoFolderA11y, pasteIntoFolderA11y, pastedIntoFolderNotice, pastedLinkIntoFolderNotice, pastedLinkManyIntoFolderNotice, pastedManyIntoFolderNotice, refreshFolder, replaceAction, restoreFromTrashAction, restoreFromTrashItemA11y, restoredFromTrashNotice, searchUnloadedMany, searchUnloadedOne, searchingUnloadedFolders, searchingUnloadedFoldersValue, searchingUnloadedProgress, selectAction, selectAllAction, selectItemsA11y, selectRecipientSection, selectedCount, shareNoCopyMessage, shareNoCopyTitle, shareSelectedManyTitle, shareSelectedOneTitle, sortAZ, sortAZA11y, sortNewest, sortNewestA11y, takeOffAction, teleportDestinationLabel, teleportToLandmarkTitle, textureUuidClipLabel, thisResidentFallback, trashAction, trashSelectedA11y, unloadedNotInRecentMany, unloadedNotInRecentOne, wearAction, window24Hours, window30Days, window7Days, windowSinceLogin]
+        public static let createNewAction = L10nKey(rawValue: "shell.inventory_ext.create_new_action")
+        public static let createNewA11y = L10nKey(rawValue: "shell.inventory_ext.create_new_a11y")
+        public static let newMaterial = L10nKey(rawValue: "shell.inventory_ext.new_material")
+        public static let newClothes = L10nKey(rawValue: "shell.inventory_ext.new_clothes")
+        public static let newBodyParts = L10nKey(rawValue: "shell.inventory_ext.new_body_parts")
+        public static let newSettings = L10nKey(rawValue: "shell.inventory_ext.new_settings")
+        public static let newSky = L10nKey(rawValue: "shell.inventory_ext.new_sky")
+        public static let newWater = L10nKey(rawValue: "shell.inventory_ext.new_water")
+        public static let newDayCycle = L10nKey(rawValue: "shell.inventory_ext.new_day_cycle")
+        public static let allKeys: [L10nKey] = [activateGesture, addAction, attachAction, attachItemTitle, attachModePicker, bodyPointsSection, cancelDeepSearch, chipAnimation, chipClothing, chipGesture, chipLandmark, chipNotecard, chipObject, chipScript, chipSound, chipTexture, clipboardPasteAsLinkFailed, clipboardPasteFailed, copiedToClipboardNotice, copiedManyToClipboardNotice, copyAction, copyItemA11y, createNewA11y, createNewAction, deactivateGesture, deletePermanentlyMessage, deletePermanentlyTitle, deleteSelectedA11y, deleteSelectedManyMessage, deleteSelectedOneMessage, deleteSelectedTitle, deliveryCheckSection, detachAction, doneSelectingA11y, emptyTrashAction, emptyTrashEllipsis, emptyTrashMessage, emptyTrashTitle, filterA11y, friendOnlineSubtitle, friendSubtitle, giveDeniedInTrash, giveDeniedInvalidRecipient, giveDeniedIsLink, giveDeniedNoTransfer, giveDeniedNotConnected, giveDeniedSelf, giveItemAction, giveItemUnavailable, giveNoCopyConfirm, giveNoCopyMessage, giveNoCopyTitle, giveReadyToOffer, giveToRecipientAction, giveToResidentEllipsis, giveToResidentTitle, hudPointsSection, insideFolder, inventoryMode, inventoryRootFallback, itemSection, modeAll, modeHeader, modeReceived, modeRecent, moveAction, moveSelectedA11y, moveToTrashManyMessage, moveToTrashOneMessage, moveToTrashTitle, nearbySubtitle, newBodyParts, newClothes, newDayCycle, newMaterial, newSettings, newSky, newWater, noRecipientsAvailable, notecardEmpty, pasteAction, pasteAsLinkAction, pasteAsLinkIntoFolderA11y, pasteIntoFolderA11y, pastedIntoFolderNotice, pastedLinkIntoFolderNotice, pastedLinkManyIntoFolderNotice, pastedManyIntoFolderNotice, refreshFolder, replaceAction, restoreFromTrashAction, restoreFromTrashItemA11y, restoredFromTrashNotice, searchUnloadedMany, searchUnloadedOne, searchingUnloadedFolders, searchingUnloadedFoldersValue, searchingUnloadedProgress, selectAction, selectAllAction, selectItemsA11y, selectRecipientSection, selectedCount, shareNoCopyMessage, shareNoCopyTitle, shareSelectedManyTitle, shareSelectedOneTitle, sortAZ, sortAZA11y, sortNewest, sortNewestA11y, takeOffAction, teleportDestinationLabel, teleportToLandmarkTitle, textureUuidClipLabel, thisResidentFallback, trashAction, trashSelectedA11y, unloadedNotInRecentMany, unloadedNotInRecentOne, wearAction, window24Hours, window30Days, window7Days, windowSinceLogin]
     }
 
     public enum Language {
@@ -3607,6 +3616,7 @@ extension LocalizedStrings.Shell {
         public static let modify = L10nKey(rawValue: "shell.upload.modify")
         public static let nameIsLimitedTo63 = L10nKey(rawValue: "shell.upload.name_is_limited_to_63")
         public static let nextOwnerPermissions = L10nKey(rawValue: "shell.upload.next_owner_permissions")
+        public static let objectBuyPermNoTransfer = L10nKey(rawValue: "commerce_object_buy_perm_no_transfer")
         public static let pickFiles = L10nKey(rawValue: "shell.upload.pick_files")
         public static let pickPhoto = L10nKey(rawValue: "shell.upload.pick_photo")
         public static let pickPhotos = L10nKey(rawValue: "shell.upload.pick_photos")
@@ -3638,7 +3648,7 @@ extension LocalizedStrings.Shell {
         public static let meshLandImpact = L10nKey(rawValue: "shell.upload.mesh_land_impact")
         public static let meshQuoteWithoutWeights = L10nKey(rawValue: "shell.upload.mesh_quote_without_weights")
         public static let meshCalculateFeeHint = L10nKey(rawValue: "shell.upload.mesh_calculate_fee_hint")
-        public static let allKeys: [L10nKey] = [alphaMode, animationSettings, applyUnitScale, baseColor, bitDepth, cancelRemaining, channels, characters, clearQueue, clearUploaded, conversion, convertToYUp, convertedFromCollada, copyUuid, defaultAssetDescription, defaultAssetName, description, destinationFolder, dimensions, dimensionsAreNotPowerOf, easeIn, easeOut, expressionEmote, facialExpression, file, frames, geometry, gltfBinary, handPose, joints, kind, lindenBalance, lines, llmeshPayload, loopAnimation, loopIn, loopInPercent, loopOut, loopOutPercent, materials, metallic, modify, nameIsLimitedTo63, nextOwnerPermissions, pickFiles, pickPhoto, pickPhotos, preFlight, priority, queueTitle, removeItem, removeQueueItem, retryFailed, retryFailedCount, retryRemaining, roughness, sampleRate, saveGlb, sourceAxisUnit, tapConvertDaeGltf2, transfer, uploadReceipts, useCurrentFolder, meshPhysicsMode, meshBoundingBoxHullHint, meshIncludeSkinWeights, meshJointsDetected, meshNoJointWeights, meshQuotedUploadFee, meshDownloadWeight, meshPhysicsWeight, meshServerWeight, meshLandImpact, meshQuoteWithoutWeights, meshCalculateFeeHint, errorDecodeImageFile, errorOpenImageFile, errorSelectedFileEmpty]
+        public static let allKeys: [L10nKey] = [alphaMode, animationSettings, applyUnitScale, baseColor, bitDepth, cancelRemaining, channels, characters, clearQueue, clearUploaded, conversion, convertToYUp, convertedFromCollada, copyUuid, defaultAssetDescription, defaultAssetName, description, destinationFolder, dimensions, dimensionsAreNotPowerOf, easeIn, easeOut, expressionEmote, facialExpression, file, frames, geometry, gltfBinary, handPose, joints, kind, lindenBalance, lines, llmeshPayload, loopAnimation, loopIn, loopInPercent, loopOut, loopOutPercent, materials, metallic, modify, nameIsLimitedTo63, nextOwnerPermissions, objectBuyPermNoTransfer, pickFiles, pickPhoto, pickPhotos, preFlight, priority, queueTitle, removeItem, removeQueueItem, retryFailed, retryFailedCount, retryRemaining, roughness, sampleRate, saveGlb, sourceAxisUnit, tapConvertDaeGltf2, transfer, uploadReceipts, useCurrentFolder, meshPhysicsMode, meshBoundingBoxHullHint, meshIncludeSkinWeights, meshJointsDetected, meshNoJointWeights, meshQuotedUploadFee, meshDownloadWeight, meshPhysicsWeight, meshServerWeight, meshLandImpact, meshQuoteWithoutWeights, meshCalculateFeeHint, errorDecodeImageFile, errorOpenImageFile, errorSelectedFileEmpty]
     }
 
     public enum Voice {
@@ -4892,7 +4902,57 @@ extension LocalizedStrings.Shell {
         public static let allKeys: [L10nKey] = [addAllowed, addBlocked, allow, allowA11y, allowedDomainLabel, allowedDomainPrompt, alwaysAllow, alwaysAllowA11y, alwaysDeny, alwaysDenyA11y, blockedDomainLabel, blockedDomainPrompt, clearSession, clearSessionA11y, deny, denyA11y, mediaKindAudio, mediaKindSafari, mediaKindVideo, mediaKindWebPage, promptSubtitle, promptTitle, removeAllowedA11y, removeBlockedA11y, sectionTitle, sessionDecisionsSummary, statusAddedAllowed, statusAddedBlocked, statusClearedSession, statusInvalidPattern, toggleSummary, toggleTitle]
     }
 
-    public static var allKeys: [L10nKey] { [Accessibility.allKeys, AutoReplace.allKeys, Beacons.allKeys, Places.allKeys, LinkManager.allKeys, RegionRestart.allKeys, RegionEstate.allKeys, Mcp.allKeys, People.allKeys, AvatarHealth.allKeys, AbuseReport.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, BugReport.allKeys, BuildStudio.allKeys, BuyLandValidation.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, Groups.allKeys, Help.allKeys, Inventory.allKeys, InventoryExt.allKeys, Language.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Logo.allKeys, MediaFilter.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, Notifications.allKeys, Omnifilter.allKeys, Onboarding.allKeys, Outfits.allKeys, Payment.allKeys, Pip.allKeys, PrivacyShield.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDialog.allKeys, ShapeStudio.allKeys, SharedMedia.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Thumbnail.allKeys, Typed.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
+    public enum OfflineOutbox {
+        public static let accountLabel = L10nKey(rawValue: "offline_outbox.account_label")
+        public static let addOutfitMode = L10nKey(rawValue: "offline_outbox.add_outfit_mode")
+        public static let bannerReviewAction = L10nKey(rawValue: "offline_outbox.banner_review_action")
+        public static let bannerTitle = L10nKey(rawValue: "offline_outbox.banner_title")
+        public static let composeImAction = L10nKey(rawValue: "offline_outbox.compose_im_action")
+        public static let composeNotecardAction = L10nKey(rawValue: "offline_outbox.compose_notecard_action")
+        public static let composeOutfitAction = L10nKey(rawValue: "offline_outbox.compose_outfit_action")
+        public static let deleteAction = L10nKey(rawValue: "offline_outbox.delete_action")
+        public static let editAction = L10nKey(rawValue: "offline_outbox.edit_action")
+        public static let emptyChat = L10nKey(rawValue: "offline_outbox.empty_chat")
+        public static let emptyLookbook = L10nKey(rawValue: "offline_outbox.empty_lookbook")
+        public static let emptyOutbox = L10nKey(rawValue: "offline_outbox.empty_outbox")
+        public static let encryptionUnavailable = L10nKey(rawValue: "offline_outbox.encryption_unavailable")
+        public static let errorEmptyContent = L10nKey(rawValue: "offline_outbox.error_empty_content")
+        public static let errorNotecardTooLarge = L10nKey(rawValue: "offline_outbox.error_notecard_too_large")
+        public static let errorQueueFull = L10nKey(rawValue: "offline_outbox.error_queue_full")
+        public static let hubButton = L10nKey(rawValue: "offline_outbox.hub_button")
+        public static let hubButtonWithCount = L10nKey(rawValue: "offline_outbox.hub_button_with_count")
+        public static let hubTitle = L10nKey(rawValue: "offline_outbox.hub_title")
+        public static let imBodyLabel = L10nKey(rawValue: "offline_outbox.im_body_label")
+        public static let imNoPeers = L10nKey(rawValue: "offline_outbox.im_no_peers")
+        public static let imPeerLabel = L10nKey(rawValue: "offline_outbox.im_peer_label")
+        public static let imReplyTitle = L10nKey(rawValue: "offline_outbox.im_reply_title")
+        public static let notecardBodyLabel = L10nKey(rawValue: "offline_outbox.notecard_body_label")
+        public static let notecardDescriptionLabel = L10nKey(rawValue: "offline_outbox.notecard_description_label")
+        public static let notecardTitleLabel = L10nKey(rawValue: "offline_outbox.notecard_title_label")
+        public static let outfitFolderIdLabel = L10nKey(rawValue: "offline_outbox.outfit_folder_id_label")
+        public static let outfitModeAdd = L10nKey(rawValue: "offline_outbox.outfit_mode_add")
+        public static let outfitModeReplace = L10nKey(rawValue: "offline_outbox.outfit_mode_replace")
+        public static let outfitPinnedBadge = L10nKey(rawValue: "offline_outbox.outfit_pinned_badge")
+        public static let outfitTitleLabel = L10nKey(rawValue: "offline_outbox.outfit_title_label")
+        public static let queueAction = L10nKey(rawValue: "offline_outbox.queue_action")
+        public static let replaceOutfitMode = L10nKey(rawValue: "offline_outbox.replace_outfit_mode")
+        public static let reviewApprovalNotice = L10nKey(rawValue: "offline_outbox.review_approval_notice")
+        public static let reviewSendAction = L10nKey(rawValue: "offline_outbox.review_send_action")
+        public static let reviewSendingStatus = L10nKey(rawValue: "offline_outbox.review_sending_status")
+        public static let reviewSummary = L10nKey(rawValue: "offline_outbox.review_summary")
+        public static let reviewTitle = L10nKey(rawValue: "offline_outbox.review_title")
+        public static let saveAction = L10nKey(rawValue: "offline_outbox.save_action")
+        public static let staleBadge = L10nKey(rawValue: "offline_outbox.stale_badge")
+        public static let statusFailed = L10nKey(rawValue: "offline_outbox.status_failed")
+        public static let statusPending = L10nKey(rawValue: "offline_outbox.status_pending")
+        public static let statusSyncing = L10nKey(rawValue: "offline_outbox.status_syncing")
+        public static let tabChat = L10nKey(rawValue: "offline_outbox.tab_chat")
+        public static let tabLookbook = L10nKey(rawValue: "offline_outbox.tab_lookbook")
+        public static let tabOutbox = L10nKey(rawValue: "offline_outbox.tab_outbox")
+        public static let allKeys: [L10nKey] = [accountLabel, addOutfitMode, bannerReviewAction, bannerTitle, composeImAction, composeNotecardAction, composeOutfitAction, deleteAction, editAction, emptyChat, emptyLookbook, emptyOutbox, encryptionUnavailable, errorEmptyContent, errorNotecardTooLarge, errorQueueFull, hubButton, hubButtonWithCount, hubTitle, imBodyLabel, imNoPeers, imPeerLabel, imReplyTitle, notecardBodyLabel, notecardDescriptionLabel, notecardTitleLabel, outfitFolderIdLabel, outfitModeAdd, outfitModeReplace, outfitPinnedBadge, outfitTitleLabel, queueAction, replaceOutfitMode, reviewApprovalNotice, reviewSendAction, reviewSendingStatus, reviewSummary, reviewTitle, saveAction, staleBadge, statusFailed, statusPending, statusSyncing, tabChat, tabLookbook, tabOutbox]
+    }
+
+    public static var allKeys: [L10nKey] { [Accessibility.allKeys, AutoReplace.allKeys, Beacons.allKeys, Places.allKeys, LinkManager.allKeys, RegionRestart.allKeys, RegionEstate.allKeys, Mcp.allKeys, People.allKeys, AvatarHealth.allKeys, AbuseReport.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, BugReport.allKeys, BuildStudio.allKeys, BuyLandValidation.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, Groups.allKeys, Help.allKeys, Inventory.allKeys, InventoryExt.allKeys, Language.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Logo.allKeys, MediaFilter.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, Notifications.allKeys, OfflineOutbox.allKeys, Omnifilter.allKeys, Onboarding.allKeys, Outfits.allKeys, Payment.allKeys, Pip.allKeys, PrivacyShield.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDialog.allKeys, ShapeStudio.allKeys, SharedMedia.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Thumbnail.allKeys, Typed.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
 }
 
 public extension String {
