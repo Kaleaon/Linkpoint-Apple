@@ -883,8 +883,6 @@
 		A1B2C3D4E5F6D013 /* DomainStoresAndFlowBridgeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6D014 /* DomainStoresAndFlowBridgeTests.swift */; };
 		A1B2C3D4E5F60209 /* CacheUpdatesAndPaymentsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6020A /* CacheUpdatesAndPaymentsTests.swift */; };
 		A1B2C3D4E5F6023B /* AssetUpload.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6023C /* AssetUpload.swift */; };
-		B7A1000000000001 /* BvhToAnimEncoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7A1000000000002 /* BvhToAnimEncoder.swift */; };
-		B7A1000000000003 /* BvhToAnimEncoderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7A1000000000004 /* BvhToAnimEncoderTests.swift */; };
 		A1B2C3D4E5F6023D /* AssetUploadViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6023E /* AssetUploadViews.swift */; };
 		A1B2C3D4E5F6023F /* BackgroundAssetCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60240 /* BackgroundAssetCache.swift */; };
 		A1B2C3D4E5F60241 /* ColladaToGltfConverter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60242 /* ColladaToGltfConverter.swift */; };
@@ -1976,8 +1974,6 @@
 		A1B2C3D4E5F6020A /* CacheUpdatesAndPaymentsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CacheUpdatesAndPaymentsTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6020B /* LinkpointTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LinkpointTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A1B2C3D4E5F6023C /* AssetUpload.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssetUpload.swift; sourceTree = "<group>"; };
-		B7A1000000000002 /* BvhToAnimEncoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BvhToAnimEncoder.swift; sourceTree = "<group>"; };
-		B7A1000000000004 /* BvhToAnimEncoderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BvhToAnimEncoderTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6023E /* AssetUploadViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssetUploadViews.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60240 /* BackgroundAssetCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundAssetCache.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60242 /* ColladaToGltfConverter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ColladaToGltfConverter.swift; sourceTree = "<group>"; };
@@ -2634,7 +2630,6 @@
 				A1B2C3D4E5F60261 /* ChatModernisation.swift */,
 				A1B2C3D4E5F60263 /* InventoryFavourites.swift */,
 				A1B2C3D4E5F6023C /* AssetUpload.swift */,
-				B7A1000000000002 /* BvhToAnimEncoder.swift */,
 				A1B2C3D4E5F6023E /* AssetUploadViews.swift */,
 				A1B2C3D4E5F60240 /* BackgroundAssetCache.swift */,
 				A1B2C3D4E5F60242 /* ColladaToGltfConverter.swift */,
@@ -3140,7 +3135,6 @@
 				C492492492492463 /* SnapshotPreviewPolicyTests.swift */,
 				C492492492492469 /* SnapshotCaptureLogicTests.swift */,
 				A1B2C3D4E5F6F903 /* NativeAssetUploaderTests.swift */,
-				B7A1000000000004 /* BvhToAnimEncoderTests.swift */,
 				A1B2C3D4E5F6F923 /* LoginAttemptCoordinatorTests.swift */,
 				C494494494494463 /* OutfitActionPolicyTests.swift */,
 				C476476476476463 /* WearableLinkFetchPolicyTests.swift */,
@@ -3821,7 +3815,6 @@
 				A1B2C3D4E5F60262 /* ChatModernisation.swift in Sources */,
 				A1B2C3D4E5F60264 /* InventoryFavourites.swift in Sources */,
 				A1B2C3D4E5F6023B /* AssetUpload.swift in Sources */,
-				B7A1000000000001 /* BvhToAnimEncoder.swift in Sources */,
 				A1B2C3D4E5F6023D /* AssetUploadViews.swift in Sources */,
 				A1B2C3D4E5F6023F /* BackgroundAssetCache.swift in Sources */,
 				A1B2C3D4E5F60241 /* ColladaToGltfConverter.swift in Sources */,
@@ -4302,7 +4295,6 @@
 				C492492492492462 /* SnapshotPreviewPolicyTests.swift in Sources */,
 				C492492492492468 /* SnapshotCaptureLogicTests.swift in Sources */,
 				A1B2C3D4E5F6F902 /* NativeAssetUploaderTests.swift in Sources */,
-				B7A1000000000003 /* BvhToAnimEncoderTests.swift in Sources */,
 				A1B2C3D4E5F6F922 /* LoginAttemptCoordinatorTests.swift in Sources */,
 				C494494494494462 /* OutfitActionPolicyTests.swift in Sources */,
 				C476476476476462 /* WearableLinkFetchPolicyTests.swift in Sources */,
