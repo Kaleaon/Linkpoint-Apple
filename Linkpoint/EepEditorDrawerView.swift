@@ -771,7 +771,7 @@ struct EepEditorDrawerView: View {
                             )
                             .frame(width: 44, height: 44)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.linkpointFocusableCircle)
                     .offset(x: clampedX)
                     .gesture(
                         DragGesture(

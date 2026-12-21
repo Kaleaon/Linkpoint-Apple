@@ -517,6 +517,10 @@ private struct ImThreadDetailView: View {
     @State private var shareError: String?
     @State private var isSharing = false
 
+    private var imThreadKey: String {
+        ChatIntelligenceController.imThreadKey(partnerId)
+    }
+
     private var displayPartnerName: String {
         ImConversationBodyView.displayPartnerName(
             partnerName,
@@ -586,6 +590,16 @@ private struct ImThreadDetailView: View {
                         .accessibilityAddTraits(socialChatStore.translateIncomingChat ? .isSelected : [])
                     }
                 #endif
+
+                Menu {
+                    ChatIntelligenceThreadOptOutButton(threadKey: imThreadKey)
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .linkpointFont(.title3)
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                .accessibilityLabel(L10n.Shell.ChatAi.threadMenuA11y.key)
+                .accessibilityIdentifier("im_thread_ai_menu")
 
                 Button(action: onDetach) {
                     Label {

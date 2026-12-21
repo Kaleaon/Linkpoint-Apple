@@ -332,6 +332,7 @@ public enum LpLayoutModel {
         sideDef("map", "1030", "MAP", .right, false),
         sideDef("teleport", "1040", "TELEPORT", .floating, false),
         sideDef("parcel", "1050", "PARCEL", .floating, false),
+        sideDef("region_estate", "1055", "REGION & ESTATE", .floating, false),
         sideDef("objects", "1060", "OBJECTS", .right, false),
         LpPanelDef(
             id: "chat", code: "2010", title: "CHAT",

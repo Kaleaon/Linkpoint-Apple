@@ -77,8 +77,8 @@ struct GraphicsSettingsView: View {
     @State private var skyAuroraIntensityDraft: Float = GraphicsRenderPreferences.default.auroraSkyIntensity
     @State private var fogDensityDraft: Float = GraphicsRenderPreferences.default.auroraFogDensityMultiplier
     @State private var bloomStrengthDraft: Float = GraphicsRenderPreferences.default.auroraBloomStrength
-    @State private var labelSettings: WorldOverlayLabelSettings = .default
-    @State private var maxLabelDistanceDraft: Float = WorldOverlayLabelSettings.defaultMaxLabelDistanceMeters
+    @State private var nameTagSettings: WorldBillboardLabelSettings = .defaultSettings
+    @State private var nameTagMaxDistanceDraft: Float = WorldBillboardLabelSettings.defaultMaxDistanceMeters
 
     private var snapshot: GraphicsQualitySnapshot {
         prefs.snapshot(shadowDetail: renderingSettingsStore.shadowDetail, glowOn: renderingSettingsStore.glowOn)
@@ -143,36 +143,34 @@ struct GraphicsSettingsView: View {
         renderingSettingsStore.updateGraphicsRenderPreferences(prefs)
     }
 
-    private func commitLabelSettings(_ next: WorldOverlayLabelSettings) {
+    private func commitNameTags(_ next: WorldBillboardLabelSettings) {
         let clamped = next.clamped()
-        labelSettings = clamped
-        maxLabelDistanceDraft = clamped.maxLabelDistanceMeters
-        renderingSettingsStore.updateWorldOverlayLabelSettings(clamped)
+        nameTagSettings = clamped
+        nameTagMaxDistanceDraft = clamped.maxDistanceMeters
+        renderingSettingsStore.updateNameTagSettings(clamped)
     }
 
-    private func nameTagModeLabelKey(_ mode: WorldNameTagVisibilityMode) -> L10nKey {
+    private func nameTagModeTitle(_ mode: NameTagDisplayMode) -> L10nKey {
         switch mode {
         case .off:
-            return L10n.Shell.Graphics.nameTagModeOff
-        case .on:
-            return L10n.Shell.Graphics.nameTagModeOn
-        case .nearbyOnly:
-            return L10n.Shell.Graphics.nameTagModeNearby
+            return L10n.Shell.Graphics.nameTagsModeOff
+        case .othersOnly:
+            return L10n.Shell.Graphics.nameTagsModeOthers
+        case .all:
+            return L10n.Shell.Graphics.nameTagsModeAll
         }
     }
 
-    private func friendColorLabelKey(_ color: WorldNameTagFriendColor) -> L10nKey {
+    private func friendColorTitle(_ color: FriendNameTagColor) -> L10nKey {
         switch color {
-        case .cyan:
-            return L10n.Shell.Graphics.friendColorCyan
+        case .gold:
+            return L10n.Shell.Graphics.nameTagsFriendColorGold
         case .green:
-            return L10n.Shell.Graphics.friendColorGreen
-        case .amber:
-            return L10n.Shell.Graphics.friendColorAmber
-        case .violet:
-            return L10n.Shell.Graphics.friendColorViolet
-        case .pink:
-            return L10n.Shell.Graphics.friendColorPink
+            return L10n.Shell.Graphics.nameTagsFriendColorGreen
+        case .cyan:
+            return L10n.Shell.Graphics.nameTagsFriendColorCyan
+        case .lavender:
+            return L10n.Shell.Graphics.nameTagsFriendColorLavender
         }
     }
 
@@ -738,116 +736,6 @@ struct GraphicsSettingsView: View {
             }
 
             Section {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(L10n.Shell.Graphics.nameTagVisibility.key)
-                        .linkpointFont(.headline)
-                        .linkpointHeading(.h3)
-                    Picker(L10n.Shell.Graphics.nameTagVisibility.key, selection: Binding(
-                        get: { labelSettings.nameTagMode },
-                        set: { next in
-                            var updated = labelSettings
-                            updated.nameTagMode = next
-                            commitLabelSettings(updated)
-                        }
-                    )) {
-                        ForEach(WorldNameTagVisibilityMode.allCases, id: \.self) { mode in
-                            Text(nameTagModeLabelKey(mode).key)
-                                .tag(mode)
-                                .accessibilityIdentifier("settings_name_tag_mode_\(mode.key)")
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .accessibilityLabel(L10n.Shell.Graphics.nameTagVisibility.key)
-                }
-
-                AccessibleSwitchRow(
-                    title: L10n.Shell.Graphics.showUsername.localized(in: locale),
-                    isOn: Binding(
-                        get: { labelSettings.showUsername },
-                        set: { next in
-                            var updated = labelSettings
-                            updated.showUsername = next
-                            commitLabelSettings(updated)
-                        }
-                    ),
-                    summary: L10n.Shell.Graphics.showUsernameSummary.localized(in: locale),
-                    accessibilityIdentifier: "settings_name_tags_show_username_toggle"
-                )
-                .disabled(labelSettings.nameTagMode == .off)
-
-                AccessibleSwitchRow(
-                    title: L10n.Shell.Graphics.showDistance.localized(in: locale),
-                    isOn: Binding(
-                        get: { labelSettings.showDistance },
-                        set: { next in
-                            var updated = labelSettings
-                            updated.showDistance = next
-                            commitLabelSettings(updated)
-                        }
-                    ),
-                    summary: L10n.Shell.Graphics.showDistanceSummary.localized(in: locale),
-                    accessibilityIdentifier: "settings_name_tags_show_distance_toggle"
-                )
-                .disabled(labelSettings.nameTagMode == .off)
-
-                Picker(L10n.Shell.Graphics.friendHighlightColor.key, selection: Binding(
-                    get: { labelSettings.friendHighlightColor },
-                    set: { next in
-                        var updated = labelSettings
-                        updated.friendHighlightColor = next
-                        commitLabelSettings(updated)
-                    }
-                )) {
-                    ForEach(WorldNameTagFriendColor.allCases, id: \.self) { preset in
-                        Text(friendColorLabelKey(preset).key)
-                            .tag(preset)
-                            .accessibilityIdentifier("settings_friend_color_\(preset.key)")
-                    }
-                }
-                .accessibilityLabel(L10n.Shell.Graphics.friendHighlightColor.key)
-                .accessibilityIdentifier("settings_friend_highlight_color_picker")
-                .disabled(labelSettings.nameTagMode == .off)
-
-                AccessibleSwitchRow(
-                    title: L10n.Shell.Graphics.floatingObjectText.localized(in: locale),
-                    isOn: Binding(
-                        get: { labelSettings.showFloatingObjectText },
-                        set: { next in
-                            var updated = labelSettings
-                            updated.showFloatingObjectText = next
-                            commitLabelSettings(updated)
-                        }
-                    ),
-                    summary: L10n.Shell.Graphics.floatingObjectTextSummary.localized(in: locale),
-                    accessibilityIdentifier: "settings_floating_object_text_toggle"
-                )
-
-                AccessibleLabeledSlider(
-                    label: L10n.Shell.Graphics.maxLabelDistance.localized(in: locale),
-                    value: $maxLabelDistanceDraft,
-                    range: WorldOverlayLabelSettings.minLabelDistanceMeters ... WorldOverlayLabelSettings.maxLabelDistanceMetersCeiling,
-                    step: 4,
-                    valueDisplay: "\(Int(maxLabelDistanceDraft.rounded())) m",
-                    summary: L10n.Shell.Graphics.maxLabelDistanceSummary.localized(in: locale),
-                    accessibilityIdentifier: "settings_max_label_distance_slider",
-                    onEditingChanged: { editing in
-                        if !editing {
-                            var updated = labelSettings
-                            updated.maxLabelDistanceMeters = maxLabelDistanceDraft
-                            commitLabelSettings(updated)
-                        }
-                    }
-                )
-                .disabled(!labelSettings.hasAnyLabelsEnabled)
-            } header: {
-                Text(L10n.Shell.Graphics.nameTagsAndFloatingText.key)
-                    .accessibilityAddTraits(.isHeader)
-            } footer: {
-                Text(L10n.Shell.Graphics.nameTagsFooter.key)
-                    .linkpointFont(.footnote)
-            }
-
-            Section {
                 AccessibleSwitchRow(
                     title: L10n.Shell.Beacons.highlightTransparent.localized(in: locale),
                     isOn: Binding(
@@ -939,6 +827,117 @@ struct GraphicsSettingsView: View {
                     .accessibilityAddTraits(.isHeader)
             }
 
+            Section {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(L10n.Shell.Graphics.nameTagsMode.key)
+                        .linkpointFont(.headline)
+                        .linkpointHeading(.h3)
+                    Picker(L10n.Shell.Graphics.nameTagsMode.key, selection: Binding(
+                        get: { nameTagSettings.nameTagMode },
+                        set: { next in
+                            var updated = nameTagSettings
+                            updated.nameTagMode = next
+                            commitNameTags(updated)
+                        }
+                    )) {
+                        ForEach(NameTagDisplayMode.allCases) { mode in
+                            Text(nameTagModeTitle(mode).key)
+                                .tag(mode)
+                                .accessibilityIdentifier("settings_nametags_mode_\(mode.rawValue)")
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityLabel(L10n.Shell.Graphics.nameTagsMode.key)
+                }
+
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Graphics.nameTagsShowUsername.localized(in: locale),
+                    isOn: Binding(
+                        get: { nameTagSettings.showUsername },
+                        set: { next in
+                            var updated = nameTagSettings
+                            updated.showUsername = next
+                            commitNameTags(updated)
+                        }
+                    ),
+                    accessibilityIdentifier: "settings_nametags_show_username_toggle"
+                )
+                .disabled(nameTagSettings.nameTagMode == .off)
+
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Graphics.nameTagsShowDistance.localized(in: locale),
+                    isOn: Binding(
+                        get: { nameTagSettings.showDistance },
+                        set: { next in
+                            var updated = nameTagSettings
+                            updated.showDistance = next
+                            commitNameTags(updated)
+                        }
+                    ),
+                    accessibilityIdentifier: "settings_nametags_show_distance_toggle"
+                )
+                .disabled(nameTagSettings.nameTagMode == .off)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(L10n.Shell.Graphics.nameTagsFriendColor.key)
+                        .linkpointFont(.headline)
+                        .linkpointHeading(.h3)
+                    Picker(L10n.Shell.Graphics.nameTagsFriendColor.key, selection: Binding(
+                        get: { nameTagSettings.friendColor },
+                        set: { next in
+                            var updated = nameTagSettings
+                            updated.friendColor = next
+                            commitNameTags(updated)
+                        }
+                    )) {
+                        ForEach(FriendNameTagColor.allCases) { color in
+                            Text(friendColorTitle(color).key)
+                                .tag(color)
+                                .accessibilityIdentifier("settings_nametags_friend_color_\(color.rawValue)")
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityLabel(L10n.Shell.Graphics.nameTagsFriendColor.key)
+                }
+                .disabled(nameTagSettings.nameTagMode == .off)
+
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Graphics.nameTagsShowHoverText.localized(in: locale),
+                    isOn: Binding(
+                        get: { nameTagSettings.showHoverText },
+                        set: { next in
+                            var updated = nameTagSettings
+                            updated.showHoverText = next
+                            commitNameTags(updated)
+                        }
+                    ),
+                    accessibilityIdentifier: "settings_nametags_show_hover_text_toggle"
+                )
+
+                AccessibleLabeledSlider(
+                    label: L10n.Shell.Graphics.nameTagsMaxDistance.localized(in: locale),
+                    value: $nameTagMaxDistanceDraft,
+                    range: WorldBillboardLabelSettings.minMaxDistanceMeters ... WorldBillboardLabelSettings.maxMaxDistanceMeters,
+                    step: 4,
+                    enabled: nameTagSettings.isAnyLabelEnabled,
+                    accessibilityIdentifier: "settings_nametags_max_distance_slider",
+                    onEditingChanged: { editing in
+                        if !editing {
+                            var updated = nameTagSettings
+                            updated.maxDistanceMeters = nameTagMaxDistanceDraft
+                            commitNameTags(updated)
+                        }
+                    },
+                    formatValue: { "\(Int($0.rounded())) m" }
+                )
+            } header: {
+                Text(L10n.Shell.Graphics.nameTagsSection.key)
+                    .accessibilityAddTraits(.isHeader)
+            } footer: {
+                Text(L10n.Shell.Graphics.nameTagsFooter.key)
+                    .linkpointFont(.footnote)
+            }
+
             Button(L10n.Shell.Graphics.resetGraphicsToRecommendedMid.key) {
                 commit(prefs.resetToRecommended())
                 // A hand-picked preset re-pins the
@@ -962,8 +961,8 @@ struct GraphicsSettingsView: View {
             skyAuroraIntensityDraft = prefs.auroraSkyIntensity
             fogDensityDraft = prefs.auroraFogDensityMultiplier
             bloomStrengthDraft = prefs.auroraBloomStrength
-            labelSettings = renderingSettingsStore.worldOverlayLabelSettings
-            maxLabelDistanceDraft = labelSettings.maxLabelDistanceMeters
+            nameTagSettings = renderingSettingsStore.nameTagSettings
+            nameTagMaxDistanceDraft = nameTagSettings.maxDistanceMeters
         }
         .onChange(of: renderingSettingsStore.shadowDetail) { _, _ in
             qualityLevelDraft = Float(sliderLevel)

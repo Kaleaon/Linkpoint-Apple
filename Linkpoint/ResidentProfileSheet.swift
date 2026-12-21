@@ -629,6 +629,10 @@ struct ResidentProfileSheet: View {
                     .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                 }
                 .accessibilityLabel(copiedId ? "Resident UUID Copied" : "Copy Resident UUID")
+                .accessibilityValue(
+                    ProfileClassifiedAndUuidClipLabels
+                        .localized(in: locale).residentUuidClipLabel
+                )
                 .accessibilityIdentifier("resident_profile_copy_uuid_button")
             }
         }
@@ -1885,6 +1889,9 @@ private struct ResidentProfileClassifiedEditorSheet: View {
         }
         var candidate = draft
         candidate.priceForListing = parsedPrice
+        candidate.name = ProfileClassifiedAndUuidClipLabels
+            .localized(in: locale)
+            .classifiedTitle(input: candidate.name)
         if let validationError = ResidentProfileWriteValidator.validateClassified(candidate) {
             errorMessage = validationError
             return nil

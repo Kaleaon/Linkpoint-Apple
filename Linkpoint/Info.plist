@@ -114,7 +114,7 @@
 		<true/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>Linkpoint uses the camera to capture square textures for Upload Studio and free local prim texture previews.</string>
+	<string>Linkpoint uses the camera to capture square textures for Upload Studio and free local prim texture previews, and uses the front TrueDepth camera on-device to capture facial expressions for the Avatar Poser.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Linkpoint uses Face ID to unlock saved grid passwords stored securely in your device Keychain.</string>
 	<key>NSLocalNetworkUsageDescription</key>
