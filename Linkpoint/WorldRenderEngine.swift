@@ -629,6 +629,11 @@ struct WorldRenderPrim: Equatable, Identifiable {
     var isFlying: Bool
     var velocity: SIMD3<Float>
     var flexibleParams: FlexibleParams?
+    var lightParams: LightParams?
+    var lightImageParams: LightImageParams?
+    var reflectionProbeParams: ReflectionProbeParams?
+    var physicalMaterial: Int
+    var physicsProperties: BuildStudioPhysicsProperties?
     var clickAction: Int
     var isPhysical: Bool
     var isTouchScripted: Bool
@@ -677,6 +682,11 @@ struct WorldRenderPrim: Equatable, Identifiable {
         isFlying: Bool = false,
         velocity: SIMD3<Float> = SIMD3<Float>(0, 0, 0),
         flexibleParams: FlexibleParams? = nil,
+        lightParams: LightParams? = nil,
+        lightImageParams: LightImageParams? = nil,
+        reflectionProbeParams: ReflectionProbeParams? = nil,
+        physicalMaterial: Int = BuildStudioPhysicalMaterial.wood.rawValue,
+        physicsProperties: BuildStudioPhysicsProperties? = nil,
         clickAction: Int = 0,
         isPhysical: Bool = false,
         isTouchScripted: Bool = false,
@@ -719,6 +729,11 @@ struct WorldRenderPrim: Equatable, Identifiable {
         self.isFlying = isFlying
         self.velocity = velocity
         self.flexibleParams = flexibleParams
+        self.lightParams = lightParams
+        self.lightImageParams = lightImageParams
+        self.reflectionProbeParams = reflectionProbeParams
+        self.physicalMaterial = physicalMaterial
+        self.physicsProperties = physicsProperties
         self.clickAction = clickAction
         self.isPhysical = isPhysical
         self.isTouchScripted = isTouchScripted

@@ -78,7 +78,8 @@ public enum LocalizedStrings {
             // catalog under SwiftPM. In the app this never
             // triggers for a catalogued key.
             return AppLocalization.string(
-                key.rawValue, locale: locale, bundle: bundle)
+                key.rawValue, locale: locale, bundle: bundle
+            )
         }
         return resolved
     }
@@ -1164,27 +1165,48 @@ extension LocalizedStrings.Shell {
     }
 
     public enum BuildStudio {
+        public static let ambiance = L10nKey(rawValue: "shell.build_studio.ambiance")
+        public static let animatedMesh = L10nKey(rawValue: "shell.build_studio.animated_mesh")
+        public static let applyFeatures = L10nKey(rawValue: "shell.build_studio.apply_features")
         public static let applyFlags = L10nKey(rawValue: "shell.build_studio.apply_flags")
         public static let applyGeneral = L10nKey(rawValue: "shell.build_studio.apply_general")
         public static let applyShape = L10nKey(rawValue: "shell.build_studio.apply_shape")
         public static let applyTransform = L10nKey(rawValue: "shell.build_studio.apply_transform")
         public static let buildingBlockType = L10nKey(rawValue: "shell.build_studio.building_block_type")
         public static let bumpiness = L10nKey(rawValue: "shell.build_studio.bumpiness")
+        public static let clearProjection = L10nKey(rawValue: "shell.build_studio.clear_projection")
         public static let clickAction = L10nKey(rawValue: "shell.build_studio.click_action")
+        public static let clipDistance = L10nKey(rawValue: "shell.build_studio.clip_distance")
+        public static let copyFeatures = L10nKey(rawValue: "shell.build_studio.copy_features")
         public static let copyToInventory = L10nKey(rawValue: "shell.build_studio.copy_to_inventory")
         public static let createNewPrim = L10nKey(rawValue: "shell.build_studio.create_new_prim")
         public static let createPrim = L10nKey(rawValue: "shell.build_studio.create_prim")
         public static let customPrimType = L10nKey(rawValue: "shell.build_studio.custom_prim_type")
+        public static let cutoff = L10nKey(rawValue: "shell.build_studio.cutoff")
+        public static let density = L10nKey(rawValue: "shell.build_studio.density")
+        public static let drag = L10nKey(rawValue: "shell.build_studio.drag")
         public static let duplicate = L10nKey(rawValue: "shell.build_studio.duplicate")
         public static let editLinked = L10nKey(rawValue: "shell.build_studio.edit_linked")
         public static let editLinkedParts = L10nKey(rawValue: "shell.build_studio.edit_linked_parts")
         public static let everyoneCopy = L10nKey(rawValue: "shell.build_studio.everyone_copy")
         public static let everyoneMove = L10nKey(rawValue: "shell.build_studio.everyone_move")
         public static let faceColorTint = L10nKey(rawValue: "shell.build_studio.face_color_tint")
+        public static let falloff = L10nKey(rawValue: "shell.build_studio.falloff")
+        public static let featuresTitle = L10nKey(rawValue: "shell.build_studio.features_title")
+        public static let flexiblePath = L10nKey(rawValue: "shell.build_studio.flexible_path")
+        public static let focus = L10nKey(rawValue: "shell.build_studio.focus")
+        public static let forceX = L10nKey(rawValue: "shell.build_studio.force_x")
+        public static let forceY = L10nKey(rawValue: "shell.build_studio.force_y")
+        public static let forceZ = L10nKey(rawValue: "shell.build_studio.force_z")
+        public static let fov = L10nKey(rawValue: "shell.build_studio.fov")
+        public static let friction = L10nKey(rawValue: "shell.build_studio.friction")
         public static let generalProperties = L10nKey(rawValue: "shell.build_studio.general_properties")
         public static let gizmoModeA11y = L10nKey(rawValue: "shell.build_studio.gizmo_mode_a11y")
         public static let goToCreateTab = L10nKey(rawValue: "shell.build_studio.go_to_create_tab")
+        public static let gravity = L10nKey(rawValue: "shell.build_studio.gravity")
         public static let hollowShape = L10nKey(rawValue: "shell.build_studio.hollow_shape")
+        public static let intensity = L10nKey(rawValue: "shell.build_studio.intensity")
+        public static let lightColor = L10nKey(rawValue: "shell.build_studio.light_color")
         public static let linkCount = L10nKey(rawValue: "shell.build_studio.link_count")
         public static let locked = L10nKey(rawValue: "shell.build_studio.locked")
         public static let mapping = L10nKey(rawValue: "shell.build_studio.mapping")
@@ -1201,12 +1223,23 @@ extension LocalizedStrings.Shell {
         public static let objectNamePrompt = L10nKey(rawValue: "shell.build_studio.object_name_prompt")
         public static let objectVerbs = L10nKey(rawValue: "shell.build_studio.object_verbs")
         public static let paste = L10nKey(rawValue: "shell.build_studio.paste")
+        public static let pasteFeatures = L10nKey(rawValue: "shell.build_studio.paste_features")
         public static let permissionsSection = L10nKey(rawValue: "shell.build_studio.permissions_section")
         public static let phantom = L10nKey(rawValue: "shell.build_studio.phantom")
         public static let physical = L10nKey(rawValue: "shell.build_studio.physical")
+        public static let physicalMaterial = L10nKey(rawValue: "shell.build_studio.physical_material")
+        public static let physicsProperties = L10nKey(rawValue: "shell.build_studio.physics_properties")
+        public static let physicsShapeType = L10nKey(rawValue: "shell.build_studio.physics_shape_type")
+        public static let pointLight = L10nKey(rawValue: "shell.build_studio.point_light")
         public static let primShapeA11y = L10nKey(rawValue: "shell.build_studio.prim_shape_a11y")
         public static let primShapeParameters = L10nKey(rawValue: "shell.build_studio.prim_shape_parameters")
+        public static let probeDynamic = L10nKey(rawValue: "shell.build_studio.probe_dynamic")
+        public static let probeMirror = L10nKey(rawValue: "shell.build_studio.probe_mirror")
+        public static let probeVolumeType = L10nKey(rawValue: "shell.build_studio.probe_volume_type")
         public static let propertiesAndFlags = L10nKey(rawValue: "shell.build_studio.properties_and_flags")
+        public static let radius = L10nKey(rawValue: "shell.build_studio.radius")
+        public static let reflectionProbe = L10nKey(rawValue: "shell.build_studio.reflection_probe")
+        public static let restitution = L10nKey(rawValue: "shell.build_studio.restitution")
         public static let rezHere = L10nKey(rawValue: "shell.build_studio.rez_here")
         public static let saleAndClickAction = L10nKey(rawValue: "shell.build_studio.sale_and_click_action")
         public static let salePrice = L10nKey(rawValue: "shell.build_studio.sale_price")
@@ -1214,19 +1247,22 @@ extension LocalizedStrings.Shell {
         public static let shareWithGroup = L10nKey(rawValue: "shell.build_studio.share_with_group")
         public static let shininess = L10nKey(rawValue: "shell.build_studio.shininess")
         public static let snap = L10nKey(rawValue: "shell.build_studio.snap")
+        public static let softness = L10nKey(rawValue: "shell.build_studio.softness")
         public static let tabA11y = L10nKey(rawValue: "shell.build_studio.tab_a11y")
         public static let take = L10nKey(rawValue: "shell.build_studio.take")
         public static let takeCopy = L10nKey(rawValue: "shell.build_studio.take_copy")
         public static let tapGround = L10nKey(rawValue: "shell.build_studio.tap_ground")
         public static let tapGroundToRez = L10nKey(rawValue: "shell.build_studio.tap_ground_to_rez")
         public static let temporary = L10nKey(rawValue: "shell.build_studio.temporary")
+        public static let tension = L10nKey(rawValue: "shell.build_studio.tension")
         public static let toggleEditLinkedA11y = L10nKey(rawValue: "shell.build_studio.toggle_edit_linked_a11y")
         public static let toggleGridSnapA11y = L10nKey(rawValue: "shell.build_studio.toggle_grid_snap_a11y")
         public static let toggleMultiselectA11y = L10nKey(rawValue: "shell.build_studio.toggle_multiselect_a11y")
         public static let transform = L10nKey(rawValue: "shell.build_studio.transform")
         public static let transparency = L10nKey(rawValue: "shell.build_studio.transparency")
         public static let unlink = L10nKey(rawValue: "shell.build_studio.unlink")
-        public static let allKeys: [L10nKey] = [applyFlags, applyGeneral, applyShape, applyTransform, buildingBlockType, bumpiness, clickAction, copyToInventory, createNewPrim, createPrim, customPrimType, duplicate, editLinked, editLinkedParts, everyoneCopy, everyoneMove, faceColorTint, generalProperties, gizmoModeA11y, goToCreateTab, hollowShape, linkCount, locked, mapping, nextOwnerCopy, nextOwnerModify, nextOwnerTransfer, noContentsLoaded, noObjectSelected, noObjectSelectedHint, objectContents, objectDescription, objectDescriptionPrompt, objectName, objectNamePrompt, objectVerbs, paste, permissionsSection, phantom, physical, primShapeA11y, primShapeParameters, propertiesAndFlags, rezHere, saleAndClickAction, salePrice, saleType, shareWithGroup, shininess, snap, tabA11y, take, takeCopy, tapGround, tapGroundToRez, temporary, toggleEditLinkedA11y, toggleGridSnapA11y, toggleMultiselectA11y, transform, transparency, unlink]
+        public static let wind = L10nKey(rawValue: "shell.build_studio.wind")
+        public static let allKeys: [L10nKey] = [ambiance, animatedMesh, applyFeatures, applyFlags, applyGeneral, applyShape, applyTransform, buildingBlockType, bumpiness, clearProjection, clickAction, clipDistance, copyFeatures, copyToInventory, createNewPrim, createPrim, customPrimType, cutoff, density, drag, duplicate, editLinked, editLinkedParts, everyoneCopy, everyoneMove, faceColorTint, falloff, featuresTitle, flexiblePath, focus, forceX, forceY, forceZ, fov, friction, generalProperties, gizmoModeA11y, goToCreateTab, gravity, hollowShape, intensity, lightColor, linkCount, locked, mapping, nextOwnerCopy, nextOwnerModify, nextOwnerTransfer, noContentsLoaded, noObjectSelected, noObjectSelectedHint, objectContents, objectDescription, objectDescriptionPrompt, objectName, objectNamePrompt, objectVerbs, paste, pasteFeatures, permissionsSection, phantom, physical, physicalMaterial, physicsProperties, physicsShapeType, pointLight, primShapeA11y, primShapeParameters, probeDynamic, probeMirror, probeVolumeType, propertiesAndFlags, radius, reflectionProbe, restitution, rezHere, saleAndClickAction, salePrice, saleType, shareWithGroup, shininess, snap, softness, tabA11y, take, takeCopy, tapGround, tapGroundToRez, temporary, tension, toggleEditLinkedA11y, toggleGridSnapA11y, toggleMultiselectA11y, transform, transparency, unlink, wind]
     }
 
     public enum BuyLandValidation {
@@ -3043,6 +3079,7 @@ extension LocalizedStrings.Shell {
         public static let edit = L10nKey(rawValue: "shell.outfits.edit")
         public static let editBodyShape = L10nKey(rawValue: "shell.outfits.edit_body_shape")
         public static let editShapeA11y = L10nKey(rawValue: "shell.outfits.edit_shape_a11y")
+        public static let editWearableA11y = L10nKey(rawValue: "shell.outfits.edit_wearable_a11y")
         public static let filterByName = L10nKey(rawValue: "shell.outfits.filter_by_name")
         public static let findOriginalA11y = L10nKey(rawValue: "shell.outfits.find_original_a11y")
         public static let folderEmpty = L10nKey(rawValue: "shell.outfits.folder_empty")
@@ -3123,7 +3160,7 @@ extension LocalizedStrings.Shell {
         public static let noBodyAttachments = L10nKey(rawValue: "shell.outfits.no_body_attachments")
         public static let noWornHuds = L10nKey(rawValue: "shell.outfits.no_worn_huds")
         public static let wornHudsCount = L10nKey(rawValue: "shell.outfits.worn_huds_count")
-        public static let allKeys: [L10nKey] = [addDescription, addItemToOutfit, addItemToOutfitA11y, addToOutfit, addToOutfitA11y, allCount, attachment, attachmentsCount, bodyAttachmentsCount, bodyShape, bodyShapeSaveUnavailable, bom, captureViewportThumbnail, capturedThumbnailPreviewA11y, capturingViewportSnapshot, clearSearchA11y, closeLookbookA11y, currentlyActiveOutfitA11y, currentlyWornCount, deleteFailed, deleteMessage, deleteOutfit, deletePermanently, deletedOutfit, detach, detachAllAttachments, detachAllAttachmentsConfirmMessage, detachAllHuds, detachAllHudsConfirmMessage, dismissNoticeA11y, edit, editBodyShape, editShapeA11y, filterByName, findOriginalA11y, folderEmpty, inOutfit, itemCountMany, itemCountOne, lookbookThumbnailSection, manageFolder, move, moveAttachmentTitle, moveToTrash, moveToTrashFailed, movedToTrash, myOutfitsCount, newOutfitNameA11y, newOutfitPlaceholder, noAdditionalAttachments, noBodyAttachments, noItemsInOutfit, noSavedOutfits, noWornHuds, noWornWearables, openActionsA11y, outfitItemsCount, outfitName, overwriteOutfitAction, overwriteOutfitMessage, pinnedCount, refreshOutfits, refreshThumbnail, removeFromSlot, removeItemFromOutfitA11y, rename, renameFailed, renameOutfit, renamePrompt, renamedOutfit, replaceDescription, required, requiredBodyPartNote, saveAs, saveAsLookbookA11y, saveAsNewOutfit, saveCurrentLookHere, saveCurrentOutfit, saveOutfitMessage, saveToActiveOutfit, syncInProgress, takeOff, takeOffOutfit, takeOffOutfitDescription, takeOffSlotA11y, thumbnailForA11y, thumbnailPlaceholderA11y, title, unsavedBadge, unsavedBadgeA11y, updatingOutfit, wear, wearA11y, wearHintA11y, wearReplace, wornHudsCount, noMatchingWearables, noPinnedOutfits, noWearableItemsLoaded, openWorldViewportForThumbnail, pinToLookbookTop, pinToTop, replaceOutfitItemsDetail, switchToListView, switchToLookbookGridView, unpin, unpinFromLookbookTop, updateActiveOutfitDetail]
+        public static let allKeys: [L10nKey] = [addDescription, addItemToOutfit, addItemToOutfitA11y, addToOutfit, addToOutfitA11y, allCount, attachment, attachmentsCount, bodyAttachmentsCount, bodyShape, bodyShapeSaveUnavailable, bom, captureViewportThumbnail, capturedThumbnailPreviewA11y, capturingViewportSnapshot, clearSearchA11y, closeLookbookA11y, currentlyActiveOutfitA11y, currentlyWornCount, deleteFailed, deleteMessage, deleteOutfit, deletePermanently, deletedOutfit, detach, detachAllAttachments, detachAllAttachmentsConfirmMessage, detachAllHuds, detachAllHudsConfirmMessage, dismissNoticeA11y, edit, editBodyShape, editShapeA11y, editWearableA11y, filterByName, findOriginalA11y, folderEmpty, inOutfit, itemCountMany, itemCountOne, lookbookThumbnailSection, manageFolder, move, moveAttachmentTitle, moveToTrash, moveToTrashFailed, movedToTrash, myOutfitsCount, newOutfitNameA11y, newOutfitPlaceholder, noAdditionalAttachments, noBodyAttachments, noItemsInOutfit, noSavedOutfits, noWornHuds, noWornWearables, openActionsA11y, outfitItemsCount, outfitName, overwriteOutfitAction, overwriteOutfitMessage, pinnedCount, refreshOutfits, refreshThumbnail, removeFromSlot, removeItemFromOutfitA11y, rename, renameFailed, renameOutfit, renamePrompt, renamedOutfit, replaceDescription, required, requiredBodyPartNote, saveAs, saveAsLookbookA11y, saveAsNewOutfit, saveCurrentLookHere, saveCurrentOutfit, saveOutfitMessage, saveToActiveOutfit, syncInProgress, takeOff, takeOffOutfit, takeOffOutfitDescription, takeOffSlotA11y, thumbnailForA11y, thumbnailPlaceholderA11y, title, unsavedBadge, unsavedBadgeA11y, updatingOutfit, wear, wearA11y, wearHintA11y, wearReplace, wornHudsCount, noMatchingWearables, noPinnedOutfits, noWearableItemsLoaded, openWorldViewportForThumbnail, pinToLookbookTop, pinToTop, replaceOutfitItemsDetail, switchToListView, switchToLookbookGridView, unpin, unpinFromLookbookTop, updateActiveOutfitDetail]
     }
 
     public enum Payment {
@@ -3394,7 +3431,14 @@ extension LocalizedStrings.Shell {
         public static let allKeys: [L10nKey] = [yourReply]
     }
 
+    public enum SidePane {
+        public static let hide = L10nKey(rawValue: "shell.side_pane_hide")
+        public static let show = L10nKey(rawValue: "shell.side_pane_show")
+        public static let allKeys: [L10nKey] = [hide, show]
+    }
+
     public enum ShapeStudio {
+        public static let alphaMaskHeader = L10nKey(rawValue: "shell.shape_studio.alpha_mask_header")
         public static let categoryBody = L10nKey(rawValue: "shell.shape_studio.category_body")
         public static let categoryChin = L10nKey(rawValue: "shell.shape_studio.category_chin")
         public static let categoryEars = L10nKey(rawValue: "shell.shape_studio.category_ears")
@@ -3405,14 +3449,22 @@ extension LocalizedStrings.Shell {
         public static let categoryNose = L10nKey(rawValue: "shell.shape_studio.category_nose")
         public static let categoryTorso = L10nKey(rawValue: "shell.shape_studio.category_torso")
         public static let categorySlidersA11y = L10nKey(rawValue: "shell.shape_studio.category_sliders_a11y")
+        public static let clearTexture = L10nKey(rawValue: "shell.shape_studio.clear_texture")
         public static let closeShapeStudioA11y = L10nKey(rawValue: "shell.shape_studio.close_shape_studio_a11y")
+        public static let colorTintHeader = L10nKey(rawValue: "shell.shape_studio.color_tint_header")
         public static let descriptionOptionalPlaceholder = L10nKey(rawValue: "shell.shape_studio.description_optional_placeholder")
         public static let discardChanges = L10nKey(rawValue: "shell.shape_studio.discard_changes")
         public static let dismissAppearanceStatusA11y = L10nKey(rawValue: "shell.shape_studio.dismiss_appearance_status_a11y")
+        public static let hideAlphaRegion = L10nKey(rawValue: "shell.shape_studio.hide_alpha_region")
+        public static let loadFailedBanner = L10nKey(rawValue: "shell.shape_studio.load_failed_banner")
+        public static let loadingWearable = L10nKey(rawValue: "shell.shape_studio.loading_wearable")
         public static let loadingWornShape = L10nKey(rawValue: "shell.shape_studio.loading_worn_shape")
         public static let noModifyBanner = L10nKey(rawValue: "shell.shape_studio.no_modify_banner")
+        public static let pickTexture = L10nKey(rawValue: "shell.shape_studio.pick_texture")
+        public static let pickTextureTitle = L10nKey(rawValue: "shell.shape_studio.pick_texture_title")
         public static let reset = L10nKey(rawValue: "shell.shape_studio.reset")
         public static let resetSlidersA11y = L10nKey(rawValue: "shell.shape_studio.reset_sliders_a11y")
+        public static let resetTint = L10nKey(rawValue: "shell.shape_studio.reset_tint")
         public static let retryAppearanceSyncA11y = L10nKey(rawValue: "shell.shape_studio.retry_appearance_sync_a11y")
         public static let saveAndContinue = L10nKey(rawValue: "shell.shape_studio.save_and_continue")
         public static let saveAsCopyA11y = L10nKey(rawValue: "shell.shape_studio.save_as_copy_a11y")
@@ -3425,10 +3477,16 @@ extension LocalizedStrings.Shell {
         public static let saveShapeAsTitle = L10nKey(rawValue: "shell.shape_studio.save_shape_as_title")
         public static let shapeNamePlaceholder = L10nKey(rawValue: "shell.shape_studio.shape_name_placeholder")
         public static let syncingAppearanceA11y = L10nKey(rawValue: "shell.shape_studio.syncing_appearance_a11y")
+        public static let textureStatusCustom = L10nKey(rawValue: "shell.shape_studio.texture_status_custom")
+        public static let textureStatusDefault = L10nKey(rawValue: "shell.shape_studio.texture_status_default")
+        public static let textureStatusInvisible = L10nKey(rawValue: "shell.shape_studio.texture_status_invisible")
+        public static let texturesHeader = L10nKey(rawValue: "shell.shape_studio.textures_header")
+        public static let tintColorA11y = L10nKey(rawValue: "shell.shape_studio.tint_color_a11y")
         public static let title = L10nKey(rawValue: "shell.shape_studio.title")
         public static let unsavedChangesMessage = L10nKey(rawValue: "shell.shape_studio.unsaved_changes_message")
         public static let unsavedChangesTitle = L10nKey(rawValue: "shell.shape_studio.unsaved_changes_title")
-        public static let allKeys: [L10nKey] = [categoryBody, categoryChin, categoryEars, categoryEyes, categoryHead, categoryLegs, categoryMouth, categoryNose, categorySlidersA11y, categoryTorso, closeShapeStudioA11y, descriptionOptionalPlaceholder, discardChanges, dismissAppearanceStatusA11y, loadingWornShape, noModifyBanner, reset, resetSlidersA11y, retryAppearanceSyncA11y, saveAndContinue, saveAsCopyA11y, saveAsEllipsis, saveAsMessage, saveAsNew, saveAsNewShapeA11y, saveChangesA11y, saveCopy, saveShapeAsTitle, shapeNamePlaceholder, syncingAppearanceA11y, title, unsavedChangesMessage, unsavedChangesTitle]
+        public static let wearableSlotA11y = L10nKey(rawValue: "shell.shape_studio.wearable_slot_a11y")
+        public static let allKeys: [L10nKey] = [alphaMaskHeader, categoryBody, categoryChin, categoryEars, categoryEyes, categoryHead, categoryLegs, categoryMouth, categoryNose, categorySlidersA11y, categoryTorso, clearTexture, closeShapeStudioA11y, colorTintHeader, descriptionOptionalPlaceholder, discardChanges, dismissAppearanceStatusA11y, hideAlphaRegion, loadFailedBanner, loadingWearable, loadingWornShape, noModifyBanner, pickTexture, pickTextureTitle, reset, resetSlidersA11y, resetTint, retryAppearanceSyncA11y, saveAndContinue, saveAsCopyA11y, saveAsEllipsis, saveAsMessage, saveAsNew, saveAsNewShapeA11y, saveChangesA11y, saveCopy, saveShapeAsTitle, shapeNamePlaceholder, syncingAppearanceA11y, textureStatusCustom, textureStatusDefault, textureStatusInvisible, texturesHeader, tintColorA11y, title, unsavedChangesMessage, unsavedChangesTitle, wearableSlotA11y]
     }
 
     public enum Sound {
@@ -5062,7 +5120,7 @@ extension LocalizedStrings.Shell {
         ]
     }
 
-    public static var allKeys: [L10nKey] { [Accessibility.allKeys, AutoReplace.allKeys, Beacons.allKeys, Places.allKeys, LinkManager.allKeys, RegionRestart.allKeys, Mcp.allKeys, People.allKeys, AvatarHealth.allKeys, AbuseReport.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, BugReport.allKeys, BuildStudio.allKeys, BuyLandValidation.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, Groups.allKeys, Help.allKeys, Inventory.allKeys, InventoryExt.allKeys, Language.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Logo.allKeys, MediaFilter.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, Notifications.allKeys, OfflineOutbox.allKeys, Omnifilter.allKeys, Onboarding.allKeys, Outfits.allKeys, Payment.allKeys, Pip.allKeys, PrivacyShield.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDialog.allKeys, ShapeStudio.allKeys, SharedMedia.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Thumbnail.allKeys, Typed.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, VisualLens.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
+    public static var allKeys: [L10nKey] { [Accessibility.allKeys, AutoReplace.allKeys, Beacons.allKeys, Places.allKeys, LinkManager.allKeys, RegionRestart.allKeys, Mcp.allKeys, People.allKeys, AvatarHealth.allKeys, AbuseReport.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, BugReport.allKeys, BuildStudio.allKeys, BuyLandValidation.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, Groups.allKeys, Help.allKeys, Inventory.allKeys, InventoryExt.allKeys, Language.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Logo.allKeys, MediaFilter.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, Notifications.allKeys, OfflineOutbox.allKeys, Omnifilter.allKeys, Onboarding.allKeys, Outfits.allKeys, Payment.allKeys, Pip.allKeys, PrivacyShield.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDialog.allKeys, SidePane.allKeys, ShapeStudio.allKeys, SharedMedia.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Thumbnail.allKeys, Typed.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, VisualLens.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
 }
 
 public extension String {
