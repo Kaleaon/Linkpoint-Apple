@@ -190,6 +190,9 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     @ObservationIgnored let waterPrimRenderer = WaterPrimRenderer()
     /// Provider wired by `SessionBridge` to capture a live `WorldLiveSceneSnapshot` from `session.scene.snapshot()`.
     @ObservationIgnored var liveSceneSnapshotProvider: (([Float]) -> WorldLiveSceneSnapshot?)?
+    /// Version-gated provider wired by `SessionBridge` that returns `.unchanged` before calling
+    /// `session.scene.snapshot()` when the composite scene sync token matches the last synced state.
+    @ObservationIgnored var liveSceneSnapshotResultProvider: (([Float], Bool) -> WorldLiveSceneSnapshotFetchResult)?
     /// Latest live 3D scene snapshot published by `SessionBridge` / `WorldViewportHostController`
     /// and observed reactively by `VisionOsImmersiveWorldView` without a duplicate engine or polling timer.
     private(set) var latestLiveSceneSnapshot: WorldLiveSceneSnapshot?
@@ -208,14 +211,37 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         liveSceneRevision &+= 1
     }
 
+    /// Fetch the latest live scene snapshot result, returning `.unchanged` on idle ticks
+    /// without re-running `publishLiveSceneSnapshot`'s O(N) equality check.
+    func fetchLiveSceneSnapshotResult(
+        terrainHeights: [Float],
+        forceRefresh: Bool = false
+    ) -> WorldLiveSceneSnapshotFetchResult {
+        if let resultProvider = liveSceneSnapshotResultProvider {
+            let result = resultProvider(terrainHeights, forceRefresh)
+            if case .updated(let snapshot) = result {
+                publishLiveSceneSnapshot(snapshot)
+            }
+            return result
+        }
+        guard let snapshot = liveSceneSnapshotProvider?(terrainHeights) else {
+            return .unavailable
+        }
+        publishLiveSceneSnapshot(snapshot)
+        return .updated(snapshot)
+    }
+
     /// Fetch the latest live scene snapshot (objects, worn HUDs, terrain heights, water state, water prims, animesh)
     /// and publish it to shared scene observers.
     func fetchLiveSceneSnapshot(terrainHeights: [Float]) -> WorldLiveSceneSnapshot? {
-        guard let snapshot = liveSceneSnapshotProvider?(terrainHeights) else {
+        switch fetchLiveSceneSnapshotResult(terrainHeights: terrainHeights, forceRefresh: false) {
+        case .updated(let snapshot):
+            return snapshot
+        case .unchanged:
+            return latestLiveSceneSnapshot
+        case .unavailable:
             return nil
         }
-        publishLiveSceneSnapshot(snapshot)
-        return snapshot
     }
 
     @ObservationIgnored private(set) var filamentLightCount: Int = 0

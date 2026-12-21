@@ -405,6 +405,8 @@ final class SessionBridge {
     /// `renderingSettingsStore.sceneStore` so updates and kills stay reconciled.
     private var lastIngestedSceneVersion: Int64 = -1
     private var lastIngestedSceneLocalIds: Set<Int64> = []
+    /// Composite sync token for the last snapshot returned by `buildLiveSceneSnapshotResult`.
+    private var lastLiveSceneSyncToken: WorldLiveSceneSyncToken?
     /// Tracks `ChatEntry.id` values already evaluated for RLVa owner-say
     /// commands and those suppressed from the local chat log.
     private var processedRlvaChatEntryIds: Set<Int64> = []
@@ -684,6 +686,7 @@ final class SessionBridge {
     func clearSceneStore() {
         lastIngestedSceneVersion = -1
         lastIngestedSceneLocalIds.removeAll()
+        lastLiveSceneSyncToken = nil
         renderingSettingsStore.clearSceneStore()
         commerceInventoryStore.resetObjectPropertiesForRegionChange()
     }
@@ -1996,6 +1999,10 @@ final class SessionBridge {
         }
         renderingSettingsStore.liveSceneSnapshotProvider = { [weak self] terrainHeights in
             self?.buildLiveSceneSnapshot(terrainHeights: terrainHeights)
+        }
+        renderingSettingsStore.liveSceneSnapshotResultProvider = { [weak self] terrainHeights, forceRefresh in
+            self?.buildLiveSceneSnapshotResult(terrainHeights: terrainHeights, forceRefresh: forceRefresh)
+                ?? .unavailable
         }
 
         // Voice wiring
@@ -5894,6 +5901,7 @@ final class SessionBridge {
         latestCoreInvitesById = [:]
         lastIngestedSceneVersion = -1
         lastIngestedSceneLocalIds.removeAll()
+        lastLiveSceneSyncToken = nil
         processedRlvaChatEntryIds.removeAll()
         suppressedRlvaChatEntryIds.removeAll()
         suppressedRecvimChatEntryIds.removeAll()
@@ -12490,15 +12498,58 @@ final class SessionBridge {
     /// (`session.scene.snapshot()`, `session.animesh.snapshot()`, `session.appearances`,
     /// `WaterPrimRenderer`, and `terrainHeights`) for `MetalWorldRenderEngine`.
     private func buildLiveSceneSnapshot(terrainHeights: [Float]) -> WorldLiveSceneSnapshot? {
-        guard let session, case .connected(let connected) = lifecycleStore.state else {
+        switch buildLiveSceneSnapshotResult(terrainHeights: terrainHeights, forceRefresh: false) {
+        case .updated(let snapshot):
+            return snapshot
+        case .unchanged:
+            return renderingSettingsStore.latestLiveSceneSnapshot
+        case .unavailable:
             return nil
+        }
+    }
+
+    private func buildLiveSceneSnapshotResult(
+        terrainHeights: [Float],
+        forceRefresh: Bool
+    ) -> WorldLiveSceneSnapshotFetchResult {
+        guard let session, case .connected(let connected) = lifecycleStore.state else {
+            lastLiveSceneSyncToken = nil
+            return .unavailable
+        }
+
+        let sceneVersion = session.scene.version
+        let rawAnimesh = session.animesh.snapshot()
+        var animeshHasher = Hasher()
+        animeshHasher.combine(rawAnimesh.count)
+        for record in rawAnimesh {
+            animeshHasher.combine(Int64(record.rootLocalId))
+            animeshHasher.combine(record.rigResolved)
+            animeshHasher.combine(record.objectId.description)
+        }
+        let waterSettings = renderingSettingsStore.currentWaterFogSettings
+        let syncToken = WorldLiveSceneSyncToken(
+            sessionIdentifier: UInt(bitPattern: ObjectIdentifier(session)),
+            sceneVersion: sceneVersion,
+            animeshCount: rawAnimesh.count,
+            animeshDigest: animeshHasher.finalize(),
+            waterFogSettings: waterSettings,
+            waterPrimDrawCount: renderingSettingsStore.waterPrimDrawCount,
+            terrainHeights: terrainHeights,
+            lifecycleState: lifecycleStore.state
+        )
+        if !forceRefresh && syncToken == lastLiveSceneSyncToken {
+            return .unchanged
         }
 
         let selfAgentUuid = UUID(uuidString: connected.agentId)
         let rawObjects = session.scene.snapshot()
-        let sceneVersion = session.scene.version
-        let waterSettings = renderingSettingsStore.currentWaterFogSettings
         let waterState = WorldWaterSurfaceState(settings: waterSettings)
+
+        var rawObjectsByLocalId: [Int64: linkpoint_base.SimObject] = [:]
+        rawObjectsByLocalId.reserveCapacity(rawObjects.count)
+        for obj in rawObjects {
+            rawObjectsByLocalId[Int64(obj.localId)] = obj
+        }
 
         var selfAvatarLocalId: Int64?
         var selfAvatarPosition: SIMD3<Float>?
@@ -12525,10 +12576,10 @@ final class SessionBridge {
             }
         }
 
-        // Collect animesh records from `session.animesh.snapshot()`.
-        let animeshRecords: [WorldAnimeshRecord] = session.animesh.snapshot().map { record in
+        // Collect animesh records from `rawAnimesh` using the O(1) `rawObjectsByLocalId` lookup.
+        let animeshRecords: [WorldAnimeshRecord] = rawAnimesh.map { record in
             let rootId = Int64(record.rootLocalId)
-            let rootObj = rawObjects.first { Int64($0.localId) == rootId }
+            let rootObj = rawObjectsByLocalId[rootId]
             let kind: PoseRiggedUnifyPolicy.SculptKind
             if let sculpt = rootObj?.sculpt {
                 kind = sculpt.kind == .mesh ? .mesh : .other
@@ -12555,11 +12606,6 @@ final class SessionBridge {
         }
         var wornHuds: [WorldHudRef] = []
         var hudTextureIds: [Int64: UUID] = [:]
-        var rawObjectsByLocalId: [Int64: linkpoint_base.SimObject] = [:]
-        rawObjectsByLocalId.reserveCapacity(rawObjects.count)
-        for obj in rawObjects {
-            rawObjectsByLocalId[Int64(obj.localId)] = obj
-        }
         var waterPrimSurfaces: [WorldWaterPrimSurface] = []
         var selfAttachments: [SelfWornAttachmentRecord] = []
         var particleEmitters: [WorldParticleEmitterSpec] = []
@@ -13005,7 +13051,9 @@ final class SessionBridge {
 
         let terrainMetadata = resolveTerrainMetadata(session: session)
 
-        return WorldLiveSceneSnapshot(
+        lastLiveSceneSyncToken = syncToken
+
+        return .updated(WorldLiveSceneSnapshot(
             sceneVersion: sceneVersion,
             isConnected: true,
             prims: prims,
@@ -13021,7 +13069,7 @@ final class SessionBridge {
             activeSoundObjectIds: inWorldAudioEngine.activeSoundObjectIds,
             selfAvatarPosition: selfAvatarPosition,
             selfAvatarLocalId: selfAvatarLocalId
-        )
+        ))
     }
 
     /// Walk `parentId` chains to detect whether `obj` is a HUD root (attachment point 31...38)
