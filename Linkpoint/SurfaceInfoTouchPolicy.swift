@@ -608,3 +608,56 @@ enum QuickTouchDispatchPolicy {
         }
     }
 }
+
+// Mirror cycle 846 (iOS).
+// RLVa verdict SOURCE resolver (c845 catch-up: "RLVa verdict
+// source (never fake)"; Android a95f8c19 unknown-vs-zero).
+// Pure Foundation. iOS parameters only: the snapshot is
+// captured per scene/session, app backgrounding ages it, and
+// a touch in the single window must never act on a stale or
+// absent restriction verdict. Downstream QuickTouch policy
+// (landed c841) owns reach/sit/message logic; this resolver
+// only decides whether a verdict exists at all.
+
+enum RlvaRestrictionVerdict: Equatable {
+    /// No trustworthy source: absent, stale, or malformed
+    /// snapshot. Never collapse this to disabled or to a
+    /// fabricated 0 m max reach.
+    case unknown
+    /// Source explicitly reports RLVa off. Any max-reach
+    /// value riding along is stale residue and is dropped.
+    case disabled
+    /// Source explicitly reports RLVa on. `maxReachMeters`
+    /// is nil when the source gave no displayable limit
+    /// (absent/NaN/infinite/negative): downstream shows the
+    /// generic blocked message, never "0 m".
+    case enabled(maxReachMeters: Double?)
+}
+
+enum RlvaRestrictionSourcePolicy {
+    /// Resolve a restriction snapshot into a verdict.
+    /// - enabled: nil when the source has not reported.
+    /// - maxReachMeters: raw source value, unvalidated.
+    /// - snapshotAgeSeconds: nil when capture time is
+    ///   unknown; negative/non-finite ages are malformed.
+    /// - maxAgeSeconds: freshness bound; an age exactly at
+    ///   the bound is still fresh. A non-positive or
+    ///   non-finite bound trusts nothing.
+    static func resolve(enabled: Bool?,
+                        maxReachMeters: Double?,
+                        snapshotAgeSeconds: Double?,
+                        maxAgeSeconds: Double) -> RlvaRestrictionVerdict {
+        guard maxAgeSeconds.isFinite, maxAgeSeconds > 0,
+              let age = snapshotAgeSeconds,
+              age.isFinite, age >= 0, age <= maxAgeSeconds,
+              let enabled else {
+            return .unknown
+        }
+        guard enabled else { return .disabled }
+        if let maxReachMeters, maxReachMeters.isFinite,
+           maxReachMeters >= 0 {
+            return .enabled(maxReachMeters: maxReachMeters)
+        }
+        return .enabled(maxReachMeters: nil)
+    }
+}
