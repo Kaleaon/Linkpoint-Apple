@@ -922,6 +922,11 @@
 		5E55104C0000000000000001 /* TeleportRecoveryHostTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E55104C0000000000000002 /* TeleportRecoveryHostTests.swift */; };
 		D11310000000002B /* AccountFileStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11310000000002D /* AccountFileStore.swift */; };
 		D11310000000002E /* AccountFileStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11310000000002F /* AccountFileStoreTests.swift */; };
+		E70B100000000001 /* OfflineOutboxStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E70B100000000002 /* OfflineOutboxStore.swift */; };
+		E70B100000000003 /* OfflineOutboxSyncCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = E70B100000000004 /* OfflineOutboxSyncCoordinator.swift */; };
+		E70B100000000005 /* OfflineCompanionHubView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E70B100000000006 /* OfflineCompanionHubView.swift */; };
+		E70B100000000007 /* OfflineOutboxReviewSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = E70B100000000008 /* OfflineOutboxReviewSheet.swift */; };
+		E70B100000000009 /* OfflineOutboxTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E70B10000000000A /* OfflineOutboxTests.swift */; };
 		D724000000000001 /* NotecardDraftStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D724000000000002 /* NotecardDraftStore.swift */; };
 		D724000000000003 /* NotecardDraftStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D724000000000004 /* NotecardDraftStoreTests.swift */; };
 		D113100000000038 /* LoginValidation.swift in Sources */ = {isa = PBXBuildFile; fileRef = D113100000000039 /* LoginValidation.swift */; };
@@ -2000,6 +2005,11 @@
 		5E55104C0000000000000002 /* TeleportRecoveryHostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeleportRecoveryHostTests.swift; sourceTree = "<group>"; };
 		D11310000000002D /* AccountFileStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountFileStore.swift; sourceTree = "<group>"; };
 		D11310000000002F /* AccountFileStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountFileStoreTests.swift; sourceTree = "<group>"; };
+		E70B100000000002 /* OfflineOutboxStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflineOutboxStore.swift; sourceTree = "<group>"; };
+		E70B100000000004 /* OfflineOutboxSyncCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflineOutboxSyncCoordinator.swift; sourceTree = "<group>"; };
+		E70B100000000006 /* OfflineCompanionHubView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflineCompanionHubView.swift; sourceTree = "<group>"; };
+		E70B100000000008 /* OfflineOutboxReviewSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflineOutboxReviewSheet.swift; sourceTree = "<group>"; };
+		E70B10000000000A /* OfflineOutboxTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflineOutboxTests.swift; sourceTree = "<group>"; };
 		D724000000000002 /* NotecardDraftStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotecardDraftStore.swift; sourceTree = "<group>"; };
 		D724000000000004 /* NotecardDraftStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotecardDraftStoreTests.swift; sourceTree = "<group>"; };
 		D113100000000039 /* LoginValidation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginValidation.swift; sourceTree = "<group>"; };
@@ -2704,6 +2714,10 @@
 				D11310000000001F /* LocalChatModel.swift */,
 				A1B2C3D4E5F6F301 /* DockedPanelHostViews.swift */,
 				D11310000000002D /* AccountFileStore.swift */,
+				E70B100000000002 /* OfflineOutboxStore.swift */,
+				E70B100000000004 /* OfflineOutboxSyncCoordinator.swift */,
+				E70B100000000006 /* OfflineCompanionHubView.swift */,
+				E70B100000000008 /* OfflineOutboxReviewSheet.swift */,
 				D724000000000002 /* NotecardDraftStore.swift */,
 				A1B2C3D4E5F60F01 /* Outfits.swift */,
 				A1B2C3D4E5F60F05 /* ViewerAssetTextureFetchSource.swift */,
@@ -3196,6 +3210,7 @@
 				A1B2C3D4E5F603FB /* LocalChatAndMessagesTests.swift */,
 				C4A7F1E2093B48D100000006 /* ChatFeedbackAndPaidOfferTests.swift */,
 				D11310000000002F /* AccountFileStoreTests.swift */,
+				E70B10000000000A /* OfflineOutboxTests.swift */,
 				D724000000000004 /* NotecardDraftStoreTests.swift */,
 				A1B2C3D4E5F60425 /* LaunchModalAndLoginValidationTests.swift */,
 				D113100000000906 /* OnboardingStateTests.swift */,
@@ -3883,6 +3898,10 @@
 				D11310000000001B /* LocalChatModel.swift in Sources */,
 				A1B2C3D4E5F6F300 /* DockedPanelHostViews.swift in Sources */,
 				D11310000000002B /* AccountFileStore.swift in Sources */,
+				E70B100000000001 /* OfflineOutboxStore.swift in Sources */,
+				E70B100000000003 /* OfflineOutboxSyncCoordinator.swift in Sources */,
+				E70B100000000005 /* OfflineCompanionHubView.swift in Sources */,
+				E70B100000000007 /* OfflineOutboxReviewSheet.swift in Sources */,
 				D724000000000001 /* NotecardDraftStore.swift in Sources */,
 				A1B2C3D4E5F60F00 /* Outfits.swift in Sources */,
 				A1B2C3D4E5F60F04 /* ViewerAssetTextureFetchSource.swift in Sources */,
@@ -4347,6 +4366,7 @@
 				A1B2C3D4E5F603FA /* LocalChatAndMessagesTests.swift in Sources */,
 				C4A7F1E2093B48D100000005 /* ChatFeedbackAndPaidOfferTests.swift in Sources */,
 				D11310000000002E /* AccountFileStoreTests.swift in Sources */,
+				E70B100000000009 /* OfflineOutboxTests.swift in Sources */,
 				D724000000000003 /* NotecardDraftStoreTests.swift in Sources */,
 				A1B2C3D4E5F60424 /* LaunchModalAndLoginValidationTests.swift in Sources */,
 				D113100000000905 /* OnboardingStateTests.swift in Sources */,

@@ -128,6 +128,9 @@ struct LoginView: View {
     /// opened from the disconnect banner's View-chat
     /// strip; read-only, like Android's sheet.
     @State private var retainedChatSheetOpen = false
+    /// Pre-login Offline Companion Hub sheet (chat logs, lookbook, encrypted outbox).
+    @State private var offlineHubSheetOpen = false
+    @State private var offlineOutboxPendingCount = 0
     @State private var savedProfilesExpanded = false
     @State private var tosStatusAnnouncement: String?
     @State private var pendingDestructiveAction: PendingDestructiveAction?
@@ -253,7 +256,53 @@ struct LoginView: View {
 
     private var isAnySecondarySheetOpen: Bool {
         joinSheetOpen || languageSheetOpen || appearanceSheetOpen || bugReportsSheetOpen || helpSheetOpen
-            || retainedChatSheetOpen
+            || retainedChatSheetOpen || offlineHubSheetOpen
+    }
+
+    private var currentOfflineOutboxScope: String {
+        OfflineOutboxStore.canonicalAccountScope(gridKey: grid.key, accountName: name)
+    }
+
+    private var offlineHubAccountOptions: [OfflineHubAccountOption] {
+        var options: [OfflineHubAccountOption] = []
+        var seenScopes = Set<String>()
+        let currentScope = currentOfflineOutboxScope
+        if !currentScope.isEmpty {
+            let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            options.append(
+                OfflineHubAccountOption(
+                    gridKey: grid.key,
+                    accountName: trimmedName,
+                    displayLabel: "\(trimmedName) (\(grid.label))",
+                    canonicalScope: currentScope
+                )
+            )
+            seenScopes.insert(currentScope)
+        }
+        for profile in profiles {
+            let scope = OfflineOutboxStore.canonicalAccountScope(
+                gridKey: profile.gridKey,
+                accountName: profile.name
+            )
+            guard !scope.isEmpty, seenScopes.insert(scope).inserted else { continue }
+            let gridLabel = SessionBridge.displayLabel(forProfile: profile)
+            options.append(
+                OfflineHubAccountOption(
+                    gridKey: profile.gridKey,
+                    accountName: profile.name,
+                    displayLabel: "\(profile.name) (\(gridLabel))",
+                    canonicalScope: scope
+                )
+            )
+        }
+        return options
+    }
+
+    private func refreshOfflineOutboxPendingCount() {
+        let scope = currentOfflineOutboxScope
+        offlineOutboxPendingCount = scope.isEmpty
+            ? 0
+            : OfflineOutboxStore.shared.pendingCount(accountScope: scope)
     }
 
     /// The core JoinFlow gate for this grid (system grids only).
@@ -586,9 +635,11 @@ struct LoginView: View {
     private func deleteCustomGrid(key deletedKey: String) {
         guard CustomGridRecord.isCustomGridKey(deletedKey) else { return }
         customGrids = CustomGridStore.remove(key: deletedKey)
+        _ = OfflineOutboxStore.shared.clearGrid(gridKey: deletedKey)
         if grid.key == deletedKey {
             selectGrid(SessionBridge.builtInGrids[0])
         }
+        refreshOfflineOutboxPendingCount()
     }
 
     private func confirmInsecureHTTPLogin() {
@@ -844,15 +895,32 @@ struct LoginView: View {
             )
             .linkpointScreenSurface()
         }
+        .sheet(
+            isPresented: $offlineHubSheetOpen,
+            onDismiss: { refreshOfflineOutboxPendingCount() }
+        ) {
+            OfflineCompanionHubView(
+                accountOptions: offlineHubAccountOptions,
+                initialScope: currentOfflineOutboxScope
+            )
+            .linkpointScreenSurface()
+        }
         .destructiveConfirmation($pendingDestructiveAction)
         .onAppear {
             lifecycleStore.refreshDiagnosticsState()
             launchModals.setExternalOverlayOpen(isAnySecondarySheetOpen)
             seedFromHostDraftIfNeeded()
             reloadLoginDestinations()
+            refreshOfflineOutboxPendingCount()
             if let pendingDest = lifecycleStore.pendingLoginDestination {
                 applyPendingLoginDestination(pendingDest)
             }
+        }
+        .onChange(of: name) { _, _ in
+            refreshOfflineOutboxPendingCount()
+        }
+        .onChange(of: grid.key) { _, _ in
+            refreshOfflineOutboxPendingCount()
         }
         .onChange(of: isAnySecondarySheetOpen) { _, open in
             launchModals.setExternalOverlayOpen(open)
@@ -2010,6 +2078,24 @@ struct LoginView: View {
                 .accessibilityIdentifier("login_disabled_reason")
         }
 
+        Button {
+            offlineHubSheetOpen = true
+        } label: {
+            let hubTitle: String = if offlineOutboxPendingCount > 0 {
+                L10n.Shell.OfflineOutbox.hubButtonWithCount.localized(in: locale).substitutingPlaceholders(
+                    ["count": "\(offlineOutboxPendingCount)"]
+                )
+            } else {
+                L10n.Shell.OfflineOutbox.hubButton.localized(in: locale)
+            }
+            Label(hubTitle, systemImage: "tray.full")
+                .frame(maxWidth: .infinity, minHeight: 44)
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.large)
+        .disabled(working)
+        .accessibilityIdentifier("login_offline_companion_hub")
+
         Text(L10n.Shell.Login.passwordsAreSentOnlyTo.key)
             .linkpointFont(13)
             .foregroundStyle(.secondary)
@@ -2401,6 +2487,7 @@ struct LoginView: View {
         LoginProfileStore.save(profiles)
         MfaHardeningPolicy.deleteMfaHash(gridKey: profile.gridKey, name: profile.name)
         LoginDestinationStore.clear(gridKey: profile.gridKey, name: profile.name)
+        _ = OfflineOutboxStore.shared.clearAccount(gridKey: profile.gridKey, accountName: profile.name)
         _ = lifecycleStore.clearSavedPassword(gridKey: profile.gridKey, avatarName: profile.name)
         if selectedProfile?.normalizedIdentity() == profile.normalizedIdentity() {
             selectedProfile = nil
@@ -2411,6 +2498,7 @@ struct LoginView: View {
         )
         refreshSavedPasswordState()
         reloadLoginDestinations()
+        refreshOfflineOutboxPendingCount()
     }
 
     private func attemptLogin(allowInsecureHTTP: Bool? = nil) {
