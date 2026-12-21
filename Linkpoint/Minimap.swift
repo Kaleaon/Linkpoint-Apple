@@ -1447,8 +1447,7 @@ struct MinimapSnapshot: Equatable {
         let orientation = locale.map {
             (rotated
                 ? L10n.Shell.Minimap.orientationRotated
-                : L10n.Shell.Minimap.orientationNorthUp
-            ).localized(in: $0)
+                : L10n.Shell.Minimap.orientationNorthUp).localized(in: $0)
         } ?? (rotated ? "rotated" : "north-up")
         if let locale {
             let key = isVectorGrid
@@ -1481,8 +1480,7 @@ struct MinimapSnapshot: Equatable {
         let orientation = locale.map {
             (headingUp
                 ? L10n.Shell.Minimap.orientationHeadingUp
-                : L10n.Shell.Minimap.orientationNorthUp
-            ).localized(in: $0)
+                : L10n.Shell.Minimap.orientationNorthUp).localized(in: $0)
         } ?? (headingUp ? "heading-up" : "north-up")
         if let locale {
             let key = isVectorGrid

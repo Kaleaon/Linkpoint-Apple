@@ -971,7 +971,7 @@ struct InventorySnapshot: Equatable, Sendable {
                 .filter {
                     $0.id != rootId && (
                         $0.name.localizedCaseInsensitiveContains(q) ||
-                        $0.id.uuidString.localizedCaseInsensitiveContains(q)
+                            $0.id.uuidString.localizedCaseInsensitiveContains(q)
                     )
                 }
                 .sorted(by: inventoryNameOrder)

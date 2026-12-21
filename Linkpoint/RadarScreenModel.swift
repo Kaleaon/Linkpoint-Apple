@@ -231,6 +231,11 @@ struct RadarActionAvailability: Equatable {
         disabledReason(for: action) == nil
     }
 
+    func followChipLabel(in locale: Locale) -> String {
+        PeoplePresenceAndFollowLabels.localized(in: locale)
+            .followLabel(isFollowing: isFollowingTarget)
+    }
+
     func disabledReason(for action: RadarActionKind) -> String? {
         guard isConnected else {
             return "Not connected to a session."

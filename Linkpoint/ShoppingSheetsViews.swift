@@ -346,11 +346,12 @@ struct ObjectBuySheetView: View {
                                     .fontWeight(.semibold)
                                     .lineLimit(1)
                                 Text(item.subtitle(
-                                        labels: ObjectBuyNextOwnerPermLabels
-                                            .localized(in: locale)))
-                                    .linkpointFont(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
+                                    labels: ObjectBuyNextOwnerPermLabels
+                                        .localized(in: locale)
+                                ))
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
                             }
                             Spacer()
                         }

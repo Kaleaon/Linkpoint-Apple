@@ -136,13 +136,16 @@ struct MicSoundRecorderSheetView: View {
                             remainingSeconds: Double(
                                 MicRecorderShellPolicy
                                     .maximumCaptureSeconds
-                                    - Double(elapsedSeconds)))
+                                    - Double(elapsedSeconds)
+                            )
+                        )
                     )
                     .linkpointFont(.headline)
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier(
-                        "mic_recorder_countdown_text")
+                        "mic_recorder_countdown_text"
+                    )
                 }
             }
 
@@ -218,7 +221,8 @@ struct MicSoundRecorderSheetView: View {
                 .frame(
                     maxWidth: .infinity,
                     minHeight: AccessibleControlsDefaults
-                        .minControlRowHeight)
+                        .minControlRowHeight
+                )
                 .accessibilityIdentifier("mic_recorder_retake_btn")
             }
         }
@@ -278,7 +282,8 @@ struct MicSoundRecorderSheetView: View {
             errorMessage = MicRecorderFailurePolicy
                 .captureDisplayMessage(
                     for: error,
-                    unavailableMessage: labels.unavailable)
+                    unavailableMessage: labels.unavailable
+                )
         }
     }
 
@@ -316,7 +321,8 @@ struct MicSoundRecorderSheetView: View {
             errorMessage = MicRecorderFailurePolicy
                 .playbackDisplayMessage(
                     for: error,
-                    playbackFailedMessage: labels.playbackFailed)
+                    playbackFailedMessage: labels.playbackFailed
+                )
         }
     }
 

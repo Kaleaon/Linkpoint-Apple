@@ -643,17 +643,23 @@ final class MoreHubSectionCollapsePolicyTests: XCTestCase {
             MoreHubSectionCollapsePolicy.isExpanded(
                 .viewerSystem,
                 collapsedSections: collapsed,
-                isSearching: false))
+                isSearching: false
+            )
+        )
         XCTAssertTrue(
             MoreHubSectionCollapsePolicy.isExpanded(
                 .avatarCreation,
                 collapsedSections: collapsed,
-                isSearching: false))
+                isSearching: false
+            )
+        )
         XCTAssertTrue(
             MoreHubSectionCollapsePolicy.isExpanded(
                 .worldSocial,
                 collapsedSections: collapsed,
-                isSearching: false))
+                isSearching: false
+            )
+        )
     }
 
     func testSettingsRowStaysVisibleWhileCollapsed() {
@@ -661,7 +667,8 @@ final class MoreHubSectionCollapsePolicyTests: XCTestCase {
             .viewerSystem,
             items: [.settings, .diagnostics],
             collapsedSections: [.viewerSystem],
-            isSearching: false)
+            isSearching: false
+        )
         XCTAssertEqual(visible, [.settings])
     }
 
@@ -670,31 +677,39 @@ final class MoreHubSectionCollapsePolicyTests: XCTestCase {
             MoreHubSectionCollapsePolicy.isExpanded(
                 .viewerSystem,
                 collapsedSections: [.viewerSystem],
-                isSearching: true))
+                isSearching: true
+            )
+        )
         XCTAssertEqual(
             MoreHubSectionCollapsePolicy.visibleItems(
                 .viewerSystem,
                 items: [.settings, .diagnostics],
                 collapsedSections: [.viewerSystem],
-                isSearching: true),
-            [.settings, .diagnostics])
+                isSearching: true
+            ),
+            [.settings, .diagnostics]
+        )
         let opened = MoreHubSectionCollapsePolicy.toggled(
-            .viewerSystem, in: [.viewerSystem])
+            .viewerSystem, in: [.viewerSystem]
+        )
         XCTAssertTrue(opened.isEmpty)
         XCTAssertEqual(
             MoreHubSectionCollapsePolicy.toggled(
-                .viewerSystem, in: opened),
-            [.viewerSystem])
+                .viewerSystem, in: opened
+            ),
+            [.viewerSystem]
+        )
         XCTAssertEqual(
             MoreHubSectionCollapsePolicy.visibleItems(
                 .worldSocial,
                 items: [.contacts, .blocked],
                 collapsedSections: [.worldSocial],
-                isSearching: false),
-            [])
+                isSearching: false
+            ),
+            []
+        )
     }
 }
-
 
 final class SettingsHubSectionCollapsePolicyTests: XCTestCase {
     func testOnlyAppearanceStartsExpanded() {
@@ -706,18 +721,23 @@ final class SettingsHubSectionCollapsePolicyTests: XCTestCase {
                 SettingsHubSectionCollapsePolicy
                     .defaultExpandedSectionId,
                 collapsedSectionIds: collapsed,
-                isSearching: false))
+                isSearching: false
+            )
+        )
         for sectionId in collapsed {
             XCTAssertFalse(
                 SettingsHubSectionCollapsePolicy.isExpanded(
                     sectionId,
                     collapsedSectionIds: collapsed,
-                    isSearching: false))
+                    isSearching: false
+                )
+            )
         }
         XCTAssertEqual(collapsed.count, 5)
         XCTAssertFalse(collapsed.contains(
             SettingsHubSectionCollapsePolicy
-                .defaultExpandedSectionId))
+                .defaultExpandedSectionId
+        ))
     }
 
     func testSearchingForcesExpandedAndHidesNoRows() {
@@ -729,21 +749,27 @@ final class SettingsHubSectionCollapsePolicyTests: XCTestCase {
                 SettingsHubSectionCollapsePolicy.isExpanded(
                     sectionId,
                     collapsedSectionIds: collapsed,
-                    isSearching: true))
+                    isSearching: true
+                )
+            )
             XCTAssertEqual(
                 SettingsHubSectionCollapsePolicy.visibleRows(
                     [1, 2],
                     sectionId: sectionId,
                     collapsedSectionIds: collapsed,
-                    isSearching: true),
-                [1, 2])
+                    isSearching: true
+                ),
+                [1, 2]
+            )
             XCTAssertEqual(
                 SettingsHubSectionCollapsePolicy.visibleRows(
                     [1, 2],
                     sectionId: sectionId,
                     collapsedSectionIds: collapsed,
-                    isSearching: false),
-                [])
+                    isSearching: false
+                ),
+                []
+            )
         }
     }
 
@@ -752,20 +778,28 @@ final class SettingsHubSectionCollapsePolicyTests: XCTestCase {
             SettingsHubSectionCollapsePolicy
                 .defaultCollapsedSectionIds
         let opened = SettingsHubSectionCollapsePolicy.toggled(
-            "settings_graphics_panel", in: collapsed)
+            "settings_graphics_panel", in: collapsed
+        )
         XCTAssertFalse(opened.contains(
-            "settings_graphics_panel"))
+            "settings_graphics_panel"
+        ))
         XCTAssertEqual(
             SettingsHubSectionCollapsePolicy.toggled(
-                "settings_graphics_panel", in: opened),
-            collapsed)
+                "settings_graphics_panel", in: opened
+            ),
+            collapsed
+        )
         XCTAssertEqual(
             SettingsHubSectionCollapsePolicy.expanding(
-                "settings_graphics_panel", in: collapsed),
-            opened)
+                "settings_graphics_panel", in: collapsed
+            ),
+            opened
+        )
         XCTAssertEqual(
             SettingsHubSectionCollapsePolicy.expanding(
-                "appearance_interface", in: collapsed),
-            collapsed)
+                "appearance_interface", in: collapsed
+            ),
+            collapsed
+        )
     }
 }

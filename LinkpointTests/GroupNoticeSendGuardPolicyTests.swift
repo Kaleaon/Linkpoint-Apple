@@ -11,30 +11,36 @@ final class GroupNoticeSendGuardPolicyTests: XCTestCase {
     func testEmptySubjectCheckedFirstEvenWhileDisconnected() {
         XCTAssertEqual(
             GroupNoticeSendGuardPolicy.decision(subject: "", isConnected: false),
-            .emptySubject)
+            .emptySubject
+        )
         XCTAssertEqual(
             GroupNoticeSendGuardPolicy.decision(subject: "  \n ", isConnected: true),
-            .emptySubject)
+            .emptySubject
+        )
     }
 
     func testDisconnectedWithSubjectSurfacesReconnecting() {
         XCTAssertEqual(
             GroupNoticeSendGuardPolicy.decision(subject: "Party", isConnected: false),
-            .disconnected)
+            .disconnected
+        )
     }
 
     func testConnectedWithSubjectAttemptsSend() {
         XCTAssertEqual(
             GroupNoticeSendGuardPolicy.decision(subject: " Party ", isConnected: true),
-            .attemptSend)
+            .attemptSend
+        )
     }
 
     func testDisconnectRaceFailureMapsToReconnecting() {
         let copy = "Reconnecting — try again in a moment."
         XCTAssertEqual(
             GroupNoticeSendGuardPolicy.failurePresentation(
-                errorMessage: copy, reconnectingMessage: copy),
-            .reconnecting)
+                errorMessage: copy, reconnectingMessage: copy
+            ),
+            .reconnecting
+        )
     }
 
     func testOtherFailuresStayGeneric() {
@@ -42,17 +48,23 @@ final class GroupNoticeSendGuardPolicyTests: XCTestCase {
         XCTAssertEqual(
             GroupNoticeSendGuardPolicy.failurePresentation(
                 errorMessage: "Not connected to Second Life.",
-                reconnectingMessage: copy),
-            .generic)
+                reconnectingMessage: copy
+            ),
+            .generic
+        )
         XCTAssertEqual(
             GroupNoticeSendGuardPolicy.failurePresentation(
-                errorMessage: nil, reconnectingMessage: copy),
-            .generic)
+                errorMessage: nil, reconnectingMessage: copy
+            ),
+            .generic
+        )
         // A missing/blank localization never matches.
         XCTAssertEqual(
             GroupNoticeSendGuardPolicy.failurePresentation(
-                errorMessage: "", reconnectingMessage: "  "),
-            .generic)
+                errorMessage: "", reconnectingMessage: "  "
+            ),
+            .generic
+        )
     }
 
     func testDismissOnlyOnSuccess() {

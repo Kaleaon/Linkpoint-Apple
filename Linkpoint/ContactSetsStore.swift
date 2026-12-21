@@ -690,8 +690,7 @@ struct TeleportDefaultMessageLabels {
     static let english = TeleportDefaultMessageLabels()
 
     static func localized(in locale: Locale)
-        -> TeleportDefaultMessageLabels
-    {
+        -> TeleportDefaultMessageLabels {
         resolve { $0.localized(in: locale) }
     }
 
@@ -724,7 +723,8 @@ struct TeleportDefaultMessageLabels {
     ) -> String {
         guard let message,
               !message.trimmingCharacters(
-                  in: .whitespacesAndNewlines).isEmpty
+                  in: .whitespacesAndNewlines
+              ).isEmpty
         else { return fallback }
         return message
     }
@@ -733,7 +733,8 @@ struct TeleportDefaultMessageLabels {
         _ value: String, key: L10nKey
     ) -> String? {
         let trimmed = value.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard !trimmed.isEmpty,
               trimmed != key.rawValue,
               !trimmed.contains("%"),

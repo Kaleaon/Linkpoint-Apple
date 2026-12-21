@@ -605,11 +605,11 @@ final class AutoBugReporter {
         in directory: URL? = nil
     ) -> PersistedSessionContext? {
         guard let url = (directory ?? DiagnosticsStore.bugReportsDirectory())?
-                .appendingPathComponent(sessionContextFileName, isDirectory: false),
-              let data = try? Data(contentsOf: url),
-              let decoded = try? JSONDecoder().decode(
-                  PersistedSessionContext.self, from: data
-              ) else {
+            .appendingPathComponent(sessionContextFileName, isDirectory: false),
+            let data = try? Data(contentsOf: url),
+            let decoded = try? JSONDecoder().decode(
+                PersistedSessionContext.self, from: data
+            ) else {
             return nil
         }
         return decoded.sanitized()
@@ -671,7 +671,7 @@ final class AutoBugReporter {
         ).sanitized()
         guard let url = sessionContextURL(),
               let directory = sessionContextDirectory
-                  ?? DiagnosticsStore.bugReportsDirectory(),
+              ?? DiagnosticsStore.bugReportsDirectory(),
               let data = try? JSONEncoder().encode(context) else {
             return
         }
@@ -862,8 +862,8 @@ final class AutoBugReporter {
             var symbol = groups.count > 1
                 ? groups[1].trimmingCharacters(in: .whitespaces) : ""
             if let plus = symbol.lastIndex(of: "+"),
-                !symbol[symbol.index(after: plus)...].isEmpty,
-                symbol[symbol.index(after: plus)...].allSatisfy(\.isNumber) {
+               !symbol[symbol.index(after: plus)...].isEmpty,
+               symbol[symbol.index(after: plus)...].allSatisfy(\.isNumber) {
                 symbol = String(symbol[..<plus])
                     .trimmingCharacters(in: .whitespaces)
             }
@@ -886,16 +886,16 @@ final class AutoBugReporter {
     /// match (or does not compile — patterns here are fixed).
     private static func captures(_ pattern: String, in text: String) -> [String]? {
         guard let regex = try? NSRegularExpression(pattern: pattern),
-            let match = regex.firstMatch(
-                in: text, range: NSRange(text.startIndex..., in: text)
-            )
+              let match = regex.firstMatch(
+                  in: text, range: NSRange(text.startIndex..., in: text)
+              )
         else {
             return nil
         }
         return (1 ..< match.numberOfRanges).map { index in
             let range = match.range(at: index)
             guard range.location != NSNotFound,
-                let swiftRange = Range(range, in: text)
+                  let swiftRange = Range(range, in: text)
             else {
                 return ""
             }
@@ -1709,11 +1709,9 @@ public struct BugReportNoticeLabels: Equatable, Sendable {
     public var detailStackTrace: String
 
     public static let english = BugReportNoticeLabels(
-        crashAnnouncement:
-            "Crash detected from previous session: %1$@",
+        crashAnnouncement: "Crash detected from previous session: %1$@",
         diagnosticTestTitle: "Diagnostic test bug report",
-        diagnosticTestMessage:
-            "Triggered manually from Diagnostics to verify "
+        diagnosticTestMessage: "Triggered manually from Diagnostics to verify "
             + "automatic bug capture and sanitization.",
         detailStackTrace: "Stack Trace"
     )
@@ -1782,8 +1780,7 @@ public struct BugReportNoticeLabels: Equatable, Sendable {
         )
         if trimmed.isEmpty
             || trimmed.hasPrefix("shell.bug_report.")
-            || trimmed.hasPrefix("shell_bug_report_")
-        {
+            || trimmed.hasPrefix("shell_bug_report_") {
             return fallback
         }
         return value
@@ -1904,8 +1901,7 @@ public struct BugReportTitleLabels: Equatable, Sendable {
         )
         if trimmed.isEmpty
             || trimmed.hasPrefix("shell.bug_report.")
-            || trimmed.hasPrefix("shell_bug_report_")
-        {
+            || trimmed.hasPrefix("shell_bug_report_") {
             return fallback
         }
         return value
@@ -2033,8 +2029,7 @@ public enum BugReportUploadLabels {
         )
         if isUsable(resolved, key: key),
            !resolved.contains("%lld"),
-           !resolved.contains("{queued}")
-        {
+           !resolved.contains("{queued}") {
             return resolved
         }
         var text = count == 1 ? fallbackOne : fallbackOther

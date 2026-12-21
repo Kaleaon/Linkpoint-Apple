@@ -1295,8 +1295,7 @@ final class AssetCacheManager: @unchecked Sendable {
             lastAutoPurgeMs: purgeState.lastAutoPurgeMs,
             lastPurgeReason: purgeState.lastPurgeReason,
             externalContributorBytes: contributorBytes,
-            externalContributorsTotalBytes:
-            contributorBytes.values.reduce(0, +)
+            externalContributorsTotalBytes: contributorBytes.values.reduce(0, +)
         )
     }
 

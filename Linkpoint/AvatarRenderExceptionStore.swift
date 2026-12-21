@@ -241,10 +241,10 @@ public enum AvatarRenderExceptionPolicy {
             ])
         }
         guard let data = try? JSONSerialization.data(
-            withJSONObject: wire,
-            options: [.sortedKeys]
-        ),
-            let text = String(data: data, encoding: .utf8)
+                  withJSONObject: wire,
+                  options: [.sortedKeys]
+              ),
+              let text = String(data: data, encoding: .utf8)
         else { return "[]" }
         return text
     }

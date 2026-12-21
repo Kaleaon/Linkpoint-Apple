@@ -300,8 +300,7 @@ struct WorldChatChannelLabels {
     static let english = WorldChatChannelLabels()
 
     static func localized(in locale: Locale)
-        -> WorldChatChannelLabels
-    {
+        -> WorldChatChannelLabels {
         resolve { $0.localized(in: locale) }
     }
 
@@ -326,7 +325,8 @@ struct WorldChatChannelLabels {
         _ value: String, key: L10nKey, required: [String]
     ) -> String? {
         let trimmed = value.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard !trimmed.isEmpty, trimmed != key.rawValue,
               !trimmed.unicodeScalars.contains(where: {
                   CharacterSet.controlCharacters.contains($0)
@@ -335,10 +335,12 @@ struct WorldChatChannelLabels {
         var rest = trimmed
         for placeholder in required {
             guard rest.components(
-                separatedBy: placeholder).count == 2
+                separatedBy: placeholder
+            ).count == 2
             else { return nil }
             rest = rest.replacingOccurrences(
-                of: placeholder, with: "")
+                of: placeholder, with: ""
+            )
         }
         guard !rest.contains("%") else { return nil }
         return trimmed
@@ -381,7 +383,8 @@ enum WorldChatChannelLabelPolicy {
     ) -> String {
         labels.channelTemplate.replacingOccurrences(
             of: "%1$lld",
-            with: String(activeChannel(raw: raw)))
+            with: String(activeChannel(raw: raw))
+        )
     }
 
     static func inputDescription(
@@ -391,11 +394,13 @@ enum WorldChatChannelLabelPolicy {
         labels.inputDescriptionTemplate
             .replacingOccurrences(
                 of: "%1$lld",
-                with: String(activeChannel(raw: raw)))
+                with: String(activeChannel(raw: raw))
+            )
             .replacingOccurrences(
                 of: "%2$@",
                 with: effectiveRange(raw: raw, range: range)
-                    .shortLabel)
+                    .shortLabel
+            )
     }
 }
 
@@ -432,8 +437,7 @@ struct SlashCommandUsageLabels {
     static let english = SlashCommandUsageLabels()
 
     static func localized(in locale: Locale)
-        -> SlashCommandUsageLabels
-    {
+        -> SlashCommandUsageLabels {
         resolve { $0.localized(in: locale) }
     }
 
@@ -563,7 +567,8 @@ struct SlashCommandUsageLabels {
         _ value: String, key: L10nKey, required: [String]
     ) -> String? {
         let trimmed = value.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard !trimmed.isEmpty, trimmed != key.rawValue,
               !trimmed.unicodeScalars.contains(where: {
                   CharacterSet.controlCharacters.contains($0)
@@ -572,10 +577,12 @@ struct SlashCommandUsageLabels {
         var rest = trimmed
         for placeholder in required {
             guard rest.components(
-                separatedBy: placeholder).count == 2
+                separatedBy: placeholder
+            ).count == 2
             else { return nil }
             rest = rest.replacingOccurrences(
-                of: placeholder, with: "")
+                of: placeholder, with: ""
+            )
         }
         guard !rest.contains("%") else { return nil }
         return trimmed
@@ -609,8 +616,8 @@ enum SlashBareTriggerUsagePolicy {
         let token: String
         let remainder: String
         if let spaceIdx = afterSlash.firstIndex(
-            where: { $0.isWhitespace })
-        {
+            where: { $0.isWhitespace }
+        ) {
             token = String(afterSlash[..<spaceIdx])
             remainder = String(
                 afterSlash[afterSlash.index(after: spaceIdx)...]
@@ -625,11 +632,13 @@ enum SlashBareTriggerUsagePolicy {
         switch token.lowercased() {
         case "shout", "whisper", "say":
             return labels.errorMessage(
-                token: token, prefix: "/", trimmed: line)
+                token: token, prefix: "/", trimmed: line
+            )
         default:
             guard Int(token) != nil else { return nil }
             return labels.errorMessage(
-                token: token, prefix: "/", trimmed: line)
+                token: token, prefix: "/", trimmed: line
+            )
         }
     }
 }

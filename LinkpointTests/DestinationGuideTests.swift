@@ -516,7 +516,8 @@ final class DestinationGuideTests: XCTestCase {
         }]}
         """
         let parsed = try DestinationGuideFeedParser.parseFeedJSON(
-            Data(json.utf8), gridKey: "agni")
+            Data(json.utf8), gridKey: "agni"
+        )
         XCTAssertEqual(parsed.items.count, 1)
         XCTAssertEqual(parsed.items[0].slurl, "secondlife://Extreme/255/255/25")
         XCTAssertEqual(parsed.items[0].visitorCount, Int.max)
@@ -531,7 +532,8 @@ final class DestinationGuideTests: XCTestCase {
                 globalZ: 22,
                 dwell: .infinity
             )],
-            gridKey: "osgrid")
+            gridKey: "osgrid"
+        )
         XCTAssertEqual(mapped.count, 1)
         XCTAssertEqual(mapped[0].visitorCount, Int.max)
     }
@@ -560,7 +562,8 @@ final class DestinationGuideTests: XCTestCase {
         }]}
         """
         let parsed = try DestinationGuideFeedParser.parseFeedJSON(
-            Data(json.utf8), gridKey: "agni")
+            Data(json.utf8), gridKey: "agni"
+        )
         XCTAssertEqual(parsed.items.count, 2)
         XCTAssertEqual(parsed.items[0].slurl, "secondlife://Boolean/64/128/1")
         XCTAssertEqual(parsed.items[0].visitorCount, 7)

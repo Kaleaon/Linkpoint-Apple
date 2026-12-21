@@ -567,7 +567,8 @@ enum MicRecorderShellPolicy {
         case (.recording, .tick(let seconds)):
             let clean = seconds.isFinite ? max(seconds, 0) : 0
             next.capturedSeconds = min(
-                state.capturedSeconds + clean, maximumCaptureSeconds)
+                state.capturedSeconds + clean, maximumCaptureSeconds
+            )
             if next.capturedSeconds >= maximumCaptureSeconds {
                 next.phase = .reviewing
             }
@@ -638,8 +639,8 @@ struct MicRecorderLabels: Equatable {
     var levelLabel = "Input Level"
     var permissionDenied =
         "Microphone permission is required to record a sound clip. "
-        + "You can still choose a .wav or .ogg file without "
-        + "microphone permission."
+            + "You can still choose a .wav or .ogg file without "
+            + "microphone permission."
     var play = "Play Preview"
     var playbackFailed = "Could not play back the recorded clip."
     var playbackProgress = "Playback Progress"
@@ -793,7 +794,8 @@ struct MicRecorderLabels: Equatable {
         _ value: String, key: L10nKey
     ) -> String? {
         let trimmed = value.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard !trimmed.isEmpty,
               trimmed != key.rawValue,
               !trimmed.contains("%"),
@@ -808,11 +810,13 @@ struct MicRecorderLabels: Equatable {
         _ value: String, key: L10nKey, placeholder: String
     ) -> String? {
         let trimmed = value.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard trimmed != key.rawValue,
               trimmed.components(separatedBy: placeholder).count == 2,
               trimmed.replacingOccurrences(
-                  of: placeholder, with: "").contains("%") == false,
+                  of: placeholder, with: ""
+              ).contains("%") == false,
               !trimmed.unicodeScalars.contains(where: {
                   CharacterSet.controlCharacters.contains($0)
               })

@@ -1957,8 +1957,8 @@ final class ParcelAudioPlayerController {
                 expectedContentLength = isChunked
                     ? nil
                     : parsed.headers["content-length"]
-                        .flatMap { Int64($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
-                        .flatMap { $0 > 0 ? $0 : nil }
+                    .flatMap { Int64($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+                    .flatMap { $0 > 0 ? $0 : nil }
 
                 ParcelAudioResourceLoaderDelegate.populateContentInformation(
                     for: loadingRequest,

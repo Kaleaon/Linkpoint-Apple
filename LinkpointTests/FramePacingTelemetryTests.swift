@@ -237,7 +237,7 @@ final class FramePacingTelemetryTests: XCTestCase {
         XCTAssertTrue(memory["totalPssMb"] is NSNull)
     }
 
-    func testSceneDiagnosticsFormatterRespectsRlvaHideLocationGate() throws {
+    func testSceneDiagnosticsFormatterRespectsRlvaHideLocationGate() {
         let snapshot = SceneDiagnostics.buildSnapshot(
             backend: .metalReduced,
             drawn: [],

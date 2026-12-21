@@ -255,24 +255,31 @@ final class RlvaSharedFolderPolicyTests: XCTestCase {
         var s = RlvaRestrictionStore()
         _ = s.handle(object: obj, behaviour: "touchhud", option: "", param: "n")
         XCTAssertNil(RlvaUiGateDecision.hudTouchBlockedNotice(
-            store: s, hudObjectId: hudA))
+            store: s, hudObjectId: hudA
+        ))
         s.enabled = true
         XCTAssertTrue(RlvaUiGateDecision.hudTouchBlockedNotice(
-            store: s, hudObjectId: hudA)?.contains("@touchhud") == true)
+            store: s, hudObjectId: hudA
+        )?.contains("@touchhud") == true)
         _ = s.handle(object: obj2, behaviour: "touchhud",
                      option: hudA.uuidString, param: "add")
         XCTAssertNil(RlvaUiGateDecision.hudTouchBlockedNotice(
-            store: s, hudObjectId: hudA))
+            store: s, hudObjectId: hudA
+        ))
         XCTAssertNotNil(RlvaUiGateDecision.hudTouchBlockedNotice(
-            store: s, hudObjectId: hudB))
+            store: s, hudObjectId: hudB
+        ))
         XCTAssertNotNil(RlvaUiGateDecision.hudTouchBlockedNotice(
-            store: s, hudObjectId: nil))
+            store: s, hudObjectId: nil
+        ))
         _ = s.handle(object: obj, behaviour: "showhud", option: "", param: "n")
         XCTAssertTrue(RlvaUiGateDecision.hudTouchBlockedNotice(
-            store: s, hudObjectId: hudA)?.contains("@showhud") == true)
+            store: s, hudObjectId: hudA
+        )?.contains("@showhud") == true)
         _ = s.handle(object: obj, behaviour: "clear", option: "", param: "force")
         XCTAssertNil(RlvaUiGateDecision.hudTouchBlockedNotice(
-            store: s, hudObjectId: hudA))
+            store: s, hudObjectId: hudA
+        ))
     }
 
     func testWorldTouchBlockedNotice() {
@@ -283,7 +290,8 @@ final class RlvaSharedFolderPolicyTests: XCTestCase {
         s.enabled = true
         XCTAssertFalse(s.canTouchWorldObject())
         XCTAssertTrue(RlvaUiGateDecision.worldTouchBlockedNotice(
-            store: s)?.contains("@touchall") == true)
+            store: s
+        )?.contains("@touchall") == true)
         // A per-HUD exception excepts that HUD, never world objects.
         _ = s.handle(object: obj2, behaviour: "touchhud",
                      option: hudA.uuidString, param: "add")
@@ -305,28 +313,33 @@ final class RlvaSharedFolderPolicyTests: XCTestCase {
         // Disabled RLVa receives everything.
         XCTAssertTrue(s.canReceiveIm(senderId: senderA))
         XCTAssertNil(RlvaUiGateDecision.receiveImBlockedNotice(
-            store: s, senderId: senderA))
+            store: s, senderId: senderA
+        ))
         XCTAssertFalse(RlvaUiGateDecision.decide(store: s).imReceiveBlocked)
         s.enabled = true
         XCTAssertFalse(s.canReceiveIm(senderId: senderA))
         XCTAssertTrue(RlvaUiGateDecision.decide(store: s).imReceiveBlocked)
         XCTAssertTrue(RlvaUiGateDecision.receiveImBlockedNotice(
-            store: s, senderId: senderA)?.contains("@recvim") == true)
+            store: s, senderId: senderA
+        )?.contains("@recvim") == true)
         XCTAssertNotNil(RlvaUiGateDecision.receiveImBlockedNotice(
-            store: s, senderId: nil))
+            store: s, senderId: nil
+        ))
         // A per-sender exception receives normally; others stay blocked.
         _ = s.handle(object: obj2, behaviour: "recvim",
                      option: senderA.uuidString, param: "add")
         XCTAssertTrue(s.canReceiveIm(senderId: senderA))
         XCTAssertNil(RlvaUiGateDecision.receiveImBlockedNotice(
-            store: s, senderId: senderA))
+            store: s, senderId: senderA
+        ))
         XCTAssertFalse(s.canReceiveIm(senderId: senderB))
         // Lifting the lock restores receiving for everyone.
         _ = s.handle(object: obj, behaviour: "recvim", option: "", param: "y")
         XCTAssertTrue(s.canReceiveIm(senderId: senderB))
         XCTAssertFalse(RlvaUiGateDecision.decide(store: s).imReceiveBlocked)
         XCTAssertNil(RlvaUiGateDecision.receiveImBlockedNotice(
-            store: s, senderId: senderB))
+            store: s, senderId: senderB
+        ))
     }
 
     func testTeleportLureGateAndNotice() {
@@ -337,39 +350,50 @@ final class RlvaSharedFolderPolicyTests: XCTestCase {
         // Disabled RLVa accepts every lure.
         XCTAssertTrue(s.canAcceptTeleportLure(senderId: senderA))
         XCTAssertNil(RlvaUiGateDecision.teleportLureBlockedNotice(
-            store: s, senderId: senderA))
+            store: s, senderId: senderA
+        ))
         XCTAssertFalse(RlvaUiGateDecision.decide(
-            store: s, lureSenderId: senderA).lureAcceptBlocked)
+            store: s, lureSenderId: senderA
+        ).lureAcceptBlocked)
         s.enabled = true
         XCTAssertFalse(s.canAcceptTeleportLure(senderId: senderA))
         XCTAssertTrue(RlvaUiGateDecision.decide(
-            store: s, lureSenderId: senderA).lureAcceptBlocked)
+            store: s, lureSenderId: senderA
+        ).lureAcceptBlocked)
         XCTAssertEqual(
             RlvaUiGateDecision.teleportLureBlockedNoticeKey(
-                store: s, senderId: senderA),
-            L10n.Shell.Rlva.teleportLureBlockedNotice)
+                store: s, senderId: senderA
+            ),
+            L10n.Shell.Rlva.teleportLureBlockedNotice
+        )
         XCTAssertTrue(RlvaUiGateDecision.teleportLureBlockedNotice(
-            store: s, senderId: senderA)?.contains("@tplure") == true)
+            store: s, senderId: senderA
+        )?.contains("@tplure") == true)
         XCTAssertNotNil(RlvaUiGateDecision.teleportLureBlockedNotice(
-            store: s, senderId: nil))
+            store: s, senderId: nil
+        ))
         // Locale form resolves through the catalog key.
         let en = Locale(identifier: "en")
         XCTAssertEqual(
             RlvaUiGateDecision.teleportLureBlockedNotice(
-                store: s, senderId: senderA, locale: en),
-            L10n.Shell.Rlva.teleportLureBlockedNotice.localized(in: en))
+                store: s, senderId: senderA, locale: en
+            ),
+            L10n.Shell.Rlva.teleportLureBlockedNotice.localized(in: en)
+        )
         // Per-sender exception accepts; others stay blocked.
         _ = s.handle(object: obj2, behaviour: "tplure",
                      option: senderA.uuidString, param: "add")
         XCTAssertTrue(s.canAcceptTeleportLure(senderId: senderA))
         XCTAssertNil(RlvaUiGateDecision.teleportLureBlockedNotice(
-            store: s, senderId: senderA))
+            store: s, senderId: senderA
+        ))
         XCTAssertFalse(s.canAcceptTeleportLure(senderId: senderB))
         // Lifting the lock restores accepting for everyone.
         _ = s.handle(object: obj, behaviour: "tplure", option: "", param: "y")
         XCTAssertTrue(s.canAcceptTeleportLure(senderId: senderB))
         XCTAssertNil(RlvaUiGateDecision.teleportLureBlockedNotice(
-            store: s, senderId: senderB))
+            store: s, senderId: senderB
+        ))
     }
 
     func testSendImGateAndNotice() {
@@ -380,28 +404,33 @@ final class RlvaSharedFolderPolicyTests: XCTestCase {
         // Disabled RLVa sends everything.
         XCTAssertTrue(s.canSendIm(targetId: targetA))
         XCTAssertNil(RlvaUiGateDecision.sendImBlockedNotice(
-            store: s, targetId: targetA))
+            store: s, targetId: targetA
+        ))
         XCTAssertFalse(RlvaUiGateDecision.decide(store: s).imSendBlocked)
         s.enabled = true
         XCTAssertFalse(s.canSendIm(targetId: targetA))
         XCTAssertTrue(RlvaUiGateDecision.decide(store: s).imSendBlocked)
         XCTAssertTrue(RlvaUiGateDecision.sendImBlockedNotice(
-            store: s, targetId: targetA)?.contains("@sendim") == true)
+            store: s, targetId: targetA
+        )?.contains("@sendim") == true)
         XCTAssertNotNil(RlvaUiGateDecision.sendImBlockedNotice(
-            store: s, targetId: nil))
+            store: s, targetId: nil
+        ))
         // A per-target exception sends normally; others stay blocked.
         _ = s.handle(object: obj2, behaviour: "sendim",
                      option: targetA.uuidString, param: "add")
         XCTAssertTrue(s.canSendIm(targetId: targetA))
         XCTAssertNil(RlvaUiGateDecision.sendImBlockedNotice(
-            store: s, targetId: targetA))
+            store: s, targetId: targetA
+        ))
         XCTAssertFalse(s.canSendIm(targetId: targetB))
         // Lifting the lock restores sending for everyone.
         _ = s.handle(object: obj, behaviour: "sendim", option: "", param: "y")
         XCTAssertTrue(s.canSendIm(targetId: targetB))
         XCTAssertFalse(RlvaUiGateDecision.decide(store: s).imSendBlocked)
         XCTAssertNil(RlvaUiGateDecision.sendImBlockedNotice(
-            store: s, targetId: targetB))
+            store: s, targetId: targetB
+        ))
     }
 
     func testClearAndReleaseDropSphere() {
@@ -847,9 +876,11 @@ final class RlvaSharedFolderPolicyTests: XCTestCase {
         XCTAssertTrue(RlvaUiGateDecision.decide(store: s).inventoryLocked)
         XCTAssertTrue(RlvaUiGateDecision.decide(store: s).worldMapLocked)
         XCTAssertTrue(RlvaUiGateDecision.inventoryBlockedNotice(
-            store: s)?.contains("@showinv") == true)
+            store: s
+        )?.contains("@showinv") == true)
         XCTAssertTrue(RlvaUiGateDecision.worldMapBlockedNotice(
-            store: s)?.contains("@showworldmap") == true)
+            store: s
+        )?.contains("@showworldmap") == true)
         // Lifting one lock leaves the other standing.
         _ = s.handle(object: obj, behaviour: "showinv",
                      option: "", param: "y")
@@ -875,46 +906,62 @@ final class RlvaSharedFolderPolicyTests: XCTestCase {
                    ("sendim", "", "n"), ("recvim", "", "n")])
         XCTAssertEqual(
             RlvaUiGateDecision.inventoryBlockedNoticeKey(store: s),
-            L10n.Shell.Rlva.inventoryBlockedNotice)
+            L10n.Shell.Rlva.inventoryBlockedNotice
+        )
         XCTAssertEqual(
             RlvaUiGateDecision.worldMapBlockedNoticeKey(store: s),
-            L10n.Shell.Rlva.worldMapBlockedNotice)
+            L10n.Shell.Rlva.worldMapBlockedNotice
+        )
         XCTAssertEqual(
             RlvaUiGateDecision.hudTouchBlockedNoticeKey(
-                store: s, hudObjectId: nil),
-            L10n.Shell.Rlva.hudHiddenNotice)
+                store: s, hudObjectId: nil
+            ),
+            L10n.Shell.Rlva.hudHiddenNotice
+        )
         XCTAssertEqual(
             RlvaUiGateDecision.worldTouchBlockedNoticeKey(store: s),
-            L10n.Shell.Rlva.worldTouchBlockedNotice)
+            L10n.Shell.Rlva.worldTouchBlockedNotice
+        )
         XCTAssertEqual(
             RlvaUiGateDecision.sendImBlockedNoticeKey(
-                store: s, targetId: nil),
-            L10n.Shell.Rlva.sendImBlockedNotice)
+                store: s, targetId: nil
+            ),
+            L10n.Shell.Rlva.sendImBlockedNotice
+        )
         XCTAssertEqual(
             RlvaUiGateDecision.receiveImBlockedNoticeKey(
-                store: s, senderId: nil),
-            L10n.Shell.Rlva.receiveImBlockedNotice)
+                store: s, senderId: nil
+            ),
+            L10n.Shell.Rlva.receiveImBlockedNotice
+        )
         // No locale passed: exact shipped English.
         XCTAssertEqual(
             RlvaUiGateDecision.inventoryBlockedNotice(store: s),
-            "Inventory is hidden by an RLVa restriction (@showinv).")
+            "Inventory is hidden by an RLVa restriction (@showinv)."
+        )
         // Cycle 734: touch/send-IM hosts pass their
         // environment locale; the string form then
         // resolves through the catalog key.
         let en = Locale(identifier: "en")
         XCTAssertEqual(
             RlvaUiGateDecision.hudTouchBlockedNotice(
-                store: s, hudObjectId: nil, locale: en),
-            L10n.Shell.Rlva.hudHiddenNotice.localized(in: en))
+                store: s, hudObjectId: nil, locale: en
+            ),
+            L10n.Shell.Rlva.hudHiddenNotice.localized(in: en)
+        )
         XCTAssertEqual(
             RlvaUiGateDecision.worldTouchBlockedNotice(
-                store: s, locale: en),
+                store: s, locale: en
+            ),
             L10n.Shell.Rlva.worldTouchBlockedNotice
-                .localized(in: en))
+                .localized(in: en)
+        )
         XCTAssertEqual(
             RlvaUiGateDecision.sendImBlockedNotice(
-                store: s, targetId: nil, locale: en),
-            L10n.Shell.Rlva.sendImBlockedNotice.localized(in: en))
+                store: s, targetId: nil, locale: en
+            ),
+            L10n.Shell.Rlva.sendImBlockedNotice.localized(in: en)
+        )
         // Session 1491: the receive-IM banner hosts
         // (list global form, thread/detached per-partner
         // form) pass their environment locale the same
@@ -922,18 +969,25 @@ final class RlvaSharedFolderPolicyTests: XCTestCase {
         // with a locale passed.
         XCTAssertEqual(
             RlvaUiGateDecision.receiveImBlockedNotice(
-                store: s, senderId: nil, locale: en),
-            L10n.Shell.Rlva.receiveImBlockedNotice.localized(in: en))
+                store: s, senderId: nil, locale: en
+            ),
+            L10n.Shell.Rlva.receiveImBlockedNotice.localized(in: en)
+        )
         let excepted = UUID(
-            uuidString: "55555555-5555-5555-5555-555555555555")!
+            uuidString: "55555555-5555-5555-5555-555555555555"
+        )!
         _ = s.handle(object: obj2, behaviour: "recvim",
                      option: excepted.uuidString, param: "add")
         XCTAssertNil(
             RlvaUiGateDecision.receiveImBlockedNotice(
-                store: s, senderId: excepted, locale: en))
+                store: s, senderId: excepted, locale: en
+            )
+        )
         XCTAssertNotNil(
             RlvaUiGateDecision.receiveImBlockedNotice(
-                store: s, senderId: nil, locale: en))
+                store: s, senderId: nil, locale: en
+            )
+        )
     }
 
     func testChatSenderDisplayNameGate() {
@@ -941,21 +995,26 @@ final class RlvaSharedFolderPolicyTests: XCTestCase {
         // Lock off: real names, empty keeps fallback.
         XCTAssertEqual(RlvaUiGateDecision.chatSenderDisplayName(
             "Ada Resident", outgoing: false, isObject: false,
-            hideNames: false, fallback: f), "Ada Resident")
+            hideNames: false, fallback: f
+        ), "Ada Resident")
         XCTAssertEqual(RlvaUiGateDecision.chatSenderDisplayName(
             "", outgoing: false, isObject: false,
-            hideNames: false, fallback: f), f)
+            hideNames: false, fallback: f
+        ), f)
         // Lock on: other residents anonymised, self and
         // object senders keep their names.
         XCTAssertEqual(RlvaUiGateDecision.chatSenderDisplayName(
             "Ada Resident", outgoing: false, isObject: false,
-            hideNames: true, fallback: f), f)
+            hideNames: true, fallback: f
+        ), f)
         XCTAssertEqual(RlvaUiGateDecision.chatSenderDisplayName(
             "Me Myself", outgoing: true, isObject: false,
-            hideNames: true, fallback: f), "Me Myself")
+            hideNames: true, fallback: f
+        ), "Me Myself")
         XCTAssertEqual(RlvaUiGateDecision.chatSenderDisplayName(
             "Greeter Object", outgoing: false, isObject: true,
-            hideNames: true, fallback: f), "Greeter Object")
+            hideNames: true, fallback: f
+        ), "Greeter Object")
     }
 
     func testShowNamesAndShowLocDisplayGates() {
@@ -966,9 +1025,11 @@ final class RlvaSharedFolderPolicyTests: XCTestCase {
                      option: "", param: "n")
         // Disabled RLVa shows everything.
         XCTAssertEqual(RlvaUiGateDecision.displayResidentName(
-            "Ada Resident", store: s), "Ada Resident")
+            "Ada Resident", store: s
+        ), "Ada Resident")
         XCTAssertEqual(RlvaUiGateDecision.displayLocationName(
-            "Beta", store: s, fallback: "Unknown"), "Beta")
+            "Beta", store: s, fallback: "Unknown"
+        ), "Beta")
         XCTAssertFalse(RlvaUiGateDecision.decide(store: s).hideNames)
         XCTAssertFalse(RlvaUiGateDecision.decide(store: s).hideLocation)
         s.enabled = true
@@ -977,16 +1038,19 @@ final class RlvaSharedFolderPolicyTests: XCTestCase {
         XCTAssertTrue(RlvaUiGateDecision.decide(store: s).hideNames)
         XCTAssertTrue(RlvaUiGateDecision.decide(store: s).hideLocation)
         XCTAssertNil(RlvaUiGateDecision.displayResidentName(
-            "Ada Resident", store: s))
+            "Ada Resident", store: s
+        ))
         XCTAssertEqual(RlvaUiGateDecision.displayLocationName(
-            "Beta", store: s, fallback: "Unknown"), "Unknown")
+            "Beta", store: s, fallback: "Unknown"
+        ), "Unknown")
         // @shownametags alone keeps names hidden.
         _ = s.handle(object: obj, behaviour: "shownames",
                      option: "", param: "y")
         _ = s.handle(object: obj, behaviour: "shownametags",
                      option: "", param: "n")
         XCTAssertNil(RlvaUiGateDecision.displayResidentName(
-            "Ada Resident", store: s))
+            "Ada Resident", store: s
+        ))
         // Lifting the locks restores display; blank location
         // names keep the fallback and real names are trimmed.
         _ = s.handle(object: obj, behaviour: "shownametags",
@@ -994,13 +1058,17 @@ final class RlvaSharedFolderPolicyTests: XCTestCase {
         _ = s.handle(object: obj, behaviour: "showloc",
                      option: "", param: "y")
         XCTAssertEqual(RlvaUiGateDecision.displayResidentName(
-            "Ada Resident", store: s), "Ada Resident")
+            "Ada Resident", store: s
+        ), "Ada Resident")
         XCTAssertEqual(RlvaUiGateDecision.displayLocationName(
-            "  Beta  ", store: s, fallback: "Unknown"), "Beta")
+            "  Beta  ", store: s, fallback: "Unknown"
+        ), "Beta")
         XCTAssertEqual(RlvaUiGateDecision.displayLocationName(
-            "   ", store: s, fallback: "Unknown"), "Unknown")
+            "   ", store: s, fallback: "Unknown"
+        ), "Unknown")
         XCTAssertEqual(RlvaUiGateDecision.displayLocationName(
-            nil, store: s, fallback: "Unknown"), "Unknown")
+            nil, store: s, fallback: "Unknown"
+        ), "Unknown")
     }
 
     func testTelemetryRegionNameShowlocGate() {
@@ -1011,14 +1079,18 @@ final class RlvaSharedFolderPolicyTests: XCTestCase {
         // becomes the explicit hidden marker; unlocked names
         // pass through trimmed.
         XCTAssertEqual(RlvaUiGateDecision.telemetryRegionName(
-            "  Beta  ", hideLocation: false), "Beta")
+            "  Beta  ", hideLocation: false
+        ), "Beta")
         XCTAssertEqual(RlvaUiGateDecision.telemetryRegionName(
-            "Beta", hideLocation: true),
-            "hidden by an RLVa restriction (@showloc)")
+            "Beta", hideLocation: true
+        ),
+        "hidden by an RLVa restriction (@showloc)")
         XCTAssertEqual(RlvaUiGateDecision.telemetryRegionName(
-            "   ", hideLocation: true), "")
+            "   ", hideLocation: true
+        ), "")
         XCTAssertEqual(RlvaUiGateDecision.telemetryRegionName(
-            "", hideLocation: false), "")
+            "", hideLocation: false
+        ), "")
     }
 
     func testFarTouchLimitAndNotice() {
@@ -1028,25 +1100,32 @@ final class RlvaSharedFolderPolicyTests: XCTestCase {
         XCTAssertEqual(s.maxTouchDistanceMeters(), 2.5)
         XCTAssertEqual(
             RlvaUiGateDecision.farTouchBlockedNotice(
-                maxTouchMeters: s.maxTouchDistanceMeters(), distanceMeters: 4, isHudOrSelfAttached: false),
-            "Touch is blocked by RLVa beyond 2.5 m.")
+                maxTouchMeters: s.maxTouchDistanceMeters(), distanceMeters: 4, isHudOrSelfAttached: false
+            ),
+            "Touch is blocked by RLVa beyond 2.5 m."
+        )
         // Within reach, at the epsilon edge, HUD-exempt and
         // unknown-distance touches all proceed.
         XCTAssertNil(RlvaUiGateDecision.farTouchBlockedNotice(
-            maxTouchMeters: s.maxTouchDistanceMeters(), distanceMeters: 2.5, isHudOrSelfAttached: false))
+            maxTouchMeters: s.maxTouchDistanceMeters(), distanceMeters: 2.5, isHudOrSelfAttached: false
+        ))
         XCTAssertNil(RlvaUiGateDecision.farTouchBlockedNotice(
-            maxTouchMeters: s.maxTouchDistanceMeters(), distanceMeters: 99, isHudOrSelfAttached: true))
+            maxTouchMeters: s.maxTouchDistanceMeters(), distanceMeters: 99, isHudOrSelfAttached: true
+        ))
         XCTAssertNil(RlvaUiGateDecision.farTouchBlockedNotice(
-            maxTouchMeters: s.maxTouchDistanceMeters(), distanceMeters: nil, isHudOrSelfAttached: false))
+            maxTouchMeters: s.maxTouchDistanceMeters(), distanceMeters: nil, isHudOrSelfAttached: false
+        ))
         // No limit set, and RLVa disabled: never blocks.
         let none = store([("touchall", "", "n")])
         XCTAssertNil(none.maxTouchDistanceMeters())
         XCTAssertNil(RlvaUiGateDecision.farTouchBlockedNotice(
-            maxTouchMeters: none.maxTouchDistanceMeters(), distanceMeters: 99, isHudOrSelfAttached: false))
+            maxTouchMeters: none.maxTouchDistanceMeters(), distanceMeters: 99, isHudOrSelfAttached: false
+        ))
         var off = s; off.enabled = false
         XCTAssertNil(off.maxTouchDistanceMeters())
         XCTAssertNil(RlvaUiGateDecision.farTouchBlockedNotice(
-            maxTouchMeters: off.maxTouchDistanceMeters(), distanceMeters: 99, isHudOrSelfAttached: false))
+            maxTouchMeters: off.maxTouchDistanceMeters(), distanceMeters: 99, isHudOrSelfAttached: false
+        ))
     }
 
     func testFarTouchNoticeLocalized() {
@@ -1054,22 +1133,29 @@ final class RlvaSharedFolderPolicyTests: XCTestCase {
         // No locale: shipped English, byte-for-byte.
         XCTAssertEqual(
             RlvaUiGateDecision.farTouchBlockedNotice(
-                maxTouchMeters: s.maxTouchDistanceMeters(), distanceMeters: 4, isHudOrSelfAttached: false),
-            "Touch is blocked by RLVa beyond 2.5 m.")
+                maxTouchMeters: s.maxTouchDistanceMeters(), distanceMeters: 4, isHudOrSelfAttached: false
+            ),
+            "Touch is blocked by RLVa beyond 2.5 m."
+        )
         // Locale form resolves through the catalog key with
         // the limit substituted for {distance}.
         let en = Locale(identifier: "en")
         XCTAssertEqual(
             RlvaUiGateDecision.farTouchBlockedNotice(
                 maxTouchMeters: s.maxTouchDistanceMeters(), distanceMeters: 4,
-                isHudOrSelfAttached: false, locale: en),
+                isHudOrSelfAttached: false, locale: en
+            ),
             L10n.Shell.Rlva.farTouchBlockedNotice.formatted(
-                in: en, ["distance": "2.5"]))
+                in: en, ["distance": "2.5"]
+            )
+        )
         XCTAssertTrue(L10n.Shell.Rlva.allKeys.contains(
-            L10n.Shell.Rlva.farTouchBlockedNotice))
+            L10n.Shell.Rlva.farTouchBlockedNotice
+        ))
         // Within reach stays nil in the locale form too.
         XCTAssertNil(RlvaUiGateDecision.farTouchBlockedNotice(
             maxTouchMeters: s.maxTouchDistanceMeters(), distanceMeters: 2.5,
-            isHudOrSelfAttached: false, locale: en))
+            isHudOrSelfAttached: false, locale: en
+        ))
     }
 }

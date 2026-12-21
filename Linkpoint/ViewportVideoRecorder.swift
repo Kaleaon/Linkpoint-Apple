@@ -74,7 +74,7 @@
             guard let videoTrack = try? await asset.loadTracks(withMediaType: .video).first else {
                 return nil
             }
-            let formatDescriptions = (try? await videoTrack.load(.formatDescriptions)) ?? []
+            let formatDescriptions = await (try? videoTrack.load(.formatDescriptions)) ?? []
             guard let sourceFormatDesc = formatDescriptions.first else {
                 return nil
             }

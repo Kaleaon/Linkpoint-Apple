@@ -109,7 +109,7 @@
       }
     ]
   },
-  "max_unwired_policy_symbols": 1887,
+  "max_unwired_policy_symbols": 1885,
   "unwired_policy_symbols": {
     "Linkpoint/AgentWearablesCofSyncPolicy.swift": [
       "AgentWearablesCofSyncPolicy.decodedEntryCount",
@@ -489,8 +489,7 @@
       "EepSettingsPolicy.isUsableAssetID",
       "EepSettingsPolicy.maxDayLengthSeconds",
       "EepSettingsPolicy.searchStaysVisibleAboveKeyboard",
-      "EepSettingsPolicy.sheetDetents",
-      "EepSettingsPolicy.visibleRows"
+      "EepSettingsPolicy.sheetDetents"
     ],
     "Linkpoint/EffectsBudgetPolicy.swift": [
       "EffectsBudgetPolicy.absoluteMaxLocalLights",
@@ -2160,7 +2159,6 @@
       "VoiceMirrorGate.isQuarantined"
     ],
     "Linkpoint/VoiceParityPolicy.swift": [
-      "MicRecorderFailurePolicy.encodeDisplayMessage",
       "VoiceParityPolicy.audioStreamId",
       "VoiceParityPolicy.audioTrackId",
       "VoiceParityPolicy.cameraForwardMinLength",

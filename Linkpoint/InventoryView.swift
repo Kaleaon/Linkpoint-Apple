@@ -2236,12 +2236,12 @@ private struct InventoryPaneView: View {
         }
         .listStyle(.plain)
         .background {
-            GeometryReader { proxy in
+            GeometryReader { geometry in
                 Color.clear
                     .onAppear {
-                        containerWidth = Double(proxy.size.width)
+                        containerWidth = Double(geometry.size.width)
                     }
-                    .onChange(of: proxy.size.width) { _, width in
+                    .onChange(of: geometry.size.width) { _, width in
                         containerWidth = Double(width)
                     }
             }

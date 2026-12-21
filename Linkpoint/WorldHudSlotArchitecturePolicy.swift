@@ -253,7 +253,6 @@ enum WorldHudSlotArchitecture {
         camControlsExpanded || activeToolPresent || pickPresent || sharedMediaPresent
     }
 
-
     /// Minimum unoccluded clear span before the banner falls
     /// back to symmetric margins (Android
     /// `HUD_TOP_BANNER_MIN_CLEAR_SPAN`).

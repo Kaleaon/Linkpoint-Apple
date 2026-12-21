@@ -85,11 +85,14 @@ struct LoginRecentRegion: Equatable, Hashable, Identifiable {
         regionName = entry.regionName.trimmingCharacters(in: .whitespacesAndNewlines)
         regionHandle = entry.regionHandle
         x = LoginRecentRegion.clampedRoundedCoordinate(
-            entry.x, minimum: SlurlParser.minXY, maximum: SlurlParser.maxXY)
+            entry.x, minimum: SlurlParser.minXY, maximum: SlurlParser.maxXY
+        )
         y = LoginRecentRegion.clampedRoundedCoordinate(
-            entry.y, minimum: SlurlParser.minXY, maximum: SlurlParser.maxXY)
+            entry.y, minimum: SlurlParser.minXY, maximum: SlurlParser.maxXY
+        )
         z = LoginRecentRegion.clampedRoundedCoordinate(
-            entry.z, minimum: SlurlParser.minZ, maximum: SlurlParser.maxZ)
+            entry.z, minimum: SlurlParser.minZ, maximum: SlurlParser.maxZ
+        )
         timestampMs = entry.timestampMs
     }
 
@@ -249,11 +252,14 @@ enum LoginDestinationStore {
         }
 
         let clampedX = clampedCoordinate(
-            x, minimum: SlurlParser.minXY, maximum: SlurlParser.maxXY)
+            x, minimum: SlurlParser.minXY, maximum: SlurlParser.maxXY
+        )
         let clampedY = clampedCoordinate(
-            y, minimum: SlurlParser.minXY, maximum: SlurlParser.maxXY)
+            y, minimum: SlurlParser.minXY, maximum: SlurlParser.maxXY
+        )
         let clampedZ = clampedCoordinate(
-            z, minimum: SlurlParser.minZ, maximum: SlurlParser.maxZ)
+            z, minimum: SlurlParser.minZ, maximum: SlurlParser.maxZ
+        )
         let incoming = TeleportHistoryEntry(
             regionName: trimmedRegion,
             regionHandle: regionHandle,

@@ -575,7 +575,8 @@ struct RegionRestartEvacuationControlsView: View {
         RegionRestartEvacuationPolicy.displayLabel(
             name: landmark.label,
             fallbackName: L10n.Shell.RegionRestart
-                .landmarkFallbackName.localized(in: locale))
+                .landmarkFallbackName.localized(in: locale)
+        )
     }
 
     private var effectiveSelectedLandmarkId: String {

@@ -1391,18 +1391,18 @@ extension SharedStateSimStatsPolicyTests {
                 .resolve { key in
                     if key
                         == L10n.Shell.InventoryExt
-                            .clipboardPasteFailed {
+                        .clipboardPasteFailed {
                         return "Einf\u{00FC}gen fehlgeschlagen"
                     }
                     if key
                         == L10n.Shell.InventoryExt
-                            .clipboardPasteAsLinkFailed {
+                        .clipboardPasteAsLinkFailed {
                         return "Als Link einf\u{00FC}gen "
                             + "fehlgeschlagen"
                     }
                     if key
                         == L10n.Shell.InventoryExt
-                            .textureUuidClipLabel {
+                        .textureUuidClipLabel {
                         return "Textur-UUID"
                     }
                     return key.rawValue
@@ -1418,7 +1418,7 @@ extension SharedStateSimStatsPolicyTests {
                 .resolve { key in
                     key
                         == L10n.Shell.InventoryExt
-                            .clipboardPasteFailed
+                        .clipboardPasteFailed
                         ? "Konnte %1$@ nicht einf\u{00FC}gen"
                         : key.rawValue
                 }
@@ -1467,13 +1467,17 @@ final class ProfileClassifiedAndUuidClipLabelsTests: XCTestCase {
     func testCatalogKeys() {
         XCTAssertEqual(
             L10n.Profile.classifiedDefaultTitle.rawValue,
-            "profile.classified_default_title")
+            "profile.classified_default_title"
+        )
         XCTAssertEqual(
             L10n.Profile.residentUuidClipLabel.rawValue,
-            "profile.resident_uuid_clip_label")
+            "profile.resident_uuid_clip_label"
+        )
         XCTAssertTrue(L10n.Profile.allKeys.contains(
-            L10n.Profile.classifiedDefaultTitle))
+            L10n.Profile.classifiedDefaultTitle
+        ))
         XCTAssertTrue(L10n.Profile.allKeys.contains(
-            L10n.Profile.residentUuidClipLabel))
+            L10n.Profile.residentUuidClipLabel
+        ))
     }
 }

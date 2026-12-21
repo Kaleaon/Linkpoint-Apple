@@ -241,10 +241,8 @@ final class FilamatCacheStore: @unchecked Sendable {
     func clearCache() -> Int {
         lock.withLock {
             var deleted = 0
-            for entry in entriesLocked() {
-                if (try? fileManager.removeItem(at: entry.url)) != nil {
-                    deleted += 1
-                }
+            for entry in entriesLocked() where (try? fileManager.removeItem(at: entry.url)) != nil {
+                deleted += 1
             }
             return deleted
         }

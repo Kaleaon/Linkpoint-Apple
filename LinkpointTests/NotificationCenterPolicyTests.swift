@@ -420,17 +420,17 @@ final class NotificationCenterPolicyTests: XCTestCase {
                     }
                     if key
                         == L10n.Shell.Notifications
-                            .bellSecurityWarningCd {
+                        .bellSecurityWarningCd {
                         return "Sicherheitswarnung ausstehend"
                     }
                     if key
                         == L10n.Shell.Notifications
-                            .bellDoNotDisturbCd {
+                        .bellDoNotDisturbCd {
                         return "Nicht st\u{00F6}ren aktiviert"
                     }
                     if key
                         == L10n.Shell.Calendar
-                            .saveEventChooserTitle {
+                        .saveEventChooserTitle {
                         return "Termin speichern"
                     }
                     return key.rawValue
@@ -493,6 +493,7 @@ final class ScriptCautionAndGroupNoticeLabelsTests: XCTestCase {
             "Party"
         )
     }
+
     func testLocalizedResolveAndLiteralArgs() {
         let german = ScriptCautionAndGroupNoticeLabels
             .resolve { key in
@@ -519,6 +520,7 @@ final class ScriptCautionAndGroupNoticeLabelsTests: XCTestCase {
             "Gruppenmitteilung"
         )
     }
+
     func testBrokenValuesDegradeToEnglish() {
         let broken = ScriptCautionAndGroupNoticeLabels
             .resolve { key in

@@ -3623,8 +3623,7 @@ struct BuildStudioSaleAndStatusLabels {
     static let english = BuildStudioSaleAndStatusLabels()
 
     static func localized(in locale: Locale)
-        -> BuildStudioSaleAndStatusLabels
-    {
+        -> BuildStudioSaleAndStatusLabels {
         resolve { $0.localized(in: locale) }
     }
 
@@ -3677,7 +3676,8 @@ struct BuildStudioSaleAndStatusLabels {
         _ value: String, key: L10nKey
     ) -> String? {
         let trimmed = value.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard !trimmed.isEmpty,
               trimmed != key.rawValue,
               !trimmed.contains("%"),

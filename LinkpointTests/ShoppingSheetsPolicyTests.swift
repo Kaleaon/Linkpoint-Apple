@@ -426,20 +426,24 @@ final class ObjectBuyNextOwnerPermLabelsTests: XCTestCase {
         )
         XCTAssertEqual(
             ObjectBuySheetLogic.formatNextOwnerPerms(
-                mask: 0x0000_E000, labels: labels),
-            "Kopie · Ändern · Übertragung")
+                mask: 0x0000_E000, labels: labels
+            ),
+            "Kopie · Ändern · Übertragung"
+        )
         XCTAssertEqual(
             ObjectBuySheetLogic.formatNextOwnerPerms(
-                mask: 0, labels: labels),
-            "Keine Übertragung")
+                mask: 0, labels: labels
+            ),
+            "Keine Übertragung"
+        )
         XCTAssertEqual(
             ObjectBuySheetLogic.formatNextOwnerPerms(mask: 0),
-            "No transfer")
+            "No transfer"
+        )
     }
 
     func testResolveDegradesPerField() {
-        let labels = ObjectBuyNextOwnerPermLabels.resolve {
-            key in
+        let labels = ObjectBuyNextOwnerPermLabels.resolve { key in
             switch key.rawValue {
             case "shell.common.copy": return "Kopieren"
             case "shell.upload.modify": return "  "

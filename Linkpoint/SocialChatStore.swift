@@ -932,7 +932,8 @@ final class SocialChatStore {
                     fromGroup: false
                 )
                 typingPeerExpiry.noteStop(
-                    peer: senderId.uuidString.lowercased())
+                    peer: senderId.uuidString.lowercased()
+                )
                 let resolvedSenderName = entry.fromName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                     ? (resolveViewerUriAgentName(for: entry.partnerId) ?? "Resident")
                     : entry.fromName
@@ -4396,7 +4397,8 @@ final class SocialChatStore {
         case NotificationCenterPolicy.imTypingStart:
             if typingPeers.contains(peer) {
                 typingPeerExpiry.noteStart(
-                    peer: peer, nowMs: Self.typingNowMs())
+                    peer: peer, nowMs: Self.typingNowMs()
+                )
                 armTypingPeerExpiry()
             }
         case NotificationCenterPolicy.imTypingStop:
@@ -5605,7 +5607,8 @@ final class SocialChatStore {
         for member in plan.recipients {
             let result = offerTeleport(
                 toId: member.id, name: member.name,
-                message: message, locale: locale)
+                message: message, locale: locale
+            )
             if case .succeeded = result {
                 sent += 1
             }

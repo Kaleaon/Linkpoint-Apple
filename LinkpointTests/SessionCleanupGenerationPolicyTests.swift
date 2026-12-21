@@ -1,9 +1,9 @@
 import XCTest
 
 #if canImport(LinkpointCore)
-@testable import LinkpointCore
+    @testable import LinkpointCore
 #else
-@testable import Linkpoint
+    @testable import Linkpoint
 #endif
 
 final class SessionCleanupGenerationPolicyTests: XCTestCase {
@@ -24,7 +24,8 @@ final class SessionCleanupGenerationPolicyTests: XCTestCase {
         policy.markConnected(generation: new)
         XCTAssertFalse(policy.shouldRunDisconnectCleanup(capturedGeneration: old))
         XCTAssertFalse(
-            policy.shouldClearAccountStateOnGridSwitch(capturedGeneration: old))
+            policy.shouldClearAccountStateOnGridSwitch(capturedGeneration: old)
+        )
     }
 
     func testStaleDisconnectWhileConnectingSkipped() {
@@ -49,10 +50,12 @@ final class SessionCleanupGenerationPolicyTests: XCTestCase {
         var policy = SessionCleanupGenerationPolicy()
         let token = policy.beginConnect()
         XCTAssertTrue(
-            policy.shouldClearAccountStateOnGridSwitch(capturedGeneration: token))
+            policy.shouldClearAccountStateOnGridSwitch(capturedGeneration: token)
+        )
         policy.markConnected(generation: token)
         XCTAssertFalse(
-            policy.shouldClearAccountStateOnGridSwitch(capturedGeneration: token))
+            policy.shouldClearAccountStateOnGridSwitch(capturedGeneration: token)
+        )
     }
 
     func testStaleMarkCallsIgnored() {

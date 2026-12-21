@@ -398,7 +398,7 @@ final class LocalTextureAndCaptureTests: XCTestCase {
         XCTAssertEqual(buffer.maxSamples, 1_323_000)
 
         let oneSecondChunk = [Int16](repeating: 4_096, count: 44_100)
-        for _ in 0..<30 {
+        for _ in 0 ..< 30 {
             XCTAssertEqual(buffer.append(oneSecondChunk), 44_100)
         }
         XCTAssertTrue(buffer.isFull)

@@ -1130,19 +1130,24 @@ final class BuildStudioSaleAndStatusLabelsTests: XCTestCase {
         }
         XCTAssertEqual(
             labels.blankTextureName,
-            "L:world_build_studio_blank_texture_name")
+            "L:world_build_studio_blank_texture_name"
+        )
         XCTAssertEqual(
             labels.saleLabel(for: .notForSale),
-            "L:inventory_properties_sale_none")
+            "L:inventory_properties_sale_none"
+        )
         XCTAssertEqual(
             labels.saleLabel(for: .contents),
-            "L:inventory_properties_sale_contents")
+            "L:inventory_properties_sale_contents"
+        )
         XCTAssertTrue(
             labels.multiSelectStatus(enabled: true)
-                .hasSuffix("status_multi_select_on"))
+                .hasSuffix("status_multi_select_on")
+        )
         XCTAssertTrue(
             labels.multiSelectStatus(enabled: false)
-                .hasSuffix("status_multi_select_off"))
+                .hasSuffix("status_multi_select_off")
+        )
     }
 
     func testResolveDegradesPerFieldToEnglish() {
@@ -1160,13 +1165,16 @@ final class BuildStudioSaleAndStatusLabelsTests: XCTestCase {
         }
         let english = BuildStudioSaleAndStatusLabels.english
         XCTAssertEqual(
-            labels.blankTextureName, english.blankTextureName)
+            labels.blankTextureName, english.blankTextureName
+        )
         XCTAssertEqual(labels.saleCopy, english.saleCopy)
         XCTAssertEqual(
-            labels.saleOriginal, english.saleOriginal)
+            labels.saleOriginal, english.saleOriginal
+        )
         XCTAssertEqual(
             labels.saleNone,
-            "OK inventory_properties_sale_none")
+            "OK inventory_properties_sale_none"
+        )
     }
 
     func testEnglishDefaultsMatchAndroid() {
@@ -1174,7 +1182,8 @@ final class BuildStudioSaleAndStatusLabelsTests: XCTestCase {
         XCTAssertEqual(english.blankTextureName, "Blank Texture")
         XCTAssertEqual(english.multiSelectOff, "Multi-select off")
         XCTAssertEqual(
-            english.saleLabel(for: .original), "Original")
+            english.saleLabel(for: .original), "Original"
+        )
         XCTAssertEqual(english.saleLabel(for: .copy), "Copy")
     }
 }

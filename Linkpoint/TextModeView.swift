@@ -291,7 +291,8 @@ struct TextModeView: View {
         ) {
         case .dispatchThenSuccessHaptic:
             commerceInventoryStore.touchObject(
-                localId: object.localId)
+                localId: object.localId
+            )
             #if canImport(UIKit)
                 UINotificationFeedbackGenerator()
                     .notificationOccurred(.success)

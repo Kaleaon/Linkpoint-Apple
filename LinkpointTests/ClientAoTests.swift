@@ -1092,7 +1092,8 @@ final class ClientAoTests: XCTestCase {
              "FLY_UP", "FLY_DOWN", "SIT", "GROUND_SIT", "PRE_JUMP",
              "JUMP", "FALL", "LAND", "SOFT_LAND", "CROUCH",
              "CROUCH_WALK", "TURN_LEFT", "TURN_RIGHT", "SWIM_IDLE",
-             "SWIM_FORWARD", "SWIM_UP", "SWIM_DOWN", "TYPING"])
+             "SWIM_FORWARD", "SWIM_UP", "SWIM_DOWN", "TYPING"]
+        )
         XCTAssertEqual(ClientAoSlot.flySlow.label, "Flying Slow")
         XCTAssertEqual(ClientAoSlot.swimIdle.shortLabel, "Float")
         XCTAssertEqual(ClientAoSlot.fromKey(" swim_up "), .swimUp)

@@ -321,7 +321,7 @@ final class McpAppShellPolicyTests: XCTestCase {
                 )
             ),
             "Verbindet erneut (%2$lld)\u{2026} \u{00B7} "
-            + "erneut in 2s"
+                + "erneut in 2s"
         )
         XCTAssertEqual(labels.text(for: .connected), "Verbunden")
         XCTAssertEqual(labels.text(for: .off), "Off")
