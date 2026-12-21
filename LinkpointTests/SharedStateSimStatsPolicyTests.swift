@@ -1521,3 +1521,39 @@ final class ProfileClassifiedAndUuidClipLabelsTests: XCTestCase {
         ))
     }
 }
+
+// MARK: - OarImportOpenFailureLabels (session 1722)
+
+final class OarImportOpenFailureLabelsTests: XCTestCase {
+    func testEnglishDefault() {
+        XCTAssertEqual(
+            OarImportOpenFailureLabels.english.openFailed,
+            "Unable to open selected OAR archive"
+        )
+    }
+
+    func testLocalizedResolveAndDegradation() {
+        let de = OarImportOpenFailureLabels.resolve { key in
+            key == L10n.OfflineGrid.oarImportOpenFailed
+                ? "Ausgew\u{00E4}hltes OAR-Archiv konnte "
+                    + "nicht ge\u{00F6}ffnet werden"
+                : key.rawValue
+        }
+        XCTAssertTrue(de.openFailed.hasPrefix("Ausgew"))
+        XCTAssertTrue(de.openFailed.hasSuffix("werden"))
+        for bad in ["", "offlinegrid.oar_import_open_failed",
+                    "shell_dest_oar_import_open_failed",
+                    "Bad %1$@", "Bad\u{0007}Title"] {
+            let degraded =
+                OarImportOpenFailureLabels.resolve { _ in bad }
+            XCTAssertEqual(degraded, .english)
+        }
+        XCTAssertEqual(
+            L10n.OfflineGrid.oarImportOpenFailed.rawValue,
+            "offlinegrid.oar_import_open_failed"
+        )
+        XCTAssertTrue(L10n.OfflineGrid.allKeys.contains(
+            L10n.OfflineGrid.oarImportOpenFailed
+        ))
+    }
+}

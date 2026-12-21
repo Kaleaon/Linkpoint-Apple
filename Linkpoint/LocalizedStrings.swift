@@ -344,6 +344,7 @@ public enum LocalizedStrings {
         public static let clearCache = L10nKey(rawValue: "offlinegrid.clear_cache")
         public static let firstName = L10nKey(rawValue: "offlinegrid.first_name")
         public static let importOar = L10nKey(rawValue: "offlinegrid.import_oar")
+        public static let oarImportOpenFailed = L10nKey(rawValue: "offlinegrid.oar_import_open_failed")
         public static let lastName = L10nKey(rawValue: "offlinegrid.last_name")
         public static let localPassword = L10nKey(rawValue: "offlinegrid.local_password")
         public static let retryReconnection = L10nKey(rawValue: "offlinegrid.retry_reconnection")
@@ -351,7 +352,7 @@ public enum LocalizedStrings {
         public static let toggleGridStatus = L10nKey(rawValue: "offlinegrid.toggle_grid_status")
         public static let typePlaceholder = L10nKey(rawValue: "offlinegrid.type_placeholder")
         public static let uploadToSl = L10nKey(rawValue: "offlinegrid.upload_to_sl")
-        public static let allKeys: [L10nKey] = [accountSetup, addAsset, assetTitle, assetTitlePlaceholder, assetType, cancelModal, cancelRecovery, clearCache, firstName, importOar, lastName, localPassword, retryReconnection, saveAccount, toggleGridStatus, typePlaceholder, uploadToSl]
+        public static let allKeys: [L10nKey] = [accountSetup, addAsset, assetTitle, assetTitlePlaceholder, assetType, cancelModal, cancelRecovery, clearCache, firstName, importOar, lastName, oarImportOpenFailed, localPassword, retryReconnection, saveAccount, toggleGridStatus, typePlaceholder, uploadToSl]
     }
 
     public enum Outfits {

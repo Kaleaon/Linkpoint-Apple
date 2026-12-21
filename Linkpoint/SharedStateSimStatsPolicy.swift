@@ -2270,3 +2270,57 @@ struct ProfileClassifiedAndUuidClipLabels: Equatable {
         return trimmed
     }
 }
+
+// MARK: - OarImportOpenFailureLabels (session 1722)
+
+/// Android a91f8a9f: a selected OAR archive whose input
+/// stream cannot be opened reports the localized
+/// shell_dest_oar_import_open_failed instead of a
+/// hardcoded English error inserted verbatim into the
+/// localized import-failed notice. English default
+/// reproduces the Android literal; blank, raw-key,
+/// placeholder-bearing, or control-character catalog
+/// values degrade to English (cycle-822/830 shape).
+/// iOS has the OAR codec plan and Import OAR label but
+/// no file-import surface yet, so this is the label
+/// seam that surface will bind; no caller is claimed.
+struct OarImportOpenFailureLabels: Equatable {
+    var openFailed = "Unable to open selected OAR archive"
+
+    static let english = OarImportOpenFailureLabels()
+
+    static func localized(
+        in locale: Locale
+    ) -> OarImportOpenFailureLabels {
+        resolve { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> OarImportOpenFailureLabels {
+        OarImportOpenFailureLabels(
+            openFailed: plain(
+                localized(L10n.OfflineGrid.oarImportOpenFailed),
+                key: L10n.OfflineGrid.oarImportOpenFailed,
+                androidKey: "shell_dest_oar_import_open_failed"
+            ) ?? english.openFailed
+        )
+    }
+
+    private static func plain(
+        _ value: String, key: L10nKey, androidKey: String
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        guard !trimmed.isEmpty,
+              trimmed != key.rawValue,
+              trimmed != androidKey,
+              !trimmed.contains("%"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        return trimmed
+    }
+}
