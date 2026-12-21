@@ -202,6 +202,7 @@ let package = Package(
                 "SharedMediaSheetView.swift",
                 "SnapshotPreviewSheetView.swift",
                 "SoundSettingsView.swift",
+                "SpokenReadoutCoordinator.swift",
                 "SpotShadowView.swift",
                 "TeleportProgressView.swift",
                 "TextModePreferences.swift",
