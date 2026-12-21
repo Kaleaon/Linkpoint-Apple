@@ -728,6 +728,11 @@ final class CommerceInventoryStore {
     @ObservationIgnored var onSetObjectPermissions: ((Int64, Int, Bool, Int64, Bool) -> Bool)?
     @ObservationIgnored var onSetObjectSaleInfo: ((Int64, Int, Int) -> Bool)?
     @ObservationIgnored var onSetObjectClickAction: ((Int64, Int) -> Bool)?
+    // Build Studio Features tab write verbs & session clipboard
+    @ObservationIgnored var onUpdateObjectExtraParams: ((Int64, Int, Bool, [UInt8]) -> Bool)?
+    @ObservationIgnored var onSetObjectMaterial: ((Int64, Int) -> Bool)?
+    @ObservationIgnored var onUpdateObjectPhysics: ((Int64, BuildStudioObjectFlags, BuildStudioPhysicsProperties) -> Bool)?
+    var copiedFeaturesDraft: BuildStudioFeaturesDraft?
     // Slice 1: Objects, Area Search, Task Inventory, Quick Unpacker & Notecard Write callbacks
     @ObservationIgnored var onInspectObjectProperties: ((Int64) async -> WorldObjectMetadata?)?
     @ObservationIgnored var onRequestObjectPropertiesBatch: (([UUID]) async -> [WorldObjectMetadata])?
@@ -2574,6 +2579,92 @@ final class CommerceInventoryStore {
             return false
         }
         return handler(localId, flags)
+    }
+
+    /// Updates an object's extra parameters block (`ObjectExtraParams`, Low 99).
+    @discardableResult
+    func updateObjectExtraParams(
+        localId: Int64,
+        paramType: Int,
+        inUse: Bool,
+        data: [UInt8]
+    ) -> Bool {
+        guard hasActiveSession, localId > 0, let handler = onUpdateObjectExtraParams else {
+            return false
+        }
+        return handler(localId, paramType, inUse, data)
+    }
+
+    /// Updates an object's physical material (`ObjectMaterial`, Low 97).
+    @discardableResult
+    func setObjectMaterial(
+        localId: Int64,
+        material: BuildStudioPhysicalMaterial
+    ) -> Bool {
+        guard hasActiveSession, localId > 0, let handler = onSetObjectMaterial else {
+            return false
+        }
+        return handler(localId, material.rawValue)
+    }
+
+    /// Updates an object's physics shape type and physical properties (`ObjectFlagUpdate` ExtraPhysics, Low 94).
+    @discardableResult
+    func updateObjectPhysics(
+        localId: Int64,
+        flags: BuildStudioObjectFlags,
+        physics: BuildStudioPhysicsProperties
+    ) -> Bool {
+        guard hasActiveSession, localId > 0, let handler = onUpdateObjectPhysics else {
+            return false
+        }
+        return handler(localId, flags, physics.clamped())
+    }
+
+    /// Dispatches all validated Features tab settings for a single object in one pass.
+    @discardableResult
+    func applyObjectFeatures(
+        localId: Int64,
+        flags: BuildStudioObjectFlags,
+        draft: BuildStudioFeaturesDraft
+    ) -> Bool {
+        guard hasActiveSession, localId > 0 else {
+            return false
+        }
+        let clamped = draft.clamped()
+        let animeshOk = updateObjectExtraParams(
+            localId: localId,
+            paramType: BuildStudioExtraParamType.extendedMesh,
+            inUse: clamped.animatedMesh,
+            data: clamped.encodedAnimatedMeshBytes()
+        )
+        let flexOk = updateObjectExtraParams(
+            localId: localId,
+            paramType: BuildStudioExtraParamType.flexible,
+            inUse: clamped.flexibleEnabled,
+            data: clamped.encodedFlexibleBytes()
+        )
+        let lightOk = updateObjectExtraParams(
+            localId: localId,
+            paramType: BuildStudioExtraParamType.light,
+            inUse: clamped.lightEnabled,
+            data: clamped.encodedLightBytes()
+        )
+        let lightImageInUse = clamped.lightEnabled && clamped.lightImage.isSpotlight
+        let lightImageOk = updateObjectExtraParams(
+            localId: localId,
+            paramType: BuildStudioExtraParamType.lightImage,
+            inUse: lightImageInUse,
+            data: clamped.encodedLightImageBytes()
+        )
+        let probeOk = updateObjectExtraParams(
+            localId: localId,
+            paramType: BuildStudioExtraParamType.reflectionProbe,
+            inUse: clamped.reflectionProbeEnabled,
+            data: clamped.encodedReflectionProbeBytes()
+        )
+        let materialOk = setObjectMaterial(localId: localId, material: clamped.physicalMaterial)
+        let physicsOk = updateObjectPhysics(localId: localId, flags: flags, physics: clamped.physics)
+        return animeshOk && flexOk && lightOk && lightImageOk && probeOk && materialOk && physicsOk
     }
 
     /// Links two or more prims into a linkset (`ObjectLink`, Low 115).
