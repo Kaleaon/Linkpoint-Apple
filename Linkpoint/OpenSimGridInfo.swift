@@ -463,3 +463,185 @@ public enum OpenSimAccountLinks {
         )
     }
 }
+
+
+// MARK: - Grid live status/error kinds (session 1705)
+
+/// Who authored a grid live-status description
+/// (Android 3983c2bf GridLiveStatusKind); viewer-
+/// authored text is localized via GridSplashLabels,
+/// server descriptions pass through verbatim.
+public enum GridLiveStatusKind: Equatable, Sendable {
+    case server
+    case customLocal
+    case opensimReachable
+    case statusReceived
+}
+
+/// Typed viewer-authored grid live-info failure
+/// (Android 3983c2bf GridLiveErrorKind); raw
+/// exception/server detail passes through verbatim.
+public enum GridLiveErrorKind: Equatable, Sendable {
+    case infoHttp(statusCode: Int)
+    case statusHttp(statusCode: Int)
+    case infoUnreachable
+    case statusUnreachable
+}
+
+/// Android 3983c2bf: localized grid splash live
+/// status/error text. The nine shell_grid_splash_*
+/// catalog keys are verbatim Android x11
+/// (%1$d -> %1$lld); English defaults reproduce the
+/// core strings byte-for-byte. Blank, raw-key,
+/// control-character, or malformed-placeholder
+/// catalog values degrade per-field to English.
+/// iOS has no GridSplashPanel/GridLiveInfo surface
+/// yet, so this is the typed label seam that surface
+/// binds when it lands; nothing is faked as wired.
+struct GridSplashLabels: Equatable {
+    var checking = "Checking\u{2026}"
+    var unavailable = "Unavailable"
+    var statusCustomLocal =
+        "Custom / local development grid"
+    var statusOpensimReachable =
+        "OpenSim Grid Info reachable"
+    var statusReceived = "Status received"
+    var errorInfoHttp = "Grid info returned HTTP %1$lld"
+    var errorStatusHttp =
+        "Grid status returned HTTP %1$lld"
+    var errorInfoUnreachable = "Unable to reach grid info"
+    var errorStatusUnreachable =
+        "Unable to reach grid status"
+
+    static let english = GridSplashLabels()
+
+    static func localized(
+        in locale: Locale
+    ) -> GridSplashLabels {
+        resolve { $0.localized(in: locale) }
+    }
+
+    /// Android localizedGridStatusDescription: server
+    /// text verbatim (blank -> nil), viewer-authored
+    /// kinds localized, nil kind -> nil.
+    func statusDescription(
+        kind: GridLiveStatusKind?,
+        serverDescription: String
+    ) -> String? {
+        switch kind {
+        case nil:
+            return nil
+        case .server:
+            let trimmed = serverDescription
+                .trimmingCharacters(
+                    in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : serverDescription
+        case .customLocal:
+            return statusCustomLocal
+        case .opensimReachable:
+            return statusOpensimReachable
+        case .statusReceived:
+            return statusReceived
+        }
+    }
+
+    /// Android localizedGridError: typed kinds
+    /// localized, untyped raw error verbatim.
+    func errorText(
+        kind: GridLiveErrorKind?, rawError: String?
+    ) -> String? {
+        switch kind {
+        case nil:
+            return rawError
+        case .infoHttp(let code):
+            return errorInfoHttp.replacingOccurrences(
+                of: "%1$lld", with: String(code))
+        case .statusHttp(let code):
+            return errorStatusHttp.replacingOccurrences(
+                of: "%1$lld", with: String(code))
+        case .infoUnreachable:
+            return errorInfoUnreachable
+        case .statusUnreachable:
+            return errorStatusUnreachable
+        }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> GridSplashLabels {
+        typealias K = L10n.Shell.GridSplash
+        return GridSplashLabels(
+            checking: plain(
+                localized(K.checking), key: K.checking
+            ) ?? english.checking,
+            unavailable: plain(
+                localized(K.unavailable),
+                key: K.unavailable
+            ) ?? english.unavailable,
+            statusCustomLocal: plain(
+                localized(K.statusCustomLocal),
+                key: K.statusCustomLocal
+            ) ?? english.statusCustomLocal,
+            statusOpensimReachable: plain(
+                localized(K.statusOpensimReachable),
+                key: K.statusOpensimReachable
+            ) ?? english.statusOpensimReachable,
+            statusReceived: plain(
+                localized(K.statusReceived),
+                key: K.statusReceived
+            ) ?? english.statusReceived,
+            errorInfoHttp: template(
+                localized(K.errorInfoHttp),
+                key: K.errorInfoHttp
+            ) ?? english.errorInfoHttp,
+            errorStatusHttp: template(
+                localized(K.errorStatusHttp),
+                key: K.errorStatusHttp
+            ) ?? english.errorStatusHttp,
+            errorInfoUnreachable: plain(
+                localized(K.errorInfoUnreachable),
+                key: K.errorInfoUnreachable
+            ) ?? english.errorInfoUnreachable,
+            errorStatusUnreachable: plain(
+                localized(K.errorStatusUnreachable),
+                key: K.errorStatusUnreachable
+            ) ?? english.errorStatusUnreachable
+        )
+    }
+
+    private static func plain(
+        _ value: String, key: L10nKey
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        guard !trimmed.isEmpty,
+              trimmed != key.rawValue,
+              !trimmed.contains("%"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters
+                      .contains($0)
+              })
+        else { return nil }
+        return trimmed
+    }
+
+    private static func template(
+        _ value: String, key: L10nKey
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        let parts = trimmed.components(
+            separatedBy: "%1$lld")
+        guard parts.count == 2,
+              trimmed != key.rawValue,
+              !parts.joined().contains("%"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters
+                      .contains($0)
+              })
+        else { return nil }
+        return trimmed
+    }
+}

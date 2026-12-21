@@ -326,3 +326,92 @@ final class OpenSimGridInfoTests: XCTestCase {
         }
     }
 }
+
+
+final class GridSplashLabelsTests: XCTestCase {
+    func testEnglishStatusKindsByteIdentical() {
+        let labels = GridSplashLabels.english
+        XCTAssertEqual(labels.checking, "Checking\u{2026}")
+        XCTAssertEqual(labels.unavailable, "Unavailable")
+        XCTAssertEqual(
+            labels.statusDescription(
+                kind: .customLocal, serverDescription: ""),
+            "Custom / local development grid")
+        XCTAssertEqual(
+            labels.statusDescription(
+                kind: .opensimReachable,
+                serverDescription: ""),
+            "OpenSim Grid Info reachable")
+        XCTAssertEqual(
+            labels.statusDescription(
+                kind: .statusReceived, serverDescription: ""),
+            "Status received")
+    }
+
+    func testServerDescriptionPassesThroughVerbatim() {
+        let labels = GridSplashLabels.english
+        XCTAssertEqual(
+            labels.statusDescription(
+                kind: .server,
+                serverDescription: "Grid is up"),
+            "Grid is up")
+        XCTAssertNil(labels.statusDescription(
+            kind: .server, serverDescription: "  "))
+        XCTAssertNil(labels.statusDescription(
+            kind: nil, serverDescription: "Grid is up"))
+    }
+
+    func testEnglishErrorKindsByteIdentical() {
+        let labels = GridSplashLabels.english
+        XCTAssertEqual(
+            labels.errorText(
+                kind: .infoHttp(statusCode: 503),
+                rawError: "ignored"),
+            "Grid info returned HTTP 503")
+        XCTAssertEqual(
+            labels.errorText(
+                kind: .statusHttp(statusCode: 404),
+                rawError: nil),
+            "Grid status returned HTTP 404")
+        XCTAssertEqual(
+            labels.errorText(
+                kind: .infoUnreachable, rawError: nil),
+            "Unable to reach grid info")
+        XCTAssertEqual(
+            labels.errorText(
+                kind: .statusUnreachable, rawError: nil),
+            "Unable to reach grid status")
+        XCTAssertEqual(
+            labels.errorText(kind: nil, rawError: "boom"),
+            "boom")
+        XCTAssertNil(labels.errorText(
+            kind: nil, rawError: nil))
+    }
+
+    func testResolveDegradesPerField() {
+        let labels = GridSplashLabels.resolve { key in
+            switch key {
+            case L10n.Shell.GridSplash.checking:
+                return "Pruefung"
+            case L10n.Shell.GridSplash.errorInfoHttp:
+                return "Info HTTP %1$lld!"
+            case L10n.Shell.GridSplash.errorStatusHttp:
+                return "no placeholder"
+            default:
+                return key.rawValue
+            }
+        }
+        XCTAssertEqual(labels.checking, "Pruefung")
+        XCTAssertEqual(
+            labels.errorText(
+                kind: .infoHttp(statusCode: 500),
+                rawError: nil),
+            "Info HTTP 500!")
+        XCTAssertEqual(
+            labels.errorText(
+                kind: .statusHttp(statusCode: 500),
+                rawError: nil),
+            "Grid status returned HTTP 500")
+        XCTAssertEqual(labels.unavailable, "Unavailable")
+    }
+}
