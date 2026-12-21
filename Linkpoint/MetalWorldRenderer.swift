@@ -961,10 +961,12 @@
                 )
             }
             syncWaterPrimBuffers(snapshot.waterPrims)
-            let activeIds = Set(scenePrims.map(\.localId))
-            let staleSkinIds = skinnedMeshCache.keys.filter { !activeIds.contains($0) }
-            for id in staleSkinIds {
-                skinnedMeshCache.removeValue(forKey: id)
+            if lastSyncChangedPrims && !skinnedMeshCache.isEmpty {
+                let activeIds = Set(scenePrims.map(\.localId))
+                let staleSkinIds = skinnedMeshCache.keys.filter { !activeIds.contains($0) }
+                for id in staleSkinIds {
+                    skinnedMeshCache.removeValue(forKey: id)
+                }
             }
         }
 
@@ -2569,9 +2571,9 @@
                 let surface = container.surfaceView
                 let dragSession = GizmoDragSession()
                 if let baseEngine = engine as? BaseWorldRenderEngine {
-                    baseEngine.onVirtualNodesInvalidated = { [weak surface] in
+                    baseEngine.onVirtualNodesInvalidatedWithReason = { [weak surface] reason in
                         DispatchQueue.main.async {
-                            surface?.invalidateVirtualNodes()
+                            surface?.invalidateVirtualNodes(reason: reason)
                         }
                     }
                 }
@@ -2903,9 +2905,9 @@
                 let surface = container.surfaceView
                 let dragSession = GizmoDragSession()
                 if let baseEngine = engine as? BaseWorldRenderEngine {
-                    baseEngine.onVirtualNodesInvalidated = { [weak surface] in
+                    baseEngine.onVirtualNodesInvalidatedWithReason = { [weak surface] reason in
                         DispatchQueue.main.async {
-                            surface?.invalidateVirtualNodes()
+                            surface?.invalidateVirtualNodes(reason: reason)
                         }
                     }
                 }

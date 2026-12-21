@@ -1259,9 +1259,11 @@
         override func syncLiveScene(_ snapshot: WorldLiveSceneSnapshot) {
             super.syncLiveScene(snapshot)
             guard !isDestroyed else { return }
-            sceneVersionSplit.applyStructuralMutator()
-            primsByLocalId = Dictionary(uniqueKeysWithValues: scenePrims.map { ($0.localId, $0) })
-            motionQueue.clear()
+            if lastSyncChangedPrims {
+                sceneVersionSplit.applyStructuralMutator()
+                primsByLocalId = Dictionary(uniqueKeysWithValues: scenePrims.map { ($0.localId, $0) })
+                motionQueue.clear()
+            }
             if snapshot.terrainMetadata != terrainMetadata {
                 terrainMetadata = snapshot.terrainMetadata
                 terrainCompositionDirty = true
@@ -1283,15 +1285,23 @@
             updateWaterHeight(snapshot.waterState.waterHeight)
             if isFreezeFrameActive {
                 pendingFrozenParticleEmitters = snapshot.particleEmitters
-                sceneResyncPendingWhileFrozen = true
-                hudEntitiesDirty = true
+                if lastSyncChangedPrims {
+                    sceneResyncPendingWhileFrozen = true
+                }
+                if lastSyncChangedHuds || lastSyncChangedPrims {
+                    hudEntitiesDirty = true
+                }
                 return
             }
             particleSimulator.syncEmitters(snapshot.particleEmitters)
-            pipeline.syncScenePrims(scenePrims)
-            rebuildPrimEntities(from: scenePrims)
-            lastSyncedStructuralVersion = sceneVersionSplit.structuralVersion
-            hudEntitiesDirty = true
+            if lastSyncChangedPrims {
+                pipeline.syncScenePrims(scenePrims)
+                rebuildPrimEntities(from: scenePrims)
+                lastSyncedStructuralVersion = sceneVersionSplit.structuralVersion
+            }
+            if lastSyncChangedHuds || lastSyncChangedPrims {
+                hudEntitiesDirty = true
+            }
         }
 
         /// Applies an incremental motion packet using `SceneDirtyMotionPolicy`:

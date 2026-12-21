@@ -57,6 +57,9 @@ struct GraphicsSettingsView: View {
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(NetworkDataSaverMonitor.self) private var dataSaverMonitor
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
     @State private var prefs: GraphicsRenderPreferences = .default
     @State private var showSavePresetDialog = false
     @State private var newPresetName = ""
@@ -473,7 +476,7 @@ struct GraphicsSettingsView: View {
                         )
                     )
                     .linkpointFont(.footnote)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(theme.statusColor(.warning, colourblindPreset: colourblindPreset, highContrast: highContrast))
                     .accessibilityIdentifier("settings_predictive_preload_data_saver_note")
                 }
             } header: {
@@ -998,11 +1001,11 @@ struct GraphicsSettingsView: View {
     private var appleThermalPowerBadgeColor: Color {
         switch dataSaverMonitor.thermalPowerGuidance.mode {
         case .ecoCap30Fps:
-            return .orange
+            return theme.statusColor(.warning, colourblindPreset: colourblindPreset, highContrast: highContrast)
         case .thermalFairBalanced:
-            return .yellow
+            return theme.statusColor(.warning, colourblindPreset: colourblindPreset, highContrast: highContrast)
         case .nativeUnconstrained:
-            return .green
+            return theme.statusColor(.positive, colourblindPreset: colourblindPreset, highContrast: highContrast)
         }
     }
 

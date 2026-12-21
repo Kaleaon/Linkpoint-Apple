@@ -63,6 +63,10 @@ final class VoiceStore {
     /// (session 1624), pushed by `SessionBridge` on the spatial
     /// pose tick from `InWorldAudioEngine.soundRadarBlips`.
     private(set) var soundRadarBlips: [SoundRadarBlip] = []
+    /// Bounded active and recent in-world sounds published by `InWorldAudioEngine`.
+    private(set) var soundExplorerEntries: [SoundExplorerEntry] = []
+    /// Sound asset currently being previewed locally through the non-spatial UI cue path.
+    private(set) var previewingSoundId: UUID?
     private(set) var voiceCaptionState: VoiceCaptionState = VoiceCaptionState()
     private(set) var spokenReadoutState: SpokenReadoutState = SpokenReadoutState()
     private(set) var voiceProcessingSettings: VoiceProcessingSettingsValue = .default
@@ -166,6 +170,10 @@ final class VoiceStore {
     @ObservationIgnored var onReconnectVoice: (() -> Void)?
     @ObservationIgnored var onSetLiveCaptionsEnabled: ((Bool) -> Void)?
     @ObservationIgnored var onClearLiveCaptionsTranscript: (() -> Void)?
+    @ObservationIgnored var onPreviewSoundLocally: ((UUID) -> Void)?
+    @ObservationIgnored var onStopLocalSoundPreview: (() -> Void)?
+    @ObservationIgnored var onStopActiveSound: ((Int?, UUID) -> Void)?
+    @ObservationIgnored var onClearSoundExplorerHistory: (() -> Void)?
 
     init(recordingConsentGateway: any RecordingConsentGateway = PendingBaseRecordingConsentGateway()) {
         self.recordingConsentGateway = recordingConsentGateway
@@ -378,6 +386,34 @@ final class VoiceStore {
         if blips != soundRadarBlips {
             soundRadarBlips = blips
         }
+    }
+
+    func applySoundExplorerEntries(_ entries: [SoundExplorerEntry]) {
+        if entries != soundExplorerEntries {
+            soundExplorerEntries = entries
+        }
+    }
+
+    func previewSoundLocally(_ soundId: UUID) {
+        previewingSoundId = soundId
+        onPreviewSoundLocally?(soundId)
+    }
+
+    func stopLocalSoundPreview() {
+        previewingSoundId = nil
+        onStopLocalSoundPreview?()
+    }
+
+    func stopActiveSound(channelId: Int?, soundId: UUID) {
+        if previewingSoundId == soundId {
+            previewingSoundId = nil
+        }
+        onStopActiveSound?(channelId, soundId)
+    }
+
+    func clearSoundExplorerHistory() {
+        soundExplorerEntries = []
+        onClearSoundExplorerHistory?()
     }
 
     func applyVoiceParticipants(_ participants: [VoiceParticipantRow]) {

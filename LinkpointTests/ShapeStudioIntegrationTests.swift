@@ -978,4 +978,227 @@ final class ShapeStudioIntegrationTests: XCTestCase {
         )
         XCTAssertEqual(resolved.z, initialZ, accuracy: 0.0001)
     }
+
+    // MARK: - 11. SSA Shape Uploader & Capability Endpoint Policy Validation
+
+    @MainActor
+    func testSsaShapeSyncCoordinatorBlocksUnsafeStep2UploaderUrlsForUpdateAndNewFile() async {
+        let blockedUploaders = [
+            "http://127.0.0.1:8080/internal-probe",
+            "https://127.0.0.1:8443/internal-probe",
+            "https://192.168.1.10/lan-target",
+            "http://169.254.169.254/latest/meta-data",
+            "http://sim.example/upload/cleartext-downgrade",
+            "file:///etc/passwd",
+        ]
+
+        for saveAsNew in [false, true] {
+            for uploader in blockedUploaders {
+                let transport = StubCapabilityHTTPTransport { request in
+                    let url = request.url?.absoluteString ?? ""
+                    if url.contains("UpdateAgentInventory") || url.contains("NewFileAgentInventory") {
+                        let xml = "<llsd><map><key>uploader</key><string>\(uploader)</string></map></llsd>"
+                        return (Data(xml.utf8), 200)
+                    }
+                    XCTFail("Step-2 or bake must not be dispatched for blocked uploader \(uploader)")
+                    return (Data(), 500)
+                }
+
+                let coordinator = SsaShapeSyncCoordinator(
+                    transport: transport,
+                    endpointSecurityPolicy: .publicOnly
+                )
+                let request = SsaShapeSaveRequest(
+                    editedParams: [33: 0.75],
+                    saveAsNew: saveAsNew,
+                    newShapeName: saveAsNew ? "Blocked Copy" : nil,
+                    newShapeDescription: "",
+                    existingAsset: nil,
+                    existingFetchFailed: false,
+                    wornItemId: UUID(),
+                    wornItemName: "Classic Tall",
+                    wornItemKnown: true,
+                    wornItemCanModify: true,
+                    bodyPartsFolderId: UUID(),
+                    cofVersion: 3,
+                    ownerId: UUID().uuidString.lowercased(),
+                    creatorId: UUID().uuidString.lowercased(),
+                    rlvaBlocked: false
+                )
+
+                let outcome = await coordinator.saveShape(
+                    request: request,
+                    connected: true,
+                    capabilities: [
+                        SsaShapeSaveBakePolicy.ssaCap: "https://sim.example/cap/UpdateAvatarAppearance",
+                        BodyShapeEditorPolicy.updateAgentInventoryCap: "https://sim.example/cap/UpdateAgentInventory",
+                        SsaShapeSaveBakePolicy.companionCap: "https://sim.example/cap/NewFileAgentInventory",
+                    ],
+                    supportsLiveWearablePackets: true
+                )
+
+                if case .error = outcome.result {
+                    // Expected.
+                } else {
+                    XCTFail("Expected .error for blocked uploader \(uploader), got \(outcome.result)")
+                }
+                if case .failed(_, let requiresSaveAsNew, let retryable) = outcome.state {
+                    XCTAssertFalse(requiresSaveAsNew, uploader)
+                    XCTAssertFalse(retryable, "Blocked uploader \(uploader) must not be retryable")
+                } else {
+                    XCTFail("Expected non-retryable .failed state for \(uploader), got \(outcome.state)")
+                }
+                XCTAssertEqual(
+                    transport.requests.count,
+                    1,
+                    "Expected only Step-1 request before blocking uploader \(uploader)"
+                )
+            }
+        }
+    }
+
+    @MainActor
+    func testSsaShapeSyncCoordinatorBlocksUnsafeStep1CapabilityUrlsWithoutDispatch() async {
+        let blockedCaps = [
+            "http://127.0.0.1:8080/cap/upload",
+            "https://192.168.1.50/cap/upload",
+            "http://sim.example/cap/cleartext",
+        ]
+        for saveAsNew in [false, true] {
+            for cap in blockedCaps {
+                let transport = StubCapabilityHTTPTransport { _ in
+                    XCTFail("Transport must not be called for blocked Step-1 capability \(cap)")
+                    return (Data(), 500)
+                }
+                let coordinator = SsaShapeSyncCoordinator(
+                    transport: transport,
+                    endpointSecurityPolicy: .publicOnly
+                )
+                let request = SsaShapeSaveRequest(
+                    editedParams: [33: 0.65],
+                    saveAsNew: saveAsNew,
+                    newShapeName: saveAsNew ? "Blocked Cap Copy" : nil,
+                    newShapeDescription: "",
+                    existingAsset: nil,
+                    existingFetchFailed: false,
+                    wornItemId: UUID(),
+                    wornItemName: "Classic Tall",
+                    wornItemKnown: true,
+                    wornItemCanModify: true,
+                    bodyPartsFolderId: UUID(),
+                    cofVersion: 2,
+                    ownerId: UUID().uuidString.lowercased(),
+                    creatorId: UUID().uuidString.lowercased(),
+                    rlvaBlocked: false
+                )
+
+                let outcome = await coordinator.saveShape(
+                    request: request,
+                    connected: true,
+                    capabilities: [
+                        SsaShapeSaveBakePolicy.ssaCap: "https://sim.example/cap/UpdateAvatarAppearance",
+                        BodyShapeEditorPolicy.updateAgentInventoryCap: cap,
+                        SsaShapeSaveBakePolicy.companionCap: cap,
+                    ],
+                    supportsLiveWearablePackets: true
+                )
+
+                if case .failed(_, _, let retryable) = outcome.state {
+                    XCTAssertFalse(retryable, "Blocked Step-1 cap \(cap) must not be retryable")
+                } else {
+                    XCTFail("Expected .failed state for blocked Step-1 cap \(cap)")
+                }
+                XCTAssertEqual(transport.requests.count, 0)
+            }
+        }
+    }
+
+    @MainActor
+    func testSsaShapeSyncCoordinatorAllowsLocalHttpUnderAllowLocalAndBlocksDowngrade() async {
+        let newAssetId = UUID()
+        let transport = StubCapabilityHTTPTransport { request in
+            let url = request.url?.absoluteString ?? ""
+            if url.contains("UpdateAgentInventory") {
+                let xml = "<llsd><map><key>uploader</key><string>http://127.0.0.1:9000/upload/step2</string></map></llsd>"
+                return (Data(xml.utf8), 200)
+            }
+            if url.contains("upload/step2") {
+                let xml = "<llsd><map><key>new_asset</key><uuid>\(newAssetId.uuidString.lowercased())</uuid></map></llsd>"
+                return (Data(xml.utf8), 200)
+            }
+            if url.contains("UpdateAvatarAppearance") {
+                let xml = "<llsd><map><key>success</key><boolean>1</boolean></map></llsd>"
+                return (Data(xml.utf8), 200)
+            }
+            return (Data(), 404)
+        }
+
+        let coordinator = SsaShapeSyncCoordinator(
+            transport: transport,
+            endpointSecurityPolicy: .allowLocal
+        )
+        let request = SsaShapeSaveRequest(
+            editedParams: [33: 0.70],
+            saveAsNew: false,
+            newShapeName: nil,
+            newShapeDescription: nil,
+            existingAsset: nil,
+            existingFetchFailed: false,
+            wornItemId: UUID(),
+            wornItemName: "Local Shape",
+            wornItemKnown: true,
+            wornItemCanModify: true,
+            bodyPartsFolderId: UUID(),
+            cofVersion: 4,
+            ownerId: UUID().uuidString.lowercased(),
+            creatorId: UUID().uuidString.lowercased(),
+            rlvaBlocked: false
+        )
+
+        // Local OpenSim HTTP Step-1 + local HTTP Step-2 succeeds under .allowLocal.
+        let allowedOutcome = await coordinator.saveShape(
+            request: request,
+            connected: true,
+            capabilities: [
+                SsaShapeSaveBakePolicy.ssaCap: "http://127.0.0.1:9000/cap/UpdateAvatarAppearance",
+                BodyShapeEditorPolicy.updateAgentInventoryCap: "http://127.0.0.1:9000/cap/UpdateAgentInventory",
+            ],
+            supportsLiveWearablePackets: true
+        )
+        XCTAssertEqual(
+            allowedOutcome.result,
+            .success(assetId: newAssetId.uuidString.lowercased(), usedUdpFallback: false)
+        )
+        XCTAssertEqual(transport.requests.count, 3)
+
+        // Even under .allowLocal, HTTPS Step-1 must not downgrade to cleartext HTTP Step-2.
+        let downgradeTransport = StubCapabilityHTTPTransport { request in
+            let url = request.url?.absoluteString ?? ""
+            if url.contains("UpdateAgentInventory") {
+                let xml = "<llsd><map><key>uploader</key><string>http://127.0.0.1:9000/upload/step2</string></map></llsd>"
+                return (Data(xml.utf8), 200)
+            }
+            XCTFail("Step-2 must not be sent on HTTPS->HTTP downgrade")
+            return (Data(), 500)
+        }
+        let downgradeCoordinator = SsaShapeSyncCoordinator(
+            transport: downgradeTransport,
+            endpointSecurityPolicy: .allowLocal
+        )
+        let downgradeOutcome = await downgradeCoordinator.saveShape(
+            request: request,
+            connected: true,
+            capabilities: [
+                SsaShapeSaveBakePolicy.ssaCap: "https://127.0.0.1:9000/cap/UpdateAvatarAppearance",
+                BodyShapeEditorPolicy.updateAgentInventoryCap: "https://127.0.0.1:9000/cap/UpdateAgentInventory",
+            ],
+            supportsLiveWearablePackets: true
+        )
+        if case .failed(_, _, let retryable) = downgradeOutcome.state {
+            XCTAssertFalse(retryable)
+        } else {
+            XCTFail("Expected non-retryable .failed state on HTTPS->HTTP downgrade")
+        }
+        XCTAssertEqual(downgradeTransport.requests.count, 1)
+    }
 }

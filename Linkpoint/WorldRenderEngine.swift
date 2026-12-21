@@ -520,6 +520,65 @@ struct WorldAnimeshRecord: Equatable, Identifiable {
     }
 }
 
+/// Composite token capturing all inputs to `SessionBridge.buildLiveSceneSnapshot` so
+/// idle 4 Hz sync ticks can return `.unchanged` before calling `session.scene.snapshot()`.
+struct WorldLiveSceneSyncToken: Equatable {
+    let sessionIdentifier: UInt
+    let sceneVersion: Int64
+    let animeshCount: Int
+    let animeshDigest: Int
+    let waterFogSettings: WaterFogSettings
+    let waterPrimDrawCount: Int
+    let terrainHeights: [Float]
+    let lifecycleState: LoginState
+}
+
+/// Result of polling `SessionBridge` for a live 3D scene snapshot.
+enum WorldLiveSceneSnapshotFetchResult: Equatable {
+    case updated(WorldLiveSceneSnapshot)
+    case unchanged
+    case unavailable
+}
+
+/// Distinguishes scene-sync-driven accessibility invalidations (throttled to <= 1 Hz)
+/// from direct user HUD gestures (which must invalidate VoiceOver immediately).
+enum VirtualNodeInvalidationReason: Equatable {
+    case sceneSync
+    case hudGesture
+}
+
+/// Enforces a minimum interval (default 1.0 s / 1 Hz) for scene-driven virtual-node
+/// invalidations while allowing direct HUD gesture invalidations through immediately.
+struct VirtualNodeInvalidationThrottle {
+    static let defaultSceneMinIntervalSeconds: TimeInterval = 1.0
+
+    let sceneMinIntervalSeconds: TimeInterval
+    private(set) var lastInvalidationTimestamp: TimeInterval?
+
+    init(sceneMinIntervalSeconds: TimeInterval = defaultSceneMinIntervalSeconds) {
+        self.sceneMinIntervalSeconds = sceneMinIntervalSeconds
+    }
+
+    /// Returns `true` if the invalidation should be dispatched now, recording `now`.
+    mutating func shouldInvalidate(reason: VirtualNodeInvalidationReason, now: TimeInterval) -> Bool {
+        switch reason {
+        case .hudGesture:
+            lastInvalidationTimestamp = now
+            return true
+        case .sceneSync:
+            if let last = lastInvalidationTimestamp, now - last < sceneMinIntervalSeconds {
+                return false
+            }
+            lastInvalidationTimestamp = now
+            return true
+        }
+    }
+
+    mutating func reset() {
+        lastInvalidationTimestamp = nil
+    }
+}
+
 /// Complete live scene snapshot synchronized from `SessionBridge` into `WorldRenderEngine`.
 struct WorldLiveSceneSnapshot: Equatable {
     var sceneVersion: Int64
@@ -3635,6 +3694,19 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     private(set) var selfShapePreviewVisualParams: [UInt8]?
     private(set) var selfAvatarRigRevision: UInt64 = 0
     private(set) var lastSyncedSceneVersion: Int64 = -1
+    private var hasSyncedLiveScene: Bool = false
+    /// Total number of full scene cache rebuilds (`rebuildSceneCaches()`).
+    private(set) var sceneCacheRebuildCount: Int = 0
+    /// Total number of incremental scene cache diff syncs applied without clearing the octree.
+    private(set) var incrementalSceneSyncCount: Int = 0
+    /// Number of prims added or modified during the most recent incremental scene sync.
+    private(set) var lastIncrementalUpsertCount: Int = 0
+    /// Number of vanished prims removed during the most recent incremental scene sync.
+    private(set) var lastIncrementalRemoveCount: Int = 0
+    /// Whether the most recent `syncLiveScene` call modified `scenePrims`.
+    private(set) var lastSyncChangedPrims: Bool = false
+    /// Whether the most recent `syncLiveScene` call modified HUD layout or HUD prims.
+    private(set) var lastSyncChangedHuds: Bool = false
     private(set) var appliedGraphicsSettings: GraphicsQualitySnapshot = GraphicsPreset.recommended.toSnapshot()
     private(set) var highlightTransparentEnabled: Bool = false
     private(set) var beaconSettings: BeaconOverlaySettings = .default
@@ -3689,6 +3761,9 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     var onCoupledAvatarYawChanged: ((Float) -> Void)?
     /// Optional callback fired whenever HUD layout or scene targets change (to invalidate a11y nodes).
     var onVirtualNodesInvalidated: (() -> Void)?
+    /// Reason-tagged variant of `onVirtualNodesInvalidated` distinguishing throttled scene-sync
+    /// invalidations from immediate user HUD gesture invalidations.
+    var onVirtualNodesInvalidatedWithReason: ((VirtualNodeInvalidationReason) -> Void)?
     /// Optional callback fired whenever HUD overlay visibility, linksets, or transforms change.
     var onHudOverlayChanged: (() -> Void)?
     /// Optional callback fired whenever `scenePrims` updates (consumed by visionOS RealityKit sync).
@@ -3708,8 +3783,51 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         rebuildSceneCaches()
     }
 
+    private func notifyVirtualNodesInvalidated(reason: VirtualNodeInvalidationReason) {
+        onVirtualNodesInvalidatedWithReason?(reason)
+        onVirtualNodesInvalidated?()
+    }
+
+    private func makeSceneCullObject(for prim: WorldRenderPrim) -> SceneCullObject {
+        let cullSculptKind: SceneSculptKind
+        switch prim.sculptKind {
+        case .mesh:
+            cullSculptKind = .mesh
+        case .other:
+            cullSculptKind = prim.sculptAssetId != nil ? .sculpt : .prim
+        case .none:
+            cullSculptKind = prim.sculptAssetId != nil ? .mesh : .prim
+        }
+        return SceneCullObject(
+            localId: prim.localId,
+            fullId: prim.fullId ?? UUID(),
+            isAvatar: prim.isAvatar,
+            parentId: prim.parentId > 0 ? prim.parentId : nil,
+            attachmentPoint: prim.attachmentPoint > 0 ? prim.attachmentPoint : nil,
+            isHud: !prim.isAvatar && isHudAttachmentPoint(prim.attachmentPoint),
+            position: prim.position,
+            rotation: prim.rotation,
+            scale: prim.scale,
+            sculptKind: cullSculptKind
+        )
+    }
+
+    private func isHudCandidatePrim(_ prim: WorldRenderPrim) -> Bool {
+        if !prim.isAvatar && isHudAttachmentPoint(prim.attachmentPoint) {
+            return true
+        }
+        if hudPrimLocalIds.contains(prim.localId) {
+            return true
+        }
+        if prim.parentId > 0 && hudPrimLocalIds.contains(prim.parentId) {
+            return true
+        }
+        return false
+    }
+
     /// Rebuild cached prim model matrices, lookup maps, and the `SceneStore` index.
     func rebuildSceneCaches() {
+        sceneCacheRebuildCount += 1
         cachedPrimModelMatrices.removeAll(keepingCapacity: true)
         primsByLocalId.removeAll(keepingCapacity: true)
         waterHiddenLocalIds.removeAll(keepingCapacity: true)
@@ -3725,29 +3843,88 @@ class BaseWorldRenderEngine: WorldRenderEngine {
             if prim.isWaterPrim {
                 waterHiddenLocalIds.insert(prim.localId)
             }
-            let cullSculptKind: SceneSculptKind
-            switch prim.sculptKind {
-            case .mesh:
-                cullSculptKind = .mesh
-            case .other:
-                cullSculptKind = prim.sculptAssetId != nil ? .sculpt : .prim
-            case .none:
-                cullSculptKind = prim.sculptAssetId != nil ? .mesh : .prim
-            }
-            sceneCullIndex.upsert(SceneCullObject(
-                localId: prim.localId,
-                fullId: prim.fullId ?? UUID(),
-                isAvatar: prim.isAvatar,
-                parentId: prim.parentId > 0 ? prim.parentId : nil,
-                attachmentPoint: prim.attachmentPoint > 0 ? prim.attachmentPoint : nil,
-                isHud: !prim.isAvatar && isHudAttachmentPoint(prim.attachmentPoint),
-                position: prim.position,
-                rotation: prim.rotation,
-                scale: prim.scale,
-                sculptKind: cullSculptKind
-            ))
+            sceneCullIndex.upsert(makeSceneCullObject(for: prim))
         }
         rebuildHudLinksets()
+    }
+
+    /// Incrementally diff `newPrims` against `primsByLocalId`, updating only added, modified,
+    /// or removed prims without calling `sceneCullIndex.clear()`.
+    private func applyIncrementalSceneDiff(
+        newPrims: [WorldRenderPrim]
+    ) -> (primsChanged: Bool, hudPrimsChanged: Bool) {
+        var seenIds = Set<Int64>()
+        seenIds.reserveCapacity(newPrims.count)
+
+        var upsertedCount = 0
+        var removedCount = 0
+        var hudPrimsChanged = false
+
+        for prim in newPrims {
+            seenIds.insert(prim.localId)
+            if let existing = primsByLocalId[prim.localId] {
+                if existing == prim {
+                    continue
+                }
+                primsByLocalId[prim.localId] = prim
+                if existing.position != prim.position
+                    || existing.rotation != prim.rotation
+                    || existing.scale != prim.scale {
+                    cachedPrimModelMatrices[prim.localId] = WorldCameraMath.modelMatrix(
+                        position: prim.position,
+                        rotation: prim.rotation,
+                        scale: prim.scale
+                    )
+                }
+                if existing.isWaterPrim != prim.isWaterPrim {
+                    if prim.isWaterPrim {
+                        waterHiddenLocalIds.insert(prim.localId)
+                    } else {
+                        waterHiddenLocalIds.remove(prim.localId)
+                    }
+                }
+                sceneCullIndex.upsert(makeSceneCullObject(for: prim))
+                if isHudCandidatePrim(existing) || isHudCandidatePrim(prim) {
+                    hudPrimsChanged = true
+                }
+                upsertedCount += 1
+            } else {
+                primsByLocalId[prim.localId] = prim
+                cachedPrimModelMatrices[prim.localId] = WorldCameraMath.modelMatrix(
+                    position: prim.position,
+                    rotation: prim.rotation,
+                    scale: prim.scale
+                )
+                if prim.isWaterPrim {
+                    waterHiddenLocalIds.insert(prim.localId)
+                }
+                sceneCullIndex.upsert(makeSceneCullObject(for: prim))
+                if isHudCandidatePrim(prim) {
+                    hudPrimsChanged = true
+                }
+                upsertedCount += 1
+            }
+        }
+
+        if seenIds.count < primsByLocalId.count {
+            let vanishedIds = primsByLocalId.keys.filter { !seenIds.contains($0) }
+            for id in vanishedIds {
+                let removed = primsByLocalId.removeValue(forKey: id)
+                cachedPrimModelMatrices.removeValue(forKey: id)
+                waterHiddenLocalIds.remove(id)
+                sceneCullIndex.remove(localId: id)
+                if hudPrimLocalIds.contains(id) || removed.map(isHudCandidatePrim) == true {
+                    hudPrimsChanged = true
+                }
+                removedCount += 1
+            }
+        }
+
+        incrementalSceneSyncCount += 1
+        lastIncrementalUpsertCount = upsertedCount
+        lastIncrementalRemoveCount = removedCount
+        let primsChanged = upsertedCount > 0 || removedCount > 0
+        return (primsChanged, hudPrimsChanged)
     }
 
     private func noteHudOverlayChanged() {
@@ -3908,7 +4085,7 @@ class BaseWorldRenderEngine: WorldRenderEngine {
             hudLayout.selectHud(localId: nil)
         }
         noteHudOverlayChanged()
-        onVirtualNodesInvalidated?()
+        notifyVirtualNodesInvalidated(reason: .hudGesture)
     }
 
     func visibleHudRenderPlans(
@@ -4243,7 +4420,7 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         let token = hudVisibilityState.suppressAllTemporarily()
         hudSuppressionToken = token
         noteHudOverlayChanged()
-        onVirtualNodesInvalidated?()
+        notifyVirtualNodesInvalidated(reason: .hudGesture)
         return token
     }
 
@@ -4259,7 +4436,7 @@ class BaseWorldRenderEngine: WorldRenderEngine {
                 hudLayout.selectHud(localId: Int64(bitPattern: activeEdit))
             }
             noteHudOverlayChanged()
-            onVirtualNodesInvalidated?()
+            notifyVirtualNodesInvalidated(reason: .hudGesture)
         }
         return outcome
     }
@@ -4567,7 +4744,7 @@ class BaseWorldRenderEngine: WorldRenderEngine {
             // Drag pans the displayed HUD (spec S9 / trap T11: invalidate virtual nodes).
             hudLayout.pan(deltaX: deltaX * 0.005, deltaY: deltaY * 0.005)
             noteHudOverlayChanged()
-            onVirtualNodesInvalidated?()
+            notifyVirtualNodesInvalidated(reason: .hudGesture)
             return
         }
         let hadSitOverride = cameraState.sitOverride != nil
@@ -4613,7 +4790,7 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         if hudLayout.displayedHudId != nil {
             hudLayout.multiplyScale(by: scaleFactor)
             noteHudOverlayChanged()
-            onVirtualNodesInvalidated?()
+            notifyVirtualNodesInvalidated(reason: .hudGesture)
         } else {
             let hadSitOverride = cameraState.sitOverride != nil
             let targetDistance = cameraState.distance / scaleFactor
@@ -4776,13 +4953,13 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     func adjustHudScale(delta: Float) {
         hudLayout.adjustScale(delta: delta)
         noteHudOverlayChanged()
-        onVirtualNodesInvalidated?()
+        notifyVirtualNodesInvalidated(reason: .hudGesture)
     }
 
     func resetHudLayout() {
         hudLayout.resetLayout()
         noteHudOverlayChanged()
-        onVirtualNodesInvalidated?()
+        notifyVirtualNodesInvalidated(reason: .hudGesture)
     }
 
     func selectHud(localId: Int64?) {
@@ -4796,7 +4973,7 @@ class BaseWorldRenderEngine: WorldRenderEngine {
             hudVisibilityState.setActiveEdit(nil)
         }
         noteHudOverlayChanged()
-        onVirtualNodesInvalidated?()
+        notifyVirtualNodesInvalidated(reason: .hudGesture)
     }
 
     func bringHudToFront(localId: Int64) {
@@ -4804,33 +4981,33 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         guard hudVisibilityState.bringToFront(uid) else { return }
         hudSuppressionToken = nil
         noteHudOverlayChanged()
-        onVirtualNodesInvalidated?()
+        notifyVirtualNodesInvalidated(reason: .hudGesture)
     }
 
     func setShowAllHuds(_ show: Bool) {
         hudLayout.setShowAllHuds(show)
         noteHudOverlayChanged()
-        onVirtualNodesInvalidated?()
+        notifyVirtualNodesInvalidated(reason: .hudGesture)
     }
 
     func setHudSuppressedForSnapshot(_ suppressed: Bool) {
         hudLayout.suppressedForSnapshot = suppressed
         noteHudOverlayChanged()
-        onVirtualNodesInvalidated?()
+        notifyVirtualNodesInvalidated(reason: .hudGesture)
     }
 
     func setHudSuppressedByRlva(_ suppressed: Bool) {
         guard hudLayout.suppressedByRlva != suppressed else { return }
         hudLayout.suppressedByRlva = suppressed
         noteHudOverlayChanged()
-        onVirtualNodesInvalidated?()
+        notifyVirtualNodesInvalidated(reason: .hudGesture)
     }
 
     func setHudSuppressedByUser(_ suppressed: Bool) {
         guard hudLayout.suppressedByUser != suppressed else { return }
         hudLayout.suppressedByUser = suppressed
         noteHudOverlayChanged()
-        onVirtualNodesInvalidated?()
+        notifyVirtualNodesInvalidated(reason: .hudGesture)
     }
 
     func updateMovementStep(locomotion: MovementLocomotionState, dt: Float) {
@@ -4891,40 +5068,59 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     }
 
     func syncScene(prims: [WorldRenderPrim], wornHuds: [WorldHudRef]) {
+        var primsChanged = false
         if hasLiveSceneSnapshot || !prims.isEmpty {
-            scenePrims = prims
-            rebuildSceneCaches()
+            if scenePrims != prims {
+                scenePrims = prims
+                rebuildSceneCaches()
+                primsChanged = true
+            }
         }
-        hudLayout.wornHuds = wornHuds
+        var hudChanged = false
+        if hudLayout.wornHuds != wornHuds {
+            hudLayout.wornHuds = wornHuds
+            hudChanged = true
+        }
         if let displayed = hudLayout.displayedHudId,
            !wornHuds.contains(where: { $0.localId == displayed }) {
             hudLayout.selectHud(localId: nil)
+            hudChanged = true
         }
-        onVirtualNodesInvalidated?()
-        onScenePrimsUpdated?(scenePrims)
+        if primsChanged || hudChanged {
+            notifyVirtualNodesInvalidated(reason: .sceneSync)
+        }
+        if primsChanged {
+            onScenePrimsUpdated?(scenePrims)
+        }
     }
 
     func syncLiveScene(_ snapshot: WorldLiveSceneSnapshot) {
-        var primsUpdated = false
-        if snapshot.isConnected {
-            hasLiveSceneSnapshot = true
-            scenePrims = snapshot.prims
-            primsUpdated = true
-        } else {
-            hasLiveSceneSnapshot = false
-            if !snapshot.prims.isEmpty {
-                scenePrims = snapshot.prims
-                primsUpdated = true
-            }
+        let connectionChanged = !hasSyncedLiveScene || snapshot.isConnected != hasLiveSceneSnapshot
+        let regionReset = hasSyncedLiveScene && snapshot.sceneVersion < lastSyncedSceneVersion
+        let versionUnchanged = !connectionChanged && !regionReset && snapshot.sceneVersion == lastSyncedSceneVersion
+
+        var primsChanged = false
+        var hudPrimsChanged = false
+        var hudLayoutChanged = false
+
+        if hudLayout.wornHuds != snapshot.wornHuds {
+            hudLayout.wornHuds = snapshot.wornHuds
+            hudLayoutChanged = true
         }
-        lastSyncedSceneVersion = snapshot.sceneVersion
-        hudLayout.wornHuds = snapshot.wornHuds
-        hudPrims = snapshot.hudPrims
-        hudTextureIds = snapshot.hudTextureIds
+        if hudPrims != snapshot.hudPrims {
+            hudPrims = snapshot.hudPrims
+            hudLayoutChanged = true
+        }
+        if hudTextureIds != snapshot.hudTextureIds {
+            hudTextureIds = snapshot.hudTextureIds
+            hudLayoutChanged = true
+        }
         if let displayed = hudLayout.displayedHudId,
            !snapshot.wornHuds.contains(where: { $0.localId == displayed }) {
             hudLayout.selectHud(localId: nil)
+            hudLayoutChanged = true
         }
+
         if !snapshot.terrainHeights.isEmpty {
             terrainHeights = snapshot.terrainHeights
         }
@@ -4936,11 +5132,53 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         if let selfPos = snapshot.selfAvatarPosition {
             avatarPosition = selfPos
         }
-        if primsUpdated {
+
+        if versionUnchanged {
+            lastIncrementalUpsertCount = 0
+            lastIncrementalRemoveCount = 0
+            if hudLayoutChanged {
+                rebuildHudLinksets()
+            }
+        } else if connectionChanged || regionReset {
+            hasSyncedLiveScene = true
+            hasLiveSceneSnapshot = snapshot.isConnected
+            lastSyncedSceneVersion = snapshot.sceneVersion
+            lastIncrementalUpsertCount = 0
+            lastIncrementalRemoveCount = 0
+            scenePrims = snapshot.prims
             rebuildSceneCaches()
+            primsChanged = true
+            hudPrimsChanged = true
+        } else {
+            hasSyncedLiveScene = true
+            hasLiveSceneSnapshot = snapshot.isConnected
+            lastSyncedSceneVersion = snapshot.sceneVersion
+            if snapshot.isConnected || !snapshot.prims.isEmpty {
+                scenePrims = snapshot.prims
+                let diff = applyIncrementalSceneDiff(newPrims: snapshot.prims)
+                primsChanged = diff.primsChanged
+                hudPrimsChanged = diff.hudPrimsChanged
+                if hudPrimsChanged || hudLayoutChanged {
+                    rebuildHudLinksets()
+                }
+            } else {
+                lastIncrementalUpsertCount = 0
+                lastIncrementalRemoveCount = 0
+                if hudLayoutChanged {
+                    rebuildHudLinksets()
+                }
+            }
         }
-        onVirtualNodesInvalidated?()
-        onScenePrimsUpdated?(scenePrims)
+
+        lastSyncChangedPrims = primsChanged
+        lastSyncChangedHuds = hudLayoutChanged || hudPrimsChanged
+
+        if primsChanged || hudLayoutChanged || hudPrimsChanged {
+            notifyVirtualNodesInvalidated(reason: .sceneSync)
+        }
+        if primsChanged {
+            onScenePrimsUpdated?(scenePrims)
+        }
     }
 
     func applyGraphicsSettings(_ snapshot: GraphicsQualitySnapshot) {

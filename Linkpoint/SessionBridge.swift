@@ -172,6 +172,10 @@ final class SessionBridge {
                 return BinauralHrtfMixerPolicy.Vec3(x: pos.x, y: pos.y, z: pos.z)
             }
             return nil
+        },
+        soundMetadataProvider: { [weak self] objectId, ownerId in
+            guard let self else { return (nil, nil, false) }
+            return self.resolveCachedSoundMetadata(objectId: objectId, ownerId: ownerId)
         }
     )
     /// Adaptive Cellular & iOS Low Data Mode Saver + Apple Thermal/Power observer.
@@ -406,6 +410,8 @@ final class SessionBridge {
     /// `renderingSettingsStore.sceneStore` so updates and kills stay reconciled.
     private var lastIngestedSceneVersion: Int64 = -1
     private var lastIngestedSceneLocalIds: Set<Int64> = []
+    /// Composite sync token for the last snapshot returned by `buildLiveSceneSnapshotResult`.
+    private var lastLiveSceneSyncToken: WorldLiveSceneSyncToken?
     /// Tracks `ChatEntry.id` values already evaluated for RLVa owner-say
     /// commands and those suppressed from the local chat log.
     private var processedRlvaChatEntryIds: Set<Int64> = []
@@ -685,6 +691,7 @@ final class SessionBridge {
     func clearSceneStore() {
         lastIngestedSceneVersion = -1
         lastIngestedSceneLocalIds.removeAll()
+        lastLiveSceneSyncToken = nil
         renderingSettingsStore.clearSceneStore()
         commerceInventoryStore.resetObjectPropertiesForRegionChange()
     }
@@ -1113,6 +1120,9 @@ final class SessionBridge {
         self.inWorldAudioEngine.onSpatialStatusChanged = { [weak self] status in
             self?.voiceStore.applySpatialAudioStatus(status)
         }
+        self.inWorldAudioEngine.onSoundHistoryChanged = { [weak self] entries in
+            self?.voiceStore.applySoundExplorerEntries(entries)
+        }
         self.inWorldAudioEngine.applySoundAudioSettings(self.voiceStore.soundAudioSettings)
         self.voiceStore.applySpatialAudioStatus(self.inWorldAudioEngine.currentSpatialStatus)
         self.audioSessionCoordinator.onInterruptionChanged = { [weak self] interrupted in
@@ -1315,6 +1325,7 @@ final class SessionBridge {
             guard let self else { return }
             let policy = self.lifecycleStore.endpointSecurityPolicy
             self.commerceInventoryStore.applyEndpointSecurityPolicy(policy)
+            self.renderingSettingsStore.updateEndpointSecurityPolicy(policy)
             self.socialChatStore.applyEndpointSecurityPolicy(policy)
             self.commerceInventoryStore.applyCapabilities(caps)
             self.renderingSettingsStore.applyCapabilities(caps)
@@ -2016,6 +2027,10 @@ final class SessionBridge {
         renderingSettingsStore.liveSceneSnapshotProvider = { [weak self] terrainHeights in
             self?.buildLiveSceneSnapshot(terrainHeights: terrainHeights)
         }
+        renderingSettingsStore.liveSceneSnapshotResultProvider = { [weak self] terrainHeights, forceRefresh in
+            self?.buildLiveSceneSnapshotResult(terrainHeights: terrainHeights, forceRefresh: forceRefresh)
+                ?? .unavailable
+        }
 
         // Voice wiring
         voiceStore.onRefreshModerationContext = { [weak self] in
@@ -2156,6 +2171,23 @@ final class SessionBridge {
         }
         voiceStore.onClearLiveCaptionsTranscript = { [weak self] in
             self?.voiceLiveCaptionController.clearTranscript()
+        }
+        voiceStore.onPreviewSoundLocally = { [weak self] soundId in
+            self?.inWorldAudioEngine.previewSoundLocally(soundId)
+        }
+        voiceStore.onStopLocalSoundPreview = { [weak self] in
+            self?.inWorldAudioEngine.stopLocalPreview()
+        }
+        voiceStore.onStopActiveSound = { [weak self] channelId, soundId in
+            guard let self else { return }
+            if let channelId {
+                self.inWorldAudioEngine.stopVoice(channelId: channelId)
+            } else {
+                self.inWorldAudioEngine.stopSounds(matching: [soundId])
+            }
+        }
+        voiceStore.onClearSoundExplorerHistory = { [weak self] in
+            self?.inWorldAudioEngine.clearSoundHistory()
         }
         voiceStore.applyVoiceCaptionState(voiceLiveCaptionController.currentState)
 
@@ -2925,7 +2957,12 @@ final class SessionBridge {
             )
         }
         socialChatStore.onLocalDerenderChanged = { [weak self] snapshot in
-            guard let self, let session = self.session else { return }
+            guard let self else { return }
+            let blacklistedSoundIds = snapshot.soundIds
+            if !blacklistedSoundIds.isEmpty {
+                self.inWorldAudioEngine.stopSounds(matching: blacklistedSoundIds)
+            }
+            guard let session = self.session else { return }
             let derenderedIds = snapshot.objectAndAvatarIds
             guard !derenderedIds.isEmpty else { return }
             for obj in session.scene.snapshot() {
@@ -5613,6 +5650,7 @@ final class SessionBridge {
         lifecycleStore.updateEndpointSecurityPolicy(allowsLocal: gridPolicy.allowsLocal)
         teleportStore.updateEndpointSecurityPolicy(gridPolicy)
         commerceInventoryStore.updateEndpointSecurityPolicy(gridPolicy)
+        renderingSettingsStore.updateEndpointSecurityPolicy(gridPolicy)
         inWorldAudioEngine.updateEndpointSecurityPolicy(gridPolicy)
 
         // CRITICAL (Requirement 4): subscribe ALL Kotlin StateFlow & SharedFlow
@@ -5683,7 +5721,8 @@ final class SessionBridge {
                     self.renderingSettingsStore.bindSession(
                         gridKey: grid.key,
                         name: name,
-                        selfAvatarId: agentUuid
+                        selfAvatarId: agentUuid,
+                        endpointSecurityPolicy: gridPolicy
                     )
                     session.setAlwaysRun(enabled: self.renderingSettingsStore.quickPrefsAlwaysRun)
                     self.cameraDirectorStore.bindSession(gridKey: grid.key, name: name)
@@ -5914,6 +5953,7 @@ final class SessionBridge {
         latestCoreInvitesById = [:]
         lastIngestedSceneVersion = -1
         lastIngestedSceneLocalIds.removeAll()
+        lastLiveSceneSyncToken = nil
         processedRlvaChatEntryIds.removeAll()
         suppressedRlvaChatEntryIds.removeAll()
         suppressedRecvimChatEntryIds.removeAll()
@@ -7090,10 +7130,13 @@ final class SessionBridge {
             else {
                 return
             }
+            let ownerId = Self.dynamicUuidProperty(attached as NSObject, keys: ["ownerId", "ownerID"])
+                ?? resolveCachedObjectOwnerId(objectId: objectId, session: session)
             inWorldAudioEngine.handleEvent(
                 .attached(
                     soundId: soundId,
                     objectId: objectId,
+                    ownerId: ownerId,
                     gain: attached.gain,
                     flags: InWorldAudioSoundFlags(rawValue: Int(attached.flags)),
                     position: nil
@@ -10094,15 +10137,92 @@ final class SessionBridge {
         gain: Float,
         flags: InWorldSoundFlags
     ) {
-        _ = ownerId
+        let resolvedOwnerId = ownerId ?? session.flatMap {
+            resolveCachedObjectOwnerId(objectId: objectId, session: $0)
+        }
         inWorldAudioEngine.handleEvent(
             .attached(
                 soundId: soundId,
                 objectId: objectId,
+                ownerId: resolvedOwnerId,
                 gain: gain,
                 flags: InWorldAudioSoundFlags(rawValue: Int(flags.rawValue)),
                 position: BinauralHrtfMixerPolicy.Vec3(x: position.x, y: position.y, z: position.z)
             )
+        )
+    }
+
+    private func resolveCachedObjectOwnerId(
+        objectId: UUID,
+        session: ViewerSession
+    ) -> UUID? {
+        for obj in sceneStore.allObjects() where obj.fullId == objectId {
+            if let cachedOwner = commerceInventoryStore.objectPropertiesByLocalId[obj.localId]?.ownerId {
+                return cachedOwner
+            }
+            if obj.isAvatar {
+                return objectId
+            }
+            break
+        }
+        if let coreId = Uuid.companion.parse(text: objectId.uuidString),
+           let props = session.propertiesStore.get(fullId: coreId) {
+            return UUID(uuidString: "\(props.ownerId)")
+        }
+        return nil
+    }
+
+    private func resolveCachedSoundMetadata(
+        objectId: UUID,
+        ownerId: UUID?
+    ) -> (ownerName: String?, objectName: String?, isAvatar: Bool) {
+        var resolvedIsAvatar = false
+        var resolvedObjectName: String?
+        var resolvedOwnerId = ownerId
+        var resolvedOwnerName: String?
+
+        let knownNames = commerceInventoryStore.knownAgentNames
+        for obj in sceneStore.allObjects() where obj.fullId == objectId {
+            resolvedIsAvatar = obj.isAvatar
+            if let cached = commerceInventoryStore.objectPropertiesByLocalId[obj.localId] {
+                resolvedObjectName = ObjectPropertiesMapper.normalizedText(cached.name)
+                resolvedOwnerName = ObjectPropertiesMapper.normalizedText(cached.ownerName)
+                if resolvedOwnerId == nil {
+                    resolvedOwnerId = cached.ownerId
+                }
+            }
+            break
+        }
+
+        if let session,
+           let coreId = Uuid.companion.parse(text: objectId.uuidString),
+           let props = session.propertiesStore.get(fullId: coreId) {
+            if resolvedObjectName == nil {
+                resolvedObjectName = ObjectPropertiesMapper.normalizedText(props.name)
+            }
+            if resolvedOwnerId == nil {
+                resolvedOwnerId = UUID(uuidString: "\(props.ownerId)")
+            }
+        }
+
+        if resolvedOwnerName == nil, let resolvedOwnerId {
+            resolvedOwnerName = ObjectPropertiesMapper.normalizedText(knownNames[resolvedOwnerId])
+        }
+        if resolvedOwnerName == nil, let resolvedOwnerId {
+            let ownerKey = resolvedOwnerId.uuidString.lowercased()
+            if let participant = voiceStore.voiceParticipants.first(where: { $0.id.lowercased() == ownerKey }) {
+                resolvedOwnerName = ObjectPropertiesMapper.normalizedText(participant.displayName)
+            }
+        }
+        if resolvedIsAvatar, resolvedObjectName == nil {
+            resolvedObjectName = resolvedOwnerName
+                ?? ObjectPropertiesMapper.normalizedText(knownNames[objectId])
+        }
+
+        return (
+            ownerName: resolvedOwnerName,
+            objectName: resolvedObjectName,
+            isAvatar: resolvedIsAvatar
         )
     }
 
@@ -12510,15 +12630,58 @@ final class SessionBridge {
     /// (`session.scene.snapshot()`, `session.animesh.snapshot()`, `session.appearances`,
     /// `WaterPrimRenderer`, and `terrainHeights`) for `MetalWorldRenderEngine`.
     private func buildLiveSceneSnapshot(terrainHeights: [Float]) -> WorldLiveSceneSnapshot? {
-        guard let session, case .connected(let connected) = lifecycleStore.state else {
+        switch buildLiveSceneSnapshotResult(terrainHeights: terrainHeights, forceRefresh: false) {
+        case .updated(let snapshot):
+            return snapshot
+        case .unchanged:
+            return renderingSettingsStore.latestLiveSceneSnapshot
+        case .unavailable:
             return nil
+        }
+    }
+
+    private func buildLiveSceneSnapshotResult(
+        terrainHeights: [Float],
+        forceRefresh: Bool
+    ) -> WorldLiveSceneSnapshotFetchResult {
+        guard let session, case .connected(let connected) = lifecycleStore.state else {
+            lastLiveSceneSyncToken = nil
+            return .unavailable
+        }
+
+        let sceneVersion = session.scene.version
+        let rawAnimesh = session.animesh.snapshot()
+        var animeshHasher = Hasher()
+        animeshHasher.combine(rawAnimesh.count)
+        for record in rawAnimesh {
+            animeshHasher.combine(Int64(record.rootLocalId))
+            animeshHasher.combine(record.rigResolved)
+            animeshHasher.combine(record.objectId.description)
+        }
+        let waterSettings = renderingSettingsStore.currentWaterFogSettings
+        let syncToken = WorldLiveSceneSyncToken(
+            sessionIdentifier: UInt(bitPattern: ObjectIdentifier(session)),
+            sceneVersion: sceneVersion,
+            animeshCount: rawAnimesh.count,
+            animeshDigest: animeshHasher.finalize(),
+            waterFogSettings: waterSettings,
+            waterPrimDrawCount: renderingSettingsStore.waterPrimDrawCount,
+            terrainHeights: terrainHeights,
+            lifecycleState: lifecycleStore.state
+        )
+        if !forceRefresh && syncToken == lastLiveSceneSyncToken {
+            return .unchanged
         }
 
         let selfAgentUuid = UUID(uuidString: connected.agentId)
         let rawObjects = session.scene.snapshot()
-        let sceneVersion = session.scene.version
-        let waterSettings = renderingSettingsStore.currentWaterFogSettings
         let waterState = WorldWaterSurfaceState(settings: waterSettings)
+
+        var rawObjectsByLocalId: [Int64: linkpoint_base.SimObject] = [:]
+        rawObjectsByLocalId.reserveCapacity(rawObjects.count)
+        for obj in rawObjects {
+            rawObjectsByLocalId[Int64(obj.localId)] = obj
+        }
 
         var selfAvatarLocalId: Int64?
         var selfAvatarPosition: SIMD3<Float>?
@@ -12545,10 +12708,10 @@ final class SessionBridge {
             }
         }
 
-        // Collect animesh records from `session.animesh.snapshot()`.
-        let animeshRecords: [WorldAnimeshRecord] = session.animesh.snapshot().map { record in
+        // Collect animesh records from `rawAnimesh` using the O(1) `rawObjectsByLocalId` lookup.
+        let animeshRecords: [WorldAnimeshRecord] = rawAnimesh.map { record in
             let rootId = Int64(record.rootLocalId)
-            let rootObj = rawObjects.first { Int64($0.localId) == rootId }
+            let rootObj = rawObjectsByLocalId[rootId]
             let kind: PoseRiggedUnifyPolicy.SculptKind
             if let sculpt = rootObj?.sculpt {
                 kind = sculpt.kind == .mesh ? .mesh : .other
@@ -12575,11 +12738,6 @@ final class SessionBridge {
         }
         var wornHuds: [WorldHudRef] = []
         var hudTextureIds: [Int64: UUID] = [:]
-        var rawObjectsByLocalId: [Int64: linkpoint_base.SimObject] = [:]
-        rawObjectsByLocalId.reserveCapacity(rawObjects.count)
-        for obj in rawObjects {
-            rawObjectsByLocalId[Int64(obj.localId)] = obj
-        }
         var waterPrimSurfaces: [WorldWaterPrimSurface] = []
         var selfAttachments: [SelfWornAttachmentRecord] = []
         var particleEmitters: [WorldParticleEmitterSpec] = []
@@ -13025,7 +13183,9 @@ final class SessionBridge {
 
         let terrainMetadata = resolveTerrainMetadata(session: session)
 
-        return WorldLiveSceneSnapshot(
+        lastLiveSceneSyncToken = syncToken
+
+        return .updated(WorldLiveSceneSnapshot(
             sceneVersion: sceneVersion,
             isConnected: true,
             prims: prims,
@@ -13041,7 +13201,7 @@ final class SessionBridge {
             activeSoundObjectIds: inWorldAudioEngine.activeSoundObjectIds,
             selfAvatarPosition: selfAvatarPosition,
             selfAvatarLocalId: selfAvatarLocalId
-        )
+        ))
     }
 
     /// Walk `parentId` chains to detect whether `obj` is a HUD root (attachment point 31...38)

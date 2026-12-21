@@ -56,6 +56,8 @@ enum TexturePreviewLoadError: LocalizedError {
 struct InventoryTexturePreviewView: View {
     @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
     let item: InventoryItemInfo
     /// Loads one decoded preview frame for an asset id. D342.3:
     /// no live implementation exists yet; the caller supplies a
@@ -113,10 +115,10 @@ struct InventoryTexturePreviewView: View {
                 } else if let error {
                     VStack(spacing: 8) {
                         Image(systemName: "exclamationmark.triangle")
-                            .foregroundStyle(.red)
+                            .foregroundStyle(theme.statusChromeColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast))
                         Text(error)
                             .linkpointFont(.subheadline)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast))
                             .multilineTextAlignment(.center)
                     }
                     .padding(16)
@@ -308,6 +310,9 @@ struct NotecardEditorView: View {
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(\.locale) private var locale
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
     let mode: NotecardEditMode
     let draftStore: NotecardDraftStore
     let onSave: (String, String, [UInt8]?) async throws -> Void
@@ -670,8 +675,11 @@ struct NotecardEditorView: View {
                 }
 
                 if let errorMessage = attachmentErrorMessage {
-                    statusNoticeBanner(errorMessage, tint: .red)
-                        .accessibilityIdentifier("notecard_editor_attachment_error_banner")
+                    statusNoticeBanner(
+                        errorMessage,
+                        tint: theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast)
+                    )
+                    .accessibilityIdentifier("notecard_editor_attachment_error_banner")
                 }
 
                 if !isUnreadableEmbeddedSection && !embeddedItems.isEmpty {
@@ -779,8 +787,11 @@ struct NotecardEditorView: View {
     var body: some View {
         VStack(spacing: 8) {
             if let banner = connectionBanner {
-                statusNoticeBanner(localizedBannerText(banner), tint: .orange)
-                    .accessibilityIdentifier("notecard_editor_connection_banner")
+                statusNoticeBanner(
+                    localizedBannerText(banner),
+                    tint: theme.statusColor(.warning, colourblindPreset: colourblindPreset, highContrast: highContrast)
+                )
+                .accessibilityIdentifier("notecard_editor_connection_banner")
             }
             if !mode.isCreate && !mode.canOwnerModify {
                 statusNoticeBanner(
@@ -841,7 +852,11 @@ struct NotecardEditorView: View {
                     )
                 )
                 .linkpointFont(.caption)
-                .foregroundStyle(isOverLimit ? .red : .secondary)
+                .foregroundStyle(
+                    isOverLimit
+                        ? theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast)
+                        : theme.statusColor(.neutral, colourblindPreset: colourblindPreset, highContrast: highContrast)
+                )
                 .accessibilityIdentifier("notecard_editor_size_counter")
                 Spacer()
                 if isDirty {
@@ -864,7 +879,7 @@ struct NotecardEditorView: View {
                 )
                 Text(overLimitMessage)
                     .linkpointFont(.subheadline)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .linkpointPoliteStatus(overLimitMessage)
                     .accessibilityIdentifier("notecard_editor_too_large")
@@ -872,7 +887,7 @@ struct NotecardEditorView: View {
             if let error {
                 Text(error)
                     .linkpointFont(.subheadline)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .linkpointPoliteStatus(error)
             }
@@ -1046,6 +1061,8 @@ struct NotecardEditorView: View {
 /// Android's banner in iOS parameters (44pt dismiss target).
 struct InventoryUnpackStatusBanner: View {
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
     let state: UnpackProgressState
     let onDismiss: () -> Void
     /// Cycle 463 (#117B): manual cleanup for an unconfirmed
@@ -1062,13 +1079,13 @@ struct InventoryUnpackStatusBanner: View {
                         .accessibilityHidden(true)
                 case .done:
                     Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
+                        .foregroundStyle(theme.statusChromeColor(.positive, colourblindPreset: colourblindPreset, highContrast: highContrast))
                 case .unconfirmed:
                     Image(systemName: "exclamationmark.circle")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(theme.statusChromeColor(.warning, colourblindPreset: colourblindPreset, highContrast: highContrast))
                 case .error:
                     Image(systemName: "archivebox")
-                        .foregroundStyle(.red)
+                        .foregroundStyle(theme.statusChromeColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast))
                 case .idle:
                     EmptyView()
                 }
@@ -1131,11 +1148,16 @@ struct InventoryUnpackStatusBanner: View {
 
     private var bannerBorder: Color {
         switch state {
-        case .working: return .secondary
-        case .done: return .green
-        case .unconfirmed: return .orange
-        case .error: return .red
-        case .idle: return .clear
+        case .working:
+            return theme.statusTokens(for: .neutral, colourblindPreset: colourblindPreset, highContrast: highContrast).containerBorder.color
+        case .done:
+            return theme.statusTokens(for: .positive, colourblindPreset: colourblindPreset, highContrast: highContrast).containerBorder.color
+        case .unconfirmed:
+            return theme.statusTokens(for: .warning, colourblindPreset: colourblindPreset, highContrast: highContrast).containerBorder.color
+        case .error:
+            return theme.statusTokens(for: .error, colourblindPreset: colourblindPreset, highContrast: highContrast).containerBorder.color
+        case .idle:
+            return .clear
         }
     }
 }

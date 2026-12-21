@@ -190,6 +190,9 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     @ObservationIgnored let waterPrimRenderer = WaterPrimRenderer()
     /// Provider wired by `SessionBridge` to capture a live `WorldLiveSceneSnapshot` from `session.scene.snapshot()`.
     @ObservationIgnored var liveSceneSnapshotProvider: (([Float]) -> WorldLiveSceneSnapshot?)?
+    /// Version-gated provider wired by `SessionBridge` that returns `.unchanged` before calling
+    /// `session.scene.snapshot()` when the composite scene sync token matches the last synced state.
+    @ObservationIgnored var liveSceneSnapshotResultProvider: (([Float], Bool) -> WorldLiveSceneSnapshotFetchResult)?
     /// Latest live 3D scene snapshot published by `SessionBridge` / `WorldViewportHostController`
     /// and observed reactively by `VisionOsImmersiveWorldView` without a duplicate engine or polling timer.
     private(set) var latestLiveSceneSnapshot: WorldLiveSceneSnapshot?
@@ -208,14 +211,37 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         liveSceneRevision &+= 1
     }
 
+    /// Fetch the latest live scene snapshot result, returning `.unchanged` on idle ticks
+    /// without re-running `publishLiveSceneSnapshot`'s O(N) equality check.
+    func fetchLiveSceneSnapshotResult(
+        terrainHeights: [Float],
+        forceRefresh: Bool = false
+    ) -> WorldLiveSceneSnapshotFetchResult {
+        if let resultProvider = liveSceneSnapshotResultProvider {
+            let result = resultProvider(terrainHeights, forceRefresh)
+            if case .updated(let snapshot) = result {
+                publishLiveSceneSnapshot(snapshot)
+            }
+            return result
+        }
+        guard let snapshot = liveSceneSnapshotProvider?(terrainHeights) else {
+            return .unavailable
+        }
+        publishLiveSceneSnapshot(snapshot)
+        return .updated(snapshot)
+    }
+
     /// Fetch the latest live scene snapshot (objects, worn HUDs, terrain heights, water state, water prims, animesh)
     /// and publish it to shared scene observers.
     func fetchLiveSceneSnapshot(terrainHeights: [Float]) -> WorldLiveSceneSnapshot? {
-        guard let snapshot = liveSceneSnapshotProvider?(terrainHeights) else {
+        switch fetchLiveSceneSnapshotResult(terrainHeights: terrainHeights, forceRefresh: false) {
+        case .updated(let snapshot):
+            return snapshot
+        case .unchanged:
+            return latestLiveSceneSnapshot
+        case .unavailable:
             return nil
         }
-        publishLiveSceneSnapshot(snapshot)
-        return snapshot
     }
 
     @ObservationIgnored private(set) var filamentLightCount: Int = 0
@@ -656,6 +682,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     // Account bindings & session flags
     @ObservationIgnored private var hasActiveSession: Bool = false
     @ObservationIgnored private var sessionCapabilities: [String: String] = [:]
+    private(set) var endpointSecurityPolicy: EndpointSecurityPolicy = .publicOnly
     @ObservationIgnored private var graphicsRenderAccount: (gridKey: String, name: String)?
     @ObservationIgnored private var animeshAccount: (gridKey: String, name: String)?
     @ObservationIgnored private var lodAccount: (gridKey: String, name: String)?
@@ -732,10 +759,32 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         // settings by loadWorldInputSettings(); nothing to load here.
     }
 
+    /// Exposes the active hover-sync URLSession delegate for unit tests.
+    var hoverSyncSessionDelegate: URLSessionDelegate? {
+        hoverSyncCoordinator.sessionDelegate
+    }
+
+    /// Updates the active grid `EndpointSecurityPolicy`, invalidates prior
+    /// hover-sync sessions if the policy changed, and re-filters cached capabilities.
+    func updateEndpointSecurityPolicy(_ policy: EndpointSecurityPolicy) {
+        endpointSecurityPolicy = policy
+        hoverSyncCoordinator.updateEndpointSecurityPolicy(policy)
+        if !sessionCapabilities.isEmpty {
+            sessionCapabilities = policy.filterCapabilityUrls(sessionCapabilities)
+        }
+    }
+
     // MARK: - Session Binding
 
-    func bindSession(gridKey: String, name: String, selfAvatarId: UUID? = nil) {
+    func bindSession(
+        gridKey: String,
+        name: String,
+        selfAvatarId: UUID? = nil,
+        endpointSecurityPolicy: EndpointSecurityPolicy = .publicOnly
+    ) {
         hasActiveSession = true
+        self.endpointSecurityPolicy = endpointSecurityPolicy
+        hoverSyncCoordinator.resetEndpointSecurityPolicy(to: endpointSecurityPolicy)
         movementWireState = (onDispatchCoreMovement != nil || onSetCoreMovement != nil || onDispatchMovement != nil) ? .ready : .pendingBaseGapB346_1
         graphicsRenderAccount = (gridKey: gridKey, name: name)
         graphicsRenderPreferences = GraphicsRenderPreferences.load(gridKey: gridKey, name: name)
@@ -812,8 +861,49 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         #endif
     }
 
+    /// Reloads all per-account persisted preferences and settings files for the
+    /// currently bound session (or remembered pre-login account when signed out)
+    /// after a backup restore completes.
+    func reloadPersistedPreferencesForActiveAccount() {
+        guard let account = graphicsRenderAccount else {
+            loadRememberedPreLoginSettings(account: onRememberedAccount?())
+            return
+        }
+        graphicsRenderPreferences = GraphicsRenderPreferences.load(
+            gridKey: account.gridKey,
+            name: account.name
+        )
+        predictivePreloader.enabled = graphicsRenderPreferences.predictiveTexturePreloading
+        renderBackend = RenderBackend.byKey(graphicsRenderPreferences.renderBackendKey)
+
+        let storedLodPrefs = LodPreferences.load(
+            gridKey: account.gridKey,
+            name: account.name
+        )
+        let reconciledLodPrefs = LodPreferences.reconciled(
+            with: graphicsRenderPreferences,
+            showLodDebug: storedLodPrefs.showLodDebug
+        )
+        applyLodPreferences(reconciledLodPrefs)
+
+        loadCachePreferences(gridKey: account.gridKey, name: account.name)
+        loadWorldInputSettings()
+        eepPresets = eepPresetStore.load(gridKey: account.gridKey, name: account.name)
+        loadAppearance()
+        loadAccessibilitySettings()
+
+        #if !SWIFT_PACKAGE
+            animeshPreferences = AnimeshPreferences.load(
+                gridKey: account.gridKey,
+                name: account.name
+            )
+            onApplyCoreAnimeshSettings?(animeshPreferences)
+            loadLanguagePreference()
+        #endif
+    }
+
     func applyCapabilities(_ capabilities: [String: String]) {
-        sessionCapabilities = capabilities
+        sessionCapabilities = endpointSecurityPolicy.filterCapabilityUrls(capabilities)
     }
 
     // MARK: - Graphics, Render Backend & Adaptive Quality
@@ -2977,6 +3067,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         onSelfPoserOverridesChanged?([:])
         movementWireState = .pendingBaseGapB346_1
         sessionCapabilities = [:]
+        endpointSecurityPolicy = .publicOnly
         adaptiveFrameGovernor.reset()
         adaptiveBudgetSnapshot = nil
         lastRenderStatsEffects = []
