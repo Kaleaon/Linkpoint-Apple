@@ -964,3 +964,63 @@ final class ParcelStreamMessageLabelsTests: XCTestCase {
             "could not")
     }
 }
+
+final class ParcelMediaFeedbackLabelsTests: XCTestCase {
+    func testEnglishDefaultsMatchAndroid() {
+        let labels = ParcelMediaFeedbackLabels.english
+        XCTAssertEqual(labels.noneAvailable,
+                       "No parcel media available")
+        XCTAssertEqual(labels.opening, "Opening parcel media")
+        XCTAssertEqual(labels.playing, "Playing parcel media")
+        XCTAssertEqual(labels.stopped, "Stopped parcel media")
+        XCTAssertEqual(labels.unableOpen,
+                       "Unable to open parcel media")
+    }
+
+    func testToggleFeedback() {
+        let labels = ParcelMediaFeedbackLabels.english
+        XCTAssertEqual(
+            labels.toggleFeedback(hasMedia: true, wasPlaying: true),
+            "Stopped parcel media"
+        )
+        XCTAssertEqual(
+            labels.toggleFeedback(hasMedia: true, wasPlaying: false),
+            "Playing parcel media"
+        )
+        XCTAssertEqual(
+            labels.toggleFeedback(hasMedia: false, wasPlaying: true),
+            "No parcel media available"
+        )
+    }
+
+    func testOpenAndNoMediaFeedback() {
+        let labels = ParcelMediaFeedbackLabels.english
+        XCTAssertEqual(labels.openFeedback(opened: true),
+                       "Opening parcel media")
+        XCTAssertEqual(labels.openFeedback(opened: false),
+                       "Unable to open parcel media")
+        XCTAssertEqual(
+            labels.noMediaFeedback(parcelLabel: "Welcome Area"),
+            "No media available on Welcome Area"
+        )
+    }
+
+    func testPerFieldEnglishDegradation() {
+        let labels = ParcelMediaFeedbackLabels(
+            noMediaOnTemplate: "world_screen_parcel_media_no_media_on",
+            noneAvailable: "  ",
+            opening: "Ouverture du média de la parcelle",
+            playing: "Lecture du média de la parcelle",
+            stopped: "Média de la parcelle arrêté",
+            unableOpen: "Impossible d'ouvrir le média de la parcelle"
+        )
+        XCTAssertEqual(
+            labels.noMediaFeedback(parcelLabel: "X"),
+            "No media available on X"
+        )
+        XCTAssertEqual(labels.noneAvailable,
+                       "No parcel media available")
+        XCTAssertEqual(labels.opening,
+                       "Ouverture du média de la parcelle")
+    }
+}

@@ -759,6 +759,127 @@ struct ParcelStreamMessageLabels: Equatable, Sendable {
     }
 }
 
+/// Mirror cycle 876 (iOS): parcel-media feedback labels,
+/// mirroring Android 75c0d54c WorldScreen toggle/open
+/// feedback (world_screen_parcel_media_* x11). Seam-ready:
+/// no iOS parcel-media feedback emitter verified yet, so
+/// no production caller is claimed; wire toggle/open
+/// actions through toggleFeedback/openFeedback/
+/// noMediaFeedback with labels in the in-app locale.
+/// iOS parameters: touch single-window safe-area HUD/sheet
+/// feedback + VoiceOver, strict-lifecycle safe (pure
+/// lookup, nothing persisted). Never copied from macOS.
+struct ParcelMediaFeedbackLabels: Equatable, Sendable {
+    var noMediaOnTemplate: String
+    var noneAvailable: String
+    var opening: String
+    var playing: String
+    var stopped: String
+    var unableOpen: String
+
+    static let english = ParcelMediaFeedbackLabels(
+        noMediaOnTemplate: "No media available on %1$@",
+        noneAvailable: "No parcel media available",
+        opening: "Opening parcel media",
+        playing: "Playing parcel media",
+        stopped: "Stopped parcel media",
+        unableOpen: "Unable to open parcel media"
+    )
+
+    init(
+        noMediaOnTemplate: String,
+        noneAvailable: String,
+        opening: String,
+        playing: String,
+        stopped: String,
+        unableOpen: String
+    ) {
+        self.noMediaOnTemplate = Self.degraded(
+            noMediaOnTemplate,
+            english: Self.english.noMediaOnTemplate,
+            rawKey: "world_screen_parcel_media_no_media_on"
+        )
+        self.noneAvailable = Self.degraded(
+            noneAvailable,
+            english: Self.english.noneAvailable,
+            rawKey: "world_screen_parcel_media_none_available"
+        )
+        self.opening = Self.degraded(
+            opening,
+            english: Self.english.opening,
+            rawKey: "world_screen_parcel_media_opening"
+        )
+        self.playing = Self.degraded(
+            playing,
+            english: Self.english.playing,
+            rawKey: "world_screen_parcel_media_playing"
+        )
+        self.stopped = Self.degraded(
+            stopped,
+            english: Self.english.stopped,
+            rawKey: "world_screen_parcel_media_stopped"
+        )
+        self.unableOpen = Self.degraded(
+            unableOpen,
+            english: Self.english.unableOpen,
+            rawKey: "world_screen_parcel_media_unable_open"
+        )
+    }
+
+    init(locale: Locale) {
+        self.init(
+            noMediaOnTemplate: L10n.World.parcelMediaNoMediaOn
+                .localized(in: locale),
+            noneAvailable: L10n.World.parcelMediaNoneAvailable
+                .localized(in: locale),
+            opening: L10n.World.parcelMediaOpening
+                .localized(in: locale),
+            playing: L10n.World.parcelMediaPlaying
+                .localized(in: locale),
+            stopped: L10n.World.parcelMediaStopped
+                .localized(in: locale),
+            unableOpen: L10n.World.parcelMediaUnableOpen
+                .localized(in: locale)
+        )
+    }
+
+    private static func degraded(
+        _ value: String,
+        english: String,
+        rawKey: String
+    ) -> String {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        return (trimmed.isEmpty || trimmed == rawKey)
+            ? english : value
+    }
+
+    /// Android WorldScreen toggle feedback: media present
+    /// toggles playing/stopped, absent reports none.
+    func toggleFeedback(
+        hasMedia: Bool,
+        wasPlaying: Bool
+    ) -> String {
+        guard hasMedia else { return noneAvailable }
+        return wasPlaying ? stopped : playing
+    }
+
+    /// Android WorldScreen open feedback.
+    func openFeedback(opened: Bool) -> String {
+        opened ? opening : unableOpen
+    }
+
+    /// Named-parcel no-media feedback; the parcel label is
+    /// substituted verbatim, never localized.
+    func noMediaFeedback(parcelLabel: String) -> String {
+        noMediaOnTemplate.replacingOccurrences(
+            of: "%1$@",
+            with: parcelLabel
+        )
+    }
+}
+
 /// Pure-Swift presentation model for the shared top-level parcel audio HUD control.
 struct ParcelAudioHudControlPresentation: Equatable, Sendable {
     var isVisible: Bool
