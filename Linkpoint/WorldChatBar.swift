@@ -48,6 +48,8 @@
             let navChrome = theme.layout.navChrome
             let pack = theme.layout
             let scheme = theme.scheme
+            let channelLabels =
+                WorldChatChannelLabels.localized(in: locale)
             let fill = WorldChatBarGeometry.containerFill(navChrome: navChrome, scheme: scheme)
             let border = WorldChatBarGeometry.border(
                 navChrome: navChrome,
@@ -100,6 +102,16 @@
 
                     rangeToggleButton(scheme: scheme)
 
+                    Text(
+                        WorldChatChannelLabelPolicy.channelLabel(
+                            raw: draftText, labels: channelLabels)
+                    )
+                    .linkpointFont(.caption)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(scheme.onSurfaceVariant.color)
+                    .frame(minHeight: 48)
+                    .accessibilityHidden(true)
+
                     TextField(range.placeholder, text: $draftText)
                         .focused($isInputFocused)
                         .submitLabel(.send)
@@ -115,7 +127,11 @@
                         .linkpointFont(.body)
                         .foregroundStyle(scheme.onSurface.color)
                         .frame(minHeight: 48)
-                        .accessibilityLabel(range.placeholder)
+                        .accessibilityLabel(
+                            WorldChatChannelLabelPolicy.inputDescription(
+                                raw: draftText, range: range,
+                                labels: channelLabels)
+                        )
                         .accessibilityIdentifier(WorldChatBarGeometry.inputTestTag)
 
                     if !socialChatStore.localChatInputHistory.isEmpty {
