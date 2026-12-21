@@ -626,6 +626,7 @@ struct ParcelStreamStatusLabels: Equatable, Sendable {
     var playing: String
     var paused: String
     var idle: String
+    var messageLabels: ParcelStreamMessageLabels = .english
 }
 
 extension ParcelAudioPlaybackState {
@@ -649,8 +650,112 @@ extension ParcelAudioPlaybackState {
             let trimmed = message.trimmingCharacters(
                 in: .whitespacesAndNewlines
             )
+            if trimmed.hasPrefix("Blocked non-public endpoint") {
+                return labels.messageLabels.blockedNonPublicLabel()
+            }
+            if trimmed.hasPrefix("Blocked unsupported")
+                || trimmed.contains("unsupported scheme") {
+                return labels.messageLabels.unsupportedUrlLabel()
+            }
             return trimmed.isEmpty ? labels.couldNotPlay : trimmed
         }
+    }
+}
+
+
+/// Parcel stream status/error messages — Android
+/// `StreamPlayer` `world_sound_stream_*` resources
+/// (eca4af8b), session 1711. Templates carry positional
+/// `%1$lld` / `%1$@` specifiers; a template missing its
+/// specifiers (or blank) degrades to the English
+/// template, which is byte-identical to Android `en`.
+struct ParcelStreamMessageLabels: Equatable, Sendable {
+    var resolving: String
+    var reconnecting: String
+    var offlineHttp: String
+    var accessDeniedHttp: String
+    var unavailableHttp: String
+    var blockedNonPublic: String
+    var blockedPolicy: String
+    var noPlayableUrl: String
+    var unsupportedUrl: String
+    var errorDetail: String
+    var statusWrapper: String
+
+    static let english = ParcelStreamMessageLabels(
+        resolving: "Resolving stream\u{2026}",
+        reconnecting: "Reconnecting (%1$lld/%2$lld)\u{2026}",
+        offlineHttp: "Stream offline (HTTP %1$lld)",
+        accessDeniedHttp: "Stream access denied (HTTP %1$lld)",
+        unavailableHttp: "Stream unavailable (HTTP %1$lld)",
+        blockedNonPublic: "Blocked non-public stream URL",
+        blockedPolicy: "Stream blocked by network security policy",
+        noPlayableUrl: "No playable stream URL found",
+        unsupportedUrl:
+            "Unsupported stream URL (must be http:// or https://)",
+        errorDetail: "Stream error: %1$@",
+        statusWrapper: "Stream status: %1$@")
+
+    func resolvingLabel() -> String {
+        plain(resolving, Self.english.resolving)
+    }
+
+    func reconnectingLabel(attempt: Int, maxAttempts: Int) -> String {
+        render(reconnecting, Self.english.reconnecting,
+               [attempt, maxAttempts])
+    }
+
+    func offlineLabel(httpCode: Int) -> String {
+        render(offlineHttp, Self.english.offlineHttp, [httpCode])
+    }
+
+    func accessDeniedLabel(httpCode: Int) -> String {
+        render(accessDeniedHttp, Self.english.accessDeniedHttp,
+               [httpCode])
+    }
+
+    func unavailableLabel(httpCode: Int) -> String {
+        render(unavailableHttp, Self.english.unavailableHttp,
+               [httpCode])
+    }
+
+    func blockedNonPublicLabel() -> String {
+        plain(blockedNonPublic, Self.english.blockedNonPublic)
+    }
+
+    func blockedPolicyLabel() -> String {
+        plain(blockedPolicy, Self.english.blockedPolicy)
+    }
+
+    func noPlayableUrlLabel() -> String {
+        plain(noPlayableUrl, Self.english.noPlayableUrl)
+    }
+
+    func unsupportedUrlLabel() -> String {
+        plain(unsupportedUrl, Self.english.unsupportedUrl)
+    }
+
+    func errorLabel(detail: String) -> String {
+        render(errorDetail, Self.english.errorDetail, [detail])
+    }
+
+    func statusLabel(detail: String) -> String {
+        render(statusWrapper, Self.english.statusWrapper, [detail])
+    }
+
+    private func plain(_ value: String, _ english: String) -> String {
+        value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? english : value
+    }
+
+    private func render(
+        _ template: String, _ english: String, _ args: [CVarArg]
+    ) -> String {
+        let usable = !template.isEmpty && args.indices.allSatisfy {
+            template.contains("%\($0 + 1)$")
+        }
+        return String(format: usable ? template : english,
+                      arguments: args)
     }
 }
 
