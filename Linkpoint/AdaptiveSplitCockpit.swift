@@ -353,7 +353,7 @@ struct AdaptiveSplitCockpitState: Equatable {
             case .peopleHub:
                 FriendsScreenView()
             case .inventory:
-                InventoryView()
+                InventoryView(allowsDualPane: true)
             case .map:
                 MapTabView()
             case .gridSearch:

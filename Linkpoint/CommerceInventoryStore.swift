@@ -201,6 +201,19 @@ final class CommerceInventoryStore {
     @ObservationIgnored private var itemThumbnailOverlay: [UUID: UUID?] = [:]
     @ObservationIgnored private var hydratedThumbnailFolderIds: Set<UUID> = []
     var currentInventoryFolderId: UUID?
+    private(set) var focusedInventoryPaneId: UUID?
+
+    func setFocusedInventoryPane(_ paneId: UUID, folderId: UUID?) {
+        focusedInventoryPaneId = paneId
+        currentInventoryFolderId = folderId
+    }
+
+    func updateInventoryFolderIfFocused(paneId: UUID, folderId: UUID?) {
+        if focusedInventoryPaneId == nil || focusedInventoryPaneId == paneId {
+            focusedInventoryPaneId = paneId
+            currentInventoryFolderId = folderId
+        }
+    }
     private(set) var activeGestureIds: Set<UUID> = []
     private(set) var gestureMetadataByItemId: [UUID: GestureListMetadata] = [:]
     private(set) var inventoryFavouriteIds: Set<UUID> = []
@@ -409,6 +422,125 @@ final class CommerceInventoryStore {
             }
         }
     )
+
+    /// Session-scoped client-only local prim texture registry (zero-L$ face preview).
+    @ObservationIgnored let localTextureRegistry = LocalTextureRegistry()
+
+    /// Observable revision bumped whenever local textures or face bindings change.
+    private(set) var localTextureRevision: Int = 0
+
+    /// Callback invoked on `@MainActor` when local texture UUIDs must be evicted from GPU caches.
+    @ObservationIgnored var onLocalTexturesEvicted: ((Set<UUID>) -> Void)?
+
+    /// Callback invoked on `@MainActor` when a prim face's displayed texture UUID changes locally.
+    @ObservationIgnored var onApplyLocalFaceTexture: ((Int64, Int, UUID) -> Void)?
+
+    /// `TextureFetchSource` decorator wrapping `textureFetchSource` with `localTextureRegistry`
+    /// so Filament, Metal, and RealityKit resolve local textures automatically without network I/O.
+    @ObservationIgnored lazy var effectiveTextureFetchSource: LocalOverrideTextureFetchSource =
+        LocalOverrideTextureFetchSource(
+            wrapped: textureFetchSource,
+            registry: localTextureRegistry
+        )
+
+    /// Register a local texture in `localTextureRegistry`, evicting oldest GPU textures if cap exceeded.
+    @discardableResult
+    func registerLocalTexture(
+        displayName: String,
+        width: Int,
+        height: Int,
+        rgbaBytes: Data,
+        hasAlpha: Bool,
+        pngBytes: Data = Data()
+    ) -> LocalTextureRegistrationResult? {
+        guard let result = localTextureRegistry.register(
+            displayName: displayName,
+            width: width,
+            height: height,
+            rgbaBytes: rgbaBytes,
+            hasAlpha: hasAlpha,
+            pngBytes: pngBytes
+        ) else {
+            return nil
+        }
+        localTextureRevision &+= 1
+        if !result.evictedTextureIds.isEmpty {
+            onLocalTexturesEvicted?(Set(result.evictedTextureIds))
+        }
+        for restore in result.faceRestores {
+            onApplyLocalFaceTexture?(restore.localId, restore.faceIndex, restore.originalServerTextureId)
+        }
+        return result
+    }
+
+    /// Bind a registered local texture onto `(localId, faceIndex)` locally without sending `ObjectImage`.
+    @discardableResult
+    func applyLocalTextureToFace(
+        localId: Int64,
+        faceIndex: Int,
+        localTextureId: UUID,
+        originalServerTextureId: UUID
+    ) -> Bool {
+        let bound = localTextureRegistry.bindFace(
+            localId: localId,
+            faceIndex: faceIndex,
+            localTextureId: localTextureId,
+            originalServerTextureId: originalServerTextureId
+        )
+        guard bound else { return false }
+        localTextureRevision &+= 1
+        onApplyLocalFaceTexture?(localId, faceIndex, localTextureId)
+        return true
+    }
+
+    /// Revert `(localId, faceIndex)` back to its original server texture UUID and evict unused local GPU texture.
+    @discardableResult
+    func revertLocalTextureFace(localId: Int64, faceIndex: Int) -> UUID? {
+        let previousLocalId = localTextureRegistry.bindingForFace(localId: localId, faceIndex: faceIndex)?.localTextureId
+        guard let originalServerId = localTextureRegistry.unbindFace(localId: localId, faceIndex: faceIndex) else {
+            return nil
+        }
+        localTextureRevision &+= 1
+        onApplyLocalFaceTexture?(localId, faceIndex, originalServerId)
+        if let previousLocalId, localTextureRegistry.bindingsForTexture(previousLocalId).isEmpty {
+            onLocalTexturesEvicted?([previousLocalId])
+        }
+        return originalServerId
+    }
+
+    /// Remove a local texture from the session registry, restoring any bound faces and evicting its GPU texture.
+    func removeLocalTexture(_ localTextureId: UUID) {
+        let restores = localTextureRegistry.removeTexture(localTextureId)
+        localTextureRevision &+= 1
+        for restore in restores {
+            onApplyLocalFaceTexture?(restore.localId, restore.faceIndex, restore.originalServerTextureId)
+        }
+        onLocalTexturesEvicted?([localTextureId])
+    }
+
+    /// Promote a local texture to a confirmed server asset UUID after Upload Studio succeeds.
+    @discardableResult
+    func promoteLocalTexture(
+        _ localTextureId: UUID,
+        toServerAssetId serverAssetId: UUID
+    ) -> [LocalTextureFacePromotion] {
+        let promotions = localTextureRegistry.promoteTexture(localTextureId, toServerAssetId: serverAssetId)
+        localTextureRevision &+= 1
+        for promotion in promotions {
+            onApplyLocalFaceTexture?(promotion.localId, promotion.faceIndex, promotion.serverAssetId)
+        }
+        onLocalTexturesEvicted?([localTextureId])
+        return promotions
+    }
+
+    /// Clear all session-scoped local textures and evict them from active renderers (region change / logout / disconnect).
+    func clearLocalTexturesForSessionReset() {
+        let clearedIds = localTextureRegistry.clear()
+        if !clearedIds.isEmpty {
+            localTextureRevision &+= 1
+            onLocalTexturesEvicted?(clearedIds)
+        }
+    }
 
     /// Exposes the active notecard URLSession configuration for unit tests.
     var notecardSessionConfiguration: URLSessionConfiguration {
@@ -2517,7 +2649,7 @@ final class CommerceInventoryStore {
             data = try await handler(assetId, url, notecardSessionHolder.currentSession)
         } else {
             let request = NotecardFetchSession.makeRequest(url: url)
-            let (rawData, response) = try await notecardSessionHolder.currentSession.boundedData(
+            let (rawData, response) = try await notecardSessionHolder.boundedData(
                 for: request,
                 maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
             )
@@ -3639,6 +3771,9 @@ final class CommerceInventoryStore {
         nextState: BuildStudioPbrEditorState,
         urlSession: URLSession? = nil
     ) async throws -> Bool {
+        guard !LocalTextureRegistry.containsSyntheticUuid(in: nextState) else {
+            return false
+        }
         guard hasActiveSession,
               let rawCapUrl = modifyMaterialParamsCapUrl else {
             return false
@@ -6657,6 +6792,7 @@ final class CommerceInventoryStore {
         window: InventoryRecentTimeWindow,
         selectedAssetTypes: Set<Int> = [],
         query: String = "",
+        filter: InventoryFilterState = InventoryFilterState(),
         sortOrder: InventoryItemSortOrder = .newestFirst,
         nowEpochSec: Int64 = Int64(Date().timeIntervalSince1970)
     ) -> [InventoryItemInfo] {
@@ -6667,20 +6803,27 @@ final class CommerceInventoryStore {
             loginEpochSec: sessionLoginEpochSec,
             selectedAssetTypes: selectedAssetTypes,
             query: query,
-            sortOrder: sortOrder
+            sortOrder: sortOrder,
+            filter: filter,
+            selfId: selfId
         )
     }
 
     func filterAndSortInventoryItems(
         _ items: [InventoryItemInfo],
         selectedAssetTypes: Set<Int>,
+        filter: InventoryFilterState = InventoryFilterState(),
+        query: String = "",
         sortOrder: InventoryItemSortOrder
     ) -> [InventoryItemInfo] {
         InventoryRecentGivePolicy.filterAndSort(
             state: inventorySnapshot,
             items: items,
             selectedAssetTypes: selectedAssetTypes,
-            sortOrder: sortOrder
+            sortOrder: sortOrder,
+            filter: filter,
+            query: query,
+            selfId: selfId
         )
     }
 
@@ -7178,6 +7321,7 @@ final class CommerceInventoryStore {
         itemThumbnailOverlay = [:]
         hydratedThumbnailFolderIds = []
         currentInventoryFolderId = nil
+        focusedInventoryPaneId = nil
         activeGestureIds = []
         gestureMetadataByItemId = [:]
         rlvaRestrictions.clearAll()
@@ -7208,6 +7352,7 @@ final class CommerceInventoryStore {
         taskInventoryByLocalId = [:]
         objectMediaById = [:]
         objectMediaLoadingIds = []
+        clearLocalTexturesForSessionReset()
         textureFetchSource.clearAll()
         endpointSecurityPolicy = .publicOnly
         notecardSessionHolder.resetAndInvalidate(policy: .publicOnly)
