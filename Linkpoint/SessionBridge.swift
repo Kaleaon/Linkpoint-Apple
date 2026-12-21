@@ -9848,7 +9848,16 @@ final class SessionBridge {
             return nil
         }
 
-        let parcelFlags = intProperty(["flags", "parcelFlags"])
+        func uint32Property(_ keys: [String]) -> UInt32? {
+            for key in keys where obj.responds(to: NSSelectorFromString(key)) {
+                if let number = obj.value(forKey: key) as? NSNumber {
+                    return ParcelFlags.fromRawInt64(number.int64Value)
+                }
+            }
+            return nil
+        }
+
+        let parcelFlags = uint32Property(["flags", "parcelFlags"])
         return ParcelSnapshot(
             localId: Int(parcel.localId),
             name: stringProperty(["name"]) ?? "",
@@ -9860,6 +9869,8 @@ final class SessionBridge {
             flags: parcelFlags,
             musicUrl: stringProperty(["musicUrl", "musicURL"]),
             mediaUrl: stringProperty(["mediaUrl", "mediaURL"]),
+            obscureMusic: boolProperty(["obscureMusic"]),
+            obscureMedia: boolProperty(["obscureMedia"]),
             maxPrims: intProperty(["maxPrims", "simWideMaxPrims"]),
             totalPrims: intProperty(["totalPrims", "simWideTotalPrims"]),
             salePrice: intProperty(["salePrice"]),
@@ -9870,7 +9881,7 @@ final class SessionBridge {
             estateName: stringProperty(["estateName", "estate"]),
             authorizedBuyerId: uuidProperty(["authorizedBuyerId", "authBuyerId", "saleBuyerId", "authorizedBuyerID"]),
             saleIncludesObjects: boolProperty(["saleIncludesObjects", "forSaleObjects", "sellWithObjects"])
-                || (((parcelFlags ?? 0) & (1 << 16)) != 0)
+                || (((parcelFlags ?? 0) & ParcelFlags.forSaleObjects) != 0)
         )
     }
 

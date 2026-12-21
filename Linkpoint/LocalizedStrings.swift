@@ -365,6 +365,11 @@ public enum LocalizedStrings {
     }
 
     public enum Parcel {
+        public static let accessGatesDenyAgeSummary = L10nKey(rawValue: "parcel.access_gates.deny_age_summary")
+        public static let accessGatesDenyAgeTitle = L10nKey(rawValue: "parcel.access_gates.deny_age_title")
+        public static let accessGatesDenyAnonymousSummary = L10nKey(rawValue: "parcel.access_gates.deny_anonymous_summary")
+        public static let accessGatesDenyAnonymousTitle = L10nKey(rawValue: "parcel.access_gates.deny_anonymous_title")
+        public static let accessGatesSectionTitle = L10nKey(rawValue: "parcel.access_gates.section_title")
         public static let addEntry = L10nKey(rawValue: "parcel.add_entry")
         public static let createLandmark = L10nKey(rawValue: "parcel.create_landmark")
         public static let description = L10nKey(rawValue: "parcel.description")
@@ -379,6 +384,17 @@ public enum LocalizedStrings {
         public static let parcelOwner = L10nKey(rawValue: "parcel.parcel_owner")
         public static let permissions = L10nKey(rawValue: "parcel.permissions")
         public static let primCapacity = L10nKey(rawValue: "parcel.prim_capacity")
+        public static let privacyObscureCapUnsupported = L10nKey(rawValue: "parcel.privacy.obscure_cap_unsupported")
+        public static let privacyObscureMediaSummary = L10nKey(rawValue: "parcel.privacy.obscure_media_summary")
+        public static let privacyObscureMediaTitle = L10nKey(rawValue: "parcel.privacy.obscure_media_title")
+        public static let privacyObscureMusicSummary = L10nKey(rawValue: "parcel.privacy.obscure_music_summary")
+        public static let privacyObscureMusicTitle = L10nKey(rawValue: "parcel.privacy.obscure_music_title")
+        public static let privacySectionTitle = L10nKey(rawValue: "parcel.privacy.section_title")
+        public static let privacySoundLocalSummary = L10nKey(rawValue: "parcel.privacy.sound_local_summary")
+        public static let privacySoundLocalTitle = L10nKey(rawValue: "parcel.privacy.sound_local_title")
+        public static let privacyVoiceRequiresAllow = L10nKey(rawValue: "parcel.privacy.voice_requires_allow")
+        public static let privacyVoiceRestrictSummary = L10nKey(rawValue: "parcel.privacy.voice_restrict_summary")
+        public static let privacyVoiceRestrictTitle = L10nKey(rawValue: "parcel.privacy.voice_restrict_title")
         public static let regionInfo = L10nKey(rawValue: "parcel.region_info")
         public static let reloadMedia = L10nKey(rawValue: "parcel.reload_media")
         public static let returnPrims = L10nKey(rawValue: "parcel.return_prims")
@@ -428,7 +444,7 @@ public enum LocalizedStrings {
         public static let experiencesTab = L10nKey(rawValue: "parcel.experiences.tab")
         public static let experiencesUnsupportedBody = L10nKey(rawValue: "parcel.experiences.unsupported_body")
         public static let experiencesUnsupportedTitle = L10nKey(rawValue: "parcel.experiences.unsupported_title")
-        public static let allKeys: [L10nKey] = [addEntry, cancelSale, cancelSaleUnavailable, createLandmark, description, editDiscardAndLoadNewParcel, editKeepEditing, editKeepMyEdits, editLandSale, editReloadServerValues, editServerChanged, editUnsavedEdits, parcelCapacity, parcelFlags, parcelOwner, permissions, primCapacity, regionInfo, reloadMedia, returnPrims, sectionFlags, sellLand, sellLandBackToEdit, sellLandBuyerAnyone, sellLandBuyerLabel, sellLandBuyerPlaceholder, sellLandCancelConfirmed, sellLandCancelTitle, sellLandCancelWarning, sellLandConfirmButton, sellLandConfirmCancelButton, sellLandConfirmWarning, sellLandConfirmed, sellLandDismissBlocked, sellLandIncludeObjects, sellLandInvalidBuyer, sellLandInvalidPrice, sellLandObjectsNo, sellLandObjectsYes, sellLandPriceLabel, sellLandReviewButton, sellLandSubmitting, sellLandTitle, sellLandUnavailable, teleportHere, experiencesAlreadyInList, experiencesChipAllowed, experiencesChipBlocked, experiencesChipKey, experiencesEmptyAllowed, experiencesEmptyBlocked, experiencesEmptyKey, experiencesEstateHelperAllowed, experiencesEstateHelperBlocked, experiencesEstateHelperKey, experiencesInvalidUuid, experiencesLoading, experiencesParcelHelperAllowed, experiencesParcelHelperBlocked, experiencesReadOnlyNotice, experiencesTab, experiencesUnsupportedBody, experiencesUnsupportedTitle]
+        public static let allKeys: [L10nKey] = [accessGatesDenyAgeSummary, accessGatesDenyAgeTitle, accessGatesDenyAnonymousSummary, accessGatesDenyAnonymousTitle, accessGatesSectionTitle, addEntry, cancelSale, cancelSaleUnavailable, createLandmark, description, editDiscardAndLoadNewParcel, editKeepEditing, editKeepMyEdits, editLandSale, editReloadServerValues, editServerChanged, editUnsavedEdits, parcelCapacity, parcelFlags, parcelOwner, permissions, primCapacity, privacyObscureCapUnsupported, privacyObscureMediaSummary, privacyObscureMediaTitle, privacyObscureMusicSummary, privacyObscureMusicTitle, privacySectionTitle, privacySoundLocalSummary, privacySoundLocalTitle, privacyVoiceRequiresAllow, privacyVoiceRestrictSummary, privacyVoiceRestrictTitle, regionInfo, reloadMedia, returnPrims, sectionFlags, sellLand, sellLandBackToEdit, sellLandBuyerAnyone, sellLandBuyerLabel, sellLandBuyerPlaceholder, sellLandCancelConfirmed, sellLandCancelTitle, sellLandCancelWarning, sellLandConfirmButton, sellLandConfirmCancelButton, sellLandConfirmWarning, sellLandConfirmed, sellLandDismissBlocked, sellLandIncludeObjects, sellLandInvalidBuyer, sellLandInvalidPrice, sellLandObjectsNo, sellLandObjectsYes, sellLandPriceLabel, sellLandReviewButton, sellLandSubmitting, sellLandTitle, sellLandUnavailable, teleportHere, experiencesAlreadyInList, experiencesChipAllowed, experiencesChipBlocked, experiencesChipKey, experiencesEmptyAllowed, experiencesEmptyBlocked, experiencesEmptyKey, experiencesEstateHelperAllowed, experiencesEstateHelperBlocked, experiencesEstateHelperKey, experiencesInvalidUuid, experiencesLoading, experiencesParcelHelperAllowed, experiencesParcelHelperBlocked, experiencesReadOnlyNotice, experiencesTab, experiencesUnsupportedBody, experiencesUnsupportedTitle]
     }
 
     public enum Profile {
