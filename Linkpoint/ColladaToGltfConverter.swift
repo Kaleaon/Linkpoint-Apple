@@ -31,6 +31,9 @@
 // order-independent.
 
 import Foundation
+#if canImport(FoundationXML)
+    import FoundationXML
+#endif
 
 struct ColladaToGltfOptions: CustomStringConvertible {
     var convertToYUp: Bool = true
@@ -177,17 +180,21 @@ enum ColladaToGltfConverter {
             renormalizeProvidedNormals: true,
             zeroNormalFallback: SceneMath.Vec3(0, 1, 0)
         )
-        let primitives: [PrimitiveWithMaterial] = try ColladaMeshParser
-            .parseGeometries(
-                in: doc,
-                options: parseOptions,
-                wrapError: AssetUploadError.conversionFailed
-            )
-            .map { parsed in
-                let matIdx = symbolToMaterialIdx[parsed.materialSymbol]
-                    ?? materialIndexById[parsed.materialSymbol]
-                return PrimitiveWithMaterial(submesh: parsed.submesh, materialIndex: matIdx)
-            }
+        let parsedPrimitives = try ColladaMeshParser.parseGeometries(
+            in: doc,
+            options: parseOptions,
+            wrapError: AssetUploadError.conversionFailed
+        )
+        let skinResult = try ColladaMeshParser.parseSkins(
+            in: doc,
+            primitives: parsedPrimitives,
+            wrapError: AssetUploadError.conversionFailed
+        )
+        let primitives: [PrimitiveWithMaterial] = skinResult.primitives.map { parsed in
+            let matIdx = symbolToMaterialIdx[parsed.materialSymbol]
+                ?? materialIndexById[parsed.materialSymbol]
+            return PrimitiveWithMaterial(submesh: parsed.submesh, materialIndex: matIdx)
+        }
         guard !primitives.isEmpty else { throw AssetUploadError.noTriangulatedGeometry }
 
         let modelName: String = {
@@ -196,15 +203,37 @@ enum ColladaToGltfConverter {
             guard let raw, !raw.isEmpty else { return "ColladaMesh" }
             return raw
         }()
-        let (gltfJson, glbBytes) = try packGlb(modelName: modelName, primitives: primitives.map { (submesh: $0.submesh, materialIndex: $0.materialIndex) }, materials: materials)
-        let parsedModel = ParsedModel(name: modelName, submeshes: primitives.map { $0.submesh })
+        let (gltfJson, glbBytes) = try packGlb(
+            modelName: modelName,
+            primitives: primitives.map { (submesh: $0.submesh, materialIndex: $0.materialIndex) },
+            materials: materials,
+            skin: skinResult.skin
+        )
+        let parsedModel = ParsedModel(
+            name: modelName,
+            submeshes: primitives.map { $0.submesh },
+            skin: skinResult.skin
+        )
 
         // Pre-flight 3D asset diagnostics (reversed normals, inverted UVs, degenerate geometry).
         let diagFaces = primitives.enumerated().map { idx, p in
-            MeshFace(faceIndex: idx, positions: p.submesh.positions, normals: p.submesh.normals, uvs: p.submesh.uvs, indices: p.submesh.indices)
+            MeshFace(
+                faceIndex: idx,
+                positions: p.submesh.positions,
+                normals: p.submesh.normals,
+                uvs: p.submesh.uvs,
+                indices: p.submesh.indices,
+                skinWeights: p.submesh.skinWeights,
+                skinJoints: p.submesh.skinJoints
+            )
         }
         let diagnostics = MeshAssetDiagnostics.analyzeAsset(
-            assetId: "local:\(fileName)", name: modelName, sourceKind: .llmesh, lod: "HIGH", faces: diagFaces
+            assetId: "local:\(fileName)",
+            name: modelName,
+            sourceKind: .llmesh,
+            lod: "HIGH",
+            faces: diagFaces,
+            skin: skinResult.skin
         )
 
         let elapsedMs = max(0, Int64(Date().timeIntervalSince(started) * 1000))
@@ -226,7 +255,7 @@ enum ColladaToGltfConverter {
 
     // MARK: - GLB packing
 
-    private struct BufferViewDef { let byteOffset: Int; let byteLength: Int; let target: Int }
+    private struct BufferViewDef { let byteOffset: Int; let byteLength: Int; let target: Int? }
     private struct AccessorDef {
         let bufferView: Int; let componentType: Int; let count: Int; let type: String
         let min: [Float]?; let max: [Float]?
@@ -235,7 +264,8 @@ enum ColladaToGltfConverter {
     private static func packGlb(
         modelName: String,
         primitives: [(submesh: SubmeshInput, materialIndex: Int?)],
-        materials: [ColladaMaterialInfo]
+        materials: [ColladaMaterialInfo],
+        skin: MeshSkin? = nil
     ) throws -> (String, Data) {
         var bin = Data()
         var bufferViews: [BufferViewDef] = []
@@ -247,7 +277,7 @@ enum ColladaToGltfConverter {
                 for _ in 0 ..< (4 - rem) { bin.append(0) }
             }
         }
-        func appendFloats(_ arr: [Float], target: Int) -> Int {
+        func appendFloats(_ arr: [Float], target: Int?) -> Int {
             padBinTo4()
             let offset = bin.count
             let byteLength = arr.count * 4
@@ -268,6 +298,25 @@ enum ColladaToGltfConverter {
                         }
                     }
                 #endif
+            }
+            bufferViews.append(BufferViewDef(byteOffset: offset, byteLength: byteLength, target: target))
+            return bufferViews.count - 1
+        }
+        func appendUnsignedShorts(_ arr: [Int], target: Int?) -> Int {
+            padBinTo4()
+            let offset = bin.count
+            let byteLength = arr.count * 2
+            if byteLength > 0 {
+                bin.count = offset + byteLength
+                bin.withUnsafeMutableBytes { (rawBuf: UnsafeMutableRawBufferPointer) in
+                    var dst = offset
+                    for value in arr {
+                        let clamped = UInt16(clamping: max(0, value))
+                        rawBuf[dst] = UInt8(clamped & 0xFF)
+                        rawBuf[dst + 1] = UInt8((clamped >> 8) & 0xFF)
+                        dst += 2
+                    }
+                }
             }
             bufferViews.append(BufferViewDef(byteOffset: offset, byteLength: byteLength, target: target))
             return bufferViews.count - 1
@@ -313,7 +362,13 @@ enum ColladaToGltfConverter {
         }
 
         struct GltfPrimRef {
-            let posAccessor: Int; let normAccessor: Int; let uvAccessor: Int; let idxAccessor: Int; let materialIdx: Int?
+            let posAccessor: Int
+            let normAccessor: Int
+            let uvAccessor: Int
+            let idxAccessor: Int
+            let jointsAccessor: Int?
+            let weightsAccessor: Int?
+            let materialIdx: Int?
         }
         var primRefs: [GltfPrimRef] = []
         for prim in primitives {
@@ -360,7 +415,46 @@ enum ColladaToGltfConverter {
             let (idxBv, idxCompType) = appendIndices(sm.indices, maxVert: max(0, vCount - 1))
             let idxAcc = accessors.count
             accessors.append(AccessorDef(bufferView: idxBv, componentType: idxCompType, count: sm.indices.count, type: "SCALAR", min: nil, max: nil))
-            primRefs.append(GltfPrimRef(posAccessor: posAcc, normAccessor: normAcc, uvAccessor: uvAcc, idxAccessor: idxAcc, materialIdx: prim.materialIndex))
+
+            var jointsAcc: Int?
+            var weightsAcc: Int?
+            if skin != nil,
+               let skinJoints = sm.skinJoints,
+               let skinWeights = sm.skinWeights,
+               skinJoints.count == vCount * 4,
+               skinWeights.count == vCount * 4 {
+                let jointsBv = appendUnsignedShorts(skinJoints, target: targetArrayBuffer)
+                jointsAcc = accessors.count
+                accessors.append(AccessorDef(bufferView: jointsBv, componentType: componentUnsignedShort, count: vCount, type: "VEC4", min: nil, max: nil))
+                let weightsBv = appendFloats(skinWeights, target: targetArrayBuffer)
+                weightsAcc = accessors.count
+                accessors.append(AccessorDef(bufferView: weightsBv, componentType: componentFloat, count: vCount, type: "VEC4", min: nil, max: nil))
+            }
+
+            primRefs.append(GltfPrimRef(
+                posAccessor: posAcc,
+                normAccessor: normAcc,
+                uvAccessor: uvAcc,
+                idxAccessor: idxAcc,
+                jointsAccessor: jointsAcc,
+                weightsAccessor: weightsAcc,
+                materialIdx: prim.materialIndex
+            ))
+        }
+
+        var ibmAccessor: Int?
+        if let skin, !skin.jointNames.isEmpty, skin.inverseBind.count == skin.jointNames.count {
+            let flatIbm = skin.inverseBind.flatMap { $0 }
+            let ibmBv = appendFloats(flatIbm, target: nil)
+            ibmAccessor = accessors.count
+            accessors.append(AccessorDef(
+                bufferView: ibmBv,
+                componentType: componentFloat,
+                count: skin.jointNames.count,
+                type: "MAT4",
+                min: nil,
+                max: nil
+            ))
         }
         padBinTo4()
         let binBytes = bin
@@ -369,11 +463,38 @@ enum ColladaToGltfConverter {
         root["asset"] = ["version": "2.0", "generator": "Linkpoint Collada-to-glTF Converter"]
         root["scene"] = 0
         root["scenes"] = [["name": modelName, "nodes": [0]]]
-        root["nodes"] = [["name": modelName, "mesh": 0]]
+        if let skin, let ibmAccessor {
+            var meshNode: [String: Any] = ["name": modelName, "mesh": 0, "skin": 0]
+            meshNode["children"] = Array(1 ... skin.jointNames.count)
+            var nodes: [[String: Any]] = [meshNode]
+            for jointName in skin.jointNames {
+                nodes.append(["name": jointName])
+            }
+            root["nodes"] = nodes
+            var skinDict: [String: Any] = [
+                "joints": Array(1 ... skin.jointNames.count),
+                "inverseBindMatrices": ibmAccessor,
+            ]
+            if skin.bindShape.count == 16 {
+                skinDict["extras"] = ["bindShapeMatrix": skin.bindShape]
+            }
+            root["skins"] = [skinDict]
+        } else {
+            root["nodes"] = [["name": modelName, "mesh": 0]]
+        }
         var meshPrims: [[String: Any]] = []
         for pr in primRefs {
+            var attrs: [String: Any] = [
+                "POSITION": pr.posAccessor,
+                "NORMAL": pr.normAccessor,
+                "TEXCOORD_0": pr.uvAccessor,
+            ]
+            if let jAcc = pr.jointsAccessor, let wAcc = pr.weightsAccessor {
+                attrs["JOINTS_0"] = jAcc
+                attrs["WEIGHTS_0"] = wAcc
+            }
             var prim: [String: Any] = [
-                "attributes": ["POSITION": pr.posAccessor, "NORMAL": pr.normAccessor, "TEXCOORD_0": pr.uvAccessor],
+                "attributes": attrs,
                 "indices": pr.idxAccessor,
                 "mode": 4,
             ]
@@ -398,7 +519,17 @@ enum ColladaToGltfConverter {
             }
         }
         root["buffers"] = [["byteLength": binBytes.count]]
-        root["bufferViews"] = bufferViews.map { ["buffer": 0, "byteOffset": $0.byteOffset, "byteLength": $0.byteLength, "target": $0.target] }
+        root["bufferViews"] = bufferViews.map { bv -> [String: Any] in
+            var dict: [String: Any] = [
+                "buffer": 0,
+                "byteOffset": bv.byteOffset,
+                "byteLength": bv.byteLength,
+            ]
+            if let target = bv.target {
+                dict["target"] = target
+            }
+            return dict
+        }
         root["accessors"] = accessors.map { acc -> [String: Any] in
             var a: [String: Any] = [
                 "bufferView": acc.bufferView, "componentType": acc.componentType,
@@ -538,6 +669,13 @@ enum ColladaMeshParser {
     struct ParsedPrimitive {
         let submesh: SubmeshInput
         let materialSymbol: String
+        let geometryId: String
+        let positionIndices: [Int]
+    }
+
+    struct SkinParseResult {
+        let skin: MeshSkin?
+        let primitives: [ParsedPrimitive]
     }
 
     /// Parse raw XML bytes into an `XmlElement` tree. `XmlElement.parse`
@@ -701,6 +839,7 @@ enum ColladaMeshParser {
                 var outPos: [Float] = []
                 var outNorm: [Float] = []
                 var outUv: [Float] = []
+                var outPositionIndices: [Int] = []
                 var outIdx: [Int] = Array(repeating: 0, count: triCorners.count)
 
                 for (i, corner) in triCorners.enumerated() {
@@ -736,6 +875,7 @@ enum ColladaMeshParser {
                     }
                     let idx = vertKeyMap.count
                     vertKeyMap[key] = idx
+                    outPositionIndices.append(pi)
                     let pStride = posData.stride
                     let rx = safeFloat(posData.values, index: pi, stride: pStride, component: 0, default: 0) * options.scale
                     let ry = safeFloat(posData.values, index: pi, stride: pStride, component: 1, default: 0) * options.scale
@@ -786,6 +926,7 @@ enum ColladaMeshParser {
                     ? outUv : [Float](repeating: 0, count: (posArr.count / 3) * 2)
 
                 let matSym = pg.attributes["material"] ?? ""
+                let geomId = geomEl.attributes["id"] ?? ""
                 primitives.append(ParsedPrimitive(
                     submesh: SubmeshInput(
                         name: "\(geomName) #\(pIdx)",
@@ -794,11 +935,234 @@ enum ColladaMeshParser {
                         uvs: uvArr,
                         indices: outIdx
                     ),
-                    materialSymbol: matSym
+                    materialSymbol: matSym,
+                    geometryId: geomId,
+                    positionIndices: outPositionIndices
                 ))
             }
         }
         return primitives
+    }
+
+    /// Parse `<library_controllers>/<controller>/<skin>` elements into a
+    /// `MeshSkin` (transposing COLLADA row-major 4x4 matrices into column-major
+    /// order) and attach normalized top-4 per-vertex `(skinJoints, skinWeights)`
+    /// onto matching primitives.
+    static func parseSkins(
+        in doc: XmlElement,
+        primitives: [ParsedPrimitive],
+        wrapError: (String) -> Error = AssetUploadError.malformedMesh
+    ) throws -> SkinParseResult {
+        let skinElements = doc.descendants(named: "skin")
+        guard !skinElements.isEmpty else {
+            return SkinParseResult(skin: nil, primitives: primitives)
+        }
+
+        let identityMat4: [Float] = [
+            1, 0, 0, 0,
+            0, 1, 0, 0,
+            0, 0, 1, 0,
+            0, 0, 0, 1,
+        ]
+
+        var primarySkin: MeshSkin?
+        var weightsByGeometryId: [String: (joints: [[(Int, Float)]], jointCount: Int)] = [:]
+
+        for skinEl in skinElements {
+            let rawSource = skinEl.attributes["source"] ?? ""
+            let geomId = rawSource.hasPrefix("#") ? String(rawSource.dropFirst()) : rawSource
+
+            let bindShape: [Float]
+            if let bsmEl = skinEl.firstChild(named: "bind_shape_matrix") {
+                let raw = try parseFloatList(bsmEl.text, wrapError: wrapError)
+                guard raw.count == 16 else {
+                    throw wrapError("Collada <bind_shape_matrix> must contain 16 floats, found \(raw.count)")
+                }
+                bindShape = transposeRowMajor4x4(raw)
+            } else {
+                bindShape = identityMat4
+            }
+
+            var nameArrays: [String: [String]] = [:]
+            var floatArrays: [String: [Float]] = [:]
+            for src in skinEl.children(named: "source") {
+                guard let srcId = src.attributes["id"], !srcId.isEmpty else { continue }
+                if let na = src.firstChild(named: "Name_array") ?? src.firstChild(named: "IDREF_array") {
+                    let tokens = na.text.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+                    nameArrays[srcId] = tokens
+                }
+                if let fa = src.firstChild(named: "float_array") {
+                    floatArrays[srcId] = try parseFloatList(fa.text, wrapError: wrapError)
+                }
+            }
+
+            guard let jointsEl = skinEl.firstChild(named: "joints") else {
+                throw wrapError("Collada <skin> is missing <joints>")
+            }
+            var jointNamesSrcId: String?
+            var invBindSrcId: String?
+            for inp in jointsEl.children(named: "input") {
+                let sem = inp.attributes["semantic"] ?? ""
+                let raw = inp.attributes["source"] ?? ""
+                let ref = raw.hasPrefix("#") ? String(raw.dropFirst()) : raw
+                if sem == "JOINT" {
+                    jointNamesSrcId = ref
+                } else if sem == "INV_BIND_MATRIX" {
+                    invBindSrcId = ref
+                }
+            }
+
+            guard let jointNamesSrcId, let jointNames = nameArrays[jointNamesSrcId], !jointNames.isEmpty else {
+                throw wrapError("Collada <skin> has no valid JOINT name array")
+            }
+            guard jointNames.count <= 254 else {
+                throw wrapError("Collada <skin> joint count \(jointNames.count) exceeds maximum supported (254)")
+            }
+
+            var inverseBinds: [[Float]] = []
+            if let invBindSrcId, let rawIbm = floatArrays[invBindSrcId] {
+                guard rawIbm.count == jointNames.count * 16 else {
+                    throw wrapError(
+                        "Collada <skin> INV_BIND_MATRIX float count \(rawIbm.count) does not match \(jointNames.count) joints"
+                    )
+                }
+                inverseBinds.reserveCapacity(jointNames.count)
+                for j in 0 ..< jointNames.count {
+                    let slice = Array(rawIbm[(j * 16) ..< ((j + 1) * 16)])
+                    inverseBinds.append(transposeRowMajor4x4(slice))
+                }
+            } else {
+                inverseBinds = Array(repeating: identityMat4, count: jointNames.count)
+            }
+
+            guard let vwEl = skinEl.firstChild(named: "vertex_weights") else {
+                throw wrapError("Collada <skin> is missing <vertex_weights>")
+            }
+            var jointOffset = -1
+            var weightOffset = -1
+            var weightSrcId: String?
+            var maxOffset = 0
+            for inp in vwEl.children(named: "input") {
+                let sem = inp.attributes["semantic"] ?? ""
+                let off: Int
+                if let offRaw = inp.attributes["offset"] {
+                    guard let parsed = Int(offRaw), parsed >= 0 else {
+                        throw wrapError("Invalid Collada <vertex_weights> offset '\(offRaw)'")
+                    }
+                    off = parsed
+                } else {
+                    off = 0
+                }
+                maxOffset = max(maxOffset, off)
+                let raw = inp.attributes["source"] ?? ""
+                let ref = raw.hasPrefix("#") ? String(raw.dropFirst()) : raw
+                if sem == "JOINT" {
+                    jointOffset = off
+                } else if sem == "WEIGHT" {
+                    weightOffset = off
+                    weightSrcId = ref
+                }
+            }
+
+            guard jointOffset >= 0, weightOffset >= 0,
+                  let weightSrcId, let weightValues = floatArrays[weightSrcId] else {
+                throw wrapError("Collada <vertex_weights> missing JOINT or WEIGHT source")
+            }
+            let stride = maxOffset + 1
+            let vcounts = parseIntList(vwEl.firstChild(named: "vcount")?.text ?? "")
+            let vIndices = parseIntList(vwEl.firstChild(named: "v")?.text ?? "")
+
+            var perPositionInfluences: [[(Int, Float)]] = []
+            perPositionInfluences.reserveCapacity(vcounts.count)
+            var cursor = 0
+            for count in vcounts {
+                guard count >= 0 else {
+                    throw wrapError("Negative Collada <vertex_weights> vcount \(count)")
+                }
+                var influences: [(Int, Float)] = []
+                influences.reserveCapacity(count)
+                for _ in 0 ..< count {
+                    guard cursor + stride <= vIndices.count else {
+                        throw wrapError("Truncated Collada <vertex_weights> <v> array")
+                    }
+                    let jIdx = vIndices[cursor + jointOffset]
+                    let wIdx = vIndices[cursor + weightOffset]
+                    cursor += stride
+                    guard jIdx >= 0, jIdx < jointNames.count else {
+                        throw wrapError("Collada skin joint index \(jIdx) out of bounds for \(jointNames.count) joints")
+                    }
+                    guard wIdx >= 0, wIdx < weightValues.count else {
+                        throw wrapError("Collada skin weight index \(wIdx) out of bounds for \(weightValues.count) weights")
+                    }
+                    let w = weightValues[wIdx]
+                    guard w.isFinite, w >= 0 else {
+                        throw wrapError("Invalid Collada skin weight \(w)")
+                    }
+                    if w > 0 {
+                        influences.append((jIdx, w))
+                    }
+                }
+                perPositionInfluences.append(influences)
+            }
+
+            if primarySkin == nil {
+                primarySkin = MeshSkin(
+                    jointNames: jointNames,
+                    bindShape: bindShape,
+                    inverseBind: inverseBinds
+                )
+            }
+            weightsByGeometryId[geomId] = (perPositionInfluences, jointNames.count)
+        }
+
+        let updatedPrimitives: [ParsedPrimitive] = try primitives.map { prim in
+            let lookup = weightsByGeometryId[prim.geometryId] ?? weightsByGeometryId.values.first
+            guard let lookup else { return prim }
+            let vCount = prim.submesh.positions.count / 3
+            var flatJoints = [Int](repeating: 0, count: vCount * 4)
+            var flatWeights = [Float](repeating: 0, count: vCount * 4)
+            for v in 0 ..< vCount {
+                let pi = v < prim.positionIndices.count ? prim.positionIndices[v] : v
+                guard pi >= 0, pi < lookup.joints.count else {
+                    throw wrapError("Collada skin vertex index \(pi) out of bounds for \(lookup.joints.count) skinned vertices")
+                }
+                let sorted = lookup.joints[pi].sorted { $0.1 > $1.1 }.prefix(4)
+                let totalWeight = sorted.reduce(Float(0)) { $0 + $1.1 }
+                if totalWeight > 1e-6 {
+                    for (slot, pair) in sorted.enumerated() {
+                        flatJoints[v * 4 + slot] = pair.0
+                        flatWeights[v * 4 + slot] = pair.1 / totalWeight
+                    }
+                }
+            }
+            let skinnedSubmesh = SubmeshInput(
+                name: prim.submesh.name,
+                positions: prim.submesh.positions,
+                normals: prim.submesh.normals,
+                uvs: prim.submesh.uvs,
+                indices: prim.submesh.indices,
+                skinJoints: flatJoints,
+                skinWeights: flatWeights
+            )
+            return ParsedPrimitive(
+                submesh: skinnedSubmesh,
+                materialSymbol: prim.materialSymbol,
+                geometryId: prim.geometryId,
+                positionIndices: prim.positionIndices
+            )
+        }
+
+        return SkinParseResult(skin: primarySkin, primitives: updatedPrimitives)
+    }
+
+    private static func transposeRowMajor4x4(_ m: [Float]) -> [Float] {
+        var out = [Float](repeating: 0, count: 16)
+        for row in 0 ..< 4 {
+            for col in 0 ..< 4 {
+                out[col * 4 + row] = m[row * 4 + col]
+            }
+        }
+        return out
     }
 
     static func parseFloatList(

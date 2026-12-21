@@ -36,6 +36,31 @@
     }
 
     #if os(iOS)
+        private struct CockpitInventoryDragPreview: View {
+            let name: String
+            @Environment(\.linkpointTheme) private var theme
+            @Environment(\.linkpointReduceTransparency) private var reduceTransparency
+
+            var body: some View {
+                Text(name)
+                    .lineLimit(1)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(
+                        RoundedRectangle(
+                            cornerRadius: 10,
+                            style: .continuous
+                        )
+                        .fill(
+                            theme.translucentSurfaceStyle(
+                                .regularMaterial,
+                                reduceTransparency: reduceTransparency
+                            )
+                        )
+                    )
+            }
+        }
+
         extension View {
             /// Inventory row drag source. Inert unless the
             /// caller gate (split width, single-select,
@@ -47,17 +72,7 @@
             ) -> some View {
                 if enabled, payload.isValid {
                     draggable(payload) {
-                        Text(payload.name)
-                            .lineLimit(1)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
-                            .background(
-                                RoundedRectangle(
-                                    cornerRadius: 10,
-                                    style: .continuous
-                                )
-                                .fill(.regularMaterial)
-                            )
+                        CockpitInventoryDragPreview(name: payload.name)
                     }
                 } else {
                     self

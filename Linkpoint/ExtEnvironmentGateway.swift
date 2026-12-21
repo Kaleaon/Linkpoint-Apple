@@ -102,13 +102,15 @@ enum ExtEnvironmentLlsdCodec {
 
     /// Encodes `EepDraftState` sky, water, and day-cycle settings into a
     /// canonical LLSD XML payload for `ExtEnvironment`.
+    ///
+    /// When Day Cycle mode (`draft.useFourPhaseCycle`) is active, emits canonical
+    /// Second Life `tracks` (5-element array for Water + Sky 1..4) and `frames`
+    /// (frame key -> sky/water settings map) inside the `environment` map.
     static func encodeApplyPayload(
         draft: EepDraftState,
         scope: EepGridApplyScope,
         parcelLocalId: Int?
     ) -> Data {
-        let sky = draft.buildSky()
-        let water = draft.buildWater()
         let dayLengthSec = max(3600, Int(draft.dayLengthSeconds.rounded()))
         let clampedFraction = Double(EepRanges.clamp(draft.timeOfDayFraction, to: EepRanges.unit))
         let dayOffsetSec = draft.useFourPhaseCycle
@@ -118,6 +120,33 @@ enum ExtEnvironmentLlsdCodec {
         let escapedName = xmlEscape(resolvedName.isEmpty ? "Linkpoint Environment" : resolvedName)
         let targetParcelId = (scope == .parcel) ? (parcelLocalId ?? -1) : -1
 
+        if draft.useFourPhaseCycle {
+            let cycle = draft.resolvedDayCycleForSerialization()
+            let tracksXml = EepDraftState.encodeTracksLlsdXml(cycle)
+            let framesXml = EepDraftState.encodeFramesLlsdXml(cycle)
+            let xml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <llsd><map>\
+            <key>scope</key><string>\(scope.rawValue)</string>\
+            <key>parcel_id</key><integer>\(targetParcelId)</integer>\
+            <key>environment</key><map>\
+            <key>type</key><string>daycycle</string>\
+            <key>name</key><string>\(escapedName)</string>\
+            <key>day_name</key><string>\(escapedName)</string>\
+            <key>day_length</key><integer>\(dayLengthSec)</integer>\
+            <key>day_offset</key><integer>\(dayOffsetSec)</integer>\
+            <key>use_four_phase_cycle</key><boolean>true</boolean>\
+            <key>time_of_day</key><real>\(formatReal(clampedFraction))</real>\
+            <key>tracks</key>\(tracksXml)\
+            <key>frames</key>\(framesXml)\
+            </map>\
+            </map></llsd>
+            """
+            return Data(xml.utf8)
+        }
+
+        let sky = draft.buildSky()
+        let water = draft.buildWater()
         let xml = """
         <?xml version="1.0" encoding="UTF-8"?>
         <llsd><map>\
@@ -127,63 +156,62 @@ enum ExtEnvironmentLlsdCodec {
         <key>day_name</key><string>\(escapedName)</string>\
         <key>day_length</key><integer>\(dayLengthSec)</integer>\
         <key>day_offset</key><integer>\(dayOffsetSec)</integer>\
-        <key>use_four_phase_cycle</key><boolean>\(draft.useFourPhaseCycle ? "true" : "false")</boolean>\
+        <key>use_four_phase_cycle</key><boolean>false</boolean>\
         <key>time_of_day</key><real>\(formatReal(clampedFraction))</real>\
-        <key>sky</key><map>\
-        <key>sun_azimuth</key><real>\(formatReal(Double(sky.sunAzimuth)))</real>\
-        <key>sun_elevation</key><real>\(formatReal(Double(sky.sunElevation)))</real>\
-        <key>sunlight_color</key><array>\
-        <real>\(formatReal(Double(sky.sunlightR)))</real>\
-        <real>\(formatReal(Double(sky.sunlightG)))</real>\
-        <real>\(formatReal(Double(sky.sunlightB)))</real>\
-        <real>1.0</real>\
-        </array>\
-        <key>ambient</key><array>\
-        <real>\(formatReal(Double(sky.ambientLevel)))</real>\
-        <real>\(formatReal(Double(sky.ambientLevel)))</real>\
-        <real>\(formatReal(Double(sky.ambientLevel)))</real>\
-        <real>1.0</real>\
-        </array>\
-        <key>blue_horizon</key><array>\
-        <real>\(formatReal(Double(sky.blueHorizonR)))</real>\
-        <real>\(formatReal(Double(sky.blueHorizonG)))</real>\
-        <real>\(formatReal(Double(sky.blueHorizonB)))</real>\
-        <real>1.0</real>\
-        </array>\
-        <key>haze_horizon</key><real>\(formatReal(Double(sky.hazeHorizon)))</real>\
-        <key>haze_density</key><real>\(formatReal(Double(sky.hazeDensity)))</real>\
-        <key>cloud_shadow</key><real>\(formatReal(Double(sky.cloudShadow)))</real>\
-        <key>cloud_scale</key><real>\(formatReal(Double(sky.cloudScale)))</real>\
-        <key>star_brightness</key><real>\(formatReal(Double(sky.starBrightness)))</real>\
-        <key>moon_brightness</key><real>\(formatReal(Double(sky.moonBrightness)))</real>\
-        <key>gamma</key><real>\(formatReal(Double(sky.gamma)))</real>\
-        <key>probe_ambiance</key><real>\(formatReal(Double(sky.probeAmbiance)))</real>\
-        </map>\
-        <key>water</key><map>\
-        <key>water_fog_color</key><array>\
-        <real>\(formatReal(Double(water.fogR)))</real>\
-        <real>\(formatReal(Double(water.fogG)))</real>\
-        <real>\(formatReal(Double(water.fogB)))</real>\
-        <real>1.0</real>\
-        </array>\
-        <key>water_fog_density</key><real>\(formatReal(Double(water.waterFogDensity)))</real>\
-        <key>underwater_fog_mod</key><real>\(formatReal(Double(water.underwaterFogMod)))</real>\
-        <key>fresnel_scale</key><real>\(formatReal(Double(water.fresnelScale)))</real>\
-        <key>fresnel_offset</key><real>\(formatReal(Double(water.fresnelOffset)))</real>\
-        <key>blur_multiplier</key><real>\(formatReal(Double(water.blurMultiplier)))</real>\
-        <key>wave1_direction</key><array>\
-        <real>\(formatReal(Double(water.waveSpeed)))</real>\
-        <real>0.0</real>\
-        </array>\
-        <key>wave2_direction</key><array>\
-        <real>0.0</real>\
-        <real>\(formatReal(Double(water.waveSpeed)))</real>\
-        </array>\
-        </map>\
+        <key>sky</key>\(EepDraftState.encodeSkyMapLlsdXml(sky, includeTypeMetadata: false))\
+        <key>water</key>\(EepDraftState.encodeWaterMapLlsdXml(water, includeTypeMetadata: false))\
         </map>\
         </map></llsd>
         """
         return Data(xml.utf8)
+    }
+
+    /// Parses an LLSD XML settings or `ExtEnvironment` payload into an
+    /// `EepPayloadDescriptor` suitable for `EepSettingsPolicy.classify`.
+    static func extractPayloadDescriptor(from data: Data) -> EepPayloadDescriptor? {
+        guard !data.isEmpty, let root = LlsdXmlCodec.parseLlsdXmlRootMap(data) else {
+            return nil
+        }
+        let envMap = root["environment"] as? [String: Any]
+        let hasEnvelopeDayCycle: Bool
+        let targetMap: [String: Any]
+        if let envMap, envMap["tracks"] != nil, envMap["frames"] != nil {
+            hasEnvelopeDayCycle = true
+            targetMap = envMap
+        } else {
+            hasEnvelopeDayCycle = false
+            targetMap = root
+        }
+
+        let tracksArray = targetMap["tracks"] as? [Any] ?? []
+        let trackEntryCount = tracksArray.reduce(0) { total, element in
+            if let trackList = element as? [Any] {
+                return total + trackList.count
+            }
+            return total
+        }
+        let framesMap = targetMap["frames"] as? [String: Any] ?? [:]
+
+        return EepPayloadDescriptor(
+            byteCount: data.count,
+            rootKeys: Set(targetMap.keys),
+            typeValue: targetMap["type"] as? String,
+            name: (targetMap["name"] as? String) ?? (targetMap["day_name"] as? String),
+            dayLength: parseDoubleValue(targetMap["day_length"]),
+            dayOffset: parseDoubleValue(targetMap["day_offset"]),
+            frameCount: framesMap.count,
+            trackEntryCount: trackEntryCount,
+            hasEnvelopeDayCycle: hasEnvelopeDayCycle
+        )
+    }
+
+    private static func parseDoubleValue(_ raw: Any?) -> Double? {
+        if let value = raw as? Double { return value }
+        if let value = raw as? Int { return Double(value) }
+        if let text = raw as? String {
+            return Double(text.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        return nil
     }
 
     /// Parses an optional LLSD XML response from `ExtEnvironment`.
@@ -241,42 +269,57 @@ protocol ExtEnvironmentGateway {
     ) async -> ExtEnvironmentApplyOutcome
 }
 
-/// Pure-Swift `ExtEnvironmentGateway` backed by `URLSession` (or an injectable
-/// `DataLoader` for unit tests), `EndpointSecurityPolicy.filterCapabilityUrls`,
-/// `ParcelAdminGatingPolicy`, and `CapsGonePolicy`.
+/// Pure-Swift `ExtEnvironmentGateway` backed by `EndpointPolicySessionHolder`
+/// (or an injectable `DataLoader` for unit tests),
+/// `EndpointSecurityPolicy.filterCapabilityUrls`, `ParcelAdminGatingPolicy`,
+/// and `CapsGonePolicy`.
 final class LiveExtEnvironmentGateway: ExtEnvironmentGateway {
     typealias DataLoader = (URLRequest) async throws -> (Data, Int)
 
     private let capabilitiesProvider: @MainActor () -> [String: String]
     private let endpointPolicyProvider: @MainActor () -> EndpointSecurityPolicy
     private let onCapabilityGone: (@MainActor (String) -> Void)?
+    private let sessionHolder: EndpointPolicySessionHolder?
     private let dataLoader: DataLoader
 
-    private static func makeEphemeralSession() -> URLSession {
-        let config = URLSessionConfiguration.ephemeral
-        #if !os(Linux)
-            config.waitsForConnectivity = false
-        #endif
-        config.timeoutIntervalForRequest = 30
-        config.timeoutIntervalForResource = 60
-        return URLSession(configuration: config)
+    /// Exposes the active `URLSessionConfiguration` for unit tests.
+    var sessionConfiguration: URLSessionConfiguration? {
+        sessionHolder?.currentConfiguration
+    }
+
+    /// Exposes the active `URLSessionDelegate` for unit tests.
+    var sessionDelegate: URLSessionDelegate? {
+        sessionHolder?.currentSession.delegate
     }
 
     init(
         capabilitiesProvider: @escaping @MainActor () -> [String: String],
         endpointPolicyProvider: @escaping @MainActor () -> EndpointSecurityPolicy = { .publicOnly },
         onCapabilityGone: (@MainActor (String) -> Void)? = nil,
+        maxResponseBytes: Int = HttpResponseCapPolicy.maxCapabilityResponseBytes,
+        sessionHolder: EndpointPolicySessionHolder? = nil,
         dataLoader: DataLoader? = nil
     ) {
         self.capabilitiesProvider = capabilitiesProvider
         self.endpointPolicyProvider = endpointPolicyProvider
         self.onCapabilityGone = onCapabilityGone
         if let dataLoader {
+            self.sessionHolder = nil
             self.dataLoader = dataLoader
         } else {
-            let session = Self.makeEphemeralSession()
+            let holder = sessionHolder ?? EndpointPolicySessionHolder(
+                policy: .publicOnly,
+                timeoutIntervalForRequest: 30,
+                timeoutIntervalForResource: 60
+            )
+            self.sessionHolder = holder
             self.dataLoader = { request in
-                let (data, response) = try await session.data(for: request)
+                let policy = await endpointPolicyProvider()
+                holder.updatePolicy(policy)
+                let (data, response) = try await holder.boundedData(
+                    for: request,
+                    maxResponseBytes: maxResponseBytes
+                )
                 let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                 return (data, status)
             }

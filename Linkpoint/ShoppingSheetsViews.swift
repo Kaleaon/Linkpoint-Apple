@@ -57,6 +57,11 @@ struct ObjectBuySheetView: View {
     @State private var browserTripOutstanding = false
     @State private var lindeXQuoteState: LindeXQuoteState = .idle
     @State private var spendGuardrailAcknowledged = false
+    @State private var spendGate = LindenSpendGateCoordinator()
+
+    private var isBusy: Bool {
+        submitting || spendGate.isAuthorizing
+    }
 
     private var price: Int { ObjectBuySheetLogic.clampedPrice(salePrice) }
     private var shortfallAmount: Int? {
@@ -67,16 +72,29 @@ struct ObjectBuySheetView: View {
         ObjectBuySheetLogic.isUnaffordable(balance: balance, price: price)
     }
 
-    private var spendGuardrailGate: SpendGuardrailSheetGate {
-        ObjectBuySheetLogic.spendGuardrailGate(
-            price: price,
-            objectId: objectId,
-            objectName: objectName,
+    private var spendGateRequest: LindenSpendGateRequest {
+        LindenSpendGateRequest(
+            amountLinden: price,
+            currentBalance: balance,
+            targetId: objectId,
+            targetName: objectName,
             ledger: spendGuardrailLedger,
             config: spendGuardrailConfig,
             acknowledged: spendGuardrailAcknowledged,
-            nowMs: Int64(Date().timeIntervalSince1970 * 1_000)
+            requireKnownBalance: false,
+            biometricReason: LindenSpendGateCoordinator.biometricPromptReason(
+                amountLinden: price,
+                actionLabel: "purchase"
+            )
         )
+    }
+
+    private var spendGateEvaluation: LindenSpendGateEvaluation {
+        spendGate.evaluate(spendGateRequest)
+    }
+
+    private var spendGuardrailGate: SpendGuardrailSheetGate {
+        spendGateEvaluation.guardrailGate
     }
 
     private var buyLindenOffer: BuyLindenOffer? {
@@ -142,7 +160,7 @@ struct ObjectBuySheetView: View {
                     Image(systemName: "xmark")
                         .frame(minWidth: 44, minHeight: 44)
                 }
-                .disabled(submitting)
+                .disabled(isBusy)
                 .accessibilityLabel(L10n.Shell.Ui.closePurchasePreview.key)
                 .accessibilityIdentifier("object_buy_close")
             }
@@ -153,23 +171,27 @@ struct ObjectBuySheetView: View {
         )
         .presentationDetents([.medium, .large])
         .linkpointCommerceConfirmation(
-            canDismiss: !submitting,
-            submitting: submitting,
+            canDismiss: !isBusy,
+            submitting: isBusy,
             onDismissBlocked: {
                 // Mirror cycle 708 (Android ObjectBuySheet
                 // onDismissBlocked): a dismissal attempt
-                // while the purchase is in flight says so
-                // instead of silently doing nothing. The
-                // submitting confirm title is the existing
-                // "Processing…" line; no new string.
-                feedbackError = ObjectBuySheetLogic.confirmTitle(
-                    submitting: true,
-                    price: price
-                )
+                // while the purchase or biometric prompt is in
+                // flight says so instead of silently doing nothing.
+                feedbackError = spendGate.isAuthorizing
+                    ? LindenSpendGateCoordinator.biometricPromptReason(
+                        amountLinden: price,
+                        actionLabel: "purchase"
+                    )
+                    : ObjectBuySheetLogic.confirmTitle(
+                        submitting: true,
+                        price: price
+                    )
             }
         )
         .accessibilityIdentifier("object_buy_sheet")
         .onAppear { onAppearRequest() }
+        .onDisappear { spendGate.invalidate() }
         .onChange(of: salePrice) { _, _ in
             spendGuardrailAcknowledged = false
         }
@@ -367,87 +389,67 @@ struct ObjectBuySheetView: View {
 
     @ViewBuilder
     private var spendGuardrailSection: some View {
-        let gate = spendGuardrailGate
-        if price > 0, !gate.bannerMessages.isEmpty {
-            AccessibleStatusBanner(
-                gate.bannerMessages.joined(separator: "\n"),
-                role: gate.evaluation.isHardBlocked ? .error : .warning
-            )
-            .accessibilityIdentifier("object_buy_spend_guardrail_banner")
-        }
-        if gate.evaluation.requiresExplicitConfirmation {
-            AccessibleInlineToggle(
-                title: L10n.Shell.Payment.spendGuardrailAcknowledge.localized(in: locale),
-                isOn: $spendGuardrailAcknowledged,
-                accessibilityLabel: L10n.Shell.Payment.spendGuardrailAcknowledge.localized(in: locale),
-                accessibilityIdentifier: "object_buy_spend_guardrail_acknowledge"
-            )
-        }
-        if let blocked = gate.blockedMessage {
-            AccessibleStatusBanner(blocked, role: .error)
-                .accessibilityIdentifier("object_buy_spend_guardrail_blocked")
-            if let onOpenSpendGuardrails {
-                Button {
-                    onOpenSpendGuardrails()
-                } label: {
-                    Label(L10n.Shell.Payment.reviewSpendGuardrails.key, systemImage: "shield.lefthalf.filled")
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.large)
-                .accessibilityIdentifier("object_buy_open_spend_guardrails_button")
-            }
-        }
+        SpendGuardrailSectionView(
+            amountLinden: price,
+            gate: spendGuardrailGate,
+            acknowledged: $spendGuardrailAcknowledged,
+            accessibilityPrefix: "object_buy",
+            biometricNoticeMessage: spendGateEvaluation.requiresBiometricPrompt
+                ? LindenSpendGateCoordinator.biometricPromptReason(
+                    amountLinden: price,
+                    actionLabel: "purchase"
+                )
+                : nil,
+            onOpenSpendGuardrails: onOpenSpendGuardrails,
+            acknowledgeDisabled: isBusy
+        )
     }
 
     private var footer: some View {
         HStack(spacing: 12) {
             Button(L10n.Common.cancel.key) { onDismiss() }
                 .buttonStyle(.bordered)
-                .disabled(submitting)
+                .disabled(isBusy)
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .accessibilityIdentifier("object_buy_cancel")
             Button {
-                let gate = spendGuardrailGate
-                guard gate.canSend else {
-                    feedbackError = gate.blockedMessage
-                        ?? "Please acknowledge the spend-guardrail warning before purchasing."
-                    return
-                }
-                guard ObjectBuySheetLogic.confirmEnabled(
-                    submitting: submitting,
-                    balance: balance,
-                    price: price,
-                    guardrailGate: gate
-                )
-                else { return }
-                submitting = true
+                guard !isBusy else { return }
+                let request = spendGateRequest
                 feedbackError = nil
                 lateInsufficientBalance = false
-                Task {
-                    let result = await onConfirmBuy()
-                    submitting = false
-                    if case .insufficientBalance = result {
-                        lateInsufficientBalance = true
-                    } else {
-                        lateInsufficientBalance = false
-                    }
-                    if let error = ObjectBuySheetLogic.feedbackError(for: result) {
-                        feedbackError = error
-                    } else {
-                        onPurchased(ObjectBuySheetLogic.purchasedMessage(
-                            name: objectName, price: price
-                        ))
-                        onDismiss()
+                Task { @MainActor in
+                    let outcome = await spendGate.authorize(request)
+                    switch outcome {
+                    case .authorized:
+                        submitting = true
+                        let result = await onConfirmBuy()
+                        submitting = false
+                        if case .insufficientBalance = result {
+                            lateInsufficientBalance = true
+                        } else {
+                            lateInsufficientBalance = false
+                        }
+                        if let error = ObjectBuySheetLogic.feedbackError(for: result) {
+                            feedbackError = error
+                        } else {
+                            onPurchased(ObjectBuySheetLogic.purchasedMessage(
+                                name: objectName, price: price
+                            ))
+                            onDismiss()
+                        }
+                    case .blocked(let message), .cancelled(let message), .failed(let message):
+                        feedbackError = message
+                    case .stale, .busy:
+                        return
                     }
                 }
             } label: {
-                Text(ObjectBuySheetLogic.confirmTitle(submitting: submitting, price: price))
+                Text(ObjectBuySheetLogic.confirmTitle(submitting: isBusy, price: price))
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(.borderedProminent)
             .disabled(!ObjectBuySheetLogic.confirmEnabled(
-                submitting: submitting,
+                submitting: isBusy,
                 balance: balance,
                 price: price,
                 guardrailGate: spendGuardrailGate

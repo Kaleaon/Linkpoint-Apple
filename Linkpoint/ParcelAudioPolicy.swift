@@ -159,6 +159,7 @@ enum ParcelAudioPlaybackState: Equatable, Sendable {
     case playing
     case ducked
     case pausedByFocus(AudioSuspensionReason)
+    case awaitingConsent(host: String)
     case blocked(String)
     case failed(String)
 
@@ -166,7 +167,7 @@ enum ParcelAudioPlaybackState: Equatable, Sendable {
         switch self {
         case .loading, .playing, .ducked:
             return true
-        case .idle, .stopped, .pausedByFocus, .blocked, .failed:
+        case .idle, .stopped, .pausedByFocus, .awaitingConsent, .blocked, .failed:
             return false
         }
     }
@@ -198,6 +199,8 @@ enum ParcelAudioPlaybackState: Equatable, Sendable {
             case .none:
                 return "Paused"
             }
+        case .awaitingConsent(let host):
+            return host.isEmpty ? "Awaiting Permission" : "Awaiting Permission (\(host))"
         case .blocked:
             return "Blocked"
         case .failed:
@@ -553,7 +556,7 @@ extension ParcelAudioPlaybackState {
             return labels.connecting
         case .playing:
             return labels.playing
-        case .ducked, .pausedByFocus:
+        case .ducked, .pausedByFocus, .awaitingConsent:
             return statusLabel
         case .blocked(let message), .failed(let message):
             let trimmed = message.trimmingCharacters(
@@ -561,5 +564,67 @@ extension ParcelAudioPlaybackState {
             )
             return trimmed.isEmpty ? labels.couldNotPlay : trimmed
         }
+    }
+}
+
+/// Pure-Swift presentation model for the shared top-level parcel audio HUD control.
+struct ParcelAudioHudControlPresentation: Equatable, Sendable {
+    var isVisible: Bool
+    var isActive: Bool
+    var systemImage: String
+    var isConnecting: Bool
+    var isEffectivelyMuted: Bool
+    var nextStreamEnabled: Bool
+}
+
+/// Visibility, icon, and toggle-intent rules for `ParcelAudioHudControl`.
+enum ParcelAudioHudControlPolicy {
+    static let accessibilityIdentifier = "world_parcel_audio_control"
+    static let minTouchTargetPt: Double = 48.0
+
+    static func presentation(
+        playbackState: ParcelAudioPlaybackState,
+        hasValidatedStream: Bool,
+        isParcelMuted: Bool,
+        mainMuted: Bool,
+        activeStreamOnly: Bool
+    ) -> ParcelAudioHudControlPresentation {
+        let isPlayingOrLoading = playbackState.isPlayingOrLoading
+        // Declutter slice 1 (#2444, Android 256256ab):
+        // error / held streams surface for recovery in
+        // the normal HUD even with no validated stream;
+        // idle/stopped with no stream stay hidden (no
+        // permanent no-stream control). Zen
+        // (activeStreamOnly) still breaks through only
+        // for playing/loading.
+        let needsAttention: Bool
+        switch playbackState {
+        case .failed, .blocked, .awaitingConsent,
+             .pausedByFocus:
+            needsAttention = true
+        case .idle, .stopped, .loading, .playing,
+             .ducked:
+            needsAttention = false
+        }
+        let isVisible = activeStreamOnly
+            ? isPlayingOrLoading
+            : (isPlayingOrLoading || hasValidatedStream
+                || needsAttention)
+        let isConnecting = playbackState == .loading
+        let isEffectivelyMuted = isParcelMuted || mainMuted
+        let systemImage: String
+        if isPlayingOrLoading {
+            systemImage = isEffectivelyMuted ? "speaker.slash.fill" : "stop.circle.fill"
+        } else {
+            systemImage = "play.circle.fill"
+        }
+        return ParcelAudioHudControlPresentation(
+            isVisible: isVisible,
+            isActive: isPlayingOrLoading,
+            systemImage: systemImage,
+            isConnecting: isConnecting,
+            isEffectivelyMuted: isEffectivelyMuted,
+            nextStreamEnabled: !isPlayingOrLoading
+        )
     }
 }

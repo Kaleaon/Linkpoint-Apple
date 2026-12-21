@@ -14,6 +14,8 @@ import SwiftUI
 
 struct SessionRecoveryBannerView646: View {
     let controller: SessionRecoveryLiveController646
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointReduceTransparency) private var reduceTransparency
     @Environment(\.locale) private var locale
 
     private var minTouchTarget: CGFloat {
@@ -106,7 +108,9 @@ struct SessionRecoveryBannerView646: View {
             }
             .padding(.horizontal)
             .padding(.vertical, 8)
-            .background(.regularMaterial)
+            .background(
+                theme.translucentSurfaceStyle(.regularMaterial, reduceTransparency: reduceTransparency)
+            )
             .overlay(alignment: .bottom) {
                 Divider()
             }

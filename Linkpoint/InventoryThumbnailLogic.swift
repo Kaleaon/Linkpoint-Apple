@@ -212,10 +212,12 @@ enum InventoryThumbnailLogic {
     }
 
     /// Sanitizes a thumbnail upload name for `NewFileAgentInventory` (clamped
-    /// to Second Life's 63-character inventory name limit).
-    static func uploadTextureName(for targetName: String) -> String {
-        let trimmed = targetName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let base = trimmed.isEmpty ? "Thumbnail" : "\(trimmed) Thumbnail"
-        return String(base.prefix(AssetUploadPayloadPreparer.maxNameLength))
+    /// to Second Life's 63-character inventory name limit; session 1668:
+    /// localized through `labels`, English seam unchanged).
+    static func uploadTextureName(
+        for targetName: String,
+        labels: UploadDefaultAndThumbnailAssetLabels = .english
+    ) -> String {
+        labels.thumbnailName(targetName: targetName)
     }
 }

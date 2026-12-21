@@ -18,6 +18,7 @@
 #  12. Focus ring ratchet unit tests (python3 -m unittest scripts/test_focus_ring_ratchet.py)
 #  13. Typed localization, RTL icons, and xcstrings parity (python3 tools/ci/check_l10n_and_rtl_guardrails.py)
 #  14. Localization and RTL guardrail unit tests (python3 -m unittest tools/ci/test_l10n_and_rtl_guardrails.py)
+#  15. visionOS vtool platform identifiers (python3 scripts/check-vtool-platforms.py)
 #
 # Usage:
 #   sh scripts/run-static-guardrails.sh
@@ -144,4 +145,7 @@ run_guardrail "Verify typed localization, RTL icons, and xcstrings parity" \
 run_guardrail "Run localization and RTL guardrail unit tests" \
   python3 -m unittest tools/ci/test_l10n_and_rtl_guardrails.py
 
-echo "OK: all 14 static guardrails passed."
+run_guardrail "Verify visionOS vtool platform identifiers" \
+  python3 scripts/check-vtool-platforms.py
+
+echo "OK: all 15 static guardrails passed."

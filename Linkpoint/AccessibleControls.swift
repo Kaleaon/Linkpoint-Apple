@@ -3618,6 +3618,190 @@ struct AccessibleHoldOrToggleAction: Equatable {
             )
         }
     }
+
+    // MARK: - Adaptive layout & dynamic line limits (WCAG 1.4.4 / 1.4.10)
+
+    /// Pure policy governing when Linkpoint views switch from compact
+    /// horizontal layouts and single-line caps into expanded reflow mode
+    /// (WCAG 2.2 SC 1.4.4 Resize Text & SC 1.4.10 Reflow).
+    ///
+    /// Expanded mode activates whenever the user enables an Accessibility
+    /// Dynamic Type category (`dynamicTypeSize.isAccessibilitySize`) or an
+    /// in-app text scale multiplier at or above `1.25`
+    /// (`AccessibilityTextScale.large` / `.extraLarge`).
+    enum LinkpointAccessibleTextScalePolicy {
+        /// Minimum `linkpointTextScale` multiplier that triggers expanded
+        /// reflow layout and lifted line limits (`AccessibilityTextScale.large`).
+        static let expandedScaleThreshold: CGFloat = 1.25
+
+        /// Returns `true` when `dynamicTypeSize` is an accessibility size
+        /// or `textScale` is at or above `expandedScaleThreshold`.
+        static func isExpanded(
+            dynamicTypeSize: DynamicTypeSize,
+            textScale: CGFloat
+        ) -> Bool {
+            dynamicTypeSize.isAccessibilitySize || textScale >= expandedScaleThreshold
+        }
+
+        /// Convenience overload accepting `AccessibilityTextScale`.
+        static func isExpanded(
+            dynamicTypeSize: DynamicTypeSize,
+            textScale: AccessibilityTextScale
+        ) -> Bool {
+            isExpanded(
+                dynamicTypeSize: dynamicTypeSize,
+                textScale: textScale.multiplier
+            )
+        }
+
+        /// Resolves the line limit for the current text-scale environment:
+        /// keeps `standardLimit` at standard sizes and switches to
+        /// `expandedLimit` (default `nil`, unlimited wrapping) in expanded
+        /// text mode.
+        static func resolvedLineLimit(
+            standardLimit: Int?,
+            expandedLimit: Int? = nil,
+            dynamicTypeSize: DynamicTypeSize,
+            textScale: CGFloat
+        ) -> Int? {
+            isExpanded(dynamicTypeSize: dynamicTypeSize, textScale: textScale)
+                ? expandedLimit
+                : standardLimit
+        }
+
+        /// Convenience overload accepting `AccessibilityTextScale`.
+        static func resolvedLineLimit(
+            standardLimit: Int?,
+            expandedLimit: Int? = nil,
+            dynamicTypeSize: DynamicTypeSize,
+            textScale: AccessibilityTextScale
+        ) -> Int? {
+            resolvedLineLimit(
+                standardLimit: standardLimit,
+                expandedLimit: expandedLimit,
+                dynamicTypeSize: dynamicTypeSize,
+                textScale: textScale.multiplier
+            )
+        }
+    }
+
+    /// Adaptive stack backed by SwiftUI `AnyLayout` that renders an
+    /// `HStackLayout` at standard text sizes and switches to a `VStackLayout`
+    /// when `LinkpointAccessibleTextScalePolicy.isExpanded` is `true`.
+    ///
+    /// Using `AnyLayout` preserves SwiftUI view identity and assistive
+    /// technology focus state across axis changes (WCAG G179 / G206) without
+    /// double-measuring children in scrolling lists.
+    struct AccessibleAdaptiveStack<Content: View>: View {
+        @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+        @Environment(\.linkpointTextScale) private var textScale
+
+        let horizontalAlignment: VerticalAlignment
+        let verticalAlignment: HorizontalAlignment
+        let horizontalSpacing: CGFloat?
+        let verticalSpacing: CGFloat?
+        @ViewBuilder let content: () -> Content
+
+        init(
+            horizontalAlignment: VerticalAlignment = .center,
+            verticalAlignment: HorizontalAlignment = .leading,
+            spacing: CGFloat? = nil,
+            verticalSpacing: CGFloat? = nil,
+            @ViewBuilder content: @escaping () -> Content
+        ) {
+            self.horizontalAlignment = horizontalAlignment
+            self.verticalAlignment = verticalAlignment
+            horizontalSpacing = spacing
+            self.verticalSpacing = verticalSpacing ?? spacing
+            self.content = content
+        }
+
+        var body: some View {
+            let isExpanded = LinkpointAccessibleTextScalePolicy.isExpanded(
+                dynamicTypeSize: dynamicTypeSize,
+                textScale: textScale
+            )
+            let layout: AnyLayout = isExpanded
+                ? AnyLayout(VStackLayout(alignment: verticalAlignment, spacing: verticalSpacing))
+                : AnyLayout(HStackLayout(alignment: horizontalAlignment, spacing: horizontalSpacing))
+            layout {
+                content()
+            }
+        }
+    }
+
+    /// Adaptive action-row container backed by `ViewThatFits(in: .horizontal)`
+    /// for variable-width controls that should reflow vertically before
+    /// clipping on narrow viewports. Prefer `AccessibleAdaptiveStack` inside
+    /// repeating list rows to avoid double-measurement scroll jank.
+    struct AccessibleFittingStack<Content: View>: View {
+        let horizontalAlignment: VerticalAlignment
+        let verticalAlignment: HorizontalAlignment
+        let horizontalSpacing: CGFloat?
+        let verticalSpacing: CGFloat?
+        @ViewBuilder let content: () -> Content
+
+        init(
+            horizontalAlignment: VerticalAlignment = .center,
+            verticalAlignment: HorizontalAlignment = .leading,
+            spacing: CGFloat? = nil,
+            verticalSpacing: CGFloat? = nil,
+            @ViewBuilder content: @escaping () -> Content
+        ) {
+            self.horizontalAlignment = horizontalAlignment
+            self.verticalAlignment = verticalAlignment
+            horizontalSpacing = spacing
+            self.verticalSpacing = verticalSpacing ?? spacing
+            self.content = content
+        }
+
+        var body: some View {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: horizontalAlignment, spacing: horizontalSpacing) {
+                    content()
+                }
+                VStack(alignment: verticalAlignment, spacing: verticalSpacing) {
+                    content()
+                }
+            }
+        }
+    }
+
+    private struct AccessibleLineLimitModifier: ViewModifier {
+        @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+        @Environment(\.linkpointTextScale) private var textScale
+
+        let standardLimit: Int?
+        let expandedLimit: Int?
+
+        func body(content: Content) -> some View {
+            let limit = LinkpointAccessibleTextScalePolicy.resolvedLineLimit(
+                standardLimit: standardLimit,
+                expandedLimit: expandedLimit,
+                dynamicTypeSize: dynamicTypeSize,
+                textScale: textScale
+            )
+            content
+                .lineLimit(limit)
+                .fixedSize(horizontal: false, vertical: limit == nil)
+        }
+    }
+
+    extension View {
+        /// Keeps `standardLimit` at default text sizes and switches to
+        /// `expandedLimit` (default `nil`, unlimited wrapping) when
+        /// `LinkpointAccessibleTextScalePolicy.isExpanded` is `true`
+        /// (WCAG F69 / F102).
+        func accessibleLineLimit(
+            _ standardLimit: Int?,
+            expandedLimit: Int? = nil
+        ) -> some View {
+            modifier(AccessibleLineLimitModifier(
+                standardLimit: standardLimit,
+                expandedLimit: expandedLimit
+            ))
+        }
+    }
 #endif
 
 /// Reminder-feedback tone as a banner role (session 1547:
