@@ -1362,6 +1362,12 @@ protocol WorldRenderEngine: AnyObject {
     func updateSelfShapePreview(visualParams: [UInt8]?)
     /// Update live Depth of Field / cinematic look state (gated by `ThermalHeadroomPolicy.depthOfFieldAllowed`).
     func updateCinematicLook(_ look: ResolvedCinematicLook)
+    /// Whether the 3D world simulation clock is currently paused for Freeze Frame photography.
+    var isFreezeFrameActive: Bool { get }
+    /// Pause or resume 3D world simulation clocks while keeping camera, lighting, and post-FX live.
+    func setFreezeFrame(_ frozen: Bool)
+    /// Throttled callback invoked when the active DoF focus distance changes (meters).
+    var onLiveDofFocusDistanceChanged: ((Double) -> Void)? { get set }
     /// Update client-only Phototools studio light state (merged into local punctual lights without region edits).
     func updateStudioLight(_ state: StudioLightState)
     /// Ray-pick at a viewport point (top-left origin, points).
@@ -3636,6 +3642,8 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     private(set) var cinematicLook: ResolvedCinematicLook = CinematicLookState().resolve()
     private(set) var effectiveDepthOfFieldEnabled: Bool = false
     private(set) var isDepthOfFieldThermalCapped: Bool = false
+    private(set) var isFreezeFrameActive: Bool = false
+    var onLiveDofFocusDistanceChanged: ((Double) -> Void)?
     private(set) var studioLightState = StudioLightState()
     var thermalTierOverride: ThermalHeadroomTier?
     var batterySaverOverride: Bool?
@@ -4480,6 +4488,12 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         onCinematicLookDidChange()
     }
 
+    func setFreezeFrame(_ frozen: Bool) {
+        guard isFreezeFrameActive != frozen else { return }
+        isFreezeFrameActive = frozen
+        onFreezeFrameDidChange()
+    }
+
     func updateStudioLight(_ state: StudioLightState) {
         guard studioLightState != state else { return }
         studioLightState = state
@@ -4520,6 +4534,9 @@ class BaseWorldRenderEngine: WorldRenderEngine {
 
     /// Overridable hook notified whenever cinematic look or thermal DoF gating changes.
     func onCinematicLookDidChange() {}
+
+    /// Overridable hook notified whenever Freeze Frame state changes.
+    func onFreezeFrameDidChange() {}
 
     /// Overridable hook notified whenever local studio light state changes.
     func onStudioLightDidChange() {}

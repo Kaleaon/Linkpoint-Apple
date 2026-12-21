@@ -1053,6 +1053,7 @@ struct WorldViewportHostView: View {
     @State private var pendingDeletePick: WorldPickResult?
     @State private var activeParcelVideo: ParcelVideoTarget?
     @State private var isParcelVideoMuted = false
+    @State private var lastFreezeTrackedRegionName: String?
     @State private var pendingParcelMediaLaunch: PendingWorldParcelMediaLaunch?
     @State private var paymentTarget: PaymentTarget?
     @State private var pendingAvatarMuteAction: SocialDestructiveAction?
@@ -1378,8 +1379,9 @@ struct WorldViewportHostView: View {
                 onZenModeChanged?(isZen)
                 onWorldZenModeChanged?(isZen)
             }
-            .onChange(of: lifecycleStore.state) { _, _ in
+            .onChange(of: lifecycleStore.state) { _, nextState in
                 syncEepConnectionState()
+                handleFreezeFrameLifecycleChange(nextState)
             }
             .onChange(of: renderingSettingsStore.baseCapabilities) { _, _ in
                 syncEepConnectionState()
@@ -1579,6 +1581,19 @@ struct WorldViewportHostView: View {
             }
             .onChange(of: cameraDirectorStore.resolvedCinematicLook) { _, nextLook in
                 controller.engine?.updateCinematicLook(nextLook)
+            }
+            .onChange(of: cameraDirectorStore.freezeFrameEnabled) { _, nextFrozen in
+                controller.engine?.setFreezeFrame(nextFrozen)
+            }
+            .onChange(of: cameraDirectorStore.directorIsRecording) { _, isRecording in
+                if isRecording {
+                    cameraDirectorStore.evaluateFreezeFrameAutoUnfreeze(videoRecordingStarting: true)
+                }
+            }
+            .onChange(of: teleportStore.teleportSession) { _, nextSession in
+                if let nextSession, nextSession.active, !nextSession.phase.isTerminal {
+                    cameraDirectorStore.evaluateFreezeFrameAutoUnfreeze(teleportActive: true)
+                }
             }
             .onChange(of: cameraDirectorStore.studioLightState) { _, nextLight in
                 controller.engine?.updateStudioLight(nextLight)
@@ -2110,6 +2125,12 @@ struct WorldViewportHostView: View {
         controller.engine?.updateCinematicLook(
             cameraDirectorStore.resolvedCinematicLook
         )
+        controller.engine?.setFreezeFrame(
+            cameraDirectorStore.freezeFrameEnabled
+        )
+        controller.engine?.onLiveDofFocusDistanceChanged = { [cameraDirectorStore] meters in
+            cameraDirectorStore.updateLiveDofFocusDistance(meters)
+        }
         controller.engine?.updateStudioLight(
             cameraDirectorStore.studioLightState
         )
@@ -2118,6 +2139,29 @@ struct WorldViewportHostView: View {
         controller.engine?.updateSelfShapePreview(
             visualParams: commerceInventoryStore.liveShapePreviewVisualParams
         )
+        if case .connected(let session) = lifecycleStore.state,
+           let region = session.regionName?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !region.isEmpty {
+            lastFreezeTrackedRegionName = region
+        }
+    }
+
+    private func handleFreezeFrameLifecycleChange(_ nextState: LoginState) {
+        if case .connected(let session) = nextState {
+            let nextRegion = session.regionName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let regionChanged = !nextRegion.isEmpty
+                && lastFreezeTrackedRegionName != nil
+                && lastFreezeTrackedRegionName != nextRegion
+            if !nextRegion.isEmpty {
+                lastFreezeTrackedRegionName = nextRegion
+            }
+            if regionChanged {
+                cameraDirectorStore.evaluateFreezeFrameAutoUnfreeze(regionChanged: true)
+            }
+        } else {
+            lastFreezeTrackedRegionName = nil
+            cameraDirectorStore.evaluateFreezeFrameAutoUnfreeze(sessionDisconnected: true)
+        }
     }
 
     private func openGraphicsSettings() {
