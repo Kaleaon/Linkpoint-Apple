@@ -230,6 +230,13 @@ public enum ChatDirectReplyPolicy {
         "linkpoint.directReply.reply"
     public static let actionReconnect =
         "linkpoint.directReply.reconnect"
+    public static let actionQuickReplyPrefix =
+        "linkpoint.directReply.quickReply."
+    public static let extraQuickReplies =
+        "linkpoint_direct_reply_quick_replies"
+    public static let extraCatchUpLine =
+        "linkpoint_direct_reply_catch_up_line"
+    public static let maxQuickReplyActions = 3
 
     // Localization keys (host supplies the strings).
     public static let replyLabelKey = "notif_action_reply"
@@ -528,6 +535,54 @@ public enum ChatDirectReplyPolicy {
         _ raw: String?
     ) -> Bool {
         trimmedOrNil(raw)?.lowercased() == "true"
+    }
+
+    public static func quickReplyActionIdentifier(index: Int) -> String {
+        actionQuickReplyPrefix + String(index)
+    }
+
+    public static func encodeQuickReplies(_ replies: [String]) -> String {
+        replies
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .prefix(maxQuickReplyActions)
+            .joined(separator: "\n")
+    }
+
+    public static func decodeQuickReplies(_ raw: String?) -> [String] {
+        guard let raw, !raw.isEmpty else { return [] }
+        return raw
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .prefix(maxQuickReplyActions)
+            .map { $0 }
+    }
+
+    public static func quickReplyCategoryIdentifier(
+        baseCategory: String,
+        replies: [String]
+    ) -> String {
+        let cleaned = decodeQuickReplies(encodeQuickReplies(replies))
+        guard !cleaned.isEmpty else { return baseCategory }
+        let digest = stableHash(baseCategory + "|" + cleaned.joined(separator: "|"))
+        return baseCategory + ".qr." + String(digest)
+    }
+
+    /// Parses a tapped quick-reply `UNNotificationAction` back into a
+    /// `ChatDirectReplyRequest` so it routes through `ChatDirectReplyDispatcher`.
+    public static func parseQuickReply(
+        userInfo: [String: String],
+        actionIdentifier: String
+    ) -> ChatDirectReplyRequest? {
+        guard actionIdentifier.hasPrefix(actionQuickReplyPrefix) else { return nil }
+        let suffix = String(actionIdentifier.dropFirst(actionQuickReplyPrefix.count))
+        guard let index = Int(suffix), index >= 0, index < maxQuickReplyActions else {
+            return nil
+        }
+        let replies = decodeQuickReplies(userInfo[extraQuickReplies])
+        guard index < replies.count else { return nil }
+        return parse(userInfo: userInfo, rawReplyText: replies[index])
     }
 }
 

@@ -94,7 +94,7 @@
                             .foregroundStyle(scheme.onSurface.color)
                             .frame(minWidth: 48, minHeight: 48)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.linkpointFocusable)
                     .accessibilityLabel(feedExpanded ? "Hide nearby chat" : "Show nearby chat")
                     .accessibilityIdentifier(WorldChatBarGeometry.historyToggleTestTag)
 

@@ -481,6 +481,7 @@ struct GroupSessionView: View {
     @Environment(ViewerUriRouter.self) private var viewerUriRouter
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(VoiceStore.self) private var voiceStore
+    @Environment(ChatIntelligenceController.self) private var chatIntelligence
 
     /// `@shownames=n` (session 1483): sender names in the
     /// group/conference transcript anonymise; the group
@@ -547,6 +548,54 @@ struct GroupSessionView: View {
 
     private var lines: [GroupChatEntry] {
         socialChatStore.groupChatEntries.filter { $0.groupId == groupId }
+    }
+
+    private var groupThreadKey: String {
+        ChatIntelligenceController.groupThreadKey(groupId)
+    }
+
+    private func digestMessages(for targetGroupId: UUID) -> [ChatDigestMessage] {
+        socialChatStore.groupChatEntries
+            .filter { $0.groupId == targetGroupId }
+            .map { entry in
+                ChatDigestMessage(
+                    id: entry.id,
+                    senderName: hideResidentNames && !entry.outgoing ? "Resident" : entry.fromName,
+                    text: entry.text,
+                    timestampMs: entry.timestampMs,
+                    isOutgoing: entry.outgoing,
+                    isSystem: false
+                )
+            }
+    }
+
+    private func isLatestSenderMuted(for targetGroupId: UUID) -> Bool {
+        guard let latest = socialChatStore.groupChatEntries
+            .last(where: { $0.groupId == targetGroupId && !$0.outgoing }),
+            let senderId = latest.fromId else {
+            return false
+        }
+        return socialChatStore.mutedResidentIds.contains(senderId)
+    }
+
+    private func captureUnreadAndRefreshReplies(for targetGroupId: UUID, title: String) {
+        let key = ChatIntelligenceController.groupThreadKey(targetGroupId)
+        let messages = digestMessages(for: targetGroupId)
+        let unreadCount = max(
+            socialChatStore.groupUnreadCounts[targetGroupId] ?? 0,
+            socialChatStore.chatUnreadCounts.groupCounts[targetGroupId] ?? 0
+        )
+        _ = chatIntelligence.captureAndSummarizeUnread(
+            threadKey: key,
+            threadTitle: title,
+            messages: messages,
+            unreadCount: unreadCount
+        )
+        chatIntelligence.requestSmartReplies(
+            threadKey: key,
+            recentMessages: messages,
+            isPeerMuted: isLatestSenderMuted(for: targetGroupId)
+        )
     }
 
     /// Merged group set for the bounded switcher strip
@@ -818,6 +867,7 @@ struct GroupSessionView: View {
                                     Label(L10n.Shell.Groups.composeNotice.key, systemImage: "square.and.pencil")
                                 }
                             }
+                            ChatIntelligenceThreadOptOutButton(threadKey: groupThreadKey)
                             Button(role: .destructive) {
                                 pendingDestructiveAction = PendingDestructiveAction(
                                     title: "Leave \(resolvedName)?",
@@ -850,6 +900,16 @@ struct GroupSessionView: View {
                         .frame(minHeight: 48)
                         .accessibilityLabel(L10n.Shell.Groups.groupActionsA11y.formatted(in: locale, values: ["name": resolvedName]))
                         .accessibilityIdentifier("group_session_actions_menu")
+                    } else {
+                        Menu {
+                            ChatIntelligenceThreadOptOutButton(threadKey: groupThreadKey)
+                        } label: {
+                            Image(systemName: "ellipsis.circle")
+                                .linkpointFont(.title3)
+                                .frame(minWidth: 44, minHeight: 44)
+                        }
+                        .accessibilityLabel(L10n.Shell.ChatAi.threadMenuA11y.key)
+                        .accessibilityIdentifier("group_session_ai_menu")
                     }
                 }
                 if let actionFeedback {
@@ -915,6 +975,24 @@ struct GroupSessionView: View {
                 Divider()
             }
 
+            if let digestState = chatIntelligence.digestStates[groupThreadKey] {
+                ChatCatchUpDigestCard(
+                    state: digestState,
+                    onToggleExpanded: {
+                        chatIntelligence.toggleDigestExpanded(threadKey: groupThreadKey)
+                    },
+                    onDismiss: {
+                        chatIntelligence.dismissDigest(threadKey: groupThreadKey)
+                    },
+                    onOpenSlurl: { slurl in
+                        if let url = URL(string: slurl) {
+                            _ = lifecycleStore.handleExternalSlurl(url)
+                        }
+                    },
+                    accessibilityPrefix: "group_chat_digest_card"
+                )
+            }
+
             ChatTranscriptView(
                 lines: lines,
                 emptyMessage: "Group session joined. Messages sent while you are connected appear here.",
@@ -953,6 +1031,13 @@ struct GroupSessionView: View {
                 translateIncoming: socialChatStore.translateIncomingChat,
                 translationAccessibilityIdentifierPrefix: "group_chat"
             )
+            if !isLatestSenderMuted(for: groupId),
+               let suggestions = chatIntelligence.smartReplies[groupThreadKey],
+               !suggestions.isEmpty {
+                SmartReplyChipStrip(suggestions: suggestions) { reply in
+                    _ = socialChatStore.sendGroupChat(groupId: groupId, text: reply)
+                }
+            }
             ChatMessageComposerView(
                 hint: "Message \(resolvedName)",
                 mentionCandidatesProvider: MentionCompletion.candidatesProvider(
@@ -965,10 +1050,28 @@ struct GroupSessionView: View {
         }
         .accessibilityIdentifier("group_session_view")
         .onAppear {
+            captureUnreadAndRefreshReplies(for: groupId, title: resolvedName)
             socialChatStore.markGroupRead(groupId: groupId)
             if !isConference {
                 socialChatStore.openGroupChat(groupId: groupId)
             }
+        }
+        .onChange(of: groupId) { oldGroupId, newGroupId in
+            chatIntelligence.cancelThreadJobs(
+                threadKey: ChatIntelligenceController.groupThreadKey(oldGroupId)
+            )
+            captureUnreadAndRefreshReplies(for: newGroupId, title: resolvedName)
+            socialChatStore.markGroupRead(groupId: newGroupId)
+        }
+        .onChange(of: lines.count) { _, _ in
+            chatIntelligence.requestSmartReplies(
+                threadKey: groupThreadKey,
+                recentMessages: digestMessages(for: groupId),
+                isPeerMuted: isLatestSenderMuted(for: groupId)
+            )
+        }
+        .onDisappear {
+            chatIntelligence.cancelThreadJobs(threadKey: groupThreadKey)
         }
         .onChange(of: hasPendingNoticeAttachment) { _, pending in
             if pending { showNotices = true }

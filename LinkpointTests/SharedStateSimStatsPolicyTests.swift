@@ -1434,3 +1434,46 @@ extension SharedStateSimStatsPolicyTests {
         }
     }
 }
+
+// MARK: - ProfileClassifiedAndUuidClipLabels (session 1675)
+
+final class ProfileClassifiedAndUuidClipLabelsTests: XCTestCase {
+    func testEnglishDefaultsAndBlankTitleFallback() {
+        let labels = ProfileClassifiedAndUuidClipLabels.english
+        XCTAssertEqual(labels.classifiedDefaultTitle, "Classified Ad")
+        XCTAssertEqual(labels.residentUuidClipLabel, "Resident UUID")
+        XCTAssertEqual(labels.classifiedTitle(input: ""), "Classified Ad")
+        XCTAssertEqual(labels.classifiedTitle(input: "  \n "), "Classified Ad")
+        XCTAssertEqual(labels.classifiedTitle(input: "  My Shop  "), "My Shop")
+    }
+
+    func testLocalizedResolveAndDegradation() {
+        let de = ProfileClassifiedAndUuidClipLabels.resolve { key in
+            key == L10n.Profile.classifiedDefaultTitle
+                ? "Kleinanzeige" : "Bewohner-UUID"
+        }
+        XCTAssertEqual(de.classifiedDefaultTitle, "Kleinanzeige")
+        XCTAssertEqual(de.residentUuidClipLabel, "Bewohner-UUID")
+        XCTAssertEqual(de.classifiedTitle(input: " "), "Kleinanzeige")
+        for bad in ["", "profile.classified_default_title",
+                    "social_profile_classified_ad_default_title",
+                    "Bad %1$@", "Bad\u{0007}Title"] {
+            let degraded = ProfileClassifiedAndUuidClipLabels.resolve { _ in bad }
+            XCTAssertEqual(degraded.classifiedDefaultTitle, "Classified Ad")
+            XCTAssertEqual(degraded.residentUuidClipLabel, "Resident UUID")
+        }
+    }
+
+    func testCatalogKeys() {
+        XCTAssertEqual(
+            L10n.Profile.classifiedDefaultTitle.rawValue,
+            "profile.classified_default_title")
+        XCTAssertEqual(
+            L10n.Profile.residentUuidClipLabel.rawValue,
+            "profile.resident_uuid_clip_label")
+        XCTAssertTrue(L10n.Profile.allKeys.contains(
+            L10n.Profile.classifiedDefaultTitle))
+        XCTAssertTrue(L10n.Profile.allKeys.contains(
+            L10n.Profile.residentUuidClipLabel))
+    }
+}
