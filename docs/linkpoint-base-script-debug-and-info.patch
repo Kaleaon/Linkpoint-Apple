@@ -1,5 +1,5 @@
 diff --git a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
-index 171e206..cab57ab 100644
+index e87d652..aa9c27c 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
 @@ -135,6 +135,9 @@ class ViewerSession(
@@ -12,7 +12,7 @@ index 171e206..cab57ab 100644
      private val _friends = MutableStateFlow<List<Friend>>(emptyList())
      val friends: StateFlow<List<Friend>> = _friends
      private val _nearby = MutableStateFlow<List<NearbyAvatar>>(emptyList())
-@@ -880,7 +883,7 @@ class ViewerSession(
+@@ -902,7 +905,7 @@ class ViewerSession(
          errorRecoveryManager.clearActiveError()
          _recoveryState.value = SessionRecoveryState(isOnline = networkMonitor.isOnline.value)
          _state.value = ConnectionState.CONNECTING
@@ -21,7 +21,7 @@ index 171e206..cab57ab 100644
          cancelComplexityWorker()
          _avatarComplexity.value = emptyMap(); _controlAvatarComplexity.value = emptyMap(); _reportedComplexity.value = emptyMap(); _renderInfoRegion.value = null; avatarRenderTimes.clear()
          _groups.value = emptyList(); groupStore.clear(); muteStore.clear(); nameStore.clear(); directoryStore.clear(); conversationStore.clear(); chatHistoryStore.clear(); chatHistoryRefreshJobs.values.forEach { it.cancel() }; chatHistoryRefreshJobs.clear(); transactionHistory.clear(); profileStore.clear(); propertiesStore.clear(); derenderStore.clear(); _activeConversation.value = null; requestedNames.clear(); requestedProperties.clear(); xfer.clear(); _parcel.value = null; _offers.value = emptyList()
-@@ -1779,14 +1782,54 @@ class ViewerSession(
+@@ -1829,14 +1832,54 @@ class ViewerSession(
          }
          when (val m = Messages.parse(rx.id, rx.body)) {
              is Incoming.ChatFromSimulator -> if (m.message.isNotBlank() && !chatMuted(m)) {
@@ -84,7 +84,7 @@ index 171e206..cab57ab 100644
              }
              is Incoming.GenericStreaming -> onGenericStreaming(m)
              is Incoming.InstantMessage -> onInstantMessage(m)
-@@ -9031,6 +9074,230 @@ class ViewerSession(
+@@ -9594,6 +9637,230 @@ class ViewerSession(
      private fun requireConnected() = check(_state.value == ConnectionState.CONNECTED) { "Not connected to Second Life" }
      private fun nextId() = ids.getAndIncrement()
      private fun system(text: String) = addChat(ChatEntry(nextId(), ChatKind.SYSTEM, null, "System", text, 1, null, false, clock()))
@@ -316,12 +316,12 @@ index 171e206..cab57ab 100644
          _chat.update { (it + e).takeLast(1000) }
          // U-59 (D59.7): inbound chat/IM lines fire `on chat` / `on im`
 diff --git a/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt b/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt
-index 7f99b1f..2e7809d 100644
+index 47aafb2..dec3bd3 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt
-@@ -617,3 +617,47 @@ data class EstateCovenantInfo(
-     val covenantText: String = "",
-     val estateOwnerName: String? = null,
+@@ -727,3 +727,47 @@ data class LandStatEntry(
+     val monoScore: Float = 0f,
+     val publicUrls: Int = 0,
  )
 +
 +/**
@@ -368,7 +368,7 @@ index 7f99b1f..2e7809d 100644
 +    val errorMessage: String? = null,
 +)
 diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Caps.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Caps.kt
-index f175875..c6e0170 100644
+index b1a595c..27a83a7 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/net/Caps.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/net/Caps.kt
 @@ -32,7 +32,7 @@ object Caps {

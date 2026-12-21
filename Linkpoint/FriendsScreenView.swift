@@ -206,6 +206,8 @@ struct FriendsScreenView: View {
         let displayName = contactSetsStore.displayName(for: friend.id, gridName: gridName)
         let subtitleGridName = contactSetsStore.secondaryGridName(for: friend.id, gridName: gridName)
         let memberSets = contactSetsStore.sets(for: friend.id)
+        let presenceLabels =
+            PeoplePresenceAndFollowLabels.localized(in: locale)
         return AccessibleAdaptiveStack(
             horizontalAlignment: .center,
             verticalAlignment: .leading,
@@ -232,7 +234,7 @@ struct FriendsScreenView: View {
                             spacing: 6,
                             verticalSpacing: 2
                         ) {
-                            Text(friend.online ? "Online" : "Offline")
+                            Text(presenceLabels.presenceLabel(online: friend.online))
                                 .linkpointFont(.caption)
                                 .foregroundStyle(friend.online ? theme.extra.ok.color : Color.secondary)
                             if let subtitleGridName {
@@ -251,7 +253,7 @@ struct FriendsScreenView: View {
                 .frame(minHeight: 48)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(L10n.Shell.Ui.openProfile.formatted(in: locale, ["v1": "\(displayName)", "v2": "\(friend.online ? "Online" : "Offline")"]))
+            .accessibilityLabel(L10n.Shell.Ui.openProfile.formatted(in: locale, ["v1": "\(displayName)", "v2": "\(presenceLabels.presenceLabel(online: friend.online))"]))
 
             HStack(spacing: 12) {
                 Button {
