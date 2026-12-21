@@ -366,6 +366,8 @@ struct AdaptiveSplitCockpitState: Equatable {
                 DockedAreaSearchPanelHost()
             case .parcelAdmin:
                 ParcelInfoView()
+            case .regionEstate:
+                RegionEstateView()
             case .sound:
                 SoundSettingsView()
             }

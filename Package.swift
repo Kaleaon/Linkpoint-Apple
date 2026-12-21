@@ -185,6 +185,7 @@ let package = Package(
                 "PhotoToolsLookControlsView.swift",
                 "PlacesDrawerView.swift",
                 "RecentPeopleView.swift",
+                "RegionEstateView.swift",
                 "ResidentProfileSheet.swift",
                 "ResidentSocialActionsSection.swift",
                 "RlvaAuditSheetView.swift",
