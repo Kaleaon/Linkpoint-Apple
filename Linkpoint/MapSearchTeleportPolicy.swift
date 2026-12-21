@@ -1277,3 +1277,143 @@ struct RegionFlagLabels: Equatable {
         return trimmed
     }
 }
+
+
+// MARK: - MapItemTypeLabels (session 1715)
+
+/// Android 77546ffc: localized world-map item type
+/// labels. The eleven world_map_item_type_* catalog
+/// keys are verbatim Android x11; English defaults
+/// reproduce core MapItemType.label byte-for-byte.
+/// Keyed by the Android/core wire codes (Telehub 1,
+/// General 2, Moderate 3, Popular 4, Infohub 5,
+/// Land-for-sale-old 6, Residents 7, Land for Sale 8,
+/// Classified 9, Adult Land 10, Adult Event 11);
+/// unknown codes keep the Map Item fallback. Blank,
+/// raw-key, control-character, or %-bearing catalog
+/// values degrade per-field to English. iOS has no
+/// sim-info map-items list yet (overlay category
+/// titles already localize via overlay* keys), so
+/// this is the seam that list binds. NOTE: iOS
+/// MapSearchTeleportPolicy wire constants diverge
+/// (agent 6, land 7, adult event 9) from Android
+/// core; that protocol audit is queued, not changed
+/// here.
+struct MapItemTypeLabels: Equatable {
+    var telehub = "Telehub"
+    var generalEvent = "General Event"
+    var moderateEvent = "Moderate Event"
+    var adultEvent = "Adult Event"
+    var popularPlace = "Popular Place"
+    var infohub = "Infohub"
+    var landForSale = "Land for Sale"
+    var adultLandForSale = "Adult Land for Sale"
+    var residents = "Residents"
+    var classified = "Classified"
+    var unknown = "Map Item"
+
+    static let english = MapItemTypeLabels()
+
+    static func localized(
+        in locale: Locale
+    ) -> MapItemTypeLabels {
+        resolve { $0.localized(in: locale) }
+    }
+
+    func label(forItemType itemType: Int) -> String {
+        switch itemType {
+        case 1: return telehub
+        case 2: return generalEvent
+        case 3: return moderateEvent
+        case 11: return adultEvent
+        case 4: return popularPlace
+        case 5: return infohub
+        case 6, 8: return landForSale
+        case 10: return adultLandForSale
+        case 7: return residents
+        case 9: return classified
+        default: return unknown
+        }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> MapItemTypeLabels {
+        MapItemTypeLabels(
+            telehub: plain(
+                localized(L10n.World.mapItemTypeTelehub),
+                key: L10n.World.mapItemTypeTelehub,
+                androidKey: "world_map_item_type_telehub"
+            ) ?? english.telehub,
+            generalEvent: plain(
+                localized(L10n.World.mapItemTypeGeneralEvent),
+                key: L10n.World.mapItemTypeGeneralEvent,
+                androidKey: "world_map_item_type_general_event"
+            ) ?? english.generalEvent,
+            moderateEvent: plain(
+                localized(L10n.World.mapItemTypeModerateEvent),
+                key: L10n.World.mapItemTypeModerateEvent,
+                androidKey: "world_map_item_type_moderate_event"
+            ) ?? english.moderateEvent,
+            adultEvent: plain(
+                localized(L10n.World.mapItemTypeAdultEvent),
+                key: L10n.World.mapItemTypeAdultEvent,
+                androidKey: "world_map_item_type_adult_event"
+            ) ?? english.adultEvent,
+            popularPlace: plain(
+                localized(L10n.World.mapItemTypePopularPlace),
+                key: L10n.World.mapItemTypePopularPlace,
+                androidKey: "world_map_item_type_popular_place"
+            ) ?? english.popularPlace,
+            infohub: plain(
+                localized(L10n.World.mapItemTypeInfohub),
+                key: L10n.World.mapItemTypeInfohub,
+                androidKey: "world_map_item_type_infohub"
+            ) ?? english.infohub,
+            landForSale: plain(
+                localized(L10n.World.mapItemTypeLandForSale),
+                key: L10n.World.mapItemTypeLandForSale,
+                androidKey: "world_map_item_type_land_for_sale"
+            ) ?? english.landForSale,
+            adultLandForSale: plain(
+                localized(
+                    L10n.World.mapItemTypeAdultLandForSale),
+                key: L10n.World.mapItemTypeAdultLandForSale,
+                androidKey:
+                    "world_map_item_type_adult_land_for_sale"
+            ) ?? english.adultLandForSale,
+            residents: plain(
+                localized(L10n.World.mapItemTypeResidents),
+                key: L10n.World.mapItemTypeResidents,
+                androidKey: "world_map_item_type_residents"
+            ) ?? english.residents,
+            classified: plain(
+                localized(L10n.World.mapItemTypeClassified),
+                key: L10n.World.mapItemTypeClassified,
+                androidKey: "world_map_item_type_classified"
+            ) ?? english.classified,
+            unknown: plain(
+                localized(L10n.World.mapItemTypeUnknown),
+                key: L10n.World.mapItemTypeUnknown,
+                androidKey: "world_map_item_type_unknown"
+            ) ?? english.unknown
+        )
+    }
+
+    private static func plain(
+        _ value: String, key: L10nKey, androidKey: String
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        guard !trimmed.isEmpty,
+              trimmed != key.rawValue,
+              trimmed != androidKey,
+              !trimmed.contains("%"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        return trimmed
+    }
+}

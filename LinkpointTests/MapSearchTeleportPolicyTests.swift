@@ -463,3 +463,45 @@ final class RegionFlagLabelsTests: XCTestCase {
         XCTAssertEqual(labels.sandbox, "Sandbox")
     }
 }
+
+
+final class MapItemTypeLabelsTests: XCTestCase {
+    func testEnglishMatchesAndroidCoreLabel() {
+        let labels = MapItemTypeLabels.english
+        XCTAssertEqual(labels.label(forItemType: 1), "Telehub")
+        XCTAssertEqual(
+            labels.label(forItemType: 2), "General Event")
+        XCTAssertEqual(
+            labels.label(forItemType: 3), "Moderate Event")
+        XCTAssertEqual(
+            labels.label(forItemType: 11), "Adult Event")
+        XCTAssertEqual(
+            labels.label(forItemType: 4), "Popular Place")
+        XCTAssertEqual(labels.label(forItemType: 5), "Infohub")
+        XCTAssertEqual(
+            labels.label(forItemType: 6), "Land for Sale")
+        XCTAssertEqual(
+            labels.label(forItemType: 8), "Land for Sale")
+        XCTAssertEqual(
+            labels.label(forItemType: 10),
+            "Adult Land for Sale")
+        XCTAssertEqual(
+            labels.label(forItemType: 7), "Residents")
+        XCTAssertEqual(
+            labels.label(forItemType: 9), "Classified")
+        XCTAssertEqual(labels.label(forItemType: 0), "Map Item")
+        XCTAssertEqual(labels.label(forItemType: 99), "Map Item")
+    }
+
+    func testResolveDegradesPerField() {
+        let labels = MapItemTypeLabels.resolve { key in
+            if key == L10n.World.mapItemTypeTelehub {
+                return "Tele X"
+            }
+            return key.rawValue
+        }
+        XCTAssertEqual(labels.label(forItemType: 1), "Tele X")
+        XCTAssertEqual(
+            labels.label(forItemType: 7), "Residents")
+    }
+}
