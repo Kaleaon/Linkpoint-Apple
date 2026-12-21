@@ -587,3 +587,14 @@ final class HudPostureClusterWiringTests: XCTestCase {
         XCTAssertFalse(ground.posturePlan.showSitChip)
     }
 }
+
+final class PostureControlsCatalogTests: XCTestCase {
+    func testCatalogKeyRegistered() {
+        XCTAssertEqual(
+            L10n.Shell.QuickPrefs.postureControlsCd.rawValue,
+            "world_posture_controls_cd")
+        XCTAssertTrue(
+            L10n.Shell.QuickPrefs.allKeys.contains(
+                L10n.Shell.QuickPrefs.postureControlsCd))
+    }
+}

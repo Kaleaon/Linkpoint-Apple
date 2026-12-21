@@ -640,7 +640,8 @@ struct WorldBottomEndCluster: View {
             .frame(minHeight: 48)
             if state.posturePlan.showExpander {
                 ThemedHudChip(
-                    label: "Posture controls",
+                    label: L10n.Shell.QuickPrefs.postureControlsCd
+                        .localized(in: locale),
                     systemImage: "figure.stand",
                     active: state.postureExpanded,
                     selected: state.postureExpanded,
