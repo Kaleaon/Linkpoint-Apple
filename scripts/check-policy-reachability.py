@@ -598,6 +598,7 @@ def check_no_new_baseline_entries(
         return errors
 
     base_policies = base_data.get("unwired_policies")
+    graduated_policies: set[str] = set()
     if isinstance(base_policies, dict):
         added = sorted(set(current_allowlisted.keys()) - set(base_policies.keys()))
         if added:
@@ -606,6 +607,7 @@ def check_no_new_baseline_entries(
                 f"(wire these policies into a live caller instead of expanding {rel_manifest_path}):\n"
                 + "\n".join(f"  - {rel}" for rel in added)
             )
+        graduated_policies = set(base_policies.keys()) - set(current_allowlisted.keys())
     base_max = base_data.get("max_unwired_policies")
     if (
         isinstance(base_max, int)
@@ -620,9 +622,16 @@ def check_no_new_baseline_entries(
         )
 
     base_symbols = base_data.get("unwired_policy_symbols")
+    graduated_symbol_count = 0
     if isinstance(base_symbols, dict) and isinstance(current_unwired_symbols, dict):
+        added_symbols_all = _flatten_symbol_map(current_unwired_symbols) - _flatten_symbol_map(
+            base_symbols
+        )
+        graduated_symbol_count = sum(
+            1 for entry in added_symbols_all if entry.split("::", 1)[0] in graduated_policies
+        )
         added_symbols = sorted(
-            _flatten_symbol_map(current_unwired_symbols) - _flatten_symbol_map(base_symbols)
+            entry for entry in added_symbols_all if entry.split("::", 1)[0] not in graduated_policies
         )
         if added_symbols:
             errors.append(
@@ -636,12 +645,19 @@ def check_no_new_baseline_entries(
         and not isinstance(base_max_symbols, bool)
         and isinstance(current_max_symbols, int)
         and not isinstance(current_max_symbols, bool)
-        and current_max_symbols > base_max_symbols
+        and current_max_symbols > base_max_symbols + graduated_symbol_count
     ):
-        errors.append(
-            f"max_unwired_policy_symbols increased from {base_max_symbols} ({base_ref}) "
-            f"to {current_max_symbols}; ratchet may only stay equal or decrease."
-        )
+        if graduated_symbol_count > 0:
+            errors.append(
+                f"max_unwired_policy_symbols increased from {base_max_symbols} ({base_ref}) "
+                f"+ {graduated_symbol_count} graduated policy symbol(s) "
+                f"to {current_max_symbols}; ratchet may only stay equal or decrease."
+            )
+        else:
+            errors.append(
+                f"max_unwired_policy_symbols increased from {base_max_symbols} ({base_ref}) "
+                f"to {current_max_symbols}; ratchet may only stay equal or decrease."
+            )
     return errors
 
 
