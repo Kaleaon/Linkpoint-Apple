@@ -1629,7 +1629,7 @@ struct GroupNoticeSummaryRowView: View {
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                     if summary.hasAttachment, let assetType = summary.attachmentAssetType {
-                        Text(assetTypeLabel(for: assetType))
+                        Text(AssetTypeLabels.localized(in: locale).label(for: assetType))
                             .linkpointFont(.caption2)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
@@ -2199,12 +2199,18 @@ private struct GroupNoticeAttachmentView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     let notice: GroupNoticeRow
 
+    private var localizedAttachmentTypeLabel: String? {
+        guard notice.hasAttachment else { return nil }
+        return AssetTypeLabels.localized(in: locale).label(
+            for: notice.attachmentAssetType ?? -1)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Image(systemName: "paperclip")
                     .accessibilityHidden(true)
-                Text(L10n.Shell.Ui.label2.formatted(in: locale, ["v1": "\(notice.attachmentName ?? notice.attachmentTypeLabel ?? "Attachment")", "v2": "\(notice.attachmentTypeLabel ?? "Item")"]))
+                Text(L10n.Shell.Ui.label2.formatted(in: locale, ["v1": "\(notice.attachmentName ?? localizedAttachmentTypeLabel ?? "Attachment")", "v2": "\(localizedAttachmentTypeLabel ?? "Item")"]))
                     .linkpointFont(.subheadline)
                     .fontWeight(.semibold)
                 Spacer()
@@ -2444,7 +2450,7 @@ private struct PendingOfferBodyView: View {
         case .inventory(_, _, let fromName, let text, let assetType, _, let fromTask):
             Text(AppLocalization.string("offers.from_sender", locale: locale, placeholders: ["name": displaySender(fromName, fromTask: fromTask) + (fromTask ? " (scripted object)" : "")]))
                 .linkpointFont(.subheadline)
-            Text(text.isEmpty ? assetTypeLabel(for: assetType) : text)
+            Text(text.isEmpty ? AssetTypeLabels.localized(in: locale).label(for: assetType) : text)
                 .linkpointFont(.subheadline)
                 .fontWeight(.semibold)
             if let footnote = offer.inventoryFootnote {

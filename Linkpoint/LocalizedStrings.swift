@@ -3221,6 +3221,26 @@ extension LocalizedStrings.Shell {
         public static let allKeys: [L10nKey] = [advancesAFreshlyReceivedPosition, frameTick, howLongToExtrapolateObject, howLongToExtrapolateObject2, interpolationPhaseOut, interpolationTime, motionSmoothing, oneMotionTickPerRendered, ownAvatarIsNeverPredicted, pingInterpolate, regionCrossingInterpolationTime, renderLoop, secondsToPhaseOutInterpolated, velocityInterpolate]
     }
 
+    public enum NotecardAssetType {
+        public static let animation = L10nKey(rawValue: "notecard_asset_type_animation")
+        public static let bodyPart = L10nKey(rawValue: "notecard_asset_type_body_part")
+        public static let callingCard = L10nKey(rawValue: "notecard_asset_type_calling_card")
+        public static let clothing = L10nKey(rawValue: "notecard_asset_type_clothing")
+        public static let folder = L10nKey(rawValue: "notecard_asset_type_folder")
+        public static let gesture = L10nKey(rawValue: "notecard_asset_type_gesture")
+        public static let item = L10nKey(rawValue: "notecard_asset_type_item")
+        public static let landmark = L10nKey(rawValue: "notecard_asset_type_landmark")
+        public static let material = L10nKey(rawValue: "notecard_asset_type_material")
+        public static let mesh = L10nKey(rawValue: "notecard_asset_type_mesh")
+        public static let notecard = L10nKey(rawValue: "notecard_asset_type_notecard")
+        public static let object = L10nKey(rawValue: "notecard_asset_type_object")
+        public static let script = L10nKey(rawValue: "notecard_asset_type_script")
+        public static let settings = L10nKey(rawValue: "notecard_asset_type_settings")
+        public static let sound = L10nKey(rawValue: "notecard_asset_type_sound")
+        public static let texture = L10nKey(rawValue: "notecard_asset_type_texture")
+        public static let allKeys: [L10nKey] = [animation, bodyPart, callingCard, clothing, folder, gesture, item, landmark, material, mesh, notecard, object, script, settings, sound, texture]
+    }
+
     public enum Notifications {
         public static let bellDoNotDisturbCd = L10nKey(rawValue: "shell.notifications.bell_do_not_disturb_cd")
         public static let bellSecurityWarningCd = L10nKey(rawValue: "shell.notifications.bell_security_warning_cd")
@@ -5713,7 +5733,7 @@ extension LocalizedStrings.Shell {
         ]
     }
 
-    public static var allKeys: [L10nKey] { [Accessibility.allKeys, AnimationExplorer.allKeys, AutoReplace.allKeys, Backup.allKeys, Beacons.allKeys, Places.allKeys, LinkManager.allKeys, RegionRestart.allKeys, RegionEstate.allKeys, Mcp.allKeys, People.allKeys, AvatarHealth.allKeys, AbuseReport.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, BugReport.allKeys, BuildStudio.allKeys, BuyLandValidation.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, ChatAi.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Experiences.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, GridSplash.allKeys, Groups.allKeys, Help.allKeys, Inventory.allKeys, InventoryExt.allKeys, Language.allKeys, LocalCapture.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Logo.allKeys, MarketplaceListings.allKeys, MediaFilter.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, Notifications.allKeys, OfflineOutbox.allKeys, Omnifilter.allKeys, Onboarding.allKeys, Outfits.allKeys, Payment.allKeys, Pip.allKeys, PrivacyShield.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDebug.allKeys, ScriptDialog.allKeys, SidePane.allKeys, ShapeStudio.allKeys, SharedMedia.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Thumbnail.allKeys, Typed.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, VisualLens.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
+    public static var allKeys: [L10nKey] { [Accessibility.allKeys, AnimationExplorer.allKeys, AutoReplace.allKeys, Backup.allKeys, Beacons.allKeys, Places.allKeys, LinkManager.allKeys, RegionRestart.allKeys, RegionEstate.allKeys, Mcp.allKeys, People.allKeys, AvatarHealth.allKeys, AbuseReport.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, BugReport.allKeys, BuildStudio.allKeys, BuyLandValidation.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, ChatAi.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Experiences.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, GridSplash.allKeys, Groups.allKeys, Help.allKeys, Inventory.allKeys, InventoryExt.allKeys, Language.allKeys, LocalCapture.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Logo.allKeys, MarketplaceListings.allKeys, MediaFilter.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, NotecardAssetType.allKeys, Notifications.allKeys, OfflineOutbox.allKeys, Omnifilter.allKeys, Onboarding.allKeys, Outfits.allKeys, Payment.allKeys, Pip.allKeys, PrivacyShield.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDebug.allKeys, ScriptDialog.allKeys, SidePane.allKeys, ShapeStudio.allKeys, SharedMedia.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Thumbnail.allKeys, Typed.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, VisualLens.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
 }
 
 extension LocalizedStrings.Shell.Typed {

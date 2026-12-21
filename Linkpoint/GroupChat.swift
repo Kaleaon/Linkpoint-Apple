@@ -1750,6 +1750,140 @@ func assetTypeLabel(for assetType: Int) -> String {
     }
 }
 
+
+// MARK: - Localized asset type labels (mirror c871)
+
+/// Android 63aac986 + 1bc7f74f: inventory-offer and
+/// group-notice attachment type labels localized via
+/// NotecardReaderLogic.typeLabelResForAssetType. The
+/// sixteen notecard_asset_type_* catalog keys are
+/// verbatim Android x11; English defaults reproduce
+/// assetTypeLabel(for:) byte-for-byte, plus Android's
+/// 11 -> Script (the trunk label maps only 10). Blank,
+/// raw-key, placeholder, or control-character catalog
+/// values degrade per-field to English.
+struct AssetTypeLabels: Equatable {
+    var animation = "Animation"
+    var bodyPart = "Body Part"
+    var callingCard = "Calling Card"
+    var clothing = "Clothing"
+    var folder = "Folder"
+    var gesture = "Gesture"
+    var item = "Item"
+    var landmark = "Landmark"
+    var material = "Material"
+    var mesh = "Mesh"
+    var notecard = "Notecard"
+    var object = "Object"
+    var script = "Script"
+    var settings = "Settings"
+    var sound = "Sound"
+    var texture = "Texture"
+
+    static let english = AssetTypeLabels()
+
+    static func localized(
+        in locale: Locale
+    ) -> AssetTypeLabels {
+        resolve { $0.localized(in: locale) }
+    }
+
+    func label(for assetType: Int) -> String {
+        switch assetType {
+        case 0: return texture
+        case 1: return sound
+        case 2: return callingCard
+        case 3: return landmark
+        case 5: return clothing
+        case 6: return object
+        case 7: return notecard
+        case 8: return folder
+        case 10, 11: return script
+        case 13: return bodyPart
+        case 20: return animation
+        case 21: return gesture
+        case 49: return mesh
+        case 56: return settings
+        case 57: return material
+        default: return item
+        }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> AssetTypeLabels {
+        typealias K = L10n.Shell.NotecardAssetType
+        return AssetTypeLabels(
+            animation: plain(
+                localized(K.animation), key: K.animation
+            ) ?? english.animation,
+            bodyPart: plain(
+                localized(K.bodyPart), key: K.bodyPart
+            ) ?? english.bodyPart,
+            callingCard: plain(
+                localized(K.callingCard),
+                key: K.callingCard
+            ) ?? english.callingCard,
+            clothing: plain(
+                localized(K.clothing), key: K.clothing
+            ) ?? english.clothing,
+            folder: plain(
+                localized(K.folder), key: K.folder
+            ) ?? english.folder,
+            gesture: plain(
+                localized(K.gesture), key: K.gesture
+            ) ?? english.gesture,
+            item: plain(
+                localized(K.item), key: K.item
+            ) ?? english.item,
+            landmark: plain(
+                localized(K.landmark), key: K.landmark
+            ) ?? english.landmark,
+            material: plain(
+                localized(K.material), key: K.material
+            ) ?? english.material,
+            mesh: plain(
+                localized(K.mesh), key: K.mesh
+            ) ?? english.mesh,
+            notecard: plain(
+                localized(K.notecard), key: K.notecard
+            ) ?? english.notecard,
+            object: plain(
+                localized(K.object), key: K.object
+            ) ?? english.object,
+            script: plain(
+                localized(K.script), key: K.script
+            ) ?? english.script,
+            settings: plain(
+                localized(K.settings), key: K.settings
+            ) ?? english.settings,
+            sound: plain(
+                localized(K.sound), key: K.sound
+            ) ?? english.sound,
+            texture: plain(
+                localized(K.texture), key: K.texture
+            ) ?? english.texture
+        )
+    }
+
+    private static func plain(
+        _ value: String, key: L10nKey
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        guard !trimmed.isEmpty,
+              trimmed != key.rawValue,
+              !trimmed.contains("%"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters
+                      .contains($0)
+              })
+        else { return nil }
+        return trimmed
+    }
+}
+
 // MARK: - Groups list merge + preview (verbatim trunk rules)
 
 /// Merge the membership list with the groups the shell knows from

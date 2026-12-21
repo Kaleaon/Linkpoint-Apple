@@ -342,3 +342,51 @@ final class GroupChatParticipantModerationTests: XCTestCase {
         XCTAssertTrue(store.canModerateSession(sessionId: conferenceId, isConference: true))
     }
 }
+
+
+final class AssetTypeLabelsTests: XCTestCase {
+    func testEnglishLabelsByteIdentical() {
+        let labels = AssetTypeLabels.english
+        XCTAssertEqual(labels.label(for: 0), "Texture")
+        XCTAssertEqual(labels.label(for: 1), "Sound")
+        XCTAssertEqual(
+            labels.label(for: 2), "Calling Card")
+        XCTAssertEqual(labels.label(for: 3), "Landmark")
+        XCTAssertEqual(labels.label(for: 5), "Clothing")
+        XCTAssertEqual(labels.label(for: 6), "Object")
+        XCTAssertEqual(labels.label(for: 7), "Notecard")
+        XCTAssertEqual(labels.label(for: 8), "Folder")
+        XCTAssertEqual(labels.label(for: 10), "Script")
+        XCTAssertEqual(labels.label(for: 11), "Script")
+        XCTAssertEqual(labels.label(for: 13), "Body Part")
+        XCTAssertEqual(labels.label(for: 20), "Animation")
+        XCTAssertEqual(labels.label(for: 21), "Gesture")
+        XCTAssertEqual(labels.label(for: 49), "Mesh")
+        XCTAssertEqual(labels.label(for: 56), "Settings")
+        XCTAssertEqual(labels.label(for: 57), "Material")
+    }
+
+    func testUnknownCodesFallBackToItem() {
+        let labels = AssetTypeLabels.english
+        XCTAssertEqual(labels.label(for: -1), "Item")
+        XCTAssertEqual(labels.label(for: 4), "Item")
+        XCTAssertEqual(labels.label(for: 99), "Item")
+    }
+
+    func testResolveDegradesPerField() {
+        let labels = AssetTypeLabels.resolve { key in
+            switch key {
+            case L10n.Shell.NotecardAssetType.object:
+                return "Objekt"
+            case L10n.Shell.NotecardAssetType.script:
+                return "  "
+            default:
+                return key.rawValue
+            }
+        }
+        XCTAssertEqual(labels.label(for: 6), "Objekt")
+        XCTAssertEqual(labels.label(for: 10), "Script")
+        XCTAssertEqual(labels.label(for: 0), "Texture")
+        XCTAssertEqual(labels.label(for: 99), "Item")
+    }
+}
