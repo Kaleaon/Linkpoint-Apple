@@ -172,6 +172,140 @@ enum ImageIOTextureDecoder {
     }
 }
 
+/// Doubly-linked-list LRU cache supporting entry-count and/or byte-cost caps.
+/// Not thread-safe on its own; callers must synchronize access (e.g. via `NSLock`).
+private final class BoundedLRUCache<Key: Hashable, Value> {
+    private final class Node {
+        let key: Key
+        var value: Value
+        var cost: Int
+        weak var prev: Node?
+        var next: Node?
+
+        init(key: Key, value: Value, cost: Int) {
+            self.key = key
+            self.value = value
+            self.cost = cost
+        }
+    }
+
+    private let maxCount: Int?
+    private let maxCost: Int?
+    private var map: [Key: Node] = [:]
+    private var head: Node?
+    private var tail: Node?
+    private(set) var totalCost: Int = 0
+
+    var count: Int {
+        map.count
+    }
+
+    init(maxCount: Int? = nil, maxCost: Int? = nil) {
+        self.maxCount = maxCount.map { max($0, 0) }
+        self.maxCost = maxCost.map { max($0, 0) }
+    }
+
+    func contains(_ key: Key) -> Bool {
+        map[key] != nil
+    }
+
+    func get(_ key: Key) -> Value? {
+        guard let node = map[key] else { return nil }
+        moveToHead(node)
+        return node.value
+    }
+
+    func set(_ value: Value, forKey key: Key, cost: Int = 1) {
+        let safeCost = max(cost, 0)
+        if let maxCount, maxCount == 0 {
+            removeValue(forKey: key)
+            return
+        }
+        if let maxCost, safeCost > maxCost {
+            removeValue(forKey: key)
+            return
+        }
+        if let existing = map[key] {
+            totalCost += (safeCost - existing.cost)
+            existing.value = value
+            existing.cost = safeCost
+            moveToHead(existing)
+        } else {
+            let node = Node(key: key, value: value, cost: safeCost)
+            map[key] = node
+            totalCost += safeCost
+            insertAtHead(node)
+        }
+        evictIfNeeded()
+    }
+
+    @discardableResult
+    func removeValue(forKey key: Key) -> Value? {
+        guard let node = map.removeValue(forKey: key) else { return nil }
+        unlink(node)
+        totalCost -= node.cost
+        return node.value
+    }
+
+    func removeAll() {
+        var cursor = head
+        while let current = cursor {
+            let next = current.next
+            current.prev = nil
+            current.next = nil
+            cursor = next
+        }
+        head = nil
+        tail = nil
+        map.removeAll()
+        totalCost = 0
+    }
+
+    private func insertAtHead(_ node: Node) {
+        node.prev = nil
+        node.next = head
+        head?.prev = node
+        head = node
+        if tail == nil {
+            tail = node
+        }
+    }
+
+    private func moveToHead(_ node: Node) {
+        guard head !== node else { return }
+        unlink(node)
+        insertAtHead(node)
+    }
+
+    private func unlink(_ node: Node) {
+        let prev = node.prev
+        let next = node.next
+        if let prev {
+            prev.next = next
+        } else {
+            head = next
+        }
+        if let next {
+            next.prev = prev
+        } else {
+            tail = prev
+        }
+        node.prev = nil
+        node.next = nil
+    }
+
+    private func evictIfNeeded() {
+        while let lru = tail {
+            let exceedsCount = maxCount.map { map.count > $0 } ?? false
+            let exceedsCost = maxCost.map { totalCost > $0 } ?? false
+            guard exceedsCount || exceedsCost else { break }
+            map.removeValue(forKey: lru.key)
+            unlink(lru)
+            totalCost -= lru.cost
+        }
+    }
+}
+
 /// Foreground-only `TextureFetchSource` backed by the region `ViewerAsset`
 /// capability and Apple `ImageIO` JPEG 2000 decoding.
 ///
@@ -179,6 +313,36 @@ enum ImageIOTextureDecoder {
 /// before issuing any network request.
 final class ViewerAssetTextureFetchSource: TextureFetchSource {
     typealias DataLoader = (URL) async throws -> (Data, Int)
+    typealias ImageDecoder = (Data, Int) -> DecodedTextureImage?
+
+    static let defaultMaxRawCacheBytes: Int = HttpResponseCapPolicy.maxTextureResponseBytes
+    static let defaultMaxFullCacheEntries: Int = 64
+    static let defaultMaxMipCacheEntries: Int = 128
+    static let defaultMaxDecodedImageCacheEntries: Int = 64
+
+    private struct DecodeKey: Hashable {
+        let id: UUID
+        let maxDimension: Int
+    }
+
+    private struct InFlightRawFetch {
+        let token: UInt64
+        let task: Task<Result<Data, ViewerAssetTextureError>, Never>
+    }
+
+    private struct InFlightDecode {
+        let token: UInt64
+        let task: Task<Result<DecodedTextureImage, ViewerAssetTextureError>, Never>
+    }
+
+    private struct CachedDecodedImage {
+        let image: DecodedTextureImage
+        let targetMaxDimension: Int
+
+        func satisfies(effectiveMax: Int) -> Bool {
+            targetMaxDimension >= effectiveMax || max(image.width, image.height) >= effectiveMax
+        }
+    }
 
     private let baseMaxDimension: Int
     private var dynamicMaxDimension: Int?
@@ -188,6 +352,7 @@ final class ViewerAssetTextureFetchSource: TextureFetchSource {
     private let onBytesTransferred: ((Int64) -> Void)?
     private let sessionHolder: EndpointPolicySessionHolder?
     private let dataLoader: DataLoader
+    private let imageDecoder: ImageDecoder
 
     var maxDimension: Int {
         lock.lock()
@@ -196,9 +361,39 @@ final class ViewerAssetTextureFetchSource: TextureFetchSource {
     }
 
     private let lock = NSLock()
-    private var fullCache: [UUID: PooledTextureData] = [:]
-    private var mipCache: [UUID: PooledTextureData] = [:]
-    private var decodedImageCache: [UUID: DecodedTextureImage] = [:]
+    private let fullCache: BoundedLRUCache<UUID, PooledTextureData>
+    private let mipCache: BoundedLRUCache<UUID, PooledTextureData>
+    private let decodedImageCache: BoundedLRUCache<UUID, CachedDecodedImage>
+    private let rawByteCache: BoundedLRUCache<UUID, Data>
+    private var inFlightRawFetches: [UUID: InFlightRawFetch] = [:]
+    private var inFlightDecodes: [DecodeKey: InFlightDecode] = [:]
+    private var nextTaskToken: UInt64 = 1
+    private var cacheEpoch: UInt64 = 0
+
+    /// Exposes cache entry/byte counts for unit tests and benchmarks.
+    var cachedFullCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return fullCache.count
+    }
+
+    var cachedMipCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return mipCache.count
+    }
+
+    var cachedDecodedImageCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return decodedImageCache.count
+    }
+
+    var cachedRawByteCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return rawByteCache.totalCost
+    }
 
     /// Foreground-only URLSession (`.ephemeral`, never `.background`) guarded
     /// by `EndpointPolicyRedirectDelegate`.
@@ -226,13 +421,25 @@ final class ViewerAssetTextureFetchSource: TextureFetchSource {
         isAssetFetchAllowed: @escaping () -> Bool = { true },
         policyProvider: @escaping () -> EndpointSecurityPolicy = { .publicOnly },
         onBytesTransferred: ((Int64) -> Void)? = nil,
-        dataLoader: DataLoader? = nil
+        dataLoader: DataLoader? = nil,
+        maxRawCacheBytes: Int = ViewerAssetTextureFetchSource.defaultMaxRawCacheBytes,
+        maxFullCacheEntries: Int = ViewerAssetTextureFetchSource.defaultMaxFullCacheEntries,
+        maxMipCacheEntries: Int = ViewerAssetTextureFetchSource.defaultMaxMipCacheEntries,
+        maxDecodedImageCacheEntries: Int = ViewerAssetTextureFetchSource.defaultMaxDecodedImageCacheEntries,
+        imageDecoder: ImageDecoder? = nil
     ) {
         self.baseMaxDimension = max(maxDimension, 64)
         self.capabilityUrlProvider = capabilityUrlProvider
         self.isAssetFetchAllowed = isAssetFetchAllowed
         self.policyProvider = policyProvider
         self.onBytesTransferred = onBytesTransferred
+        self.fullCache = BoundedLRUCache(maxCount: maxFullCacheEntries)
+        self.mipCache = BoundedLRUCache(maxCount: maxMipCacheEntries)
+        self.decodedImageCache = BoundedLRUCache(maxCount: maxDecodedImageCacheEntries)
+        self.rawByteCache = BoundedLRUCache(maxCost: maxRawCacheBytes)
+        self.imageDecoder = imageDecoder ?? { data, dim in
+            ImageIOTextureDecoder.decode(data: data, maxDimension: dim)
+        }
         if let dataLoader {
             self.sessionHolder = nil
             self.dataLoader = dataLoader
@@ -267,8 +474,10 @@ final class ViewerAssetTextureFetchSource: TextureFetchSource {
         sessionHolder?.updatePolicy(policy)
     }
 
-    /// Invalidates the foreground `URLSession` and resets its policy (called on logout/grid switch).
+    /// Invalidates the foreground `URLSession`, resets its policy, clears all
+    /// caches, and cancels in-flight tasks (called on logout/grid switch).
     func invalidateSession(resettingPolicyTo policy: EndpointSecurityPolicy = .publicOnly) {
+        resetCachesAndInFlightTasks()
         sessionHolder?.resetAndInvalidate(policy: policy)
     }
 
@@ -277,19 +486,19 @@ final class ViewerAssetTextureFetchSource: TextureFetchSource {
     func peek(id: UUID) -> PooledTextureData? {
         lock.lock()
         defer { lock.unlock() }
-        return fullCache[id]
+        return fullCache.get(id)
     }
 
     func peekMip(id: UUID) -> PooledTextureData? {
         lock.lock()
         defer { lock.unlock() }
-        return mipCache[id]
+        return mipCache.get(id)
     }
 
     func hasAny(id: UUID) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        return fullCache[id] != nil || mipCache[id] != nil
+        return fullCache.contains(id) || mipCache.contains(id)
     }
 
     func release(id: UUID) {
@@ -306,11 +515,7 @@ final class ViewerAssetTextureFetchSource: TextureFetchSource {
     }
 
     func clearAll() {
-        lock.lock()
-        fullCache.removeAll()
-        mipCache.removeAll()
-        decodedImageCache.removeAll()
-        lock.unlock()
+        resetCachesAndInFlightTasks()
     }
 
     @discardableResult
@@ -321,7 +526,8 @@ final class ViewerAssetTextureFetchSource: TextureFetchSource {
         onReady: @escaping (PooledTextureData) -> Void,
         onFailed: @escaping () -> Void
     ) -> Bool {
-        if let cached = peek(id: id) {
+        let dim = min(max(targetMaxDimension, 64), maxDimension)
+        if let cached = peek(id: id), cached.targetMaxDimension >= dim {
             onReady(cached)
             return true
         }
@@ -331,7 +537,6 @@ final class ViewerAssetTextureFetchSource: TextureFetchSource {
               ViewerAssetTextureURL.build(capabilityUrl: cap, textureId: id, policy: policy) != nil else {
             return false
         }
-        let dim = min(max(targetMaxDimension, 64), maxDimension)
         Task(priority: highPriority ? .userInitiated : .utility) {
             let result = await self.fetchDecodedImage(id: id, maxDimension: dim, isPreviewMip: false)
             switch result {
@@ -351,7 +556,8 @@ final class ViewerAssetTextureFetchSource: TextureFetchSource {
         onReady: @escaping (PooledTextureData) -> Void,
         onFailed: @escaping () -> Void
     ) -> Bool {
-        if let cached = peekMip(id: id) {
+        let dim = min(max(targetMaxDimension, 32), maxDimension)
+        if let cached = peekMip(id: id), cached.targetMaxDimension >= dim {
             onReady(cached)
             return true
         }
@@ -361,7 +567,6 @@ final class ViewerAssetTextureFetchSource: TextureFetchSource {
               ViewerAssetTextureURL.build(capabilityUrl: cap, textureId: id, policy: policy) != nil else {
             return false
         }
-        let dim = min(max(targetMaxDimension, 32), maxDimension)
         Task(priority: .utility) {
             let result = await self.fetchDecodedImage(id: id, maxDimension: dim, isPreviewMip: true)
             switch result {
@@ -386,13 +591,11 @@ final class ViewerAssetTextureFetchSource: TextureFetchSource {
         let currentMax = maxDimension
         let effectiveMax = min(max(requestedMax ?? currentMax, 32), currentMax)
 
-        if !isPreviewMip {
-            lock.lock()
-            let cached = decodedImageCache[id]
-            lock.unlock()
-            if let cached {
-                return .success(cached)
-            }
+        let (startEpoch, cachedDecoded): (UInt64, CachedDecodedImage?) = lock.withLock {
+            (cacheEpoch, decodedImageCache.get(id))
+        }
+        if let cachedDecoded, cachedDecoded.satisfies(effectiveMax: effectiveMax) {
+            return .success(cachedDecoded.image)
         }
 
         guard isAssetFetchAllowed() else {
@@ -409,40 +612,150 @@ final class ViewerAssetTextureFetchSource: TextureFetchSource {
             return .failure(.invalidCapabilityUrl("blocked"))
         }
 
-        let data: Data
-        let status: Int
-        do {
-            (data, status) = try await dataLoader(url)
-        } catch {
-            return .failure(.networkFailure(error.localizedDescription))
+        let decodeKey = DecodeKey(id: id, maxDimension: effectiveMax)
+        let decodeLookup: (cached: DecodedTextureImage?, task: Task<Result<DecodedTextureImage, ViewerAssetTextureError>, Never>?) = lock.withLock {
+            if let cached = decodedImageCache.get(id), cached.satisfies(effectiveMax: effectiveMax) {
+                return (cached.image, nil)
+            }
+            if let existing = inFlightDecodes[decodeKey] {
+                return (nil, existing.task)
+            }
+            let token = nextTaskToken
+            nextTaskToken &+= 1
+            let task = Task<Result<DecodedTextureImage, ViewerAssetTextureError>, Never> {
+                let rawResult = await self.fetchRawBytes(id: id, url: url, startEpoch: startEpoch)
+                let decodeResult: Result<DecodedTextureImage, ViewerAssetTextureError>
+                switch rawResult {
+                case .failure(let error):
+                    decodeResult = .failure(error)
+                case .success(let data):
+                    if Task.isCancelled {
+                        decodeResult = .failure(.networkFailure("Cancelled"))
+                    } else if let decoded = self.imageDecoder(data, effectiveMax) {
+                        decodeResult = .success(decoded)
+                    } else {
+                        decodeResult = .failure(.decodeFailed)
+                    }
+                }
+
+                self.lock.withLock {
+                    if self.inFlightDecodes[decodeKey]?.token == token {
+                        self.inFlightDecodes.removeValue(forKey: decodeKey)
+                    }
+                }
+                return decodeResult
+            }
+            inFlightDecodes[decodeKey] = InFlightDecode(token: token, task: task)
+            return (nil, task)
         }
 
-        if !data.isEmpty {
-            onBytesTransferred?(Int64(data.count))
+        if let cached = decodeLookup.cached {
+            return .success(cached)
         }
-
-        guard (200 ... 299).contains(status) else {
-            return .failure(.httpStatus(status))
-        }
-
-        guard !data.isEmpty else {
-            return .failure(.emptyImage)
-        }
-
-        guard let decoded = ImageIOTextureDecoder.decode(data: data, maxDimension: effectiveMax) else {
+        guard let decodeTask = decodeLookup.task else {
             return .failure(.decodeFailed)
         }
 
-        let pooled = decoded.toPooledTextureData(isPreviewMip: isPreviewMip, targetMaxDimension: effectiveMax)
-        lock.lock()
-        if isPreviewMip {
-            mipCache[id] = pooled
-        } else {
-            fullCache[id] = pooled
-            decodedImageCache[id] = decoded
+        let result = await decodeTask.value
+        if case .success(let decoded) = result {
+            let pooled = decoded.toPooledTextureData(isPreviewMip: isPreviewMip, targetMaxDimension: effectiveMax)
+            lock.withLock {
+                if cacheEpoch == startEpoch {
+                    if isPreviewMip {
+                        mipCache.set(pooled, forKey: id)
+                    } else {
+                        fullCache.set(pooled, forKey: id)
+                        let existingTarget = decodedImageCache.get(id)?.targetMaxDimension ?? 0
+                        if effectiveMax >= existingTarget {
+                            decodedImageCache.set(
+                                CachedDecodedImage(image: decoded, targetMaxDimension: effectiveMax),
+                                forKey: id
+                            )
+                        }
+                    }
+                }
+            }
         }
+
+        return result
+    }
+
+    // MARK: - Private helpers
+
+    private func fetchRawBytes(
+        id: UUID,
+        url: URL,
+        startEpoch: UInt64
+    ) async -> Result<Data, ViewerAssetTextureError> {
+        let rawLookup: (cached: Data?, task: Task<Result<Data, ViewerAssetTextureError>, Never>?) = lock.withLock {
+            if cacheEpoch == startEpoch, let cachedRaw = rawByteCache.get(id) {
+                return (cachedRaw, nil)
+            }
+            if let existing = inFlightRawFetches[id] {
+                return (nil, existing.task)
+            }
+            let token = nextTaskToken
+            nextTaskToken &+= 1
+            let task = Task<Result<Data, ViewerAssetTextureError>, Never> {
+                let result: Result<Data, ViewerAssetTextureError>
+                do {
+                    let (data, status) = try await self.dataLoader(url)
+                    if !data.isEmpty {
+                        self.onBytesTransferred?(Int64(data.count))
+                    }
+                    if !(200 ... 299).contains(status) {
+                        result = .failure(.httpStatus(status))
+                    } else if data.isEmpty {
+                        result = .failure(.emptyImage)
+                    } else {
+                        result = .success(data)
+                    }
+                } catch {
+                    result = .failure(.networkFailure(error.localizedDescription))
+                }
+
+                self.lock.withLock {
+                    if self.inFlightRawFetches[id]?.token == token {
+                        self.inFlightRawFetches.removeValue(forKey: id)
+                    }
+                    if case .success(let data) = result, self.cacheEpoch == startEpoch, !Task.isCancelled {
+                        self.rawByteCache.set(data, forKey: id, cost: data.count)
+                    }
+                }
+                return result
+            }
+            inFlightRawFetches[id] = InFlightRawFetch(token: token, task: task)
+            return (nil, task)
+        }
+
+        if let cachedRaw = rawLookup.cached {
+            return .success(cachedRaw)
+        }
+        guard let rawTask = rawLookup.task else {
+            return .failure(.emptyImage)
+        }
+
+        return await rawTask.value
+    }
+
+    private func resetCachesAndInFlightTasks() {
+        lock.lock()
+        cacheEpoch &+= 1
+        fullCache.removeAll()
+        mipCache.removeAll()
+        decodedImageCache.removeAll()
+        rawByteCache.removeAll()
+        let rawTasks = inFlightRawFetches.values.map(\.task)
+        let decodeTasks = inFlightDecodes.values.map(\.task)
+        inFlightRawFetches.removeAll()
+        inFlightDecodes.removeAll()
         lock.unlock()
 
-        return .success(decoded)
+        for task in rawTasks {
+            task.cancel()
+        }
+        for task in decodeTasks {
+            task.cancel()
+        }
     }
 }

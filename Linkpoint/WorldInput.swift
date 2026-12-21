@@ -134,6 +134,8 @@ enum WorldAction: String, CaseIterable, Hashable {
     // rename keep binding; serialisation writes TOGGLE_HUD.
     case toggleHud = "TOGGLE_HUD"
     case openQuickMenu = "OPEN_QUICK_MENU"
+    case toggleHighlightTransparent = "TOGGLE_HIGHLIGHT_TRANSPARENT"
+    case toggleBeacons = "TOGGLE_BEACONS"
 
     var label: String {
         switch self {
@@ -161,6 +163,8 @@ enum WorldAction: String, CaseIterable, Hashable {
         case .focusChat: return "Focus Local Chat"
         case .toggleHud: return "Hide / Show HUD"
         case .openQuickMenu: return "Open Quick Menu"
+        case .toggleHighlightTransparent: return "Toggle Highlight Transparent"
+        case .toggleBeacons: return "Toggle Beacons Panel"
         }
     }
 
@@ -190,6 +194,8 @@ enum WorldAction: String, CaseIterable, Hashable {
         case .focusChat: return L10n.Shell.Typed.WorldAction.focusChat
         case .toggleHud: return L10n.Shell.Typed.WorldAction.toggleHud
         case .openQuickMenu: return L10n.Shell.Typed.WorldAction.openQuickMenu
+        case .toggleHighlightTransparent: return L10n.Shell.Typed.WorldAction.toggleHighlightTransparent
+        case .toggleBeacons: return L10n.Shell.Typed.WorldAction.toggleBeacons
         }
     }
 
@@ -204,7 +210,8 @@ enum WorldAction: String, CaseIterable, Hashable {
             return .camera
         case .interactReticle, .sitOrStand, .toggleVoiceMute:
             return .interaction
-        case .focusChat, .toggleHud, .openQuickMenu:
+        case .focusChat, .toggleHud, .openQuickMenu,
+             .toggleHighlightTransparent, .toggleBeacons:
             return .interface
         }
     }
@@ -629,6 +636,8 @@ struct WorldInputConfig: Equatable {
         .focusChat: [WorldKeyChord(key: .enter)],
         .toggleHud: [WorldKeyChord(key: .h, ctrl: true, alt: true)],
         .openQuickMenu: [WorldKeyChord(key: .f, ctrl: true)],
+        .toggleHighlightTransparent: [WorldKeyChord(key: .t, ctrl: true, alt: true)],
+        .toggleBeacons: [WorldKeyChord(key: .n, shift: true, ctrl: true, alt: true)],
     ]
 
     /// The trunk's `GamepadPreset.SL_STANDARD.bindings`, verbatim
@@ -867,6 +876,8 @@ struct WorldInputConfig: Equatable {
         case .focusChat: return "Local Chat"
         case .toggleHud: return "Hide HUD"
         case .openQuickMenu: return "Quick Menu"
+        case .toggleHighlightTransparent: return "Highlight Alpha"
+        case .toggleBeacons: return "Beacons"
         }
     }
 

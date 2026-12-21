@@ -152,4 +152,54 @@ final class ParcelEditDraftPolicyTests: XCTestCase {
         )
         XCTAssertEqual(nan.west, 124)
     }
+
+    func testObscureMusicMediaAndHighBitFlagsDraftTracking() {
+        var base = parcel()
+        base.parcelFlags = ParcelFlags.allowFly | ParcelFlags.allowVoiceChat
+        base.obscureMusic = false
+        base.obscureMedia = false
+
+        var draft = ParcelEditDraftPolicy(parcel: base)
+        XCTAssertFalse(draft.hasDirtyFields)
+        XCTAssertFalse(draft.obscureMusic)
+        XCTAssertFalse(draft.obscureMedia)
+
+        draft.setObscureMusic(true)
+        draft.setObscureMedia(true)
+        draft.setFlags(
+            ParcelFlags.allowFly
+                | ParcelFlags.allowVoiceChat
+                | ParcelFlags.soundLocal
+                | ParcelFlags.denyAnonymous
+                | ParcelFlags.denyAgeUnverified
+        )
+
+        XCTAssertTrue(draft.isDirty(.obscureMusic))
+        XCTAssertTrue(draft.isDirty(.obscureMedia))
+        XCTAssertTrue(draft.isDirty(.flags))
+        XCTAssertEqual(draft.flags & ParcelFlags.denyAgeUnverified, ParcelFlags.denyAgeUnverified)
+
+        // Incoming server update changing unrelated field preserves dirty privacy toggles without conflict.
+        var incomingClean = base
+        incomingClean.description = "Updated by co-owner"
+        draft.reconcile(incomingClean)
+        XCTAssertFalse(draft.serverChangedWhileDirty)
+        XCTAssertTrue(draft.obscureMusic)
+        XCTAssertTrue(draft.obscureMedia)
+        XCTAssertEqual(draft.description, "Updated by co-owner")
+
+        // Server flipping obscureMusic to match local edit converges cleanly; flipping media while dirty flags conflict.
+        var incomingConflict = incomingClean
+        incomingConflict.obscureMusic = true
+        incomingConflict.parcelFlags = ParcelFlags.allowFly | ParcelFlags.denyAnonymous
+        draft.reconcile(incomingConflict)
+        XCTAssertTrue(draft.serverChangedWhileDirty)
+        XCTAssertEqual(draft.flags & ParcelFlags.denyAgeUnverified, ParcelFlags.denyAgeUnverified)
+
+        // Scoped clearDirty resets only the requested fields.
+        draft.clearDirty(fields: [.obscureMusic, .obscureMedia])
+        XCTAssertFalse(draft.isDirty(.obscureMusic))
+        XCTAssertFalse(draft.isDirty(.obscureMedia))
+        XCTAssertTrue(draft.isDirty(.flags))
+    }
 }

@@ -327,4 +327,73 @@ final class LlsdXmlCodecTests: XCTestCase {
         )
         XCTAssertEqual(ExtEnvironmentLlsdCodec.xmlEscape("A & <B>"), "A &amp; &lt;B&gt;")
     }
+
+    // MARK: - Mesh asset_resources Quote & Land Impact Weight Parsing
+
+    func testEncodeNewFileAgentInventoryQuoteWithMeshAssetResources() {
+        let folderId = UUID(uuidString: "11111111-2222-3333-4444-555555555555")!
+        let resources = MeshAssetResourcesQuote(
+            meshName: "Crate & <Box>",
+            scaleX: 2.0,
+            scaleY: 1.5,
+            scaleZ: 1.0,
+            highLodBytes: 1200,
+            mediumLodBytes: 600,
+            lowLodBytes: 300,
+            lowestLodBytes: 120,
+            physicsShapeBytes: 240,
+            physicsConvexBytes: 80,
+            skinBytes: 420,
+            submeshCount: 2,
+            hasSkin: true,
+            meshPayloadBytes: Data([0x01, 0x02, 0x03])
+        )
+        let data = LlsdXmlCodec.encodeNewFileAgentInventoryQuote(
+            folderId: folderId,
+            name: "Crate",
+            description: "Mesh test",
+            assetType: "mesh",
+            inventoryType: "mesh",
+            expectedUploadCost: 0,
+            nextOwnerMask: 581_632,
+            assetResources: resources
+        )
+        let xml = String(decoding: data, as: UTF8.self)
+        XCTAssertTrue(xml.contains("<key>asset_resources</key><map>"))
+        XCTAssertTrue(xml.contains("<key>mesh_name</key><string>Crate &amp; &lt;Box&gt;</string>"))
+        XCTAssertTrue(xml.contains("<key>high_lod</key><integer>1200</integer>"))
+        XCTAssertTrue(xml.contains("<key>medium_lod</key><integer>600</integer>"))
+        XCTAssertTrue(xml.contains("<key>low_lod</key><integer>300</integer>"))
+        XCTAssertTrue(xml.contains("<key>lowest_lod</key><integer>120</integer>"))
+        XCTAssertTrue(xml.contains("<key>physics_shape</key><integer>240</integer>"))
+        XCTAssertTrue(xml.contains("<key>physics_convex</key><integer>80</integer>"))
+        XCTAssertTrue(xml.contains("<key>skin</key><integer>420</integer>"))
+        XCTAssertTrue(xml.contains("<key>has_skin</key><boolean>1</boolean>"))
+        XCTAssertTrue(xml.contains("<key>mesh_list</key><array><binary encoding=\"base64\">AQID</binary></array>"))
+        XCTAssertTrue(xml.contains("<key>metric</key><string>v2_streaming</string>"))
+    }
+
+    func testParseLandImpactWeightsExtractsDownloadPhysicsServerAndMax() {
+        let step1Xml = Data("""
+        <?xml version="1.0" encoding="UTF-8"?>
+        <llsd><map>
+            <key>state</key><string>upload</string>
+            <key>uploader</key><string>https://sim.secondlife.com/cap/mesh-uploader</string>
+            <key>upload_price</key><integer>15</integer>
+            <key>mesh_streaming_cost</key><real>2.4</real>
+            <key>mesh_physics_cost</key><real>1.1</real>
+            <key>mesh_simulation_cost</key><real>0.5</real>
+        </map></llsd>
+        """.utf8)
+        let parsedMap = LlsdXmlCodec.parseTopLevelMap(step1Xml)
+        let weights = LlsdXmlCodec.parseLandImpactWeights(from: parsedMap ?? [:])
+        XCTAssertNotNil(weights)
+        XCTAssertEqual(weights?.downloadWeight ?? -1, 2.4, accuracy: 0.001)
+        XCTAssertEqual(weights?.physicsWeight ?? -1, 1.1, accuracy: 0.001)
+        XCTAssertEqual(weights?.serverWeight ?? -1, 0.5, accuracy: 0.001)
+        XCTAssertEqual(weights?.landImpact ?? -1, 2.4, accuracy: 0.001)
+
+        // No weight fields -> nil.
+        XCTAssertNil(LlsdXmlCodec.parseLandImpactWeights(from: ["state": "upload", "upload_price": "10"]))
+    }
 }

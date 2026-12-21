@@ -244,3 +244,176 @@ final class SurfaceInfoTouchPolicyTests: XCTestCase {
         )
     }
 }
+
+final class QuickTouchRlvaFeedbackPolicyTests: XCTestCase {
+    func testUnknownMaxNeverFabricatesZero() {
+        for bad in [nil, Double.nan, Double.infinity, -1.0] as [Double?] {
+            let out = QuickTouchRlvaFeedbackPolicy.touchOutcome(
+                label: "Chair", faceIndex: 0, rlvaEnabled: true,
+                blockedByRlva: true, maxDistanceMeters: bad, touched: false)
+            XCTAssertEqual(out.feedback, .touchBlockedRlvaSimple)
+            XCTAssertFalse(out.performHaptic)
+        }
+    }
+    func testKnownMaxShown() {
+        let out = QuickTouchRlvaFeedbackPolicy.touchOutcome(
+            label: "Chair", faceIndex: 0, rlvaEnabled: true,
+            blockedByRlva: true, maxDistanceMeters: 1.5, touched: false)
+        XCTAssertEqual(out.feedback, .touchBlockedRlvaMax(meters: 1.5))
+    }
+    func testRlvaOffFailureNotBlamedOnRlva() {
+        let out = QuickTouchRlvaFeedbackPolicy.touchOutcome(
+            label: "Chair", faceIndex: 2, rlvaEnabled: false,
+            blockedByRlva: false, maxDistanceMeters: nil, touched: false)
+        XCTAssertEqual(out.feedback, .unableToTouch(label: "Chair"))
+        XCTAssertFalse(out.performHaptic)
+    }
+    func testTouchSuccessHaptic() {
+        let out = QuickTouchRlvaFeedbackPolicy.touchOutcome(
+            label: "Chair", faceIndex: 2, rlvaEnabled: false,
+            blockedByRlva: false, maxDistanceMeters: nil, touched: true)
+        XCTAssertEqual(out.feedback, .touchedFace(label: "Chair", faceIndex: 2))
+        XCTAssertTrue(out.performHaptic)
+    }
+    func testSitDistanceBlockedValidAndInvalidMax() {
+        let valid = QuickTouchRlvaFeedbackPolicy.sitOutcome(
+            label: "Chair", rlvaEnabled: true, canSit: true, isSeated: false,
+            canUnsit: true, blockedByDistance: true,
+            blockedBySitRestriction: false, maxDistanceMeters: 2.0, sat: false)
+        XCTAssertEqual(valid.feedback, .sitBlockedRlvaMax(meters: 2.0))
+        let invalid = QuickTouchRlvaFeedbackPolicy.sitOutcome(
+            label: "Chair", rlvaEnabled: true, canSit: true, isSeated: false,
+            canUnsit: true, blockedByDistance: true,
+            blockedBySitRestriction: false, maxDistanceMeters: nil, sat: false)
+        XCTAssertEqual(invalid.feedback, .sitBlockedRlva)
+    }
+    func testSitGatesPrecedeReach() {
+        let noSit = QuickTouchRlvaFeedbackPolicy.sitOutcome(
+            label: "Chair", rlvaEnabled: true, canSit: false, isSeated: false,
+            canUnsit: true, blockedByDistance: true,
+            blockedBySitRestriction: false, maxDistanceMeters: 2.0, sat: false)
+        XCTAssertEqual(noSit.feedback, .sitBlockedRlva)
+        let noStand = QuickTouchRlvaFeedbackPolicy.sitOutcome(
+            label: "Chair", rlvaEnabled: true, canSit: true, isSeated: true,
+            canUnsit: false, blockedByDistance: false,
+            blockedBySitRestriction: false, maxDistanceMeters: nil, sat: false)
+        XCTAssertEqual(noStand.feedback, .standBlockedRlva)
+    }
+    func testSitRlvaOffAndSuccess() {
+        let off = QuickTouchRlvaFeedbackPolicy.sitOutcome(
+            label: "Chair", rlvaEnabled: false, canSit: true, isSeated: false,
+            canUnsit: true, blockedByDistance: true,
+            blockedBySitRestriction: true, maxDistanceMeters: 2.0, sat: false)
+        XCTAssertEqual(off.feedback, .unableToSitOn(label: "Chair"))
+        let sat = QuickTouchRlvaFeedbackPolicy.sitOutcome(
+            label: "Chair", rlvaEnabled: true, canSit: true, isSeated: false,
+            canUnsit: true, blockedByDistance: false,
+            blockedBySitRestriction: false, maxDistanceMeters: nil, sat: true)
+        XCTAssertEqual(sat.feedback, .sittingOn(label: "Chair"))
+        XCTAssertTrue(sat.performHaptic)
+    }
+    func testCatalogKeys() {
+        XCTAssertEqual(
+            QuickTouchRlvaFeedbackPolicy.catalogKey(for: .unableToTouch(label: "x")),
+            "world_screen_banner_unable_to_touch")
+        XCTAssertEqual(
+            QuickTouchRlvaFeedbackPolicy.catalogKey(for: .touchBlockedRlvaSimple),
+            "world_screen_banner_touch_blocked_rlva_simple")
+    }
+}
+
+final class QuickTouchDispatchPolicyTests: XCTestCase {
+    func testConnectedAllowedDispatchesThenHaptic() {
+        XCTAssertEqual(
+            QuickTouchDispatchPolicy.decide(
+                connected: true, verdict: .allowed),
+            .dispatchThenSuccessHaptic)
+    }
+
+    func testConnectedBlockedPresentsWithoutDispatch() {
+        XCTAssertEqual(
+            QuickTouchDispatchPolicy.decide(
+                connected: true,
+                verdict: .blocked(
+                    messageKey:
+                        "world_screen_banner_unable_to_touch")),
+            .presentBlocked(
+                messageKey:
+                    "world_screen_banner_unable_to_touch"))
+    }
+
+    func testDisconnectedIsSilentEitherVerdict() {
+        XCTAssertEqual(
+            QuickTouchDispatchPolicy.decide(
+                connected: false, verdict: .allowed),
+            .silentNoOp)
+        XCTAssertEqual(
+            QuickTouchDispatchPolicy.decide(
+                connected: false,
+                verdict: .blocked(
+                    messageKey:
+                        "world_screen_banner_touch_blocked_rlva_simple")),
+            .silentNoOp)
+    }
+}
+
+final class RlvaRestrictionSourcePolicyTests: XCTestCase {
+    private func resolve(_ enabled: Bool?, _ maxReach: Double?,
+                         _ age: Double?, _ bound: Double = 30)
+        -> RlvaRestrictionVerdict {
+        RlvaRestrictionSourcePolicy.resolve(
+            enabled: enabled, maxReachMeters: maxReach,
+            snapshotAgeSeconds: age, maxAgeSeconds: bound)
+    }
+
+    func testAbsentSourceIsUnknownNeverDisabled() {
+        XCTAssertEqual(resolve(nil, nil, 0), .unknown)
+        XCTAssertEqual(resolve(nil, 5, 0), .unknown)
+    }
+
+    func testUnknownCaptureTimeIsUnknown() {
+        XCTAssertEqual(resolve(true, 5, nil), .unknown)
+        XCTAssertEqual(resolve(false, nil, nil), .unknown)
+    }
+
+    func testStaleSnapshotIsUnknown() {
+        XCTAssertEqual(resolve(true, 5, 30.001), .unknown)
+        XCTAssertEqual(resolve(false, nil, 3600), .unknown)
+    }
+
+    func testAgeExactlyAtBoundIsFresh() {
+        XCTAssertEqual(resolve(true, 5, 30),
+                       .enabled(maxReachMeters: 5))
+    }
+
+    func testMalformedAgeOrBoundIsUnknown() {
+        XCTAssertEqual(resolve(true, 5, -1), .unknown)
+        XCTAssertEqual(resolve(true, 5, .nan), .unknown)
+        XCTAssertEqual(resolve(true, 5, .infinity), .unknown)
+        XCTAssertEqual(resolve(true, 5, 0, 0), .unknown)
+        XCTAssertEqual(resolve(true, 5, 0, .nan), .unknown)
+    }
+
+    func testDisabledDropsStaleMaxReach() {
+        XCTAssertEqual(resolve(false, 5, 0), .disabled)
+        XCTAssertEqual(resolve(false, 0, 0), .disabled)
+    }
+
+    func testEnabledKeepsDisplayableMaxReach() {
+        XCTAssertEqual(resolve(true, 0, 0),
+                       .enabled(maxReachMeters: 0))
+        XCTAssertEqual(resolve(true, 2.5, 1),
+                       .enabled(maxReachMeters: 2.5))
+    }
+
+    func testEnabledWithUndisplayableMaxReachIsNilNotZero() {
+        XCTAssertEqual(resolve(true, nil, 0),
+                       .enabled(maxReachMeters: nil))
+        XCTAssertEqual(resolve(true, .nan, 0),
+                       .enabled(maxReachMeters: nil))
+        XCTAssertEqual(resolve(true, .infinity, 0),
+                       .enabled(maxReachMeters: nil))
+        XCTAssertEqual(resolve(true, -1, 0),
+                       .enabled(maxReachMeters: nil))
+    }
+}

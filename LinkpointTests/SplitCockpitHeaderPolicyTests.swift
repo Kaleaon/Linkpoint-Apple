@@ -19,7 +19,7 @@ final class SplitCockpitHeaderPolicyTests: XCTestCase {
         XCTAssertEqual(P.Pane.allCases.map(\.rawValue),
                        ["chat", "people", "inventory", "map",
                         "search", "outfits", "voice", "objects",
-                        "parcel", "sound"])
+                        "parcel", "regionEstate", "sound"])
         XCTAssertEqual(P.Pane.search.label, "Search")
         XCTAssertEqual(P.Pane.objects.tabIdentifier,
                        "split_pane_tab_objects")
@@ -287,5 +287,63 @@ final class SplitCockpitHeaderPolicyTests: XCTestCase {
         XCTAssertTrue(context.voiceHostPresent)
         XCTAssertTrue(context.collapseSecondaryHeaderActions)
         XCTAssertEqual(context.voiceInputs, voiceInputs)
+    }
+}
+
+// MARK: - SidePaneOptInPolicy (mirror cycle 845)
+
+final class SidePaneOptInPolicyTests: XCTestCase {
+    func testCollapsedByDefaultAndToggle() {
+        XCTAssertFalse(SidePaneOptInPolicy.defaultVisible)
+        XCTAssertTrue(SidePaneOptInPolicy.toggled(false))
+        XCTAssertFalse(SidePaneOptInPolicy.toggled(true))
+    }
+
+    func testCompactWidthHasNoRailOrPane() {
+        XCTAssertFalse(SidePaneOptInPolicy.railShown(isRegularWidth: false))
+        XCTAssertTrue(SidePaneOptInPolicy.railShown(isRegularWidth: true))
+        XCTAssertFalse(SidePaneOptInPolicy.paneShown(
+            visible: true, isRegularWidth: false
+        ))
+        XCTAssertTrue(SidePaneOptInPolicy.paneShown(
+            visible: true, isRegularWidth: true
+        ))
+        XCTAssertFalse(SidePaneOptInPolicy.paneShown(
+            visible: false, isRegularWidth: true
+        ))
+    }
+
+    func testCyclingOnlyWhileVisible() {
+        XCTAssertTrue(SidePaneOptInPolicy.paneCyclingAllowed(
+            visible: true, isRegularWidth: true
+        ))
+        XCTAssertFalse(SidePaneOptInPolicy.paneCyclingAllowed(
+            visible: false, isRegularWidth: true
+        ))
+        XCTAssertFalse(SidePaneOptInPolicy.paneCyclingAllowed(
+            visible: true, isRegularWidth: false
+        ))
+    }
+
+    func testToggleLabelAndChevron() {
+        XCTAssertEqual(
+            SidePaneOptInPolicy.toggleLabelKey(visible: false).rawValue,
+            "shell.side_pane_show"
+        )
+        XCTAssertEqual(
+            SidePaneOptInPolicy.toggleLabelKey(visible: true).rawValue,
+            "shell.side_pane_hide"
+        )
+        XCTAssertEqual(
+            SidePaneOptInPolicy.toggleSystemImage(visible: false),
+            "chevron.backward"
+        )
+        XCTAssertEqual(
+            SidePaneOptInPolicy.toggleSystemImage(visible: true),
+            "chevron.forward"
+        )
+        XCTAssertEqual(SidePaneOptInPolicy.toggleRailWidth, 48)
+        XCTAssertEqual(SidePaneOptInPolicy.toggleIdentifier,
+                       "non_world_side_pane_toggle")
     }
 }

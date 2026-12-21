@@ -493,6 +493,11 @@ final class AvatarPoseCoordinator {
     /// leg wires it to the stored ARC pref.
     var maxAvatarComplexity: Int = 350_000
 
+    /// Per-avatar render overrides (`alwaysRender` / `doNotRender`) keyed by
+    /// avatar UUID, synced from `RenderingSettingsStore` for both Metal and
+    /// Filament renderers.
+    var avatarRenderOverrides: [UUID: AvatarRenderSetting] = [:]
+
     /// Live self-only poser bone rotation overrides (`G-454-2`).
     /// Assigning a different map dirties every tracked avatar state;
     /// re-assigning an identical map is a no-op so skeletons stay clean.
@@ -509,11 +514,33 @@ final class AvatarPoseCoordinator {
         }
     }
 
+    /// Live self-only poser bone position offsets in meters.
+    /// Assigning a different map dirties every tracked avatar state.
+    var selfPoserPositionOverrides: [String: PoserPositionOffset] {
+        get { poserOverrides.positionMap }
+        set {
+            let dirtied = poserOverrides.setPositions(newValue, trackedAvatarIds: Array(states.keys))
+            for avatarId in dirtied {
+                if var existing = states[avatarId] {
+                    existing.overridesDirty = true
+                    states[avatarId] = existing
+                }
+            }
+        }
+    }
+
     /// Returns the active poser quaternion overrides strictly for the local
     /// user's own avatar (`isSelf == true`); remote avatars and Animesh always
     /// receive an empty dictionary (`PoseRiggedUnifyPolicy.SelfPoserOverrides`).
     func poserOverrides(isSelf: Bool) -> [String: PoserQuat] {
         poserOverrides.overrides(isSelf: isSelf)
+    }
+
+    /// Returns the active poser position offsets strictly for the local
+    /// user's own avatar (`isSelf == true`); remote avatars and Animesh always
+    /// receive an empty dictionary.
+    func poserPositionOverrides(isSelf: Bool) -> [String: PoserPositionOffset] {
+        poserOverrides.positionOverrides(isSelf: isSelf)
     }
 
     /// Tracked avatar local IDs currently managed by the coordinator.
@@ -731,6 +758,32 @@ struct SceneDiagnosticsSnapshot: Equatable {
 }
 
 enum SceneDiagnostics {
+    /// Build the snapshot from a measured drawn object count without
+    /// allocating per-object `DiagnosticDrawnRecord` arrays.
+    static func buildSnapshot(
+        backend: RenderBackend,
+        drawnCount: Int,
+        objectsInRegion: Int,
+        culled: Int,
+        avatars: Int,
+        jellyDolls: Int,
+        fps: Int,
+        vramUsedMb: Int,
+        pipelineTelemetry: RenderPipelineTelemetry? = nil
+    ) -> SceneDiagnosticsSnapshot {
+        SceneDiagnosticsSnapshot(
+            engineLabel: backend.shortLabel,
+            drawn: drawnCount,
+            objectsInRegion: objectsInRegion,
+            culled: culled,
+            avatars: avatars,
+            jellyDolls: jellyDolls,
+            fps: fps,
+            vramUsedMb: vramUsedMb,
+            pipelineTelemetry: pipelineTelemetry
+        )
+    }
+
     /// Build the snapshot from the drawn records the renderer
     /// leg supplies. Pure: no session, no pose, no estimates —
     /// the caller passes the numbers it actually measured.
@@ -745,9 +798,9 @@ enum SceneDiagnostics {
         vramUsedMb: Int,
         pipelineTelemetry: RenderPipelineTelemetry? = nil
     ) -> SceneDiagnosticsSnapshot {
-        SceneDiagnosticsSnapshot(
-            engineLabel: backend.shortLabel,
-            drawn: drawn.count,
+        buildSnapshot(
+            backend: backend,
+            drawnCount: drawn.count,
             objectsInRegion: objectsInRegion,
             culled: culled,
             avatars: avatars,

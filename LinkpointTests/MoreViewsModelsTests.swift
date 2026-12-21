@@ -318,7 +318,7 @@ final class MoreViewsModelsTests: XCTestCase {
             ownerId: ownerId,
             isGroupOwned: false,
             area: 1024,
-            flags: (1 << 0) | (1 << 1) | (1 << 15),
+            flags: ParcelFlags.allowFly | ParcelFlags.allowOtherScripts | ParcelFlags.allowVoiceChat,
             musicUrl: "https://stream.example/radio",
             maxPrims: 351,
             totalPrims: 120

@@ -284,6 +284,7 @@ struct NativeCalendarSaveSheet: View {
             VStack(alignment: .leading, spacing: 16) {
                 Text(payload.title)
                     .linkpointFont(.title3, weight: .semibold)
+                    .linkpointHeading(.h1)
                 if !payload.location.isEmpty {
                     Text(payload.location)
                         .linkpointFont(.subheadline)
