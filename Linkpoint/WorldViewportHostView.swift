@@ -1710,7 +1710,7 @@ struct WorldViewportHostView: View {
     private var hostSheetsStage1: some View {
         hostLifecycle
             .sheet(isPresented: $showingGesturesSheet) {
-                GesturesView()
+                WorldGesturesQuickPlayView()
             }
             .sheet(isPresented: $showingMiniMapSheet) {
                 MinimapView()

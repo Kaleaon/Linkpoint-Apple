@@ -740,3 +740,82 @@ final class WorldGesturesQuickPlayLabelsTests: XCTestCase {
             english.playCdLabel(name: "Wave"), "Play Wave")
     }
 }
+
+
+final class WorldGesturesQuickPlayPolicyTests: XCTestCase {
+    private func gesture(
+        id: String, name: String, active: Bool,
+        trigger: String? = nil, replaceWith: String? = nil,
+        description: String = ""
+    ) -> TextModeGesture {
+        TextModeGesture(
+            id: id, name: name, description: description,
+            isActive: active, trigger: trigger,
+            replaceWith: replaceWith)
+    }
+
+    func testSectionsAndMuteGating() {
+        let all = [
+            gesture(id: "a", name: "Wave", active: true),
+            gesture(id: "b", name: "Bow", active: false),
+        ]
+        XCTAssertEqual(
+            WorldGesturesQuickPlayPolicy
+                .activeGestures(all).map(\.id), ["a"])
+        XCTAssertEqual(
+            WorldGesturesQuickPlayPolicy
+                .inventoryGestures(all).count, 2)
+        XCTAssertTrue(WorldGesturesQuickPlayPolicy
+            .showsDisabledBanner(gesturesEnabled: false))
+        XCTAssertFalse(WorldGesturesQuickPlayPolicy
+            .showsDisabledBanner(gesturesEnabled: true))
+        XCTAssertFalse(WorldGesturesQuickPlayPolicy
+            .playEnabled(gesturesEnabled: false))
+        XCTAssertTrue(WorldGesturesQuickPlayPolicy
+            .playEnabled(gesturesEnabled: true))
+    }
+
+    func testDisplayNameFallbacks() {
+        let labels = WorldGesturesQuickPlayLabels.english
+        XCTAssertEqual(
+            WorldGesturesQuickPlayPolicy.displayName(
+                gesture(id: "123456789", name: " Wave ",
+                        active: true),
+                labels: labels),
+            "Wave")
+        XCTAssertEqual(
+            WorldGesturesQuickPlayPolicy.displayName(
+                gesture(id: "123456789", name: " ",
+                        active: true, trigger: "/wave"),
+                labels: labels),
+            "/wave")
+        XCTAssertEqual(
+            WorldGesturesQuickPlayPolicy.displayName(
+                gesture(id: "123456789", name: "",
+                        active: true),
+                labels: labels),
+            "Gesture 12345678")
+    }
+
+    func testSubtitles() {
+        let labels = WorldGesturesQuickPlayLabels.english
+        XCTAssertEqual(
+            WorldGesturesQuickPlayPolicy.activeSubtitle(
+                gesture(id: "a", name: "Wave", active: true,
+                        trigger: "/wave",
+                        replaceWith: "waves"),
+                labels: labels),
+            "Trigger: /wave · waves")
+        XCTAssertEqual(
+            WorldGesturesQuickPlayPolicy.inventorySubtitle(
+                gesture(id: "b", name: "Bow", active: false),
+                labels: labels),
+            "Inactive gesture")
+        XCTAssertEqual(
+            WorldGesturesQuickPlayPolicy.inventorySubtitle(
+                gesture(id: "b", name: "Bow", active: false,
+                        description: "A bow"),
+                labels: labels),
+            "A bow")
+    }
+}

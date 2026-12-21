@@ -257,9 +257,9 @@ struct GesturesView: View {
 /// In-world Gestures quick-play sheet labels (Android
 /// aea0d64b world_gestures_*, catalog x11 s1688). iOS
 /// GesturesView is the manager; the quick-play sheet
-/// itself (play rows + gestures-enabled banner + Open
-/// Gestures manager link) is queued, so this is the
-/// localized label seam it will bind. Per-field
+/// (WorldGesturesQuickPlayView, s1689) binds these
+/// labels for its play rows, muted banner, and Open
+/// Gestures manager link. Per-field
 /// degradation as in MicRecorderLabels: blank, raw
 /// key, control chars, or a template missing/
 /// duplicating its placeholder falls back to English.
@@ -503,5 +503,268 @@ struct WorldGesturesQuickPlayLabels {
         }
         guard !rest.contains("%") else { return nil }
         return trimmed
+    }
+}
+
+
+/// Quick-play sheet row/section decisions (Android
+/// WorldGesturesSheetContent): active section is the
+/// active subset, inventory section lists every loaded
+/// gesture, play is gated on the gestures-enabled
+/// master toggle, and the muted banner shows exactly
+/// when that toggle is off.
+enum WorldGesturesQuickPlayPolicy {
+    static func activeGestures(
+        _ gestures: [TextModeGesture]
+    ) -> [TextModeGesture] {
+        gestures.filter(\.isActive)
+    }
+
+    static func inventoryGestures(
+        _ gestures: [TextModeGesture]
+    ) -> [TextModeGesture] {
+        gestures
+    }
+
+    static func showsDisabledBanner(
+        gesturesEnabled: Bool
+    ) -> Bool {
+        !gesturesEnabled
+    }
+
+    static func playEnabled(gesturesEnabled: Bool) -> Bool {
+        gesturesEnabled
+    }
+
+    static func displayName(
+        _ gesture: TextModeGesture,
+        labels: WorldGesturesQuickPlayLabels
+    ) -> String {
+        let name = gesture.name.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        if !name.isEmpty { return name }
+        if let trigger = gesture.trigger?.trimmingCharacters(
+            in: .whitespacesAndNewlines), !trigger.isEmpty {
+            return trigger
+        }
+        return labels.fallbackName.replacingOccurrences(
+            of: "%1$@", with: String(gesture.id.prefix(8)))
+    }
+
+    static func activeSubtitle(
+        _ gesture: TextModeGesture,
+        labels: WorldGesturesQuickPlayLabels
+    ) -> String {
+        var parts: [String] = []
+        if let trigger = gesture.trigger?.trimmingCharacters(
+            in: .whitespacesAndNewlines), !trigger.isEmpty {
+            parts.append(labels.triggerPrefix
+                .replacingOccurrences(
+                    of: "%1$@", with: trigger))
+        }
+        if let replaceWith = gesture.replaceWith?
+            .trimmingCharacters(
+                in: .whitespacesAndNewlines),
+            !replaceWith.isEmpty {
+            parts.append(replaceWith)
+        }
+        if parts.isEmpty {
+            return gesture.description.trimmingCharacters(
+                in: .whitespacesAndNewlines)
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    static func inventorySubtitle(
+        _ gesture: TextModeGesture,
+        labels: WorldGesturesQuickPlayLabels
+    ) -> String {
+        let description = gesture.description
+            .trimmingCharacters(
+                in: .whitespacesAndNewlines)
+        return description.isEmpty
+            ? labels.inactiveGesture : description
+    }
+}
+
+/// In-world Gestures quick-play sheet (Android
+/// WorldGesturesSheet): active + inventory sections
+/// with play and activate/deactivate, the
+/// gestures-enabled master toggle persisted under
+/// Android's `gestures_enabled` key (default on), the
+/// muted banner while off, and Open Gestures manager.
+/// Chat-trigger suppression on mute is not wired to
+/// SocialChatStore yet; sheet playback is gated.
+struct WorldGesturesQuickPlayView: View {
+    @Environment(\.locale) private var locale
+    @Environment(CommerceInventoryStore.self)
+    private var commerceInventoryStore
+    @Environment(SocialChatStore.self)
+    private var socialChatStore
+    @AppStorage("gestures_enabled")
+    private var gesturesEnabled = true
+
+    @State private var gestures: [TextModeGesture] = []
+    @State private var showingManager = false
+    @State private var status: String?
+
+    private var labels: WorldGesturesQuickPlayLabels {
+        WorldGesturesQuickPlayLabels.localized(in: locale)
+    }
+
+    private var activeGestures: [TextModeGesture] {
+        WorldGesturesQuickPlayPolicy.activeGestures(gestures)
+    }
+
+    var body: some View {
+        List {
+            Section {
+                AccessibleSwitchRow(
+                    title: labels.enabledLabel,
+                    isOn: $gesturesEnabled)
+                if WorldGesturesQuickPlayPolicy
+                    .showsDisabledBanner(
+                        gesturesEnabled: gesturesEnabled) {
+                    Text(labels.disabledBanner)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier(
+                            "world_gestures_disabled_banner")
+                }
+                if let status {
+                    AccessibleStatusBanner(
+                        status, role: .error, font: .footnote)
+                }
+            }
+
+            Section(
+                header: Text(labels.activeSectionTitle(
+                    count: activeGestures.count))
+            ) {
+                if activeGestures.isEmpty {
+                    Text(labels.noActiveGesturesYetActivate)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(activeGestures) { gesture in
+                        quickPlayRow(gesture, isActive: true)
+                    }
+                }
+            }
+
+            Section(
+                header: Text(labels.inventorySectionTitle(
+                    count: gestures.count))
+            ) {
+                if gestures.isEmpty {
+                    Text(labels.openYourGesturesFolderIn)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(gestures) { gesture in
+                        quickPlayRow(
+                            gesture, isActive: gesture.isActive)
+                    }
+                }
+            }
+
+            Section {
+                Button(labels.openManager) {
+                    showingManager = true
+                }
+                .frame(minHeight: 44)
+                .accessibilityIdentifier(
+                    "world_gestures_open_manager")
+            }
+        }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .sheet(isPresented: $showingManager) {
+            GesturesView()
+        }
+        .onAppear { reloadGestures() }
+        .onChange(of: commerceInventoryStore.activeGestureIds) {
+            reloadGestures()
+        }
+        .onChange(of: socialChatStore.gestureTriggers) {
+            reloadGestures()
+        }
+        .onChange(of: commerceInventoryStore.inventorySnapshot) {
+            reloadGestures()
+        }
+        .linkpointSheetChrome(
+            title: L10n.Shell.Connected.gestures)
+    }
+
+    private func quickPlayRow(
+        _ gesture: TextModeGesture, isActive: Bool
+    ) -> some View {
+        let name = WorldGesturesQuickPlayPolicy
+            .displayName(gesture, labels: labels)
+        let subtitle = isActive
+            ? WorldGesturesQuickPlayPolicy
+                .activeSubtitle(gesture, labels: labels)
+            : WorldGesturesQuickPlayPolicy
+                .inventorySubtitle(gesture, labels: labels)
+        return HStack(alignment: .center, spacing: 10) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(name)
+                    .linkpointFont(.body)
+                    .lineLimit(1)
+                if !subtitle.isEmpty {
+                    Text(subtitle)
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+            }
+            Spacer(minLength: 4)
+            Button {
+                _ = commerceInventoryStore.playGesture(
+                    itemId: gesture.id)
+            } label: {
+                Image(systemName: "play.fill")
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .linkpointTouchTarget()
+            .disabled(!WorldGesturesQuickPlayPolicy
+                .playEnabled(
+                    gesturesEnabled: gesturesEnabled))
+            .accessibilityLabel(labels.playCdLabel(name: name))
+            if let itemId = gesture.itemId {
+                Button {
+                    toggleActive(
+                        itemId: itemId, active: !isActive)
+                } label: {
+                    Image(systemName: isActive
+                        ? "xmark" : "plus")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .linkpointTouchTarget()
+                .accessibilityLabel(
+                    (isActive
+                        ? labels.deactivateCd
+                        : labels.activateCd)
+                    .replacingOccurrences(
+                        of: "%1$@", with: name))
+            }
+        }
+        .padding(.vertical, 2)
+    }
+
+    private func reloadGestures() {
+        gestures = commerceInventoryStore.gestures(
+            triggers: socialChatStore.gestureTriggers)
+    }
+
+    private func toggleActive(itemId: UUID, active: Bool) {
+        commerceInventoryStore.setGestureActive(
+            itemId: itemId, active: active
+        ) { error in
+            status = error?.localizedDescription
+            if error == nil { reloadGestures() }
+        }
     }
 }
