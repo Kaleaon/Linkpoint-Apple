@@ -84,6 +84,11 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
     public var groupLandContribution: Bool
     public var groupAccounting: Bool
 
+    // Region & Estate Administration (RegionInfo, EstateOwnerMessage, LandStat)
+    public var requestRegionInfo: Bool
+    public var estateOwnerMessage: Bool
+    public var landStatTopObjects: Bool
+
     public init(
         objectProperties: Bool = false,
         taskInventory: Bool = false,
@@ -145,7 +150,10 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         groupInfoUpdate: Bool = false,
         groupLandParcels: Bool = false,
         groupLandContribution: Bool = false,
-        groupAccounting: Bool = false
+        groupAccounting: Bool = false,
+        requestRegionInfo: Bool = false,
+        estateOwnerMessage: Bool = false,
+        landStatTopObjects: Bool = false
     ) {
         self.objectProperties = objectProperties
         self.taskInventory = taskInventory
@@ -205,6 +213,9 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         self.groupLandParcels = groupLandParcels
         self.groupLandContribution = groupLandContribution
         self.groupAccounting = groupAccounting
+        self.requestRegionInfo = requestRegionInfo
+        self.estateOwnerMessage = estateOwnerMessage
+        self.landStatTopObjects = landStatTopObjects
     }
 
     public static let none = LinkpointBaseCapabilities()
@@ -267,7 +278,10 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         groupInfoUpdate: true,
         groupLandParcels: true,
         groupLandContribution: true,
-        groupAccounting: true
+        groupAccounting: true,
+        requestRegionInfo: true,
+        estateOwnerMessage: true,
+        landStatTopObjects: true
     )
 
     public static let loadUrlEventSelectors: [String] = [
@@ -327,6 +341,10 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         updateParcelProperties || updateParcelAccessList || returnParcelObjects
             || returnParcelObjectsByOwner
             || buyParcel || deedParcel || abandonParcel || sellParcel
+    }
+
+    public var supportsRegionEstateAny: Bool {
+        requestRegionInfo || estateOwnerMessage || landStatTopObjects || fetchEstateCovenant
     }
 
     public static let parcelObjectOwnersTimeoutSelectors: [String] = [
@@ -609,6 +627,16 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
                 "requestGroupAccountSummaryGroupId:intervalDays:currentInterval:timeoutMs:completionHandler:",
                 "requestGroupAccountDetailsGroupId:intervalDays:currentInterval:timeoutMs:completionHandler:",
                 "requestGroupAccountTransactionsGroupId:intervalDays:currentInterval:timeoutMs:completionHandler:",
+            ]),
+            requestRegionInfo: hasAny([
+                "requestRegionInfoTimeoutMs:completionHandler:",
+                "requestRegionInfo",
+            ]),
+            estateOwnerMessage: hasAny([
+                "sendEstateOwnerMessageMethod:invoice:params:",
+            ]),
+            landStatTopObjects: hasAny([
+                "requestLandStatReportType:filter:timeoutMs:completionHandler:",
             ])
         )
     }

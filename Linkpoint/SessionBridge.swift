@@ -50,6 +50,7 @@ final class SessionBridge {
     let eventReminderStore = EventReminderStore()
     let eventReminderNotificationCoordinator = EventReminderNotificationCoordinator()
     let mcpBridgeCoordinator = McpBridgeCoordinator()
+    let chatIntelligenceController: ChatIntelligenceController
 
     /// App Store update controller (mirror cycle 76).
     var updates: AppUpdateController { lifecycleStore.updates }
@@ -782,6 +783,7 @@ final class SessionBridge {
 
     private let directoryGateway: any DirectorySearchGateway
     private let parcelAdminGateway: any ParcelAdminGateway
+    private let regionEstateGateway: any RegionEstateGateway
     private let gatewayAnchor: SessionGatewayAnchor
 
     private final class SessionGatewayAnchor {
@@ -799,6 +801,7 @@ final class SessionBridge {
         streamingGateway: (any AssetStreamingGateway)? = nil,
         directoryGateway: (any DirectorySearchGateway)? = nil,
         parcelAdminGateway: (any ParcelAdminGateway)? = nil,
+        regionEstateGateway: (any RegionEstateGateway)? = nil,
         residentProfileGateway: (any ResidentProfileGateway)? = nil,
         objectPropertiesGateway: (any ObjectPropertiesGateway)? = nil,
         objectCommerceGateway: (any ObjectCommerceGateway)? = nil,
@@ -970,6 +973,10 @@ final class SessionBridge {
             ?? LinkpointBaseParcelAdminGateway(
                 sessionProvider: { anchor.bridge?.session }
             )
+        let resolvedRegionEstate: any RegionEstateGateway = regionEstateGateway
+            ?? LinkpointBaseRegionEstateGateway(
+                sessionProvider: { anchor.bridge?.session }
+            )
         let httpProfileGateway = LiveAgentProfileGateway(
             capabilityUrlProvider: { anchor.bridge?.lifecycleStore.sessionCapabilities["AgentProfile"] },
             endpointPolicyProvider: { anchor.bridge?.lifecycleStore.endpointSecurityPolicy ?? .publicOnly },
@@ -982,6 +989,7 @@ final class SessionBridge {
 
         self.directoryGateway = resolvedDirectory
         self.parcelAdminGateway = resolvedParcelAdmin
+        self.regionEstateGateway = resolvedRegionEstate
         self.lifecycleStore = lifecycle
         self.teleportStore = teleport
         self.voiceStore = VoiceStore(recordingConsentGateway: resolvedRecordingConsent)
@@ -997,6 +1005,11 @@ final class SessionBridge {
         self.parcelAudioPlayer = ParcelAudioPlayerController(
             audioSessionCoordinator: audioSessionCoordinator,
             mediaFilterStore: mediaFilter
+        )
+        self.chatIntelligenceController = ChatIntelligenceController(
+            selfDisplayNameProvider: { [weak lifecycle] in
+                lifecycle?.signedInDisplayName
+            }
         )
 
         anchor.bridge = self
@@ -1765,6 +1778,40 @@ final class SessionBridge {
             guard let self else { return .failed("Session unavailable.") }
             return self.parcelAdminGateway.abandonParcel(
                 request,
+                authority: authority,
+                hasSession: self.session != nil
+            )
+        }
+        teleportStore.requestRegionInfoHandler = { [weak self] in
+            guard let self else { return .failed("Session unavailable.") }
+            return await self.regionEstateGateway.requestRegionInfo(
+                hasSession: self.session != nil
+            )
+        }
+        teleportStore.sendEstateOwnerMessageHandler = { [weak self] method, params, authority, requiredAction in
+            guard let self else { return .failed("Session unavailable.") }
+            return self.regionEstateGateway.sendEstateOwnerMessage(
+                method: method,
+                params: params,
+                authority: authority,
+                requiredAction: requiredAction,
+                hasSession: self.session != nil
+            )
+        }
+        teleportStore.requestTopObjectsHandler = { [weak self] kind, filter, authority in
+            guard let self else { return .failed("Session unavailable.") }
+            return await self.regionEstateGateway.requestTopObjects(
+                kind: kind,
+                filter: filter,
+                authority: authority,
+                hasSession: self.session != nil
+            )
+        }
+        teleportStore.returnTopObjectsHandler = { [weak self] taskIds, ownerId, authority in
+            guard let self else { return .failed("Session unavailable.") }
+            return self.regionEstateGateway.returnTopObjects(
+                taskIds: taskIds,
+                ownerId: ownerId,
                 authority: authority,
                 hasSession: self.session != nil
             )
@@ -5778,6 +5825,7 @@ final class SessionBridge {
         renderingSettingsStore.resetForLogout()
         experienceStore.resetForSessionChange()
         lifecycleStore.resetForLogout()
+        chatIntelligenceController.resetSessionState()
     }
 
     private func clearCoreCaches() {
@@ -7241,6 +7289,21 @@ final class SessionBridge {
                     attempt: attempt
                 )
             },
+            quickRepliesProvider: { [weak self] threadKey, messages in
+                guard let self else { return [] }
+                return self.chatIntelligenceController.buildNotificationSmartReplies(
+                    threadKey: threadKey,
+                    recentMessages: messages
+                )
+            },
+            catchUpLineProvider: { [weak self] threadKey, messages, totalUnreadCount in
+                guard let self else { return nil }
+                return self.chatIntelligenceController.buildNotificationCatchUpLine(
+                    threadKey: threadKey,
+                    messages: messages,
+                    totalUnreadCount: totalUnreadCount
+                )
+            },
             onReloginGaveUp: { [weak self] in
                 guard let self else { return }
                 switch self.lifecycleStore.state {
@@ -7785,8 +7848,21 @@ final class SessionBridge {
         content.body = payload.body
         content.sound = .default
         content.threadIdentifier = payload.threadIdentifier
-        if let categoryIdentifier = payload.categoryIdentifier {
-            content.categoryIdentifier = categoryIdentifier
+        var resolvedCategory = payload.categoryIdentifier
+        if let baseCategory = payload.categoryIdentifier,
+           !payload.quickReplies.isEmpty {
+            let dynamicCategory = ChatDirectReplyPolicy.quickReplyCategoryIdentifier(
+                baseCategory: baseCategory,
+                replies: payload.quickReplies
+            )
+            registerQuickReplyNotificationCategory(
+                identifier: dynamicCategory,
+                quickReplies: payload.quickReplies
+            )
+            resolvedCategory = dynamicCategory
+        }
+        if let resolvedCategory {
+            content.categoryIdentifier = resolvedCategory
         }
         if !payload.userInfo.isEmpty {
             content.userInfo = payload.userInfo
@@ -7798,6 +7874,54 @@ final class SessionBridge {
         )
         UNUserNotificationCenter.current().add(request, withCompletionHandler: nil)
     }
+
+    #if canImport(UserNotifications)
+        private func registerQuickReplyNotificationCategory(
+            identifier: String,
+            quickReplies: [String]
+        ) {
+            let replyTitle = NSLocalizedString(
+                ChatDirectReplyPolicy.replyLabelKey,
+                value: "Reply",
+                comment: "Inline notification reply action title"
+            )
+            // Options intentionally exclude `.foreground` so quick replies and inline replies
+            // never launch the foreground UI shell.
+            let replyAction = UNTextInputNotificationAction(
+                identifier: ChatDirectReplyPolicy.actionReply,
+                title: replyTitle,
+                options: [],
+                textInputButtonTitle: replyTitle,
+                textInputPlaceholder: replyTitle
+            )
+            let decoded = ChatDirectReplyPolicy.decodeQuickReplies(
+                ChatDirectReplyPolicy.encodeQuickReplies(quickReplies)
+            )
+            var actions: [UNNotificationAction] = decoded
+                .prefix(ChatDirectReplyPolicy.maxQuickReplyActions)
+                .enumerated()
+                .map { index, title in
+                    UNNotificationAction(
+                        identifier: ChatDirectReplyPolicy.quickReplyActionIdentifier(index: index),
+                        title: title,
+                        options: []
+                    )
+                }
+            actions.append(replyAction)
+            let category = UNNotificationCategory(
+                identifier: identifier,
+                actions: actions,
+                intentIdentifiers: [],
+                options: []
+            )
+            let center = UNUserNotificationCenter.current()
+            center.getNotificationCategories { existing in
+                var updated = existing
+                updated.update(with: category)
+                center.setNotificationCategories(updated)
+            }
+        }
+    #endif
 
     // MARK: - ChatDirectReplyPolicy (Inline Notification Reply & Reconnect)
 
@@ -7894,8 +8018,12 @@ final class SessionBridge {
         ) -> Bool {
             let content = response.notification.request.content
             let category = content.categoryIdentifier
-            guard category == ChatDirectReplyPolicy.categoryPrivateIm
-                || category == ChatDirectReplyPolicy.categoryGroupChat
+            let isPrivateImCategory = category == ChatDirectReplyPolicy.categoryPrivateIm
+                || category.hasPrefix(ChatDirectReplyPolicy.categoryPrivateIm + ".qr.")
+            let isGroupChatCategory = category == ChatDirectReplyPolicy.categoryGroupChat
+                || category.hasPrefix(ChatDirectReplyPolicy.categoryGroupChat + ".qr.")
+            guard isPrivateImCategory
+                || isGroupChatCategory
                 || category == ChatDirectReplyPolicy.categoryDisconnected else {
                 return false
             }
@@ -7939,12 +8067,23 @@ final class SessionBridge {
                 return true
             }
 
-            guard let textResponse = response as? UNTextInputNotificationResponse,
-                  response.actionIdentifier == ChatDirectReplyPolicy.actionReply,
-                  let request = ChatDirectReplyPolicy.parse(
-                      userInfo: stringUserInfo,
-                      rawReplyText: textResponse.userText
-                  ) else {
+            let parsedRequest: ChatDirectReplyRequest?
+            if let textResponse = response as? UNTextInputNotificationResponse,
+               response.actionIdentifier == ChatDirectReplyPolicy.actionReply {
+                parsedRequest = ChatDirectReplyPolicy.parse(
+                    userInfo: stringUserInfo,
+                    rawReplyText: textResponse.userText
+                )
+            } else if response.actionIdentifier.hasPrefix(ChatDirectReplyPolicy.actionQuickReplyPrefix) {
+                parsedRequest = ChatDirectReplyPolicy.parseQuickReply(
+                    userInfo: stringUserInfo,
+                    actionIdentifier: response.actionIdentifier
+                )
+            } else {
+                parsedRequest = nil
+            }
+
+            guard let request = parsedRequest else {
                 completionHandler()
                 return true
             }
@@ -8774,6 +8913,8 @@ final class SessionBridge {
             // presence stay silent, and unknown never
             // overwrites the last known state.
             if let self {
+                var friendUuidSet: Set<UUID> = []
+                friendUuidSet.reserveCapacity(list.count)
                 var cued = false
                 var friendUuidSet: Set<UUID> = []
                 friendUuidSet.reserveCapacity(list.count)
@@ -12450,14 +12591,15 @@ final class SessionBridge {
             let avatarIsFriend: Bool
             if obj.isAvatar {
                 if isSelfAvatar {
-                    resolvedAvatarDisplayName = connected.displayName
+                    resolvedAvatarDisplayName = resolvedAvatarDetails?.displayName ?? connected.displayName
                     resolvedAvatarUsername = resolvedAvatarDetails?.username
+                    avatarIsFriend = false
                 } else {
                     resolvedAvatarDisplayName = resolvedAvatarDetails?.displayName
                         ?? fullId.flatMap { commerceInventoryStore.knownAgentNames[$0] }
                     resolvedAvatarUsername = resolvedAvatarDetails?.username
+                    avatarIsFriend = fullId.map { cachedFriendIds.contains($0) } ?? false
                 }
-                avatarIsFriend = fullId.map { cachedFriendIds.contains($0) } ?? false
             } else {
                 resolvedAvatarDisplayName = nil
                 resolvedAvatarUsername = nil

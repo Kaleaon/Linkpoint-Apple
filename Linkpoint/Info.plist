@@ -113,6 +113,8 @@
 		<key>NSAllowsArbitraryLoadsForMedia</key>
 		<true/>
 	</dict>
+	<key>NSCameraUsageDescription</key>
+	<string>Linkpoint uses the front TrueDepth camera on-device to capture facial expressions for the Avatar Poser. Camera frames never leave your device.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Linkpoint uses Face ID to unlock saved grid passwords stored securely in your device Keychain.</string>
 	<key>NSLocalNetworkUsageDescription</key>

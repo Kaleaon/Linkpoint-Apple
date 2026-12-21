@@ -177,6 +177,7 @@ enum MoreScreen: String, CaseIterable {
     case objects
     case parcel
     case experiences
+    case regionEstate
     case sound
     case contacts
     case blocked
@@ -200,6 +201,7 @@ enum MoreScreen: String, CaseIterable {
         case .objects: return "Nearby objects"
         case .parcel: return "Land & parcel admin"
         case .experiences: return "Experiences"
+        case .regionEstate: return "Region & estate"
         case .sound: return "Sound, voice & media"
         case .contacts: return "Contacts"
         case .blocked: return "Blocked & muted"
@@ -237,6 +239,7 @@ enum MoreScreen: String, CaseIterable {
         case .objects: return "Inspect, touch, sit or edit prims"
         case .parcel: return "Parcel info, media & access tools"
         case .experiences: return "Allowed, blocked & owned Experiences"
+        case .regionEstate: return "Debug flags, access lists & top objects"
         case .sound: return "Audio mix, parcel stream & WebRTC"
         case .contacts: return "Saved resident notes & links"
         case .blocked: return "Manage muted residents & objects"
@@ -261,6 +264,7 @@ enum MoreScreen: String, CaseIterable {
         case .objects: return "more_objects_label"
         case .parcel: return "more_parcel_label"
         case .experiences: return "more_experiences_label"
+        case .regionEstate: return "more_region_estate_label"
         case .sound: return "more_sound_label"
         case .contacts: return "more_contacts_label"
         case .blocked: return "more_blocked_label"
@@ -295,6 +299,7 @@ enum MoreScreen: String, CaseIterable {
         case .objects: return "more_objects_subtitle"
         case .parcel: return "more_parcel_subtitle"
         case .experiences: return "more_experiences_subtitle"
+        case .regionEstate: return "more_region_estate_subtitle"
         case .sound: return "more_sound_subtitle"
         case .contacts: return "more_contacts_subtitle"
         case .blocked: return "more_blocked_subtitle"
@@ -363,6 +368,7 @@ enum MoreScreen: String, CaseIterable {
         case .objects: return "cube.fill" // ViewInAr
         case .parcel: return "mountain.2.fill" // Landscape
         case .experiences: return "sparkles" // Experiences
+        case .regionEstate: return "building.columns.fill" // Region & Estate
         case .sound: return "speaker.wave.2.fill" // VolumeUp
         case .contacts: return "person.text.rectangle" // Contacts
         case .blocked: return "nosign" // Block
@@ -380,7 +386,7 @@ enum MoreScreen: String, CaseIterable {
         switch self {
         case .gestures, .assetUpload, .controls:
             return .avatarCreation
-        case .areaSearch, .objects, .parcel, .experiences, .sound,
+        case .areaSearch, .objects, .parcel, .experiences, .regionEstate, .sound,
              .contacts, .blocked, .calendar, .marketplace:
             return .worldSocial
         case .settings, .diagnostics:
@@ -437,6 +443,7 @@ enum MoreScreen: String, CaseIterable {
         case .objects: return .objects
         case .parcel: return .parcel
         case .experiences: return .experiences
+        case .regionEstate: return .regionEstate
         case .sound: return .sound
         case .contacts: return .contacts
         case .blocked: return .blocked
@@ -462,6 +469,7 @@ enum MoreScreenRoute: Equatable {
     case objects
     case parcel
     case experiences
+    case regionEstate
     case sound
     case contacts
     case blocked

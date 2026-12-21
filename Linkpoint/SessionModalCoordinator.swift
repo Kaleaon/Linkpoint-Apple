@@ -59,6 +59,7 @@ enum SessionToolSheet: String, Identifiable, Equatable, Hashable {
     case contacts
     case parcelInfo
     case experiences
+    case regionEstate
     case objects
     case areaSearch
     case blocked

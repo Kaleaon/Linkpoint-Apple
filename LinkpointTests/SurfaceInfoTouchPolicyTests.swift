@@ -356,3 +356,64 @@ final class QuickTouchDispatchPolicyTests: XCTestCase {
             .silentNoOp)
     }
 }
+
+final class RlvaRestrictionSourcePolicyTests: XCTestCase {
+    private func resolve(_ enabled: Bool?, _ maxReach: Double?,
+                         _ age: Double?, _ bound: Double = 30)
+        -> RlvaRestrictionVerdict {
+        RlvaRestrictionSourcePolicy.resolve(
+            enabled: enabled, maxReachMeters: maxReach,
+            snapshotAgeSeconds: age, maxAgeSeconds: bound)
+    }
+
+    func testAbsentSourceIsUnknownNeverDisabled() {
+        XCTAssertEqual(resolve(nil, nil, 0), .unknown)
+        XCTAssertEqual(resolve(nil, 5, 0), .unknown)
+    }
+
+    func testUnknownCaptureTimeIsUnknown() {
+        XCTAssertEqual(resolve(true, 5, nil), .unknown)
+        XCTAssertEqual(resolve(false, nil, nil), .unknown)
+    }
+
+    func testStaleSnapshotIsUnknown() {
+        XCTAssertEqual(resolve(true, 5, 30.001), .unknown)
+        XCTAssertEqual(resolve(false, nil, 3600), .unknown)
+    }
+
+    func testAgeExactlyAtBoundIsFresh() {
+        XCTAssertEqual(resolve(true, 5, 30),
+                       .enabled(maxReachMeters: 5))
+    }
+
+    func testMalformedAgeOrBoundIsUnknown() {
+        XCTAssertEqual(resolve(true, 5, -1), .unknown)
+        XCTAssertEqual(resolve(true, 5, .nan), .unknown)
+        XCTAssertEqual(resolve(true, 5, .infinity), .unknown)
+        XCTAssertEqual(resolve(true, 5, 0, 0), .unknown)
+        XCTAssertEqual(resolve(true, 5, 0, .nan), .unknown)
+    }
+
+    func testDisabledDropsStaleMaxReach() {
+        XCTAssertEqual(resolve(false, 5, 0), .disabled)
+        XCTAssertEqual(resolve(false, 0, 0), .disabled)
+    }
+
+    func testEnabledKeepsDisplayableMaxReach() {
+        XCTAssertEqual(resolve(true, 0, 0),
+                       .enabled(maxReachMeters: 0))
+        XCTAssertEqual(resolve(true, 2.5, 1),
+                       .enabled(maxReachMeters: 2.5))
+    }
+
+    func testEnabledWithUndisplayableMaxReachIsNilNotZero() {
+        XCTAssertEqual(resolve(true, nil, 0),
+                       .enabled(maxReachMeters: nil))
+        XCTAssertEqual(resolve(true, .nan, 0),
+                       .enabled(maxReachMeters: nil))
+        XCTAssertEqual(resolve(true, .infinity, 0),
+                       .enabled(maxReachMeters: nil))
+        XCTAssertEqual(resolve(true, -1, 0),
+                       .enabled(maxReachMeters: nil))
+    }
+}

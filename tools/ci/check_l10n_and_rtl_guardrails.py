@@ -283,12 +283,30 @@ def check_xcstrings_parity(
             continue
 
         en_placeholders: set[str] | None = None
-        locale_values: dict[str, str] = {}
+        locale_placeholders_map: dict[str, set[str]] = {}
         for locale in REQUIRED_LOCALES:
             loc_entry = localizations.get(locale)
-            unit = loc_entry.get("stringUnit") if isinstance(loc_entry, dict) else None
-            value = unit.get("value") if isinstance(unit, dict) else None
-            if not isinstance(value, str) or not value.strip():
+            values: list[str] = []
+            if isinstance(loc_entry, dict):
+                unit = loc_entry.get("stringUnit")
+                if isinstance(unit, dict) and isinstance(unit.get("value"), str) and unit["value"].strip():
+                    values.append(unit["value"])
+                else:
+                    variations = loc_entry.get("variations")
+                    plural = variations.get("plural") if isinstance(variations, dict) else None
+                    if isinstance(plural, dict) and plural:
+                        all_valid = True
+                        for variant_obj in plural.values():
+                            v_unit = variant_obj.get("stringUnit") if isinstance(variant_obj, dict) else None
+                            v_val = v_unit.get("value") if isinstance(v_unit, dict) else None
+                            if isinstance(v_val, str) and v_val.strip():
+                                values.append(v_val)
+                            else:
+                                all_valid = False
+                                break
+                        if not all_valid:
+                            values = []
+            if not values:
                 violations.append(
                     Violation(
                         rule="xcstrings-parity",
@@ -298,15 +316,17 @@ def check_xcstrings_parity(
                     )
                 )
                 continue
-            locale_values[locale] = value
+            placeholders: set[str] = set()
+            for val in values:
+                placeholders.update(PLACEHOLDER_RE.findall(val))
+            locale_placeholders_map[locale] = placeholders
             if locale == "en":
-                en_placeholders = set(PLACEHOLDER_RE.findall(value))
+                en_placeholders = placeholders
 
         if en_placeholders is not None:
-            for locale, value in locale_values.items():
+            for locale, loc_placeholders in locale_placeholders_map.items():
                 if locale == "en":
                     continue
-                loc_placeholders = set(PLACEHOLDER_RE.findall(value))
                 if loc_placeholders != en_placeholders:
                     violations.append(
                         Violation(

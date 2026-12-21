@@ -138,6 +138,7 @@ struct LinkpointApp: App {
                 .environment(bridge.eventReminderStore)
                 .environment(bridge.eventReminderNotificationCoordinator)
                 .environment(bridge.mcpBridgeCoordinator)
+                .environment(bridge.chatIntelligenceController)
                 .environment(navigationCoordinator)
                 .environment(shellCommandRouter)
                 .environment(viewerUriRouter)
@@ -3839,6 +3840,9 @@ struct DockedSessionHost: View {
             "parcel": DockedPanelBuilder(ownsNavigationStack: true) {
                 AnyView(ParcelInfoView().linkpointScreenSurface())
             },
+            "region_estate": DockedPanelBuilder(ownsNavigationStack: true) {
+                AnyView(DockedRegionEstatePanelHost(session: session).linkpointScreenSurface())
+            },
             "objects": DockedPanelBuilder(ownsNavigationStack: true) {
                 AnyView(DockedObjectsPanelHost().linkpointScreenSurface())
             },
@@ -4088,6 +4092,8 @@ private struct SessionToolSheetDestinationView: View {
             ParcelInfoView()
         case .experiences:
             ExperiencesHubView()
+        case .regionEstate:
+            RegionEstateView()
         case .areaSearch:
             DockedAreaSearchPanelHost(showCloseButton: true)
         case .objects:
@@ -4410,6 +4416,8 @@ struct SessionShellHost: View {
             modalCoordinator.present(.tool(.parcelInfo))
         case .experiences:
             modalCoordinator.present(.tool(.experiences))
+        case .regionEstate:
+            modalCoordinator.present(.tool(.regionEstate))
         case .sound:
             modalCoordinator.present(.tool(.soundSettings))
         case .contacts:

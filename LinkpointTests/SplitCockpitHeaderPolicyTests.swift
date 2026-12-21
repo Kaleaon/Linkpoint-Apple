@@ -19,7 +19,7 @@ final class SplitCockpitHeaderPolicyTests: XCTestCase {
         XCTAssertEqual(P.Pane.allCases.map(\.rawValue),
                        ["chat", "people", "inventory", "map",
                         "search", "outfits", "voice", "objects",
-                        "parcel", "sound"])
+                        "parcel", "regionEstate", "sound"])
         XCTAssertEqual(P.Pane.search.label, "Search")
         XCTAssertEqual(P.Pane.objects.tabIdentifier,
                        "split_pane_tab_objects")
@@ -303,35 +303,45 @@ final class SidePaneOptInPolicyTests: XCTestCase {
         XCTAssertFalse(SidePaneOptInPolicy.railShown(isRegularWidth: false))
         XCTAssertTrue(SidePaneOptInPolicy.railShown(isRegularWidth: true))
         XCTAssertFalse(SidePaneOptInPolicy.paneShown(
-            visible: true, isRegularWidth: false))
+            visible: true, isRegularWidth: false
+        ))
         XCTAssertTrue(SidePaneOptInPolicy.paneShown(
-            visible: true, isRegularWidth: true))
+            visible: true, isRegularWidth: true
+        ))
         XCTAssertFalse(SidePaneOptInPolicy.paneShown(
-            visible: false, isRegularWidth: true))
+            visible: false, isRegularWidth: true
+        ))
     }
 
     func testCyclingOnlyWhileVisible() {
         XCTAssertTrue(SidePaneOptInPolicy.paneCyclingAllowed(
-            visible: true, isRegularWidth: true))
+            visible: true, isRegularWidth: true
+        ))
         XCTAssertFalse(SidePaneOptInPolicy.paneCyclingAllowed(
-            visible: false, isRegularWidth: true))
+            visible: false, isRegularWidth: true
+        ))
         XCTAssertFalse(SidePaneOptInPolicy.paneCyclingAllowed(
-            visible: true, isRegularWidth: false))
+            visible: true, isRegularWidth: false
+        ))
     }
 
     func testToggleLabelAndChevron() {
         XCTAssertEqual(
             SidePaneOptInPolicy.toggleLabelKey(visible: false).rawValue,
-            "shell.side_pane_show")
+            "shell.side_pane_show"
+        )
         XCTAssertEqual(
             SidePaneOptInPolicy.toggleLabelKey(visible: true).rawValue,
-            "shell.side_pane_hide")
+            "shell.side_pane_hide"
+        )
         XCTAssertEqual(
             SidePaneOptInPolicy.toggleSystemImage(visible: false),
-            "chevron.left")
+            "chevron.backward"
+        )
         XCTAssertEqual(
             SidePaneOptInPolicy.toggleSystemImage(visible: true),
-            "chevron.right")
+            "chevron.forward"
+        )
         XCTAssertEqual(SidePaneOptInPolicy.toggleRailWidth, 48)
         XCTAssertEqual(SidePaneOptInPolicy.toggleIdentifier,
                        "non_world_side_pane_toggle")
