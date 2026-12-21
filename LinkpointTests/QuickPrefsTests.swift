@@ -270,3 +270,46 @@ final class QuickPrefsTests: XCTestCase {
         XCTAssertEqual(QuickCameraPreset.allCases.count, 5)
     }
 }
+
+
+final class QuickSkyPresetLocalizedLabelTests: XCTestCase {
+    func testEnglishLabelsUnchanged() {
+        XCTAssertEqual(QuickSkyPreset.region.label, "Region")
+        XCTAssertEqual(
+            QuickSkyPreset.portrait.label, "Portrait")
+        XCTAssertEqual(
+            QuickSkyPreset.allCases.map(\.label),
+            ["Region", "Midday", "Portrait", "Sunset",
+             "Midnight"])
+    }
+
+    func testLocalizedLabelUsesResolvedValue() {
+        let label = QuickSkyPreset.sunset
+            .localizedLabel { _ in "Coucher de soleil" }
+        XCTAssertEqual(label, "Coucher de soleil")
+    }
+
+    func testDegradedValuesFallBackToEnglish() {
+        for bad in ["", "  ",
+                    "world_quick_prefs_sky_preset_midday",
+                    "Midday %1$@"] {
+            XCTAssertEqual(
+                QuickSkyPreset.midday
+                    .localizedLabel { _ in bad },
+                "Midday")
+        }
+    }
+
+    func testTypedKeysMatchAndroidCatalogKeys() {
+        XCTAssertEqual(
+            L10n.World.quickPrefsSkyPresetRegion.rawValue,
+            "world_quick_prefs_sky_preset_region")
+        XCTAssertEqual(
+            L10n.World.quickPrefsSkyPresetGoldenHour
+                .rawValue,
+            "world_quick_prefs_sky_preset_golden_hour")
+        XCTAssertEqual(
+            QuickSkyPreset.midnight.labelKey.rawValue,
+            "world_quick_prefs_sky_preset_midnight")
+    }
+}

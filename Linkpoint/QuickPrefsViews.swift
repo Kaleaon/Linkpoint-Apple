@@ -87,6 +87,43 @@ enum QuickSkyPreset: String, CaseIterable, Equatable, Hashable {
         }
     }
 
+    /// Catalog key for the chip label (Android
+    /// world_quick_prefs_sky_preset_*; identifiers and
+    /// testTags stay English, session 1700).
+    var labelKey: L10nKey {
+        switch self {
+        case .region:
+            return L10n.World.quickPrefsSkyPresetRegion
+        case .midday:
+            return L10n.World.quickPrefsSkyPresetMidday
+        case .portrait:
+            return L10n.World.quickPrefsSkyPresetPortrait
+        case .sunset:
+            return L10n.World.quickPrefsSkyPresetSunset
+        case .midnight:
+            return L10n.World.quickPrefsSkyPresetMidnight
+        }
+    }
+
+    func localizedLabel(in locale: Locale) -> String {
+        localizedLabel { $0.localized(in: locale) }
+    }
+
+    func localizedLabel(
+        resolve: (L10nKey) -> String
+    ) -> String {
+        let value = resolve(labelKey).trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !value.isEmpty,
+              value != labelKey.rawValue,
+              !value.contains("%"),
+              !value.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return label }
+        return value
+    }
+
     /// Android testTag for the chip.
     var testTag: String { "quick_prefs_sky_\(rawValue)" }
 
@@ -1134,7 +1171,7 @@ enum QuickPrefsMath {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
                         ForEach(QuickSkyPreset.allCases, id: \.self) { preset in
-                            Button(preset.label) {
+                            Button(preset.localizedLabel(in: locale)) {
                                 renderingSettingsStore.applyQuickSkyPreset(preset)
                             }
                             .buttonStyle(.bordered)

@@ -3336,6 +3336,7 @@ private struct PublishLivePoseConfirmationSheet: View {
 /// and provides live `CameraView`, `DirectorView`, local EEP sky preview
 /// controls (`RenderingSettingsStore.applyEepLocalPreview`), and inline sheets.
 struct DockedPhotoToolsPanelHost: View {
+    @Environment(\.locale) private var locale
     @Environment(CameraDirectorStore.self) private var cameraDirectorStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
@@ -3558,7 +3559,7 @@ struct DockedPhotoToolsPanelHost: View {
                     value: renderingSettingsStore.eepLocalPreview?.assetName
                         ?? (renderingSettingsStore.quickPrefsSkyPreset == .region
                             ? "Region Default"
-                            : renderingSettingsStore.quickPrefsSkyPreset.label)
+                            : renderingSettingsStore.quickPrefsSkyPreset.localizedLabel(in: locale))
                 )
             } header: {
                 Text(L10n.Shell.Docked.captureLightingContext.key)
@@ -3598,7 +3599,7 @@ struct DockedPhotoToolsPanelHost: View {
                         applyQuickSkyPreview(preset)
                     } label: {
                         HStack {
-                            Text(preset.label)
+                            Text(preset.localizedLabel(in: locale))
                                 .linkpointFont(.body)
                             Spacer()
                             if renderingSettingsStore.quickPrefsSkyPreset == preset {
