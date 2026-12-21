@@ -620,6 +620,9 @@ private struct LocalChatPaneView: View {
 
 private struct ChannelSelectorSheet: View {
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
     @Binding var channel: Int32
     @Binding var customChannelText: String
     let onDismiss: () -> Void
@@ -677,7 +680,7 @@ private struct ChannelSelectorSheet: View {
                 if let validationMessage {
                     Text(validationMessage)
                         .linkpointFont(.caption)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast))
                         .accessibilityIdentifier("local_chat_channel_validation_error")
                 }
                 Button(L10n.Shell.Chat.applyChannel.key) {
@@ -904,13 +907,16 @@ private struct LocalChatTranscriptView: View {
 /// 44 pt dismiss; no composer, no retry — reconnecting or
 /// re-inviting happens through the normal chat controls.
 private struct InlineTranscriptNoticeRow: View {
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
     let notice: ViewerNoticeItem
     let onDismiss: () -> Void
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
             Image(systemName: "exclamationmark.bubble")
-                .foregroundStyle(.orange)
+                .foregroundStyle(theme.statusChromeColor(.warning, colourblindPreset: colourblindPreset, highContrast: highContrast))
                 .accessibilityHidden(true)
             Text(notice.message)
                 .linkpointFont(14)

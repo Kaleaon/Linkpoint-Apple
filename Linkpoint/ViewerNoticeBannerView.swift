@@ -31,6 +31,8 @@ struct ViewerNoticeBannerView: View {
     var onViewInventory: ((ViewerNoticeItem) -> Void)?
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
     @Environment(\.locale) private var locale
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
@@ -52,7 +54,13 @@ struct ViewerNoticeBannerView: View {
             Image(systemName: notice.isDisconnect
                 ? "wifi.slash"
                 : "exclamationmark.triangle.fill")
-                .foregroundStyle(notice.isDisconnect ? .red : .orange)
+                .foregroundStyle(
+                    theme.statusChromeColor(
+                        notice.isDisconnect ? .error : .warning,
+                        colourblindPreset: colourblindPreset,
+                        highContrast: highContrast
+                    )
+                )
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(LocalizedStringKey(

@@ -2072,6 +2072,8 @@ private struct ReconnectRecoveryBannerView: View {
     let disconnected: DisconnectedSession
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
     @Environment(\.locale) private var locale
     @State private var password = ""
     @State private var mfaCode = ""
@@ -2170,7 +2172,7 @@ private struct ReconnectRecoveryBannerView: View {
                             .accessibilityHidden(true)
                     } else {
                         Image(systemName: "wifi.exclamationmark")
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(theme.statusChromeColor(.warning, colourblindPreset: colourblindPreset, highContrast: highContrast))
                             .accessibilityHidden(true)
                     }
                     Text(LocalizedStringKey("settings.reconnect_grid"))
