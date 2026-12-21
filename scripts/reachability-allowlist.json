@@ -1,6 +1,6 @@
 {
   "entry": "Linkpoint/LinkpointApp.swift",
-  "max_deferred_files": 11,
+  "max_deferred_files": 9,
   "deferred_files": {
     "Linkpoint/AgentPositionPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -46,16 +46,6 @@
       "owner_wave": "wave-3-inventory-appearance",
       "reason_category": "ui_wiring_pending",
       "dependency": "InventoryAssetPickerSheetView still filters synchronously in the view body; wire PickerFilterGenerationGate when that filter moves off the main actor (mirror cycle 824/825, Android 5176cc1e)"
-    },
-    "Linkpoint/SurfaceInfoTouchPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "reason_category": "ffi_blocked",
-      "dependency": "base session bridge builds GrabSurfaceInfo from pinned SurfaceInfo wire order (UV/ST/FaceIndex/Position/Normal/Binormal), TE UV transform and pick surface frame for ObjectGrab/Update/DeGrab touch (cycle 592)"
-    },
-    "Linkpoint/WearableUdpPersistencePolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "reason_category": "ffi_blocked",
-      "dependency": "Staged docs/linkpoint-base-inventory-verbs.patch (CreateInventoryItem/UpdateCreateInventoryItem/BulkUpdateInventory) not yet landed in linkpoint-base XCFramework beside WearablesController.swift (cycle 566)"
     }
   }
 }

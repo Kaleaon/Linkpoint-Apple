@@ -2461,6 +2461,56 @@ final class SessionBridge {
                 Task { @MainActor in completion(createdUUID, error) }
             }
         }
+        commerceInventoryStore.onCreateUdpWearable = { [weak self] folderId, params, transactionId, callbackId in
+            guard let self, let session = self.session, let agentId = self.commerceInventoryStore.selfId else {
+                throw InventoryBridgeError.noSession
+            }
+            let beforeIds = Set(
+                (self.commerceInventoryStore.inventorySnapshot.items[folderId] ?? []).map(\.id)
+            )
+            let packet = RadarWire.createInventoryItem(
+                agentId: agentId,
+                sessionId: InventoryStreaming.nullUuid,
+                folderId: folderId,
+                transactionId: transactionId,
+                callbackId: callbackId,
+                nextOwnerMask: UInt32(AssetUploadLogic.fullPermissionsMask),
+                assetType: params.assetType,
+                invType: params.invType,
+                wearableType: params.wearableTypeCode,
+                name: params.name,
+                description: params.description
+            )
+            let sent = Self.sendRawUdpPacket(on: session, messageId: packet.id, body: packet.body)
+            guard sent else {
+                throw InventoryBridgeError.wearableCreateUnavailable
+            }
+            let timing = WearableUdpPersistencePolicy.Timing.standard
+            for attempt in 0 ..< timing.fallbackPollAttempts {
+                guard let delayMs = timing.fallbackDelayMs(attempt: attempt) else { break }
+                try? await Task.sleep(for: .milliseconds(delayMs))
+                guard self.session != nil else {
+                    throw InventoryBridgeError.noSession
+                }
+                await self.commerceInventoryStore.refreshFolderBestEffort(folderId)
+                let folderItems = (self.commerceInventoryStore.inventorySnapshot.items[folderId] ?? []).map {
+                    WearableUdpPersistencePolicy.FolderItem(itemId: $0.id, assetType: $0.assetType)
+                }
+                switch WearableUdpPersistencePolicy.fallbackCandidate(
+                    folderItems: folderItems,
+                    beforeIds: beforeIds,
+                    assetType: params.assetType
+                ) {
+                case .accepted(let realItemId):
+                    return realItemId
+                case .ambiguous:
+                    return nil
+                case .keepPolling:
+                    continue
+                }
+            }
+            return nil
+        }
         let fetchParsedNotecard: (
             UUID,
             String,
@@ -2849,9 +2899,12 @@ final class SessionBridge {
                 mono: mono
             )
         }
-        commerceInventoryStore.onFetchScriptSource = { [weak self] target in
+        commerceInventoryStore.onFetchScriptSource = { [weak self] target, notecardSession in
             guard let self else { throw InventoryBridgeError.noSession }
-            return try await self.fetchScriptSourceFromBridge(target: target)
+            return try await self.fetchScriptSourceFromBridge(
+                target: target,
+                notecardSession: notecardSession
+            )
         }
         commerceInventoryStore.onSaveCompileScript = { [weak self] target, source, running, mono in
             guard let session = self?.session else {
@@ -10631,6 +10684,31 @@ final class SessionBridge {
         return false
     }
 
+    private static func sendRawUdpPacket(
+        on session: ViewerSession,
+        messageId: UInt32,
+        body: Data
+    ) -> Bool {
+        let obj = session as NSObject
+        let rawUdpSelector = NSSelectorFromString("sendRawUdpMessageId:body:reliable:zerocoded:")
+        guard obj.responds(to: rawUdpSelector) else {
+            return false
+        }
+        let imp = obj.method(for: rawUdpSelector)
+        typealias SendRawUdpIMP = @convention(c) (
+            AnyObject, Selector, UInt32, NSData, ObjCBool, ObjCBool
+        ) -> ObjCBool
+        let function = unsafeBitCast(imp, to: SendRawUdpIMP.self)
+        return function(
+            obj,
+            rawUdpSelector,
+            messageId,
+            body as NSData,
+            ObjCBool(true),
+            ObjCBool(true)
+        ).boolValue
+    }
+
     private static func invokeCreateTaskScript(
         on session: ViewerSession,
         localId: Int64,
@@ -10714,7 +10792,10 @@ final class SessionBridge {
         return false
     }
 
-    private func fetchScriptSourceFromBridge(target: LSLEditorTarget) async throws -> String {
+    private func fetchScriptSourceFromBridge(
+        target: LSLEditorTarget,
+        notecardSession: URLSession
+    ) async throws -> String {
         guard session != nil else {
             throw InventoryBridgeError.noSession
         }
@@ -10725,29 +10806,12 @@ final class SessionBridge {
             throw InventoryBridgeError.noViewerAssetCap
         }
         let policy = lifecycleStore.endpointSecurityPolicy
-        guard (try? policy.validateUrl(capUrl)) != nil,
-              var components = URLComponents(string: capUrl) else {
-            throw InventoryBridgeError.badCapUrl
-        }
-        var items = components.queryItems ?? []
-        items.append(URLQueryItem(name: "lsltext_id", value: assetId.uuidString.lowercased()))
-        components.queryItems = items
-        guard let url = components.url,
-              (try? policy.validateUrl(url.absoluteString)) != nil else {
-            throw InventoryBridgeError.badCapUrl
-        }
-        let request = NotecardFetchSession.makeRequest(url: url)
-        let urlSession = URLSession(configuration: commerceInventoryStore.notecardSessionConfiguration)
-        defer { urlSession.finishTasksAndInvalidate() }
-        let (data, response) = try await urlSession.boundedData(
-            for: request,
-            maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+        return try await NotecardFetchSession.fetchScriptSource(
+            assetId: assetId,
+            viewerAssetCapUrl: capUrl,
+            policy: policy,
+            session: notecardSession
         )
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200 ..< 300).contains(status) else {
-            throw InventoryBridgeError.notecardFetchFailed(status)
-        }
-        return String(decoding: data, as: UTF8.self)
     }
 
     private static func invokeSaveCompileScript(
