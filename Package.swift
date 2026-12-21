@@ -95,6 +95,7 @@ let package = Package(
                 "AccessibilitySettingsView.swift",
                 "AccountCreation.swift",
                 "AccountCreationView.swift",
+                "AnimationExplorerDrawerView.swift",
                 "AnimeshPreferences.swift",
                 "AppearanceViews.swift",
                 "AppUpdateViews.swift",

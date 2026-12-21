@@ -83,12 +83,14 @@ public enum WorldTool: String, CaseIterable, Sendable {
     case lovenseControl
     case buildStudio
     case avatarHealth
+    case animationExplorer
 
     public var presentationMode: WorldToolPresentationMode {
         switch self {
         case .none:
             return .none
-        case .phototools, .eepEditor, .poser, .bodyShape, .buildStudio:
+        case .phototools, .eepEditor, .poser, .bodyShape, .buildStudio,
+             .animationExplorer:
             // Live visual editors: the 3D viewport must stay
             // visible and orbitable while they are open.
             return .dockedViewport

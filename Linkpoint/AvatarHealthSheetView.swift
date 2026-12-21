@@ -21,6 +21,8 @@ struct AvatarHealthSheetView: View {
     @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
 
+    var onOpenAnimationExplorer: (() -> Void)?
+
     @State private var statusMessage: String?
     @State private var isRebaking = false
     @State private var isRefreshingAttachments = false
@@ -96,6 +98,30 @@ struct AvatarHealthSheetView: View {
                     isDisabled: false
                 ) {
                     runRevokePermissions()
+                }
+
+                if let onOpenAnimationExplorer {
+                    Button {
+                        dismiss()
+                        onOpenAnimationExplorer()
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "figure.walk.motion")
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(L10n.Shell.AnimationExplorer.title.key)
+                                    .linkpointFont(.body)
+                                Text(L10n.Shell.AnimationExplorer.openFromHealthSubtitle.key)
+                                    .linkpointFont(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .frame(minHeight: minTouchTarget)
+                        .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel(L10n.Shell.AnimationExplorer.title.key)
+                    .accessibilityIdentifier("avatar_health_animation_explorer_button")
                 }
 
                 actionButton(

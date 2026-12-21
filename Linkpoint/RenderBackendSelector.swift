@@ -485,6 +485,8 @@ final class AvatarPoseCoordinator {
     private var states: [Int64: AvatarPoseState] = [:]
     private var animeshStates: [Int64: AvatarPoseState] = [:]
     private var poserOverrides = PoseRiggedUnifyPolicy.SelfPoserOverrides()
+    /// Local-only animation preview UUID active on the self avatar (never sent to simulator).
+    private(set) var selfLocalPreviewAnimationId: UUID?
 
     /// The max avatar complexity (ARC) the JellyDoll evaluation
     /// enforces — the trunk's `maxAvatarComplexity` (default
@@ -512,6 +514,39 @@ final class AvatarPoseCoordinator {
     /// avatar UUID, synced from `RenderingSettingsStore` for both Metal and
     /// Filament renderers.
     var avatarRenderOverrides: [UUID: AvatarRenderSetting] = [:]
+
+    /// Toggles a local-only animation preview overlay on the self avatar without
+    /// transmitting any `AgentAnimation` packet. Returns `true` when `animationId`
+    /// is now actively previewing, or `false` when the preview was cleared.
+    @discardableResult
+    func toggleLocalPreviewAnimation(_ animationId: UUID) -> Bool {
+        guard animationId != AnimationExplorerPolicy.zeroUUID else { return false }
+        let next: UUID? = (selfLocalPreviewAnimationId == animationId) ? nil : animationId
+        selfLocalPreviewAnimationId = next
+        markAllTrackedAvatarsDirty()
+        return next != nil
+    }
+
+    /// Clears any active local-only animation preview overlay on the self avatar.
+    func clearLocalPreviewAnimation() {
+        guard selfLocalPreviewAnimationId != nil else { return }
+        selfLocalPreviewAnimationId = nil
+        markAllTrackedAvatarsDirty()
+    }
+
+    /// Returns the active local preview animation UUID strictly for the self avatar.
+    func localPreviewAnimationId(isSelf: Bool) -> UUID? {
+        isSelf ? selfLocalPreviewAnimationId : nil
+    }
+
+    private func markAllTrackedAvatarsDirty() {
+        for avatarId in states.keys {
+            if var existing = states[avatarId] {
+                existing.overridesDirty = true
+                states[avatarId] = existing
+            }
+        }
+    }
 
     /// Live self-only poser bone rotation overrides (`G-454-2`).
     /// Assigning a different map dirties every tracked avatar state;

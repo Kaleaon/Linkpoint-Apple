@@ -590,6 +590,18 @@ if [ -f "$PARCEL_OVERLAY_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
   fi
 fi
 
+# Apply staged Animation Explorer patch (per-object revokePermissions,
+# bounded self-avatar animation history, requestAnimationSourceMetadata,
+# and decoded .anim basePriority lookup) if upstream has not landed it yet.
+ANIMATION_EXPLORER_PATCH="$REPO_ROOT/docs/linkpoint-base-animation-explorer.patch"
+if [ -f "$ANIMATION_EXPLORER_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+  if ! grep -q "fun requestAnimationSourceMetadata(" "$VIEWER_SESSION_KT"; then
+    echo "Applying staged Animation Explorer patch to $BASE"
+    git -C "$BASE" apply --check "$ANIMATION_EXPLORER_PATCH"
+    git -C "$BASE" apply "$ANIMATION_EXPLORER_PATCH"
+  fi
+fi
+
 # Apply staged script debug console & script info patch
 # (CHAT_TYPE_DEBUG_MSG / llOwnerSay capture into scriptDebugMessages StateFlow,
 # LandResources and AttachmentResources capability queries) if upstream
