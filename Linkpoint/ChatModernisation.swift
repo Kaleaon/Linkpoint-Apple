@@ -536,6 +536,7 @@ extension MentionCompletion {
         @Environment(ViewerUriRouter.self) private var viewerUriRouter
         @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
         @Environment(VoiceStore.self) private var voiceStore
+        @Environment(ChatIntelligenceController.self) private var chatIntelligence
 
         let partnerId: UUID
         let partnerName: String
@@ -562,6 +563,54 @@ extension MentionCompletion {
 
         private var lines: [ImChatEntry] {
             socialChatStore.imChatEntries.filter { $0.partnerId == partnerId }
+        }
+
+        private var imThreadKey: String {
+            ChatIntelligenceController.imThreadKey(partnerId)
+        }
+
+        private var sendImBlockedNotice: String? {
+            RlvaUiGateDecision.sendImBlockedNotice(
+                store: commerceInventoryStore.rlvaRestrictions,
+                targetId: partnerId,
+                locale: locale
+            )
+        }
+
+        private var isPeerMuted: Bool {
+            socialChatStore.mutedResidentIds.contains(partnerId)
+        }
+
+        private func digestMessages(for targetPartnerId: UUID) -> [ChatDigestMessage] {
+            socialChatStore.imChatEntries
+                .filter { $0.partnerId == targetPartnerId }
+                .map { entry in
+                    ChatDigestMessage(
+                        id: entry.id,
+                        senderName: hideResidentNames && !entry.outgoing ? "Resident" : entry.fromName,
+                        text: entry.text,
+                        timestampMs: entry.timestampMs,
+                        isOutgoing: entry.outgoing,
+                        isSystem: false
+                    )
+                }
+        }
+
+        private func captureUnreadAndRefreshReplies(for targetPartnerId: UUID, title: String) {
+            let key = ChatIntelligenceController.imThreadKey(targetPartnerId)
+            let messages = digestMessages(for: targetPartnerId)
+            let unreadCount = socialChatStore.chatUnreadCounts.imCounts[targetPartnerId] ?? 0
+            _ = chatIntelligence.captureAndSummarizeUnread(
+                threadKey: key,
+                threadTitle: title,
+                messages: messages,
+                unreadCount: unreadCount
+            )
+            chatIntelligence.requestSmartReplies(
+                threadKey: key,
+                recentMessages: messages,
+                isPeerMuted: socialChatStore.mutedResidentIds.contains(targetPartnerId)
+            )
         }
 
         /// `@shownames=n` (session 1483): partner/sender names
@@ -607,6 +656,24 @@ extension MentionCompletion {
 
         var body: some View {
             VStack(spacing: 0) {
+                if let digestState = chatIntelligence.digestStates[imThreadKey] {
+                    ChatCatchUpDigestCard(
+                        state: digestState,
+                        onToggleExpanded: {
+                            chatIntelligence.toggleDigestExpanded(threadKey: imThreadKey)
+                        },
+                        onDismiss: {
+                            chatIntelligence.dismissDigest(threadKey: imThreadKey)
+                        },
+                        onOpenSlurl: { slurl in
+                            if let url = URL(string: slurl) {
+                                _ = lifecycleStore.handleExternalSlurl(url)
+                            }
+                        },
+                        accessibilityPrefix: "im_chat_digest_card"
+                    )
+                }
+
                 ChatTranscriptView(
                     lines: lines,
                     emptyMessage: AppLocalization.string(
@@ -668,18 +735,22 @@ extension MentionCompletion {
                     Divider()
                 }
 
+                if sendImBlockedNotice == nil,
+                   !isPeerMuted,
+                   let suggestions = chatIntelligence.smartReplies[imThreadKey],
+                   !suggestions.isEmpty {
+                    SmartReplyChipStrip(suggestions: suggestions) { reply in
+                        _ = socialChatStore.sendInstantMessage(partnerId: partnerId, text: reply)
+                    }
+                }
+
                 ChatMessageComposerView(
                     hint: AppLocalization.string(
                         .chatMessagesComposerPlaceholder,
                         locale: locale,
                         placeholders: ["name": displayPartnerName]
                     ),
-                    blockedNotice: RlvaUiGateDecision
-                        .sendImBlockedNotice(
-                            store: commerceInventoryStore.rlvaRestrictions,
-                            targetId: partnerId,
-                            locale: locale
-                        ),
+                    blockedNotice: sendImBlockedNotice,
                     mentionCandidatesProvider: MentionCompletion.candidatesProvider(
                         socialChatStore: socialChatStore,
                         lifecycleStore: lifecycleStore,
@@ -696,14 +767,29 @@ extension MentionCompletion {
                 )
             }
             .onAppear {
+                captureUnreadAndRefreshReplies(for: partnerId, title: displayPartnerName)
+                socialChatStore.markImRead(sessionId: partnerId)
                 socialChatStore.noteImConversationVisible(partnerId, visible: true)
             }
             .onChange(of: partnerId) { oldPartnerId, newPartnerId in
+                chatIntelligence.cancelThreadJobs(
+                    threadKey: ChatIntelligenceController.imThreadKey(oldPartnerId)
+                )
                 socialChatStore.noteImConversationVisible(oldPartnerId, visible: false)
                 socialChatStore.sendImTyping(partnerId: oldPartnerId, typing: false)
+                captureUnreadAndRefreshReplies(for: newPartnerId, title: displayPartnerName)
+                socialChatStore.markImRead(sessionId: newPartnerId)
                 socialChatStore.noteImConversationVisible(newPartnerId, visible: true)
             }
+            .onChange(of: lines.count) { _, _ in
+                chatIntelligence.requestSmartReplies(
+                    threadKey: imThreadKey,
+                    recentMessages: digestMessages(for: partnerId),
+                    isPeerMuted: isPeerMuted
+                )
+            }
             .onDisappear {
+                chatIntelligence.cancelThreadJobs(threadKey: imThreadKey)
                 socialChatStore.noteImConversationVisible(partnerId, visible: false)
                 socialChatStore.sendImTyping(partnerId: partnerId, typing: false)
             }

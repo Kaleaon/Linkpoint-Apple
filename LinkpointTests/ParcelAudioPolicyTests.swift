@@ -326,7 +326,10 @@ final class ParcelAudioPolicyTests: XCTestCase {
             "https://alice:secret@events.example.org/schedule",
             policy: .publicOnly
         ) {
-            XCTAssertTrue(reason.lowercased().contains("userinfo") || reason.lowercased().contains("credentials"))
+            XCTAssertTrue(
+                reason.localizedCaseInsensitiveContains("userinfo")
+                    || reason.localizedCaseInsensitiveContains("credentials")
+            )
         } else {
             XCTFail("Expected userinfo media URL to be blocked")
         }
