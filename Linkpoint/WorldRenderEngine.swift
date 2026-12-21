@@ -2340,7 +2340,8 @@ enum WorldAvatarRigBuilder {
         isFlying: Bool = false,
         includeSkirt: Bool = true,
         shapeVisualParams: [UInt8]? = nil,
-        boneOverrides: [String: PoserQuat] = [:]
+        boneOverrides: [String: PoserQuat] = [:],
+        bonePositionOverrides: [String: PoserPositionOffset] = [:]
     ) -> [WorldBuiltSubmesh] {
         let shapePreview = shapeVisualParams.map { SelfAvatarShapePreview.from(visualParams: $0) }
         let requestedHeight = shapePreview?.heightMeters ?? heightMeters
@@ -2513,10 +2514,11 @@ enum WorldAvatarRigBuilder {
             var channelVerts = verticesBySlot[slot] ?? []
             var channelIndices = indicesBySlot[slot] ?? []
             let parentMatrix = part.parentName.flatMap { worldTransformsByBone[$0] } ?? pelvisRootMatrix
+            let posDelta = bonePositionOverrides[part.name] ?? .zero
             let localTranslation = MeshSkinner.translation(
-                part.offsetFromParent.x,
-                part.offsetFromParent.y,
-                part.offsetFromParent.z
+                part.offsetFromParent.x + posDelta.x,
+                part.offsetFromParent.y + posDelta.y,
+                part.offsetFromParent.z + posDelta.z
             )
             let jointLocal: [Float]
             if let overrideQuat = boneOverrides[part.name], overrideQuat != .identity {
@@ -2591,7 +2593,8 @@ enum WorldAvatarRigBuilder {
         isFlying: Bool = false,
         accentColor: SIMD4<Float> = SIMD4<Float>(0.24, 0.54, 0.84, 1.0),
         shapeVisualParams: [UInt8]? = nil,
-        boneOverrides: [String: PoserQuat] = [:]
+        boneOverrides: [String: PoserQuat] = [:],
+        bonePositionOverrides: [String: PoserPositionOffset] = [:]
     ) -> (vertices: [WorldLitVertex], indices: [UInt32]) {
         let submeshes = buildArticulatedAvatarSubmeshes(
             heightMeters: heightMeters,
@@ -2599,7 +2602,8 @@ enum WorldAvatarRigBuilder {
             isFlying: isFlying,
             includeSkirt: false,
             shapeVisualParams: shapeVisualParams,
-            boneOverrides: boneOverrides
+            boneOverrides: boneOverrides,
+            bonePositionOverrides: bonePositionOverrides
         )
         var allVertices: [WorldLitVertex] = []
         var allIndices: [UInt32] = []
@@ -4369,15 +4373,30 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     }
 
     var hasCustomSelfAvatarRig: Bool {
-        selfShapePreviewVisualParams != nil || !selfPoserOverrides.overrides(isSelf: true).isEmpty
+        selfShapePreviewVisualParams != nil
+            || !selfPoserOverrides.overrides(isSelf: true).isEmpty
+            || !selfPoserOverrides.positionOverrides(isSelf: true).isEmpty
     }
 
-    func updateSelfPoserOverrides(_ overrides: [String: PoserQuat]) {
-        guard PoseRiggedUnifyPolicy.shouldForwardPoserState(old: selfPoserOverrides.map, new: overrides) else {
+    func updateSelfPoserOverrides(
+        _ overrides: [String: PoserQuat],
+        positions: [String: PoserPositionOffset] = [:]
+    ) {
+        let rotationsChanged = PoseRiggedUnifyPolicy.shouldForwardPoserState(
+            old: selfPoserOverrides.map,
+            new: overrides
+        )
+        let positionsChanged = PoseRiggedUnifyPolicy.shouldForwardPoserState(
+            old: selfPoserOverrides.positionMap,
+            new: positions
+        )
+        guard rotationsChanged || positionsChanged else {
             return
         }
         let trackedIds = selfAvatarLocalId.map { [$0] } ?? []
-        _ = selfPoserOverrides.set(overrides, trackedAvatarIds: trackedIds)
+        _ = selfPoserOverrides.set(rotations: overrides, positions: positions, trackedAvatarIds: trackedIds)
+        avatarPoseCoordinator.selfPoserOverrides = overrides
+        avatarPoseCoordinator.selfPoserPositionOverrides = positions
         selfAvatarRigRevision &+= 1
         onSelfAvatarRigDidChange()
     }
@@ -4389,7 +4408,9 @@ class BaseWorldRenderEngine: WorldRenderEngine {
 
     func forceSelfSkeletonReskin() {
         let trackedIds = selfAvatarLocalId.map { [$0] } ?? []
-        _ = selfPoserOverrides.set([:], trackedAvatarIds: trackedIds)
+        _ = selfPoserOverrides.set(rotations: [:], positions: [:], trackedAvatarIds: trackedIds)
+        avatarPoseCoordinator.selfPoserOverrides = [:]
+        avatarPoseCoordinator.selfPoserPositionOverrides = [:]
         avatarPoseCoordinator.resetSkeleton(for: selfAvatarLocalId)
         selfAvatarRigRevision &+= 1
         onSelfAvatarRigDidChange()
@@ -4404,22 +4425,24 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     }
 
     /// Builds the self avatar articulated rig with active draft shape preview and
-    /// local self-poser overrides (`overrides(isSelf: true)` only).
+    /// local self-poser rotation and position overrides (`isSelf: true` only).
     func buildSelfAvatarRig(isFlying: Bool) -> (vertices: [WorldLitVertex], indices: [UInt32]) {
         WorldAvatarRigBuilder.buildArticulatedAvatarRig(
             isFlying: isFlying,
             shapeVisualParams: selfShapePreviewVisualParams,
-            boneOverrides: selfPoserOverrides.overrides(isSelf: true)
+            boneOverrides: selfPoserOverrides.overrides(isSelf: true),
+            bonePositionOverrides: selfPoserOverrides.positionOverrides(isSelf: true)
         )
     }
 
     /// Builds per-channel self avatar submeshes with active draft shape preview and
-    /// local self-poser overrides (`overrides(isSelf: true)` only).
+    /// local self-poser rotation and position overrides (`isSelf: true` only).
     func buildSelfAvatarSubmeshes(isFlying: Bool) -> [WorldBuiltSubmesh] {
         WorldAvatarRigBuilder.buildArticulatedAvatarSubmeshes(
             isFlying: isFlying,
             shapeVisualParams: selfShapePreviewVisualParams,
-            boneOverrides: selfPoserOverrides.overrides(isSelf: true)
+            boneOverrides: selfPoserOverrides.overrides(isSelf: true),
+            bonePositionOverrides: selfPoserOverrides.positionOverrides(isSelf: true)
         )
     }
 

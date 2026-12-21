@@ -125,6 +125,7 @@ let package = Package(
                 "DockedPanelHostViews.swift",
                 "DockedSessionWindow.swift",
                 "EepEditorDrawerView.swift",
+                "FaceCaptureBridge.swift",
                 "FilamentLegacyBumpCache.swift",
                 "FilamentMetalBridge.h",
                 "FilamentMetalBridge.mm",
