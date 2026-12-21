@@ -114,11 +114,14 @@ enum SsaLlsdXmlCodec {
 
 /// Request context passed to `SsaShapeSyncCoordinator.saveShape(...)`.
 struct SsaShapeSaveRequest: Equatable {
+    var slot: WearableResolutionPolicy.Slot = .shape
     var editedParams: [Int: Float]
+    var editedTextures: [Int: String] = [:]
     var saveAsNew: Bool
     var newShapeName: String?
     var newShapeDescription: String?
     var existingAsset: SsaParsedWearableAsset?
+    var canonicalExistingAsset: CanonicalWearable?
     var existingFetchFailed: Bool
     var wornItemId: UUID?
     var wornItemName: String?
@@ -139,6 +142,7 @@ struct SsaShapeSaveOutcome: Equatable {
     var savedItemId: UUID?
     var savedAssetId: UUID?
     var savedName: String?
+    var savedWearable: CanonicalWearable?
 }
 
 /// Ephemeral-`URLSession` coordinator for SSA shape fetch, two-step
@@ -216,14 +220,58 @@ final class SsaShapeSyncCoordinator {
 
     // MARK: - ViewerAsset Fetch
 
-    static func buildViewerAssetUrl(capUrl: String, assetId: UUID) -> URL? {
+    static func buildViewerAssetUrl(
+        capUrl: String,
+        assetId: UUID,
+        isBodyPart: Bool = true
+    ) -> URL? {
         let trimmed = capUrl.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
-        let query = BodyShapeEditorPolicy.viewerAssetQuery(
-            assetId: assetId.uuidString.lowercased()
-        )
+        let query: String
+        if isBodyPart {
+            query = BodyShapeEditorPolicy.viewerAssetQuery(
+                assetId: assetId.uuidString.lowercased()
+            )
+        } else {
+            let paramName = SsaShapeSaveBakePolicy.viewerAssetParam(isBodyPart: false)
+            query = "\(paramName)=\(assetId.uuidString.lowercased())"
+        }
         let separator = trimmed.contains("?") ? "&" : "?"
         return URL(string: "\(trimmed)\(separator)\(query)")
+    }
+
+    /// Fetches and parses any worn `LLWearable` asset (slots 0–3 via `bodypart_id`,
+    /// slots 4–16 via `clothing_id`) using `WearableCodecPolicy.parse(_:)`.
+    /// Returns `nil` on any HTTP, transport, or parse error so callers never
+    /// fabricate a blank default wearable.
+    func fetchWornWearableAsset(
+        viewerAssetCapUrl: String?,
+        assetId: UUID,
+        slot: WearableResolutionPolicy.Slot
+    ) async -> CanonicalWearable? {
+        guard let viewerAssetCapUrl,
+              let url = Self.buildViewerAssetUrl(
+                  capUrl: viewerAssetCapUrl,
+                  assetId: assetId,
+                  isBodyPart: slot.isBodyPart
+              ),
+              (try? endpointSecurityPolicy.validateUrl(url.absoluteString)) != nil else {
+            return nil
+        }
+
+        var request = NotecardFetchSession.makeRequest(url: url)
+        request.httpMethod = "GET"
+        request.timeoutInterval = TimeInterval(SsaShapeSaveBakePolicy.fetchTimeoutMs) / 1000.0
+
+        do {
+            let (data, response) = try await transport.send(request)
+            guard (200 ... 299).contains(response.statusCode) else {
+                return nil
+            }
+            return try? WearableCodecPolicy.parse(data)
+        } catch {
+            return nil
+        }
     }
 
     /// Fetches and parses the currently worn shape `LLWearable` v22 asset
@@ -234,7 +282,11 @@ final class SsaShapeSyncCoordinator {
         assetId: UUID
     ) async -> SsaParsedWearableAsset? {
         guard let viewerAssetCapUrl,
-              let url = Self.buildViewerAssetUrl(capUrl: viewerAssetCapUrl, assetId: assetId),
+              let url = Self.buildViewerAssetUrl(
+                  capUrl: viewerAssetCapUrl,
+                  assetId: assetId,
+                  isBodyPart: true
+              ),
               (try? endpointSecurityPolicy.validateUrl(url.absoluteString)) != nil else {
             return nil
         }
@@ -253,6 +305,60 @@ final class SsaShapeSyncCoordinator {
         } catch {
             return nil
         }
+    }
+
+    /// Builds and serializes a `CanonicalWearable` via `WearableCodecPolicy`
+    /// while preserving unedited parameters, permissions, sale info, description,
+    /// and textures from the fetched wearable.
+    private static func buildCanonicalWearable(
+        request: SsaShapeSaveRequest,
+        targetName: String,
+        targetDescription: String?
+    ) -> CanonicalWearable {
+        var wearable: CanonicalWearable
+        if let canonical = request.canonicalExistingAsset {
+            wearable = canonical
+        } else if let legacy = request.existingAsset {
+            let legacyText = SsaWearableAssetCodec.serializeShape(
+                editedParams: [:],
+                name: legacy.name,
+                existing: legacy,
+                ownerId: request.ownerId,
+                creatorId: request.creatorId
+            )
+            wearable = (try? WearableCodecPolicy.parse(legacyText)) ?? CanonicalWearable(typeCode: request.slot.code)
+            wearable.typeCode = request.slot.code
+        } else {
+            wearable = CanonicalWearable(
+                version: WearableCodecPolicy.formatVersion,
+                name: targetName,
+                description: targetDescription ?? "",
+                permissions: CanonicalWearablePermissions(
+                    creatorId: request.creatorId.lowercased(),
+                    ownerId: request.ownerId.lowercased(),
+                    lastOwnerId: request.ownerId.lowercased()
+                ),
+                typeCode: request.slot.code
+            )
+        }
+
+        wearable.version = WearableCodecPolicy.formatVersion
+        wearable.typeCode = request.slot.code
+        wearable.name = targetName
+        if let targetDescription {
+            wearable.description = targetDescription
+        }
+        for id in request.editedParams.keys.sorted() {
+            if let value = request.editedParams[id] {
+                wearable = wearable.withParameter(id, value)
+            }
+        }
+        for teIndex in request.editedTextures.keys.sorted() {
+            if let uuid = request.editedTextures[teIndex] {
+                wearable = wearable.withTexture(teIndex, uuid)
+            }
+        }
+        return wearable
     }
 
     // MARK: - Save / Save As Shape
@@ -390,17 +496,16 @@ final class SsaShapeSyncCoordinator {
             let targetName = SsaShapeSaveBakePolicy.targetName(
                 itemName: request.wornItemName,
                 wornName: request.wornItemName,
-                assetName: request.existingAsset?.name,
+                assetName: request.canonicalExistingAsset?.name ?? request.existingAsset?.name,
                 saveAsNew: false,
                 newShapeName: nil
             )
-            let serialized = SsaWearableAssetCodec.serializeShape(
-                editedParams: request.editedParams,
-                name: targetName,
-                existing: request.existingAsset,
-                ownerId: request.ownerId,
-                creatorId: request.creatorId
+            let canonical = Self.buildCanonicalWearable(
+                request: request,
+                targetName: targetName,
+                targetDescription: nil
             )
+            let serialized = canonical.serialize()
 
             syncState = SsaShapeSaveBakePolicy.uploadingState(saveAsNew: false)
 
@@ -457,7 +562,8 @@ final class SsaShapeSyncCoordinator {
                         state: finalState,
                         savedItemId: itemId,
                         savedAssetId: newAssetId,
-                        savedName: targetName
+                        savedName: targetName,
+                        savedWearable: canonical
                     )
                 )
             } else {
@@ -469,7 +575,8 @@ final class SsaShapeSyncCoordinator {
                         state: finalState,
                         savedItemId: itemId,
                         savedAssetId: newAssetId,
-                        savedName: targetName
+                        savedName: targetName,
+                        savedWearable: canonical
                     )
                 )
             }
@@ -513,7 +620,7 @@ final class SsaShapeSyncCoordinator {
             let targetName = SsaShapeSaveBakePolicy.targetName(
                 itemName: request.wornItemName,
                 wornName: request.wornItemName,
-                assetName: request.existingAsset?.name,
+                assetName: request.canonicalExistingAsset?.name ?? request.existingAsset?.name,
                 saveAsNew: true,
                 newShapeName: request.newShapeName
             )
@@ -523,13 +630,13 @@ final class SsaShapeSyncCoordinator {
                 ? SsaShapeSaveBakePolicy.newDescription
                 : targetDescription
 
-            let serialized = SsaWearableAssetCodec.serializeShape(
-                editedParams: request.editedParams,
-                name: targetName,
-                existing: request.existingAsset,
-                ownerId: request.ownerId,
-                creatorId: request.creatorId
+            let canonical = Self.buildCanonicalWearable(
+                request: request,
+                targetName: targetName,
+                targetDescription: effectiveDesc
             )
+            let serialized = canonical.serialize()
+            let assetTypeString = SsaShapeSaveBakePolicy.newAssetType(forSlotCode: request.slot.code)
 
             syncState = SsaShapeSaveBakePolicy.uploadingState(saveAsNew: true)
 
@@ -538,6 +645,7 @@ final class SsaShapeSyncCoordinator {
                 folderId: folderId,
                 name: targetName,
                 description: effectiveDesc,
+                assetType: assetTypeString,
                 wearableText: serialized
             )
             guard isCurrent(token) else {
@@ -594,7 +702,8 @@ final class SsaShapeSyncCoordinator {
                         state: finalState,
                         savedItemId: created.itemId,
                         savedAssetId: created.assetId,
-                        savedName: targetName
+                        savedName: targetName,
+                        savedWearable: canonical
                     )
                 )
             } else {
@@ -606,7 +715,8 @@ final class SsaShapeSyncCoordinator {
                         state: finalState,
                         savedItemId: created.itemId,
                         savedAssetId: created.assetId,
-                        savedName: targetName
+                        savedName: targetName,
+                        savedWearable: canonical
                     )
                 )
             }
@@ -805,13 +915,15 @@ final class SsaShapeSyncCoordinator {
         folderId: UUID,
         name: String,
         description: String,
+        assetType: String = SsaShapeSaveBakePolicy.newAssetType,
         wearableText: String
     ) async -> Result<(itemId: UUID, assetId: UUID), UploadFailure> {
         guard let step1Url = validateCapabilityURL(capUrl),
               let step1Body = SsaLlsdXmlCodec.newFileAgentInventoryStep1(
                   folderId: folderId,
                   name: name,
-                  description: description
+                  description: description,
+                  assetType: assetType
               ).data(using: .utf8),
               let wearableData = wearableText.data(using: .utf8) else {
             return .failure(UploadFailure(

@@ -181,4 +181,356 @@ enum ShapeSliderCatalog {
         let clamped = min(max(normalized, 0.0), 1.0)
         return UInt8((clamped * 255.0).rounded())
     }
+
+    /// Returns the canonical shape sliders matching `category`.
+    static func sliders(forCategory category: String) -> [ShapeSliderSpec] {
+        BodyShapeEditorPolicy.slidersForCategory(category, in: canonicalSliders)
+    }
+
+    // MARK: - Unified 17-Wearable Catalog (Sex-Tagged Sliders, Tints, Textures, Alpha)
+
+    /// RGB color tint triple in normalized `[0, 1]` range.
+    struct WearableTintRGB: Equatable {
+        var red: Double
+        var green: Double
+        var blue: Double
+
+        static let white = WearableTintRGB(red: 1.0, green: 1.0, blue: 1.0)
+
+        var clamped: WearableTintRGB {
+            WearableTintRGB(
+                red: Self.clampChannel(red),
+                green: Self.clampChannel(green),
+                blue: Self.clampChannel(blue)
+            )
+        }
+
+        private static func clampChannel(_ value: Double) -> Double {
+            guard value.isFinite else { return 1.0 }
+            return min(max(value, 0.0), 1.0)
+        }
+    }
+
+    /// Standard Second Life / Firestorm wearable color tint swatch bound to
+    /// its `avatar_lad.xml` RGB visual parameter IDs (and optional wire indices).
+    struct WearableTintSpec: Equatable {
+        let slotCode: Int
+        let label: String
+        let redParamId: Int
+        let greenParamId: Int
+        let blueParamId: Int
+        let redWireIndex: Int?
+        let greenWireIndex: Int?
+        let blueWireIndex: Int?
+
+        func readRGB(from wearable: CanonicalWearable) -> WearableTintRGB {
+            let r = wearable.parameterValue(redParamId).map(Double.init) ?? 1.0
+            let g = wearable.parameterValue(greenParamId).map(Double.init) ?? 1.0
+            let b = wearable.parameterValue(blueParamId).map(Double.init) ?? 1.0
+            return WearableTintRGB(red: r, green: g, blue: b).clamped
+        }
+
+        func readRGB(from wearable: CanonicalWearable?, visualParams: [UInt8]) -> WearableTintRGB {
+            if let wearable {
+                let hasAny = wearable.parameterValue(redParamId) != nil
+                    || wearable.parameterValue(greenParamId) != nil
+                    || wearable.parameterValue(blueParamId) != nil
+                if hasAny {
+                    return readRGB(from: wearable)
+                }
+            }
+            let r = redWireIndex.flatMap { visualParams.indices.contains($0) ? Double(visualParams[$0]) / 255.0 : nil } ?? 1.0
+            let g = greenWireIndex.flatMap { visualParams.indices.contains($0) ? Double(visualParams[$0]) / 255.0 : nil } ?? 1.0
+            let b = blueWireIndex.flatMap { visualParams.indices.contains($0) ? Double(visualParams[$0]) / 255.0 : nil } ?? 1.0
+            return WearableTintRGB(red: r, green: g, blue: b).clamped
+        }
+
+        func applyRGB(_ rgb: WearableTintRGB, to wearable: CanonicalWearable) -> CanonicalWearable {
+            let clamped = rgb.clamped
+            return wearable
+                .withParameter(redParamId, Float(clamped.red))
+                .withParameter(greenParamId, Float(clamped.green))
+                .withParameter(blueParamId, Float(clamped.blue))
+        }
+
+        func applyRGBToVisualParams(_ rgb: WearableTintRGB, base: [UInt8]) -> [UInt8] {
+            var out = WearableCodecPolicy.ensureStandardParamArray(base)
+            let clamped = rgb.clamped
+            if let rIdx = redWireIndex, out.indices.contains(rIdx) {
+                out[rIdx] = ShapeSliderCatalog.normalizedToByte(clamped.red)
+            }
+            if let gIdx = greenWireIndex, out.indices.contains(gIdx) {
+                out[gIdx] = ShapeSliderCatalog.normalizedToByte(clamped.green)
+            }
+            if let bIdx = blueWireIndex, out.indices.contains(bIdx) {
+                out[bIdx] = ShapeSliderCatalog.normalizedToByte(clamped.blue)
+            }
+            return out
+        }
+    }
+
+    /// All 11 standard wearable color tint swatches matching Firestorm `ColorSwatchCtrls`
+    /// and `avatar_lad.xml` RGB parameter IDs.
+    static let wearableTintSpecs: [WearableTintSpec] = [
+        WearableTintSpec(slotCode: 4, label: "Shirt Tint", redParamId: 803, greenParamId: 804, blueParamId: 805, redWireIndex: 170, greenWireIndex: 171, blueWireIndex: 172),
+        WearableTintSpec(slotCode: 5, label: "Pants Tint", redParamId: 806, greenParamId: 807, blueParamId: 808, redWireIndex: 173, greenWireIndex: 174, blueWireIndex: 175),
+        WearableTintSpec(slotCode: 6, label: "Shoes Tint", redParamId: 812, greenParamId: 813, blueParamId: 817, redWireIndex: 176, greenWireIndex: 177, blueWireIndex: 181),
+        WearableTintSpec(slotCode: 7, label: "Socks Tint", redParamId: 818, greenParamId: 819, blueParamId: 820, redWireIndex: 182, greenWireIndex: 183, blueWireIndex: 184),
+        WearableTintSpec(slotCode: 8, label: "Jacket Tint", redParamId: 834, greenParamId: 835, blueParamId: 836, redWireIndex: 195, greenWireIndex: 196, blueWireIndex: 197),
+        WearableTintSpec(slotCode: 9, label: "Gloves Tint", redParamId: 827, greenParamId: 829, blueParamId: 830, redWireIndex: 191, greenWireIndex: 193, blueWireIndex: 194),
+        WearableTintSpec(slotCode: 10, label: "Undershirt Tint", redParamId: 821, greenParamId: 822, blueParamId: 823, redWireIndex: 185, greenWireIndex: 186, blueWireIndex: 187),
+        WearableTintSpec(slotCode: 11, label: "Underpants Tint", redParamId: 824, greenParamId: 825, blueParamId: 826, redWireIndex: 188, greenWireIndex: 189, blueWireIndex: 190),
+        WearableTintSpec(slotCode: 12, label: "Skirt Tint", redParamId: 921, greenParamId: 922, blueParamId: 923, redWireIndex: 211, greenWireIndex: 212, blueWireIndex: 213),
+        WearableTintSpec(slotCode: 14, label: "Tattoo Tint", redParamId: 1071, greenParamId: 1072, blueParamId: 1073, redWireIndex: nil, greenWireIndex: nil, blueWireIndex: nil),
+        WearableTintSpec(slotCode: 16, label: "Universal BoM Tint", redParamId: 1200, greenParamId: 1201, blueParamId: 1202, redWireIndex: nil, greenWireIndex: nil, blueWireIndex: nil),
+    ]
+
+    static func tintSpec(forSlotCode slotCode: Int) -> WearableTintSpec? {
+        wearableTintSpecs.first { $0.slotCode == slotCode }
+    }
+
+    private static let femaleOnlyShapeParamIds: Set<Int> = [507, 508, 684]
+    private static let maleOnlyShapeParamIds: Set<Int> = [105, 650, 678]
+
+    /// All 83 canonical Shape sliders wrapped as `SexTaggedSlider` entries.
+    static let sexTaggedShapeSliders: [SexTaggedSlider] = canonicalSliders.map { spec in
+        let sex: SliderSex
+        if femaleOnlyShapeParamIds.contains(spec.id) {
+            sex = .female
+        } else if maleOnlyShapeParamIds.contains(spec.id) {
+            sex = .male
+        } else {
+            sex = .unisex
+        }
+        return SexTaggedSlider(
+            wearable: WearableSliderSpec(spec: spec, wearableTypeCode: 0),
+            sex: sex
+        )
+    }
+
+    private static func makeSlider(
+        id: Int,
+        paramIndex: Int,
+        label: String,
+        category: String,
+        defaultNormalized: Double,
+        valueMin: Double,
+        valueMax: Double,
+        wearableTypeCode: Int,
+        sex: SliderSex = .unisex
+    ) -> SexTaggedSlider {
+        SexTaggedSlider(
+            wearable: WearableSliderSpec(
+                spec: ShapeSliderSpec(
+                    id: id,
+                    paramIndex: paramIndex,
+                    label: label,
+                    category: category,
+                    defaultNormalized: defaultNormalized,
+                    wearableParamId: id,
+                    valueMin: valueMin,
+                    valueMax: valueMax
+                ),
+                wearableTypeCode: wearableTypeCode
+            ),
+            sex: sex
+        )
+    }
+
+    /// Verified non-shape `avatar_lad.xml` slider catalog covering Skin, Hair,
+    /// Eyes, system clothing, Skirt, and Physics with true bounds and sex tags.
+    static let nonShapeSliders: [SexTaggedSlider] = [
+        // MARK: Skin (slot 1)
+
+        makeSlider(id: 110, paramIndex: 37, label: "Skin Color", category: "Skin Pigment", defaultNormalized: 0.0, valueMin: 0.0, valueMax: 0.1, wearableTypeCode: 1),
+        makeSlider(id: 111, paramIndex: 38, label: "Pigment", category: "Skin Pigment", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0, wearableTypeCode: 1),
+        makeSlider(id: 108, paramIndex: 36, label: "Skin Tone Hue", category: "Skin Pigment", defaultNormalized: 0.0, valueMin: 0.0, valueMax: 1.0, wearableTypeCode: 1),
+        makeSlider(id: 116, paramIndex: 43, label: "Rosy Complexion", category: "Facial Detail", defaultNormalized: 0.0, valueMin: 0.0, valueMax: 1.0, wearableTypeCode: 1),
+        makeSlider(id: 117, paramIndex: 44, label: "Lip Pinkness", category: "Facial Detail", defaultNormalized: 0.0, valueMin: 0.0, valueMax: 1.0, wearableTypeCode: 1),
+        makeSlider(id: 165, paramIndex: 62, label: "Freckles", category: "Facial Detail", defaultNormalized: 0.0, valueMin: 0.0, valueMax: 1.0, wearableTypeCode: 1),
+        makeSlider(id: 775, paramIndex: 158, label: "Body Freckles", category: "Skin Pigment", defaultNormalized: 0.0, valueMin: 0.0, valueMax: 1.0, wearableTypeCode: 1),
+        makeSlider(id: 701, paramIndex: 127, label: "Lipstick", category: "Facial Detail", defaultNormalized: 0.0, valueMin: 0.0, valueMax: 0.9, wearableTypeCode: 1),
+        makeSlider(id: 702, paramIndex: 128, label: "Lipgloss", category: "Facial Detail", defaultNormalized: 0.0, valueMin: 0.0, valueMax: 1.0, wearableTypeCode: 1),
+        makeSlider(id: 703, paramIndex: 129, label: "Eyeliner", category: "Facial Detail", defaultNormalized: 0.0, valueMin: 0.0, valueMax: 1.0, wearableTypeCode: 1),
+        makeSlider(id: 704, paramIndex: 130, label: "Blush", category: "Facial Detail", defaultNormalized: 0.0, valueMin: 0.0, valueMax: 0.9, wearableTypeCode: 1),
+
+        // MARK: Hair (slot 2)
+
+        makeSlider(id: 113, paramIndex: 40, label: "Red Hair", category: "Hair Color", defaultNormalized: 0.0, valueMin: 0.0, valueMax: 1.0, wearableTypeCode: 2),
+        makeSlider(id: 114, paramIndex: 41, label: "Blonde Hair", category: "Hair Color", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0, wearableTypeCode: 2),
+        makeSlider(id: 115, paramIndex: 42, label: "White Hair", category: "Hair Color", defaultNormalized: 0.0, valueMin: 0.0, valueMax: 1.0, wearableTypeCode: 2),
+        makeSlider(id: 763, paramIndex: 153, label: "Hair Volume", category: "Hair Style", defaultNormalized: 0.55, valueMin: 0.0, valueMax: 1.0, wearableTypeCode: 2),
+        makeSlider(id: 130, paramIndex: 46, label: "Front Fringe", category: "Hair Style", defaultNormalized: 0.45, valueMin: 0.0, valueMax: 1.0, wearableTypeCode: 2),
+        makeSlider(id: 131, paramIndex: 47, label: "Side Fringe", category: "Hair Style", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0, wearableTypeCode: 2),
+        makeSlider(id: 132, paramIndex: 48, label: "Back Fringe", category: "Hair Style", defaultNormalized: 0.39, valueMin: 0.0, valueMax: 1.0, wearableTypeCode: 2),
+        makeSlider(id: 133, paramIndex: 49, label: "Hair Front", category: "Hair Style", defaultNormalized: 0.25, valueMin: 0.0, valueMax: 1.0, wearableTypeCode: 2),
+        makeSlider(id: 134, paramIndex: 50, label: "Hair Sides", category: "Hair Style", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0, wearableTypeCode: 2),
+        makeSlider(id: 750, paramIndex: 142, label: "Eyebrow Density", category: "Eyebrows", defaultNormalized: 0.7, valueMin: 0.0, valueMax: 1.0, wearableTypeCode: 2),
+        makeSlider(id: 166, paramIndex: 63, label: "Facial Hair Thickness", category: "Facial Hair", defaultNormalized: 0.0, valueMin: 0.0, valueMax: 1.0, wearableTypeCode: 2, sex: .male),
+        makeSlider(id: 167, paramIndex: 64, label: "Sideburns", category: "Facial Hair", defaultNormalized: 0.0, valueMin: 0.0, valueMax: 1.0, wearableTypeCode: 2, sex: .male),
+        makeSlider(id: 168, paramIndex: 65, label: "Mustache", category: "Facial Hair", defaultNormalized: 0.0, valueMin: 0.0, valueMax: 1.0, wearableTypeCode: 2, sex: .male),
+        makeSlider(id: 169, paramIndex: 66, label: "Soul Patch", category: "Facial Hair", defaultNormalized: 0.0, valueMin: 0.0, valueMax: 1.0, wearableTypeCode: 2, sex: .male),
+        makeSlider(id: 752, paramIndex: 143, label: "Chin Curtains", category: "Facial Hair", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0, wearableTypeCode: 2, sex: .male),
+
+        // MARK: Eyes (slot 3)
+
+        makeSlider(id: 98, paramIndex: 33, label: "Eye Lightness", category: "Eye Pigment", defaultNormalized: 0.0, valueMin: 0.0, valueMax: 1.0, wearableTypeCode: 3),
+        makeSlider(id: 99, paramIndex: 34, label: "Eye Color", category: "Eye Pigment", defaultNormalized: 0.0, valueMin: 0.0, valueMax: 1.0, wearableTypeCode: 3),
+
+        // MARK: Shirt (slot 4)
+
+        makeSlider(id: 800, paramIndex: 167, label: "Sleeve Length", category: "Shirt Fit", defaultNormalized: 0.89, valueMin: 0.0, valueMax: 1.0, wearableTypeCode: 4),
+        makeSlider(id: 801, paramIndex: 168, label: "Bottom Length", category: "Shirt Fit", defaultNormalized: 1.0, valueMin: 0.0, valueMax: 1.0, wearableTypeCode: 4),
+        makeSlider(id: 802, paramIndex: 169, label: "Collar Front", category: "Shirt Fit", defaultNormalized: 0.78, valueMin: 0.0, valueMax: 1.0, wearableTypeCode: 4),
+        makeSlider(id: 781, paramIndex: 161, label: "Collar Back", category: "Shirt Fit", defaultNormalized: 0.78, valueMin: 0.0, valueMax: 1.0, wearableTypeCode: 4),
+        makeSlider(id: 828, paramIndex: 192, label: "Shirt Fit", category: "Shirt Fit", defaultNormalized: 0.0, valueMin: 0.0, valueMax: 1.0, wearableTypeCode: 4),
+
+        // MARK: Pants (slot 5)
+
+        makeSlider(id: 815, paramIndex: 179, label: "Pants Length", category: "Pants Fit", defaultNormalized: 0.8, valueMin: 0.0, valueMax: 1.0, wearableTypeCode: 5),
+        makeSlider(id: 814, paramIndex: 178, label: "Waist Height", category: "Pants Fit", defaultNormalized: 1.0, valueMin: 0.0, valueMax: 1.0, wearableTypeCode: 5),
+        makeSlider(id: 816, paramIndex: 180, label: "Pants Fit", category: "Pants Fit", defaultNormalized: 0.0, valueMin: 0.0, valueMax: 1.0, wearableTypeCode: 5),
+
+        // MARK: Shoes (slot 6)
+
+        makeSlider(id: 654, paramIndex: 108, label: "Toe Thickness", category: "Shoes Fit", defaultNormalized: 0.0, valueMin: 0.0, valueMax: 2.0, wearableTypeCode: 6),
+        makeSlider(id: 616, paramIndex: 94, label: "Shoe Height", category: "Shoes Fit", defaultNormalized: 0.1, valueMin: 0.0, valueMax: 1.0, wearableTypeCode: 6),
+        makeSlider(id: 198, paramIndex: 76, label: "Heel Height", category: "Shoes Fit", defaultNormalized: 0.0, valueMin: 0.0, valueMax: 1.0, wearableTypeCode: 6),
+        makeSlider(id: 503, paramIndex: 77, label: "Platform Height", category: "Shoes Fit", defaultNormalized: 0.0, valueMin: 0.0, valueMax: 1.0, wearableTypeCode: 6),
+
+        // MARK: Socks (slot 7)
+
+        makeSlider(id: 617, paramIndex: 95, label: "Socks Length", category: "Socks Fit", defaultNormalized: 0.35, valueMin: 0.0, valueMax: 1.0, wearableTypeCode: 7),
+
+        // MARK: Jacket (slot 8)
+
+        makeSlider(id: 606, paramIndex: 90, label: "Sleeve Length", category: "Jacket Fit", defaultNormalized: 0.8, valueMin: 0.0, valueMax: 1.0, wearableTypeCode: 8),
+        makeSlider(id: 607, paramIndex: 91, label: "Collar Front", category: "Jacket Fit", defaultNormalized: 0.8, valueMin: 0.0, valueMax: 1.0, wearableTypeCode: 8),
+        makeSlider(id: 608, paramIndex: 92, label: "Jacket Length", category: "Jacket Fit", defaultNormalized: 0.8, valueMin: 0.0, valueMax: 1.0, wearableTypeCode: 8),
+        makeSlider(id: 609, paramIndex: 93, label: "Open Front", category: "Jacket Fit", defaultNormalized: 0.2, valueMin: 0.0, valueMax: 1.0, wearableTypeCode: 8),
+        makeSlider(id: 780, paramIndex: 160, label: "Collar Back", category: "Jacket Fit", defaultNormalized: 0.8, valueMin: 0.0, valueMax: 1.0, wearableTypeCode: 8),
+
+        // MARK: Gloves (slot 9)
+
+        makeSlider(id: 93, paramIndex: 32, label: "Glove Length", category: "Gloves Fit", defaultNormalized: 0.798, valueMin: 0.01, valueMax: 1.0, wearableTypeCode: 9),
+        makeSlider(id: 844, paramIndex: 201, label: "Finger Length", category: "Gloves Fit", defaultNormalized: 1.0, valueMin: 0.01, valueMax: 1.0, wearableTypeCode: 9),
+
+        // MARK: Undershirt (slot 10)
+
+        makeSlider(id: 603, paramIndex: 87, label: "Sleeve Length", category: "Undershirt Fit", defaultNormalized: 0.3939, valueMin: 0.01, valueMax: 1.0, wearableTypeCode: 10),
+        makeSlider(id: 604, paramIndex: 88, label: "Bottom Length", category: "Undershirt Fit", defaultNormalized: 0.85, valueMin: 0.0, valueMax: 1.0, wearableTypeCode: 10),
+        makeSlider(id: 605, paramIndex: 89, label: "Collar Front", category: "Undershirt Fit", defaultNormalized: 0.84, valueMin: 0.0, valueMax: 1.0, wearableTypeCode: 10),
+        makeSlider(id: 779, paramIndex: 159, label: "Collar Back", category: "Undershirt Fit", defaultNormalized: 0.84, valueMin: 0.0, valueMax: 1.0, wearableTypeCode: 10),
+
+        // MARK: Underpants (slot 11)
+
+        makeSlider(id: 619, paramIndex: 96, label: "Underpants Length", category: "Underpants Fit", defaultNormalized: 0.3, valueMin: 0.0, valueMax: 1.0, wearableTypeCode: 11),
+        makeSlider(id: 624, paramIndex: 97, label: "Waist Height", category: "Underpants Fit", defaultNormalized: 0.8, valueMin: 0.0, valueMax: 1.0, wearableTypeCode: 11),
+
+        // MARK: Skirt (slot 12)
+
+        makeSlider(id: 858, paramIndex: 203, label: "Skirt Length", category: "Skirt Fit", defaultNormalized: 0.3939, valueMin: 0.01, valueMax: 1.0, wearableTypeCode: 12),
+        makeSlider(id: 859, paramIndex: 204, label: "Slit Front", category: "Skirt Fit", defaultNormalized: 1.0, valueMin: 0.0, valueMax: 1.0, wearableTypeCode: 12),
+        makeSlider(id: 860, paramIndex: 205, label: "Slit Back", category: "Skirt Fit", defaultNormalized: 1.0, valueMin: 0.0, valueMax: 1.0, wearableTypeCode: 12),
+        makeSlider(id: 848, paramIndex: 202, label: "Poofiness", category: "Skirt Fit", defaultNormalized: 0.1, valueMin: 0.0, valueMax: 2.0, wearableTypeCode: 12),
+
+        // MARK: Physics (slot 15)
+
+        makeSlider(id: 10000, paramIndex: 214, label: "Breast Mass", category: "Breast Physics", defaultNormalized: 0.0, valueMin: 0.1, valueMax: 1.0, wearableTypeCode: 15, sex: .female),
+        makeSlider(id: 10001, paramIndex: 215, label: "Breast Gravity", category: "Breast Physics", defaultNormalized: 0.0, valueMin: 0.0, valueMax: 30.0, wearableTypeCode: 15, sex: .female),
+        makeSlider(id: 10002, paramIndex: 216, label: "Breast Drag", category: "Breast Physics", defaultNormalized: 0.1, valueMin: 0.0, valueMax: 10.0, wearableTypeCode: 15, sex: .female),
+        makeSlider(id: 10003, paramIndex: 217, label: "Breast Bounce", category: "Breast Physics", defaultNormalized: 0.0, valueMin: 0.0, valueMax: 3.0, wearableTypeCode: 15, sex: .female),
+        makeSlider(id: 10011, paramIndex: 225, label: "Belly Mass", category: "Belly Physics", defaultNormalized: 0.0, valueMin: 0.1, valueMax: 1.0, wearableTypeCode: 15),
+        makeSlider(id: 10012, paramIndex: 226, label: "Belly Gravity", category: "Belly Physics", defaultNormalized: 0.0, valueMin: 0.0, valueMax: 30.0, wearableTypeCode: 15),
+        makeSlider(id: 10013, paramIndex: 227, label: "Belly Drag", category: "Belly Physics", defaultNormalized: 0.1, valueMin: 0.0, valueMax: 10.0, wearableTypeCode: 15),
+        makeSlider(id: 10014, paramIndex: 228, label: "Belly Bounce", category: "Belly Physics", defaultNormalized: 0.0, valueMin: 0.0, valueMax: 3.0, wearableTypeCode: 15),
+        makeSlider(id: 10018, paramIndex: 232, label: "Butt Mass", category: "Butt Physics", defaultNormalized: 0.0, valueMin: 0.1, valueMax: 1.0, wearableTypeCode: 15),
+        makeSlider(id: 10019, paramIndex: 233, label: "Butt Gravity", category: "Butt Physics", defaultNormalized: 0.0, valueMin: 0.0, valueMax: 30.0, wearableTypeCode: 15),
+        makeSlider(id: 10020, paramIndex: 234, label: "Butt Drag", category: "Butt Physics", defaultNormalized: 0.1, valueMin: 0.0, valueMax: 10.0, wearableTypeCode: 15),
+        makeSlider(id: 10021, paramIndex: 235, label: "Butt Bounce", category: "Butt Physics", defaultNormalized: 0.0, valueMin: 0.0, valueMax: 3.0, wearableTypeCode: 15),
+    ]
+
+    /// Combined sex-tagged slider catalog across all wearable types.
+    static let allSexTaggedSliders: [SexTaggedSlider] = sexTaggedShapeSliders + nonShapeSliders
+
+    /// Combined `WearableSliderSpec` list for `WearableCodecPolicy` / `CanonicalWearable` operations.
+    static let allWearableSliderSpecs: [WearableSliderSpec] = allSexTaggedSliders.map(\.wearable)
+
+    /// Maps each of the 15 textured wearable slots to its `TextureWearableKind`
+    /// in `AvatarTextureSlotRegistryPolicy` (Shape and Physics carry no textures).
+    static func textureWearableKind(for slot: WearableResolutionPolicy.Slot) -> TextureWearableKind? {
+        switch slot {
+        case .shape, .physics: return nil
+        case .skin: return .skin
+        case .hair: return .hair
+        case .eyes: return .eyes
+        case .shirt: return .shirt
+        case .pants: return .pants
+        case .shoes: return .shoes
+        case .socks: return .socks
+        case .jacket: return .jacket
+        case .gloves: return .gloves
+        case .undershirt: return .undershirt
+        case .underpants: return .underpants
+        case .skirt: return .skirt
+        case .alpha: return .alpha
+        case .tattoo: return .tattoo
+        case .universal: return .universal
+        }
+    }
+
+    /// Returns all canonical `AvatarTextureSlotRegistryPolicy` texture slots for a wearable slot.
+    static func textureSlots(for slot: WearableResolutionPolicy.Slot) -> [WearableTextureSlotEntry] {
+        guard let kind = textureWearableKind(for: slot) else { return [] }
+        return AvatarTextureSlotRegistryPolicy.slots(kind: kind)
+    }
+
+    /// Resolves the effective texture UUID for a wearable texture slot,
+    /// giving any draft wearable override precedence over the saved wearable.
+    static func effectiveTextureId(
+        teIndex: Int,
+        draft: CanonicalWearable?,
+        saved: CanonicalWearable?
+    ) -> String? {
+        UnifiedShapeEditorPolicy.resolveBaseColorTexture(
+            overridePresent: draft != nil,
+            overrideTexture: draft?.textureId(teIndex),
+            materialTexture: saved?.textureId(teIndex)
+        )
+    }
+
+    /// Returns the set of texture TE indices hidden (`IMG_INVISIBLE`) in `wearable`.
+    static func hiddenAlphaSlots(in wearable: CanonicalWearable) -> Set<Int> {
+        let invisibleId = AvatarTextureSlots.imgInvisible.uuidString.lowercased()
+        var textureToSlots: [String: Set<Int>] = [:]
+        var faceTextures: [String?] = []
+        for entry in wearable.textures {
+            let normalized = entry.textureId.lowercased()
+            faceTextures.append(normalized)
+            if normalized == invisibleId {
+                textureToSlots[normalized, default: []].insert(entry.teIndex)
+            }
+        }
+        return UnifiedShapeEditorPolicy.hiddenClassicSlots(
+            faceTextures: faceTextures,
+            slotsForTexture: { textureToSlots[$0] ?? [] }
+        )
+    }
+
+    /// True when an alpha mask texture slot is set to `IMG_INVISIBLE` (hiding the body region).
+    static func isAlphaRegionHidden(wearable: CanonicalWearable, teIndex: Int) -> Bool {
+        hiddenAlphaSlots(in: wearable).contains(teIndex)
+    }
+
+    /// Toggles an alpha mask region between hidden (`IMG_INVISIBLE`) and visible (`IMG_DEFAULT_AVATAR`).
+    static func withAlphaRegionHidden(
+        wearable: CanonicalWearable,
+        teIndex: Int,
+        hidden: Bool
+    ) -> CanonicalWearable {
+        let textureId = hidden
+            ? AvatarTextureSlots.imgInvisible.uuidString.lowercased()
+            : AvatarTextureSlots.imgDefaultAvatar.uuidString.lowercased()
+        return wearable.withTexture(teIndex, textureId)
+    }
 }

@@ -382,6 +382,7 @@ struct ObjectInteractionSheetView: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(TeleportStore.self) private var teleportStore
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
 
@@ -846,6 +847,41 @@ struct ObjectInteractionSheetView: View {
                     }
                     .buttonStyle(.bordered)
                     .frame(maxWidth: .infinity, minHeight: 48)
+                    if object.isAvatar, uuid != lifecycleStore.selfId {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(L10n.Shell.QuickPrefs.avatarRender.key)
+                                .linkpointFont(.subheadline)
+                                .fontWeight(.semibold)
+                            Picker(
+                                L10n.Shell.QuickPrefs.avatarRender.localized(in: locale),
+                                selection: Binding(
+                                    get: { renderingSettingsStore.avatarRenderSetting(for: uuid) },
+                                    set: { nextSetting in
+                                        let accepted = renderingSettingsStore.setAvatarRenderSetting(
+                                            nextSetting,
+                                            for: uuid,
+                                            name: objectTitle,
+                                            selfAvatarId: lifecycleStore.selfId
+                                        )
+                                        actionFeedback = accepted
+                                            ? "Set \(objectTitle) to \(nextSetting.label)."
+                                            : "Could not update render setting for \(objectTitle)."
+                                    }
+                                )
+                            ) {
+                                ForEach(AvatarRenderSetting.allCases, id: \.self) { setting in
+                                    Text(setting.label).tag(setting)
+                                }
+                            }
+                            .pickerStyle(.segmented)
+                            .frame(minHeight: 44)
+                            .accessibilityIdentifier("object_interaction_avatar_render_picker")
+                            Text(L10n.Shell.QuickPrefs.avatarRenderJellydollNote.key)
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.vertical, 4)
+                    }
                     HStack(spacing: 10) {
                         Button(L10n.Shell.Docked.derenderSession.key) {
                             let entry = AssetBlacklistEntry(
@@ -2117,6 +2153,19 @@ struct DockedParcelPanelHost: View {
     }
 }
 
+// MARK: - Region & Estate (`region_estate`)
+
+/// Docked host for `region_estate`: embeds `RegionEstateView` directly so docked,
+/// split cockpit, and More-hub Region & Estate screens share live authority gating,
+/// debug flags, estate access lists, Top Objects, and covenant controls.
+struct DockedRegionEstatePanelHost: View {
+    let session: ConnectedSession
+
+    var body: some View {
+        RegionEstateView()
+    }
+}
+
 // MARK: - Poser (`poser`)
 
 /// Docked host for `poser`: interactive client-side local self-avatar poser
@@ -2904,6 +2953,9 @@ struct DockedPhotoToolsPanelHost: View {
                     .accessibilityAddTraits(.isHeader)
             }
 
+            cameraOpticsSection
+            exposureToneMappingSection
+            sunPositionSection
             depthOfFieldSection
             studioLightSection
 
@@ -3109,6 +3161,65 @@ struct DockedPhotoToolsPanelHost: View {
             y: 128,
             z: 25
         )
+    }
+
+    private var cameraOpticsSection: some View {
+        Section {
+            CameraOpticsControlsContent(
+                identifiers: CameraOpticsControlIdentifiers(
+                    fovSlider: "photo_tools_fov_slider",
+                    resetButton: "photo_tools_fov_reset_button"
+                ),
+                minTouchTarget: 44
+            )
+        } header: {
+            Text(L10n.Shell.Docked.photoToolsOpticsSection.key)
+                .accessibilityAddTraits(.isHeader)
+        } footer: {
+            Text(L10n.Shell.Docked.photoToolsOpticsFooter.key)
+                .linkpointFont(.footnote)
+        }
+    }
+
+    private var exposureToneMappingSection: some View {
+        Section {
+            ExposureToneMappingControlsContent(
+                identifiers: ExposureToneMappingControlIdentifiers(
+                    exposureSlider: "photo_tools_exposure_slider",
+                    toneMapperPicker: "photo_tools_tone_mapper_picker",
+                    resetButton: "photo_tools_grading_reset_button"
+                ),
+                minTouchTarget: 44
+            )
+        } header: {
+            Text(L10n.Shell.Docked.photoToolsGradingSection.key)
+                .accessibilityAddTraits(.isHeader)
+        } footer: {
+            Text(L10n.Shell.Docked.photoToolsGradingFooter.key)
+                .linkpointFont(.footnote)
+        }
+    }
+
+    private var sunPositionSection: some View {
+        Section {
+            SunPositionControlsContent(
+                identifiers: SunPositionControlIdentifiers(
+                    azimuthSlider: "photo_tools_sun_azimuth_slider",
+                    elevationSlider: "photo_tools_sun_elevation_slider",
+                    revertButton: "photo_tools_sun_revert_button"
+                ),
+                minTouchTarget: 44,
+                onRevert: {
+                    applyQuickSkyPreview(.region)
+                }
+            )
+        } header: {
+            Text(L10n.Shell.Docked.photoToolsSunSection.key)
+                .accessibilityAddTraits(.isHeader)
+        } footer: {
+            Text(L10n.Shell.Docked.photoToolsSunFooter.key)
+                .linkpointFont(.footnote)
+        }
     }
 
     private var depthOfFieldSection: some View {

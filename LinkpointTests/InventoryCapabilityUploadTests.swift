@@ -251,7 +251,7 @@ final class InventoryCapabilityUploadTests: XCTestCase {
                 nil,
                 "mesh",
                 "mesh",
-                10,
+                0,
                 { XCTAssertEqual($0, Data([0x01, 0x02, 0x03, 0x04])) }
             ),
             (
