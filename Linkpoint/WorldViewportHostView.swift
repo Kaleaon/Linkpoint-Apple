@@ -892,6 +892,8 @@ struct WorldViewportHostView: View {
     private var showRenderStats: Bool = RenderStatsHudPolicy.defaultShowRenderStats
     @AppStorage(RenderStatsHudPolicy.performanceMonitorDefaultsKey)
     private var performanceMonitorEnabled: Bool = RenderStatsHudPolicy.defaultPerformanceMonitorEnabled
+    @AppStorage(WorldHudLayoutState.userHudHiddenDefaultsKey)
+    private var hideWornHudsLive: Bool = false
     @State private var statsHudExpanded = false
     #if canImport(UIKit)
         @State private var showingSnapshotPreviewSheet = false
@@ -1232,6 +1234,8 @@ struct WorldViewportHostView: View {
                     controller.syncCameraDistanceFromEngine()
                 case .captureSnapshot:
                     handleToolsMenuItem(.photo)
+                case .toggleWornHuds:
+                    setUserWornHudsHidden(!hideWornHudsLive)
                 case .sitOnGround:
                     sitOnGround()
                 case .standUp:
@@ -1276,6 +1280,11 @@ struct WorldViewportHostView: View {
             }
             .onChange(of: pipEnabled) { _, _ in
                 syncPictureInPictureEligibility()
+            }
+            .onChange(of: hideWornHudsLive) { _, hidden in
+                controller.engine?.setHudSuppressedByUser(hidden)
+                controller.bottomEnd.userHudHidden = hidden
+                controller.refreshHudHoverLabels()
             }
     }
 
@@ -1968,6 +1977,8 @@ struct WorldViewportHostView: View {
         controller.engine?.updateStudioLight(
             cameraDirectorStore.studioLightState
         )
+        controller.engine?.setHudSuppressedByUser(hideWornHudsLive)
+        controller.bottomEnd.userHudHidden = hideWornHudsLive
         controller.engine?.updateSelfShapePreview(
             visualParams: commerceInventoryStore.liveShapePreviewVisualParams
         )
@@ -3116,8 +3127,23 @@ struct WorldViewportHostView: View {
             onSetShowAllHuds: { show in
                 controller.engine?.setShowAllHuds(show)
                 controller.syncBottomEndHudState()
+            },
+            onSetUserHudHidden: { hidden in
+                setUserWornHudsHidden(hidden)
             }
         )
+    }
+
+    private func setUserWornHudsHidden(_ hidden: Bool) {
+        if RlvaUiGateDecision.decide(store: commerceInventoryStore.rlvaRestrictions).hudHidden {
+            controller.buildStatusIsError = true
+            controller.buildStatusMessage = L10n.Shell.Rlva.hudHiddenNotice.localized(in: locale)
+            return
+        }
+        hideWornHudsLive = hidden
+        controller.engine?.setHudSuppressedByUser(hidden)
+        controller.bottomEnd.userHudHidden = hidden
+        controller.refreshHudHoverLabels()
     }
 
     /// RLVa touch gate (sessions 1473-1474, reach limit

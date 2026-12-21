@@ -21,6 +21,9 @@
     import Metal
     import QuartzCore
     import simd
+    #if os(iOS)
+        import os
+    #endif
     #if canImport(UIKit)
         import UIKit
     #elseif canImport(AppKit)
@@ -267,6 +270,56 @@
         var submeshes: [FilamentPrimSubmeshRecord]
         var ownedVertexBuffers: [LPFilamentVertexBuffer]
         var ownedIndexBuffers: [LPFilamentIndexBuffer]
+        var isAttachment: Bool = false
+        var isHiddenForCameraInside: Bool = false
+        var worldPosition: SIMD3<Float> = .zero
+        var worldRotation: simd_quatf = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
+        var worldScale: SIMD3<Float> = SIMD3<Float>(repeating: 1)
+    }
+
+    private struct ColorGradingViewProxy {
+        let bridge: LPFilamentMetalBridge
+        let view: LPFilamentView
+        var colorGrading: AnyObject? {
+            get { nil }
+            set {
+                if newValue == nil {
+                    bridge.clearColorGrading(on: view)
+                }
+            }
+        }
+    }
+
+    private struct FilamentColorGradingBuilder {
+        private var selectedToneMapper: LPFilamentToneMapper = .linear
+
+        @discardableResult
+        mutating func toneMapper(_ mapper: LPFilamentToneMapper) -> Self {
+            selectedToneMapper = mapper
+            return self
+        }
+
+        func apply(
+            bridge: LPFilamentMetalBridge,
+            key: ColorGradingBuildKey,
+            quality: LPFilamentColorGradingQuality,
+            on view: LPFilamentView
+        ) {
+            bridge.configureColorGrading(
+                with: selectedToneMapper,
+                exposureEv: Float(key.exposureEv),
+                contrast: Float(key.contrast),
+                saturation: Float(key.saturation),
+                temperature: Float(key.temperature),
+                tint: Float(key.tint),
+                shadowsBalance: Float(key.shadowsBalance),
+                midtonesBalance: Float(key.midtonesBalance),
+                highlightsBalance: Float(key.highlightsBalance),
+                lutQuality: quality,
+                gamutMapping: key.wideColorGamutEnabled,
+                on: view
+            )
+        }
     }
 
     private struct FilamentFoliageBatchKey: Hashable {
@@ -452,6 +505,18 @@
         private var projectorShadowMotionTracker = ProjectorShadowMotionPolicy.Tracker()
         private let scaledSceneCoordinator = WorldScaledSceneCoordinator()
         private var pickGeneration: UInt64 = 0
+        private(set) var textureCompressionProfile: TextureCompressionProfile = .uncompressed
+        private var retiredMaterialInstances: [LPFilamentMaterialInstance] = []
+        private var destroyRefusalLogGate = DestroyRefusalLogGate()
+        private let motionQueue = SceneDirtyMotionPolicy.BoundedMotionQueue()
+        private var sceneVersionSplit = SceneDirtyMotionPolicy.VersionSplit()
+        private var lastSyncedStructuralVersion: Int64 = -1
+        private var forceStructuralSync = false
+        private var primsByLocalId: [Int64: WorldRenderPrim] = [:]
+
+        /// Caller-supplied unified-memory budget provider in bytes (defaults to
+        /// `os_proc_available_memory()` on iOS; never substitutes `ProcessInfo.physicalMemory`).
+        var memoryBudgetBytesProvider: (() -> Int64?)?
 
         /// Punctual lights fed by the session (synced through `SpotShadow`).
         var punctualLights: [FilamentLightSpec] = []
@@ -656,10 +721,22 @@
             )
             createdBridge.setClearColorR(0.12, g: 0.24, b: 0.48, a: 1.0, clear: true, discard: true)
 
-            // 4. Create placeholder white 2D texture and white cubemap
+            // 4. Probe hardware texture compression & create placeholder white textures
+            let probedCompression = TextureCompressionProfile.select { format in
+                createdBridge.isTextureFormatSupported(format.filamentInternalFormatName)
+            }
+            self.textureCompressionProfile = probedCompression
             let whitePixel = Data([255, 255, 255, 255])
-            guard let tex2D = createdBridge.create2DRGBA8Texture(withWidth: 1, height: 1, pixels: whitePixel, generateMipmaps: false),
-                  let cubeWhite = createdBridge.createSolidWhiteCubemap() else {
+            guard let tex2D = FilamentTextureUploads.upload2D(
+                bridge: createdBridge,
+                width: 1,
+                height: 1,
+                rgba: whitePixel,
+                generateMipmaps: false
+            ),
+                  let cubeWhite = FilamentTextureUploads.createSolidWhiteCubemap(
+                      bridge: createdBridge
+                  ) else {
                 createdBridge.destroyCamera(for: createdHudCamEntity)
                 createdBridge.destroy(createdHudCamEntity)
                 createdBridge.destroy(createdHudView)
@@ -779,6 +856,13 @@
             )
 
             super.init(backend: .metal, resourcePool: textureUploadDriver.resourcePool)
+            textureUploadDriver.compressionProfile = probedCompression
+            #if os(iOS)
+                memoryBudgetBytesProvider = {
+                    let available = os_proc_available_memory()
+                    return available > 0 ? Int64(available) : nil
+                }
+            #endif
 
             // 6. Initialize shared material instances, scene entities, refraction pass, and sun light
             setupSharedSceneEntities()
@@ -1078,6 +1162,7 @@
                 bridge.destroy(mi)
             }
             sharedInstances.removeAll()
+            reclaimRetiredMaterialInstances(forceAll: true)
 
             for vb in [
                 terrainVertexBuffer,
@@ -1123,7 +1208,7 @@
 
             bridge.destroyCamera(for: cameraEntity)
             bridge.destroy(cameraEntity)
-            bridge.destroy(mainView)
+            destroy()
             bridge.destroy(scene)
 
             _ = bridge.flushAndWait(withTimeoutNs: UInt64(SwapChainLifecycle.surfaceDestroyFlushTimeoutNs))
@@ -1131,17 +1216,41 @@
             bridge.destroyEngine()
         }
 
+        /// Clears view color grading before destroying the grading object and
+        /// the Filament view (`FilamentUploadGradingPolicy.destroySteps`).
+        func destroy() {
+            var view = ColorGradingViewProxy(bridge: bridge, view: mainView)
+            view.colorGrading = nil
+            destroyColorGrading(on: mainView)
+            destroyView(mainView)
+        }
+
+        private func destroyColorGrading(on view: LPFilamentView) {
+            bridge.destroyColorGrading(on: view)
+        }
+
+        private func destroyView(_ view: LPFilamentView) {
+            bridge.destroy(view)
+        }
+
         override func syncScene(prims: [WorldRenderPrim], wornHuds: [WorldHudRef]) {
             super.syncScene(prims: prims, wornHuds: wornHuds)
             guard !isDestroyed else { return }
+            sceneVersionSplit.applyStructuralMutator()
+            primsByLocalId = Dictionary(uniqueKeysWithValues: scenePrims.map { ($0.localId, $0) })
+            motionQueue.clear()
             pipeline.syncScenePrims(scenePrims)
             rebuildPrimEntities(from: scenePrims)
+            lastSyncedStructuralVersion = sceneVersionSplit.structuralVersion
             hudEntitiesDirty = true
         }
 
         override func syncLiveScene(_ snapshot: WorldLiveSceneSnapshot) {
             super.syncLiveScene(snapshot)
             guard !isDestroyed else { return }
+            sceneVersionSplit.applyStructuralMutator()
+            primsByLocalId = Dictionary(uniqueKeysWithValues: scenePrims.map { ($0.localId, $0) })
+            motionQueue.clear()
             if snapshot.terrainMetadata != terrainMetadata {
                 terrainMetadata = snapshot.terrainMetadata
                 terrainCompositionDirty = true
@@ -1164,7 +1273,36 @@
             updateWaterHeight(snapshot.waterState.waterHeight)
             pipeline.syncScenePrims(scenePrims)
             rebuildPrimEntities(from: scenePrims)
+            lastSyncedStructuralVersion = sceneVersionSplit.structuralVersion
             hudEntitiesDirty = true
+        }
+
+        /// Applies an incremental motion packet using `SceneDirtyMotionPolicy`:
+        /// texture-free motion bumps only `version` (not `structuralVersion`) and
+        /// queues root + linkset descendants for O(k) transform patching.
+        func applyMotionUpdate(
+            movedRootIds: [Int64],
+            updatedPrims: [Int64: WorldRenderPrim],
+            childrenByParent: [Int64: [Int64]] = [:],
+            hasTextureChange: Bool = false
+        ) {
+            guard !isDestroyed, !movedRootIds.isEmpty else { return }
+            let isStructural = SceneDirtyMotionPolicy.packetIsStructural(
+                hasFull: false,
+                hasRemovedKilled: false,
+                hasTextureBearingMotion: hasTextureChange
+            )
+            sceneVersionSplit.applyPacket(structuralChanged: isStructural)
+            for (localId, prim) in updatedPrims {
+                primsByLocalId[localId] = prim
+            }
+            for rootId in movedRootIds {
+                let expanded = SceneDirtyMotionPolicy.motionExpansion(
+                    root: rootId,
+                    children: childrenByParent
+                )
+                motionQueue.addAll(expanded)
+            }
         }
 
         override func selectHud(localId: Int64?) {
@@ -1184,6 +1322,12 @@
 
         override func setHudSuppressedForSnapshot(_ suppressed: Bool) {
             super.setHudSuppressedForSnapshot(suppressed)
+            hudEntitiesDirty = true
+        }
+
+        override func setHudSuppressedByUser(_ suppressed: Bool) {
+            guard hudLayout.suppressedByUser != suppressed else { return }
+            super.setHudSuppressedByUser(suppressed)
             hudEntitiesDirty = true
         }
 
@@ -1577,6 +1721,14 @@
             let clamped = appliedGraphicsSettings
 
             pipeline.drawDistanceMeters = clamped.drawDistanceMeters
+            if let memoryBudgetBytes = memoryBudgetBytesProvider?(), memoryBudgetBytes > 0 {
+                textureUploadDriver.resourcePool.updateVramBudgetMb(
+                    clamped.vramBudgetMb,
+                    memoryBudgetBytes: memoryBudgetBytes
+                )
+            } else {
+                textureUploadDriver.resourcePool.updateVramBudgetMb(clamped.vramBudgetMb)
+            }
             let effectiveShadowDetail = GltfPbrShadowPolicy.effectiveSelectedDetail(clamped.shadowDetail)
             pipeline.shadowDetail = effectiveShadowDetail
             pipeline.glowEnabled = clamped.glowOn
@@ -1990,12 +2142,20 @@
                 next: resolvedKey
             ) else { return }
 
-            let bridgeToneMapper: LPFilamentToneMapper
+            let policyCurve: FilamentUploadGradingPolicy.ToneMapperCurve
             switch cinematicLook.toneMapper {
-            case .neutral: bridgeToneMapper = .neutral
-            case .aces: bridgeToneMapper = .ACES
-            case .filmic: bridgeToneMapper = .filmic
-            case .linear: bridgeToneMapper = .linear
+            case .neutral: policyCurve = .neutral
+            case .aces: policyCurve = .aces
+            case .filmic: policyCurve = .filmic
+            case .linear: policyCurve = .linear
+            }
+            let toneMapperName = FilamentUploadGradingPolicy.toneMapper(for: policyCurve)
+            let bridgeToneMapper: LPFilamentToneMapper
+            switch toneMapperName {
+            case "ToneMapper.ACES": bridgeToneMapper = .ACES
+            case "ToneMapper.Filmic": bridgeToneMapper = .filmic
+            case "ToneMapper.Linear": bridgeToneMapper = .linear
+            default: bridgeToneMapper = .linear
             }
             let bridgeQuality: LPFilamentColorGradingQuality
             switch effectiveQuality {
@@ -2003,18 +2163,11 @@
             case .high: bridgeQuality = .high
             case .ultra: bridgeQuality = .ultra
             }
-            bridge.configureColorGrading(
-                with: bridgeToneMapper,
-                exposureEv: Float(resolvedKey.exposureEv),
-                contrast: Float(resolvedKey.contrast),
-                saturation: Float(resolvedKey.saturation),
-                temperature: Float(resolvedKey.temperature),
-                tint: Float(resolvedKey.tint),
-                shadowsBalance: Float(resolvedKey.shadowsBalance),
-                midtonesBalance: Float(resolvedKey.midtonesBalance),
-                highlightsBalance: Float(resolvedKey.highlightsBalance),
-                lutQuality: bridgeQuality,
-                gamutMapping: resolvedKey.wideColorGamutEnabled,
+            var gradingBuilder = FilamentColorGradingBuilder()
+            gradingBuilder.toneMapper(bridgeToneMapper).apply(
+                bridge: bridge,
+                key: resolvedKey,
+                quality: bridgeQuality,
                 on: mainView
             )
             appliedColorGradingKey = resolvedKey
@@ -2328,7 +2481,27 @@
             pumpSculptTextureDecodes()
             if sculptRebuildNeeded {
                 sculptRebuildNeeded = false
+                forceStructuralSync = true
+            }
+
+            // Drain incremental motion queue and decide structural sync vs O(k) transform patch
+            let motionBatch = motionQueue.drain()
+            let frameAction = SceneDirtyMotionPolicy.filamentFrame(
+                structuralChanged: sceneVersionSplit.structuralVersion != lastSyncedStructuralVersion,
+                forceSync: forceStructuralSync,
+                motionOverflowed: motionBatch.overflowed,
+                motionCount: motionBatch.localIds.count,
+                syncGateAllows: true
+            )
+            switch frameAction {
+            case .structuralSync:
+                forceStructuralSync = false
                 rebuildPrimEntities(from: scenePrims)
+                lastSyncedStructuralVersion = sceneVersionSplit.structuralVersion
+            case .patchMotion:
+                patchMovedPrimTransforms(localIds: motionBatch.localIds)
+            case .idle:
+                break
             }
 
             // Stage deferred optional materials between frames
@@ -2363,6 +2536,7 @@
 
             // Update Filament camera projection & lookAt
             let pose = cameraPose
+            updateCameraInsideAlphaVisibility(pose: pose)
             let proj = FilamentHandleLifecyclePolicy.resizeProjection(
                 currentFovDegrees: Double(pose.fovDegrees),
                 lastAppliedFovDegrees: lastAppliedFovDegrees,
@@ -2706,13 +2880,22 @@
                 }
                 for layer: UInt32 in 0 ..< 4 {
                     if let detailArr = terrainDetailArray {
-                        bridge.upload2DArrayLayer(layer, width: dim, height: dim, pixels: whiteSlice, generateMipmaps: layer == 3, to: detailArr)
+                        FilamentTextureUploads.uploadArrayLayer(
+                            bridge: bridge, layer: layer, width: dim, height: dim,
+                            rgba: whiteSlice, generateMipmaps: layer == 3, to: detailArr
+                        )
                     }
                     if let normalArr = terrainNormalArray {
-                        bridge.upload2DArrayLayer(layer, width: dim, height: dim, pixels: flatNormalSlice, generateMipmaps: layer == 3, to: normalArr)
+                        FilamentTextureUploads.uploadArrayLayer(
+                            bridge: bridge, layer: layer, width: dim, height: dim,
+                            rgba: flatNormalSlice, generateMipmaps: layer == 3, to: normalArr
+                        )
                     }
                     if let mrArr = terrainMrArray {
-                        bridge.upload2DArrayLayer(layer, width: dim, height: dim, pixels: whiteSlice, generateMipmaps: layer == 3, to: mrArr)
+                        FilamentTextureUploads.uploadArrayLayer(
+                            bridge: bridge, layer: layer, width: dim, height: dim,
+                            rgba: whiteSlice, generateMipmaps: layer == 3, to: mrArr
+                        )
                     }
                 }
                 if let terrainMi = sharedInstances["terrain"] {
@@ -2760,16 +2943,24 @@
             if let existing = terrainCompositionTexture,
                existing.width == UInt32(size),
                existing.height == UInt32(size) {
-                bridge.update2DRGBA8Texture(existing, width: UInt32(size), height: UInt32(size), pixels: rgba, generateMipmaps: false)
+                FilamentTextureUploads.update2D(
+                    bridge: bridge,
+                    texture: existing,
+                    width: size,
+                    height: size,
+                    rgba: rgba,
+                    generateMipmaps: false
+                )
             } else {
                 if let old = terrainCompositionTexture {
                     bridge.setTexture(whiteTexture2D, samplerMode: .clampLinear, forParameter: "uComposition", on: terrainMi)
                     bridge.destroy(old)
                 }
-                terrainCompositionTexture = bridge.create2DRGBA8Texture(
-                    withWidth: UInt32(size),
-                    height: UInt32(size),
-                    pixels: rgba,
+                terrainCompositionTexture = FilamentTextureUploads.upload2D(
+                    bridge: bridge,
+                    width: size,
+                    height: size,
+                    rgba: rgba,
                     generateMipmaps: false
                 )
             }
@@ -2801,7 +2992,10 @@
                             dstWidth: dim,
                             dstHeight: dim
                         )
-                        bridge.upload2DArrayLayer(layerIdx, width: UInt32(dim), height: UInt32(dim), pixels: pixels, generateMipmaps: true, to: detailArr)
+                        FilamentTextureUploads.uploadArrayLayer(
+                            bridge: bridge, layer: layerIdx, width: UInt32(dim), height: UInt32(dim),
+                            rgba: pixels, generateMipmaps: true, to: detailArr
+                        )
                         terrainUploadedDiffuseIds[i] = diffId
                         anyUpdated = true
                     } else {
@@ -2823,7 +3017,10 @@
                             dstWidth: dim,
                             dstHeight: dim
                         )
-                        bridge.upload2DArrayLayer(layerIdx, width: UInt32(dim), height: UInt32(dim), pixels: pixels, generateMipmaps: true, to: normalArr)
+                        FilamentTextureUploads.uploadArrayLayer(
+                            bridge: bridge, layer: layerIdx, width: UInt32(dim), height: UInt32(dim),
+                            rgba: pixels, generateMipmaps: true, to: normalArr
+                        )
                         terrainUploadedNormalIds[i] = normId
                         anyUpdated = true
                     } else {
@@ -2845,7 +3042,10 @@
                             dstWidth: dim,
                             dstHeight: dim
                         )
-                        bridge.upload2DArrayLayer(layerIdx, width: UInt32(dim), height: UInt32(dim), pixels: pixels, generateMipmaps: true, to: mrArr)
+                        FilamentTextureUploads.uploadArrayLayer(
+                            bridge: bridge, layer: layerIdx, width: UInt32(dim), height: UInt32(dim),
+                            rgba: pixels, generateMipmaps: true, to: mrArr
+                        )
                         terrainUploadedMrIds[i] = mrId
                         anyUpdated = true
                     } else {
@@ -3465,7 +3665,7 @@
                 bridge.remove(sub.entity, from: scene)
                 bridge.destroyRenderableComponent(on: sub.entity)
                 bridge.destroy(sub.entity)
-                bridge.destroy(sub.materialInstance)
+                retiredMaterialInstances.append(sub.materialInstance)
             }
             for vb in record.ownedVertexBuffers {
                 bridge.destroy(vb)
@@ -3474,6 +3674,137 @@
                 bridge.destroy(ib)
             }
             releaseCachedMesh(for: record.meshKey)
+        }
+
+        private func activeMaterialInstanceHandles() -> Set<Int64> {
+            var handles = Set<Int64>()
+            for record in primEntities.values {
+                for sub in record.submeshes {
+                    handles.insert(Int64(Int(bitPattern: ObjectIdentifier(sub.materialInstance))))
+                }
+            }
+            for record in hudEntities.values {
+                for sub in record.submeshes {
+                    handles.insert(Int64(Int(bitPattern: ObjectIdentifier(sub.materialInstance))))
+                }
+            }
+            for mi in sharedInstances.values {
+                handles.insert(Int64(Int(bitPattern: ObjectIdentifier(mi))))
+            }
+            return handles
+        }
+
+        private func reclaimRetiredMaterialInstances(forceAll: Bool = false) {
+            guard !retiredMaterialInstances.isEmpty else { return }
+            let activeHandles = forceAll ? Set<Int64>() : activeMaterialInstanceHandles()
+            _ = MaterialRetirementLogic.reclaimUnused(
+                retired: &retiredMaterialInstances,
+                activeNativeObjects: activeHandles,
+                nativeObjectOf: { Int64(Int(bitPattern: ObjectIdentifier($0))) },
+                onDestroy: { [weak self] mi in
+                    guard let self else { return false }
+                    self.bridge.destroy(mi)
+                    return true
+                }
+            )
+            if !retiredMaterialInstances.isEmpty, destroyRefusalLogGate.shouldLogRefusal() {
+                NSLog(
+                    "FilamentWorldRenderEngine: deferred destruction of %d retired material instances still referenced by active renderables",
+                    retiredMaterialInstances.count
+                )
+            }
+        }
+
+        private func updateCameraInsideAlphaVisibility(pose: WorldEngineCameraPose) {
+            let eye = CameraVec3(x: pose.eye.x, y: pose.eye.y, z: pose.eye.z)
+            for (localId, var record) in primEntities {
+                let shaderPaths = record.submeshes.map { $0.isBlend ? "prim_blend" : "prim_lit" }
+                let center = CameraVec3(
+                    x: record.worldPosition.x,
+                    y: record.worldPosition.y,
+                    z: record.worldPosition.z
+                )
+                let halfExtents = CameraVec3(
+                    x: abs(record.worldScale.x) * 0.5,
+                    y: abs(record.worldScale.y) * 0.5,
+                    z: abs(record.worldScale.z) * 0.5
+                )
+                let worldRot = CameraQuat(
+                    x: record.worldRotation.imag.x,
+                    y: record.worldRotation.imag.y,
+                    z: record.worldRotation.imag.z,
+                    w: record.worldRotation.real
+                )
+                let shouldHide = CameraInsideAlphaPolicy.shouldHide(
+                    shaderPaths: shaderPaths,
+                    isAvatarOrAttachment: record.isAvatar || record.isAttachment,
+                    eye: eye,
+                    center: center,
+                    halfExtents: halfExtents,
+                    worldRot: worldRot
+                )
+                switch CameraInsideAlphaPolicy.transition(
+                    currentlyHidden: record.isHiddenForCameraInside,
+                    shouldHide: shouldHide
+                ) {
+                case .none:
+                    break
+                case .hideRemoveEntity:
+                    for sub in record.submeshes {
+                        bridge.remove(sub.entity, from: scene)
+                    }
+                    record.isHiddenForCameraInside = true
+                    primEntities[localId] = record
+                case .restoreAddEntity:
+                    for sub in record.submeshes {
+                        bridge.add(sub.entity, to: scene)
+                    }
+                    record.isHiddenForCameraInside = false
+                    primEntities[localId] = record
+                }
+            }
+        }
+
+        private func patchMovedPrimTransforms(localIds: [Int64]) {
+            for localId in localIds {
+                guard var record = primEntities[localId],
+                      let prim = primsByLocalId[localId] else { continue }
+                let kind = SceneDirtyMotionPolicy.filamentPatchKind(
+                    isAvatar: prim.isAvatar,
+                    isAnimesh: prim.isAnimesh,
+                    hasRiggedDecoded: record.isCpuSkinned,
+                    hasOwnerAvatar: record.isAttachment,
+                    inAnimatedDrawn: false
+                )
+                let mat4: simd_float4x4
+                switch kind {
+                case .animatedSkip:
+                    continue
+                case .avatarUnitScale:
+                    mat4 = WorldCameraMath.modelMatrix(
+                        position: prim.position,
+                        rotation: prim.rotation,
+                        scale: SIMD3<Float>(repeating: 1)
+                    )
+                case .attachment, .plainAbsScale:
+                    mat4 = WorldCameraMath.modelMatrix(
+                        position: prim.position,
+                        rotation: prim.rotation,
+                        scale: SIMD3<Float>(
+                            abs(prim.scale.x),
+                            abs(prim.scale.y),
+                            abs(prim.scale.z)
+                        )
+                    )
+                }
+                for sub in record.submeshes {
+                    bridge.setTransformMatrix(mat4, on: sub.entity)
+                }
+                record.worldPosition = prim.position
+                record.worldRotation = prim.rotation
+                record.worldScale = prim.scale
+                primEntities[localId] = record
+            }
         }
 
         private func destroyHudEntityRecord(_ record: FilamentPrimEntityRecord) {
@@ -4333,9 +4664,15 @@
                     meshKey: meshKey,
                     submeshes: subRecords,
                     ownedVertexBuffers: [],
-                    ownedIndexBuffers: []
+                    ownedIndexBuffers: [],
+                    isAttachment: false,
+                    isHiddenForCameraInside: false,
+                    worldPosition: prim.position,
+                    worldRotation: prim.rotation,
+                    worldScale: prim.scale
                 )
             }
+            reclaimRetiredMaterialInstances()
         }
 
         private func rebuildFoliageInstanceBatches(
@@ -4624,18 +4961,45 @@
         }
 
         private func pumpAndUploadTextures() {
-            textureUploadDriver.pumpAndUpload(
+            textureUploadDriver.pumpAndUploadWithEntry(
                 fetcher: textureFetchSource,
                 canContinue: { [weak self] in
                     guard let self else { return false }
                     return self.isRunning && self.isForegroundActive && !self.isDestroyed
                 },
-                createTexture: { [weak self] width, height, rgba in
-                    self?.bridge.create2DRGBA8Texture(
-                        withWidth: UInt32(width),
-                        height: UInt32(height),
-                        pixels: rgba,
-                        generateMipmaps: true
+                consumeImmediately: false,
+                createTexture: { [weak self] req, entry, rgba in
+                    guard let self else { return nil }
+                    let isPreviewMip = entry.data.isPreviewMip
+                    let texId = req.id
+                    return FilamentTextureUploads.upload2DCompressedOrFallback(
+                        bridge: self.bridge,
+                        width: entry.data.width,
+                        height: entry.data.height,
+                        rgbaTopDown: rgba,
+                        hasAlpha: entry.data.hasAlpha,
+                        profile: self.textureCompressionProfile,
+                        blockCompressor: self.textureUploadDriver.blockCompressor,
+                        generateMipmaps: true,
+                        onUploadComplete: { [weak self] in
+                            let consume = { [weak self] in
+                                guard let self,
+                                      self.isRunning,
+                                      self.isForegroundActive,
+                                      !self.isDestroyed else { return }
+                                if UploadedCpuEvictionPolicy.shouldConsumeTexture(
+                                    isPreviewMip: isPreviewMip
+                                ) {
+                                    _ = self.textureUploadDriver.resourcePool
+                                        .consumeAfterGpuUpload(id: texId)
+                                }
+                            }
+                            if Thread.isMainThread {
+                                consume()
+                            } else {
+                                DispatchQueue.main.async(execute: consume)
+                            }
+                        }
                     )
                 },
                 onEvictAll: { [weak self] evictedTextures in
@@ -5187,8 +5551,9 @@
                         for face in 0 ..< DynamicCubemap.faceCount {
                             let words = cubemap.faceBuffer(level: level, face: face)
                             let data = words.withUnsafeBufferPointer { Data(buffer: $0) }
-                            self.bridge.uploadCubemapFace(
-                                UInt32(face),
+                            FilamentTextureUploads.uploadCubeFace(
+                                bridge: self.bridge,
+                                face: UInt32(face),
                                 level: UInt32(level),
                                 width: dim,
                                 height: dim,
@@ -5306,6 +5671,220 @@
                 return nil
             }
             return super.pickObject(at: point, viewportSize: viewportSize)
+        }
+
+        // MARK: - Renderer Crash-Safety Breadcrumbs & Scene Dirty/Motion Contracts
+
+        private var regionBreadcrumbGate = RegionBreadcrumbGate()
+        private var lastBreadcrumbCategory: String?
+        private var lastBreadcrumbMessage: String?
+
+        /// Records a region transition breadcrumb only when `(handle, name)` changes
+        /// and consecutive `(category, message)` duplicates are suppressed
+        /// (`RendererCrashSafetyPolicy`).
+        @discardableResult
+        func recordRegionBreadcrumb(handle: UInt64?, name: String?) -> String? {
+            guard let regionName = regionBreadcrumbGate.regionToBreadcrumb(
+                handle: handle,
+                name: name
+            ) else {
+                return nil
+            }
+            let category = "region"
+            let sanitized = String(regionName.prefix(240))
+            guard !BreadcrumbDedupe.shouldSuppress(
+                lastCategory: lastBreadcrumbCategory,
+                lastSanitizedMessage: lastBreadcrumbMessage,
+                category: category,
+                sanitizedMessage: sanitized
+            ) else {
+                return nil
+            }
+            lastBreadcrumbCategory = category
+            lastBreadcrumbMessage = sanitized
+            return sanitized
+        }
+
+        /// Evaluates camera-inside alpha-blend hide with the policy's default margin.
+        static func shouldHideAlphaPrimForCamera(
+            shaderPaths: [String],
+            isAvatarOrAttachment: Bool,
+            eye: CameraVec3,
+            center: CameraVec3,
+            halfExtents: CameraVec3,
+            worldRot: CameraQuat,
+            nearMargin: Float = CameraInsideAlphaPolicy.defaultNearMargin
+        ) -> Bool {
+            CameraInsideAlphaPolicy.shouldHide(
+                shaderPaths: shaderPaths,
+                isAvatarOrAttachment: isAvatarOrAttachment,
+                eye: eye,
+                center: center,
+                halfExtents: halfExtents,
+                worldRot: worldRot,
+                nearMargin: nearMargin
+            )
+        }
+
+        /// Scene dirty-motion, LOD, transparency, media, and water-marker helpers
+        /// governed by `SceneDirtyMotionPolicy`.
+        static let motionQueueCapacity = SceneDirtyMotionPolicy.maxDirtyMotionIds
+        static let motionLinksetDepthLimit = SceneDirtyMotionPolicy.linksetDepthLimit
+        static let minLodFactor = SceneDirtyMotionPolicy.minEffectiveLodFactor
+        static let fallbackSyncIntervalNanos = SceneDirtyMotionPolicy.glesFullSyncIntervalNanos
+        static let transparentFaceAlphaThreshold = SceneDirtyMotionPolicy.transparentAlphaThreshold
+        static let minMeshRadius = SceneDirtyMotionPolicy.meshRadiusFloor
+
+        static func recordObjectDirtyFacts(
+            previous: SceneDirtyMotionPolicy.ObjectFacts?,
+            next: SceneDirtyMotionPolicy.ObjectFacts,
+            children: [Int64: [Int64]],
+            hasText: [Int64: Bool],
+            mediaDirtyIds: inout Set<Int64>,
+            waterDirtyIds: inout Set<Int64>,
+            waterTrackerMarked: inout Set<UUID>
+        ) -> SceneDirtyMotionPolicy.DirtyRecord {
+            let record = SceneDirtyMotionPolicy.recordDirty(prev: previous, next: next)
+            if record.mediaDirty {
+                mediaDirtyIds.insert(next.localId)
+            }
+            if record.waterDirty {
+                waterDirtyIds.insert(next.localId)
+            }
+            if record.attachmentLinkChanged {
+                for desc in SceneDirtyMotionPolicy.waterDescendants(
+                    root: next.localId,
+                    children: children,
+                    hasText: hasText
+                ) {
+                    waterDirtyIds.insert(desc)
+                }
+            }
+            if let killed = record.killedFullId {
+                SceneDirtyMotionPolicy.trackerRemoveAll(
+                    marked: &waterTrackerMarked,
+                    killed: [killed]
+                )
+            }
+            return record
+        }
+
+        static func drainAndEvaluateDirtyMedia(
+            dirtyIds: inout Set<Int64>,
+            presentIds: Set<Int64>,
+            allObjects: [SceneDirtyMotionPolicy.ObjectFacts],
+            markAllOnCapArrival: Bool,
+            launched: Int,
+            launchCap: Int,
+            hasFullId: Bool,
+            versionParses: Bool,
+            isNewer: Bool,
+            fetchActive: Bool,
+            inCooldown: Bool
+        ) -> (drained: [Int64], action: SceneDirtyMotionPolicy.MediaAction) {
+            if markAllOnCapArrival {
+                dirtyIds.formUnion(SceneDirtyMotionPolicy.markAllMediaDirty(objects: allObjects))
+            }
+            let drained = SceneDirtyMotionPolicy.drainDirty(ids: &dirtyIds, present: presentIds)
+            let action = SceneDirtyMotionPolicy.mediaAction(
+                launched: launched,
+                launchCap: launchCap,
+                hasFullId: hasFullId,
+                versionParses: versionParses,
+                isNewer: isNewer,
+                fetchActive: fetchActive,
+                inCooldown: inCooldown
+            )
+            if action == .requeue, let first = drained.first {
+                SceneDirtyMotionPolicy.requeue(id: first, into: &dirtyIds, present: presentIds)
+            }
+            return (drained, action)
+        }
+
+        static func evaluateWaterMarkerEligibility(
+            attachmentPoint: Int,
+            hasAttachmentRoot: Bool,
+            isAvatar: Bool,
+            hasFullId: Bool,
+            isMarker: Bool,
+            isTracked: Bool,
+            noteEvent: Int,
+            hasCircuit: Bool,
+            launched: Int,
+            launchCap: Int
+        ) -> (eligible: Bool, action: SceneDirtyMotionPolicy.WaterAction) {
+            let eligible = SceneDirtyMotionPolicy.waterEligible(
+                attachmentPoint: attachmentPoint,
+                hasAttachmentRoot: hasAttachmentRoot,
+                isAvatar: isAvatar
+            )
+            let action = SceneDirtyMotionPolicy.waterAction(
+                hasFullId: hasFullId,
+                isMarker: isMarker,
+                isTracked: isTracked,
+                noteEvent: noteEvent,
+                hasCircuit: hasCircuit,
+                launched: launched,
+                launchCap: launchCap
+            )
+            return (eligible, action)
+        }
+
+        static func evaluateMotionLodAndTransparency(
+            lodFactor: Float,
+            lodScaleMultiplier: Float,
+            isMesh: Bool,
+            hasMeshLod: Bool,
+            desiredLod: String?,
+            currentLod: String?,
+            scale: (Float, Float, Float),
+            hasOwnerAvatar: Bool,
+            attachmentMinRadius: Float,
+            useAlphaMask: Bool,
+            alpha: Float,
+            bomClearAlphaSkin: Bool,
+            texHasAlpha: Bool,
+            structuralChanged: Bool,
+            forceSync: Bool,
+            motionOverflowed: Bool,
+            motionCount: Int,
+            nanosSinceSync: Int64
+        ) -> (
+            effectiveLod: Float,
+            lodChanged: Bool,
+            meshRadius: Float,
+            isTransparent: Bool,
+            fallbackAction: SceneDirtyMotionPolicy.FrameAction
+        ) {
+            let effectiveLod = SceneDirtyMotionPolicy.effectiveLodFactor(
+                lodFactor: lodFactor,
+                lodScaleMultiplier: lodScaleMultiplier
+            )
+            let changed = SceneDirtyMotionPolicy.lodChanged(
+                isMesh: isMesh,
+                hasMeshLod: hasMeshLod,
+                desiredLod: desiredLod,
+                currentLod: currentLod
+            )
+            let radius = SceneDirtyMotionPolicy.glesMeshRadius(
+                scale: scale,
+                hasOwnerAvatar: hasOwnerAvatar,
+                attachmentMinRadius: attachmentMinRadius
+            )
+            let transparent = SceneDirtyMotionPolicy.isTransparentFace(
+                useAlphaMask: useAlphaMask,
+                alpha: alpha,
+                bomClearAlphaSkin: bomClearAlphaSkin,
+                texHasAlpha: texHasAlpha
+            )
+            let fallbackAction = SceneDirtyMotionPolicy.glesFrame(
+                structuralChanged: structuralChanged,
+                forceSync: forceSync,
+                motionOverflowed: motionOverflowed,
+                motionCount: motionCount,
+                nanosSinceSync: nanosSinceSync
+            )
+            return (effectiveLod, changed, radius, transparent, fallbackAction)
         }
 
         // MARK: - Procedural Mesh Packing Helpers
