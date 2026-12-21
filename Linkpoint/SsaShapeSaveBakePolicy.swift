@@ -360,3 +360,76 @@ enum SsaWearableAssetCodec {
         return out
     }
 }
+
+// MARK: - ShapeSyncFallbackLabels (session 1726)
+
+/// Android a9618a04: BodyShapeStudio's shape-sync and
+/// rebake actions now pass the localized
+/// settings_outfits_error_shape_sync_failed /
+/// bom_layer_error_rebake_unavailable fallbacks (x11)
+/// instead of surfacing hardcoded English defaults.
+/// iOS has no generic exception fallback at those call
+/// sites -- SsaShapeSyncCoordinator failures carry
+/// specific messages (not-connected, missing
+/// UpdateAvatarAppearance cap, HTTP detail) that must
+/// not be flattened to a generic string -- so this
+/// seam carries the localized generic fallbacks,
+/// resolved in the in-app locale, for the first
+/// generic-failure surface. Blank, raw-key,
+/// placeholder, or control-character catalog values
+/// degrade per-field to English.
+struct ShapeSyncFallbackLabels: Equatable {
+    var shapeSyncFailed = "Shape sync failed."
+    var rebakeUnavailable = "Rebake unavailable"
+
+    static let english = ShapeSyncFallbackLabels()
+
+    static func localized(
+        in locale: Locale
+    ) -> ShapeSyncFallbackLabels {
+        resolve { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> ShapeSyncFallbackLabels {
+        ShapeSyncFallbackLabels(
+            shapeSyncFailed: plain(
+                localized(
+                    L10n.Shell.Outfits
+                        .errorShapeSyncFailed),
+                rawKey: L10n.Shell.Outfits
+                    .errorShapeSyncFailed.rawValue,
+                androidKey:
+                    "settings_outfits_error_shape_sync_failed"
+            ) ?? english.shapeSyncFailed,
+            rebakeUnavailable: plain(
+                localized(
+                    L10n.Shell.Outfits
+                        .errorRebakeUnavailable),
+                rawKey: L10n.Shell.Outfits
+                    .errorRebakeUnavailable.rawValue,
+                androidKey:
+                    "bom_layer_error_rebake_unavailable"
+            ) ?? english.rebakeUnavailable)
+    }
+
+    private static func plain(
+        _ value: String, rawKey: String,
+        androidKey: String
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              trimmed != rawKey,
+              trimmed != androidKey,
+              !trimmed.contains("%"),
+              !trimmed.contains("{"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters
+                      .contains($0)
+              })
+        else { return nil }
+        return trimmed
+    }
+}

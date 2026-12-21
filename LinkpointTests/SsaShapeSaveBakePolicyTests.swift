@@ -173,3 +173,76 @@ final class SsaShapeSaveBakePolicyTests: XCTestCase {
         XCTAssertFalse(SsaShapeSaveBakePolicy.chipActions(slotCode: 99).editInShapeStudio)
     }
 }
+
+
+final class ShapeSyncFallbackLabelsTests: XCTestCase {
+    func testEnglishFallbacks() {
+        XCTAssertEqual(
+            ShapeSyncFallbackLabels.english
+                .shapeSyncFailed,
+            "Shape sync failed.")
+        XCTAssertEqual(
+            ShapeSyncFallbackLabels.english
+                .rebakeUnavailable,
+            "Rebake unavailable")
+    }
+
+    func testResolveUsesLocalizedValues() {
+        let labels = ShapeSyncFallbackLabels.resolve {
+            $0 == L10n.Shell.Outfits.errorShapeSyncFailed
+                ? "Form-Synchronisierung fehlgeschlagen."
+                : "Neu backen nicht verfügbar"
+        }
+        XCTAssertEqual(
+            labels.shapeSyncFailed,
+            "Form-Synchronisierung fehlgeschlagen.")
+        XCTAssertEqual(
+            labels.rebakeUnavailable,
+            "Neu backen nicht verfügbar")
+    }
+
+    func testResolveDegradesPerFieldToEnglish() {
+        for bad in ["", "  ",
+                    "shell.outfits.error_shape_sync_failed",
+                    "settings_outfits_error_shape_sync_failed",
+                    "Shape sync %1$@ failed.",
+                    "Shape sync {name} failed.",
+                    "Shape sync failed.\u{0007}"] {
+            let labels = ShapeSyncFallbackLabels
+                .resolve { _ in bad }
+            XCTAssertEqual(
+                labels.shapeSyncFailed,
+                ShapeSyncFallbackLabels.english
+                    .shapeSyncFailed)
+        }
+        let mixed = ShapeSyncFallbackLabels.resolve {
+            $0 == L10n.Shell.Outfits.errorShapeSyncFailed
+                ? "Échec de la synchronisation de la forme."
+                : "bom_layer_error_rebake_unavailable"
+        }
+        XCTAssertEqual(
+            mixed.shapeSyncFailed,
+            "Échec de la synchronisation de la forme.")
+        XCTAssertEqual(
+            mixed.rebakeUnavailable,
+            ShapeSyncFallbackLabels.english
+                .rebakeUnavailable)
+    }
+
+    func testTypedKeysAndAllKeys() {
+        XCTAssertEqual(
+            L10n.Shell.Outfits.errorShapeSyncFailed
+                .rawValue,
+            "shell.outfits.error_shape_sync_failed")
+        XCTAssertEqual(
+            L10n.Shell.Outfits.errorRebakeUnavailable
+                .rawValue,
+            "shell.outfits.error_rebake_unavailable")
+        XCTAssertTrue(
+            L10n.Shell.Outfits.allKeys.contains(
+                L10n.Shell.Outfits.errorShapeSyncFailed))
+        XCTAssertTrue(
+            L10n.Shell.Outfits.allKeys.contains(
+                L10n.Shell.Outfits.errorRebakeUnavailable))
+    }
+}
