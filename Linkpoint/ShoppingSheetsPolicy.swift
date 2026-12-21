@@ -136,12 +136,21 @@ enum ObjectBuySheetLogic {
         price > 0 && balance != nil && balance! < price
     }
 
-    static func formatNextOwnerPerms(mask: Int64) -> String {
+    static func formatNextOwnerPerms(
+        mask: Int64,
+        labels: ObjectBuyNextOwnerPermLabels = .english
+    ) -> String {
         var parts: [String] = []
-        if mask & permCopy != 0 { parts.append("Copy") }
-        if mask & permModify != 0 { parts.append("Modify") }
-        if mask & permTransfer != 0 { parts.append("Transfer") }
-        return parts.isEmpty ? "No transfer" : parts.joined(separator: " · ")
+        if mask & permCopy != 0 { parts.append(labels.copy) }
+        if mask & permModify != 0 {
+            parts.append(labels.modify)
+        }
+        if mask & permTransfer != 0 {
+            parts.append(labels.transfer)
+        }
+        return parts.isEmpty
+            ? labels.noTransfer
+            : parts.joined(separator: " · ")
     }
 
     static func deliverySummary(saleType: Int, objectName: String) -> String {
@@ -327,13 +336,21 @@ struct ShoppingTaskItem: Equatable, Identifiable {
         (ownerMask & ObjectBuySheetLogic.permModify) != 0
     }
 
-    var permissionSummary: String {
+    func permissionSummary(
+        labels: ObjectBuyNextOwnerPermLabels = .english
+    ) -> String {
         let ownerAccess = canModify ? "Mod" : "No-Mod"
-        return "\(ownerAccess) · Next: \(ObjectBuySheetLogic.formatNextOwnerPerms(mask: nextOwnerMask))"
+        let next = ObjectBuySheetLogic.formatNextOwnerPerms(
+            mask: nextOwnerMask, labels: labels)
+        return "\(ownerAccess) · Next: \(next)"
     }
 
-    var subtitle: String {
-        "\(typeLabel) · \(ObjectBuySheetLogic.formatNextOwnerPerms(mask: nextOwnerMask))"
+    func subtitle(
+        labels: ObjectBuyNextOwnerPermLabels = .english
+    ) -> String {
+        let perms = ObjectBuySheetLogic.formatNextOwnerPerms(
+            mask: nextOwnerMask, labels: labels)
+        return "\(typeLabel) · \(perms)"
     }
 }
 
@@ -727,5 +744,83 @@ enum BidiIsolationPolicy {
             }
         }
         return depth == 1
+    }
+}
+
+// MARK: - ObjectBuyNextOwnerPermLabels (session 1673)
+
+/// Android e3e2b16a: localized object-buy next-owner
+/// permission labels. Copy/Modify/Transfer reuse the
+/// existing upload permission keys (shell.common.copy,
+/// shell.upload.modify/transfer); No transfer is the new
+/// commerce_object_buy_perm_no_transfer catalog key,
+/// verbatim Android x11. English defaults reproduce the
+/// previous literals; blank, raw-key, control-character,
+/// or placeholder catalog values degrade per-field to
+/// English (cycle-822/830 shape). iOS parameters: sheet
+/// contained-item subtitle and contents-row permission
+/// summary, both in the in-app locale; VoiceOver reads
+/// the same rendered text. The contents row's Mod/No-Mod
+/// and Next: prefixes stay English (not in Android's
+/// chunk, disclosed).
+struct ObjectBuyNextOwnerPermLabels: Equatable {
+    var copy = "Copy"
+    var modify = "Modify"
+    var transfer = "Transfer"
+    var noTransfer = "No transfer"
+
+    static let english = ObjectBuyNextOwnerPermLabels()
+
+    static func localized(
+        in locale: Locale
+    ) -> ObjectBuyNextOwnerPermLabels {
+        resolve { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> ObjectBuyNextOwnerPermLabels {
+        ObjectBuyNextOwnerPermLabels(
+            copy: plain(
+                localized(L10n.Shell.Common.copy),
+                key: L10n.Shell.Common.copy,
+                androidKey: "upload_perm_copy"
+            ) ?? english.copy,
+            modify: plain(
+                localized(L10n.Shell.Upload.modify),
+                key: L10n.Shell.Upload.modify,
+                androidKey: "upload_perm_modify"
+            ) ?? english.modify,
+            transfer: plain(
+                localized(L10n.Shell.Upload.transfer),
+                key: L10n.Shell.Upload.transfer,
+                androidKey: "upload_perm_transfer"
+            ) ?? english.transfer,
+            noTransfer: plain(
+                localized(
+                    L10n.Shell.Upload.objectBuyPermNoTransfer
+                ),
+                key: L10n.Shell.Upload.objectBuyPermNoTransfer,
+                androidKey:
+                    "commerce_object_buy_perm_no_transfer"
+            ) ?? english.noTransfer
+        )
+    }
+
+    private static func plain(
+        _ value: String, key: L10nKey, androidKey: String
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        guard !trimmed.isEmpty,
+              trimmed != key.rawValue,
+              trimmed != androidKey,
+              !trimmed.contains("%"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        return trimmed
     }
 }
