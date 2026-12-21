@@ -323,6 +323,12 @@ struct GamepadMappingDiagramView: View {
             Text(roleLabel)
                 .linkpointFont(.caption)
                 .foregroundStyle(.secondary)
+            Text(GamepadHotspotStateLabels.deflection(
+                x: liveStickOffset(for: clickButton).x,
+                y: liveStickOffset(for: clickButton).y,
+                locale: locale))
+                .linkpointFont(.caption2)
+                .foregroundStyle(.secondary)
             HStack(spacing: 8) {
                 Circle()
                     .fill(Color.secondary.opacity(0.2))
@@ -402,7 +408,21 @@ struct GamepadMappingDiagramView: View {
         .buttonStyle(.plain)
         .accessibilityLabel("\(localizedButtonName(button)), \(WorldInputConfig.shortActionLabel(bound))")
         .accessibilityHint(L10n.Shell.Ui.rebind.formatted(in: locale, ["v1": "\(localizedButtonName(button))", "v2": "\(GamepadButtonLabelKeys.localizedHint(for: button, locale: locale, fallback: spec?.secondLifeHint ?? ""))"]))
-        .accessibilityValue(pressed ? "Pressed" : "Not pressed")
+        .accessibilityValue(hotspotStateValue(button: button, pressed: pressed))
+    }
+
+    private func hotspotStateValue(
+        button: WorldGamepadButton, pressed: Bool
+    ) -> String {
+        let pull: Float
+        switch button {
+        case .l2: pull = live.leftTrigger
+        case .r2: pull = live.rightTrigger
+        default: pull = 0
+        }
+        return GamepadHotspotStateLabels.stateValue(
+            pressed: pressed, analogPull: pull,
+            locale: locale) ?? "Not pressed"
     }
 
     private func buttonBackgroundShape(_ shape: DiagramButtonShape) -> some Shape {
@@ -673,5 +693,140 @@ enum GamepadButtonLabelKeys {
         return resolve(
             pair.hint.localized(in: locale),
             key: pair.hint.rawValue, fallback: fallback)
+    }
+}
+
+
+// Session 1701 (iOS): controller hotspot state + stick
+// deflection labels (Android 45ac1b21). The diagram's
+// pressed accessibility value was hardcoded English and
+// the stick cards showed live deflection only as a puck
+// offset VoiceOver cannot see. Templates carry exactly
+// one %1$lld token; anything else degrades to English.
+enum GamepadHotspotStateLabels {
+    static func quantizePercent10(_ value: Float) -> Int {
+        guard value.isFinite else { return 0 }
+        let clamped = min(max(value, 0), 1)
+        return Int((clamped * 10).rounded()) * 10
+    }
+
+    static func quantizeSignedPercent10(
+        _ value: Float
+    ) -> Int {
+        guard value.isFinite else { return 0 }
+        let clamped = min(max(value, -1), 1)
+        return Int((clamped * 10).rounded()) * 10
+    }
+
+    static func plain(
+        _ key: L10nKey, fallback: String,
+        resolve: (L10nKey) -> String
+    ) -> String {
+        let value = GamepadButtonLabelKeys.resolve(
+            resolve(key), key: key.rawValue,
+            fallback: fallback)
+        return value.contains("%") ? fallback : value
+    }
+
+    static func template(
+        _ key: L10nKey, fallback: String, percent: Int,
+        resolve: (L10nKey) -> String
+    ) -> String {
+        let raw = GamepadButtonLabelKeys.resolve(
+            resolve(key), key: key.rawValue,
+            fallback: fallback)
+        let parts = raw.components(
+            separatedBy: "%1$lld")
+        guard parts.count == 2 else {
+            return fallback
+                .replacingOccurrences(
+                    of: "%1$lld", with: "\(percent)")
+                .replacingOccurrences(
+                    of: "%%", with: "%")
+        }
+        return raw
+            .replacingOccurrences(
+                of: "%1$lld", with: "\(percent)")
+            .replacingOccurrences(of: "%%", with: "%")
+    }
+
+    /// Pressed / Pulled % composition for a diagram
+    /// hotspot; nil when neither applies so the caller
+    /// keeps its existing not-pressed wording.
+    static func stateValue(
+        pressed: Bool, analogPull: Float,
+        resolve: (L10nKey) -> String
+    ) -> String? {
+        var parts: [String] = []
+        if pressed {
+            parts.append(plain(
+                L10n.Shell.Gamepad.mappingStatePressed,
+                fallback: "Pressed", resolve: resolve))
+        }
+        let pull = quantizePercent10(analogPull)
+        if pull > 0 {
+            parts.append(template(
+                L10n.Shell.Gamepad.mappingStatePulled,
+                fallback: "Pulled %1$lld%%",
+                percent: pull, resolve: resolve))
+        }
+        return parts.isEmpty
+            ? nil : parts.joined(separator: ", ")
+    }
+
+    static func stateValue(
+        pressed: Bool, analogPull: Float,
+        locale: Locale
+    ) -> String? {
+        stateValue(
+            pressed: pressed, analogPull: analogPull
+        ) { $0.localized(in: locale) }
+    }
+
+    /// Centered, or quantized left/right + up/down
+    /// deflection (Android analog-stick description).
+    static func deflection(
+        x: Float, y: Float,
+        resolve: (L10nKey) -> String
+    ) -> String {
+        let qx = quantizeSignedPercent10(x)
+        let qy = quantizeSignedPercent10(y)
+        if qx == 0 && qy == 0 {
+            return plain(
+                L10n.Shell.Gamepad.stickCentered,
+                fallback: "centered", resolve: resolve)
+        }
+        var parts: [String] = []
+        if qx < 0 {
+            parts.append(template(
+                L10n.Shell.Gamepad.stickDeflectionLeft,
+                fallback: "left %1$lld%%",
+                percent: -qx, resolve: resolve))
+        } else if qx > 0 {
+            parts.append(template(
+                L10n.Shell.Gamepad.stickDeflectionRight,
+                fallback: "right %1$lld%%",
+                percent: qx, resolve: resolve))
+        }
+        if qy < 0 {
+            parts.append(template(
+                L10n.Shell.Gamepad.stickDeflectionUp,
+                fallback: "up %1$lld%%",
+                percent: -qy, resolve: resolve))
+        } else if qy > 0 {
+            parts.append(template(
+                L10n.Shell.Gamepad.stickDeflectionDown,
+                fallback: "down %1$lld%%",
+                percent: qy, resolve: resolve))
+        }
+        return parts.joined(separator: ", ")
+    }
+
+    static func deflection(
+        x: Float, y: Float, locale: Locale
+    ) -> String {
+        deflection(x: x, y: y) {
+            $0.localized(in: locale)
+        }
     }
 }

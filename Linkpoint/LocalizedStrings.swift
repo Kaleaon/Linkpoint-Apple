@@ -2274,13 +2274,20 @@ extension LocalizedStrings.Shell {
         public static let leftStickHorizontalAxis = L10nKey(rawValue: "shell.gamepad.left_stick_horizontal_axis")
         public static let liveCapturePressAPad = L10nKey(rawValue: "shell.gamepad.live_capture_press_a_pad")
         public static let liveController = L10nKey(rawValue: "shell.gamepad.live_controller")
+        public static let mappingStatePressed = L10nKey(rawValue: "settings_controller_mapping_state_pressed")
+        public static let mappingStatePulled = L10nKey(rawValue: "settings_controller_mapping_state_pulled")
         public static let restore = L10nKey(rawValue: "shell.gamepad.restore")
         public static let restoreSlStandard = L10nKey(rawValue: "shell.gamepad.restore_sl_standard")
+        public static let stickCentered = L10nKey(rawValue: "settings_controller_stick_centered")
+        public static let stickDeflectionDown = L10nKey(rawValue: "settings_controller_stick_deflection_down")
+        public static let stickDeflectionLeft = L10nKey(rawValue: "settings_controller_stick_deflection_left")
+        public static let stickDeflectionRight = L10nKey(rawValue: "settings_controller_stick_deflection_right")
+        public static let stickDeflectionUp = L10nKey(rawValue: "settings_controller_stick_deflection_up")
         public static let theDiagramEditsTheSame = L10nKey(rawValue: "shell.gamepad.the_diagram_edits_the_same")
         public static let thisReplacesTheCurrentController = L10nKey(rawValue: "shell.gamepad.this_replaces_the_current_controller")
         public static let unbind = L10nKey(rawValue: "shell.gamepad.unbind")
         public static let unbound = L10nKey(rawValue: "shell.gamepad.unbound")
-        public static let allKeys: [L10nKey] = [buttonA, buttonASlHint, buttonB, buttonBSlHint, buttonDpadDown, buttonDpadDownSlHint, buttonDpadLeft, buttonDpadLeftSlHint, buttonDpadRight, buttonDpadRightSlHint, buttonDpadUp, buttonDpadUpSlHint, buttonL1, buttonL1SlHint, buttonL2, buttonL2SlHint, buttonR1, buttonR1SlHint, buttonR2, buttonR2SlHint, buttonSelect, buttonSelectSlHint, buttonStart, buttonStartSlHint, buttonThumbl, buttonThumblSlHint, buttonThumbr, buttonThumbrSlHint, buttonX, buttonXSlHint, buttonY, buttonYSlHint, clearPad, controllerDiagram, controllerPreset, leftStickHorizontalAxis, liveCapturePressAPad, liveController, restore, restoreSlStandard, theDiagramEditsTheSame, thisReplacesTheCurrentController, unbind, unbound]
+        public static let allKeys: [L10nKey] = [mappingStatePressed, mappingStatePulled, stickCentered, stickDeflectionDown, stickDeflectionLeft, stickDeflectionRight, stickDeflectionUp, buttonA, buttonASlHint, buttonB, buttonBSlHint, buttonDpadDown, buttonDpadDownSlHint, buttonDpadLeft, buttonDpadLeftSlHint, buttonDpadRight, buttonDpadRightSlHint, buttonDpadUp, buttonDpadUpSlHint, buttonL1, buttonL1SlHint, buttonL2, buttonL2SlHint, buttonR1, buttonR1SlHint, buttonR2, buttonR2SlHint, buttonSelect, buttonSelectSlHint, buttonStart, buttonStartSlHint, buttonThumbl, buttonThumblSlHint, buttonThumbr, buttonThumbrSlHint, buttonX, buttonXSlHint, buttonY, buttonYSlHint, clearPad, controllerDiagram, controllerPreset, leftStickHorizontalAxis, liveCapturePressAPad, liveController, restore, restoreSlStandard, theDiagramEditsTheSame, thisReplacesTheCurrentController, unbind, unbound]
     }
 
     public enum Gestures {

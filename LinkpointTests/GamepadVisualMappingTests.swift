@@ -210,3 +210,101 @@ final class GamepadButtonLabelKeysTests: XCTestCase {
             "A / Croix")
     }
 }
+
+
+final class GamepadHotspotStateLabelsTests: XCTestCase {
+    private func resolve(
+        _ table: [String: String]
+    ) -> (L10nKey) -> String {
+        { table[$0.rawValue] ?? $0.rawValue }
+    }
+
+    func testQuantizePercent10() {
+        XCTAssertEqual(
+            GamepadHotspotStateLabels
+                .quantizePercent10(0), 0)
+        XCTAssertEqual(
+            GamepadHotspotStateLabels
+                .quantizePercent10(0.04), 0)
+        XCTAssertEqual(
+            GamepadHotspotStateLabels
+                .quantizePercent10(0.44), 40)
+        XCTAssertEqual(
+            GamepadHotspotStateLabels
+                .quantizePercent10(1.4), 100)
+        XCTAssertEqual(
+            GamepadHotspotStateLabels
+                .quantizePercent10(.nan), 0)
+        XCTAssertEqual(
+            GamepadHotspotStateLabels
+                .quantizeSignedPercent10(-0.44), -40)
+        XCTAssertEqual(
+            GamepadHotspotStateLabels
+                .quantizeSignedPercent10(-2), -100)
+    }
+
+    func testStateValueComposition() {
+        let table = [
+            "settings_controller_mapping_state_pressed":
+                "Appuye",
+            "settings_controller_mapping_state_pulled":
+                "Tire %1$lld%%",
+        ]
+        XCTAssertNil(
+            GamepadHotspotStateLabels.stateValue(
+                pressed: false, analogPull: 0,
+                resolve: resolve(table)))
+        XCTAssertEqual(
+            GamepadHotspotStateLabels.stateValue(
+                pressed: true, analogPull: 0,
+                resolve: resolve(table)),
+            "Appuye")
+        XCTAssertEqual(
+            GamepadHotspotStateLabels.stateValue(
+                pressed: true, analogPull: 0.44,
+                resolve: resolve(table)),
+            "Appuye, Tire 40%")
+    }
+
+    func testStateValueDegradesToEnglish() {
+        XCTAssertEqual(
+            GamepadHotspotStateLabels.stateValue(
+                pressed: false, analogPull: 0.9,
+                resolve: resolve([:])),
+            "Pulled 90%")
+        let bad = [
+            "settings_controller_mapping_state_pulled":
+                "Tire sans jeton",
+        ]
+        XCTAssertEqual(
+            GamepadHotspotStateLabels.stateValue(
+                pressed: false, analogPull: 0.5,
+                resolve: resolve(bad)),
+            "Pulled 50%")
+    }
+
+    func testDeflection() {
+        let table = [
+            "settings_controller_stick_centered":
+                "centre",
+            "settings_controller_stick_deflection_left":
+                "gauche %1$lld%%",
+            "settings_controller_stick_deflection_up":
+                "haut %1$lld%%",
+        ]
+        XCTAssertEqual(
+            GamepadHotspotStateLabels.deflection(
+                x: 0.01, y: -0.02,
+                resolve: resolve(table)),
+            "centre")
+        XCTAssertEqual(
+            GamepadHotspotStateLabels.deflection(
+                x: -0.44, y: -0.21,
+                resolve: resolve(table)),
+            "gauche 40%, haut 20%")
+        XCTAssertEqual(
+            GamepadHotspotStateLabels.deflection(
+                x: 0.5, y: 0.5, resolve: resolve([:])),
+            "right 50%, down 50%")
+    }
+}

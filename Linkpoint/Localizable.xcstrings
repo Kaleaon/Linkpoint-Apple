@@ -93715,6 +93715,503 @@
           }
         }
       },
+      "settings_controller_mapping_state_pressed": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "مضغوط"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Gedrückt"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Pressed"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Pulsado"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Pressé"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Premuto"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "押下中"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "눌림"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Pressionado"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Нажато"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "已按下"
+            }
+          }
+        }
+      },
+      "settings_controller_mapping_state_pulled": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "مسحوب %1$lld%%"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Gezogen %1$lld%%"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Pulled %1$lld%%"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Tirado %1$lld%%"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Tiré à %1$lld%%"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Tirato %1$lld%%"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "引かれ %1$lld%%"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "당김 %1$lld%%"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Puxado %1$lld%%"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Спуск %1$lld%%"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "拉动 %1$lld%%"
+            }
+          }
+        }
+      },
+      "settings_controller_stick_centered": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "في المنتصف"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "zentriert"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "centered"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "centrado"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "centré"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "centrato"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "中央"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "중앙"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "centralizado"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "по центру"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "居中"
+            }
+          }
+        }
+      },
+      "settings_controller_stick_deflection_down": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "أسفل %1$lld%%"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "nach unten %1$lld%%"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "down %1$lld%%"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "abajo %1$lld%%"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "bas %1$lld%%"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "giù %1$lld%%"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "下 %1$lld%%"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "아래 %1$lld%%"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "baixo %1$lld%%"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "вниз %1$lld%%"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "向下 %1$lld%%"
+            }
+          }
+        }
+      },
+      "settings_controller_stick_deflection_left": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "يسار %1$lld%%"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "links %1$lld%%"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "left %1$lld%%"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "izquierda %1$lld%%"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "gauche %1$lld%%"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "sinistra %1$lld%%"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "左 %1$lld%%"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "왼쪽 %1$lld%%"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "esquerda %1$lld%%"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "влево %1$lld%%"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "向左 %1$lld%%"
+            }
+          }
+        }
+      },
+      "settings_controller_stick_deflection_right": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "يمين %1$lld%%"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "rechts %1$lld%%"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "right %1$lld%%"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "derecha %1$lld%%"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "droite %1$lld%%"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "destra %1$lld%%"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "右 %1$lld%%"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "오른쪽 %1$lld%%"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "direita %1$lld%%"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "вправо %1$lld%%"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "向右 %1$lld%%"
+            }
+          }
+        }
+      },
+      "settings_controller_stick_deflection_up": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "أعلى %1$lld%%"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "nach oben %1$lld%%"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "up %1$lld%%"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "arriba %1$lld%%"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "haut %1$lld%%"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "su %1$lld%%"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "上 %1$lld%%"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "위 %1$lld%%"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "cima %1$lld%%"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "вверх %1$lld%%"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "向上 %1$lld%%"
+            }
+          }
+        }
+      },
     "settings_outfit_bom_dialogs_rebake": {
       "localizations": {
         "ar": {
