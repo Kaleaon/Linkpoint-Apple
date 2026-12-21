@@ -30,3 +30,71 @@ final class PeopleResidentFallbackPolicyTests: XCTestCase {
         XCTAssertEqual(name("", hide: true), "A resident")
     }
 }
+
+/// Session 1676: Android 9926675d people presence/follow.
+final class PeoplePresenceAndFollowLabelsTests: XCTestCase {
+    func testEnglishPresenceStatusAndFollow() {
+        let labels = PeoplePresenceAndFollowLabels.english
+        XCTAssertEqual(labels.presenceLabel(online: true), "Online")
+        XCTAssertEqual(labels.presenceLabel(online: false), "Offline")
+        XCTAssertEqual(labels.presenceLabel(online: nil),
+                       "Status unknown")
+        XCTAssertEqual(labels.statusLabel(online: true, blocked: true),
+                       "Online · Blocked")
+        XCTAssertEqual(labels.statusLabel(online: nil, blocked: false),
+                       "Status unknown")
+        XCTAssertEqual(labels.followLabel(isFollowing: false), "Follow")
+        XCTAssertEqual(labels.followLabel(isFollowing: true), "Stop")
+    }
+
+    func testLocalizedResolveTrimsAndKeepsValues() {
+        let values = [
+            "shell.people.presence_online": "  Verbunden ",
+            "shell.people.presence_offline": "Getrennt",
+            "shell.people.status_unknown": "Status unbekannt",
+            "shell.people.badge_blocked": "Blockiert",
+            "shell.people.follow": "Folgen",
+            "shell.people.stop": "Stoppen",
+        ]
+        let labels = PeoplePresenceAndFollowLabels.resolve {
+            values[$0.rawValue] ?? $0.rawValue
+        }
+        XCTAssertEqual(labels.online, "Verbunden")
+        XCTAssertEqual(labels.statusLabel(online: nil, blocked: true),
+                       "Status unbekannt · Blockiert")
+        XCTAssertEqual(labels.followLabel(isFollowing: false), "Folgen")
+    }
+
+    func testDegradationPerFieldToEnglish() {
+        let labels = PeoplePresenceAndFollowLabels.resolve { key in
+            switch key.rawValue {
+            case "shell.people.presence_online": return "   "
+            case "shell.people.presence_offline":
+                return "shell.people.presence_offline"
+            case "shell.people.status_unknown":
+                return "social_people_status_unknown"
+            case "shell.people.badge_blocked": return "Blocked %1$@"
+            case "shell.people.follow": return "Fol\u{0007}gen"
+            default: return "Stoppen"
+            }
+        }
+        XCTAssertEqual(labels.online, "Online")
+        XCTAssertEqual(labels.offline, "Offline")
+        XCTAssertEqual(labels.statusUnknown, "Status unknown")
+        XCTAssertEqual(labels.blocked, "Blocked")
+        XCTAssertEqual(labels.follow, "Follow")
+        XCTAssertEqual(labels.stop, "Stoppen")
+    }
+
+    func testPeopleKeysRegistered() {
+        let raw = Set(L10n.Shell.People.allKeys.map(\.rawValue))
+        XCTAssertTrue(raw.isSuperset(of: [
+            "shell.people.presence_online",
+            "shell.people.presence_offline",
+            "shell.people.status_unknown",
+            "shell.people.badge_blocked",
+            "shell.people.follow",
+            "shell.people.stop",
+        ]))
+    }
+}

@@ -23,6 +23,7 @@ struct NewFileAgentInventoryRequest: Equatable, Sendable {
     let nextOwnerMask: Int
     let everyoneMask: Int
     let groupMask: Int
+    let assetResources: MeshAssetResourcesQuote?
 
     init(
         folderId: UUID,
@@ -33,7 +34,8 @@ struct NewFileAgentInventoryRequest: Equatable, Sendable {
         expectedUploadCost: Int = 10,
         nextOwnerMask: Int = AssetUploadLogic.fullPermissionsMask,
         everyoneMask: Int = 0,
-        groupMask: Int = 0
+        groupMask: Int = 0,
+        assetResources: MeshAssetResourcesQuote? = nil
     ) {
         self.folderId = folderId
         self.name = name
@@ -44,13 +46,26 @@ struct NewFileAgentInventoryRequest: Equatable, Sendable {
         self.nextOwnerMask = nextOwnerMask
         self.everyoneMask = everyoneMask
         self.groupMask = groupMask
+        self.assetResources = assetResources
     }
 }
 
-/// Parsed Step 1 response containing the one-time uploader URL and server fee quote.
+/// Parsed Step 1 response containing the one-time uploader URL, server fee quote,
+/// and optional mesh Land Impact weight breakdown.
 struct CapabilityUploaderQuote: Equatable, Sendable {
     let uploaderURL: URL
     let uploadPrice: Int
+    let landImpactWeights: MeshLandImpactWeights?
+
+    init(
+        uploaderURL: URL,
+        uploadPrice: Int,
+        landImpactWeights: MeshLandImpactWeights? = nil
+    ) {
+        self.uploaderURL = uploaderURL
+        self.uploadPrice = uploadPrice
+        self.landImpactWeights = landImpactWeights
+    }
 }
 
 /// Parsed Step 2 completion receipt containing the created/updated asset UUID
@@ -68,6 +83,25 @@ struct PreparedAssetUploadPayload: Equatable, Sendable {
     let payload: Data
     let sanitizedName: String
     let sanitizedDescription: String
+    let assetResources: MeshAssetResourcesQuote?
+
+    init(
+        assetType: String,
+        inventoryType: String,
+        expectedUploadCost: Int,
+        payload: Data,
+        sanitizedName: String,
+        sanitizedDescription: String,
+        assetResources: MeshAssetResourcesQuote? = nil
+    ) {
+        self.assetType = assetType
+        self.inventoryType = inventoryType
+        self.expectedUploadCost = expectedUploadCost
+        self.payload = payload
+        self.sanitizedName = sanitizedName
+        self.sanitizedDescription = sanitizedDescription
+        self.assetResources = assetResources
+    }
 }
 
 /// Pure-Swift local payload validation and encoding for all six `UploadAssetKind`
@@ -84,10 +118,18 @@ enum AssetUploadPayloadPreparer {
         bytes: Data,
         inspection: AssetInspection? = nil,
         fileName: String? = nil,
-        animationOptions: BvhAnimationOptions = BvhAnimationOptions()
+        animationOptions: BvhAnimationOptions = BvhAnimationOptions(),
+        defaultAssetName: String = "Uploaded Asset"
     ) throws -> PreparedAssetUploadPayload {
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let sanitizedName = String((trimmedName.isEmpty ? "Uploaded Asset" : trimmedName).prefix(maxNameLength))
+        let trimmedDefault = defaultAssetName
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let fallbackName = trimmedDefault.isEmpty
+            ? "Uploaded Asset" : trimmedDefault
+        let sanitizedName = String(
+            (trimmedName.isEmpty ? fallbackName : trimmedName)
+                .prefix(maxNameLength)
+        )
         let sanitizedDescription = String(
             description.trimmingCharacters(in: .whitespacesAndNewlines).prefix(maxDescriptionLength)
         )
@@ -95,10 +137,22 @@ enum AssetUploadPayloadPreparer {
         switch kind {
         case .mesh:
             let meshBytes: Data
+            let meshAssetResources: MeshAssetResourcesQuote?
             if case .mesh(let meshInspection) = inspection {
                 meshBytes = meshInspection.llMeshBytes
+                meshAssetResources = AssetUploadLogic.buildMeshAssetResourcesQuote(
+                    for: meshInspection,
+                    name: sanitizedName
+                )
             } else {
                 meshBytes = bytes
+                meshAssetResources = !bytes.isEmpty
+                    ? MeshAssetResourcesQuote(
+                        meshName: sanitizedName,
+                        highLodBytes: bytes.count,
+                        meshPayloadBytes: bytes
+                    )
+                    : nil
             }
             guard !meshBytes.isEmpty else {
                 throw AssetUploadBridgeError.invalidPayload("Mesh payload is empty. Convert or select a valid mesh first.")
@@ -109,7 +163,8 @@ enum AssetUploadPayloadPreparer {
                 expectedUploadCost: kind.expectedUploadCostLinden,
                 payload: meshBytes,
                 sanitizedName: sanitizedName,
-                sanitizedDescription: sanitizedDescription
+                sanitizedDescription: sanitizedDescription,
+                assetResources: meshAssetResources
             )
 
         case .image:
@@ -136,7 +191,7 @@ enum AssetUploadPayloadPreparer {
             }
             let effectiveFileName = fileName ?? sanitizedName
             if AssetUploadLogic.isBvhAnimation(bytes: bytes, fileName: effectiveFileName, inspection: inspection) ||
-                BvhToAnimEncoder.isBvhData(bytes, fileName: effectiveFileName) {
+                BvhAnimationEncoder.isBvhData(bytes, fileName: effectiveFileName) {
                 let encodedAnim: Data
                 do {
                     encodedAnim = try AssetUploadLogic.prepareAnimationPayload(
@@ -272,7 +327,8 @@ enum InventoryUploadLlsdCodec {
             expectedUploadCost: request.expectedUploadCost,
             nextOwnerMask: request.nextOwnerMask,
             everyoneMask: request.everyoneMask,
-            groupMask: request.groupMask
+            groupMask: request.groupMask,
+            assetResources: request.assetResources
         )
     }
 
@@ -376,7 +432,14 @@ enum InventoryUploadLlsdCodec {
             return .failure(.invalidUploaderUrl)
         }
         let price = LlsdXmlCodec.parseIntValue(map["upload_price"]) ?? 0
-        return .success(CapabilityUploaderQuote(uploaderURL: uploaderURL, uploadPrice: max(price, 0)))
+        let weights = LlsdXmlCodec.parseLandImpactWeights(from: map)
+        return .success(
+            CapabilityUploaderQuote(
+                uploaderURL: uploaderURL,
+                uploadPrice: max(price, 0),
+                landImpactWeights: weights
+            )
+        )
     }
 
     static func parseStep2CompletionResponse(
@@ -447,12 +510,15 @@ final class InventoryCapabilityUploadClient: Sendable {
     private let transport: any CapabilityHTTPTransport
     private let ephemeralTransport: EphemeralCapabilityHTTPTransport?
 
-    init(transport: (any CapabilityHTTPTransport)? = nil) {
+    init(
+        transport: (any CapabilityHTTPTransport)? = nil,
+        endpointSecurityPolicy: EndpointSecurityPolicy = .publicOnly
+    ) {
         if let transport {
             self.transport = transport
             self.ephemeralTransport = transport as? EphemeralCapabilityHTTPTransport
         } else {
-            let ephemeral = EphemeralCapabilityHTTPTransport()
+            let ephemeral = EphemeralCapabilityHTTPTransport(policy: endpointSecurityPolicy)
             self.transport = ephemeral
             self.ephemeralTransport = ephemeral
         }
@@ -461,6 +527,23 @@ final class InventoryCapabilityUploadClient: Sendable {
     /// Exposes the ephemeral `URLSessionConfiguration` for unit tests.
     var sessionConfiguration: URLSessionConfiguration? {
         ephemeralTransport?.configuration
+    }
+
+    /// Exposes the ephemeral `URLSessionDelegate` for unit tests.
+    var sessionDelegate: URLSessionDelegate? {
+        ephemeralTransport?.sessionDelegate
+    }
+
+    /// Updates the active grid `EndpointSecurityPolicy` on the underlying
+    /// ephemeral transport if the policy changed.
+    func updateEndpointSecurityPolicy(_ policy: EndpointSecurityPolicy) {
+        ephemeralTransport?.updatePolicy(policy)
+    }
+
+    /// Invalidates the current session and resets the underlying transport
+    /// policy on grid switch or logout.
+    func resetEndpointSecurityPolicy(to policy: EndpointSecurityPolicy = .publicOnly) {
+        ephemeralTransport?.resetAndInvalidate(policy: policy)
     }
 
     /// Step 1: requests a fee quote and one-time uploader URL from `NewFileAgentInventory`.
@@ -618,6 +701,8 @@ final class InventoryCapabilityUploadClient: Sendable {
             (data, response) = try await transport.send(req)
         } catch let error as AssetUploadBridgeError {
             throw error
+        } catch let error as EndpointBlockedError {
+            throw AssetUploadBridgeError.blockedBySecurityPolicy(error.message)
         } catch {
             throw AssetUploadBridgeError.transportError(error.localizedDescription)
         }
@@ -648,6 +733,8 @@ final class InventoryCapabilityUploadClient: Sendable {
             (data, response) = try await transport.send(req)
         } catch let error as AssetUploadBridgeError {
             throw error
+        } catch let error as EndpointBlockedError {
+            throw AssetUploadBridgeError.blockedBySecurityPolicy(error.message)
         } catch {
             throw AssetUploadBridgeError.transportError(error.localizedDescription)
         }

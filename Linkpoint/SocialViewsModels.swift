@@ -161,6 +161,7 @@ struct ResidentProfileTarget: Identifiable, Equatable {
     let isMuted: Bool
     let isSelf: Bool
     let loadState: ResidentProfileLoadState
+    let notes: String?
 
     var hasValidUUID: Bool { id != ResidentProfile.nilUUID }
     var displayName: String { name.isEmpty ? id.uuidString : name }
@@ -187,7 +188,8 @@ struct ResidentProfileTarget: Identifiable, Equatable {
         distanceMeters: Double? = nil,
         isMuted: Bool = false,
         isSelf: Bool = false,
-        loadState: ResidentProfileLoadState = .pendingBaseVerb
+        loadState: ResidentProfileLoadState = .pendingBaseVerb,
+        notes: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -211,6 +213,7 @@ struct ResidentProfileTarget: Identifiable, Equatable {
         self.isMuted = isMuted
         self.isSelf = isSelf
         self.loadState = loadState
+        self.notes = notes
     }
 }
 
@@ -220,6 +223,21 @@ struct ImConversationSummary: Identifiable, Equatable {
     let partnerName: String
     let entries: [ImChatEntry]
     let lastTimestampMs: Int64?
+    let hasIncomingMention: Bool
+
+    init(
+        id: UUID,
+        partnerName: String,
+        entries: [ImChatEntry],
+        lastTimestampMs: Int64?,
+        hasIncomingMention: Bool = false
+    ) {
+        self.id = id
+        self.partnerName = partnerName
+        self.entries = entries
+        self.lastTimestampMs = lastTimestampMs
+        self.hasIncomingMention = hasIncomingMention
+    }
 
     var lastEntry: ImChatEntry? { entries.last }
 }
@@ -240,6 +258,7 @@ enum ImThreadGrouper {
     ) -> [ImConversationSummary] {
         var grouped: [UUID: [ImChatEntry]] = [:]
         var partnerNames: [UUID: String] = [:]
+        var incomingMentionPartners: Set<UUID> = []
 
         for friend in friends where !friend.name.isEmpty {
             partnerNames[friend.id] = friend.name
@@ -255,8 +274,13 @@ enum ImThreadGrouper {
 
         for entry in entries {
             grouped[entry.partnerId, default: []].append(entry)
-            if !entry.outgoing && !entry.fromName.isEmpty {
-                partnerNames[entry.partnerId] = entry.fromName
+            if !entry.outgoing {
+                if !entry.fromName.isEmpty {
+                    partnerNames[entry.partnerId] = entry.fromName
+                }
+                if entry.isMention {
+                    incomingMentionPartners.insert(entry.partnerId)
+                }
             }
         }
 
@@ -272,7 +296,8 @@ enum ImThreadGrouper {
                 id: partnerId,
                 partnerName: fallbackName,
                 entries: partnerEntries,
-                lastTimestampMs: partnerEntries.last?.timestampMs
+                lastTimestampMs: partnerEntries.last?.timestampMs,
+                hasIncomingMention: incomingMentionPartners.contains(partnerId)
             )
         }
 

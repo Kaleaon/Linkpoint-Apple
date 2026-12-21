@@ -340,7 +340,7 @@ public final class DockedSessionWindow {
     /// here: it stays in the strip (pass 3 migrates it later).
     public static let migratedIds: Set<String> = [
         "world_3d", "chat", "chat.im", "friends", "radar", "map",
-        "teleport", "parcel", "objects", "notices",
+        "teleport", "parcel", "region_estate", "objects", "notices",
         "offers", "settings", "camera", "voice",
         "profile", "groups", "transactions", "search", "inventory",
         "mute_list", "area_search", "blacklist", "animation_override",

@@ -470,6 +470,27 @@ public struct ResidentGlobalPosition: Equatable, Sendable {
     public var hasPosition: Bool {
         x > 0 || y > 0
     }
+
+    /// Converts a Second Life region handle and local region coordinates into global grid coordinates.
+    public static func from(
+        regionHandle: Int64,
+        localPosition: (x: Double, y: Double, z: Double)?
+    ) -> ResidentGlobalPosition {
+        guard regionHandle != 0 else {
+            return ResidentGlobalPosition(x: 0, y: 0, z: 0)
+        }
+        let unsigned = UInt64(bitPattern: regionHandle)
+        let regionOriginX = Double(unsigned >> 32)
+        let regionOriginY = Double(unsigned & 0xFFFF_FFFF)
+        let localX = min(255.0, max(0.0, localPosition?.x ?? 128.0))
+        let localY = min(255.0, max(0.0, localPosition?.y ?? 128.0))
+        let localZ = min(4096.0, max(0.0, localPosition?.z ?? 25.0))
+        return ResidentGlobalPosition(
+            x: regionOriginX + localX,
+            y: regionOriginY + localY,
+            z: localZ
+        )
+    }
 }
 
 /// One profile pick returned by `AgentProfile` / `AvatarPicksReply` / `PickInfoReply`.
@@ -646,6 +667,7 @@ public struct ResidentProfileDetails: Equatable, Sendable {
     public let groups: [ResidentProfileGroup]
     public let allowPublish: Bool
     public let isOnline: Bool?
+    public let notes: String?
 
     public init(
         bio: String? = nil,
@@ -661,7 +683,8 @@ public struct ResidentProfileDetails: Equatable, Sendable {
         classifiedsLoadState: AsyncLoadState<[ResidentProfileClassified]>? = nil,
         groups: [ResidentProfileGroup] = [],
         allowPublish: Bool = true,
-        isOnline: Bool? = nil
+        isOnline: Bool? = nil,
+        notes: String? = nil
     ) {
         self.bio = bio
         self.firstLifeBio = firstLifeBio
@@ -677,6 +700,7 @@ public struct ResidentProfileDetails: Equatable, Sendable {
         self.groups = groups
         self.allowPublish = allowPublish
         self.isOnline = isOnline
+        self.notes = notes
     }
 }
 
@@ -758,6 +782,341 @@ public enum AgentProfileUpdateCodec {
         <key>profile_url</key><string>\(escapedUrl)</string>\
         </map></llsd>
         """
+    }
+}
+
+/// Editable draft submitted via `PickInfoUpdate` (Low 185).
+public struct ResidentProfilePickDraft: Identifiable, Equatable, Sendable {
+    public var id: UUID { pickId }
+    public var pickId: UUID
+    public var name: String
+    public var description: String
+    public var simName: String
+    public var parcelName: String
+    public var parcelId: UUID?
+    public var snapshotId: UUID?
+    public var posGlobal: ResidentGlobalPosition
+    public var topPick: Bool
+    public var sortOrder: Int
+    public var enabled: Bool
+    public var isNew: Bool
+
+    public init(
+        pickId: UUID = UUID(),
+        name: String = "",
+        description: String = "",
+        simName: String = "",
+        parcelName: String = "",
+        parcelId: UUID? = nil,
+        snapshotId: UUID? = nil,
+        posGlobal: ResidentGlobalPosition = ResidentGlobalPosition(x: 0, y: 0, z: 0),
+        topPick: Bool = false,
+        sortOrder: Int = 0,
+        enabled: Bool = true,
+        isNew: Bool = true
+    ) {
+        self.pickId = pickId
+        self.name = name
+        self.description = description
+        self.simName = simName
+        self.parcelName = parcelName
+        self.parcelId = parcelId == ResidentProfile.nilUUID ? nil : parcelId
+        self.snapshotId = snapshotId == ResidentProfile.nilUUID ? nil : snapshotId
+        self.posGlobal = posGlobal
+        self.topPick = topPick
+        self.sortOrder = sortOrder
+        self.enabled = enabled
+        self.isNew = isNew
+    }
+
+    public init(from pick: ResidentProfilePick) {
+        self.init(
+            pickId: pick.id,
+            name: pick.name,
+            description: pick.description,
+            simName: pick.simName,
+            parcelName: "",
+            parcelId: pick.parcelId,
+            snapshotId: pick.snapshotId,
+            posGlobal: pick.posGlobal ?? ResidentGlobalPosition(x: 0, y: 0, z: 0),
+            topPick: false,
+            sortOrder: 0,
+            enabled: true,
+            isNew: false
+        )
+    }
+}
+
+/// Maturity level encoded into `ClassifiedInfoUpdate.ClassifiedFlags`.
+public enum ResidentClassifiedMaturity: Int, CaseIterable, Identifiable, Equatable, Sendable {
+    case general = 0
+    case moderate = 1
+    case adult = 2
+
+    public var id: Int { rawValue }
+
+    public var title: String {
+        switch self {
+        case .general: return "General"
+        case .moderate: return "Moderate"
+        case .adult: return "Adult"
+        }
+    }
+
+    public var flagBits: Int {
+        switch self {
+        case .general: return 0x00
+        case .moderate: return 0x01
+        case .adult: return 0x02
+        }
+    }
+
+    public init(fromClassifiedFlags flags: Int) {
+        if (flags & 0x02) != 0 {
+            self = .adult
+        } else if (flags & 0x01) != 0 {
+            self = .moderate
+        } else {
+            self = .general
+        }
+    }
+}
+
+/// Second Life classified category IDs matching `ResidentProfileClassified.categoryLabel`.
+public enum ResidentClassifiedCategory: Int, CaseIterable, Identifiable, Equatable, Sendable {
+    case any = 0
+    case shopping = 1
+    case landRental = 2
+    case propertyRental = 3
+    case specialAttraction = 4
+    case newProducts = 5
+    case employment = 6
+    case wanted = 7
+    case service = 8
+    case personal = 9
+
+    public var id: Int { rawValue }
+
+    public var title: String {
+        switch self {
+        case .any: return "Any"
+        case .shopping: return "Shopping"
+        case .landRental: return "Land Rental"
+        case .propertyRental: return "Property Rental"
+        case .specialAttraction: return "Special Attraction"
+        case .newProducts: return "New Products"
+        case .employment: return "Employment"
+        case .wanted: return "Wanted"
+        case .service: return "Service"
+        case .personal: return "Personal"
+        }
+    }
+}
+
+/// Editable draft submitted via `ClassifiedInfoUpdate` (Low 45).
+public struct ResidentProfileClassifiedDraft: Identifiable, Equatable, Sendable {
+    /// `CLASS_FLAG_AUTO_RENEW` (`1 << 5`) from Second Life `llclassifiedflags.h`.
+    public static let autoRenewFlagBit = 0x20
+
+    public var id: UUID { classifiedId }
+    public var classifiedId: UUID
+    public var name: String
+    public var description: String
+    public var category: Int
+    public var maturity: ResidentClassifiedMaturity
+    public var autoRenew: Bool
+    public var priceForListing: Int
+    public var simName: String
+    public var parcelName: String
+    public var parcelId: UUID?
+    public var parentEstate: Int
+    public var snapshotId: UUID?
+    public var posGlobal: ResidentGlobalPosition
+    public var isNew: Bool
+    public var originalPrice: Int
+
+    public init(
+        classifiedId: UUID = UUID(),
+        name: String = "",
+        description: String = "",
+        category: Int = ResidentClassifiedCategory.shopping.rawValue,
+        maturity: ResidentClassifiedMaturity = .general,
+        autoRenew: Bool = false,
+        priceForListing: Int = 50,
+        simName: String = "",
+        parcelName: String = "",
+        parcelId: UUID? = nil,
+        parentEstate: Int = 0,
+        snapshotId: UUID? = nil,
+        posGlobal: ResidentGlobalPosition = ResidentGlobalPosition(x: 0, y: 0, z: 0),
+        isNew: Bool = true,
+        originalPrice: Int = 0
+    ) {
+        self.classifiedId = classifiedId
+        self.name = name
+        self.description = description
+        self.category = category
+        self.maturity = maturity
+        self.autoRenew = autoRenew
+        self.priceForListing = priceForListing
+        self.simName = simName
+        self.parcelName = parcelName
+        self.parcelId = parcelId == ResidentProfile.nilUUID ? nil : parcelId
+        self.parentEstate = parentEstate
+        self.snapshotId = snapshotId == ResidentProfile.nilUUID ? nil : snapshotId
+        self.posGlobal = posGlobal
+        self.isNew = isNew
+        self.originalPrice = originalPrice
+    }
+
+    public init(from classified: ResidentProfileClassified) {
+        self.init(
+            classifiedId: classified.id,
+            name: classified.name,
+            description: classified.description,
+            category: classified.category,
+            maturity: ResidentClassifiedMaturity(fromClassifiedFlags: classified.classifiedFlags),
+            autoRenew: (classified.classifiedFlags & Self.autoRenewFlagBit) != 0,
+            priceForListing: classified.priceForListing,
+            simName: classified.simName,
+            parcelName: classified.parcelName,
+            parcelId: classified.parcelId,
+            parentEstate: 0,
+            snapshotId: classified.snapshotId,
+            posGlobal: classified.posGlobal ?? ResidentGlobalPosition(x: 0, y: 0, z: 0),
+            isNew: false,
+            originalPrice: classified.priceForListing
+        )
+    }
+
+    /// Packed `ClassifiedFlags` byte sent on the wire in `ClassifiedInfoUpdate`.
+    public var classifiedFlags: Int {
+        maturity.flagBits | (autoRenew ? Self.autoRenewFlagBit : 0)
+    }
+
+    /// Second Life charges L$ when creating a new classified or increasing the listing price.
+    public var requiresFeeConfirmation: Bool {
+        if isNew {
+            return true
+        }
+        return priceForListing > originalPrice
+    }
+
+    /// Additional L$ charged on this update (full price for new listings, or increase delta when editing).
+    public var feeConfirmationAmount: Int {
+        if isNew {
+            return max(0, priceForListing)
+        }
+        return max(0, priceForListing - originalPrice)
+    }
+}
+
+/// Pure-Swift validation and normalization rules for profile picks, classifieds, and private notes.
+public enum ResidentProfileWriteValidator {
+    public static let maxPickNameLength = 63
+    public static let maxPickDescriptionLength = 1023
+    public static let maxClassifiedNameLength = 63
+    public static let maxClassifiedDescriptionLength = 255
+    public static let maxClassifiedPrice = 999_999
+    public static let maxNotesLength = 1023
+
+    /// Returns `true` when `value` contains disallowed ASCII/Unicode control scalars.
+    private static func containsDisallowedControlCharacters(_ value: String, allowNewlines: Bool) -> Bool {
+        for scalar in value.unicodeScalars {
+            if scalar == "\0" {
+                return true
+            }
+            if CharacterSet.controlCharacters.contains(scalar) {
+                if allowNewlines, scalar == "\n" || scalar == "\r" || scalar == "\t" {
+                    continue
+                }
+                return true
+            }
+        }
+        return false
+    }
+
+    /// Validates a pick draft before transmitting `PickInfoUpdate`.
+    public static func validatePick(_ draft: ResidentProfilePickDraft) -> String? {
+        let trimmedName = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmedName.isEmpty {
+            return "Pick title cannot be empty."
+        }
+        if trimmedName.count > maxPickNameLength {
+            return "Pick title must be \(maxPickNameLength) characters or fewer."
+        }
+        if containsDisallowedControlCharacters(trimmedName, allowNewlines: false) {
+            return "Pick title cannot contain line breaks or control characters."
+        }
+        if draft.description.count > maxPickDescriptionLength {
+            return "Pick description must be \(maxPickDescriptionLength) characters or fewer."
+        }
+        if containsDisallowedControlCharacters(draft.description, allowNewlines: true) {
+            return "Pick description contains unsupported control characters."
+        }
+        return nil
+    }
+
+    /// Returns a trimmed, validated pick draft ready for `PickInfoUpdate`, or `nil` if invalid.
+    public static func normalizedPick(_ draft: ResidentProfilePickDraft) -> ResidentProfilePickDraft? {
+        guard validatePick(draft) == nil else { return nil }
+        var copy = draft
+        copy.name = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        copy.description = draft.description.trimmingCharacters(in: .whitespacesAndNewlines)
+        return copy
+    }
+
+    /// Validates a classified draft before transmitting `ClassifiedInfoUpdate`.
+    public static func validateClassified(_ draft: ResidentProfileClassifiedDraft) -> String? {
+        let trimmedName = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmedName.isEmpty {
+            return "Classified title cannot be empty."
+        }
+        if trimmedName.count > maxClassifiedNameLength {
+            return "Classified title must be \(maxClassifiedNameLength) characters or fewer."
+        }
+        if containsDisallowedControlCharacters(trimmedName, allowNewlines: false) {
+            return "Classified title cannot contain line breaks or control characters."
+        }
+        if draft.description.count > maxClassifiedDescriptionLength {
+            return "Classified description must be \(maxClassifiedDescriptionLength) characters or fewer."
+        }
+        if containsDisallowedControlCharacters(draft.description, allowNewlines: true) {
+            return "Classified description contains unsupported control characters."
+        }
+        if ResidentClassifiedCategory(rawValue: draft.category) == nil {
+            return "Choose a valid classified category."
+        }
+        if draft.priceForListing < 0 || draft.priceForListing > maxClassifiedPrice {
+            return "Listing price must be between L$0 and L$\(maxClassifiedPrice)."
+        }
+        return nil
+    }
+
+    /// Returns a trimmed, validated classified draft ready for `ClassifiedInfoUpdate`, or `nil` if invalid.
+    public static func normalizedClassified(_ draft: ResidentProfileClassifiedDraft) -> ResidentProfileClassifiedDraft? {
+        guard validateClassified(draft) == nil else { return nil }
+        var copy = draft
+        copy.name = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        copy.description = draft.description.trimmingCharacters(in: .whitespacesAndNewlines)
+        return copy
+    }
+
+    /// Validates private resident notes before transmitting `AvatarNotesUpdate`.
+    public static func validateNotes(_ raw: String) -> String? {
+        if raw.count > maxNotesLength {
+            return "Notes must be \(maxNotesLength) characters or fewer."
+        }
+        if containsDisallowedControlCharacters(raw, allowNewlines: true) {
+            return "Notes contain unsupported control characters."
+        }
+        return nil
+    }
+
+    /// Returns normalized notes ready for `AvatarNotesUpdate`, or `nil` when invalid.
+    public static func normalizedNotes(_ raw: String) -> String? {
+        guard validateNotes(raw) == nil else { return nil }
+        return raw.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
 

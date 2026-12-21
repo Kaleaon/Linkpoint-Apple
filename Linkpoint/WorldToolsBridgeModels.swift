@@ -29,6 +29,8 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
     public var updateParcelProperties: Bool
     public var updateParcelAccessList: Bool
     public var returnParcelObjects: Bool
+    public var parcelObjectOwners: Bool
+    public var returnParcelObjectsByOwner: Bool
     public var fetchEstateCovenant: Bool
     public var buyParcel: Bool
     public var deedParcel: Bool
@@ -78,6 +80,14 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
     public var groupBans: Bool
     public var groupRoleMutations: Bool
     public var groupInfoUpdate: Bool
+    public var groupLandParcels: Bool
+    public var groupLandContribution: Bool
+    public var groupAccounting: Bool
+
+    // Region & Estate Administration (RegionInfo, EstateOwnerMessage, LandStat)
+    public var requestRegionInfo: Bool
+    public var estateOwnerMessage: Bool
+    public var landStatTopObjects: Bool
 
     public init(
         objectProperties: Bool = false,
@@ -98,6 +108,8 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         updateParcelProperties: Bool = false,
         updateParcelAccessList: Bool = false,
         returnParcelObjects: Bool = false,
+        parcelObjectOwners: Bool = false,
+        returnParcelObjectsByOwner: Bool = false,
         fetchEstateCovenant: Bool = false,
         buyParcel: Bool = false,
         deedParcel: Bool = false,
@@ -135,7 +147,13 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         groupEject: Bool = false,
         groupBans: Bool = false,
         groupRoleMutations: Bool = false,
-        groupInfoUpdate: Bool = false
+        groupInfoUpdate: Bool = false,
+        groupLandParcels: Bool = false,
+        groupLandContribution: Bool = false,
+        groupAccounting: Bool = false,
+        requestRegionInfo: Bool = false,
+        estateOwnerMessage: Bool = false,
+        landStatTopObjects: Bool = false
     ) {
         self.objectProperties = objectProperties
         self.taskInventory = taskInventory
@@ -155,6 +173,8 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         self.updateParcelProperties = updateParcelProperties
         self.updateParcelAccessList = updateParcelAccessList
         self.returnParcelObjects = returnParcelObjects
+        self.parcelObjectOwners = parcelObjectOwners
+        self.returnParcelObjectsByOwner = returnParcelObjectsByOwner
         self.fetchEstateCovenant = fetchEstateCovenant
         self.buyParcel = buyParcel
         self.deedParcel = deedParcel
@@ -190,6 +210,12 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         self.groupBans = groupBans
         self.groupRoleMutations = groupRoleMutations
         self.groupInfoUpdate = groupInfoUpdate
+        self.groupLandParcels = groupLandParcels
+        self.groupLandContribution = groupLandContribution
+        self.groupAccounting = groupAccounting
+        self.requestRegionInfo = requestRegionInfo
+        self.estateOwnerMessage = estateOwnerMessage
+        self.landStatTopObjects = landStatTopObjects
     }
 
     public static let none = LinkpointBaseCapabilities()
@@ -213,6 +239,8 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         updateParcelProperties: true,
         updateParcelAccessList: true,
         returnParcelObjects: true,
+        parcelObjectOwners: true,
+        returnParcelObjectsByOwner: true,
         fetchEstateCovenant: true,
         buyParcel: true,
         deedParcel: true,
@@ -247,7 +275,13 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         groupEject: true,
         groupBans: true,
         groupRoleMutations: true,
-        groupInfoUpdate: true
+        groupInfoUpdate: true,
+        groupLandParcels: true,
+        groupLandContribution: true,
+        groupAccounting: true,
+        requestRegionInfo: true,
+        estateOwnerMessage: true,
+        landStatTopObjects: true
     )
 
     public static let loadUrlEventSelectors: [String] = [
@@ -305,8 +339,39 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
 
     public var supportsSlice2AnyParcelMutation: Bool {
         updateParcelProperties || updateParcelAccessList || returnParcelObjects
+            || returnParcelObjectsByOwner
             || buyParcel || deedParcel || abandonParcel || sellParcel
     }
+
+    public var supportsRegionEstateAny: Bool {
+        requestRegionInfo || estateOwnerMessage || landStatTopObjects || fetchEstateCovenant
+    }
+
+    public static let parcelObjectOwnersTimeoutSelectors: [String] = [
+        "requestParcelObjectOwnersLocalId:timeoutMs:completionHandler:",
+        "requestParcelObjectOwnersParcelId:timeoutMs:completionHandler:",
+    ]
+
+    public static let parcelObjectOwnersSimpleSelectors: [String] = [
+        "requestParcelObjectOwnersLocalId:completionHandler:",
+        "requestParcelObjectOwnersParcelId:completionHandler:",
+    ]
+
+    public static let parcelObjectOwnersSelectors: [String] =
+        parcelObjectOwnersTimeoutSelectors + parcelObjectOwnersSimpleSelectors
+
+    public static let returnParcelObjectsByOwnerWithTypeSelectors: [String] = [
+        "returnParcelObjectsLocalId:returnType:ownerIds:",
+        "returnParcelObjectsParcelId:returnType:ownerIds:",
+    ]
+
+    public static let returnParcelObjectsOwnerListOnlySelectors: [String] = [
+        "returnParcelObjectsLocalId:ownerIds:",
+        "returnParcelObjectsParcelId:ownerIds:",
+    ]
+
+    public static let returnParcelObjectsByOwnerSelectors: [String] =
+        returnParcelObjectsByOwnerWithTypeSelectors + returnParcelObjectsOwnerListOnlySelectors
 
     public var supportsCreatorMaterialCommits: Bool {
         objectImageWrite || modifyMaterialParams
@@ -408,6 +473,7 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
                 "estateOwnerId",
             ]),
             updateParcelProperties: hasAny([
+                "updateParcelPropertiesLocalId:name:description:musicUrl:mediaUrl:flags:salePrice:authBuyerId:obscureMusic:obscureMedia:",
                 "updateParcelPropertiesLocalId:name:description:musicUrl:mediaUrl:flags:",
                 "updateParcelPropertiesLocalId:name:description:musicUrl:mediaUrl:flags:salePrice:authBuyerId:",
                 "updateParcelPropertiesParcelId:name:description:musicUrl:mediaUrl:flags:",
@@ -420,6 +486,8 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
                 "returnParcelObjectsLocalId:returnType:",
                 "returnParcelObjectsParcelId:returnType:",
             ]),
+            parcelObjectOwners: hasAny(Self.parcelObjectOwnersSelectors),
+            returnParcelObjectsByOwner: hasAny(Self.returnParcelObjectsByOwnerSelectors),
             fetchEstateCovenant: hasAny([
                 "requestEstateCovenant",
                 "requestEstateCovenantWithCompletionHandler:",
@@ -441,6 +509,7 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
                 "abandonLandLocalId:",
             ]),
             sellParcel: hasAny([
+                "updateParcelPropertiesLocalId:name:description:musicUrl:mediaUrl:flags:salePrice:authBuyerId:obscureMusic:obscureMedia:",
                 "updateParcelPropertiesLocalId:name:description:musicUrl:mediaUrl:flags:salePrice:authBuyerId:",
             ]),
             muteListSync: hasAny([
@@ -546,6 +615,28 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
             ]),
             groupInfoUpdate: hasAny([
                 "updateGroupInfoGroupId:charter:showInList:insigniaId:membershipFee:openEnrollment:allowPublish:maturePublish:",
+            ]),
+            groupLandParcels: hasAny([
+                "requestGroupOwnedParcelsGroupId:timeoutMs:completionHandler:",
+                "requestGroupOwnedParcelsGroupId:completionHandler:",
+            ]),
+            groupLandContribution: hasAny([
+                "setGroupContributionGroupId:contribution:",
+            ]),
+            groupAccounting: hasAny([
+                "requestGroupAccountSummaryGroupId:intervalDays:currentInterval:timeoutMs:completionHandler:",
+                "requestGroupAccountDetailsGroupId:intervalDays:currentInterval:timeoutMs:completionHandler:",
+                "requestGroupAccountTransactionsGroupId:intervalDays:currentInterval:timeoutMs:completionHandler:",
+            ]),
+            requestRegionInfo: hasAny([
+                "requestRegionInfoTimeoutMs:completionHandler:",
+                "requestRegionInfo",
+            ]),
+            estateOwnerMessage: hasAny([
+                "sendEstateOwnerMessageMethod:invoice:params:",
+            ]),
+            landStatTopObjects: hasAny([
+                "requestLandStatReportType:filter:timeoutMs:completionHandler:",
             ])
         )
     }
@@ -934,7 +1025,9 @@ public struct ParcelPropertyUpdateDraft: Equatable, Sendable {
     public var descriptionText: String
     public var musicUrl: String
     public var mediaUrl: String
-    public var flags: Int
+    public var obscureMusic: Bool
+    public var obscureMedia: Bool
+    public var flags: UInt32
     public var salePrice: Int?
     public var authorizedBuyerId: UUID?
     public var updatesSaleInfo: Bool
@@ -944,7 +1037,9 @@ public struct ParcelPropertyUpdateDraft: Equatable, Sendable {
         descriptionText: String,
         musicUrl: String,
         mediaUrl: String,
-        flags: Int,
+        obscureMusic: Bool = false,
+        obscureMedia: Bool = false,
+        flags: UInt32,
         salePrice: Int? = nil,
         authorizedBuyerId: UUID? = nil,
         updatesSaleInfo: Bool = false
@@ -953,6 +1048,8 @@ public struct ParcelPropertyUpdateDraft: Equatable, Sendable {
         self.descriptionText = descriptionText
         self.musicUrl = musicUrl
         self.mediaUrl = mediaUrl
+        self.obscureMusic = obscureMusic
+        self.obscureMedia = obscureMedia
         self.flags = flags
         self.salePrice = salePrice
         self.authorizedBuyerId = authorizedBuyerId

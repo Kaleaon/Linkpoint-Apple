@@ -547,13 +547,14 @@ public enum NotificationCenterPolicy {
         return unread > 99 ? "99+" : String(unread)
     }
 
-    public static func bellAccessibilityLabel(unread: Int, hasCaution: Bool,
-                                              doNotDisturb: Bool) -> String {
-        var label = "Notifications"
-        if unread > 0 { label += ", \(unread) unread" }
-        if hasCaution { label += ", security warning pending" }
-        if doNotDisturb { label += ", Do Not Disturb enabled" }
-        return label
+    public static func bellAccessibilityLabel(
+        unread: Int, hasCaution: Bool, doNotDisturb: Bool,
+        labels: NotificationBellAndCalendarChooserLabels = .english
+    ) -> String {
+        labels.bellLabel(
+            unread: unread, hasCaution: hasCaution,
+            doNotDisturb: doNotDisturb
+        )
     }
 
     // DND suppresses offer banners, script-dialog cards and
@@ -667,5 +668,270 @@ public enum NotificationCenterPolicy {
 
     public static func typingIndicatorLabel(name: String) -> String {
         "\(name) is typing…"
+    }
+}
+
+// MARK: - NotificationBellAndCalendarChooserLabels (session 1670)
+
+/// Android 91ff625e: localized notification-bell
+/// VoiceOver fragments (unread count, security warning,
+/// Do Not Disturb) and the calendar .ics share chooser
+/// title. English defaults reproduce the Android
+/// literals; blank, raw-key, control-character, or
+/// wrong-placeholder catalog values degrade per-field
+/// to English (cycle-822/830 shape). The base
+/// "Notifications" label reuses the existing
+/// shell.notifications.title key, as Android reuses
+/// its drawer-title key.
+struct NotificationBellAndCalendarChooserLabels: Equatable {
+    var notifications = "Notifications"
+    var unreadTemplate = "%1$lld unread"
+    var securityWarning = "security warning pending"
+    var doNotDisturb = "Do Not Disturb enabled"
+    var saveEventChooserTitle = "Save event"
+
+    static let english =
+        NotificationBellAndCalendarChooserLabels()
+
+    static func localized(
+        in locale: Locale
+    ) -> NotificationBellAndCalendarChooserLabels {
+        resolve { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> NotificationBellAndCalendarChooserLabels {
+        NotificationBellAndCalendarChooserLabels(
+            notifications: plain(
+                localized(L10n.Shell.Notifications.title),
+                key: L10n.Shell.Notifications.title,
+                androidKey:
+                    "shell_notification_center_notifications"
+            ) ?? english.notifications,
+            unreadTemplate: template(
+                localized(L10n.Shell.Notifications.bellUnreadCd),
+                key: L10n.Shell.Notifications.bellUnreadCd,
+                androidKey: "shell_notification_bell_unread_cd"
+            ) ?? english.unreadTemplate,
+            securityWarning: plain(
+                localized(
+                    L10n.Shell.Notifications
+                        .bellSecurityWarningCd
+                ),
+                key: L10n.Shell.Notifications
+                    .bellSecurityWarningCd,
+                androidKey:
+                    "shell_notification_bell_security_warning_cd"
+            ) ?? english.securityWarning,
+            doNotDisturb: plain(
+                localized(
+                    L10n.Shell.Notifications.bellDoNotDisturbCd
+                ),
+                key: L10n.Shell.Notifications
+                    .bellDoNotDisturbCd,
+                androidKey:
+                    "shell_notification_bell_do_not_disturb_cd"
+            ) ?? english.doNotDisturb,
+            saveEventChooserTitle: plain(
+                localized(
+                    L10n.Shell.Calendar.saveEventChooserTitle
+                ),
+                key: L10n.Shell.Calendar.saveEventChooserTitle,
+                androidKey:
+                    "social_calendar_save_event_chooser_title"
+            ) ?? english.saveEventChooserTitle
+        )
+    }
+
+    /// Bell VoiceOver label: base label plus the
+    /// fragments that apply, comma-joined exactly as
+    /// Android builds its content description.
+    func bellLabel(
+        unread: Int, hasCaution: Bool, doNotDisturb dnd: Bool
+    ) -> String {
+        var label = notifications
+        if unread > 0 {
+            label += ", " + unreadTemplate.replacingOccurrences(
+                of: "%1$lld", with: String(unread)
+            )
+        }
+        if hasCaution { label += ", " + securityWarning }
+        if dnd { label += ", " + doNotDisturb }
+        return label
+    }
+
+    private static func plain(
+        _ value: String, key: L10nKey, androidKey: String
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        guard !trimmed.isEmpty,
+              trimmed != key.rawValue,
+              trimmed != androidKey,
+              !trimmed.contains("%"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        return trimmed
+    }
+
+    private static func template(
+        _ value: String, key: L10nKey, androidKey: String
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        guard trimmed != key.rawValue,
+              trimmed != androidKey,
+              trimmed.components(separatedBy: "%1$lld").count == 2,
+              !trimmed.replacingOccurrences(
+                  of: "%1$lld", with: ""
+              ).contains("%"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        return trimmed
+    }
+}
+
+// MARK: - ScriptCautionAndGroupNoticeLabels (session 1671)
+
+/// Android 190ba614: localized script-caution assertive
+/// announcement (title, object, owner, warning body) and
+/// the group-notice link source-label fallback for a
+/// blank notice title. English defaults reproduce the
+/// Android literals; blank, raw-key, control-character,
+/// or wrong-placeholder catalog values degrade per-field
+/// to English (cycle-822/830 shape). iOS parameters:
+/// VoiceOver label on the caution modal body (Android's
+/// assertive alert announcement); no iOS group-notice
+/// link site exists yet, so the fallback helper is
+/// policy-only until one lands.
+struct ScriptCautionAndGroupNoticeLabels: Equatable {
+    var announcementTemplate =
+        "%1$@ from %2$@, owner %3$@. %4$@"
+    var groupNoticeFallback = "Group Notice"
+
+    static let english =
+        ScriptCautionAndGroupNoticeLabels()
+
+    static func localized(
+        in locale: Locale
+    ) -> ScriptCautionAndGroupNoticeLabels {
+        resolve { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> ScriptCautionAndGroupNoticeLabels {
+        ScriptCautionAndGroupNoticeLabels(
+            announcementTemplate: template(
+                localized(
+                    L10n.Shell.Notifications
+                        .scriptCautionAnnouncement
+                ),
+                key: L10n.Shell.Notifications
+                    .scriptCautionAnnouncement,
+                androidKey:
+                    "social_script_caution_announcement"
+            ) ?? english.announcementTemplate,
+            groupNoticeFallback: plain(
+                localized(
+                    L10n.Shell.Notifications
+                        .groupNoticeFallback
+                ),
+                key: L10n.Shell.Notifications
+                    .groupNoticeFallback,
+                androidKey:
+                    "social_info_group_notice_fallback"
+            ) ?? english.groupNoticeFallback
+        )
+    }
+
+    /// Assertive announcement, single-pass positional
+    /// render: placeholder-looking text inside an
+    /// argument is never re-substituted.
+    func announcement(
+        title: String, object: String,
+        owner: String, body: String
+    ) -> String {
+        let args = [title, object, owner, body]
+        var out = ""
+        var rest = announcementTemplate[...]
+        while let pct = rest.firstIndex(of: "%") {
+            out += rest[..<pct]
+            let tail = rest[pct...]
+            var matched = false
+            for (index, arg) in args.enumerated() {
+                let token = "%\(index + 1)$@"
+                if tail.hasPrefix(token) {
+                    out += arg
+                    rest = tail.dropFirst(token.count)
+                    matched = true
+                    break
+                }
+            }
+            if !matched {
+                out += "%"
+                rest = tail.dropFirst()
+            }
+        }
+        out += rest
+        return out
+    }
+
+    /// Android `title.ifBlank { fallback }` for the
+    /// group-notice link source label.
+    func groupNoticeSourceLabel(title: String) -> String {
+        title.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        ).isEmpty ? groupNoticeFallback : title
+    }
+
+    private static func plain(
+        _ value: String, key: L10nKey, androidKey: String
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        guard !trimmed.isEmpty,
+              trimmed != key.rawValue,
+              trimmed != androidKey,
+              !trimmed.contains("%"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        return trimmed
+    }
+
+    private static func template(
+        _ value: String, key: L10nKey, androidKey: String
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        var stripped = trimmed
+        for n in 1...4 {
+            let token = "%\(n)$@"
+            guard trimmed.components(
+                separatedBy: token
+            ).count == 2 else { return nil }
+            stripped = stripped.replacingOccurrences(
+                of: token, with: ""
+            )
+        }
+        guard trimmed != key.rawValue,
+              trimmed != androidKey,
+              !stripped.contains("%"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        return trimmed
     }
 }

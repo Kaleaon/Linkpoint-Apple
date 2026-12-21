@@ -46,6 +46,13 @@ struct DiagnosticsSummaryView: View {
     let regionName: String
     var embeddedInNavigationStack: Bool = false
     @State private var showingShareSheet = false
+    @State private var showingJsonShareSheet = false
+
+    private var isLocationHiddenByRlva: Bool {
+        RlvaUiGateDecision.decide(
+            store: commerceInventoryStore.rlvaRestrictions
+        ).hideLocation
+    }
 
     /// Region as telemetry may show/export it: hidden under
     /// `@showloc=n` (session 1487), so the summary lines, the
@@ -54,9 +61,7 @@ struct DiagnosticsSummaryView: View {
     private var gatedRegionName: String {
         RlvaUiGateDecision.telemetryRegionName(
             regionName,
-            hideLocation: RlvaUiGateDecision.decide(
-                store: commerceInventoryStore.rlvaRestrictions
-            ).hideLocation
+            hideLocation: isLocationHiddenByRlva
         )
     }
 
@@ -118,6 +123,28 @@ struct DiagnosticsSummaryView: View {
         )
     }
 
+    private func diagnosticsJsonText(nowMs: Int64) -> String {
+        let sceneSnap = renderingSettingsStore.sceneDiagnostics ?? SceneDiagnosticsSnapshot(
+            engineLabel: renderingSettingsStore.renderBackend.shortLabel,
+            drawn: 0,
+            objectsInRegion: 0,
+            culled: 0,
+            avatars: 0,
+            jellyDolls: 0,
+            fps: 0,
+            vramUsedMb: 0,
+            pipelineTelemetry: nil,
+            frameTelemetry: nil
+        )
+        return SceneDiagnosticsFormatter.toJson(
+            snapshot: sceneSnap,
+            regionName: regionName,
+            hideLocation: isLocationHiddenByRlva,
+            timestampMs: nowMs,
+            prettyPrint: true
+        )
+    }
+
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1.0)) { context in
             let nowMs = Int64(context.date.timeIntervalSince1970 * 1_000.0)
@@ -176,6 +203,27 @@ struct DiagnosticsSummaryView: View {
                     .accessibilityLabel(L10n.Shell.Diagnostics.shareSummary.key)
                     .accessibilityIdentifier("diagnostics_share_summary_button")
 
+                    Button {
+                        PlatformBridge.copyToClipboard(diagnosticsJsonText(nowMs: nowMs))
+                        copyConfirmation = L10n.Shell.Diagnostics.jsonCopied.localized(in: locale)
+                    } label: {
+                        Label(L10n.Shell.Diagnostics.copyJson.key, systemImage: "curlybraces")
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel(L10n.Shell.Diagnostics.copyJson.key)
+                    .accessibilityIdentifier("diagnostics_copy_json_button")
+
+                    Button {
+                        showingJsonShareSheet = true
+                    } label: {
+                        Label(L10n.Shell.Diagnostics.shareJson.key, systemImage: "square.and.arrow.up.on.square")
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel(L10n.Shell.Diagnostics.shareJson.key)
+                    .accessibilityIdentifier("diagnostics_share_json_button")
+
                     if let copyConfirmation {
                         Text(copyConfirmation)
                             .linkpointFont(.footnote)
@@ -192,6 +240,9 @@ struct DiagnosticsSummaryView: View {
             .linkpointPoliteStatus("Diagnostics summary loaded, \(lines.count) items")
             .sheet(isPresented: $showingShareSheet) {
                 CrashReportShareSheet(text: exportText)
+            }
+            .sheet(isPresented: $showingJsonShareSheet) {
+                CrashReportShareSheet(text: diagnosticsJsonText(nowMs: nowMs))
             }
         }
         .onAppear {

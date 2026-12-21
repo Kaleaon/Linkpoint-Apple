@@ -314,7 +314,7 @@ struct AreaSearchRangeFilterBar: View {
 /// Area Search result row showing name, owner/ID, distance + rounded `(x, y, z)` coordinates,
 /// sale price or kind badge, an optional one-tap Focus camera button when coordinates are valid,
 /// a one-tap Teleport button (omitted for the local avatar), and a capability-gated row action menu
-/// (Buy, Take, Take Copy, Delete).
+/// (Touch, Buy, Take, Take Copy, Derender, Blacklist, Delete).
 struct AreaSearchResultRowView: View {
     let displayName: String
     let secondaryText: String?
@@ -326,9 +326,12 @@ struct AreaSearchResultRowView: View {
     let onInspect: () -> Void
     let onFocus: (() -> Void)?
     let onTeleport: () -> Void
+    var onTouch: (() -> Void)?
     var onBuy: (() -> Void)?
     var onTake: (() -> Void)?
     var onTakeCopy: (() -> Void)?
+    var onDerender: (() -> Void)?
+    var onDerenderBlacklist: (() -> Void)?
     var onDelete: (() -> Void)?
 
     init(
@@ -342,9 +345,12 @@ struct AreaSearchResultRowView: View {
         onInspect: @escaping () -> Void,
         onFocus: (() -> Void)? = nil,
         onTeleport: @escaping () -> Void,
+        onTouch: (() -> Void)? = nil,
         onBuy: (() -> Void)? = nil,
         onTake: (() -> Void)? = nil,
         onTakeCopy: (() -> Void)? = nil,
+        onDerender: (() -> Void)? = nil,
+        onDerenderBlacklist: (() -> Void)? = nil,
         onDelete: (() -> Void)? = nil
     ) {
         self.displayName = displayName
@@ -357,9 +363,12 @@ struct AreaSearchResultRowView: View {
         self.onInspect = onInspect
         self.onFocus = onFocus
         self.onTeleport = onTeleport
+        self.onTouch = onTouch
         self.onBuy = onBuy
         self.onTake = onTake
         self.onTakeCopy = onTakeCopy
+        self.onDerender = onDerender
+        self.onDerenderBlacklist = onDerenderBlacklist
         self.onDelete = onDelete
     }
 
@@ -437,22 +446,44 @@ struct AreaSearchResultRowView: View {
 
     private var rowActionMenu: some View {
         Menu {
-            if isForSale, let onBuy {
-                Button(action: onBuy) {
-                    Label(L10n.Shell.Docked.areaBuyAction.key, systemImage: "cart")
+            if !actionAvailability.isAvatar {
+                if let onTouch {
+                    Button(action: onTouch) {
+                        Label(L10n.Shell.Docked.touch.key, systemImage: "hand.tap")
+                    }
+                }
+                if isForSale, let onBuy {
+                    Button(action: onBuy) {
+                        Label(L10n.Shell.Docked.areaBuyAction.key, systemImage: "cart")
+                    }
+                }
+                if let onTake {
+                    Button(action: onTake) {
+                        Label(L10n.Shell.Docked.takeObject.key, systemImage: "tray.and.arrow.down")
+                    }
+                }
+                if let onTakeCopy {
+                    Button(action: onTakeCopy) {
+                        Label(L10n.Shell.Docked.takeObjectCopy.key, systemImage: "doc.on.doc")
+                    }
                 }
             }
-            if let onTake {
-                Button(action: onTake) {
-                    Label(L10n.Shell.Docked.takeObject.key, systemImage: "tray.and.arrow.down")
+            if onDerender != nil || onDerenderBlacklist != nil {
+                if !actionAvailability.isAvatar {
+                    Divider()
+                }
+                if let onDerender {
+                    Button(action: onDerender) {
+                        Label(L10n.Shell.Ui.derender.key, systemImage: "eye.slash")
+                    }
+                }
+                if let onDerenderBlacklist {
+                    Button(role: .destructive, action: onDerenderBlacklist) {
+                        Label(L10n.Shell.Ui.blacklist.key, systemImage: "eye.slash.fill")
+                    }
                 }
             }
-            if let onTakeCopy {
-                Button(action: onTakeCopy) {
-                    Label(L10n.Shell.Docked.takeObjectCopy.key, systemImage: "doc.on.doc")
-                }
-            }
-            if let onDelete {
+            if !actionAvailability.isAvatar, let onDelete {
                 Divider()
                 Button(role: .destructive, action: onDelete) {
                     Label(L10n.Shell.Docked.deleteObject.key, systemImage: "trash")

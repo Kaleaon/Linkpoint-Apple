@@ -159,22 +159,8 @@ private struct GroupConversationListView: View {
         actionFeedback = running.transitioned(to: terminal) ?? terminal
     }
 
-    private var conversations: [GroupConversationRow] {
-        let sessionNames = Dictionary(
-            uniqueKeysWithValues: socialChatStore.groupChatSessions.compactMap { row in
-                row.name.map { (row.id, $0) }
-            }
-        )
-        return mergeGroupConversations(
-            memberships: socialChatStore.groupMemberships,
-            activeSessionIds: socialChatStore.groupChatSessions.map(\.id),
-            chatSessionIds: socialChatStore.groupChatEntries.map(\.groupId),
-            notices: socialChatStore.groupNotices,
-            sessionNames: sessionNames
-        )
-    }
-
     var body: some View {
+        let conversations = socialChatStore.groupConversations
         List {
             if actionFeedback.isTerminalBanner,
                let resolvedMessage = resolvedFeedbackMessage571(actionFeedback) {
@@ -214,11 +200,10 @@ private struct GroupConversationListView: View {
                     GroupConversationRowView(
                         hideResidentNames: hideResidentNames,
                         conversation: conversation,
-                        lastMessage: socialChatStore.groupChatEntries
-                            .filter { $0.groupId == conversation.id }.last,
-                        isActive: socialChatStore.groupChatSessions.contains { $0.id == conversation.id },
+                        lastMessage: socialChatStore.lastGroupChatEntryByGroupId[conversation.id],
+                        isActive: socialChatStore.activeGroupSessionIds.contains(conversation.id),
                         isActiveTag: conversation.id == socialChatStore.activeGroupId,
-                        noticeCount: socialChatStore.mergedNotices(for: conversation.id).count,
+                        noticeCount: socialChatStore.groupNoticeCountsByGroupId[conversation.id] ?? 0,
                         unreadCount: socialChatStore.visibleGroupUnreadCount(groupId: conversation.id),
                         isSnoozed: socialChatStore.isGroupSnoozed(groupId: conversation.id),
                         onOpen: { onOpen(conversation.id, conversation.name) },
@@ -496,6 +481,7 @@ struct GroupSessionView: View {
     @Environment(ViewerUriRouter.self) private var viewerUriRouter
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(VoiceStore.self) private var voiceStore
+    @Environment(ChatIntelligenceController.self) private var chatIntelligence
 
     /// `@shownames=n` (session 1483): sender names in the
     /// group/conference transcript anonymise; the group
@@ -515,12 +501,41 @@ struct GroupSessionView: View {
     /// True when rendering an ad-hoc ChatterBox conference IM session.
     var isConference: Bool = false
 
+    @State private var showParticipants = false
     @State private var showNotices = false
     @State private var showNoticeComposer = false
     @State private var showGroupInfo = false
     @State private var text = ""
     @State private var pendingDestructiveAction: PendingDestructiveAction?
     @State private var actionFeedback: (message: String, isError: Bool)?
+    @State private var searchState = TranscriptSearchState()
+    @State private var searchMatches: [TranscriptSearchMatch] = []
+    @State private var showingOlderLogs = false
+
+    private var olderLogChannelKey: String {
+        isConference
+            ? TranscriptSearchEngine.imChannelKey(partnerId: groupId)
+            : TranscriptSearchEngine.groupChannelKey(groupId: groupId)
+    }
+
+    private func recomputeSearchMatches() {
+        guard searchState.hasActiveQuery else {
+            searchMatches = []
+            searchState.syncMatches([])
+            return
+        }
+        let items = TranscriptSearchEngine.searchableItems(
+            from: lines,
+            fallbackSenderName: nil,
+            hideResidentNames: hideResidentNames
+        )
+        let computed = TranscriptSearchEngine.computeTranscriptSearchMatches(
+            items: items,
+            query: searchState.query
+        )
+        searchMatches = computed
+        searchState.syncMatches(computed)
+    }
 
     private var membership: GroupMembership? {
         socialChatStore.groupMemberships.first { $0.id == groupId }
@@ -563,6 +578,54 @@ struct GroupSessionView: View {
         socialChatStore.groupChatEntries.filter { $0.groupId == groupId }
     }
 
+    private var groupThreadKey: String {
+        ChatIntelligenceController.groupThreadKey(groupId)
+    }
+
+    private func digestMessages(for targetGroupId: UUID) -> [ChatDigestMessage] {
+        socialChatStore.groupChatEntries
+            .filter { $0.groupId == targetGroupId }
+            .map { entry in
+                ChatDigestMessage(
+                    id: entry.id,
+                    senderName: hideResidentNames && !entry.outgoing ? "Resident" : entry.fromName,
+                    text: entry.text,
+                    timestampMs: entry.timestampMs,
+                    isOutgoing: entry.outgoing,
+                    isSystem: false
+                )
+            }
+    }
+
+    private func isLatestSenderMuted(for targetGroupId: UUID) -> Bool {
+        guard let latest = socialChatStore.groupChatEntries
+            .last(where: { $0.groupId == targetGroupId && !$0.outgoing }),
+            let senderId = latest.fromId else {
+            return false
+        }
+        return socialChatStore.mutedResidentIds.contains(senderId)
+    }
+
+    private func captureUnreadAndRefreshReplies(for targetGroupId: UUID, title: String) {
+        let key = ChatIntelligenceController.groupThreadKey(targetGroupId)
+        let messages = digestMessages(for: targetGroupId)
+        let unreadCount = max(
+            socialChatStore.groupUnreadCounts[targetGroupId] ?? 0,
+            socialChatStore.chatUnreadCounts.groupCounts[targetGroupId] ?? 0
+        )
+        _ = chatIntelligence.captureAndSummarizeUnread(
+            threadKey: key,
+            threadTitle: title,
+            messages: messages,
+            unreadCount: unreadCount
+        )
+        chatIntelligence.requestSmartReplies(
+            threadKey: key,
+            recentMessages: messages,
+            isPeerMuted: isLatestSenderMuted(for: targetGroupId)
+        )
+    }
+
     /// Merged group set for the bounded switcher strip
     /// (G-698-1), identical merge to the list view.
     private var switcherGroups: [GroupConversationRow] {
@@ -588,6 +651,19 @@ struct GroupSessionView: View {
 
     private var hasPendingNoticeAttachment: Bool {
         sessionNotices.contains { $0.hasAttachment && $0.attachmentState == .available }
+    }
+
+    private var resolvedParticipantRoster: (rows: [GroupSessionParticipantRow], source: GroupSessionRosterSource) {
+        socialChatStore.resolvedSessionParticipants(
+            for: groupId,
+            isConference: isConference,
+            voiceParticipants: voiceStore.voiceParticipants,
+            selfDisplayName: lifecycleStore.signedInDisplayName
+        )
+    }
+
+    private var canModerateSession: Bool {
+        socialChatStore.canModerateSession(sessionId: groupId, isConference: isConference)
     }
 
     var body: some View {
@@ -623,8 +699,31 @@ struct GroupSessionView: View {
                             .foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)
+                    TranscriptSearchHeaderButton(
+                        isOpen: searchState.isOpen,
+                        accessibilityIdentifierPrefix: isConference ? "conference_session" : "group_session"
+                    ) {
+                        searchState.toggle()
+                        recomputeSearchMatches()
+                    }
                 }
                 WrappingFlowLayout(horizontalSpacing: 8, verticalSpacing: 8) {
+                    Button(action: {
+                        showParticipants.toggle()
+                        if showParticipants, !isConference {
+                            socialChatStore.refreshGroupMembers(groupId: groupId)
+                        }
+                    }, label: {
+                        let title = L10n.Chat.participantRoster.localized(in: locale)
+                        let count = resolvedParticipantRoster.rows.count
+                        Label("\(title) (\(count))", systemImage: "person.2")
+                            .labelStyle(.titleAndIcon)
+                    })
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    .frame(minHeight: 48)
+                    .accessibilityLabel(L10n.Chat.participantRoster.key)
+                    .accessibilityIdentifier("group_session_participants_toggle")
                     if !isConference {
                         Button(action: { showGroupInfo = true }, label: {
                             Label(L10n.Shell.Groups.groupInfo.key, systemImage: "info.circle")
@@ -717,6 +816,29 @@ struct GroupSessionView: View {
                     .controlSize(.large)
                     .frame(minHeight: 48)
                     .accessibilityIdentifier("group_session_snooze_button")
+                    #if canImport(Translation)
+                        if #available(iOS 17.4, macOS 14.4, visionOS 2.0, *) {
+                            Button {
+                                socialChatStore.toggleTranslateIncomingChat()
+                            } label: {
+                                Label(
+                                    L10n.Settings.translateChat.key,
+                                    systemImage: socialChatStore.translateIncomingChat
+                                        ? "character.bubble.fill"
+                                        : "character.bubble"
+                                )
+                                .labelStyle(.titleAndIcon)
+                                .fontWeight(socialChatStore.translateIncomingChat ? .semibold : .regular)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.large)
+                            .tint(socialChatStore.translateIncomingChat ? Color.accentColor : nil)
+                            .frame(minHeight: 48)
+                            .accessibilityIdentifier("group_session_translate_toggle")
+                            .accessibilityLabel(L10n.Settings.translateChat.key)
+                            .accessibilityAddTraits(socialChatStore.translateIncomingChat ? .isSelected : [])
+                        }
+                    #endif
                     if isActive {
                         Button(
                             isConference ? L10n.Shell.Groups.leave.key : L10n.Shell.Groups.closeChat.key,
@@ -780,6 +902,7 @@ struct GroupSessionView: View {
                                     Label(L10n.Shell.Groups.composeNotice.key, systemImage: "square.and.pencil")
                                 }
                             }
+                            ChatIntelligenceThreadOptOutButton(threadKey: groupThreadKey)
                             Button(role: .destructive) {
                                 pendingDestructiveAction = PendingDestructiveAction(
                                     title: "Leave \(resolvedName)?",
@@ -812,6 +935,16 @@ struct GroupSessionView: View {
                         .frame(minHeight: 48)
                         .accessibilityLabel(L10n.Shell.Groups.groupActionsA11y.formatted(in: locale, values: ["name": resolvedName]))
                         .accessibilityIdentifier("group_session_actions_menu")
+                    } else {
+                        Menu {
+                            ChatIntelligenceThreadOptOutButton(threadKey: groupThreadKey)
+                        } label: {
+                            Image(systemName: "ellipsis.circle")
+                                .linkpointFont(.title3)
+                                .frame(minWidth: 44, minHeight: 44)
+                        }
+                        .accessibilityLabel(L10n.Shell.ChatAi.threadMenuA11y.key)
+                        .accessibilityIdentifier("group_session_ai_menu")
                     }
                 }
                 if let actionFeedback {
@@ -848,6 +981,21 @@ struct GroupSessionView: View {
                 .accessibilityIdentifier("group_thread_switcher")
             }
 
+            if showParticipants {
+                GroupSessionParticipantListView(
+                    sessionId: groupId,
+                    isConference: isConference,
+                    participants: resolvedParticipantRoster.rows,
+                    rosterSource: resolvedParticipantRoster.source,
+                    canModerate: canModerateSession,
+                    hideResidentNames: hideResidentNames,
+                    selfAgentId: lifecycleStore.selfId
+                )
+                .frame(maxHeight: 320)
+                .accessibilityIdentifier("group_session_participant_list")
+                Divider()
+            }
+
             if showNotices {
                 GroupSessionNoticeListView(
                     groupId: groupId,
@@ -860,6 +1008,49 @@ struct GroupSessionView: View {
                 .frame(maxHeight: 320)
                 .accessibilityIdentifier("group_session_notice_list")
                 Divider()
+            }
+
+            InlineTranscriptSearchBar(
+                isOpen: searchState.isOpen,
+                query: searchState.query,
+                activeMatchIndex: searchState.activeMatchIndex,
+                totalMatches: searchMatches.count,
+                accessibilityIdentifierPrefix: isConference ? "conference_session" : "group_session",
+                onQueryChange: { newQuery in
+                    searchState.updateQuery(newQuery)
+                    recomputeSearchMatches()
+                },
+                onPrevious: {
+                    searchState.previousMatch(totalMatches: searchMatches.count)
+                },
+                onNext: {
+                    searchState.nextMatch(totalMatches: searchMatches.count)
+                },
+                onClose: {
+                    searchState.close()
+                    searchMatches = []
+                },
+                onSearchOlderLogs: {
+                    showingOlderLogs = true
+                }
+            )
+
+            if let digestState = chatIntelligence.digestStates[groupThreadKey] {
+                ChatCatchUpDigestCard(
+                    state: digestState,
+                    onToggleExpanded: {
+                        chatIntelligence.toggleDigestExpanded(threadKey: groupThreadKey)
+                    },
+                    onDismiss: {
+                        chatIntelligence.dismissDigest(threadKey: groupThreadKey)
+                    },
+                    onOpenSlurl: { slurl in
+                        if let url = URL(string: slurl) {
+                            _ = lifecycleStore.handleExternalSlurl(url)
+                        }
+                    },
+                    accessibilityPrefix: "group_chat_digest_card"
+                )
             }
 
             ChatTranscriptView(
@@ -896,8 +1087,21 @@ struct GroupSessionView: View {
                     avatarName: lifecycleStore.signedInDisplayName
                 ),
                 keywordScope: .groupChat,
-                keywordHighlightStyle: voiceStore.keywordAlertConfig.highlightStyle
+                keywordHighlightStyle: voiceStore.keywordAlertConfig.highlightStyle,
+                searchQuery: searchState.query,
+                isSearchOpen: searchState.isOpen,
+                activeSearchMatch: searchState.activeMatch(in: searchMatches),
+                searchNavigationRevision: searchState.navigationRevision,
+                translateIncoming: socialChatStore.translateIncomingChat,
+                translationAccessibilityIdentifierPrefix: "group_chat"
             )
+            if !isLatestSenderMuted(for: groupId),
+               let suggestions = chatIntelligence.smartReplies[groupThreadKey],
+               !suggestions.isEmpty {
+                SmartReplyChipStrip(suggestions: suggestions) { reply in
+                    _ = socialChatStore.sendGroupChat(groupId: groupId, text: reply)
+                }
+            }
             ChatMessageComposerView(
                 hint: "Message \(resolvedName)",
                 mentionCandidatesProvider: MentionCompletion.candidatesProvider(
@@ -910,13 +1114,58 @@ struct GroupSessionView: View {
         }
         .accessibilityIdentifier("group_session_view")
         .onAppear {
+            captureUnreadAndRefreshReplies(for: groupId, title: resolvedName)
             socialChatStore.markGroupRead(groupId: groupId)
             if !isConference {
                 socialChatStore.openGroupChat(groupId: groupId)
             }
         }
+        .onChange(of: groupId) { oldGroupId, newGroupId in
+            chatIntelligence.cancelThreadJobs(
+                threadKey: ChatIntelligenceController.groupThreadKey(oldGroupId)
+            )
+            captureUnreadAndRefreshReplies(for: newGroupId, title: resolvedName)
+            socialChatStore.markGroupRead(groupId: newGroupId)
+        }
+        .onChange(of: lines.count) { _, _ in
+            chatIntelligence.requestSmartReplies(
+                threadKey: groupThreadKey,
+                recentMessages: digestMessages(for: groupId),
+                isPeerMuted: isLatestSenderMuted(for: groupId)
+            )
+        }
+        .onDisappear {
+            chatIntelligence.cancelThreadJobs(threadKey: groupThreadKey)
+        }
         .onChange(of: hasPendingNoticeAttachment) { _, pending in
             if pending { showNotices = true }
+        }
+        .onChange(of: groupId) { _, _ in
+            searchState.close()
+            searchMatches = []
+        }
+        .onChange(of: lines.count) { _, _ in
+            if searchState.isOpen {
+                recomputeSearchMatches()
+            }
+        }
+        .onChange(of: hideResidentNames) { _, _ in
+            if searchState.isOpen {
+                recomputeSearchMatches()
+            }
+        }
+        .onKeyPress(.escape) {
+            guard searchState.isOpen else { return .ignored }
+            searchState.close()
+            searchMatches = []
+            return .handled
+        }
+        .sheet(isPresented: $showingOlderLogs) {
+            ChatLogHistoryView(
+                initialChannelKey: olderLogChannelKey,
+                initialQuery: searchState.trimmedQuery
+            )
+            .environment(socialChatStore)
         }
         .sheet(isPresented: $showGroupInfo) {
             GroupInfoHubSheet(
@@ -936,6 +1185,244 @@ struct GroupSessionView: View {
             )
         }
         .destructiveConfirmation($pendingDestructiveAction)
+    }
+}
+
+/// Collapsible participant roster panel inside `GroupSessionView` for both
+/// group chats and ad-hoc conference IMs. Renders active participants with
+/// separate personal mute buttons (D-VMM-5), hides all moderator controls for
+/// non-moderators (D-VMM-3), reports every moderation result in an inline
+/// status banner (D-VMM-7), and anonymizes remote names under RLVa
+/// `@shownames=n`.
+private struct GroupSessionParticipantListView: View {
+    @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(SocialChatStore.self) private var socialChatStore
+
+    let sessionId: UUID
+    let isConference: Bool
+    let participants: [GroupSessionParticipantRow]
+    let rosterSource: GroupSessionRosterSource
+    let canModerate: Bool
+    let hideResidentNames: Bool
+    let selfAgentId: UUID?
+
+    private var moderationStatus: GroupNoticeStatusFeedback? {
+        socialChatStore.moderationStatusBySession[sessionId]
+    }
+
+    private var isModerationPending: Bool {
+        socialChatStore.pendingModerationSessions.contains(sessionId)
+    }
+
+    private var sessionWideActions: [GroupChatModerationAction] {
+        GroupChatModerationRules.sessionWideActions(canModerate: canModerate)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                let headerTitle = L10n.Chat.participantRoster.localized(in: locale)
+                Text("\(headerTitle) (\(participants.count))")
+                    .linkpointFont(.subheadline, weight: .semibold)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                if !sessionWideActions.isEmpty {
+                    Menu {
+                        ForEach(sessionWideActions, id: \.self) { action in
+                            Button {
+                                Task {
+                                    await socialChatStore.moderateSession(
+                                        sessionId: sessionId,
+                                        isConference: isConference,
+                                        action: action
+                                    )
+                                }
+                            } label: {
+                                Label(action.menuTitle, systemImage: action.systemImage)
+                            }
+                        }
+                    } label: {
+                        Label(L10n.Shell.Voice.moderationOptions.key, systemImage: "shield.lefthalf.filled")
+                            .labelStyle(.titleAndIcon)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    .frame(minHeight: 48)
+                    .disabled(isModerationPending)
+                    .accessibilityIdentifier("group_session_moderation_all_menu")
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.top, 8)
+
+            if let sourceNote = rosterSource.statusNote {
+                Text(sourceNote)
+                    .linkpointFont(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 10)
+                    .accessibilityIdentifier("group_session_participants_source_note")
+            }
+
+            if let moderationStatus {
+                AccessibleStatusBanner(
+                    moderationStatus.message,
+                    role: moderationStatus.isError ? .error : .status
+                )
+                .padding(.horizontal, 10)
+                .accessibilityIdentifier("group_session_moderation_status_banner")
+            }
+
+            if participants.isEmpty {
+                Text(L10n.Shell.Voice.noOneIsInVoice.key)
+                    .linkpointFont(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .padding(14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("group_session_participants_empty")
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 6) {
+                        ForEach(participants) { row in
+                            GroupSessionParticipantRowView(
+                                sessionId: sessionId,
+                                isConference: isConference,
+                                row: row,
+                                canModerate: canModerate,
+                                hideResidentNames: hideResidentNames,
+                                isSelf: selfAgentId == row.id,
+                                isModerationPending: isModerationPending
+                            )
+                        }
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.bottom, 8)
+                }
+            }
+        }
+        .background(theme.scheme.surfaceContainerLow.color)
+    }
+}
+
+/// One row inside `GroupSessionParticipantListView` with separate personal
+/// mute controls (D-VMM-5) and moderator-only actions (D-VMM-3).
+private struct GroupSessionParticipantRowView: View {
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(SocialChatStore.self) private var socialChatStore
+
+    let sessionId: UUID
+    let isConference: Bool
+    let row: GroupSessionParticipantRow
+    let canModerate: Bool
+    let hideResidentNames: Bool
+    let isSelf: Bool
+    let isModerationPending: Bool
+
+    private var displayedName: String {
+        row.resolvedDisplayName(hideResidentNames: hideResidentNames, isSelf: isSelf)
+    }
+
+    private var isPersonallyMuted: Bool {
+        socialChatStore.isResidentMuted(id: row.id)
+    }
+
+    private var perParticipantActions: [GroupChatModerationAction] {
+        GroupChatModerationRules.perParticipantActions(canModerate: canModerate)
+    }
+
+    private var statusSummary: String? {
+        var tags: [String] = []
+        if row.isModerator { tags.append("Moderator") }
+        if row.isSpeaking { tags.append("Speaking") }
+        if row.isTextMuted { tags.append("Text muted") }
+        if row.isVoiceMuted { tags.append("Voice muted") }
+        return tags.isEmpty ? nil : tags.joined(separator: " • ")
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(displayedName)
+                    .linkpointFont(.body, weight: row.isSpeaking ? .semibold : .regular)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                if let statusSummary {
+                    Text(statusSummary)
+                        .linkpointFont(.caption)
+                        .foregroundStyle(
+                            row.isTextMuted || row.isVoiceMuted
+                                ? theme.extra.warn.color
+                                : row.isSpeaking ? theme.extra.ok.color : .secondary
+                        )
+                }
+            }
+            Spacer(minLength: 0)
+
+            if !isSelf {
+                Button(isPersonallyMuted ? L10n.Shell.Voice.unmuteForMe.key : L10n.Shell.Voice.muteForMeOnly.key) {
+                    if isPersonallyMuted {
+                        _ = socialChatStore.unmuteResident(agentId: row.id, name: displayedName)
+                    } else {
+                        _ = socialChatStore.muteResident(agentId: row.id, name: displayedName)
+                    }
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .frame(minHeight: 48)
+                .accessibilityIdentifier("group_session_participant_personal_mute_\(row.id.uuidString)")
+            }
+
+            if !perParticipantActions.isEmpty {
+                Menu {
+                    ForEach(perParticipantActions, id: \.self) { action in
+                        Button {
+                            Task {
+                                await socialChatStore.moderateSession(
+                                    sessionId: sessionId,
+                                    isConference: isConference,
+                                    action: action,
+                                    targetAgentId: row.id,
+                                    targetDisplayName: displayedName
+                                )
+                            }
+                        } label: {
+                            Label(action.menuTitle, systemImage: action.systemImage)
+                        }
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .frame(minWidth: 48, minHeight: 48)
+                }
+                .disabled(isModerationPending)
+                .accessibilityLabel(L10n.Shell.Voice.moderationOptions.key)
+                .accessibilityIdentifier("group_session_participant_mod_menu_\(row.id.uuidString)")
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(theme.scheme.surface.color)
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .contextMenu {
+            if !perParticipantActions.isEmpty {
+                Menu(L10n.Shell.Voice.moderationOptions.key) {
+                    ForEach(perParticipantActions, id: \.self) { action in
+                        Button {
+                            Task {
+                                await socialChatStore.moderateSession(
+                                    sessionId: sessionId,
+                                    isConference: isConference,
+                                    action: action,
+                                    targetAgentId: row.id,
+                                    targetDisplayName: displayedName
+                                )
+                            }
+                        } label: {
+                            Label(action.menuTitle, systemImage: action.systemImage)
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

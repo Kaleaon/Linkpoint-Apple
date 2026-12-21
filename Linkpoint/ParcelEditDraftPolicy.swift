@@ -78,17 +78,51 @@ struct ParcelDraftSnapshot: Equatable {
     var description: String
     var musicUrl: String
     var mediaUrl: String
-    var parcelFlags: Int64
+    var obscureMusic: Bool
+    var obscureMedia: Bool
+    var parcelFlags: UInt32
     var landingTypeCode: Int
     var userLocation: ParcelDraftVec
     var userLookAt: ParcelDraftVec
     var otherCleanTime: Int
     var passPrice: Int
     var passHours: Double
+
+    init(
+        localId: Int,
+        name: String,
+        description: String,
+        musicUrl: String,
+        mediaUrl: String,
+        obscureMusic: Bool = false,
+        obscureMedia: Bool = false,
+        parcelFlags: UInt32,
+        landingTypeCode: Int,
+        userLocation: ParcelDraftVec,
+        userLookAt: ParcelDraftVec,
+        otherCleanTime: Int,
+        passPrice: Int,
+        passHours: Double
+    ) {
+        self.localId = localId
+        self.name = name
+        self.description = description
+        self.musicUrl = musicUrl
+        self.mediaUrl = mediaUrl
+        self.obscureMusic = obscureMusic
+        self.obscureMedia = obscureMedia
+        self.parcelFlags = parcelFlags
+        self.landingTypeCode = landingTypeCode
+        self.userLocation = userLocation
+        self.userLookAt = userLookAt
+        self.otherCleanTime = otherCleanTime
+        self.passPrice = passPrice
+        self.passHours = passHours
+    }
 }
 
 enum ParcelDraftField: CaseIterable {
-    case name, description, musicUrl, mediaUrl, flags
+    case name, description, musicUrl, mediaUrl, obscureMusic, obscureMedia, flags
     case landingType, landingLocation, landingLookAt
     case autoReturn, passPrice, passHours
 }
@@ -104,7 +138,9 @@ struct ParcelEditDraftPolicy: Equatable {
     private(set) var description: String
     private(set) var musicUrl: String
     private(set) var mediaUrl: String
-    private(set) var flags: Int64
+    private(set) var obscureMusic: Bool
+    private(set) var obscureMedia: Bool
+    private(set) var flags: UInt32
     private(set) var landingTypeCode: Int
     private(set) var landingLocation: ParcelDraftVec
     private(set) var landingLookAt: ParcelDraftVec
@@ -122,6 +158,8 @@ struct ParcelEditDraftPolicy: Equatable {
         description = parcel.description
         musicUrl = parcel.musicUrl
         mediaUrl = parcel.mediaUrl
+        obscureMusic = parcel.obscureMusic
+        obscureMedia = parcel.obscureMedia
         flags = parcel.parcelFlags
         landingTypeCode = parcel.landingTypeCode
         landingLocation = parcel.userLocation
@@ -188,7 +226,19 @@ struct ParcelEditDraftPolicy: Equatable {
                matchesBaseline: value == baseline.mediaUrl)
     }
 
-    mutating func setFlags(_ value: Int64) {
+    mutating func setObscureMusic(_ value: Bool) {
+        obscureMusic = value
+        update(.obscureMusic,
+               matchesBaseline: value == baseline.obscureMusic)
+    }
+
+    mutating func setObscureMedia(_ value: Bool) {
+        obscureMedia = value
+        update(.obscureMedia,
+               matchesBaseline: value == baseline.obscureMedia)
+    }
+
+    mutating func setFlags(_ value: UInt32) {
         flags = value
         update(.flags,
                matchesBaseline: value == baseline.parcelFlags)
@@ -241,6 +291,8 @@ struct ParcelEditDraftPolicy: Equatable {
         case .description: return description == server.description
         case .musicUrl: return musicUrl == server.musicUrl
         case .mediaUrl: return mediaUrl == server.mediaUrl
+        case .obscureMusic: return obscureMusic == server.obscureMusic
+        case .obscureMedia: return obscureMedia == server.obscureMedia
         case .flags: return flags == server.parcelFlags
         case .landingType:
             return landingTypeCode == server.landingTypeCode
@@ -267,6 +319,10 @@ struct ParcelEditDraftPolicy: Equatable {
             return baseline.description != incoming.description
         case .musicUrl: return baseline.musicUrl != incoming.musicUrl
         case .mediaUrl: return baseline.mediaUrl != incoming.mediaUrl
+        case .obscureMusic:
+            return baseline.obscureMusic != incoming.obscureMusic
+        case .obscureMedia:
+            return baseline.obscureMedia != incoming.obscureMedia
         case .flags:
             return baseline.parcelFlags != incoming.parcelFlags
         case .landingType:
@@ -309,6 +365,12 @@ struct ParcelEditDraftPolicy: Equatable {
         }
         if !isDirty(.musicUrl) { musicUrl = incoming.musicUrl }
         if !isDirty(.mediaUrl) { mediaUrl = incoming.mediaUrl }
+        if !isDirty(.obscureMusic) {
+            obscureMusic = incoming.obscureMusic
+        }
+        if !isDirty(.obscureMedia) {
+            obscureMedia = incoming.obscureMedia
+        }
         if !isDirty(.flags) { flags = incoming.parcelFlags }
         if !isDirty(.landingType) {
             landingTypeCode = incoming.landingTypeCode
@@ -379,6 +441,12 @@ struct ParcelEditDraftPolicy: Equatable {
             }
             if fields.contains(.mediaUrl) {
                 mediaUrl = confirmed.mediaUrl
+            }
+            if fields.contains(.obscureMusic) {
+                obscureMusic = confirmed.obscureMusic
+            }
+            if fields.contains(.obscureMedia) {
+                obscureMedia = confirmed.obscureMedia
             }
             if fields.contains(.flags) {
                 flags = confirmed.parcelFlags

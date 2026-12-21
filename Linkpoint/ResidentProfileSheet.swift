@@ -22,10 +22,12 @@ struct ResidentProfileSheet: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(TeleportStore.self) private var teleportStore
     @Environment(VoiceStore.self) private var voiceStore
     @Environment(NavigationCoordinator.self) private var navigationCoordinator
     @Environment(ShellCommandRouter.self) private var shellCommandRouter
     @Environment(ContactSetsStore.self) private var contactSetsStore
+    @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
@@ -42,6 +44,13 @@ struct ResidentProfileSheet: View {
     @State private var showingAliasEditor = false
     @State private var selectedPick: ResidentProfilePick?
     @State private var selectedClassified: ResidentProfileClassified?
+    @State private var editingPickDraft: ResidentProfilePickDraft?
+    @State private var editingClassifiedDraft: ResidentProfileClassifiedDraft?
+    @State private var notesDraft = ""
+    @State private var notesSyncedFromGrid = false
+    @State private var isSavingNotes = false
+    @State private var notesStatusMessage: String?
+    @State private var notesStatusIsError = false
 
     private func postActionBanner(_ message: String, isError: Bool = false) {
         let running = actionFeedback.transitioned(to: .running(label: nil)) ?? .running(label: nil)
@@ -172,6 +181,7 @@ struct ResidentProfileSheet: View {
             aboutSection
             picksSection
             classifiedsSection
+            notesSection
             groupsSection
             detailsSection
         }
@@ -237,6 +247,24 @@ struct ResidentProfileSheet: View {
                         simName: pick.simName,
                         coords: pick.directoryCoords
                     )
+                },
+                onEdit: {
+                    selectedPick = nil
+                    let draft = ResidentProfilePickDraft(from: pick)
+                    Task { @MainActor in
+                        editingPickDraft = draft
+                    }
+                },
+                onDelete: {
+                    let outcome = await socialChatStore.deletePick(pickId: pick.id)
+                    switch outcome {
+                    case .live:
+                        selectedPick = nil
+                        postActionBanner("Pick deleted.", isError: false)
+                        return nil
+                    case .unsupported(let reason), .failed(let reason):
+                        return reason
+                    }
                 }
             )
         }
@@ -259,8 +287,58 @@ struct ResidentProfileSheet: View {
                         simName: classified.simName,
                         coords: classified.directoryCoords
                     )
+                },
+                onEdit: {
+                    selectedClassified = nil
+                    let draft = ResidentProfileClassifiedDraft(from: classified)
+                    Task { @MainActor in
+                        editingClassifiedDraft = draft
+                    }
+                },
+                onDelete: {
+                    let outcome = await socialChatStore.deleteClassified(classifiedId: classified.id)
+                    switch outcome {
+                    case .live:
+                        selectedClassified = nil
+                        postActionBanner("Classified deleted.", isError: false)
+                        return nil
+                    case .unsupported(let reason), .failed(let reason):
+                        return reason
+                    }
                 }
             )
+        }
+        .sheet(item: $editingPickDraft) { draft in
+            ResidentProfilePickEditorSheet(initialDraft: draft) { updatedDraft in
+                let outcome = await socialChatStore.savePick(updatedDraft)
+                switch outcome {
+                case .live:
+                    postActionBanner(
+                        updatedDraft.isNew ? "Pick added." : "Pick updated.",
+                        isError: false
+                    )
+                    return nil
+                case .unsupported(let reason), .failed(let reason):
+                    return reason
+                }
+            }
+            .environment(commerceInventoryStore)
+        }
+        .sheet(item: $editingClassifiedDraft) { draft in
+            ResidentProfileClassifiedEditorSheet(initialDraft: draft) { updatedDraft in
+                let outcome = await socialChatStore.saveClassified(updatedDraft)
+                switch outcome {
+                case .live:
+                    postActionBanner(
+                        updatedDraft.isNew ? "Classified published." : "Classified updated.",
+                        isError: false
+                    )
+                    return nil
+                case .unsupported(let reason), .failed(let reason):
+                    return reason
+                }
+            }
+            .environment(commerceInventoryStore)
         }
         .sheet(isPresented: $showingSharePicker) {
             InventorySharePickerSheetView(
@@ -286,6 +364,27 @@ struct ResidentProfileSheet: View {
             if profile.hasValidUUID && profile.loadState == .loading {
                 socialChatStore.refreshProfile(id: profile.id, fallbackName: resolvedName)
             }
+        }
+        .task(id: profile.id) {
+            guard profile.hasValidUUID else { return }
+            if let existingNotes = profile.notes {
+                notesDraft = existingNotes
+                notesSyncedFromGrid = true
+            } else {
+                notesSyncedFromGrid = false
+                if socialChatStore.hasActiveSession {
+                    let outcome = await socialChatStore.loadNotes(for: profile.id)
+                    if case .live(let fetchedNotes) = outcome {
+                        notesDraft = fetchedNotes
+                        notesSyncedFromGrid = true
+                    }
+                }
+            }
+        }
+        .onChange(of: profile.notes) { _, newNotes in
+            guard let newNotes, !notesSyncedFromGrid else { return }
+            notesDraft = newNotes
+            notesSyncedFromGrid = true
         }
         .linkpointSheetChrome(
             title: L10n.Screen.profile,
@@ -317,6 +416,7 @@ struct ResidentProfileSheet: View {
                         )
                         .linkpointFont(.title3)
                         .fontWeight(.bold)
+                        .linkpointHeading(.h1)
                         if isSelf {
                             Text(LocalizedStringKey("profile.badge.you"))
                                 .linkpointFont(.caption)
@@ -477,6 +577,45 @@ struct ResidentProfileSheet: View {
                         isSelf: isSelf
                     )
                 #endif
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(L10n.Shell.QuickPrefs.avatarRender.key)
+                        .linkpointFont(.subheadline)
+                        .fontWeight(.semibold)
+                    Picker(
+                        L10n.Shell.QuickPrefs.avatarRender.localized(in: locale),
+                        selection: Binding(
+                            get: { renderingSettingsStore.avatarRenderSetting(for: profile.id) },
+                            set: { nextSetting in
+                                let accepted = renderingSettingsStore.setAvatarRenderSetting(
+                                    nextSetting,
+                                    for: profile.id,
+                                    name: resolvedName,
+                                    selfAvatarId: lifecycleStore.selfId
+                                )
+                                if accepted {
+                                    postActionBanner("Set \(resolvedName) to \(nextSetting.label).")
+                                } else {
+                                    postActionBanner(
+                                        "Could not update render setting for \(resolvedName).",
+                                        isError: true
+                                    )
+                                }
+                            }
+                        )
+                    ) {
+                        ForEach(AvatarRenderSetting.allCases, id: \.self) { setting in
+                            Text(setting.label).tag(setting)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("resident_profile_avatar_render_picker")
+                    Text(L10n.Shell.QuickPrefs.avatarRenderOverridesComplexity.key)
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 4)
             }
 
             if profile.hasValidUUID {
@@ -490,6 +629,10 @@ struct ResidentProfileSheet: View {
                     .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                 }
                 .accessibilityLabel(copiedId ? "Resident UUID Copied" : "Copy Resident UUID")
+                .accessibilityValue(
+                    ProfileClassifiedAndUuidClipLabels
+                        .localized(in: locale).residentUuidClipLabel
+                )
                 .accessibilityIdentifier("resident_profile_copy_uuid_button")
             }
         }
@@ -665,7 +808,7 @@ struct ResidentProfileSheet: View {
 
                 if isSelf && profile.hasValidUUID {
                     Button {
-                        postActionBanner("Creating or deleting picks requires an upcoming core protocol update.", isError: false)
+                        editingPickDraft = makeNewPickDraft()
                     } label: {
                         Label(L10n.Profile.addPick.key, systemImage: "plus.circle")
                             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -762,7 +905,7 @@ struct ResidentProfileSheet: View {
 
                 if isSelf && profile.hasValidUUID {
                     Button {
-                        postActionBanner("Creating or deleting classifieds requires an upcoming core protocol update.", isError: false)
+                        editingClassifiedDraft = makeNewClassifiedDraft()
                     } label: {
                         Label(L10n.Profile.addClassified.key, systemImage: "plus.circle")
                             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -770,6 +913,66 @@ struct ResidentProfileSheet: View {
                     .accessibilityLabel(L10n.Profile.addClassified.key)
                     .accessibilityIdentifier("resident_profile_add_classified_button")
                 }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var notesSection: some View {
+        if profile.hasValidUUID {
+            Section(L10n.Profile.notes.key) {
+                if let notesStatusMessage {
+                    AccessibleStatusBanner(
+                        notesStatusMessage,
+                        role: notesStatusIsError ? .error : .status
+                    )
+                    .accessibilityIdentifier("resident_profile_notes_status_banner")
+                }
+
+                AccessibleLabeledTextField(
+                    L10n.Profile.notes.localized(in: locale),
+                    text: $notesDraft,
+                    prompt: "Add private reminders about this resident",
+                    axis: .vertical,
+                    accessibilityIdentifier: "resident_profile_notes_field"
+                )
+                .lineLimit(3 ... 8)
+
+                Button {
+                    if let error = ResidentProfileWriteValidator.validateNotes(notesDraft) {
+                        notesStatusMessage = error
+                        notesStatusIsError = true
+                        return
+                    }
+                    isSavingNotes = true
+                    notesStatusMessage = nil
+                    notesStatusIsError = false
+                    let textToSave = notesDraft
+                    Task { @MainActor in
+                        let outcome = await socialChatStore.saveNotes(textToSave, for: profile.id)
+                        isSavingNotes = false
+                        switch outcome {
+                        case .live(let saved):
+                            notesDraft = saved
+                            notesSyncedFromGrid = true
+                            notesStatusMessage = "Notes saved."
+                            notesStatusIsError = false
+                        case .unsupported(let reason), .failed(let reason):
+                            notesStatusMessage = reason
+                            notesStatusIsError = true
+                        }
+                    }
+                } label: {
+                    Label(
+                        isSavingNotes ? "Saving…" : L10n.Profile.saveNotes.localized(in: locale),
+                        systemImage: "square.and.arrow.down"
+                    )
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
+                .buttonStyle(.bordered)
+                .disabled(isSavingNotes || !socialChatStore.hasActiveSession)
+                .accessibilityLabel(L10n.Profile.saveNotes.key)
+                .accessibilityIdentifier("resident_profile_save_notes_button")
             }
         }
     }
@@ -808,6 +1011,38 @@ struct ResidentProfileSheet: View {
     }
 
     // MARK: - Helpers
+
+    private func makeNewPickDraft() -> ResidentProfilePickDraft {
+        let regionName = lifecycleStore.activeShellSession?.regionName ?? ""
+        let parcelName = teleportStore.currentParcel?.name ?? ""
+        let globalPos = ResidentGlobalPosition.from(
+            regionHandle: teleportStore.minimapSnapshot?.regionHandle ?? 0,
+            localPosition: teleportStore.minimapSnapshot?.selfPosition
+        )
+        return ResidentProfilePickDraft(
+            name: parcelName.isEmpty ? regionName : parcelName,
+            simName: regionName,
+            parcelName: parcelName,
+            posGlobal: globalPos,
+            isNew: true
+        )
+    }
+
+    private func makeNewClassifiedDraft() -> ResidentProfileClassifiedDraft {
+        let regionName = lifecycleStore.activeShellSession?.regionName ?? ""
+        let parcelName = teleportStore.currentParcel?.name ?? ""
+        let globalPos = ResidentGlobalPosition.from(
+            regionHandle: teleportStore.minimapSnapshot?.regionHandle ?? 0,
+            localPosition: teleportStore.minimapSnapshot?.selfPosition
+        )
+        return ResidentProfileClassifiedDraft(
+            name: parcelName.isEmpty ? regionName : parcelName,
+            simName: regionName,
+            parcelName: parcelName,
+            posGlobal: globalPos,
+            isNew: true
+        )
+    }
 
     private func teleportToLocation(
         name: String,
@@ -946,6 +1181,12 @@ private struct ResidentProfilePickDetailSheet: View {
     let isSelf: Bool
     let onTeleport: () -> Void
     let onShowOnMap: () -> Void
+    let onEdit: () -> Void
+    let onDelete: () async -> String?
+
+    @State private var showingDeleteConfirmation = false
+    @State private var isDeleting = false
+    @State private var deleteError: String?
 
     private var coords: MapSearchTeleportPolicy.DirectoryCoords {
         pick.directoryCoords
@@ -979,6 +1220,7 @@ private struct ResidentProfilePickDetailSheet: View {
                 Text(displayTitle)
                     .linkpointFont(.title3)
                     .fontWeight(.bold)
+                    .linkpointHeading(.h1)
 
                 if !pick.simName.isEmpty {
                     LabeledContent(L10n.Profile.region.key, value: pick.simName)
@@ -1025,14 +1267,56 @@ private struct ResidentProfilePickDetailSheet: View {
 
             if isSelf {
                 Section {
-                    AccessibleStatusBanner(
-                        "Editing or deleting picks requires an upcoming core protocol update.",
-                        role: .status
-                    )
+                    if let deleteError {
+                        AccessibleStatusBanner(deleteError, role: .error)
+                    }
+
+                    Button {
+                        onEdit()
+                    } label: {
+                        Label(L10n.Profile.editPick.key, systemImage: "pencil")
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(isDeleting)
+                    .accessibilityLabel(L10n.Profile.editPick.key)
+                    .accessibilityIdentifier("pick_detail_edit_button")
+
+                    Button(role: .destructive) {
+                        showingDeleteConfirmation = true
+                    } label: {
+                        Label(
+                            isDeleting ? "Deleting…" : L10n.Profile.deletePick.localized(in: locale),
+                            systemImage: "trash"
+                        )
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(isDeleting)
+                    .accessibilityLabel(L10n.Profile.deletePick.key)
+                    .accessibilityIdentifier("pick_detail_delete_button")
                 }
             }
         }
         .linkpointFormSurface()
+        .alert(L10n.Profile.deletePick.key, isPresented: $showingDeleteConfirmation) {
+            Button(L10n.Common.cancel.key, role: .cancel) {}
+            Button(L10n.Profile.deletePick.key, role: .destructive) {
+                isDeleting = true
+                deleteError = nil
+                Task { @MainActor in
+                    let error = await onDelete()
+                    isDeleting = false
+                    if let error {
+                        deleteError = error
+                    } else {
+                        dismiss()
+                    }
+                }
+            }
+        } message: {
+            Text(L10n.Profile.deletePickConfirmMessage.formatted(in: locale, ["title": displayTitle]))
+        }
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button(L10n.Shell.Common.done.key) {
@@ -1060,6 +1344,12 @@ private struct ResidentProfileClassifiedDetailSheet: View {
     let isSelf: Bool
     let onTeleport: () -> Void
     let onShowOnMap: () -> Void
+    let onEdit: () -> Void
+    let onDelete: () async -> String?
+
+    @State private var showingDeleteConfirmation = false
+    @State private var isDeleting = false
+    @State private var deleteError: String?
 
     private var coords: MapSearchTeleportPolicy.DirectoryCoords {
         classified.directoryCoords
@@ -1093,6 +1383,7 @@ private struct ResidentProfileClassifiedDetailSheet: View {
                 Text(displayTitle)
                     .linkpointFont(.title3)
                     .fontWeight(.bold)
+                    .linkpointHeading(.h1)
 
                 LabeledContent(L10n.Profile.price.key, value: "L$\(classified.priceForListing)")
                 LabeledContent(L10n.Profile.category.key, value: classified.categoryLabel)
@@ -1145,14 +1436,56 @@ private struct ResidentProfileClassifiedDetailSheet: View {
 
             if isSelf {
                 Section {
-                    AccessibleStatusBanner(
-                        "Editing or deleting classifieds requires an upcoming core protocol update.",
-                        role: .status
-                    )
+                    if let deleteError {
+                        AccessibleStatusBanner(deleteError, role: .error)
+                    }
+
+                    Button {
+                        onEdit()
+                    } label: {
+                        Label(L10n.Profile.editClassified.key, systemImage: "pencil")
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(isDeleting)
+                    .accessibilityLabel(L10n.Profile.editClassified.key)
+                    .accessibilityIdentifier("classified_detail_edit_button")
+
+                    Button(role: .destructive) {
+                        showingDeleteConfirmation = true
+                    } label: {
+                        Label(
+                            isDeleting ? "Deleting…" : L10n.Profile.deleteClassified.localized(in: locale),
+                            systemImage: "trash"
+                        )
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(isDeleting)
+                    .accessibilityLabel(L10n.Profile.deleteClassified.key)
+                    .accessibilityIdentifier("classified_detail_delete_button")
                 }
             }
         }
         .linkpointFormSurface()
+        .alert(L10n.Profile.deleteClassified.key, isPresented: $showingDeleteConfirmation) {
+            Button(L10n.Common.cancel.key, role: .cancel) {}
+            Button(L10n.Profile.deleteClassified.key, role: .destructive) {
+                isDeleting = true
+                deleteError = nil
+                Task { @MainActor in
+                    let error = await onDelete()
+                    isDeleting = false
+                    if let error {
+                        deleteError = error
+                    } else {
+                        dismiss()
+                    }
+                }
+            }
+        } message: {
+            Text(L10n.Profile.deleteClassifiedConfirmMessage.formatted(in: locale, ["title": displayTitle]))
+        }
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button(L10n.Shell.Common.done.key) {
@@ -1395,5 +1728,399 @@ private struct ResidentProfileEditorSheet: View {
             }
         }
         .padding(.vertical, 2)
+    }
+}
+
+// MARK: - Pick Editor Sheet
+
+private struct ResidentProfilePickEditorSheet: View {
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(\.locale) private var locale
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var draft: ResidentProfilePickDraft
+    @State private var showingSnapshotPicker = false
+    @State private var isSaving = false
+    @State private var errorMessage: String?
+
+    let onSave: (ResidentProfilePickDraft) async -> String?
+
+    init(
+        initialDraft: ResidentProfilePickDraft,
+        onSave: @escaping (ResidentProfilePickDraft) async -> String?
+    ) {
+        _draft = State(initialValue: initialDraft)
+        self.onSave = onSave
+    }
+
+    private var coords: MapSearchTeleportPolicy.DirectoryCoords {
+        MapSearchTeleportPolicy.directoryCoords(
+            globalX: draft.posGlobal.x,
+            globalY: draft.posGlobal.y,
+            globalZ: draft.posGlobal.z,
+            flags: 0
+        )
+    }
+
+    var body: some View {
+        Form {
+            if let errorMessage {
+                Section {
+                    AccessibleStatusBanner(errorMessage, role: .error)
+                }
+            }
+
+            Section(L10n.Profile.pick.key) {
+                AccessibleLabeledTextField(
+                    "Title",
+                    text: $draft.name,
+                    prompt: "Favorite venue or hangout",
+                    accessibilityIdentifier: "pick_editor_name_field"
+                )
+
+                AccessibleLabeledTextField(
+                    L10n.Parcel.description.localized(in: locale),
+                    text: $draft.description,
+                    prompt: "Optional description",
+                    axis: .vertical,
+                    accessibilityIdentifier: "pick_editor_description_field"
+                )
+                .lineLimit(3 ... 8)
+            }
+
+            Section(L10n.Profile.photos.key) {
+                HStack(spacing: 12) {
+                    ProfileAssetImageView(
+                        assetId: draft.snapshotId,
+                        size: CGSize(width: 64, height: 64),
+                        cornerRadius: 10,
+                        fallbackInitials: nil,
+                        placeholderSystemImage: "mappin.and.ellipse",
+                        accessibilityDescription: "Pick snapshot"
+                    )
+                    VStack(alignment: .leading, spacing: 6) {
+                        Button(L10n.Profile.chooseTexture.key) {
+                            showingSnapshotPicker = true
+                        }
+                        .buttonStyle(.bordered)
+                        .frame(minHeight: 44)
+                        .disabled(isSaving)
+                        .accessibilityIdentifier("pick_editor_choose_snapshot_button")
+
+                        if draft.snapshotId != nil {
+                            Button(L10n.Common.clear.key, role: .destructive) {
+                                draft.snapshotId = nil
+                            }
+                            .buttonStyle(.bordered)
+                            .frame(minHeight: 44)
+                            .disabled(isSaving)
+                            .accessibilityIdentifier("pick_editor_clear_snapshot_button")
+                        }
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+
+            Section(L10n.Profile.locationActions.key) {
+                if !draft.simName.isEmpty {
+                    LabeledContent(L10n.Profile.region.key, value: draft.simName)
+                }
+                if !draft.parcelName.isEmpty {
+                    LabeledContent(L10n.Screen.parcel.key, value: draft.parcelName)
+                }
+                if coords.hasPosition {
+                    LabeledContent(
+                        L10n.Profile.coordinates.key,
+                        value: "\(Int(coords.localX)), \(Int(coords.localY)), \(Int(coords.localZ))"
+                    )
+                }
+            }
+        }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(L10n.Common.cancel.key) { dismiss() }
+                    .frame(minHeight: 44)
+                    .disabled(isSaving)
+                    .accessibilityIdentifier("pick_editor_cancel_button")
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button(isSaving ? "Saving…" : L10n.Common.save.localized(in: locale)) {
+                    if let validationError = ResidentProfileWriteValidator.validatePick(draft) {
+                        errorMessage = validationError
+                        return
+                    }
+                    isSaving = true
+                    errorMessage = nil
+                    let submitted = draft
+                    Task { @MainActor in
+                        let error = await onSave(submitted)
+                        isSaving = false
+                        if let error {
+                            errorMessage = error
+                        } else {
+                            dismiss()
+                        }
+                    }
+                }
+                .frame(minHeight: 44)
+                .disabled(isSaving)
+                .accessibilityIdentifier("pick_editor_save_button")
+            }
+        }
+        .sheet(isPresented: $showingSnapshotPicker) {
+            InventoryAssetPickerSheetView(
+                assetType: InventoryAssetPickerLogic.assetTexture,
+                title: "Choose Pick Snapshot",
+                onSelect: { assetId, _ in
+                    draft.snapshotId = assetId
+                    showingSnapshotPicker = false
+                },
+                onDismiss: {
+                    showingSnapshotPicker = false
+                }
+            )
+            .environment(commerceInventoryStore)
+        }
+        .linkpointSheetChrome(
+            title: draft.isNew ? L10n.Profile.addPick : L10n.Profile.editPick,
+            showsDismissButton: false
+        )
+        .accessibilityIdentifier("resident_profile_pick_editor_sheet")
+    }
+}
+
+// MARK: - Classified Editor Sheet
+
+private struct ResidentProfileClassifiedEditorSheet: View {
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(\.locale) private var locale
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var draft: ResidentProfileClassifiedDraft
+    @State private var priceText: String
+    @State private var showingSnapshotPicker = false
+    @State private var showingFeeConfirmation = false
+    @State private var isSaving = false
+    @State private var errorMessage: String?
+
+    let onSave: (ResidentProfileClassifiedDraft) async -> String?
+
+    init(
+        initialDraft: ResidentProfileClassifiedDraft,
+        onSave: @escaping (ResidentProfileClassifiedDraft) async -> String?
+    ) {
+        _draft = State(initialValue: initialDraft)
+        _priceText = State(initialValue: "\(initialDraft.priceForListing)")
+        self.onSave = onSave
+    }
+
+    private var coords: MapSearchTeleportPolicy.DirectoryCoords {
+        MapSearchTeleportPolicy.directoryCoords(
+            globalX: draft.posGlobal.x,
+            globalY: draft.posGlobal.y,
+            globalZ: draft.posGlobal.z,
+            flags: Int64(draft.classifiedFlags)
+        )
+    }
+
+    private func buildValidatedDraft() -> ResidentProfileClassifiedDraft? {
+        let trimmedPrice = priceText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let parsedPrice = Int(trimmedPrice) else {
+            errorMessage = "Enter a whole-number L$ listing price."
+            return nil
+        }
+        var candidate = draft
+        candidate.priceForListing = parsedPrice
+        candidate.name = ProfileClassifiedAndUuidClipLabels
+            .localized(in: locale)
+            .classifiedTitle(input: candidate.name)
+        if let validationError = ResidentProfileWriteValidator.validateClassified(candidate) {
+            errorMessage = validationError
+            return nil
+        }
+        draft.priceForListing = parsedPrice
+        return candidate
+    }
+
+    private func submitClassified(_ submitted: ResidentProfileClassifiedDraft) {
+        isSaving = true
+        errorMessage = nil
+        Task { @MainActor in
+            let error = await onSave(submitted)
+            isSaving = false
+            if let error {
+                errorMessage = error
+            } else {
+                dismiss()
+            }
+        }
+    }
+
+    var body: some View {
+        Form {
+            if let errorMessage {
+                Section {
+                    AccessibleStatusBanner(errorMessage, role: .error)
+                }
+            }
+
+            Section(L10n.Profile.classified.key) {
+                AccessibleLabeledTextField(
+                    "Title",
+                    text: $draft.name,
+                    prompt: "Store, event, or service name",
+                    accessibilityIdentifier: "classified_editor_name_field"
+                )
+
+                AccessibleLabeledTextField(
+                    L10n.Parcel.description.localized(in: locale),
+                    text: $draft.description,
+                    prompt: "Describe your listing (up to 255 characters)",
+                    axis: .vertical,
+                    accessibilityIdentifier: "classified_editor_description_field"
+                )
+                .lineLimit(3 ... 6)
+
+                Picker(L10n.Profile.category.key, selection: $draft.category) {
+                    ForEach(ResidentClassifiedCategory.allCases) { category in
+                        Text(category.title).tag(category.rawValue)
+                    }
+                }
+                .accessibilityIdentifier("classified_editor_category_picker")
+
+                Picker(L10n.Profile.maturity.key, selection: $draft.maturity) {
+                    ForEach(ResidentClassifiedMaturity.allCases) { maturity in
+                        Text(maturity.title).tag(maturity)
+                    }
+                }
+                .accessibilityIdentifier("classified_editor_maturity_picker")
+            }
+
+            Section(L10n.Profile.price.key) {
+                AccessibleLabeledTextField(
+                    "Listing Price (L$)",
+                    text: $priceText,
+                    prompt: "50",
+                    accessibilityIdentifier: "classified_editor_price_field"
+                )
+                #if canImport(UIKit)
+                .keyboardType(.numberPad)
+                #endif
+
+                AccessibleSwitchRow(
+                    title: L10n.Profile.autoRenew.localized(in: locale),
+                    isOn: $draft.autoRenew,
+                    summary: "Automatically charge the weekly listing fee to renew this classified."
+                )
+                .accessibilityIdentifier("classified_editor_auto_renew_toggle")
+            }
+
+            Section(L10n.Profile.photos.key) {
+                HStack(spacing: 12) {
+                    ProfileAssetImageView(
+                        assetId: draft.snapshotId,
+                        size: CGSize(width: 64, height: 64),
+                        cornerRadius: 10,
+                        fallbackInitials: nil,
+                        placeholderSystemImage: "megaphone",
+                        accessibilityDescription: "Classified snapshot"
+                    )
+                    VStack(alignment: .leading, spacing: 6) {
+                        Button(L10n.Profile.chooseTexture.key) {
+                            showingSnapshotPicker = true
+                        }
+                        .buttonStyle(.bordered)
+                        .frame(minHeight: 44)
+                        .disabled(isSaving)
+                        .accessibilityIdentifier("classified_editor_choose_snapshot_button")
+
+                        if draft.snapshotId != nil {
+                            Button(L10n.Common.clear.key, role: .destructive) {
+                                draft.snapshotId = nil
+                            }
+                            .buttonStyle(.bordered)
+                            .frame(minHeight: 44)
+                            .disabled(isSaving)
+                            .accessibilityIdentifier("classified_editor_clear_snapshot_button")
+                        }
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+
+            Section(L10n.Profile.locationActions.key) {
+                if !draft.simName.isEmpty {
+                    LabeledContent(L10n.Profile.region.key, value: draft.simName)
+                }
+                if !draft.parcelName.isEmpty {
+                    LabeledContent(L10n.Screen.parcel.key, value: draft.parcelName)
+                }
+                if coords.hasPosition {
+                    LabeledContent(
+                        L10n.Profile.coordinates.key,
+                        value: "\(Int(coords.localX)), \(Int(coords.localY)), \(Int(coords.localZ))"
+                    )
+                }
+            }
+        }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(L10n.Common.cancel.key) { dismiss() }
+                    .frame(minHeight: 44)
+                    .disabled(isSaving)
+                    .accessibilityIdentifier("classified_editor_cancel_button")
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button(isSaving ? "Saving…" : L10n.Common.save.localized(in: locale)) {
+                    guard let validated = buildValidatedDraft() else { return }
+                    if validated.requiresFeeConfirmation {
+                        showingFeeConfirmation = true
+                    } else {
+                        submitClassified(validated)
+                    }
+                }
+                .frame(minHeight: 44)
+                .disabled(isSaving)
+                .accessibilityIdentifier("classified_editor_save_button")
+            }
+        }
+        .alert(L10n.Profile.classifiedFeeConfirmTitle.key, isPresented: $showingFeeConfirmation) {
+            Button(L10n.Common.cancel.key, role: .cancel) {}
+            Button(L10n.Profile.classifiedPayAndPublish.formatted(in: locale, ["amount": "\(draft.feeConfirmationAmount)"])) {
+                submitClassified(draft)
+            }
+        } message: {
+            Text(
+                draft.isNew
+                    ? L10n.Profile.classifiedFeeNewMessage.formatted(in: locale, ["price": "\(draft.priceForListing)"])
+                    : L10n.Profile.classifiedFeeIncreaseMessage.formatted(in: locale, [
+                        "price": "\(draft.priceForListing)",
+                        "delta": "\(draft.feeConfirmationAmount)",
+                    ])
+            )
+        }
+        .sheet(isPresented: $showingSnapshotPicker) {
+            InventoryAssetPickerSheetView(
+                assetType: InventoryAssetPickerLogic.assetTexture,
+                title: "Choose Classified Snapshot",
+                onSelect: { assetId, _ in
+                    draft.snapshotId = assetId
+                    showingSnapshotPicker = false
+                },
+                onDismiss: {
+                    showingSnapshotPicker = false
+                }
+            )
+            .environment(commerceInventoryStore)
+        }
+        .linkpointSheetChrome(
+            title: draft.isNew ? L10n.Profile.addClassified : L10n.Profile.editClassified,
+            showsDismissButton: false
+        )
+        .accessibilityIdentifier("resident_profile_classified_editor_sheet")
     }
 }

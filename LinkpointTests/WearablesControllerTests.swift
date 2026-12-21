@@ -201,8 +201,11 @@ final class WearablesControllerTests: XCTestCase {
             return true
         }
 
+        var refreshSnapshotCount = 0
+
         func refreshInventorySnapshot() async -> InventorySnapshot {
-            currentInventorySnapshot
+            refreshSnapshotCount += 1
+            return currentInventorySnapshot
         }
     }
 
@@ -1841,5 +1844,164 @@ final class WearablesControllerTests: XCTestCase {
             XCTFail("Expected .failed folder result on fetch error, got \(String(describing: controller.lastFolderResult))")
         }
         XCTAssertNotNil(controller.lastNotice)
+    }
+
+    func testDetachAttachmentsHudsOnlyLeavesBodyAndClothingIntactAndSkipsRlva() async {
+        let transport = MockWearablesTransport()
+        let rootId = UUID()
+        let cofId = UUID()
+        let shirtOriginal = InventoryItemInfo(
+            id: UUID(), parentId: rootId, name: "Shirt", assetType: 5,
+            description: "", assetId: UUID(), invType: 18, flags: 4
+        )
+        let hudUnlocked = InventoryItemInfo(
+            id: UUID(), parentId: rootId, name: "Radar HUD", assetType: 6,
+            description: "", assetId: UUID(), invType: 6, flags: 0
+        )
+        let hudLocked = InventoryItemInfo(
+            id: UUID(), parentId: rootId, name: "RLV HUD", assetType: 6,
+            description: "", assetId: UUID(), invType: 6, flags: 0
+        )
+        let bodyHat = InventoryItemInfo(
+            id: UUID(), parentId: rootId, name: "Hat", assetType: 6,
+            description: "", assetId: UUID(), invType: 6, flags: 0
+        )
+        let cofShirt = InventoryItemInfo(
+            id: UUID(), parentId: cofId, name: "Shirt", assetType: 24,
+            description: "", assetId: shirtOriginal.id, invType: 18, flags: 4
+        )
+        let cofHudUnlocked = InventoryItemInfo(
+            id: UUID(), parentId: cofId, name: "Radar HUD", assetType: 24,
+            description: "", assetId: hudUnlocked.id, invType: 6, flags: 0
+        )
+        let cofHudLocked = InventoryItemInfo(
+            id: UUID(), parentId: cofId, name: "RLV HUD", assetType: 24,
+            description: "", assetId: hudLocked.id, invType: 6, flags: 0
+        )
+        let cofBodyHat = InventoryItemInfo(
+            id: UUID(), parentId: cofId, name: "Hat", assetType: 24,
+            description: "", assetId: bodyHat.id, invType: 6, flags: 0
+        )
+        transport.deniedDetachItemIds.insert(hudLocked.id)
+        let (snap, _, _, _) = makeBaseSnapshot(
+            rootId: rootId,
+            cofId: cofId,
+            items: [
+                rootId: [shirtOriginal, hudUnlocked, hudLocked, bodyHat],
+                cofId: [cofShirt, cofHudUnlocked, cofHudLocked, cofBodyHat],
+            ]
+        )
+        transport.currentInventorySnapshot = snap
+        let controller = WearablesController(transport: transport)
+        controller.handleInboundAgentWearablesUpdate(
+            agentMatch: .selfAgent,
+            serial: 1,
+            entries: [
+                InboundWearableEntry(
+                    slotCode: 4,
+                    itemId: shirtOriginal.id,
+                    assetId: shirtOriginal.assetId!,
+                    name: shirtOriginal.name
+                ),
+            ],
+            inventory: snap
+        )
+
+        let ok = await controller.detachAttachments([cofHudUnlocked, cofHudLocked], scope: .huds)
+        XCTAssertTrue(ok)
+        XCTAssertEqual(transport.detachedObjectIds, [hudUnlocked.id])
+        XCTAssertEqual(transport.deletedItemIds, [cofHudUnlocked.id])
+        XCTAssertEqual(transport.refreshSnapshotCount, 1)
+        XCTAssertEqual(controller.wornBySlot[.shirt]?.itemId, shirtOriginal.id)
+        XCTAssertEqual(controller.lastNotice, "Detached 1 HUD; 1 HUD stayed attached due to RLVa.")
+    }
+
+    func testDetachAttachmentsAllDetachesUnlockedHudAndBodyAndReportsRlva() async {
+        let transport = MockWearablesTransport()
+        let rootId = UUID()
+        let cofId = UUID()
+        let hudOriginal = InventoryItemInfo(
+            id: UUID(), parentId: rootId, name: "Dance HUD", assetType: 6,
+            description: "", assetId: UUID(), invType: 6, flags: 0
+        )
+        let bodyUnlocked = InventoryItemInfo(
+            id: UUID(), parentId: rootId, name: "Watch", assetType: 6,
+            description: "", assetId: UUID(), invType: 6, flags: 0
+        )
+        let bodyLocked = InventoryItemInfo(
+            id: UUID(), parentId: rootId, name: "Locked Collar", assetType: 6,
+            description: "", assetId: UUID(), invType: 6, flags: 0
+        )
+        let cofHud = InventoryItemInfo(
+            id: UUID(), parentId: cofId, name: "Dance HUD", assetType: 24,
+            description: "", assetId: hudOriginal.id, invType: 6, flags: 0
+        )
+        let cofBodyUnlocked = InventoryItemInfo(
+            id: UUID(), parentId: cofId, name: "Watch", assetType: 24,
+            description: "", assetId: bodyUnlocked.id, invType: 6, flags: 0
+        )
+        let cofBodyLocked = InventoryItemInfo(
+            id: UUID(), parentId: cofId, name: "Locked Collar", assetType: 24,
+            description: "", assetId: bodyLocked.id, invType: 6, flags: 0
+        )
+        transport.deniedDetachItemIds.insert(bodyLocked.id)
+        let (snap, _, _, _) = makeBaseSnapshot(
+            rootId: rootId,
+            cofId: cofId,
+            items: [
+                rootId: [hudOriginal, bodyUnlocked, bodyLocked],
+                cofId: [cofHud, cofBodyUnlocked, cofBodyLocked],
+            ]
+        )
+        transport.currentInventorySnapshot = snap
+        let controller = WearablesController(transport: transport)
+
+        let ok = await controller.detachAttachments(
+            [cofHud, cofBodyUnlocked, cofBodyLocked],
+            scope: .allAttachments
+        )
+        XCTAssertTrue(ok)
+        XCTAssertEqual(Set(transport.detachedObjectIds), Set([hudOriginal.id, bodyUnlocked.id]))
+        XCTAssertEqual(Set(transport.deletedItemIds), Set([cofHud.id, cofBodyUnlocked.id]))
+        XCTAssertEqual(controller.lastNotice, "Detached 2 attachments; 1 attachment stayed attached due to RLVa.")
+    }
+
+    func testMoveAttachmentReattachesToChosenPointAndRespectsRlvaDetachLock() async {
+        let transport = MockWearablesTransport()
+        let rootId = UUID()
+        let cofId = UUID()
+        let bagOriginal = InventoryItemInfo(
+            id: UUID(), parentId: rootId, name: "Backpack", assetType: 6,
+            description: "", assetId: UUID(), invType: 6, flags: 0
+        )
+        let cofBag = InventoryItemInfo(
+            id: UUID(), parentId: cofId, name: "Backpack", assetType: 24,
+            description: "", assetId: bagOriginal.id, invType: 6, flags: 0
+        )
+        let (snap, _, _, _) = makeBaseSnapshot(
+            rootId: rootId,
+            cofId: cofId,
+            items: [
+                rootId: [bagOriginal],
+                cofId: [cofBag],
+            ]
+        )
+        transport.currentInventorySnapshot = snap
+        let controller = WearablesController(transport: transport)
+
+        // Blocked when RLVa locks detach on the worn item.
+        transport.deniedDetachItemIds.insert(bagOriginal.id)
+        let blocked = await controller.moveAttachment(cofBag, pointId: 35, add: true)
+        XCTAssertFalse(blocked)
+        XCTAssertTrue(transport.rezzedAttachments.isEmpty)
+        XCTAssertEqual(controller.lastNotice, "Moving Backpack is restricted by RLVa")
+
+        // Unlocked item reattaches in place to the target point with Add encoding (35 | 0x80).
+        transport.deniedDetachItemIds.remove(bagOriginal.id)
+        let moved = await controller.moveAttachment(cofBag, pointId: 35, add: true)
+        XCTAssertTrue(moved)
+        XCTAssertEqual(transport.rezzedAttachments.count, 1)
+        XCTAssertEqual(transport.rezzedAttachments.first?.itemId, bagOriginal.id)
+        XCTAssertEqual(transport.rezzedAttachments.first?.attachPoint, 35 | 0x80)
     }
 }
