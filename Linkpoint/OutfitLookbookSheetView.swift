@@ -161,6 +161,7 @@ struct OutfitLookbookSheetView: View {
                 .linkpointFont(.title3, weight: .semibold)
                 .foregroundStyle(theme.scheme.onSurface.color)
                 .lineLimit(1)
+                .linkpointHeading(.h1)
 
             Spacer(minLength: 4)
 
@@ -183,7 +184,7 @@ struct OutfitLookbookSheetView: View {
                     .frame(minWidth: 48, minHeight: 48)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.linkpointFocusable)
             .accessibilityLabel(isSearchExpanded ? "Close outfit search" : "Search outfits")
             .accessibilityIdentifier("outfit_lookbook_search_toggle")
 
@@ -200,7 +201,7 @@ struct OutfitLookbookSheetView: View {
                             .fill(theme.scheme.primary.color)
                     )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.linkpointFocusable(cornerRadius: 10))
             .disabled(wearables.isBusy)
             .accessibilityLabel(L10n.Shell.Outfits.saveAsLookbookA11y.key)
             .accessibilityIdentifier("outfit_lookbook_save_as_button")
@@ -214,7 +215,7 @@ struct OutfitLookbookSheetView: View {
                     .frame(minWidth: 48, minHeight: 48)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.linkpointFocusable)
             .accessibilityLabel(L10n.Shell.Outfits.closeLookbookA11y.key)
             .accessibilityIdentifier("outfit_lookbook_close_button")
         }
@@ -250,7 +251,7 @@ struct OutfitLookbookSheetView: View {
                         .frame(minWidth: 48, minHeight: 48)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.linkpointFocusableCircle)
                 .accessibilityLabel(L10n.Shell.Outfits.clearSearchA11y.key)
             }
         }
@@ -328,7 +329,7 @@ struct OutfitLookbookSheetView: View {
                         )
                 )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.linkpointFocusableCapsule)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier(accessibilityId)
     }
@@ -350,7 +351,7 @@ struct OutfitLookbookSheetView: View {
                     .frame(minWidth: 48, minHeight: 48)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.linkpointFocusable)
             .accessibilityLabel(L10n.Shell.Outfits.dismissNoticeA11y.key)
         }
         .padding(.leading, 12)
@@ -372,6 +373,7 @@ struct OutfitLookbookSheetView: View {
                 Text(emptyStateTitle)
                     .linkpointFont(.headline)
                     .foregroundStyle(theme.scheme.onSurface.color)
+                    .linkpointHeading(.h2)
 
                 Text(emptyStateSubtitle)
                     .linkpointFont(.footnote)
@@ -412,7 +414,7 @@ struct OutfitLookbookSheetView: View {
                                                     .fill(theme.scheme.primary.color)
                                             )
                                     }
-                                    .buttonStyle(.plain)
+                                    .buttonStyle(.linkpointFocusable)
                                     .disabled(wearables.isBusy)
                                     .accessibilityLabel(L10n.Shell.Outfits.wearA11y.formatted(in: locale, values: ["name": entry.folder.name]))
                                     .accessibilityHint(L10n.Shell.Outfits.wearHintA11y.formatted(in: locale, values: ["name": entry.folder.name]))
@@ -434,7 +436,7 @@ struct OutfitLookbookSheetView: View {
                                                     .fill(theme.scheme.secondaryContainer.color)
                                             )
                                     }
-                                    .buttonStyle(.plain)
+                                    .buttonStyle(.linkpointFocusable)
                                     .disabled(wearables.isBusy)
                                     .accessibilityLabel(L10n.Shell.Outfits.addToOutfitA11y.formatted(in: locale, values: ["name": entry.folder.name]))
                                 }

@@ -400,4 +400,407 @@ final class InventoryConsistencyTests: XCTestCase {
         XCTAssertLessThan(filterMs, 250.0, "filterVisibleEntries regressed: \(filterMs) ms")
         XCTAssertLessThan(moveMs, 500.0, "eligibleMoveTargets regressed: \(moveMs) ms")
     }
+
+    // MARK: - Lazy wearable index & incremental bridge regression tests
+
+    func testLazyWearablePolicyInventoryDefersAllocationAndMatchesFreshOutputs() {
+        let folderA = UUID(uuidString: "00000000-0000-4000-8000-000000000401")!
+        let folderB = UUID(uuidString: "00000000-0000-4000-8000-000000000402")!
+        let cofId = UUID(uuidString: "00000000-0000-4000-8000-000000000403")!
+        let myOutfitsId = UUID(uuidString: "00000000-0000-4000-8000-000000000404")!
+        let shirtId = UUID(uuidString: "00000000-0000-4000-8000-000000000501")!
+        let link1Id = UUID(uuidString: "00000000-0000-4000-8000-000000000502")!
+        let link2Id = UUID(uuidString: "00000000-0000-4000-8000-000000000503")!
+        let missingTargetId = UUID(uuidString: "00000000-0000-4000-8000-000000000504")!
+        let danglingLinkId = UUID(uuidString: "00000000-0000-4000-8000-000000000505")!
+        let duplicateId = UUID(uuidString: "00000000-0000-4000-8000-000000000506")!
+
+        let shirt = InventoryItemInfo(
+            id: shirtId,
+            parentId: folderA,
+            name: "Blue Shirt",
+            assetType: 5,
+            description: "",
+            assetId: nil,
+            invType: 18,
+            flags: 4
+        )
+        let link1 = InventoryItemInfo(
+            id: link1Id,
+            parentId: folderB,
+            name: "Shirt Link 1",
+            assetType: 24,
+            description: "",
+            assetId: shirtId,
+            invType: 18,
+            flags: 4
+        )
+        let link2 = InventoryItemInfo(
+            id: link2Id,
+            parentId: cofId,
+            name: "Shirt Link 2",
+            assetType: 24,
+            description: "",
+            assetId: link1Id,
+            invType: 18,
+            flags: 4
+        )
+        let danglingLink = InventoryItemInfo(
+            id: danglingLinkId,
+            parentId: cofId,
+            name: "Unloaded Tattoo Link",
+            assetType: 24,
+            description: "",
+            assetId: missingTargetId,
+            invType: 18,
+            flags: 14
+        )
+        let dupFirst = InventoryItemInfo(
+            id: duplicateId,
+            parentId: folderA,
+            name: "First Jacket",
+            assetType: 5,
+            description: "",
+            assetId: nil,
+            invType: 18,
+            flags: 8
+        )
+        let dupSecond = InventoryItemInfo(
+            id: duplicateId,
+            parentId: folderB,
+            name: "Second Pants",
+            assetType: 5,
+            description: "",
+            assetId: nil,
+            invType: 18,
+            flags: 5
+        )
+
+        let snapshot = InventorySnapshot(
+            rootId: rootId,
+            folders: [
+                rootId: InventoryFolderInfo(id: rootId, parentId: nil, name: "My Inventory", typeDefault: 8, version: 1),
+                folderA: InventoryFolderInfo(id: folderA, parentId: rootId, name: "Folder A", typeDefault: -1, version: 1),
+                folderB: InventoryFolderInfo(id: folderB, parentId: rootId, name: "Folder B", typeDefault: -1, version: 1),
+                cofId: InventoryFolderInfo(id: cofId, parentId: rootId, name: "Current Outfit", typeDefault: AgentWearablesFoundationPolicy.ftCurrentOutfit, version: 1),
+                myOutfitsId: InventoryFolderInfo(id: myOutfitsId, parentId: rootId, name: "My Outfits", typeDefault: AgentWearablesFoundationPolicy.ftMyOutfits, version: 1),
+            ],
+            items: [
+                folderB: [link1, dupSecond],
+                folderA: [shirt, dupFirst],
+                cofId: [link2, danglingLink],
+            ],
+            loaded: [rootId, folderA, folderB, cofId, myOutfitsId]
+        )
+
+        // Constructing InventorySnapshot and invoking non-wearable helpers must
+        // NOT materialize WearableResolutionPolicy.Inventory.
+        XCTAssertFalse(snapshot.hasCachedWearablePolicyInventory)
+        XCTAssertEqual(snapshot.findItem(id: shirtId), shirt)
+        XCTAssertEqual(snapshot.currentOutfitFolderId(), cofId)
+        XCTAssertEqual(snapshot.myOutfitsFolderId(), myOutfitsId)
+        XCTAssertEqual(snapshot.resolveLinkedItem(shirt), shirt)
+        XCTAssertFalse(snapshot.hasCachedWearablePolicyInventory)
+
+        // First wearable query materializes the lazy index with deterministic
+        // UUID-string folder ordering and first-match duplicate semantics.
+        let policyInv = snapshot.toWearablePolicyInventory()
+        XCTAssertTrue(snapshot.hasCachedWearablePolicyInventory)
+
+        let expectedReference = WearableResolutionPolicy.Inventory(items: [
+            shirt.toWearablePolicyItem(),
+            dupFirst.toWearablePolicyItem(),
+            link1.toWearablePolicyItem(),
+            dupSecond.toWearablePolicyItem(),
+            link2.toWearablePolicyItem(),
+            danglingLink.toWearablePolicyItem(),
+        ])
+        XCTAssertEqual(policyInv, expectedReference)
+        XCTAssertEqual(policyInv.findItem(duplicateId), dupFirst.toWearablePolicyItem())
+
+        let worn = [WearableResolutionPolicy.Worn(slot: .shirt, itemId: shirtId)]
+        XCTAssertEqual(snapshot.resolveLinkedItem(link2), shirt)
+        XCTAssertEqual(snapshot.linkTargetId(link2), shirtId)
+        XCTAssertEqual(snapshot.linkTargetId(danglingLink), missingTargetId)
+        XCTAssertEqual(snapshot.effectiveAssetType(link2), 5)
+        XCTAssertEqual(snapshot.effectiveAssetType(danglingLink), 5)
+        XCTAssertEqual(snapshot.resolveWearableSlot(link2, worn: worn), .shirt)
+        XCTAssertEqual(snapshot.resolveWearableSlot(danglingLink), .tattoo)
+        XCTAssertEqual(snapshot.classifyOutfitItem(link2, worn: worn), .wearable(.shirt))
+        XCTAssertEqual(snapshot.classifyOutfitItem(danglingLink), .wearable(.tattoo))
+    }
+
+    func testInventorySnapshotBridgeIncrementalEquivalenceAcrossMutationsAndResets() {
+        let trashId = UUID(uuidString: "00000000-0000-4000-8000-000000000614")!
+        let cofId = UUID(uuidString: "00000000-0000-4000-8000-000000000646")!
+        let myOutfitsId = UUID(uuidString: "00000000-0000-4000-8000-000000000648")!
+        let folderA = UUID(uuidString: "00000000-0000-4000-8000-000000000601")!
+        let folderB = UUID(uuidString: "00000000-0000-4000-8000-000000000602")!
+        let item1Id = UUID(uuidString: "00000000-0000-4000-8000-000000000701")!
+        let item2Id = UUID(uuidString: "00000000-0000-4000-8000-000000000702")!
+
+        let bridge = InventorySnapshotBridge(maxUuidCacheEntries: 3)
+
+        // Verify bounded UUID parse cache and reset behavior.
+        XCTAssertEqual(bridge.parseUUID(rootId.uuidString), rootId)
+        XCTAssertEqual(bridge.parseUUID(rootId.uuidString), rootId)
+        XCTAssertEqual(bridge.parseUUID(folderA.uuidString), folderA)
+        XCTAssertEqual(bridge.parseUUID(folderB.uuidString), folderB)
+        XCTAssertEqual(bridge.cachedUUIDCount, 3)
+        // Beyond cap: still parses correctly without growing cache past cap.
+        XCTAssertEqual(bridge.parseUUID(trashId.uuidString), trashId)
+        XCTAssertEqual(bridge.cachedUUIDCount, 3)
+        XCTAssertNil(bridge.parseUUID("not-a-uuid"))
+
+        func assertMatchesFresh(
+            rootId: UUID?,
+            folders: [UUID: InventoryFolderInfo],
+            items: [UUID: [InventoryItemInfo]],
+            loaded: Set<UUID>,
+            label: String
+        ) {
+            let incremental = bridge.apply(rootId: rootId, folders: folders, items: items, loaded: loaded)
+            let fresh = InventorySnapshot(rootId: rootId, folders: folders, items: items, loaded: loaded)
+            XCTAssertFalse(incremental.hasCachedWearablePolicyInventory, "\(label): lazy wearable index must remain unmaterialized")
+            XCTAssertEqual(incremental, fresh, "\(label): snapshot equality mismatch")
+            XCTAssertEqual(incremental.trashFolderId(), fresh.trashFolderId(), "\(label): trashFolderId mismatch")
+            XCTAssertEqual(incremental.currentOutfitFolderId(), fresh.currentOutfitFolderId(), "\(label): currentOutfitFolderId mismatch")
+            XCTAssertEqual(incremental.myOutfitsFolderId(), fresh.myOutfitsFolderId(), "\(label): myOutfitsFolderId mismatch")
+            for fid in folders.keys {
+                XCTAssertEqual(incremental.children(of: fid), fresh.children(of: fid), "\(label): children mismatch for \(fid)")
+            }
+            for list in items.values {
+                for item in list {
+                    XCTAssertEqual(incremental.findItem(id: item.id), fresh.findItem(id: item.id), "\(label): findItem mismatch for \(item.id)")
+                }
+            }
+            XCTAssertEqual(incremental.toWearablePolicyInventory(), fresh.toWearablePolicyInventory(), "\(label): wearable policy inventory mismatch")
+        }
+
+        // Step 1: initial hydration
+        var folders: [UUID: InventoryFolderInfo] = [
+            rootId: InventoryFolderInfo(id: rootId, parentId: nil, name: "My Inventory", typeDefault: 8, version: 1),
+            trashId: InventoryFolderInfo(id: trashId, parentId: rootId, name: "Trash", typeDefault: 14, version: 1),
+            cofId: InventoryFolderInfo(id: cofId, parentId: rootId, name: "Current Outfit", typeDefault: AgentWearablesFoundationPolicy.ftCurrentOutfit, version: 1),
+            myOutfitsId: InventoryFolderInfo(id: myOutfitsId, parentId: rootId, name: "My Outfits", typeDefault: AgentWearablesFoundationPolicy.ftMyOutfits, version: 1),
+            folderA: InventoryFolderInfo(id: folderA, parentId: rootId, name: "Alpha", typeDefault: -1, version: 1),
+        ]
+        var items: [UUID: [InventoryItemInfo]] = [
+            folderA: [
+                InventoryItemInfo(id: item1Id, parentId: folderA, name: "Note 1", assetType: 7, description: "v1", assetId: nil),
+            ],
+        ]
+        var loaded: Set<UUID> = [rootId, folderA]
+        assertMatchesFresh(rootId: rootId, folders: folders, items: items, loaded: loaded, label: "initial")
+
+        // Step 2: add folderB + item2
+        folders[folderB] = InventoryFolderInfo(id: folderB, parentId: rootId, name: "Beta", typeDefault: -1, version: 1)
+        items[folderB] = [
+            InventoryItemInfo(id: item2Id, parentId: folderB, name: "Shirt", assetType: 5, description: "", assetId: nil, invType: 18, flags: 4),
+        ]
+        loaded.insert(folderB)
+        assertMatchesFresh(rootId: rootId, folders: folders, items: items, loaded: loaded, label: "add folderB")
+
+        // Step 3: rename folderA and move folderB under folderA
+        folders[folderA] = InventoryFolderInfo(id: folderA, parentId: rootId, name: "Alpha Renamed", typeDefault: -1, version: 2)
+        folders[folderB] = InventoryFolderInfo(id: folderB, parentId: folderA, name: "Beta", typeDefault: -1, version: 2)
+        assertMatchesFresh(rootId: rootId, folders: folders, items: items, loaded: loaded, label: "rename and reparent")
+
+        // Step 4: edit item1 and move item1 from folderA to folderB in a single emission
+        items[folderA] = []
+        items[folderB] = [
+            InventoryItemInfo(id: item2Id, parentId: folderB, name: "Shirt", assetType: 5, description: "", assetId: nil, invType: 18, flags: 4),
+            InventoryItemInfo(id: item1Id, parentId: folderB, name: "Note 1 Moved", assetType: 7, description: "v2", assetId: nil),
+        ]
+        assertMatchesFresh(rootId: rootId, folders: folders, items: items, loaded: loaded, label: "cross-folder item move")
+
+        // Step 5: delete item2 and delete folderA + trashId
+        items[folderB] = [
+            InventoryItemInfo(id: item1Id, parentId: folderB, name: "Note 1 Moved", assetType: 7, description: "v2", assetId: nil),
+        ]
+        folders.removeValue(forKey: folderA)
+        folders.removeValue(forKey: trashId)
+        items.removeValue(forKey: folderA)
+        folders[folderB] = InventoryFolderInfo(id: folderB, parentId: rootId, name: "Beta", typeDefault: -1, version: 3)
+        assertMatchesFresh(rootId: rootId, folders: folders, items: items, loaded: loaded, label: "deletions")
+
+        // Step 6: logout reset clears cache and allows clean reconnect hydration
+        bridge.reset()
+        XCTAssertEqual(bridge.cachedUUIDCount, 0)
+        assertMatchesFresh(rootId: nil, folders: [:], items: [:], loaded: [], label: "post-reset empty")
+        assertMatchesFresh(rootId: rootId, folders: folders, items: items, loaded: loaded, label: "reconnect hydration")
+    }
+
+    func testTargetedItemMutationsAndThumbnailOverlayMatchFreshSnapshot() {
+        let base = makeSnapshot()
+        let newItemId = UUID(uuidString: "00000000-0000-4000-8000-000000000801")!
+        let thumbId = UUID(uuidString: "00000000-0000-4000-8000-000000000899")!
+
+        // Upsert new item into userFolderId
+        let created = InventoryItemInfo(id: newItemId, parentId: userFolderId, name: "Created", assetType: 7, description: "", assetId: nil)
+        let afterInsert = base.upsertingItem(created)
+        XCTAssertFalse(afterInsert.hasCachedWearablePolicyInventory)
+        XCTAssertEqual(afterInsert.findItem(id: newItemId), created)
+
+        // Move existing item from userFolderId to siblingFolderId via upsert
+        let moved = InventoryItemInfo(id: newItemId, parentId: siblingFolderId, name: "Moved", assetType: 7, description: "desc", assetId: nil)
+        let afterMove = afterInsert.upsertingItem(moved)
+        XCTAssertEqual(afterMove.items[userFolderId] ?? [], [])
+        XCTAssertEqual(afterMove.items[siblingFolderId], [moved])
+        XCTAssertEqual(afterMove.findItem(id: newItemId), moved)
+
+        // Removing missing IDs is a no-op
+        let missingResult = afterMove.removingItems(ids: [UUID()])
+        XCTAssertFalse(missingResult.changed)
+        XCTAssertEqual(missingResult.snapshot, afterMove)
+
+        // Removing existing IDs updates only affected folders and itemById
+        let removedResult = afterMove.removingItems(ids: [newItemId, itemId])
+        XCTAssertTrue(removedResult.changed)
+        XCTAssertNil(removedResult.snapshot.findItem(id: newItemId))
+        XCTAssertNil(removedResult.snapshot.findItem(id: itemId))
+        XCTAssertEqual(removedResult.snapshot.items[siblingFolderId] ?? [], [])
+        XCTAssertEqual(removedResult.snapshot.items[childFolderId] ?? [], [])
+
+        // Thumbnail overlay updates folder, childrenByParent, item, and itemById incrementally
+        let overlayResult = base.applyingThumbnailOverlay(
+            folderOverlay: [userFolderId: thumbId],
+            itemOverlay: [itemId: thumbId]
+        )
+        XCTAssertTrue(overlayResult.changed)
+        XCTAssertFalse(overlayResult.snapshot.hasCachedWearablePolicyInventory)
+        XCTAssertEqual(overlayResult.snapshot.folders[userFolderId]?.thumbnailId, thumbId)
+        XCTAssertEqual(overlayResult.snapshot.children(of: rootId).first(where: { $0.id == userFolderId })?.thumbnailId, thumbId)
+        XCTAssertEqual(overlayResult.snapshot.findItem(id: itemId)?.thumbnailId, thumbId)
+
+        // Re-applying the same overlay is a no-op
+        let repeatOverlay = overlayResult.snapshot.applyingThumbnailOverlay(
+            folderOverlay: [userFolderId: thumbId],
+            itemOverlay: [itemId: thumbId]
+        )
+        XCTAssertFalse(repeatOverlay.changed)
+    }
+
+    func testIncrementalBridgeHydrationAndIdleSelectionPruneBenchmark() {
+        func syntheticUUID(_ n: Int) -> UUID {
+            let hex = String(format: "%012x", n)
+            return UUID(uuidString: "00000000-0000-4000-8000-\(hex)")!
+        }
+
+        let benchRootId = syntheticUUID(1)
+        let benchTrashId = syntheticUUID(2)
+
+        // Pre-build 200 sequential folder-load deltas growing to 2,000 folders and 10,000 items.
+        var stepDeltas: [(folders: [InventoryFolderInfo], items: [(UUID, [InventoryItemInfo])])] = []
+        stepDeltas.reserveCapacity(200)
+        var folderIdCounter = 3
+        var itemIdCounter = 1_000_000
+        for step in 0 ..< 200 {
+            let foldersToAdd = (step == 0) ? 8 : 10
+            var newFolders: [InventoryFolderInfo] = []
+            var newItems: [(UUID, [InventoryItemInfo])] = []
+            for f in 0 ..< foldersToAdd {
+                let fid = syntheticUUID(folderIdCounter)
+                folderIdCounter += 1
+                newFolders.append(InventoryFolderInfo(
+                    id: fid,
+                    parentId: benchRootId,
+                    name: "Folder \(step)_\(f)",
+                    typeDefault: -1,
+                    version: 1
+                ))
+                let itemsCount = (step == 0 && f < 2) ? 10 : 5
+                var list: [InventoryItemInfo] = []
+                list.reserveCapacity(itemsCount)
+                for j in 0 ..< itemsCount {
+                    let iid = syntheticUUID(itemIdCounter)
+                    itemIdCounter += 1
+                    list.append(InventoryItemInfo(
+                        id: iid,
+                        parentId: fid,
+                        name: "Item \(itemIdCounter)_\(j)",
+                        assetType: 7,
+                        description: "",
+                        assetId: nil
+                    ))
+                }
+                newItems.append((fid, list))
+            }
+            stepDeltas.append((folders: newFolders, items: newItems))
+        }
+
+        let initialFolders: [UUID: InventoryFolderInfo] = [
+            benchRootId: InventoryFolderInfo(id: benchRootId, parentId: nil, name: "My Inventory", typeDefault: 8, version: 1),
+            benchTrashId: InventoryFolderInfo(id: benchTrashId, parentId: benchRootId, name: "Trash", typeDefault: 14, version: 1),
+        ]
+
+        // 1. Baseline: full InventorySnapshot construction + eager wearable policy indexing
+        //    (reproducing pre-fix eager double-indexing on every emission).
+        var baselineFolders = initialFolders
+        var baselineItems: [UUID: [InventoryItemInfo]] = [:]
+        var baselineLoaded: Set<UUID> = [benchRootId, benchTrashId]
+        var baselineSnapshot = InventorySnapshot()
+        let baselineStart = DispatchTime.now().uptimeNanoseconds
+        for delta in stepDeltas {
+            for folder in delta.folders {
+                baselineFolders[folder.id] = folder
+                baselineLoaded.insert(folder.id)
+            }
+            for (fid, list) in delta.items {
+                baselineItems[fid] = list
+            }
+            baselineSnapshot = InventorySnapshot(
+                rootId: benchRootId,
+                folders: baselineFolders,
+                items: baselineItems,
+                loaded: baselineLoaded
+            )
+            _ = baselineSnapshot.toWearablePolicyInventory()
+        }
+        let baselineMs = Double(DispatchTime.now().uptimeNanoseconds - baselineStart) / 1_000_000.0
+
+        // 2. Post-fix: incremental InventorySnapshotBridge with lazy wearable index.
+        let bridge = InventorySnapshotBridge()
+        var incFolders = initialFolders
+        var incItems: [UUID: [InventoryItemInfo]] = [:]
+        var incLoaded: Set<UUID> = [benchRootId, benchTrashId]
+        var incSnapshot = InventorySnapshot()
+        let incStart = DispatchTime.now().uptimeNanoseconds
+        for delta in stepDeltas {
+            for folder in delta.folders {
+                incFolders[folder.id] = folder
+                incLoaded.insert(folder.id)
+            }
+            for (fid, list) in delta.items {
+                incItems[fid] = list
+            }
+            incSnapshot = bridge.apply(
+                rootId: benchRootId,
+                folders: incFolders,
+                items: incItems,
+                loaded: incLoaded
+            )
+        }
+        let incMs = Double(DispatchTime.now().uptimeNanoseconds - incStart) / 1_000_000.0
+
+        let totalItems = incSnapshot.items.values.reduce(0) { $0 + $1.count }
+        XCTAssertEqual(incSnapshot.folders.count, 2_000)
+        XCTAssertEqual(totalItems, 10_000)
+        XCTAssertEqual(incSnapshot, baselineSnapshot)
+        XCTAssertFalse(incSnapshot.hasCachedWearablePolicyInventory)
+        XCTAssertLessThan(
+            incMs * 5.0,
+            baselineMs,
+            "Expected >= 5x speedup: incremental=\(incMs) ms vs baseline=\(baselineMs) ms"
+        )
+
+        // 3. 200 idle InventoryView selection-pruning checks with multi-select off.
+        var idleState = InventoryMultiSelectState()
+        let idlePruneStart = DispatchTime.now().uptimeNanoseconds
+        for _ in 0 ..< 200 where !idleState.selectedIds.isEmpty {
+            idleState = idleState.retainingValid(in: incSnapshot)
+        }
+        let idlePruneMs = Double(DispatchTime.now().uptimeNanoseconds - idlePruneStart) / 1_000_000.0
+        XCTAssertLessThan(idlePruneMs, 1.0, "Idle selection pruning regressed: \(idlePruneMs) ms")
+    }
 }

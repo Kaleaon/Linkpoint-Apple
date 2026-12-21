@@ -60,6 +60,7 @@ enum InWorldAudioEvent: Equatable, Sendable {
     case attached(
         soundId: UUID,
         objectId: UUID,
+        ownerId: UUID? = nil,
         gain: Float,
         flags: InWorldAudioSoundFlags,
         position: BinauralHrtfMixerPolicy.Vec3? = nil

@@ -15,6 +15,8 @@ struct AvatarHealthSheetView: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(CameraDirectorStore.self) private var cameraDirectorStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+    @Environment(ClientAoSessionAdapter.self) private var clientAoAdapter
+    @Environment(ClientAoStore.self) private var clientAoStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
@@ -94,6 +96,18 @@ struct AvatarHealthSheetView: View {
                     isDisabled: false
                 ) {
                     runRevokePermissions()
+                }
+
+                actionButton(
+                    title: clientAoAdapter.runtime.poseStandActive
+                        ? "Stop Pose Stand"
+                        : "Start Pose Stand",
+                    subtitle: poseStandSubtitle,
+                    systemImage: "figure.arms.open",
+                    identifier: "avatar_health_pose_stand_button",
+                    isDisabled: !isConnected
+                ) {
+                    togglePoseStand()
                 }
             } header: {
                 Text(L10n.Shell.AvatarHealth.animationsAndScriptsHeader.key)
@@ -451,6 +465,31 @@ struct AvatarHealthSheetView: View {
         .accessibilityIdentifier(identifier)
     }
 
+    private var poseStandSubtitle: String {
+        if !isConnected {
+            return "Connect to a region to hold a built-in fitting pose."
+        }
+        if clientAoAdapter.runtime.poseStandActive,
+           let preset = clientAoAdapter.runtime.poseStandPreset {
+            return "Holding \(preset.name). Client AO is paused until stopped."
+        }
+        return "Pauses Client AO, stops active animations, and holds a fitting pose on any parcel."
+    }
+
+    private func togglePoseStand() {
+        guard isConnected else {
+            statusMessage = "Offline — connect to a region to use Pose Stand."
+            return
+        }
+        if clientAoAdapter.runtime.poseStandActive {
+            clientAoAdapter.stopPoseStand(profile: clientAoStore.profile)
+            statusMessage = "Stopped Pose Stand and restored Client AO."
+        } else if clientAoAdapter.startPoseStand() {
+            let presetName = clientAoAdapter.runtime.poseStandPreset?.name ?? ClientAoPoseStandPreset.defaultPreset.name
+            statusMessage = "Pose Stand active (\(presetName)). Client AO paused."
+        }
+    }
+
     private func runStopAllAnimations() {
         guard isConnected else {
             statusMessage = "Offline — connect to a region to stop server animations."
@@ -521,5 +560,123 @@ struct AvatarHealthSheetView: View {
         )
         lastSyncedAttachmentCount = attachments.count
         statusMessage = "Refreshed attachments (\(attachments.count) worn)."
+    }
+}
+
+/// Compact Pose Stand picker sheet mounted from `WorldToolsMenu` (`.poseStand`).
+/// Lets residents toggle Pose Stand on/off and switch among the 11 built-in
+/// Firestorm `posestand.xml` fitting poses without rezzing an in-world prim.
+struct PoseStandSheetView: View {
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(ClientAoSessionAdapter.self) private var clientAoAdapter
+    @Environment(ClientAoStore.self) private var clientAoStore
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.linkpointTheme) private var theme
+
+    private let minTouchTarget: CGFloat = 44
+
+    private var isConnected: Bool {
+        commerceInventoryStore.isConnected
+    }
+
+    private var isActive: Bool {
+        clientAoAdapter.runtime.poseStandActive
+    }
+
+    private var selectedPreset: ClientAoPoseStandPreset {
+        clientAoAdapter.runtime.poseStandPreset ?? .defaultPreset
+    }
+
+    var body: some View {
+        List {
+            if !isConnected {
+                Section {
+                    Label(
+                        L10n.Shell.AvatarHealth.offlineBanner.key,
+                        systemImage: "wifi.slash"
+                    )
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("pose_stand_offline_notice")
+                }
+            }
+
+            Section {
+                Button {
+                    if isActive {
+                        clientAoAdapter.stopPoseStand(profile: clientAoStore.profile)
+                    } else {
+                        clientAoAdapter.startPoseStand(preset: selectedPreset)
+                    }
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: isActive ? "stop.circle.fill" : "figure.arms.open")
+                            .foregroundStyle(isActive ? theme.accent.color : .primary)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(isActive ? "Stop Pose Stand" : "Start Pose Stand")
+                                .linkpointFont(.body)
+                            Text(
+                                isActive
+                                    ? "Holding \(selectedPreset.name). Client AO is paused."
+                                    : "Pauses Client AO, stops active animations, and holds a fitting pose."
+                            )
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .frame(minHeight: minTouchTarget)
+                    .contentShape(Rectangle())
+                }
+                .disabled(!isConnected)
+                .accessibilityIdentifier("pose_stand_toggle_button")
+            }
+
+            Section {
+                ForEach(ClientAoPoseStandPreset.catalog) { preset in
+                    let isSelected = isActive && clientAoAdapter.runtime.poseStandPreset == preset
+                    Button {
+                        clientAoAdapter.selectPoseStandPreset(preset)
+                    } label: {
+                        HStack(spacing: 12) {
+                            Text(preset.name)
+                                .linkpointFont(.body)
+                                .foregroundStyle(.primary)
+                            Spacer(minLength: 0)
+                            if isSelected {
+                                Image(systemName: "checkmark")
+                                    .foregroundStyle(theme.accent.color)
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                        .frame(minHeight: minTouchTarget)
+                        .contentShape(Rectangle())
+                    }
+                    .disabled(!isConnected)
+                    .accessibilityIdentifier("pose_stand_preset_\(preset.firestormKey)")
+                }
+            } header: {
+                Text(L10n.Shell.AvatarHealth.fittingPoses.key)
+                    .linkpointFont(.caption)
+                    .accessibilityAddTraits(.isHeader)
+            }
+        }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button(L10n.Shell.Common.done.key) {
+                    dismiss()
+                }
+                .frame(minWidth: minTouchTarget, minHeight: minTouchTarget)
+                .accessibilityIdentifier("pose_stand_done_button")
+            }
+        }
+        .linkpointSheetChrome(
+            verbatimTitle: "Pose Stand",
+            showsDismissButton: false
+        )
+        .accessibilityIdentifier("pose_stand_sheet")
     }
 }

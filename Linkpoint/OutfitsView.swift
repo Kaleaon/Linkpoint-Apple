@@ -23,6 +23,8 @@ struct OutfitsView: View {
 private struct OutfitsContentView: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
+    @Environment(ClientAoSessionAdapter.self) private var clientAoAdapter
+    @Environment(ClientAoStore.self) private var clientAoStore
     var controller: WearablesController
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
@@ -38,10 +40,15 @@ private struct OutfitsContentView: View {
     @State private var addingItemToOutfitFolder: InventoryFolderInfo?
     @State private var editingThumbnailOutfitFolder: InventoryFolderInfo?
     @State private var showingShapeStudio = false
+    @State private var editingWearableSlot: WearableResolutionPolicy.Slot = .shape
     @State private var openShapeStudioInSaveAs = false
     @State private var showingAvatarHealthSheet = false
     @State private var linkManagerRequest: LinkManagerLaunchRequest?
     @State private var editingAttachmentTarget: BuildStudioTarget?
+    @State private var movingAttachmentItem: InventoryItemInfo?
+    @State private var movingAttachmentCurrentPointId: Int?
+    @State private var moveAttachmentPickerModel = OutfitActionPolicy.AttachmentPicker(itemName: "")
+    @State private var pendingBulkDetachScope: OutfitActionPolicy.BulkDetachScope?
     @State private var displayMode: OutfitLookbookDisplayMode = .grid
     @State private var lookbookFilter: OutfitLookbookFilter = .all
     @State private var sortAttachmentsByArc = false
@@ -52,10 +59,27 @@ private struct OutfitsContentView: View {
     ]
 
     var body: some View {
+        _ = renderingSettingsStore.selfAttachmentsRevision
         let snapshot = commerceInventoryStore.inventorySnapshot
         let lookbookStore = commerceInventoryStore.outfitLookbookStore
         let wornEntries = controller.wornSorted
         let attachments = controller.wornAttachments(in: snapshot)
+        let classifiedAttachments: [ClassifiedWornAttachment] = attachments.map { item in
+            let resolvedItem = snapshot.resolveLinkedItem(item)
+            let liveAttachment = renderingSettingsStore.sceneStore.resolveSelfAttachment(
+                forItem: item,
+                resolvedItem: resolvedItem
+            )
+            let group = OutfitActionPolicy.classifyWornAttachment(isHud: liveAttachment?.isHud)
+            return ClassifiedWornAttachment(
+                item: item,
+                resolvedItem: resolvedItem,
+                liveAttachment: liveAttachment,
+                group: group
+            )
+        }
+        let hudAttachments = classifiedAttachments.filter { $0.group == .hud }
+        let bodyAttachments = classifiedAttachments.filter { $0.group == .body }
         let outfits = controller.myOutfitFolders(in: snapshot)
         let activeOutfitId = OutfitLookbookStore.activeOutfitFolderId(in: snapshot)
         let activeOutfitFolder = activeOutfitId.flatMap { id in
@@ -95,16 +119,11 @@ private struct OutfitsContentView: View {
             }
             return nil
         }
-        let displayedAttachments: [InventoryItemInfo] = {
-            guard sortAttachmentsByArc, selfComplexity != nil else { return attachments }
-            let indexed = attachments.enumerated().map { idx, item -> (idx: Int, item: InventoryItemInfo, score: Int?) in
-                let resolved = snapshot.resolveLinkedItem(item)
-                let live = renderingSettingsStore.sceneStore.resolveSelfAttachment(
-                    forItem: item,
-                    resolvedItem: resolved
-                )
-                let score = attachmentComplexityLookup(item, resolved, live)?.score
-                return (idx, item, score)
+        let displayedBodyAttachments: [ClassifiedWornAttachment] = {
+            guard sortAttachmentsByArc, selfComplexity != nil else { return bodyAttachments }
+            let indexed = bodyAttachments.enumerated().map { idx, entry -> (idx: Int, entry: ClassifiedWornAttachment, score: Int?) in
+                let score = attachmentComplexityLookup(entry.item, entry.resolvedItem, entry.liveAttachment)?.score
+                return (idx, entry, score)
             }
             return indexed.sorted { lhs, rhs in
                 switch (lhs.score, rhs.score) {
@@ -118,7 +137,7 @@ private struct OutfitsContentView: View {
                 case (nil, nil):
                     return lhs.idx < rhs.idx
                 }
-            }.map(\.item)
+            }.map(\.entry)
         }()
 
         List {
@@ -202,7 +221,8 @@ private struct OutfitsContentView: View {
                                     source: source
                                 )
                             },
-                            onEditShape: {
+                            onEditWearable: {
+                                editingWearableSlot = entry.slot
                                 openShapeStudioInSaveAs = false
                                 showingShapeStudio = true
                             },
@@ -218,7 +238,39 @@ private struct OutfitsContentView: View {
                 Text(L10n.Shell.Outfits.currentlyWornCount.formatted(in: locale, values: ["count": "\(totalWorn)"]))
             }
 
-            Section(L10n.Shell.Outfits.attachmentsCount.formatted(in: locale, values: ["count": "\(attachments.count)"])) {
+            Section(
+                L10n.Shell.Outfits.wornHudsCount.formatted(
+                    in: locale,
+                    values: ["count": "\(hudAttachments.count)"]
+                )
+            ) {
+                if hudAttachments.isEmpty {
+                    Text(L10n.Shell.Outfits.noWornHuds.key)
+                        .linkpointFont(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .frame(minHeight: 44)
+                } else {
+                    ForEach(hudAttachments) { entry in
+                        wornAttachmentRow(for: entry, snapshot: snapshot)
+                    }
+                    Button(role: .destructive) {
+                        pendingBulkDetachScope = .huds
+                    } label: {
+                        Text(L10n.Shell.Outfits.detachAllHuds.key)
+                            .linkpointFont(.subheadline, weight: .semibold)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .disabled(!controller.supportsLiveWearablePackets || controller.isBusy)
+                    .accessibilityIdentifier("outfits_detach_all_huds")
+                }
+            }
+
+            Section(
+                L10n.Shell.Outfits.bodyAttachmentsCount.formatted(
+                    in: locale,
+                    values: ["count": "\(bodyAttachments.count)"]
+                )
+            ) {
                 AvatarComplexitySummaryCard(
                     report: selfComplexity,
                     maxAvatarComplexity: maxAvatarComplexity
@@ -250,10 +302,10 @@ private struct OutfitsContentView: View {
                                 )
                         )
                     }
-                    .buttonStyle(.plain)
-                    .disabled(selfComplexity == nil || attachments.isEmpty)
+                    .buttonStyle(.linkpointFocusableCapsule)
+                    .disabled(selfComplexity == nil || bodyAttachments.isEmpty)
                     .opacity(
-                        (selfComplexity != nil && !attachments.isEmpty)
+                        (selfComplexity != nil && !bodyAttachments.isEmpty)
                             ? 1.0
                             : AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha
                     )
@@ -262,72 +314,42 @@ private struct OutfitsContentView: View {
                     Spacer(minLength: 0)
                 }
 
-                if displayedAttachments.isEmpty {
-                    Text(L10n.Shell.Outfits.noAdditionalAttachments.key)
+                if displayedBodyAttachments.isEmpty {
+                    Text(L10n.Shell.Outfits.noBodyAttachments.key)
                         .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
                         .frame(minHeight: 44)
                 } else {
-                    ForEach(displayedAttachments) { item in
-                        let resolvedItem = snapshot.resolveLinkedItem(item)
-                        let liveAttachment = renderingSettingsStore.sceneStore.resolveSelfAttachment(
-                            forItem: item,
-                            resolvedItem: resolvedItem
+                    ForEach(displayedBodyAttachments) { entry in
+                        let matchedComplexity = attachmentComplexityLookup(
+                            entry.item,
+                            entry.resolvedItem,
+                            entry.liveAttachment
                         )
-                        let matchedComplexity = attachmentComplexityLookup(item, resolvedItem, liveAttachment)
                         let isHeavyArc = matchedComplexity.map {
                             AvatarComplexityCalculator.isHeavyAttachment(
                                 score: $0.score,
                                 maxAvatarComplexity: maxAvatarComplexity
                             )
                         } ?? false
-                        let permissions = resolvedAttachmentPermissions(for: liveAttachment)
-                        let canEditAttachment = controller.supportsLiveWearablePackets
-                            && commerceInventoryStore.isConnected
-                            && liveAttachment != nil
-                            && permissions.modifyDenialStatus() == nil
-                        WornAttachmentRow(
-                            item: item,
-                            resolvedName: resolvedItem.name,
-                            attachmentPointName: liveAttachment?.attachmentPointName,
+                        wornAttachmentRow(
+                            for: entry,
+                            snapshot: snapshot,
                             arcScore: matchedComplexity?.score,
-                            isHeavyArc: isHeavyArc,
-                            livePacketsAvailable: controller.supportsLiveWearablePackets,
-                            canEdit: canEditAttachment,
-                            onFindOriginal: {
-                                handleFindOriginalItem(item)
-                            },
-                            onFindAllLinks: {
-                                let source = InventoryLinkScanner.linkManagerSource(for: item, in: snapshot)
-                                linkManagerRequest = LinkManagerLaunchRequest(
-                                    initialTab: .findLinks,
-                                    source: source
-                                )
-                            },
-                            onEdit: {
-                                guard let liveAttachment else { return }
-                                editingAttachmentTarget = BuildStudioTarget(
-                                    localId: liveAttachment.localId,
-                                    objectId: liveAttachment.fullId,
-                                    label: WearableResolutionPolicy.isBlank(resolvedItem.name) ? item.name : resolvedItem.name,
-                                    initialFaceIndex: -1,
-                                    initialTab: .object,
-                                    initialTransform: liveAttachment.attachmentTransform,
-                                    selectedLocalIds: [liveAttachment.localId],
-                                    editLinked: false,
-                                    permissions: permissions,
-                                    coordinateSpace: .attachmentLocal,
-                                    attachmentPointName: liveAttachment.attachmentPointName
-                                )
-                            },
-                            onDetach: {
-                                Task {
-                                    _ = await controller.takeOffOrDetachItem(item)
-                                    renderingSettingsStore.refreshSelfAvatarComplexityFromLiveScene()
-                                }
-                            }
+                            isHeavyArc: isHeavyArc
                         )
                     }
+                }
+                if !attachments.isEmpty {
+                    Button(role: .destructive) {
+                        pendingBulkDetachScope = .allAttachments
+                    } label: {
+                        Text(L10n.Shell.Outfits.detachAllAttachments.key)
+                            .linkpointFont(.subheadline, weight: .semibold)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .disabled(!controller.supportsLiveWearablePackets || controller.isBusy)
+                    .accessibilityIdentifier("outfits_detach_all_attachments")
                 }
             }
 
@@ -632,6 +654,25 @@ private struct OutfitsContentView: View {
                 .accessibilityIdentifier("outfits_broken_links_button")
 
                 Button {
+                    if clientAoAdapter.runtime.poseStandActive {
+                        clientAoAdapter.stopPoseStand(profile: clientAoStore.profile)
+                    } else {
+                        clientAoAdapter.startPoseStand()
+                    }
+                } label: {
+                    Image(systemName: "figure.arms.open")
+                        .foregroundStyle(
+                            clientAoAdapter.runtime.poseStandActive
+                                ? theme.accent.color
+                                : .primary
+                        )
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                .disabled(!commerceInventoryStore.isConnected)
+                .accessibilityLabel(L10n.Shell.AvatarHealth.poseStand.key)
+                .accessibilityIdentifier("outfits_pose_stand_button")
+
+                Button {
                     showingAvatarHealthSheet = true
                 } label: {
                     Image(systemName: "heart.text.square.fill")
@@ -819,8 +860,11 @@ private struct OutfitsContentView: View {
             .presentationDetents([.medium, .large])
         }
         .sheet(isPresented: $showingShapeStudio) {
-            ShapeStudioSheet(initialOpenSaveAs: openShapeStudioInSaveAs)
-                .environment(commerceInventoryStore)
+            ShapeStudioSheet(
+                initialSlot: editingWearableSlot,
+                initialOpenSaveAs: openShapeStudioInSaveAs
+            )
+            .environment(commerceInventoryStore)
         }
         .sheet(item: $editingThumbnailOutfitFolder) { folder in
             ChangeThumbnailSheetView(
@@ -843,6 +887,81 @@ private struct OutfitsContentView: View {
                 }
             )
             .environment(commerceInventoryStore)
+        }
+        .sheet(item: $movingAttachmentItem) { item in
+            AttachmentPointPickerSheet(
+                title: L10n.Shell.Outfits.moveAttachmentTitle.formatted(
+                    in: locale,
+                    values: ["item": moveAttachmentPickerModel.itemName]
+                ),
+                currentPointId: movingAttachmentCurrentPointId,
+                picker: $moveAttachmentPickerModel,
+                accessibilityPrefix: "outfits_move_attach",
+                onSelectPoint: { pointId in
+                    let addMode = moveAttachmentPickerModel.addMode
+                    movingAttachmentItem = nil
+                    movingAttachmentCurrentPointId = nil
+                    Task {
+                        _ = await controller.moveAttachment(item, pointId: pointId, add: addMode)
+                    }
+                },
+                onCancel: {
+                    movingAttachmentItem = nil
+                    movingAttachmentCurrentPointId = nil
+                }
+            )
+            .linkpointScreenSurface()
+            .presentationDetents([.medium, .large])
+        }
+        .confirmationDialog(
+            pendingBulkDetachScope == .huds
+                ? L10n.Shell.Outfits.detachAllHuds.key
+                : L10n.Shell.Outfits.detachAllAttachments.key,
+            isPresented: Binding(
+                get: { pendingBulkDetachScope != nil },
+                set: { if !$0 { pendingBulkDetachScope = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            if let scope = pendingBulkDetachScope {
+                let targetItems = scope == .huds
+                    ? hudAttachments.map(\.item)
+                    : attachments
+                Button(
+                    scope == .huds
+                        ? L10n.Shell.Outfits.detachAllHuds.key
+                        : L10n.Shell.Outfits.detachAllAttachments.key,
+                    role: .destructive
+                ) {
+                    pendingBulkDetachScope = nil
+                    Task {
+                        _ = await controller.detachAttachments(targetItems, scope: scope)
+                        renderingSettingsStore.refreshSelfAvatarComplexityFromLiveScene()
+                    }
+                }
+            }
+            Button(L10n.Common.cancel.key, role: .cancel) {
+                pendingBulkDetachScope = nil
+            }
+        } message: {
+            if let scope = pendingBulkDetachScope {
+                let count = scope == .huds ? hudAttachments.count : attachments.count
+                if scope == .huds {
+                    Text(
+                        L10n.Shell.Outfits.detachAllHudsConfirmMessage.formatted(
+                            in: locale,
+                            values: ["count": "\(count)"]
+                        )
+                    )
+                } else {
+                    Text(
+                        L10n.Shell.Outfits.detachAllAttachmentsConfirmMessage.formatted(
+                            in: locale,
+                            values: ["count": "\(count)"]
+                        )
+                    )
+                }
+            }
         }
         .confirmationDialog(
             L10n.Shell.Outfits.saveCurrentLookHere.key,
@@ -1019,6 +1138,72 @@ private struct OutfitsContentView: View {
         }
     }
 
+    private func wornAttachmentRow(
+        for entry: ClassifiedWornAttachment,
+        snapshot: InventorySnapshot,
+        arcScore: Int? = nil,
+        isHeavyArc: Bool = false
+    ) -> some View {
+        let item = entry.item
+        let resolvedItem = entry.resolvedItem
+        let liveAttachment = entry.liveAttachment
+        let permissions = resolvedAttachmentPermissions(for: liveAttachment)
+        let canEditAttachment = controller.supportsLiveWearablePackets
+            && commerceInventoryStore.isConnected
+            && liveAttachment != nil
+            && permissions.modifyDenialStatus() == nil
+        let displayName = WearableResolutionPolicy.isBlank(resolvedItem.name) ? item.name : resolvedItem.name
+        return WornAttachmentRow(
+            item: item,
+            resolvedName: resolvedItem.name,
+            attachmentPointName: liveAttachment?.attachmentPointName,
+            arcScore: arcScore,
+            isHeavyArc: isHeavyArc,
+            livePacketsAvailable: controller.supportsLiveWearablePackets,
+            canEdit: canEditAttachment,
+            onFindOriginal: {
+                handleFindOriginalItem(item)
+            },
+            onFindAllLinks: {
+                let source = InventoryLinkScanner.linkManagerSource(for: item, in: snapshot)
+                linkManagerRequest = LinkManagerLaunchRequest(
+                    initialTab: .findLinks,
+                    source: source
+                )
+            },
+            onMove: {
+                moveAttachmentPickerModel = OutfitActionPolicy.AttachmentPicker(
+                    itemName: displayName,
+                    addMode: true
+                )
+                movingAttachmentCurrentPointId = liveAttachment?.attachmentPoint
+                movingAttachmentItem = item
+            },
+            onEdit: {
+                guard let liveAttachment else { return }
+                editingAttachmentTarget = BuildStudioTarget(
+                    localId: liveAttachment.localId,
+                    objectId: liveAttachment.fullId,
+                    label: displayName,
+                    initialFaceIndex: -1,
+                    initialTab: .object,
+                    initialTransform: liveAttachment.attachmentTransform,
+                    selectedLocalIds: [liveAttachment.localId],
+                    editLinked: false,
+                    permissions: permissions,
+                    coordinateSpace: .attachmentLocal,
+                    attachmentPointName: liveAttachment.attachmentPointName
+                )
+            },
+            onDetach: {
+                Task {
+                    _ = await controller.takeOffOrDetachItem(item)
+                    renderingSettingsStore.refreshSelfAvatarComplexityFromLiveScene()
+                }
+            }
+        )
+    }
+
     private func resolvedAttachmentPermissions(
         for attachment: SelfWornAttachmentRecord?
     ) -> BuildStudioPermissions {
@@ -1074,7 +1259,7 @@ private struct WornWearableRow: View {
     let livePacketsAvailable: Bool
     let onFindOriginal: () -> Void
     let onFindAllLinks: () -> Void
-    let onEditShape: () -> Void
+    let onEditWearable: () -> Void
     let onTakeOff: () -> Void
 
     private var bomChipKind: OutfitActionPolicy.BomChipKind {
@@ -1176,7 +1361,7 @@ private struct WornWearableRow: View {
 
             if chipActions.editInShapeStudio {
                 Button {
-                    onEditShape()
+                    onEditWearable()
                 } label: {
                     Text(L10n.Shell.Outfits.edit.key)
                         .linkpointFont(.subheadline)
@@ -1184,32 +1369,48 @@ private struct WornWearableRow: View {
                         .padding(.horizontal, 8)
                 }
                 .buttonStyle(.borderedProminent)
-                .accessibilityLabel(L10n.Shell.Outfits.editShapeA11y.key)
-                .accessibilityIdentifier("outfits_edit_shape_slot_\(entry.slot.code)")
-            } else {
-                Button {
-                    onTakeOff()
-                } label: {
-                    Text(L10n.Shell.Outfits.takeOff.key)
-                        .linkpointFont(.subheadline)
-                        .frame(minWidth: 44, minHeight: 44)
-                        .padding(.horizontal, 8)
-                }
-                .buttonStyle(.bordered)
-                .disabled(!canTakeOff)
-                .opacity(
-                    (!canTakeOff || !livePacketsAvailable)
-                        ? AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha
-                        : 1.0
-                )
                 .accessibilityLabel(
-                    L10n.Shell.Outfits.takeOffSlotA11y.formatted(in: locale, values: ["slot": localizedSlotLabel])
+                    entry.slot == .shape
+                        ? L10n.Shell.Outfits.editShapeA11y.localized(in: locale)
+                        : L10n.Shell.Outfits.editWearableA11y.formatted(
+                            in: locale,
+                            values: ["slot": localizedSlotLabel]
+                        )
                 )
-                .accessibilityIdentifier("outfits_take_off_slot_\(entry.slot.code)")
+                .accessibilityIdentifier("outfits_edit_shape_slot_\(entry.slot.code)")
             }
+
+            Button {
+                onTakeOff()
+            } label: {
+                Text(L10n.Shell.Outfits.takeOff.key)
+                    .linkpointFont(.subheadline)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .padding(.horizontal, 8)
+            }
+            .buttonStyle(.bordered)
+            .disabled(!canTakeOff)
+            .opacity(
+                (!canTakeOff || !livePacketsAvailable)
+                    ? AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha
+                    : 1.0
+            )
+            .accessibilityLabel(
+                L10n.Shell.Outfits.takeOffSlotA11y.formatted(in: locale, values: ["slot": localizedSlotLabel])
+            )
+            .accessibilityIdentifier("outfits_take_off_slot_\(entry.slot.code)")
         }
         .frame(minHeight: 44)
     }
+}
+
+private struct ClassifiedWornAttachment: Identifiable {
+    let item: InventoryItemInfo
+    let resolvedItem: InventoryItemInfo
+    let liveAttachment: SelfWornAttachmentRecord?
+    let group: OutfitActionPolicy.WornAttachmentGroup
+
+    var id: UUID { item.id }
 }
 
 private struct WornAttachmentRow: View {
@@ -1224,6 +1425,7 @@ private struct WornAttachmentRow: View {
     let canEdit: Bool
     let onFindOriginal: () -> Void
     let onFindAllLinks: () -> Void
+    let onMove: () -> Void
     let onEdit: () -> Void
     let onDetach: () -> Void
 
@@ -1303,6 +1505,23 @@ private struct WornAttachmentRow: View {
                 )
             )
             .accessibilityIdentifier("outfits_find_all_links_attachment_\(item.id.uuidString)")
+
+            Button {
+                onMove()
+            } label: {
+                Text(L10n.Shell.Outfits.move.key)
+                    .linkpointFont(.subheadline)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .padding(.horizontal, 8)
+            }
+            .buttonStyle(.bordered)
+            .disabled(!livePacketsAvailable)
+            .opacity(
+                livePacketsAvailable
+                    ? 1.0
+                    : AgentWearablesCofSyncPolicy.disabledChipForegroundAlpha
+            )
+            .accessibilityIdentifier("outfits_move_attachment_\(item.id.uuidString)")
 
             Button {
                 onEdit()

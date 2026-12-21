@@ -82,23 +82,43 @@ public struct PoserAnimRotationKey: Equatable, Sendable {
     }
 }
 
+/// One quantized position keyframe in a Second Life `.anim` v1.0 joint track
+/// (`[-5.0, 5.0]` meters quantized to `UInt16`).
+public struct PoserAnimPositionKey: Equatable, Sendable {
+    public let time: UInt16
+    public let x: UInt16
+    public let y: UInt16
+    public let z: UInt16
+
+    public init(time: UInt16, x: UInt16, y: UInt16, z: UInt16) {
+        self.time = time
+        self.x = x
+        self.y = y
+        self.z = z
+    }
+}
+
 /// One joint entry inside a decoded Second Life `.anim` v1.0 payload.
 public struct PoserAnimJointFrame: Equatable, Sendable {
     public let jointName: String
     public let priority: Int32
     public let rotationKeys: [PoserAnimRotationKey]
-    public let positionKeyCount: Int32
+    public let positionKeys: [PoserAnimPositionKey]
+
+    public var positionKeyCount: Int32 {
+        Int32(positionKeys.count)
+    }
 
     public init(
         jointName: String,
         priority: Int32,
         rotationKeys: [PoserAnimRotationKey],
-        positionKeyCount: Int32 = 0
+        positionKeys: [PoserAnimPositionKey] = []
     ) {
         self.jointName = jointName
         self.priority = priority
         self.rotationKeys = rotationKeys
-        self.positionKeyCount = positionKeyCount
+        self.positionKeys = positionKeys
     }
 }
 
@@ -127,6 +147,7 @@ public enum PoserAnimEncoder {
     public static let maxPriority: Int = 6
     public static let minDurationSeconds: Float = 0.05
     public static let maxDurationSeconds: Float = 60.0
+    public static let maxPositionMeters: Float = 5.0
 
     /// Quantizes a normalized quaternion component in `[-1.0, 1.0]` to `UInt16` (`0...65535`),
     /// matching Second Life's `F32_to_U16(val, -1.0f, 1.0f)`.
@@ -142,6 +163,41 @@ public enum PoserAnimEncoder {
     public static func dequantizeUnitComponent(_ raw: UInt16) -> Float {
         let normalized = Float(raw) / 65535.0
         return normalized * 2.0 - 1.0
+    }
+
+    /// Quantizes a local-space position component in `[-5.0, 5.0]` meters to `UInt16` (`0...65535`),
+    /// matching Second Life's `F32_to_U16(val, -LL_MAX_PELVIS_OFFSET, LL_MAX_PELVIS_OFFSET)`.
+    public static func quantizePositionComponent(_ meters: Float) -> UInt16 {
+        guard meters.isFinite else { return 32768 }
+        let maxRange = Double(maxPositionMeters)
+        let clamped = min(max(Double(meters), -maxRange), maxRange)
+        let normalized = (clamped + maxRange) / (2.0 * maxRange)
+        return UInt16(clamping: Int((normalized * 65535.0).rounded()))
+    }
+
+    /// Dequantizes a `UInt16` (`0...65535`) back to `[-5.0, 5.0]` meters,
+    /// matching Second Life's `U16_to_F32(ival, -5.0f, 5.0f)`.
+    public static func dequantizePositionComponent(_ raw: UInt16) -> Float {
+        let normalized = Float(raw) / 65535.0
+        return (normalized * 2.0 - 1.0) * maxPositionMeters
+    }
+
+    /// Quantizes a `PoserPositionOffset` in meters to a `UInt16` `(x, y, z)` triple.
+    static func quantizePosition(_ offset: PoserPositionOffset) -> (x: UInt16, y: UInt16, z: UInt16) {
+        (
+            quantizePositionComponent(offset.x),
+            quantizePositionComponent(offset.y),
+            quantizePositionComponent(offset.z)
+        )
+    }
+
+    /// Reconstructs a `PoserPositionOffset` in meters from quantized `(x, y, z)` values.
+    static func dequantizePosition(x: UInt16, y: UInt16, z: UInt16) -> PoserPositionOffset {
+        PoserPositionOffset(
+            x: dequantizePositionComponent(x),
+            y: dequantizePositionComponent(y),
+            z: dequantizePositionComponent(z)
+        )
     }
 
     /// Normalizes `quat`, ensures `w >= 0` (since SL `.anim` reconstructs non-negative `w`),
@@ -183,18 +239,25 @@ public enum PoserAnimEncoder {
         return PoserQuat(x: fx, y: fy, z: fz, w: fw)
     }
 
-    /// Encodes active `SelfPoserOverrides` into a Second Life binary `.anim` v1.0 payload.
+    /// Encodes active `SelfPoserOverrides` (rotations and Bento position offsets)
+    /// into a Second Life binary `.anim` v1.0 payload.
     static func encode(
         overrides: PoseRiggedUnifyPolicy.SelfPoserOverrides,
         options: PoserAnimOptions = PoserAnimOptions()
     ) throws -> Data {
-        try encode(rotations: overrides.map, options: options)
+        try encode(
+            rotations: overrides.map,
+            positions: overrides.positionMap,
+            options: options
+        )
     }
 
-    /// Encodes a dictionary of bone names to `PoserQuat` rotations into a
-    /// Second Life binary `.anim` v1.0 payload.
+    /// Encodes bone rotation quaternions and optional local-space position offsets
+    /// (in meters, quantized over `[-5.0, 5.0]` m) into a Second Life binary `.anim` v1.0 payload.
+    /// Supports rotation-only, position-only, and mixed Bento joint tracks.
     static func encode(
         rotations: [String: PoserQuat],
+        positions: [String: PoserPositionOffset] = [:],
         options: PoserAnimOptions = PoserAnimOptions()
     ) throws -> Data {
         guard (minPriority ... maxPriority).contains(options.priority) else {
@@ -207,10 +270,16 @@ public enum PoserAnimEncoder {
             throw PoserAnimEncoderError.invalidDuration
         }
 
-        let sortedJoints = rotations
-            .filter { !$0.key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-            .sorted { $0.key < $1.key }
-        guard !sortedJoints.isEmpty else {
+        let validRotations = rotations.filter {
+            !$0.key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        let validPositions = positions.filter {
+            !$0.key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !$0.value.isZero
+        }
+        let sortedJointNames = Set(validRotations.keys)
+            .union(validPositions.keys)
+            .sorted()
+        guard !sortedJointNames.isEmpty else {
             throw PoserAnimEncoderError.emptyPose
         }
 
@@ -226,7 +295,7 @@ public enum PoserAnimEncoder {
         let basePriority = Int32(options.priority)
 
         var data = Data()
-        data.reserveCapacity(64 + sortedJoints.count * 32)
+        data.reserveCapacity(64 + sortedJointNames.count * 40)
 
         appendUInt16LE(&data, formatVersion)
         appendUInt16LE(&data, formatSubVersion)
@@ -239,20 +308,33 @@ public enum PoserAnimEncoder {
         appendFloat32LE(&data, safeEaseIn)
         appendFloat32LE(&data, safeEaseOut)
         appendUInt32LE(&data, options.handPose)
-        appendUInt32LE(&data, UInt32(sortedJoints.count))
+        appendUInt32LE(&data, UInt32(sortedJointNames.count))
 
-        for (jointName, quat) in sortedJoints {
+        for jointName in sortedJointNames {
             appendNullTerminatedUTF8(&data, jointName)
             appendInt32LE(&data, basePriority)
-            // Single keyframe at t = 0 holds the pose rotation across the duration.
-            appendInt32LE(&data, 1)
-            let q = quantizeQuaternion(quat)
-            appendUInt16LE(&data, 0)
-            appendUInt16LE(&data, q.x)
-            appendUInt16LE(&data, q.y)
-            appendUInt16LE(&data, q.z)
-            // No position keys for rotation-only poses.
-            appendInt32LE(&data, 0)
+            if let quat = validRotations[jointName] {
+                // Single keyframe at t = 0 holds the pose rotation across the duration.
+                appendInt32LE(&data, 1)
+                let q = quantizeQuaternion(quat)
+                appendUInt16LE(&data, 0)
+                appendUInt16LE(&data, q.x)
+                appendUInt16LE(&data, q.y)
+                appendUInt16LE(&data, q.z)
+            } else {
+                appendInt32LE(&data, 0)
+            }
+            if let pos = validPositions[jointName] {
+                // Single keyframe at t = 0 holds the Bento position offset across the duration.
+                appendInt32LE(&data, 1)
+                let p = quantizePosition(pos)
+                appendUInt16LE(&data, 0)
+                appendUInt16LE(&data, p.x)
+                appendUInt16LE(&data, p.y)
+                appendUInt16LE(&data, p.z)
+            } else {
+                appendInt32LE(&data, 0)
+            }
         }
 
         // No IK constraints.
@@ -307,17 +389,21 @@ public enum PoserAnimEncoder {
             guard posKeyCount >= 0, posKeyCount <= 10_000 else {
                 throw PoserAnimEncoderError.invalidData("Invalid position key count \(posKeyCount)")
             }
-            let posBytes = Int(posKeyCount) * 8
-            guard offset + posBytes <= data.count else {
-                throw PoserAnimEncoderError.invalidData("Truncated position keys")
+            var posKeys: [PoserAnimPositionKey] = []
+            posKeys.reserveCapacity(Int(posKeyCount))
+            for _ in 0 ..< posKeyCount {
+                let time = try readUInt16LE(data, offset: &offset)
+                let px = try readUInt16LE(data, offset: &offset)
+                let py = try readUInt16LE(data, offset: &offset)
+                let pz = try readUInt16LE(data, offset: &offset)
+                posKeys.append(PoserAnimPositionKey(time: time, x: px, y: py, z: pz))
             }
-            offset += posBytes
             joints.append(
                 PoserAnimJointFrame(
                     jointName: jointName,
                     priority: jointPriority,
                     rotationKeys: rotKeys,
-                    positionKeyCount: posKeyCount
+                    positionKeys: posKeys
                 )
             )
         }
@@ -342,26 +428,26 @@ public enum PoserAnimEncoder {
 
     // MARK: - Little-Endian Binary Helpers
 
-    private static func appendUInt16LE(_ data: inout Data, _ value: UInt16) {
+    static func appendUInt16LE(_ data: inout Data, _ value: UInt16) {
         var le = value.littleEndian
         withUnsafeBytes(of: &le) { data.append(contentsOf: $0) }
     }
 
-    private static func appendUInt32LE(_ data: inout Data, _ value: UInt32) {
+    static func appendUInt32LE(_ data: inout Data, _ value: UInt32) {
         var le = value.littleEndian
         withUnsafeBytes(of: &le) { data.append(contentsOf: $0) }
     }
 
-    private static func appendInt32LE(_ data: inout Data, _ value: Int32) {
+    static func appendInt32LE(_ data: inout Data, _ value: Int32) {
         var le = value.littleEndian
         withUnsafeBytes(of: &le) { data.append(contentsOf: $0) }
     }
 
-    private static func appendFloat32LE(_ data: inout Data, _ value: Float) {
+    static func appendFloat32LE(_ data: inout Data, _ value: Float) {
         appendUInt32LE(&data, value.bitPattern)
     }
 
-    private static func appendNullTerminatedUTF8(_ data: inout Data, _ string: String) {
+    static func appendNullTerminatedUTF8(_ data: inout Data, _ string: String) {
         let sanitized = string.replacingOccurrences(of: "\0", with: "")
         data.append(contentsOf: sanitized.utf8)
         data.append(0)
