@@ -163,4 +163,52 @@ final class WorldHudSlotArchitecturePolicyTests: XCTestCase {
         XCTAssertEqual(QuickPrefsModel.retainedSections.count, 4)
         XCTAssertTrue(QuickPrefsModel.subtitle.contains("Thumbstick"))
     }
+
+    // Session 1678: Android 2d50431e clear-span banner layout.
+    func testTopBannerSlotLayoutCentersWithinClearSpan() {
+        let cases: [(Double, Double)] = [
+            (600, 228), (720, 348), (800, 428),
+            (844, 460), (1024, 460), (1280, 460),
+        ]
+        for (viewport, expected) in cases {
+            let layout = WorldHudSlotArchitecture.topBannerSlotLayout(
+                viewportWidth: viewport,
+                minimapVisible: false,
+                minimapWidth: 196,
+                trailingOcclusionWidth: 360
+            )
+            XCTAssertEqual(layout.maxWidth, expected, "viewport \(viewport)")
+            XCTAssertEqual(layout.endPadding, 360, "viewport \(viewport)")
+            let left = layout.bannerLeft(viewportWidth: viewport)
+            XCTAssertGreaterThanOrEqual(left, 12)
+            XCTAssertLessThanOrEqual(left + layout.maxWidth, viewport - 360 + 1e-9)
+            XCTAssertEqual(left + layout.maxWidth / 2, (12 + viewport - 360) / 2,
+                           accuracy: 1e-9)
+        }
+    }
+
+    func testTopBannerSlotLayoutFallbacks() {
+        // Compact widths ignore trailing occlusion.
+        let compact = WorldHudSlotArchitecture.topBannerSlotLayout(
+            viewportWidth: 412, minimapVisible: true,
+            minimapWidth: 176, trailingOcclusionWidth: 360)
+        XCTAssertEqual(compact.maxWidth, 388)
+        XCTAssertEqual(compact.endPadding, 12)
+        // Unoccluded wide viewport: symmetric margins, 460 cap.
+        let unoccluded = WorldHudSlotArchitecture.topBannerSlotLayout(
+            viewportWidth: 1024, minimapVisible: false, minimapWidth: 196)
+        XCTAssertEqual(unoccluded.maxWidth, 460)
+        XCTAssertEqual(unoccluded.endPadding, 12)
+        // Minimap-only occlusion: 10 + 196 + 8 gutter = 214.
+        let minimapOnly = WorldHudSlotArchitecture.topBannerSlotLayout(
+            viewportWidth: 720, minimapVisible: true, minimapWidth: 196)
+        XCTAssertEqual(minimapOnly.maxWidth, 460)
+        XCTAssertEqual(minimapOnly.endPadding, 214)
+        // Clear span under 200 falls back to symmetric margins.
+        let expanded = WorldHudSlotArchitecture.topBannerSlotLayout(
+            viewportWidth: 1024, minimapVisible: false,
+            minimapWidth: 196, trailingOcclusionWidth: 900)
+        XCTAssertEqual(expanded.maxWidth, 460)
+        XCTAssertEqual(expanded.endPadding, 12)
+    }
 }

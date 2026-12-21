@@ -4,6 +4,7 @@
 // and `WorldRenderBackendResolver`.
 
 import Foundation
+import Observation
 import simd
 import XCTest
 #if canImport(LinkpointCore)
@@ -2406,5 +2407,722 @@ final class WorldRenderEngineTests: XCTestCase {
         store.setDisableCameraConstraints(false)
         XCTAssertFalse(store.disableCameraConstraints)
         XCTAssertFalse(UserDefaults.standard.bool(forKey: key))
+    }
+
+    // MARK: - 4 Hz Scene Sync Version Gating, Incremental Cache Diffing & A11y Throttling
+
+    func testSyncLiveSceneWithSameVersionSkipsCacheRebuildsAndVirtualNodeInvalidation() {
+        let engine = BaseWorldRenderEngine(backend: .metal)
+        var invalidationCount = 0
+        var invalidationReasons: [VirtualNodeInvalidationReason] = []
+        var primsUpdatedCount = 0
+        engine.onVirtualNodesInvalidated = { invalidationCount += 1 }
+        engine.onVirtualNodesInvalidatedWithReason = { invalidationReasons.append($0) }
+        engine.onScenePrimsUpdated = { _ in primsUpdatedCount += 1 }
+
+        let primA = WorldRenderPrim(
+            localId: 101,
+            name: "Prim A",
+            position: SIMD3<Float>(128, 128, 22),
+            scale: SIMD3<Float>(1, 1, 1)
+        )
+        let hud = WorldHudRef(localId: 500, label: "Test HUD", attachmentPoint: 35)
+        let snapshot = WorldLiveSceneSnapshot(
+            sceneVersion: 42,
+            isConnected: true,
+            prims: [primA],
+            wornHuds: [hud]
+        )
+
+        let rebuildsBeforeFirst = engine.sceneCacheRebuildCount
+        engine.syncLiveScene(snapshot)
+        XCTAssertEqual(engine.sceneCacheRebuildCount, rebuildsBeforeFirst + 1)
+        XCTAssertEqual(invalidationCount, 1)
+        XCTAssertEqual(invalidationReasons, [.sceneSync])
+        XCTAssertEqual(primsUpdatedCount, 1)
+
+        // Calling syncLiveScene again with the same sceneVersion and connection state
+        // must perform zero cache rebuilds, zero octree mutations, and zero a11y invalidations.
+        let octreeVersionBeforeIdle = engine.sceneCullIndex.version
+        engine.syncLiveScene(snapshot)
+        XCTAssertEqual(engine.sceneCacheRebuildCount, rebuildsBeforeFirst + 1)
+        XCTAssertEqual(engine.incrementalSceneSyncCount, 0)
+        XCTAssertEqual(engine.sceneCullIndex.version, octreeVersionBeforeIdle)
+        XCTAssertEqual(invalidationCount, 1)
+        XCTAssertEqual(invalidationReasons.count, 1)
+        XCTAssertEqual(primsUpdatedCount, 1)
+        XCTAssertFalse(engine.lastSyncChangedPrims)
+        XCTAssertFalse(engine.lastSyncChangedHuds)
+    }
+
+    func testSyncLiveSceneIncrementalDiffUpdatesOnlyChangedPrimWithoutClearingOctree() {
+        let engine = BaseWorldRenderEngine(backend: .metal)
+        let prim1 = WorldRenderPrim(
+            localId: 1001,
+            name: "Static Bench",
+            position: SIMD3<Float>(120, 128, 22),
+            scale: SIMD3<Float>(1, 1, 1)
+        )
+        let prim2 = WorldRenderPrim(
+            localId: 1002,
+            name: "Moving Crate",
+            position: SIMD3<Float>(130, 128, 22),
+            scale: SIMD3<Float>(1, 1, 1)
+        )
+        let prim3 = WorldRenderPrim(
+            localId: 1003,
+            name: "Static Lamp",
+            position: SIMD3<Float>(140, 128, 22),
+            scale: SIMD3<Float>(1, 1, 1),
+            isWaterPrim: true
+        )
+
+        engine.syncLiveScene(WorldLiveSceneSnapshot(
+            sceneVersion: 10,
+            isConnected: true,
+            prims: [prim1, prim2, prim3]
+        ))
+        let rebuildsAfterInitial = engine.sceneCacheRebuildCount
+        let matrix1Before = engine.cachedPrimModelMatrices[1001]
+        let matrix3Before = engine.cachedPrimModelMatrices[1003]
+        let octreeVersionBefore = engine.sceneCullIndex.version
+
+        // Modify only prim2's position and advance sceneVersion.
+        var movedPrim2 = prim2
+        movedPrim2.position = SIMD3<Float>(135, 132, 24)
+        engine.syncLiveScene(WorldLiveSceneSnapshot(
+            sceneVersion: 11,
+            isConnected: true,
+            prims: [prim1, movedPrim2, prim3]
+        ))
+
+        XCTAssertEqual(engine.sceneCacheRebuildCount, rebuildsAfterInitial, "Incremental sync must not call rebuildSceneCaches")
+        XCTAssertEqual(engine.incrementalSceneSyncCount, 1)
+        XCTAssertEqual(engine.lastIncrementalUpsertCount, 1)
+        XCTAssertEqual(engine.lastIncrementalRemoveCount, 0)
+        // Exactly one octree upsert should have bumped SceneStore.version by 1 (no clear + N upserts).
+        XCTAssertEqual(engine.sceneCullIndex.version, octreeVersionBefore + 1)
+        XCTAssertEqual(engine.sceneCullIndex.objectCount, 3)
+        XCTAssertEqual(engine.cachedPrimModelMatrices[1001], matrix1Before)
+        XCTAssertEqual(engine.cachedPrimModelMatrices[1003], matrix3Before)
+        XCTAssertEqual(engine.sceneCullIndex.object(localId: 1002)?.position, movedPrim2.position)
+        XCTAssertTrue(engine.waterHiddenLocalIds.contains(1003))
+
+        // Remove prim3 incrementally without clearing unaffected entries.
+        let octreeVersionBeforeRemove = engine.sceneCullIndex.version
+        engine.syncLiveScene(WorldLiveSceneSnapshot(
+            sceneVersion: 12,
+            isConnected: true,
+            prims: [prim1, movedPrim2]
+        ))
+        XCTAssertEqual(engine.sceneCacheRebuildCount, rebuildsAfterInitial)
+        XCTAssertEqual(engine.lastIncrementalUpsertCount, 0)
+        XCTAssertEqual(engine.lastIncrementalRemoveCount, 1)
+        XCTAssertEqual(engine.sceneCullIndex.version, octreeVersionBeforeRemove + 1)
+        XCTAssertEqual(engine.sceneCullIndex.objectCount, 2)
+        XCTAssertNil(engine.cachedPrimModelMatrices[1003])
+        XCTAssertNil(engine.primsByLocalId[1003])
+        XCTAssertFalse(engine.waterHiddenLocalIds.contains(1003))
+        XCTAssertNotNil(engine.sceneCullIndex.object(localId: 1001))
+        XCTAssertNotNil(engine.sceneCullIndex.object(localId: 1002))
+    }
+
+    func testSyncLiveSceneResetsCachesOnDisconnectAndRegionCrossing() {
+        let engine = BaseWorldRenderEngine(backend: .metal)
+        let primA = WorldRenderPrim(
+            localId: 201,
+            name: "Region A Prim",
+            position: SIMD3<Float>(128, 128, 22),
+            scale: SIMD3<Float>(1, 1, 1)
+        )
+        engine.syncLiveScene(WorldLiveSceneSnapshot(sceneVersion: 50, isConnected: true, prims: [primA]))
+        let rebuildsAfterConnect = engine.sceneCacheRebuildCount
+
+        // Region crossing resets sceneVersion downwards -> triggers full rebuild & octree clear.
+        let primB = WorldRenderPrim(
+            localId: 301,
+            name: "Region B Prim",
+            position: SIMD3<Float>(64, 64, 25),
+            scale: SIMD3<Float>(2, 2, 2)
+        )
+        engine.syncLiveScene(WorldLiveSceneSnapshot(sceneVersion: 1, isConnected: true, prims: [primB]))
+        XCTAssertEqual(engine.sceneCacheRebuildCount, rebuildsAfterConnect + 1)
+        XCTAssertEqual(engine.sceneCullIndex.objectCount, 1)
+        XCTAssertNil(engine.primsByLocalId[201])
+        XCTAssertNotNil(engine.primsByLocalId[301])
+
+        // Transitioning connected -> disconnected triggers full cache reset & octree clear.
+        let rebuildsBeforeDisconnect = engine.sceneCacheRebuildCount
+        engine.syncLiveScene(WorldLiveSceneSnapshot(sceneVersion: 0, isConnected: false, prims: []))
+        XCTAssertFalse(engine.hasLiveSceneSnapshot)
+        XCTAssertEqual(engine.sceneCacheRebuildCount, rebuildsBeforeDisconnect + 1)
+        XCTAssertEqual(engine.sceneCullIndex.objectCount, 0)
+        XCTAssertTrue(engine.cachedPrimModelMatrices.isEmpty)
+    }
+
+    func testVirtualNodeInvalidationThrottleLimitsSceneSyncToOneHzAndKeepsHudGesturesImmediate() {
+        var throttle = VirtualNodeInvalidationThrottle(sceneMinIntervalSeconds: 1.0)
+
+        // First scene-driven invalidation fires immediately at t = 10.0.
+        XCTAssertTrue(throttle.shouldInvalidate(reason: .sceneSync, now: 10.0))
+        // Subsequent 4 Hz scene-driven ticks within 1.0 s are suppressed.
+        XCTAssertFalse(throttle.shouldInvalidate(reason: .sceneSync, now: 10.25))
+        XCTAssertFalse(throttle.shouldInvalidate(reason: .sceneSync, now: 10.50))
+        XCTAssertFalse(throttle.shouldInvalidate(reason: .sceneSync, now: 10.75))
+        // At t = 11.0 (1.0 s elapsed), scene-driven invalidation fires again.
+        XCTAssertTrue(throttle.shouldInvalidate(reason: .sceneSync, now: 11.0))
+
+        // Direct HUD gesture invalidations must fire immediately even 50 ms after a scene sync.
+        XCTAssertTrue(throttle.shouldInvalidate(reason: .hudGesture, now: 11.05))
+        XCTAssertTrue(throttle.shouldInvalidate(reason: .hudGesture, now: 11.10))
+        // Scene-driven update right after HUD gesture stays throttled until 1.0 s elapses.
+        XCTAssertFalse(throttle.shouldInvalidate(reason: .sceneSync, now: 11.35))
+        XCTAssertTrue(throttle.shouldInvalidate(reason: .sceneSync, now: 12.10))
+
+        // Verify BaseWorldRenderEngine tags HUD gestures as .hudGesture and scene updates as .sceneSync.
+        let engine = BaseWorldRenderEngine(backend: .metal)
+        var reasons: [VirtualNodeInvalidationReason] = []
+        engine.onVirtualNodesInvalidatedWithReason = { reasons.append($0) }
+
+        let hudRef = WorldHudRef(localId: 700, label: "Control HUD", attachmentPoint: 35)
+        engine.syncLiveScene(WorldLiveSceneSnapshot(
+            sceneVersion: 1,
+            isConnected: true,
+            prims: [],
+            wornHuds: [hudRef]
+        ))
+        XCTAssertEqual(reasons, [.sceneSync])
+
+        reasons.removeAll()
+        engine.selectHud(localId: 700)
+        engine.handleWorldDrag(deltaX: 12, deltaY: -8)
+        engine.handlePinchScale(1.15)
+        engine.adjustHudScale(delta: 0.1)
+        engine.resetHudLayout()
+        XCTAssertEqual(reasons, [.hudGesture, .hudGesture, .hudGesture, .hudGesture, .hudGesture])
+    }
+
+    @MainActor
+    func testRenderingSettingsStoreFetchLiveSceneSnapshotResultSkipsUnchangedPublish() {
+        let store = RenderingSettingsStore()
+        let initialSnapshot = WorldLiveSceneSnapshot(
+            sceneVersion: 5,
+            isConnected: true,
+            prims: [WorldRenderPrim(localId: 1, name: "Cube", position: .zero, scale: SIMD3<Float>(1, 1, 1))]
+        )
+        var providerCalls = 0
+        var shouldReturnUnchanged = false
+        store.liveSceneSnapshotResultProvider = { _, forceRefresh in
+            providerCalls += 1
+            if !forceRefresh && shouldReturnUnchanged {
+                return .unchanged
+            }
+            return .updated(initialSnapshot)
+        }
+
+        let first = store.fetchLiveSceneSnapshotResult(terrainHeights: [])
+        XCTAssertEqual(first, .updated(initialSnapshot))
+        XCTAssertEqual(store.liveSceneRevision, 1)
+        XCTAssertEqual(providerCalls, 1)
+
+        shouldReturnUnchanged = true
+        let second = store.fetchLiveSceneSnapshotResult(terrainHeights: [])
+        XCTAssertEqual(second, .unchanged)
+        XCTAssertEqual(store.liveSceneRevision, 1)
+        XCTAssertEqual(providerCalls, 2)
+    }
+
+    func testTwoThousandPrimSyncBenchmarkIdleAndIncrementalFasterThanFullRebuild() {
+        let engine = BaseWorldRenderEngine(backend: .metal)
+        var prims: [WorldRenderPrim] = []
+        prims.reserveCapacity(2_000)
+        for i in 0 ..< 2_000 {
+            let gx = Float((i % 50) * 4 + 28)
+            let gy = Float((i / 50) * 4 + 28)
+            let gz = Float(22 + (i % 5))
+            prims.append(WorldRenderPrim(
+                localId: Int64(20_000 + i),
+                name: "SyncBenchPrim_\(i)",
+                position: SIMD3<Float>(gx, gy, gz),
+                scale: SIMD3<Float>(1.2, 1.2, 1.2)
+            ))
+        }
+
+        let baseSnapshot = WorldLiveSceneSnapshot(sceneVersion: 1, isConnected: true, prims: prims)
+        engine.syncLiveScene(baseSnapshot)
+
+        let iterations = 20
+
+        // Baseline: full rebuildSceneCaches() across 2,000 prims.
+        let fullStart = CFAbsoluteTimeGetCurrent()
+        for _ in 0 ..< iterations {
+            engine.rebuildSceneCaches()
+        }
+        let fullElapsedMs = (CFAbsoluteTimeGetCurrent() - fullStart) * 1000.0 / Double(iterations)
+
+        // Idle ticks: same sceneVersion -> zero cache work.
+        let rebuildsBeforeIdle = engine.sceneCacheRebuildCount
+        let idleStart = CFAbsoluteTimeGetCurrent()
+        for _ in 0 ..< iterations {
+            engine.syncLiveScene(baseSnapshot)
+        }
+        let idleElapsedMs = (CFAbsoluteTimeGetCurrent() - idleStart) * 1000.0 / Double(iterations)
+        XCTAssertEqual(engine.sceneCacheRebuildCount, rebuildsBeforeIdle)
+
+        // Single-prim update ticks: incremental diff updates only 1 of 2,000 prims.
+        let rebuildsBeforeIncremental = engine.sceneCacheRebuildCount
+        var mutablePrims = prims
+        let incStart = CFAbsoluteTimeGetCurrent()
+        for step in 0 ..< iterations {
+            mutablePrims[0].position.x = 28.0 + Float(step + 1) * 0.5
+            let nextSnapshot = WorldLiveSceneSnapshot(
+                sceneVersion: Int64(2 + step),
+                isConnected: true,
+                prims: mutablePrims
+            )
+            engine.syncLiveScene(nextSnapshot)
+        }
+        let incElapsedMs = (CFAbsoluteTimeGetCurrent() - incStart) * 1000.0 / Double(iterations)
+        XCTAssertEqual(engine.sceneCacheRebuildCount, rebuildsBeforeIncremental)
+        XCTAssertEqual(engine.lastIncrementalUpsertCount, 1)
+        XCTAssertEqual(engine.lastIncrementalRemoveCount, 0)
+
+        XCTAssertLessThan(
+            idleElapsedMs,
+            fullElapsedMs,
+            String(
+                format: "Idle sync (%.3f ms) should be faster than full 2,000-prim rebuild (%.3f ms)",
+                idleElapsedMs,
+                fullElapsedMs
+            )
+        )
+        XCTAssertLessThan(
+            incElapsedMs,
+            fullElapsedMs,
+            String(
+                format: "Single-prim incremental sync (%.3f ms) should be faster than full 2,000-prim rebuild (%.3f ms)",
+                incElapsedMs,
+                fullElapsedMs
+            )
+        )
+    }
+
+    func testWorldLiveSceneSyncTokenDetectsEveryInputChange() {
+        let base = WorldLiveSceneSyncToken(
+            sessionIdentifier: 1,
+            sceneVersion: 10,
+            animeshCount: 1,
+            animeshDigest: 99,
+            waterFogSettings: .default,
+            waterPrimDrawCount: 2,
+            terrainHeights: [20.0, 21.0],
+            lifecycleState: .idle
+        )
+        XCTAssertEqual(base, base)
+        XCTAssertNotEqual(base, WorldLiveSceneSyncToken(
+            sessionIdentifier: 2,
+            sceneVersion: 10,
+            animeshCount: 1,
+            animeshDigest: 99,
+            waterFogSettings: .default,
+            waterPrimDrawCount: 2,
+            terrainHeights: [20.0, 21.0],
+            lifecycleState: .idle
+        ))
+        XCTAssertNotEqual(base, WorldLiveSceneSyncToken(
+            sessionIdentifier: 1,
+            sceneVersion: 11,
+            animeshCount: 1,
+            animeshDigest: 99,
+            waterFogSettings: .default,
+            waterPrimDrawCount: 2,
+            terrainHeights: [20.0, 21.0],
+            lifecycleState: .idle
+        ))
+        XCTAssertNotEqual(base, WorldLiveSceneSyncToken(
+            sessionIdentifier: 1,
+            sceneVersion: 10,
+            animeshCount: 2,
+            animeshDigest: 99,
+            waterFogSettings: .default,
+            waterPrimDrawCount: 2,
+            terrainHeights: [20.0, 21.0],
+            lifecycleState: .idle
+        ))
+        XCTAssertNotEqual(base, WorldLiveSceneSyncToken(
+            sessionIdentifier: 1,
+            sceneVersion: 10,
+            animeshCount: 1,
+            animeshDigest: 99,
+            waterFogSettings: .default,
+            waterPrimDrawCount: 3,
+            terrainHeights: [20.0, 21.0],
+            lifecycleState: .idle
+        ))
+        XCTAssertNotEqual(base, WorldLiveSceneSyncToken(
+            sessionIdentifier: 1,
+            sceneVersion: 10,
+            animeshCount: 1,
+            animeshDigest: 99,
+            waterFogSettings: .default,
+            waterPrimDrawCount: 2,
+            terrainHeights: [20.0, 22.0],
+            lifecycleState: .idle
+        ))
+        XCTAssertNotEqual(base, WorldLiveSceneSyncToken(
+            sessionIdentifier: 1,
+            sceneVersion: 10,
+            animeshCount: 1,
+            animeshDigest: 99,
+            waterFogSettings: .default,
+            waterPrimDrawCount: 2,
+            terrainHeights: [20.0, 21.0],
+            lifecycleState: .working
+        ))
+    }
+
+    #if !canImport(LinkpointCore)
+        @MainActor
+        func testWorldViewportHostControllerSyncLiveSceneEmitsZeroBottomEndChangesWhenHudUnchanged() {
+            let engine = BaseWorldRenderEngine(backend: .metal)
+            let controller = WorldViewportHostController(engine: engine)
+            let renderingStore = RenderingSettingsStore()
+            let teleportStore = TeleportStore()
+            let lifecycleStore = SessionLifecycleStore()
+
+            let hudRef = WorldHudRef(localId: 900, label: "HUD A", attachmentPoint: 35)
+            engine.syncScene(prims: [], wornHuds: [hudRef])
+            controller.syncLiveScene(
+                renderingStore: renderingStore,
+                teleportStore: teleportStore,
+                lifecycleStore: lifecycleStore
+            )
+            XCTAssertEqual(controller.bottomEnd.wornHuds, [hudRef])
+
+            var bottomEndChanged = false
+            withObservationTracking {
+                _ = controller.bottomEnd
+            } onChange: {
+                bottomEndChanged = true
+            }
+
+            // Second idle sync with unchanged HUD state must not trigger bottomEnd observation invalidation.
+            controller.syncLiveScene(
+                renderingStore: renderingStore,
+                teleportStore: teleportStore,
+                lifecycleStore: lifecycleStore
+            )
+            XCTAssertFalse(bottomEndChanged)
+
+            // Changing displayedHudId must trigger bottomEnd observation invalidation once.
+            engine.selectHud(localId: 900)
+            controller.syncLiveScene(
+                renderingStore: renderingStore,
+                teleportStore: teleportStore,
+                lifecycleStore: lifecycleStore
+            )
+            XCTAssertTrue(bottomEndChanged)
+            XCTAssertEqual(controller.bottomEnd.displayedHudId, 900)
+        }
+    #endif
+
+    // MARK: - 3D In-World Name Tags & Hover Text Projection
+
+    func testProjectedWorldLabelsProjectsAvatarsAndHoverTextWithColorAndFriendCoding() throws {
+        let engine = BaseWorldRenderEngine(backend: .metal)
+        engine.avatarPosition = SIMD3<Float>(100, 100, 20)
+        engine.cameraState.mode = .mouselook
+        engine.cameraState.yaw = 0 // Looking along +X
+        engine.cameraState.pitch = 0
+        engine.fovDegrees = 60
+
+        let friendAvatar = WorldRenderPrim(
+            localId: 101,
+            name: "Avatar 101",
+            position: SIMD3<Float>(110, 100, 20),
+            scale: SIMD3<Float>(0.5, 0.5, 1.8),
+            isAvatar: true,
+            avatarDisplayName: "Alice Wonderland",
+            avatarUsername: "alice.resident",
+            isFriend: true
+        )
+        let strangerAvatar = WorldRenderPrim(
+            localId: 102,
+            name: "Bob Resident",
+            position: SIMD3<Float>(115, 102, 20),
+            scale: SIMD3<Float>(0.5, 0.5, 1.8),
+            isAvatar: true,
+            avatarDisplayName: "Bob Resident",
+            avatarUsername: "Bob Resident",
+            isFriend: false
+        )
+        let vendorPrim = WorldRenderPrim(
+            localId: 201,
+            name: "Vendor",
+            hoverText: "Tip Jar\nL$50 suggested",
+            hoverTextColor: SIMD3<Float>(0.2, 0.9, 0.4),
+            hoverTextAlpha: 0.85,
+            position: SIMD3<Float>(108, 99, 20.5),
+            scale: SIMD3<Float>(1.0, 1.0, 1.2)
+        )
+        engine.syncScene(prims: [friendAvatar, strangerAvatar, vendorPrim], wornHuds: [])
+
+        var settings = WorldOverlayLabelSettings.default
+        settings.showUsername = true
+        settings.showDistance = true
+        settings.friendHighlightColor = .amber
+
+        let viewport = SIMD2<Float>(800, 600)
+        let labels = engine.projectedWorldLabels(viewportSize: viewport, settings: settings)
+        XCTAssertEqual(labels.count, 3)
+
+        // Back-to-front order: farthest (102 at +15m) -> middle (101 at +10m) -> nearest (201 at +8m)
+        XCTAssertEqual(labels.map(\.localId), [102, 101, 201])
+
+        let friendLabel = try XCTUnwrap(labels.first { $0.localId == 101 })
+        XCTAssertEqual(friendLabel.kind, .avatarNameTag)
+        XCTAssertEqual(friendLabel.primaryText, "Alice Wonderland")
+        XCTAssertEqual(friendLabel.secondaryText, "alice.resident")
+        XCTAssertTrue(friendLabel.isFriend)
+        XCTAssertEqual(friendLabel.color, WorldNameTagFriendColor.amber.rgb)
+        XCTAssertNotNil(friendLabel.distanceText)
+        XCTAssertEqual(friendLabel.screenX, 400, accuracy: 2.0)
+        XCTAssertGreaterThan(friendLabel.screenY, 0)
+        XCTAssertLessThan(friendLabel.screenY, 600)
+
+        // Duplicate username matching display name is suppressed on secondaryText.
+        let strangerLabel = try XCTUnwrap(labels.first { $0.localId == 102 })
+        XCTAssertNil(strangerLabel.secondaryText)
+        XCTAssertFalse(strangerLabel.isFriend)
+        XCTAssertEqual(strangerLabel.color, SIMD3<Float>(1, 1, 1))
+
+        let vendorLabel = try XCTUnwrap(labels.first { $0.localId == 201 })
+        XCTAssertEqual(vendorLabel.kind, .objectHoverText)
+        XCTAssertEqual(vendorLabel.primaryText, "Tip Jar\nL$50 suggested")
+        XCTAssertEqual(vendorLabel.color.x, 0.2, accuracy: 0.001)
+        XCTAssertEqual(vendorLabel.color.y, 0.9, accuracy: 0.001)
+        XCTAssertEqual(vendorLabel.color.z, 0.4, accuracy: 0.001)
+        XCTAssertEqual(vendorLabel.alpha, 0.85, accuracy: 0.01)
+    }
+
+    func testProjectedWorldLabelsFiltersWaterMarkersZeroAlphaHudsSelfAndBehindCamera() {
+        let engine = BaseWorldRenderEngine(backend: .metalReduced)
+        engine.avatarPosition = SIMD3<Float>(100, 100, 20)
+        engine.cameraState.mode = .mouselook
+        engine.cameraState.yaw = 0
+        engine.cameraState.pitch = 0
+
+        let prims: [WorldRenderPrim] = [
+            // Self avatar -> excluded
+            WorldRenderPrim(
+                localId: 1,
+                name: "Self",
+                position: SIMD3<Float>(105, 100, 20),
+                isAvatar: true,
+                isSelfAvatar: true
+            ),
+            // Behind camera -> excluded
+            WorldRenderPrim(
+                localId: 2,
+                name: "Behind",
+                position: SIMD3<Float>(90, 100, 20),
+                isAvatar: true,
+                avatarDisplayName: "Behind Resident"
+            ),
+            // Water marker by text -> excluded
+            WorldRenderPrim(
+                localId: 3,
+                name: "Water",
+                hoverText: "LP_WATER:1",
+                hoverTextAlpha: 1.0,
+                position: SIMD3<Float>(106, 100, 20)
+            ),
+            // Water prim by flag -> excluded
+            WorldRenderPrim(
+                localId: 4,
+                name: "WaterFlag",
+                hoverText: "Visible text on water prim",
+                hoverTextAlpha: 1.0,
+                position: SIMD3<Float>(106, 100, 20),
+                isWaterPrim: true
+            ),
+            // Zero-alpha hover text -> excluded
+            WorldRenderPrim(
+                localId: 5,
+                name: "HiddenText",
+                hoverText: "Invisible",
+                hoverTextAlpha: 0.0,
+                position: SIMD3<Float>(106, 100, 20)
+            ),
+            // Worn HUD attachment (point 31 = HUD Center 2) -> excluded
+            WorldRenderPrim(
+                localId: 6,
+                name: "HudButton",
+                hoverText: "HUD Hover",
+                hoverTextAlpha: 1.0,
+                position: SIMD3<Float>(106, 100, 20),
+                attachmentPoint: 31
+            ),
+            // Valid in-world hover text -> included
+            WorldRenderPrim(
+                localId: 7,
+                name: "ValidSign",
+                hoverText: "Welcome!",
+                hoverTextAlpha: 1.0,
+                position: SIMD3<Float>(108, 100, 20)
+            ),
+        ]
+        engine.syncScene(prims: prims, wornHuds: [])
+
+        let labels = engine.projectedWorldLabels(
+            viewportSize: SIMD2<Float>(800, 600),
+            settings: .default
+        )
+        XCTAssertEqual(labels.map(\.localId), [7])
+    }
+
+    func testProjectedWorldLabelsSortsBackToFrontAppliesDistanceFadeAndCapsNearest() {
+        let engine = BaseWorldRenderEngine(backend: .metal)
+        engine.avatarPosition = SIMD3<Float>(100, 100, 20)
+        engine.cameraState.mode = .mouselook
+        engine.cameraState.yaw = 0
+        engine.cameraState.pitch = 0
+
+        var prims: [WorldRenderPrim] = []
+        for idx in 1 ... 60 {
+            let dist = Float(idx) // 1 m ... 60 m ahead
+            prims.append(WorldRenderPrim(
+                localId: Int64(idx),
+                name: "Resident \(idx)",
+                position: SIMD3<Float>(100 + dist, 100, 20),
+                isAvatar: true,
+                avatarDisplayName: "Resident \(idx)"
+            ))
+        }
+        engine.syncScene(prims: prims, wornHuds: [])
+
+        var settings = WorldOverlayLabelSettings.default
+        settings.maxLabelDistanceMeters = 64
+        settings.maxVisibleLabels = 48
+
+        let labels = engine.projectedWorldLabels(
+            viewportSize: SIMD2<Float>(800, 600),
+            settings: settings
+        )
+        XCTAssertEqual(labels.count, 48)
+        // Nearest 48 retained (ids 1...48), sorted back-to-front (48 down to 1).
+        XCTAssertEqual(labels.first?.localId, 48)
+        XCTAssertEqual(labels.last?.localId, 1)
+
+        // Verify distance fade beyond 75% of maxDistance (48 m of 64 m -> still ~1.0; at 56 m -> ~0.5).
+        let fadePrim = WorldRenderPrim(
+            localId: 999,
+            name: "Far",
+            position: SIMD3<Float>(156, 100, 20),
+            isAvatar: true,
+            avatarDisplayName: "Far Resident"
+        )
+        engine.syncScene(prims: [fadePrim], wornHuds: [])
+        let faded = engine.projectedWorldLabels(
+            viewportSize: SIMD2<Float>(800, 600),
+            settings: settings
+        )
+        XCTAssertEqual(faded.count, 1)
+        XCTAssertLessThan(faded[0].alpha, 0.7)
+        XCTAssertGreaterThan(faded[0].alpha, 0.2)
+    }
+
+    func testProjectedWorldLabelsRespectsNameTagVisibilityModesAndFloatingTextToggle() {
+        let engine = BaseWorldRenderEngine(backend: .metal)
+        engine.avatarPosition = SIMD3<Float>(100, 100, 20)
+        engine.cameraState.mode = .mouselook
+        engine.cameraState.yaw = 0
+        engine.cameraState.pitch = 0
+
+        let nearAvatar = WorldRenderPrim(
+            localId: 10,
+            name: "Near",
+            position: SIMD3<Float>(110, 100, 20),
+            isAvatar: true,
+            avatarDisplayName: "Near Resident"
+        )
+        let farAvatar = WorldRenderPrim(
+            localId: 11,
+            name: "Far",
+            position: SIMD3<Float>(135, 100, 20),
+            isAvatar: true,
+            avatarDisplayName: "Far Resident"
+        )
+        let hoverObject = WorldRenderPrim(
+            localId: 12,
+            name: "Sign",
+            hoverText: "Info",
+            position: SIMD3<Float>(112, 100, 20)
+        )
+        engine.syncScene(prims: [nearAvatar, farAvatar, hoverObject], wornHuds: [])
+
+        // Nearby only caps avatar name tags at 20 m while keeping object text.
+        var nearbySettings = WorldOverlayLabelSettings.default
+        nearbySettings.nameTagMode = .nearbyOnly
+        nearbySettings.maxLabelDistanceMeters = 64
+        let nearbyLabels = engine.projectedWorldLabels(
+            viewportSize: SIMD2<Float>(800, 600),
+            settings: nearbySettings
+        )
+        XCTAssertEqual(nearbyLabels.map(\.localId), [12, 10])
+
+        // Name tags off + floating object text on -> only object text.
+        var objectsOnly = WorldOverlayLabelSettings.default
+        objectsOnly.nameTagMode = .off
+        objectsOnly.showFloatingObjectText = true
+        let objectLabels = engine.projectedWorldLabels(
+            viewportSize: SIMD2<Float>(800, 600),
+            settings: objectsOnly
+        )
+        XCTAssertEqual(objectLabels.map(\.localId), [12])
+
+        // Both off -> empty.
+        var allOff = WorldOverlayLabelSettings.default
+        allOff.nameTagMode = .off
+        allOff.showFloatingObjectText = false
+        XCTAssertTrue(engine.projectedWorldLabels(
+            viewportSize: SIMD2<Float>(800, 600),
+            settings: allOff
+        ).isEmpty)
+    }
+
+    @MainActor
+    func testRenderingSettingsStorePersistsWorldOverlayLabelSettings() {
+        let key = RenderingSettingsStore.worldOverlayLabelSettingsDefaultsKey
+        let previousValue = UserDefaults.standard.object(forKey: key)
+        defer {
+            if let previousValue {
+                UserDefaults.standard.set(previousValue, forKey: key)
+            } else {
+                UserDefaults.standard.removeObject(forKey: key)
+            }
+        }
+
+        UserDefaults.standard.removeObject(forKey: key)
+        let store = RenderingSettingsStore()
+        XCTAssertEqual(store.worldOverlayLabelSettings, .default)
+
+        let custom = WorldOverlayLabelSettings(
+            nameTagMode: .nearbyOnly,
+            showUsername: true,
+            showDistance: false,
+            friendHighlightColor: .violet,
+            showFloatingObjectText: false,
+            maxLabelDistanceMeters: 96,
+            maxVisibleLabels: 32
+        )
+        store.updateWorldOverlayLabelSettings(custom)
+        XCTAssertEqual(store.worldOverlayLabelSettings, custom)
+
+        let reloaded = RenderingSettingsStore.loadWorldOverlayLabelSettings()
+        XCTAssertEqual(reloaded, custom)
+
+        store.resetWorldOverlayLabelSettings()
+        XCTAssertEqual(store.worldOverlayLabelSettings, .default)
     }
 }

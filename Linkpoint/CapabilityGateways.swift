@@ -1249,6 +1249,51 @@ enum ResidentProfileFetchOutcome: Equatable, Sendable {
     case unavailable(String)
 }
 
+/// Bounded parallel batcher for resident profile detail requests (picks and
+/// classifieds) that caps active simulator calls while preserving summary order.
+enum ResidentProfileDetailBatcher {
+    static let maxDetailConcurrency = 4
+    static let maxDetailItems = 12
+
+    /// Runs `operation` across `items` with at most `maxConcurrency` child tasks
+    /// in flight at once, returning non-nil results in the exact order of `items`.
+    static func mapOrdered<Input, Output: Sendable>(
+        _ items: [Input],
+        maxConcurrency: Int = maxDetailConcurrency,
+        operation: @escaping @Sendable (Input) async -> Output?
+    ) async -> [Output] {
+        guard !items.isEmpty else { return [] }
+        let limit = max(1, min(maxConcurrency, items.count))
+        return await withTaskGroup(of: (Int, Output?).self) { group in
+            var results = [Output?](repeating: nil, count: items.count)
+            var nextIndex = 0
+
+            while nextIndex < limit {
+                let index = nextIndex
+                let item = items[index]
+                nextIndex += 1
+                group.addTask {
+                    (index, await operation(item))
+                }
+            }
+
+            while let (index, output) = await group.next() {
+                results[index] = output
+                if nextIndex < items.count {
+                    let indexToRun = nextIndex
+                    let item = items[indexToRun]
+                    nextIndex += 1
+                    group.addTask {
+                        (indexToRun, await operation(item))
+                    }
+                }
+            }
+
+            return results.compactMap { $0 }
+        }
+    }
+}
+
 /// Protocol-typed gateway for resident profiles and social verbs:
 /// queries the Second Life `AgentProfile` HTTP/LLSD capability when advertised
 /// (with `linkpoint-base` UDP `AvatarPropertiesRequest` fallback on OpenSimulator),
@@ -1260,6 +1305,12 @@ protocol ResidentProfileGateway {
     func fetchProfile(avatarId: UUID, hasSession: Bool) async -> ResidentProfileFetchOutcome
 
     func fetchProfile(
+        id: UUID,
+        hasSession: Bool,
+        completion: @escaping (SocialProfileGatewayOutcome<ResidentProfileDetails>) -> Void
+    )
+
+    func fetchProfileSummary(
         id: UUID,
         hasSession: Bool,
         completion: @escaping (SocialProfileGatewayOutcome<ResidentProfileDetails>) -> Void
@@ -1302,6 +1353,41 @@ protocol ResidentProfileGateway {
         name: String,
         hasSession: Bool
     ) -> SocialProfileGatewayOutcome<Void>
+
+    func savePick(
+        agentId: UUID,
+        draft: ResidentProfilePickDraft,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?>
+
+    func deletePick(
+        agentId: UUID,
+        pickId: UUID,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?>
+
+    func saveClassified(
+        agentId: UUID,
+        draft: ResidentProfileClassifiedDraft,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?>
+
+    func deleteClassified(
+        agentId: UUID,
+        classifiedId: UUID,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?>
+
+    func fetchNotes(
+        avatarId: UUID,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<String>
+
+    func updateNotes(
+        avatarId: UUID,
+        notes: String,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<String>
 }
 
 extension ResidentProfileGateway {
@@ -1325,6 +1411,14 @@ extension ResidentProfileGateway {
         }
     }
 
+    func fetchProfileSummary(
+        id: UUID,
+        hasSession: Bool,
+        completion: @escaping (SocialProfileGatewayOutcome<ResidentProfileDetails>) -> Void
+    ) {
+        fetchProfile(id: id, hasSession: hasSession, completion: completion)
+    }
+
     func updateOwnProfile(
         agentId: UUID,
         draft: ResidentProfileEditDraft,
@@ -1337,6 +1431,77 @@ extension ResidentProfileGateway {
             return
         }
         completion(.unsupported("Profile editing is not available on this gateway."))
+    }
+
+    func savePick(
+        agentId: UUID,
+        draft: ResidentProfilePickDraft,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?> {
+        _ = (agentId, draft)
+        guard hasSession else {
+            return .failed("Not connected to Second Life.")
+        }
+        return .unsupported("Saving picks is not available on this gateway.")
+    }
+
+    func deletePick(
+        agentId: UUID,
+        pickId: UUID,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?> {
+        _ = (agentId, pickId)
+        guard hasSession else {
+            return .failed("Not connected to Second Life.")
+        }
+        return .unsupported("Deleting picks is not available on this gateway.")
+    }
+
+    func saveClassified(
+        agentId: UUID,
+        draft: ResidentProfileClassifiedDraft,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?> {
+        _ = (agentId, draft)
+        guard hasSession else {
+            return .failed("Not connected to Second Life.")
+        }
+        return .unsupported("Saving classifieds is not available on this gateway.")
+    }
+
+    func deleteClassified(
+        agentId: UUID,
+        classifiedId: UUID,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?> {
+        _ = (agentId, classifiedId)
+        guard hasSession else {
+            return .failed("Not connected to Second Life.")
+        }
+        return .unsupported("Deleting classifieds is not available on this gateway.")
+    }
+
+    func fetchNotes(
+        avatarId: UUID,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<String> {
+        _ = avatarId
+        guard hasSession else {
+            return .failed("Not connected to Second Life.")
+        }
+        return .unsupported("Loading resident notes is not available on this gateway.")
+    }
+
+    func updateNotes(
+        avatarId: UUID,
+        notes: String,
+        hasSession: Bool
+    ) async -> SocialProfileGatewayOutcome<String> {
+        _ = (avatarId, notes)
+        guard hasSession else {
+            return .failed("Not connected to Second Life.")
+        }
+        return .unsupported("Saving resident notes is not available on this gateway.")
     }
 
     func sendFriendRequest(
@@ -1473,17 +1638,18 @@ final class LiveAgentProfileGateway: ResidentProfileGateway {
     private let endpointPolicyProvider: () -> EndpointSecurityPolicy
     private let hasSessionProvider: () -> Bool
     private let hasUdpFallbackProvider: () -> Bool
+    private let sessionHolder: EndpointPolicySessionHolder?
     private let dataLoader: DataLoader
     private let udpFallback: UdpFallback?
 
-    private static func makeEphemeralSession() -> URLSession {
-        let config = URLSessionConfiguration.ephemeral
-        #if !os(Linux)
-            config.waitsForConnectivity = false
-        #endif
-        config.timeoutIntervalForRequest = 30
-        config.timeoutIntervalForResource = 60
-        return URLSession(configuration: config)
+    /// Exposes the active `URLSessionConfiguration` for unit tests.
+    var sessionConfiguration: URLSessionConfiguration? {
+        sessionHolder?.currentConfiguration
+    }
+
+    /// Exposes the active `URLSessionDelegate` for unit tests.
+    var sessionDelegate: URLSessionDelegate? {
+        sessionHolder?.currentSession.delegate
     }
 
     init(
@@ -1491,6 +1657,8 @@ final class LiveAgentProfileGateway: ResidentProfileGateway {
         endpointPolicyProvider: @escaping () -> EndpointSecurityPolicy = { .publicOnly },
         hasSessionProvider: @escaping () -> Bool,
         hasUdpFallbackProvider: @escaping () -> Bool = { false },
+        maxResponseBytes: Int = HttpResponseCapPolicy.maxCapabilityResponseBytes,
+        sessionHolder: EndpointPolicySessionHolder? = nil,
         dataLoader: DataLoader? = nil,
         udpFallback: UdpFallback? = nil
     ) {
@@ -1500,11 +1668,21 @@ final class LiveAgentProfileGateway: ResidentProfileGateway {
         self.hasUdpFallbackProvider = hasUdpFallbackProvider
         self.udpFallback = udpFallback
         if let dataLoader {
+            self.sessionHolder = nil
             self.dataLoader = dataLoader
         } else {
-            let session = Self.makeEphemeralSession()
+            let holder = sessionHolder ?? EndpointPolicySessionHolder(
+                policy: endpointPolicyProvider(),
+                timeoutIntervalForRequest: 30,
+                timeoutIntervalForResource: 60
+            )
+            self.sessionHolder = holder
             self.dataLoader = { request in
-                let (data, response) = try await session.data(for: request)
+                holder.updatePolicy(endpointPolicyProvider())
+                let (data, response) = try await holder.boundedData(
+                    for: request,
+                    maxResponseBytes: maxResponseBytes
+                )
                 let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                 return (data, status)
             }
@@ -1625,7 +1803,9 @@ struct ParcelPropertiesUpdateRequest: Equatable, Sendable {
     let descriptionText: String
     let musicUrl: String
     let mediaUrl: String
-    let flags: Int?
+    let obscureMusic: Bool
+    let obscureMedia: Bool
+    let flags: UInt32?
     let salePrice: Int?
     let authorizedBuyerId: UUID?
     let updatesSaleInfo: Bool
@@ -1637,7 +1817,9 @@ struct ParcelPropertiesUpdateRequest: Equatable, Sendable {
         descriptionText: String,
         musicUrl: String,
         mediaUrl: String,
-        flags: Int? = nil,
+        obscureMusic: Bool = false,
+        obscureMedia: Bool = false,
+        flags: UInt32? = nil,
         salePrice: Int? = nil,
         authorizedBuyerId: UUID? = nil,
         updatesSaleInfo: Bool = false,
@@ -1648,6 +1830,8 @@ struct ParcelPropertiesUpdateRequest: Equatable, Sendable {
         self.descriptionText = descriptionText
         self.musicUrl = musicUrl
         self.mediaUrl = mediaUrl
+        self.obscureMusic = obscureMusic
+        self.obscureMedia = obscureMedia
         self.flags = flags
         self.salePrice = salePrice
         self.authorizedBuyerId = authorizedBuyerId
@@ -1672,12 +1856,14 @@ enum ParcelReturnObjectsMode: String, CaseIterable, Equatable, Sendable {
     case nonGroup
     case groupSet
     case groupOwned
+    case selectedOwners
 
     var requiredAction: ParcelAdminAction {
         switch self {
         case .nonGroup: return .returnNonGroup
         case .groupSet: return .returnGroupSet
         case .groupOwned: return .returnGroupOwned
+        case .selectedOwners: return .returnNonGroup
         }
     }
 
@@ -1686,6 +1872,7 @@ enum ParcelReturnObjectsMode: String, CaseIterable, Equatable, Sendable {
         case .nonGroup: return "Non-Group Objects"
         case .groupSet: return "Group-Set Objects"
         case .groupOwned: return "Group-Owned Objects"
+        case .selectedOwners: return "Selected Owners' Objects"
         }
     }
 }
@@ -1695,15 +1882,116 @@ struct ParcelReturnObjectsRequest: Equatable, Sendable {
     let parcelLocalId: Int
     let mode: ParcelReturnObjectsMode
     let ownerIds: [UUID]
+    let requiredActions: [ParcelAdminAction]
 
     init(
         parcelLocalId: Int,
         mode: ParcelReturnObjectsMode,
-        ownerIds: [UUID] = []
+        ownerIds: [UUID] = [],
+        requiredActions: [ParcelAdminAction] = []
     ) {
         self.parcelLocalId = parcelLocalId
         self.mode = mode
         self.ownerIds = ownerIds
+        self.requiredActions = requiredActions
+    }
+
+    /// Actions that must all be authorized by `ParcelAdminGatingPolicy.canPerform`
+    /// before dispatching this return request.
+    var effectiveRequiredActions: [ParcelAdminAction] {
+        requiredActions.isEmpty ? [mode.requiredAction] : requiredActions
+    }
+}
+
+/// Outcome returned by `ParcelAdminGateway.requestParcelObjectOwners`.
+enum ParcelObjectOwnersGatewayOutcome: Equatable, Sendable {
+    case loaded([ParcelObjectOwnerEntry])
+    case unsupported(String)
+    case failed(String)
+}
+
+/// Pure-Swift selector routing decision for `ParcelReturnObjects` (Low 199) and
+/// `ParcelObjectOwnersRequest` (Low 56), ensuring targeted `RT_LIST` (`1 << 4`)
+/// requests never fall back to blanket return masks when unsupported.
+enum ParcelReturnObjectsSelectorRouter {
+    /// Second Life `llparcel.h` `RT_OWNER` (`1 << 1`).
+    static let returnTypeOwner: Int32 = 1 << 1
+    /// Second Life `llparcel.h` `RT_GROUP` (`1 << 2`).
+    static let returnTypeGroup: Int32 = 1 << 2
+    /// Second Life `llparcel.h` `RT_OTHER` (`1 << 3`).
+    static let returnTypeOther: Int32 = 1 << 3
+    /// Second Life `llparcel.h` `RT_LIST` (`1 << 4`).
+    static let returnTypeList: Int32 = 1 << 4
+
+    enum ReturnDispatchPlan: Equatable, Sendable {
+        case targetedWithReturnType(selector: String, returnType: Int32)
+        case targetedOwnerListOnly(selector: String)
+        case blanket(selector: String, returnType: Int32)
+        case invalidEmptyOwnerList
+        case unsupported(String)
+    }
+
+    enum ObjectOwnersQueryPlan: Equatable, Sendable {
+        case withTimeout(selector: String)
+        case withoutTimeout(selector: String)
+        case unsupported(String)
+    }
+
+    static func returnPlan(
+        for request: ParcelReturnObjectsRequest,
+        respondsTo: (String) -> Bool
+    ) -> ReturnDispatchPlan {
+        if request.mode == .selectedOwners || !request.ownerIds.isEmpty {
+            guard !request.ownerIds.isEmpty else {
+                return .invalidEmptyOwnerList
+            }
+            for selector in LinkpointBaseCapabilities.returnParcelObjectsByOwnerWithTypeSelectors
+                where respondsTo(selector) {
+                return .targetedWithReturnType(selector: selector, returnType: returnTypeList)
+            }
+            for selector in LinkpointBaseCapabilities.returnParcelObjectsOwnerListOnlySelectors
+                where respondsTo(selector) {
+                return .targetedOwnerListOnly(selector: selector)
+            }
+            return .unsupported(
+                "Per-owner parcel object returns (RT_LIST) are not yet exported by this linkpoint-base build."
+            )
+        }
+
+        let blanketSelector = "returnParcelObjectsLocalId:returnType:"
+        guard respondsTo(blanketSelector) else {
+            return .unsupported(
+                "Parcel object return verbs are not yet exported by this linkpoint-base build."
+            )
+        }
+        let returnType: Int32
+        switch request.mode {
+        case .nonGroup:
+            returnType = returnTypeOther
+        case .groupOwned:
+            returnType = returnTypeGroup
+        case .groupSet:
+            returnType = returnTypeOwner
+        case .selectedOwners:
+            return .invalidEmptyOwnerList
+        }
+        return .blanket(selector: blanketSelector, returnType: returnType)
+    }
+
+    static func objectOwnersQueryPlan(
+        respondsTo: (String) -> Bool
+    ) -> ObjectOwnersQueryPlan {
+        for selector in LinkpointBaseCapabilities.parcelObjectOwnersTimeoutSelectors
+            where respondsTo(selector) {
+            return .withTimeout(selector: selector)
+        }
+        for selector in LinkpointBaseCapabilities.parcelObjectOwnersSimpleSelectors
+            where respondsTo(selector) {
+            return .withoutTimeout(selector: selector)
+        }
+        return .unsupported(
+            "Parcel object owner queries (ParcelObjectOwnersRequest) are not yet exported by this linkpoint-base build."
+        )
     }
 }
 
@@ -1829,6 +2117,11 @@ protocol ParcelAdminGateway {
         hasSession: Bool
     ) -> ParcelAdminGatewayOutcome
 
+    func requestParcelObjectOwners(
+        parcelLocalId: Int,
+        hasSession: Bool
+    ) async -> ParcelObjectOwnersGatewayOutcome
+
     func requestEstateCovenant(
         parcelLocalId: Int,
         hasSession: Bool
@@ -1864,6 +2157,17 @@ extension ParcelAdminGateway {
             return .failed("Not connected to grid")
         }
         return .unsupported("Parcel access-list requests are pending linkpoint-base support.")
+    }
+
+    func requestParcelObjectOwners(
+        parcelLocalId: Int,
+        hasSession: Bool
+    ) async -> ParcelObjectOwnersGatewayOutcome {
+        _ = parcelLocalId
+        guard hasSession else {
+            return .failed("Not connected to grid")
+        }
+        return .unsupported("Parcel object owner queries are pending linkpoint-base support.")
     }
 
     func requestEstateCovenant(
@@ -1921,6 +2225,106 @@ extension ParcelAdminGateway {
         }
         return .unsupported("Parcel abandonment verbs are pending linkpoint-base support.")
     }
+}
+
+/// Protocol-typed gateway for Region & Estate administration (`RequestRegionInfo`,
+/// `EstateOwnerMessage`, and `LandStatRequest` / `LandStatReply`).
+protocol RegionEstateGateway {
+    var capabilityStatus: CapabilityAvailability { get }
+
+    func requestRegionInfo(
+        hasSession: Bool
+    ) async -> RegionEstateInfoGatewayOutcome
+
+    func sendEstateOwnerMessage(
+        method: String,
+        params: [String],
+        authority: RegionEstateAuthorityContext,
+        requiredAction: RegionEstateAction,
+        hasSession: Bool
+    ) -> RegionEstateGatewayOutcome
+
+    func requestTopObjects(
+        kind: TopObjectsKind,
+        filter: String,
+        authority: RegionEstateAuthorityContext,
+        hasSession: Bool
+    ) async -> TopObjectsGatewayOutcome
+
+    func returnTopObjects(
+        taskIds: [UUID],
+        ownerId: UUID?,
+        authority: RegionEstateAuthorityContext,
+        hasSession: Bool
+    ) -> RegionEstateGatewayOutcome
+}
+
+extension RegionEstateGateway {
+    func requestRegionInfo(
+        hasSession: Bool
+    ) async -> RegionEstateInfoGatewayOutcome {
+        guard hasSession else {
+            return .failed("Not connected to grid")
+        }
+        return .unsupported("Region info requests are pending linkpoint-base support.")
+    }
+
+    func sendEstateOwnerMessage(
+        method: String,
+        params: [String],
+        authority: RegionEstateAuthorityContext,
+        requiredAction: RegionEstateAction,
+        hasSession: Bool
+    ) -> RegionEstateGatewayOutcome {
+        _ = (method, params)
+        guard authority.canPerform(requiredAction) else {
+            return .notAuthorized
+        }
+        guard hasSession else {
+            return .failed("Not connected to grid")
+        }
+        return .unsupported("Estate owner commands are pending linkpoint-base support.")
+    }
+
+    func requestTopObjects(
+        kind: TopObjectsKind,
+        filter: String,
+        authority: RegionEstateAuthorityContext,
+        hasSession: Bool
+    ) async -> TopObjectsGatewayOutcome {
+        _ = (kind, filter)
+        guard authority.canPerform(.queryTopObjects) else {
+            return .notAuthorized
+        }
+        guard hasSession else {
+            return .failed("Not connected to grid")
+        }
+        return .unsupported("Top Objects queries are pending linkpoint-base support.")
+    }
+
+    func returnTopObjects(
+        taskIds: [UUID],
+        ownerId: UUID?,
+        authority: RegionEstateAuthorityContext,
+        hasSession: Bool
+    ) -> RegionEstateGatewayOutcome {
+        _ = (taskIds, ownerId)
+        let action: RegionEstateAction = ownerId != nil ? .returnTopObjectsByOwner : .returnTopObject
+        guard authority.canPerform(action) else {
+            return .notAuthorized
+        }
+        guard hasSession else {
+            return .failed("Not connected to grid")
+        }
+        return .unsupported("Top Objects return commands are pending linkpoint-base support.")
+    }
+}
+
+/// Default Region & Estate gateway when `linkpoint_base` has not yet exported
+/// Region/Estate verbs. Always enforces `RegionEstateAuthorityContext.canPerform`
+/// before reporting `.unsupported`.
+struct PendingBaseRegionEstateGateway: RegionEstateGateway {
+    var capabilityStatus: CapabilityAvailability { .pendingBase }
 }
 
 /// Default parcel administration gateway when `linkpoint_base` has not yet
@@ -1962,13 +2366,30 @@ struct PendingBaseParcelAdminGateway: ParcelAdminGateway {
         authority: ParcelAdminAuthorityContext,
         hasSession: Bool
     ) -> ParcelAdminGatewayOutcome {
-        guard authority.canPerform(request.mode.requiredAction) else {
+        guard request.effectiveRequiredActions.allSatisfy({ authority.canPerform($0) }) else {
             return .notAuthorized
         }
         guard hasSession else {
             return .failed("Not connected to grid")
         }
+        if request.mode == .selectedOwners {
+            guard !request.ownerIds.isEmpty else {
+                return .failed("Select at least one owner before returning objects.")
+            }
+            return .unsupported("Per-owner parcel object returns (RT_LIST) are pending linkpoint-base support.")
+        }
         return .unsupported("Parcel object returns are pending linkpoint-base support.")
+    }
+
+    func requestParcelObjectOwners(
+        parcelLocalId: Int,
+        hasSession: Bool
+    ) async -> ParcelObjectOwnersGatewayOutcome {
+        _ = parcelLocalId
+        guard hasSession else {
+            return .failed("Not connected to grid")
+        }
+        return .unsupported("Parcel object owner queries are pending linkpoint-base support.")
     }
 
     func requestEstateCovenant(
@@ -2025,5 +2446,172 @@ struct PendingBaseParcelAdminGateway: ParcelAdminGateway {
             return .failed("Not connected to grid")
         }
         return .unsupported("Parcel abandonment verbs are pending linkpoint-base support.")
+    }
+}
+
+// MARK: - Group Chat & Conference Moderation Gateway (`ChatSessionRequest`)
+
+/// Protocol-typed gateway for Second Life `ChatSessionRequest` group chat and
+/// conference IM text/voice moderation.
+protocol GroupChatModerationGateway {
+    /// Honest availability status for `ChatSessionRequest` moderation.
+    var capabilityStatus: CapabilityAvailability { get }
+
+    /// Send a single-participant or session-wide moderation update.
+    func moderate(
+        sessionId: UUID,
+        action: GroupChatModerationAction,
+        targetAgentId: UUID?,
+        targetDisplayName: String?,
+        hasSession: Bool
+    ) async -> GroupChatModerationOutcome
+}
+
+/// Default gateway when `ChatSessionRequest` is not wired or unavailable.
+struct UnavailableGroupChatModerationGateway: GroupChatModerationGateway {
+    var capabilityStatus: CapabilityAvailability { .unavailable }
+
+    func moderate(
+        sessionId: UUID,
+        action: GroupChatModerationAction,
+        targetAgentId: UUID?,
+        targetDisplayName: String?,
+        hasSession: Bool
+    ) async -> GroupChatModerationOutcome {
+        _ = (sessionId, action, targetAgentId, targetDisplayName)
+        guard hasSession else {
+            return .unavailable("Not connected to Second Life.")
+        }
+        return .unavailable("Chat moderation is unavailable on this region.")
+    }
+}
+
+/// Live HTTP/LLSD `ChatSessionRequest` moderation gateway, validating capability
+/// URLs through `EndpointSecurityPolicy` and sending POST requests over an
+/// ephemeral `URLSession` with no disk cache or cookie storage.
+final class LiveGroupChatModerationGateway: GroupChatModerationGateway {
+    typealias DataLoader = (URLRequest) async throws -> (Data, Int)
+
+    private let capabilityUrlProvider: () -> String?
+    private let endpointPolicyProvider: () -> EndpointSecurityPolicy
+    private let hasSessionProvider: () -> Bool
+    private let dataLoader: DataLoader
+
+    private static func makeEphemeralSession() -> URLSession {
+        let config = URLSessionConfiguration.ephemeral
+        config.urlCache = nil
+        config.httpShouldSetCookies = false
+        config.httpCookieAcceptPolicy = .never
+        config.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+        #if !os(Linux)
+            config.waitsForConnectivity = false
+        #endif
+        config.timeoutIntervalForRequest = 30
+        config.timeoutIntervalForResource = 60
+        return URLSession(configuration: config)
+    }
+
+    init(
+        capabilityUrlProvider: @escaping () -> String?,
+        endpointPolicyProvider: @escaping () -> EndpointSecurityPolicy = { .publicOnly },
+        hasSessionProvider: @escaping () -> Bool,
+        dataLoader: DataLoader? = nil
+    ) {
+        self.capabilityUrlProvider = capabilityUrlProvider
+        self.endpointPolicyProvider = endpointPolicyProvider
+        self.hasSessionProvider = hasSessionProvider
+        if let dataLoader {
+            self.dataLoader = dataLoader
+        } else {
+            let session = Self.makeEphemeralSession()
+            self.dataLoader = { request in
+                let (data, response) = try await session.data(for: request)
+                let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                return (data, status)
+            }
+        }
+    }
+
+    private func validatedChatSessionRequestURL() -> URL? {
+        guard let raw = capabilityUrlProvider()?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !raw.isEmpty else {
+            return nil
+        }
+        let policy = endpointPolicyProvider()
+        guard let url = try? policy.validateUrl(raw) else { return nil }
+        if !policy.allowsLocal && url.scheme?.lowercased() != "https" {
+            return nil
+        }
+        return url
+    }
+
+    var capabilityStatus: CapabilityAvailability {
+        guard hasSessionProvider() else { return .unavailable }
+        return validatedChatSessionRequestURL() != nil ? .available : .unavailable
+    }
+
+    func moderate(
+        sessionId: UUID,
+        action: GroupChatModerationAction,
+        targetAgentId: UUID?,
+        targetDisplayName: String?,
+        hasSession: Bool
+    ) async -> GroupChatModerationOutcome {
+        guard hasSession else {
+            return .unavailable("Not connected to Second Life.")
+        }
+        guard let capUrl = validatedChatSessionRequestURL() else {
+            return .unavailable("Chat moderation is unavailable on this region.")
+        }
+        guard let body = LlsdXmlCodec.encodeChatSessionModeration(
+            sessionId: sessionId,
+            action: action,
+            targetAgentId: targetAgentId
+        ) else {
+            return .failed("Select a participant before applying this moderation action.")
+        }
+
+        var request = URLRequest(url: capUrl)
+        request.httpMethod = "POST"
+        request.httpBody = body
+        request.httpShouldHandleCookies = false
+        request.setValue(LlsdXmlCodec.llsdXmlContentType, forHTTPHeaderField: "Content-Type")
+        request.setValue(LlsdXmlCodec.llsdXmlContentType, forHTTPHeaderField: "Accept")
+
+        do {
+            let (data, status) = try await dataLoader(request)
+            if (200 ... 299).contains(status) {
+                if let errorDetail = Self.extractErrorMessage(from: data) {
+                    return .failed(errorDetail)
+                }
+                return .succeeded(action.successMessage(targetDisplayName: targetDisplayName))
+            }
+            if let errorDetail = Self.extractErrorMessage(from: data) {
+                return .failed("Moderation failed (\(status)): \(errorDetail)")
+            }
+            return .failed("Moderation request failed (HTTP \(status)).")
+        } catch {
+            return .failed("Moderation request failed: \(error.localizedDescription)")
+        }
+    }
+
+    private static func extractErrorMessage(from data: Data) -> String? {
+        guard !data.isEmpty,
+              let map = LlsdXmlCodec.parseTopLevelMap(data) else {
+            return nil
+        }
+        if let success = map["success"]?.lowercased(),
+           success == "false" || success == "0" {
+            if let error = map["error"]?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !error.isEmpty {
+                return error
+            }
+            return "The region rejected the moderation request."
+        }
+        if let error = map["error"]?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !error.isEmpty {
+            return error
+        }
+        return nil
     }
 }

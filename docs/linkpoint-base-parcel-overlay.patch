@@ -32,7 +32,7 @@ index 171e206..4f9135f 100644
 +        _parcel.value = null; clearParcelOverlay(); _parcelMedia.value = null; _mediaPlayback.value = MediaPlayback() // the old parcel's stream must not follow us
          parcelAccessListWaits.valuesSnapshot().forEach { it.cancel() }; parcelAccessListWaits.clear()
          estateCovenantWaits.valuesSnapshot().forEach { it.cancel() }; estateCovenantWaits.clear()
- 
+         regionInfoWaits.valuesSnapshot().forEach { it.cancel() }; regionInfoWaits.clear()
 @@ -1813,7 +1819,10 @@ class ViewerSession(
                  // U-66 (D66.1): a region crossing ends Director playback.
                  // The initial login (old handle 0) also lands here, when
@@ -52,7 +52,7 @@ index 171e206..4f9135f 100644
 +            is Incoming.ParcelOverlay -> applyParcelOverlayChunk(m.sequenceId, m.data)
              is Incoming.ParcelAccessListReply -> onParcelAccessListReply(m)
              is Incoming.EstateCovenantReply -> onEstateCovenantReply(m)
-             is Incoming.AvatarAppearance -> {
+             is Incoming.RegionInfoReply -> onRegionInfoReply(m)
 @@ -9028,6 +9038,56 @@ class ViewerSession(
          }
      }

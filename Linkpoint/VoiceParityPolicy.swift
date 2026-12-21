@@ -418,3 +418,363 @@ enum VoiceParityPolicy {
         return swapSucceeded ? .swapDisposeOld : .keepOldDisposeNew
     }
 }
+
+// MARK: - Mic recorder typed failures (mirror cycle 847)
+
+// Translation of Android 6049d9a1 "stop raw mic recorder
+// exception messages reaching the UI": capture-loop failures
+// (read-failed with code, empty capture) and playback failures
+// (uninitialised track, failed write) are TYPED localized
+// errors carrying a caller-localized message; every other
+// (raw platform) failure resolves to a caller-localized generic
+// message, never its own description. Encode failure always
+// resolves to the generic encode-failed message. iOS has no mic
+// recorder surface yet (no MicRecorder/upload_mic at 131ed685),
+// so this is the policy the recorder shell binds when it lands:
+// AVAudioRecorder/AVAudioPlayer NSErrors are raw failures here,
+// Task cancellation is never surfaced as an error, and all
+// user-visible strings arrive caller-localized (no string is
+// invented in this file). Touch/single-window shell owns
+// presentation; backgrounding/interruption handling stays with
+// the audio-session coordinator, not this resolver.
+enum MicRecorderLocalizedError: Error, Equatable {
+    case readFailed(code: Int, message: String)
+    case emptyCapture(message: String)
+    case playbackFailed(message: String)
+    case localized(reason: String)
+
+    var localizedReason: String {
+        switch self {
+        case let .readFailed(_, message): return message
+        case let .emptyCapture(message): return message
+        case let .playbackFailed(message): return message
+        case let .localized(reason): return reason
+        }
+    }
+}
+
+enum MicRecorderFailurePolicy {
+    // Capture start/runner seam: typed reason passes through,
+    // raw platform failure becomes the generic unavailable
+    // message (Android upload_mic_unavailable seam).
+    static func captureDisplayMessage(
+        for error: Error?, unavailableMessage: String
+    ) -> String? {
+        resolve(error, fallback: unavailableMessage)
+    }
+
+    // Playback seam: typed reason passes through, raw failure
+    // becomes the generic playback-failed message.
+    static func playbackDisplayMessage(
+        for error: Error?, playbackFailedMessage: String
+    ) -> String? {
+        resolve(error, fallback: playbackFailedMessage)
+    }
+
+    // Encode seam: Android discards even a typed reason here;
+    // any non-cancellation failure shows encode-failed only.
+    static func encodeDisplayMessage(
+        for error: Error?, encodeFailedMessage: String
+    ) -> String? {
+        guard let error, !(error is CancellationError) else { return nil }
+        return encodeFailedMessage
+    }
+
+    private static func resolve(_ error: Error?, fallback: String) -> String? {
+        guard let error, !(error is CancellationError) else { return nil }
+        if let typed = error as? MicRecorderLocalizedError {
+            let reason = typed.localizedReason
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            return reason.isEmpty ? fallback : typed.localizedReason
+        }
+        return fallback
+    }
+}
+
+/// Mirror cycle 849 (iOS, staged cycle 848 under s1678 lock): mic recorder
+/// shell state policy, the shell half queued after cycle 847
+/// landed `MicRecorderFailurePolicy` (typed failures) with no
+/// recorder surface. Android origin: mic recorder 6049d9a1.
+/// Expressed in iOS parameters only: single-window sheet,
+/// AVAudioSession interruption/route-change, strict background
+/// lifecycle, microphone-permission denial. No catalog strings
+/// are invented here; `upload_mic_*` x11 keys land with wiring.
+enum MicRecorderShellPolicy {
+    enum FailureKind: Equatable {
+        case permissionDenied
+        case emptyCapture
+        case readFailed
+        case playbackFailed
+        case encodeFailed
+        case uploadFailed
+    }
+
+    enum Phase: Equatable {
+        case idle
+        case requestingPermission
+        case recording
+        case pausedInterrupted
+        case reviewing
+        case uploading
+        case done
+        case failed(FailureKind)
+    }
+
+    struct State: Equatable {
+        var phase: Phase = .idle
+        var capturedSeconds: Double = 0
+    }
+
+    enum Event: Equatable {
+        case startTapped(permissionGranted: Bool?)
+        case permissionResolved(granted: Bool)
+        case tick(seconds: Double)
+        case stopTapped
+        case interruptionBegan
+        case interruptionEnded(shouldResume: Bool)
+        case routeChangedOldDeviceUnavailable
+        case enteredBackground
+        case uploadTapped
+        case uploadFinished(success: Bool)
+        case playbackFailed
+        case encodeFailed
+        case cancelTapped
+        case reset
+    }
+
+    /// Captures shorter than this are treated as empty, matching
+    /// the cycle-847 empty-capture failure instead of uploading
+    /// a tap-noise clip.
+    static let minimumCaptureSeconds: Double = 0.5
+    /// Hard cap: Android upload_mic_hint/elapsed state a
+    /// 30 s maximum for Second Life / OpenSim; reaching it
+    /// finalizes to review exactly like Stop.
+    static let maximumCaptureSeconds: Double = 30
+
+    static func reduce(_ state: State, _ event: Event) -> State {
+        var next = state
+        switch (state.phase, event) {
+        case (.idle, .startTapped(let granted)),
+             (.failed, .startTapped(let granted)),
+             (.done, .startTapped(let granted)):
+            next.capturedSeconds = 0
+            switch granted {
+            case .some(true): next.phase = .recording
+            case .some(false): next.phase = .failed(.permissionDenied)
+            case .none: next.phase = .requestingPermission
+            }
+        case (.requestingPermission, .permissionResolved(let granted)):
+            next.phase = granted ? .recording : .failed(.permissionDenied)
+        case (.recording, .tick(let seconds)):
+            let clean = seconds.isFinite ? max(seconds, 0) : 0
+            next.capturedSeconds = min(
+                state.capturedSeconds + clean, maximumCaptureSeconds)
+            if next.capturedSeconds >= maximumCaptureSeconds {
+                next.phase = .reviewing
+            }
+        case (.recording, .stopTapped),
+             (.pausedInterrupted, .stopTapped):
+            next.phase = state.capturedSeconds >= minimumCaptureSeconds
+                ? .reviewing : .failed(.emptyCapture)
+        case (.recording, .interruptionBegan),
+             (.recording, .routeChangedOldDeviceUnavailable):
+            // Call/Siri/route loss: keep the partial capture,
+            // never silently keep recording through it.
+            next.phase = .pausedInterrupted
+        case (.pausedInterrupted, .interruptionEnded(let shouldResume)):
+            if shouldResume {
+                next.phase = .recording
+            } else {
+                next.phase = state.capturedSeconds >= minimumCaptureSeconds
+                    ? .reviewing : .failed(.emptyCapture)
+            }
+        case (.recording, .enteredBackground),
+             (.pausedInterrupted, .enteredBackground):
+            // iOS background limits: finalize, do not record on.
+            next.phase = state.capturedSeconds >= minimumCaptureSeconds
+                ? .reviewing : .failed(.emptyCapture)
+        case (.reviewing, .uploadTapped):
+            next.phase = state.capturedSeconds >= minimumCaptureSeconds
+                ? .uploading : .failed(.emptyCapture)
+        case (.uploading, .uploadFinished(let success)):
+            next.phase = success ? .done : .failed(.uploadFailed)
+        case (.reviewing, .playbackFailed):
+            next.phase = .failed(.playbackFailed)
+        case (.reviewing, .encodeFailed),
+             (.uploading, .encodeFailed):
+            next.phase = .failed(.encodeFailed)
+        case (_, .cancelTapped), (_, .reset):
+            next = State()
+        default:
+            break
+        }
+        return next
+    }
+}
+
+// MARK: - MicRecorderLabels (session 1680)
+
+/// Android 6049d9a1 upload_mic_* catalog (23 keys x11,
+/// verbatim at 382c0ad3). English defaults reproduce the
+/// Android literals; blank, raw-key, control-character,
+/// or wrong-placeholder catalog values degrade per-field
+/// to English (cycle-822/830 shape). No recorder sheet
+/// exists on iOS yet — policy-ready beside the cycle-847
+/// failure policy and cycle-849 shell reducer.
+struct MicRecorderLabels: Equatable {
+    var countdown = "-%1$.1fs"
+    var dialogTitle = "Record Sound Clip"
+    var discardBody =
+        "Closing now will discard your unsaved sound clip."
+    var discardConfirm = "Discard"
+    var discardKeep = "Keep Recording"
+    var discardTitle = "Discard recording?"
+    var elapsed = "%1$.1fs / 30.0s"
+    var emptyCapture =
+        "No audio was captured. Check your microphone and try again."
+    var encodeFailed = "Could not encode the recorded clip."
+    var encoding = "Encoding…"
+    var hint =
+        "44.1 kHz mono PCM · 30s maximum for Second Life / OpenSim"
+    var levelLabel = "Input Level"
+    var permissionDenied =
+        "Microphone permission is required to record a sound clip. "
+        + "You can still choose a .wav or .ogg file without "
+        + "microphone permission."
+    var play = "Play Preview"
+    var playbackFailed = "Could not play back the recorded clip."
+    var playbackProgress = "Playback Progress"
+    var readFailed = "Microphone read failed (error %1$lld)."
+    var retake = "Retake"
+    var start = "Start Recording"
+    var stop = "Stop"
+    var stopPlay = "Stop Preview"
+    var unavailable =
+        "Microphone audio recorder could not be initialized."
+    var useClip = "Use Recording"
+
+    static let english = MicRecorderLabels()
+
+    static func localized(in locale: Locale) -> MicRecorderLabels {
+        resolve { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> MicRecorderLabels {
+        typealias K = L10n.Shell.Upload
+        return MicRecorderLabels(
+            countdown: templated(
+                localized(K.micCountdown), key: K.micCountdown,
+                placeholder: "%1$.1f") ?? english.countdown,
+            dialogTitle: plain(
+                localized(K.micDialogTitle), key: K.micDialogTitle)
+                ?? english.dialogTitle,
+            discardBody: plain(
+                localized(K.micDiscardBody), key: K.micDiscardBody)
+                ?? english.discardBody,
+            discardConfirm: plain(
+                localized(K.micDiscardConfirm),
+                key: K.micDiscardConfirm) ?? english.discardConfirm,
+            discardKeep: plain(
+                localized(K.micDiscardKeep), key: K.micDiscardKeep)
+                ?? english.discardKeep,
+            discardTitle: plain(
+                localized(K.micDiscardTitle), key: K.micDiscardTitle)
+                ?? english.discardTitle,
+            elapsed: templated(
+                localized(K.micElapsed), key: K.micElapsed,
+                placeholder: "%1$.1f") ?? english.elapsed,
+            emptyCapture: plain(
+                localized(K.micEmptyCapture), key: K.micEmptyCapture)
+                ?? english.emptyCapture,
+            encodeFailed: plain(
+                localized(K.micEncodeFailed), key: K.micEncodeFailed)
+                ?? english.encodeFailed,
+            encoding: plain(
+                localized(K.micEncoding), key: K.micEncoding)
+                ?? english.encoding,
+            hint: plain(
+                localized(K.micHint), key: K.micHint) ?? english.hint,
+            levelLabel: plain(
+                localized(K.micLevelLabel), key: K.micLevelLabel)
+                ?? english.levelLabel,
+            permissionDenied: plain(
+                localized(K.micPermissionDenied),
+                key: K.micPermissionDenied)
+                ?? english.permissionDenied,
+            play: plain(
+                localized(K.micPlay), key: K.micPlay) ?? english.play,
+            playbackFailed: plain(
+                localized(K.micPlaybackFailed),
+                key: K.micPlaybackFailed) ?? english.playbackFailed,
+            playbackProgress: plain(
+                localized(K.micPlaybackProgress),
+                key: K.micPlaybackProgress)
+                ?? english.playbackProgress,
+            readFailed: templated(
+                localized(K.micReadFailed), key: K.micReadFailed,
+                placeholder: "%1$lld") ?? english.readFailed,
+            retake: plain(
+                localized(K.micRetake), key: K.micRetake)
+                ?? english.retake,
+            start: plain(
+                localized(K.micStart), key: K.micStart)
+                ?? english.start,
+            stop: plain(
+                localized(K.micStop), key: K.micStop) ?? english.stop,
+            stopPlay: plain(
+                localized(K.micStopPlay), key: K.micStopPlay)
+                ?? english.stopPlay,
+            unavailable: plain(
+                localized(K.micUnavailable), key: K.micUnavailable)
+                ?? english.unavailable,
+            useClip: plain(
+                localized(K.micUseClip), key: K.micUseClip)
+                ?? english.useClip
+        )
+    }
+
+    func countdownText(remainingSeconds: Double) -> String {
+        String(format: countdown, max(remainingSeconds, 0))
+    }
+
+    func elapsedText(capturedSeconds: Double) -> String {
+        String(format: elapsed, max(capturedSeconds, 0))
+    }
+
+    func readFailedText(code: Int) -> String {
+        String(format: readFailed, code)
+    }
+
+    private static func plain(
+        _ value: String, key: L10nKey
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              trimmed != key.rawValue,
+              !trimmed.contains("%"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        return trimmed
+    }
+
+    private static func templated(
+        _ value: String, key: L10nKey, placeholder: String
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard trimmed != key.rawValue,
+              trimmed.components(separatedBy: placeholder).count == 2,
+              trimmed.replacingOccurrences(
+                  of: placeholder, with: "").contains("%") == false,
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        return trimmed
+    }
+}

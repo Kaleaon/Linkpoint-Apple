@@ -63,7 +63,12 @@ final class VoiceStore {
     /// (session 1624), pushed by `SessionBridge` on the spatial
     /// pose tick from `InWorldAudioEngine.soundRadarBlips`.
     private(set) var soundRadarBlips: [SoundRadarBlip] = []
+    /// Bounded active and recent in-world sounds published by `InWorldAudioEngine`.
+    private(set) var soundExplorerEntries: [SoundExplorerEntry] = []
+    /// Sound asset currently being previewed locally through the non-spatial UI cue path.
+    private(set) var previewingSoundId: UUID?
     private(set) var voiceCaptionState: VoiceCaptionState = VoiceCaptionState()
+    private(set) var spokenReadoutState: SpokenReadoutState = SpokenReadoutState()
     private(set) var voiceProcessingSettings: VoiceProcessingSettingsValue = .default
     private(set) var selfModeratorMuted: Bool = false
     private(set) var selfModeratorMutedNotice: String?
@@ -155,6 +160,9 @@ final class VoiceStore {
     @ObservationIgnored var onSetPushToTalk: ((Bool) -> Void)?
     @ObservationIgnored var onSelfModeratorMuted: ((Bool) -> Void)?
     @ObservationIgnored var onApplySoundAudioSettings: ((SoundAudioSettings) -> Void)?
+    @ObservationIgnored var onSkipSpokenReadout: (() -> Void)?
+    @ObservationIgnored var onToggleSpokenReadoutMuted: (() -> Void)?
+    @ObservationIgnored var onSetSpokenReadoutMuted: ((Bool) -> Void)?
     @ObservationIgnored var onPlayParcelAudio: (() -> Void)?
     @ObservationIgnored var onPauseParcelAudio: (() -> Void)?
     @ObservationIgnored var onRecoverParcelAudio: (() -> Void)?
@@ -162,6 +170,10 @@ final class VoiceStore {
     @ObservationIgnored var onReconnectVoice: (() -> Void)?
     @ObservationIgnored var onSetLiveCaptionsEnabled: ((Bool) -> Void)?
     @ObservationIgnored var onClearLiveCaptionsTranscript: (() -> Void)?
+    @ObservationIgnored var onPreviewSoundLocally: ((UUID) -> Void)?
+    @ObservationIgnored var onStopLocalSoundPreview: (() -> Void)?
+    @ObservationIgnored var onStopActiveSound: ((Int?, UUID) -> Void)?
+    @ObservationIgnored var onClearSoundExplorerHistory: (() -> Void)?
 
     init(recordingConsentGateway: any RecordingConsentGateway = PendingBaseRecordingConsentGateway()) {
         self.recordingConsentGateway = recordingConsentGateway
@@ -374,6 +386,34 @@ final class VoiceStore {
         if blips != soundRadarBlips {
             soundRadarBlips = blips
         }
+    }
+
+    func applySoundExplorerEntries(_ entries: [SoundExplorerEntry]) {
+        if entries != soundExplorerEntries {
+            soundExplorerEntries = entries
+        }
+    }
+
+    func previewSoundLocally(_ soundId: UUID) {
+        previewingSoundId = soundId
+        onPreviewSoundLocally?(soundId)
+    }
+
+    func stopLocalSoundPreview() {
+        previewingSoundId = nil
+        onStopLocalSoundPreview?()
+    }
+
+    func stopActiveSound(channelId: Int?, soundId: UUID) {
+        if previewingSoundId == soundId {
+            previewingSoundId = nil
+        }
+        onStopActiveSound?(channelId, soundId)
+    }
+
+    func clearSoundExplorerHistory() {
+        soundExplorerEntries = []
+        onClearSoundExplorerHistory?()
     }
 
     func applyVoiceParticipants(_ participants: [VoiceParticipantRow]) {
@@ -641,6 +681,57 @@ final class VoiceStore {
         var next = soundAudioSettings
         next.effectsVolume = volume
         updateSoundAudioSettings(next)
+    }
+
+    func setSpokenReadoutEnabled(_ enabled: Bool) {
+        var next = soundAudioSettings
+        next.spokenReadoutEnabled = enabled
+        updateSoundAudioSettings(next)
+    }
+
+    func setSpokenReadoutVolume(_ volume: Float) {
+        var next = soundAudioSettings
+        next.spokenReadoutVolume = volume
+        updateSoundAudioSettings(next)
+    }
+
+    func setSpokenReadoutRate(_ rate: Float) {
+        var next = soundAudioSettings
+        next.spokenReadoutRate = rate
+        updateSoundAudioSettings(next)
+    }
+
+    func setSpokenReadoutHeadsetOnly(_ headsetOnly: Bool) {
+        var next = soundAudioSettings
+        next.spokenReadoutHeadsetOnly = headsetOnly
+        updateSoundAudioSettings(next)
+    }
+
+    func setSpokenReadoutChannelEnabled(
+        _ channel: SpokenReadoutChannel,
+        enabled: Bool
+    ) {
+        let next = soundAudioSettings.withSpokenReadoutChannelEnabled(
+            channel,
+            enabled: enabled
+        )
+        updateSoundAudioSettings(next)
+    }
+
+    func applySpokenReadoutState(_ state: SpokenReadoutState) {
+        spokenReadoutState = state
+    }
+
+    func skipSpokenReadout() {
+        onSkipSpokenReadout?()
+    }
+
+    func toggleSpokenReadoutMuted() {
+        onToggleSpokenReadoutMuted?()
+    }
+
+    func setSpokenReadoutMuted(_ muted: Bool) {
+        onSetSpokenReadoutMuted?(muted)
     }
 
     func setHeadTrackedSpatialAudio(_ enabled: Bool) {

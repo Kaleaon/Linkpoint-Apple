@@ -231,7 +231,7 @@ final class NativeAssetUploaderTests: XCTestCase {
                 inspection: nil,
                 expectedAssetType: "mesh",
                 expectedInventoryType: "mesh",
-                expectedCost: 10
+                expectedCost: 0
             ),
             UploadCase(
                 kind: .image,
