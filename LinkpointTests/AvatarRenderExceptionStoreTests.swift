@@ -403,3 +403,49 @@ final class AvatarRenderExceptionStoreTests: XCTestCase {
         XCTAssertFalse(engine.avatarPoseCoordinator.state(for: 1004).jellyDolled)
     }
 }
+
+
+final class AvatarRenderOverrideLabelsTests: XCTestCase {
+    func testCatalogKeysRegistered() {
+        XCTAssertEqual(
+            L10n.World.actionRenderOverrideAlwaysRender.rawValue,
+            "world_action_render_override_always_render")
+        XCTAssertEqual(
+            L10n.World.actionRenderOverrideAuto.rawValue,
+            "world_action_render_override_auto")
+        XCTAssertEqual(
+            L10n.World.actionRenderOverrideJellydoll.rawValue,
+            "world_action_render_override_jellydoll")
+        XCTAssertEqual(
+            L10n.World.actionArcLabel.rawValue,
+            "world_action_arc_label")
+        XCTAssertEqual(
+            L10n.World.actionArcLabelJellydoll.rawValue,
+            "world_action_arc_label_jellydoll")
+        for key in [
+            L10n.World.actionRenderOverrideAlwaysRender,
+            L10n.World.actionRenderOverrideAuto,
+            L10n.World.actionRenderOverrideJellydoll,
+            L10n.World.actionArcLabel,
+            L10n.World.actionArcLabelJellydoll,
+        ] {
+            XCTAssertTrue(L10n.World.allKeys.contains(key))
+        }
+    }
+
+    func testUnmappedSettingsKeepEnglishLabels() {
+        let locale = Locale(identifier: "en")
+        XCTAssertEqual(
+            AvatarRenderOverrideLabels.settingLabel(
+                .renderNormally, locale: locale),
+            "Render Normally")
+        XCTAssertEqual(
+            AvatarRenderOverrideLabels.settingLabel(
+                .doNotRender, locale: locale),
+            "Do Not Render")
+        XCTAssertEqual(
+            AvatarRenderOverrideLabels.filterLabel(
+                .all, locale: locale),
+            "All")
+    }
+}

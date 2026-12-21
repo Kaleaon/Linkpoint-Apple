@@ -418510,6 +418510,361 @@
         }
       }
     },
+      "world_action_arc_label": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "ARC %1$lld · %2$lld مرفقًا"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "ARC %1$lld · %2$lld Anhänge"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "ARC %1$lld · %2$lld attachments"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "ARC %1$lld · %2$lld adjuntos"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "ARC %1$lld · %2$lld pièces jointes"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "ARC %1$lld · %2$lld allegati"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "ARC %1$lld · 添付 %2$lld 件"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "ARC %1$lld · 첨부 %2$lld개"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "ARC %1$lld · %2$lld anexos"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "ARC %1$lld · вложений: %2$lld"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "ARC %1$lld · %2$lld 个附件"
+            }
+          }
+        }
+      },
+      "world_action_arc_label_jellydoll": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "ARC %1$lld · %2$lld مرفقًا (JellyDoll)"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "ARC %1$lld · %2$lld Anhänge (JellyDoll)"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "ARC %1$lld · %2$lld attachments (JellyDoll)"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "ARC %1$lld · %2$lld adjuntos (JellyDoll)"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "ARC %1$lld · %2$lld pièces jointes (JellyDoll)"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "ARC %1$lld · %2$lld allegati (JellyDoll)"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "ARC %1$lld · 添付 %2$lld 件 (JellyDoll)"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "ARC %1$lld · 첨부 %2$lld개 (JellyDoll)"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "ARC %1$lld · %2$lld anexos (JellyDoll)"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "ARC %1$lld · вложений: %2$lld (JellyDoll)"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "ARC %1$lld · %2$lld 个附件 (JellyDoll)"
+            }
+          }
+        }
+      },
+      "world_action_render_override_always_render": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "عرض دائمًا"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Immer rendern"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Always Render"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Renderizar siempre"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Toujours afficher"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Renderizza sempre"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "常に表示"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "항상 렌더링"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Renderizar sempre"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Всегда рендерить"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "始终渲染"
+            }
+          }
+        }
+      },
+      "world_action_render_override_auto": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "تلقائي"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Auto"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Auto"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Automático"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Auto"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Auto"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "自動"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "자동"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Automático"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Авто"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "自动"
+            }
+          }
+        }
+      },
+      "world_action_render_override_jellydoll": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "JellyDoll"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "JellyDoll"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "JellyDoll"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "JellyDoll"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "JellyDoll"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "JellyDoll"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "JellyDoll"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "JellyDoll"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "JellyDoll"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "JellyDoll"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "JellyDoll"
+            }
+          }
+        }
+      },
     "world_action_sit_blocked_rlva": {
       "extractionState": "manual",
       "localizations": {

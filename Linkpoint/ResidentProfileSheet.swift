@@ -605,7 +605,7 @@ struct ResidentProfileSheet: View {
                         )
                     ) {
                         ForEach(AvatarRenderSetting.allCases, id: \.self) { setting in
-                            Text(setting.label).tag(setting)
+                            Text(AvatarRenderOverrideLabels.settingLabel(setting, locale: locale)).tag(setting)
                         }
                     }
                     .pickerStyle(.segmented)
@@ -2124,5 +2124,56 @@ private struct ResidentProfileClassifiedEditorSheet: View {
             showsDismissButton: false
         )
         .accessibilityIdentifier("resident_profile_classified_editor_sheet")
+    }
+}
+
+
+/// Session 1698 (iOS): Android ef5f69be render-override
+/// chips + ARC label localization. Android chips are
+/// Auto / Always Render / JellyDoll; iOS settings are
+/// alwaysRender / renderNormally / doNotRender, so only
+/// Always Render maps byte-identically onto a live iOS
+/// surface today. The Auto/JellyDoll/ARC catalog keys
+/// land verbatim x11 for the world action sheet seam;
+/// Render Normally / Do Not Render keep their English
+/// labels until Android ships those exact strings --
+/// never relabelled Auto/JellyDoll by analogy.
+enum AvatarRenderOverrideLabels {
+    static func settingLabel(
+        _ setting: AvatarRenderSetting, locale: Locale
+    ) -> String {
+        switch setting {
+        case .alwaysRender:
+            return L10n.World.actionRenderOverrideAlwaysRender
+                .localized(in: locale)
+        case .renderNormally, .doNotRender:
+            return setting.label
+        }
+    }
+
+    static func filterLabel(
+        _ filter: AvatarRenderExceptionFilter, locale: Locale
+    ) -> String {
+        switch filter {
+        case .alwaysRender:
+            return L10n.World.actionRenderOverrideAlwaysRender
+                .localized(in: locale)
+        case .all, .doNotRender:
+            return filter.label
+        }
+    }
+
+    static func arcLabel(
+        score: Int, attachmentCount: Int,
+        isJellyDoll: Bool, locale: Locale
+    ) -> String {
+        let template = (isJellyDoll
+            ? L10n.World.actionArcLabelJellydoll
+            : L10n.World.actionArcLabel).localized(in: locale)
+        return template
+            .replacingOccurrences(
+                of: "%1$lld", with: String(score))
+            .replacingOccurrences(
+                of: "%2$lld", with: String(attachmentCount))
     }
 }

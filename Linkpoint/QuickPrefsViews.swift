@@ -1278,7 +1278,7 @@ enum QuickPrefsMath {
                         selection: $filterMode
                     ) {
                         ForEach(AvatarRenderExceptionFilter.allCases, id: \.self) { mode in
-                            Text(mode.label).tag(mode)
+                            Text(AvatarRenderOverrideLabels.filterLabel(mode, locale: locale)).tag(mode)
                         }
                     }
                     .pickerStyle(.segmented)
@@ -1309,7 +1309,7 @@ enum QuickPrefsMath {
                                     Text(entry.name.isEmpty ? entry.id.uuidString : entry.name)
                                         .linkpointFont(.body)
                                         .fontWeight(.medium)
-                                    Text(entry.setting.label)
+                                    Text(AvatarRenderOverrideLabels.settingLabel(entry.setting, locale: locale))
                                         .linkpointFont(.caption)
                                         .foregroundStyle(
                                             theme.statusColor(
