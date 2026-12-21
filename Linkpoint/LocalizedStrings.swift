@@ -1635,6 +1635,8 @@ extension LocalizedStrings.Shell {
         public static let residentUuidOptionalA11y = L10nKey(rawValue: "shell.contacts.resident_uuid_optional_a11y")
         public static let searchPrompt = L10nKey(rawValue: "shell.contacts.search_prompt")
         public static let sendTeleportOffersCount = L10nKey(rawValue: "shell.contacts.send_teleport_offers_count")
+        public static let teleportDefaultOfferMessage = L10nKey(rawValue: "social_teleport_default_offer_message")
+        public static let teleportDefaultRequestMessage = L10nKey(rawValue: "social_teleport_default_request_message")
         public static let setsLabel = L10nKey(rawValue: "shell.contacts.sets_label")
         public static let slurlLinkOptional = L10nKey(rawValue: "shell.contacts.slurl_link_optional")
         public static let slurlLinkOptionalA11y = L10nKey(rawValue: "shell.contacts.slurl_link_optional_a11y")
@@ -1677,6 +1679,8 @@ extension LocalizedStrings.Shell {
             residentUuidOptionalA11y,
             searchPrompt,
             sendTeleportOffersCount,
+            teleportDefaultOfferMessage,
+            teleportDefaultRequestMessage,
             setsLabel,
             slurlLinkOptional,
             slurlLinkOptionalA11y,
