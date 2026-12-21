@@ -965,3 +965,71 @@ final class ChatChromeOverflowPolicyTests: XCTestCase {
         }
     }
 }
+
+final class CalcExpressionErrorKindTests: XCTestCase {
+    func testEnglishCalcDetailsByteIdentical() {
+        let labels = SlashCommandUsageLabels.english
+        XCTAssertEqual(
+            labels.calcDetail(kind: .divisionByZero),
+            "Division by zero")
+        XCTAssertEqual(
+            labels.calcDetail(kind: .expectedNumber),
+            "Expected a number")
+        XCTAssertEqual(
+            labels.calcDetail(
+                kind: .expressionTooDeeplyNested),
+            "Expression is too deeply nested")
+        XCTAssertEqual(
+            labels.calcDetail(kind: .invalidNumber),
+            "Invalid number")
+        XCTAssertEqual(
+            labels.calcDetail(
+                kind: .missingClosingParenthesis),
+            "Missing closing parenthesis")
+        XCTAssertEqual(
+            labels.calcDetail(kind: .resultNotFinite),
+            "Result is not finite")
+        XCTAssertEqual(
+            labels.calcDetail(
+                kind: .unexpectedCharacter, character: "&"),
+            "Unexpected character '&'")
+        XCTAssertEqual(
+            labels.calcDetail(kind: .unexpectedEnd),
+            "Unexpected end of expression")
+        XCTAssertEqual(
+            CalcExpressionErrorKind.allCases.count, 8)
+    }
+
+    func testCalcErrorMessageWrapsLocalizedDetail() {
+        let labels = SlashCommandUsageLabels.resolve {
+            switch $0.rawValue {
+            case "world_chat_error_invalid_expression":
+                return "Ungueltiger Ausdruck: %1$@"
+            case "world_chat_error_calc_division_by_zero":
+                return "Division durch null"
+            case "world_chat_error_calc_unexpected_character":
+                return "Unerwartetes Zeichen '%1$@'"
+            default:
+                return $0.rawValue
+            }
+        }
+        XCTAssertEqual(
+            labels.calcErrorMessage(kind: .divisionByZero),
+            "Ungueltiger Ausdruck: Division durch null")
+        XCTAssertEqual(
+            labels.calcDetail(
+                kind: .unexpectedCharacter, character: "#"),
+            "Unerwartetes Zeichen '#'")
+        XCTAssertEqual(
+            labels.calcDetail(kind: .invalidNumber),
+            "Invalid number")
+    }
+
+    func testCalcTypedKeysRegistered() {
+        XCTAssertEqual(
+            L10n.World.chatErrorCalcDivisionByZero.rawValue,
+            "world_chat_error_calc_division_by_zero")
+        XCTAssertTrue(L10n.World.allKeys.contains(
+            L10n.World.chatErrorCalcUnexpectedEnd))
+    }
+}

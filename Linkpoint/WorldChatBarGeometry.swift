@@ -413,7 +413,8 @@ enum WorldChatChannelLabelPolicy {
 /// degradation as in WorldChatChannelLabels: a template
 /// missing/duplicating its placeholder, carrying a stray
 /// %, blank, raw-key, or control characters falls back
-/// to English. Calc inner detail stays pass-through.
+/// to English. Calc inner detail is typed
+/// (CalcExpressionErrorKind, Android 164fd185).
 struct SlashCommandUsageLabels {
     var invalidExpression = "Invalid expression: %1$@"
     var invalidSlashCommand = "Invalid slash command: %1$@"
@@ -433,6 +434,18 @@ struct SlashCommandUsageLabels {
     var usageTp2 = "Usage: %1$@tp2 <resident name>"
     var usageTp2cam = "Usage: %1$@tp2cam"
     var usageTph = "Usage: %1$@tph"
+    var calcDivisionByZero = "Division by zero"
+    var calcExpectedNumber = "Expected a number"
+    var calcExpressionTooDeeplyNested =
+        "Expression is too deeply nested"
+    var calcInvalidNumber = "Invalid number"
+    var calcMissingClosingParenthesis =
+        "Missing closing parenthesis"
+    var calcResultNotFinite = "Result is not finite"
+    var calcUnexpectedCharacter =
+        "Unexpected character '%1$@'"
+    var calcUnexpectedEnd =
+        "Unexpected end of expression"
 
     static let english = SlashCommandUsageLabels()
 
@@ -517,7 +530,39 @@ struct SlashCommandUsageLabels {
             usageTph: template(
                 localized(K.chatErrorUsageTph),
                 key: K.chatErrorUsageTph, required: ["%1$@"]
-            ) ?? english.usageTph
+            ) ?? english.usageTph,
+            calcDivisionByZero: template(
+                localized(K.chatErrorCalcDivisionByZero),
+                key: K.chatErrorCalcDivisionByZero, required: []
+            ) ?? english.calcDivisionByZero,
+            calcExpectedNumber: template(
+                localized(K.chatErrorCalcExpectedNumber),
+                key: K.chatErrorCalcExpectedNumber, required: []
+            ) ?? english.calcExpectedNumber,
+            calcExpressionTooDeeplyNested: template(
+                localized(K.chatErrorCalcExpressionTooDeeplyNested),
+                key: K.chatErrorCalcExpressionTooDeeplyNested, required: []
+            ) ?? english.calcExpressionTooDeeplyNested,
+            calcInvalidNumber: template(
+                localized(K.chatErrorCalcInvalidNumber),
+                key: K.chatErrorCalcInvalidNumber, required: []
+            ) ?? english.calcInvalidNumber,
+            calcMissingClosingParenthesis: template(
+                localized(K.chatErrorCalcMissingClosingParenthesis),
+                key: K.chatErrorCalcMissingClosingParenthesis, required: []
+            ) ?? english.calcMissingClosingParenthesis,
+            calcResultNotFinite: template(
+                localized(K.chatErrorCalcResultNotFinite),
+                key: K.chatErrorCalcResultNotFinite, required: []
+            ) ?? english.calcResultNotFinite,
+            calcUnexpectedCharacter: template(
+                localized(K.chatErrorCalcUnexpectedCharacter),
+                key: K.chatErrorCalcUnexpectedCharacter, required: ["%1$@"]
+            ) ?? english.calcUnexpectedCharacter,
+            calcUnexpectedEnd: template(
+                localized(K.chatErrorCalcUnexpectedEnd),
+                key: K.chatErrorCalcUnexpectedEnd, required: []
+            ) ?? english.calcUnexpectedEnd
         )
     }
 
@@ -562,6 +607,45 @@ struct SlashCommandUsageLabels {
             return fill(invalidSlashCommand, trimmed)
         }
     }
+
+    /// Localized calc inner detail (Android 164fd185
+    /// MathEvalErrorKind): English byte-identical to the
+    /// evaluator messages; unexpected-character carries
+    /// the offending character, blank detail degrades to
+    /// an empty quoted character rather than a raw key.
+    func calcDetail(
+        kind: CalcExpressionErrorKind,
+        character: String? = nil
+    ) -> String {
+        switch kind {
+        case .divisionByZero: return calcDivisionByZero
+        case .expectedNumber: return calcExpectedNumber
+        case .expressionTooDeeplyNested:
+            return calcExpressionTooDeeplyNested
+        case .invalidNumber: return calcInvalidNumber
+        case .missingClosingParenthesis:
+            return calcMissingClosingParenthesis
+        case .resultNotFinite: return calcResultNotFinite
+        case .unexpectedCharacter:
+            return calcUnexpectedCharacter
+                .replacingOccurrences(
+                    of: "%1$@", with: character ?? "")
+        case .unexpectedEnd: return calcUnexpectedEnd
+        }
+    }
+
+    /// Calc dispatch with a typed error kind: renders
+    /// the invalid-expression template around the
+    /// localized detail (Android validateSlashCommandError).
+    func calcErrorMessage(
+        kind: CalcExpressionErrorKind,
+        character: String? = nil
+    ) -> String {
+        invalidExpression.replacingOccurrences(
+            of: "%1$@",
+            with: calcDetail(kind: kind, character: character))
+    }
+
 
     private static func template(
         _ value: String, key: L10nKey, required: [String]
@@ -641,4 +725,20 @@ enum SlashBareTriggerUsagePolicy {
             )
         }
     }
+}
+
+/// Typed calc evaluator failures (Android 164fd185
+/// MathEvalErrorKind). iOS calc runtime authority is
+/// the base core (CmdLinePreferences), so this is the
+/// shell labels seam a validateSlashCommandError call
+/// site binds; no evaluator is re-implemented here.
+enum CalcExpressionErrorKind: CaseIterable {
+    case divisionByZero
+    case expectedNumber
+    case expressionTooDeeplyNested
+    case invalidNumber
+    case missingClosingParenthesis
+    case resultNotFinite
+    case unexpectedCharacter
+    case unexpectedEnd
 }
