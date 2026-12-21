@@ -150,7 +150,7 @@ struct MicSoundRecorderSheetView: View {
                     stopRecording()
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(.red)
+                .tint(theme.statusColor(.error))
                 .frame(maxWidth: .infinity, minHeight: AccessibleControlsDefaults.minControlRowHeight)
                 .accessibilityIdentifier("mic_recorder_stop_btn")
             } else {

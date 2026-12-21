@@ -329,13 +329,15 @@ final class CommerceInventoryStore {
 
     @ObservationIgnored lazy var shapeSyncCoordinator: SsaShapeSyncCoordinator = SsaShapeSyncCoordinator(
         transport: shapeSyncTransportOverride,
+        endpointSecurityPolicy: endpointSecurityPolicy,
         onStateChanged: { [weak self] nextState in
             self?.appearanceSyncState = nextState
         }
     )
 
     @ObservationIgnored lazy var capabilityUploadClient: InventoryCapabilityUploadClient = InventoryCapabilityUploadClient(
-        transport: uploadTransportOverride
+        transport: uploadTransportOverride,
+        endpointSecurityPolicy: endpointSecurityPolicy
     )
 
     init(
@@ -544,6 +546,16 @@ final class CommerceInventoryStore {
         capabilityUploadClient.sessionConfiguration
     }
 
+    /// Exposes the ephemeral upload client URLSession delegate for unit tests.
+    var uploadSessionDelegate: URLSessionDelegate? {
+        capabilityUploadClient.sessionDelegate
+    }
+
+    /// Exposes the ephemeral shape sync URLSession delegate for unit tests.
+    var shapeSyncSessionDelegate: URLSessionDelegate? {
+        shapeSyncCoordinator.sessionDelegate
+    }
+
     /// Exposes the active ephemeral asset-upload URLSession configuration for unit tests.
     var assetUploadSessionConfiguration: URLSessionConfiguration {
         capabilityHttpSessionHolder.currentConfiguration
@@ -556,6 +568,8 @@ final class CommerceInventoryStore {
         notecardSessionHolder.updatePolicy(policy)
         capabilityHttpSessionHolder.updatePolicy(policy)
         textureFetchSource.updateEndpointSecurityPolicy(policy)
+        shapeSyncCoordinator.updateEndpointSecurityPolicy(policy)
+        capabilityUploadClient.updateEndpointSecurityPolicy(policy)
         if !capabilities.isEmpty {
             capabilities = policy.filterCapabilityUrls(capabilities)
         }
@@ -961,6 +975,8 @@ final class CommerceInventoryStore {
         notecardSessionHolder.resetAndInvalidate(policy: endpointSecurityPolicy)
         capabilityHttpSessionHolder.resetAndInvalidate(policy: endpointSecurityPolicy)
         textureFetchSource.invalidateSession(resettingPolicyTo: endpointSecurityPolicy)
+        shapeSyncCoordinator.resetEndpointSecurityPolicy(to: endpointSecurityPolicy)
+        capabilityUploadClient.resetEndpointSecurityPolicy(to: endpointSecurityPolicy)
         inventoryFavouritesAccount = (gridKey: gridKey, name: name)
         inventoryFavouriteIds = InventoryFavouritesStore.load(gridKey: gridKey, name: name)
         resolvedLandmarkDestinations = [:]
@@ -1573,7 +1589,7 @@ final class CommerceInventoryStore {
     }
 
     func applyEndpointSecurityPolicy(_ policy: EndpointSecurityPolicy) {
-        endpointSecurityPolicy = policy
+        updateEndpointSecurityPolicy(policy)
     }
 
     // MARK: - L$ Payments
@@ -7117,6 +7133,8 @@ final class CommerceInventoryStore {
         notecardSessionHolder.resetAndInvalidate(policy: .publicOnly)
         capabilityHttpSessionHolder.resetAndInvalidate(policy: .publicOnly)
         textureFetchSource.invalidateSession(resettingPolicyTo: .publicOnly)
+        shapeSyncCoordinator.resetEndpointSecurityPolicy(to: .publicOnly)
+        capabilityUploadClient.resetEndpointSecurityPolicy(to: .publicOnly)
     }
 }
 
