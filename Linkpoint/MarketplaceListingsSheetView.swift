@@ -10,6 +10,8 @@ struct MarketplaceListingsSheetView: View {
 
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
     @Environment(\.locale) private var locale
 
     @State private var selectedTab: MarketplaceListingFilterTab = .all
@@ -453,10 +455,10 @@ struct MarketplaceListingsSheetView: View {
         let color: Color
         if listing.isActive {
             key = L10n.Shell.MarketplaceListings.statusActiveBadge.key
-            color = .green
+            color = theme.statusColor(.positive, colourblindPreset: colourblindPreset, highContrast: highContrast)
         } else if listing.isAssociated {
             key = L10n.Shell.MarketplaceListings.statusInactiveBadge.key
-            color = .orange
+            color = theme.statusColor(.warning, colourblindPreset: colourblindPreset, highContrast: highContrast)
         } else {
             key = L10n.Shell.MarketplaceListings.statusUnassociatedBadge.key
             color = .secondary
@@ -479,7 +481,7 @@ struct MarketplaceListingsSheetView: View {
                     systemImage: "checkmark.seal.fill"
                 )
                 .linkpointFont(.body)
-                .foregroundStyle(.green)
+                .foregroundStyle(theme.statusColor(.positive, colourblindPreset: colourblindPreset, highContrast: highContrast))
                 .padding()
                 .accessibilityIdentifier("marketplace_validation_passed")
             } else {
@@ -493,7 +495,7 @@ struct MarketplaceListingsSheetView: View {
                         .foregroundStyle(
                             issue.severity == .error
                                 ? theme.scheme.error.color
-                                : .orange
+                                : theme.statusChromeColor(.warning, colourblindPreset: colourblindPreset, highContrast: highContrast)
                         )
                         .accessibilityHidden(true)
                         Text(issue.message)

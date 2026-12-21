@@ -109,7 +109,7 @@
       }
     ]
   },
-  "max_unwired_policy_symbols": 1901,
+  "max_unwired_policy_symbols": 1903,
   "unwired_policy_symbols": {
     "Linkpoint/AgentWearablesCofSyncPolicy.swift": [
       "AgentWearablesCofSyncPolicy.decodedEntryCount",
@@ -2176,6 +2176,8 @@
       "MicRecorderFailurePolicy.captureDisplayMessage",
       "MicRecorderFailurePolicy.encodeDisplayMessage",
       "MicRecorderFailurePolicy.playbackDisplayMessage",
+      "MicRecorderShellPolicy.maximumCaptureSeconds",
+      "MicRecorderShellPolicy.minimumCaptureSeconds",
       "VoiceParityPolicy.audioStreamId",
       "VoiceParityPolicy.audioTrackId",
       "VoiceParityPolicy.cameraForwardMinLength",
