@@ -2906,6 +2906,63 @@ enum WorldAvatarRigBuilder {
     }
 }
 
+/// Mouselook self-visibility for world picking (Android
+/// MouselookSelfVisibility + SharedViewportPickCoordinator
+/// .effectiveIgnoreLocalId, 0c33d354): outside mouselook the
+/// self avatar and worn body attachments stay pickable
+/// (touch tap / long-press / alt-focus in iOS parameters);
+/// in touch mouselook they are ignored unless showAll.
+/// iOS has no visibility setting surface yet, so the host
+/// passes Android's provider default (.hideAll); this enum
+/// is the seam that setting will bind. HUD picks and
+/// terrain / double-tap landing picks are separate paths
+/// and are not filtered here.
+enum MouselookSelfVisibility: Equatable, Sendable {
+    case showAll
+    case hideAll
+    case hideHeadOnly
+}
+
+enum SelfPickFilterPolicy {
+    static func effectiveIgnoreLocalId(
+        isMouselook: Bool,
+        visibility: MouselookSelfVisibility,
+        ownLocalId: Int64?
+    ) -> Int64? {
+        guard isMouselook else { return nil }
+        switch visibility {
+        case .showAll:
+            return nil
+        case .hideAll, .hideHeadOnly:
+            return ownLocalId
+        }
+    }
+
+    /// Local ids excluded from a world pick for an ignored
+    /// self avatar: the avatar plus every descendant prim
+    /// (worn attachment linksets root-parented to it, as
+    /// Android WorldPicker skips attachRoot.parentId ==
+    /// ignoreLocalId). Cycle-safe: the set only grows.
+    static func excludedLocalIds(
+        prims: [WorldRenderPrim],
+        ignoreLocalId: Int64?
+    ) -> Set<Int64> {
+        guard let ignoreLocalId else { return [] }
+        var excluded: Set<Int64> = [ignoreLocalId]
+        var grew = true
+        while grew {
+            grew = false
+            for prim in prims
+            where !excluded.contains(prim.localId)
+                && excluded.contains(prim.parentId) {
+                excluded.insert(prim.localId)
+                grew = true
+            }
+        }
+        return excluded
+    }
+}
+
 // MARK: - Ray Picking (pure Swift)
 
 enum WorldSceneRayPicker {
@@ -5274,8 +5331,25 @@ class BaseWorldRenderEngine: WorldRenderEngine {
            ) {
             return hudHit
         }
+        // c880: mouselook self-pick filter (Android
+        // 0c33d354). No iOS visibility setting yet, so
+        // Android's provider default (.hideAll) applies;
+        // outside mouselook self + worn stay pickable.
+        let selfPickExcluded = SelfPickFilterPolicy
+            .excludedLocalIds(
+                prims: scenePrims,
+                ignoreLocalId: SelfPickFilterPolicy
+                    .effectiveIgnoreLocalId(
+                        isMouselook:
+                            cameraState.mode == .mouselook,
+                        visibility: .hideAll,
+                        ownLocalId: selfAvatarLocalId
+                            ?? scenePrims.first(
+                                where: \.isSelfAvatar)?
+                                .localId))
         let worldPrims = scenePrims.filter { prim in
             !hudPrimLocalIds.contains(prim.localId)
+                && !selfPickExcluded.contains(prim.localId)
                 && (prim.isAvatar || !isHudAttachmentPoint(prim.attachmentPoint))
         }
         return WorldSceneRayPicker.pickPrim(

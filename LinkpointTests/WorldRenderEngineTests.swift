@@ -3126,3 +3126,102 @@ final class WorldRenderEngineTests: XCTestCase {
         XCTAssertEqual(store.worldOverlayLabelSettings, .default)
     }
 }
+
+
+final class SelfPickFilterPolicyTests: XCTestCase {
+    private func prim(
+        _ id: Int64, parent: Int64 = 0,
+        position: SIMD3<Float> = SIMD3<Float>(0, 0, 0),
+        scale: SIMD3<Float> = SIMD3<Float>(1, 1, 1),
+        selfAvatar: Bool = false
+    ) -> WorldRenderPrim {
+        WorldRenderPrim(
+            localId: id, name: "p\(id)", position: position,
+            scale: scale, parentId: parent,
+            isSelfAvatar: selfAvatar)
+    }
+
+    func testEffectiveIgnoreLocalIdByModeAndVisibility() {
+        for visibility in [MouselookSelfVisibility.showAll,
+                           .hideAll, .hideHeadOnly] {
+            XCTAssertNil(SelfPickFilterPolicy
+                .effectiveIgnoreLocalId(
+                    isMouselook: false,
+                    visibility: visibility, ownLocalId: 100))
+        }
+        XCTAssertNil(SelfPickFilterPolicy
+            .effectiveIgnoreLocalId(
+                isMouselook: true, visibility: .showAll,
+                ownLocalId: 100))
+        for visibility in [MouselookSelfVisibility.hideAll,
+                           .hideHeadOnly] {
+            XCTAssertEqual(SelfPickFilterPolicy
+                .effectiveIgnoreLocalId(
+                    isMouselook: true,
+                    visibility: visibility, ownLocalId: 100),
+                100)
+        }
+        XCTAssertNil(SelfPickFilterPolicy
+            .effectiveIgnoreLocalId(
+                isMouselook: true, visibility: .hideAll,
+                ownLocalId: nil))
+    }
+
+    func testExcludedCoversWornLinksetOnly() {
+        let prims = [
+            prim(100, selfAvatar: true),
+            prim(101, parent: 100),
+            prim(102, parent: 101),
+            prim(200),
+            prim(201, parent: 200),
+            prim(300, parent: 301),
+            prim(301, parent: 300),
+        ]
+        XCTAssertEqual(
+            SelfPickFilterPolicy.excludedLocalIds(
+                prims: prims, ignoreLocalId: 100),
+            [100, 101, 102])
+        XCTAssertEqual(
+            SelfPickFilterPolicy.excludedLocalIds(
+                prims: prims, ignoreLocalId: nil),
+            [])
+    }
+
+    func testMouselookPickPassesThroughSelfToBackground() {
+        // Android 0c33d354 geometry: self at (70,70,27) on
+        // the centre ray, background prim behind at y=74.
+        let prims = [
+            prim(100, position: SIMD3<Float>(70, 70, 27),
+                 scale: SIMD3<Float>(0.6, 0.6, 2),
+                 selfAvatar: true),
+            prim(101, parent: 100,
+                 position: SIMD3<Float>(70, 69, 27),
+                 scale: SIMD3<Float>(1.2, 1.2, 1.2)),
+            prim(200, position: SIMD3<Float>(70, 74, 27),
+                 scale: SIMD3<Float>(2, 2, 2)),
+        ]
+        let pose = WorldEngineCameraPose(
+            eye: SIMD3<Float>(70, 65, 27),
+            center: SIMD3<Float>(70, 75, 27),
+            up: SIMD3<Float>(0, 0, 1), fovDegrees: 60)
+        func pick(isMouselook: Bool) -> Int64? {
+            let excluded = SelfPickFilterPolicy
+                .excludedLocalIds(
+                    prims: prims,
+                    ignoreLocalId: SelfPickFilterPolicy
+                        .effectiveIgnoreLocalId(
+                            isMouselook: isMouselook,
+                            visibility: .hideAll,
+                            ownLocalId: 100))
+            return WorldSceneRayPicker.pickPrim(
+                at: SIMD2<Float>(500, 500),
+                viewportSize: SIMD2<Float>(1000, 1000),
+                pose: pose,
+                prims: prims.filter {
+                    !excluded.contains($0.localId)
+                })?.localId
+        }
+        XCTAssertEqual(pick(isMouselook: false), 101)
+        XCTAssertEqual(pick(isMouselook: true), 200)
+    }
+}
