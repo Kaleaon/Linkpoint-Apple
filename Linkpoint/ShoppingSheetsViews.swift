@@ -29,6 +29,8 @@ import SwiftUI
 struct ObjectBuySheetView: View {
     @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
     let objectName: String
@@ -132,7 +134,7 @@ struct ObjectBuySheetView: View {
                 if let feedbackError {
                     Text(feedbackError)
                         .linkpointFont(.subheadline)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast))
                         .linkpointPoliteStatus(feedbackError)
                     if let offer = buyLindenOffer,
                        offer.placement == .objectBuyLateFeedback {
@@ -376,13 +378,19 @@ struct ObjectBuySheetView: View {
     }
 
     private var insufficientBanner: some View {
+        let errorTokens = theme.statusTokens(
+            for: .error,
+            colourblindPreset: colourblindPreset,
+            highContrast: highContrast,
+            containerAlpha: 0.12
+        )
         Text(ObjectBuySheetLogic.insufficientBalanceText(price: price, balance: balance))
             .linkpointFont(.subheadline)
-            .foregroundStyle(.red)
+            .foregroundStyle(errorTokens.containerForeground.color)
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(theme.scheme.error.color.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+            .background(errorTokens.containerBackground.color, in: RoundedRectangle(cornerRadius: 8))
             .linkpointPoliteStatus(
                 ObjectBuySheetLogic.insufficientBalanceText(price: price, balance: balance)
             )

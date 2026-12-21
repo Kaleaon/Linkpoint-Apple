@@ -24,6 +24,9 @@ import SwiftUI
 
 struct ParcelVideoPlayerSheetView: View {
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
 
     let target: ParcelVideoTarget
     let effectiveVolume: Float
@@ -73,7 +76,13 @@ struct ParcelVideoPlayerSheetView: View {
                 HStack(spacing: 4) {
                     Image(systemName: blockedErrorMessage == nil ? "lock.fill" : "exclamationmark.shield.fill")
                         .linkpointFont(.caption, weight: .semibold)
-                        .foregroundStyle(blockedErrorMessage == nil ? .green : .red)
+                        .foregroundStyle(
+                            theme.statusChromeColor(
+                                blockedErrorMessage == nil ? .positive : .error,
+                                colourblindPreset: colourblindPreset,
+                                highContrast: highContrast
+                            )
+                        )
                         .accessibilityHidden(true)
                     Text(displayedHost)
                         .linkpointFont(.caption, weight: .semibold)
@@ -114,7 +123,13 @@ struct ParcelVideoPlayerSheetView: View {
                 VStack(spacing: 12) {
                     Image(systemName: "exclamationmark.shield.fill")
                         .linkpointFont(.title2, weight: .semibold)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(
+                            theme.statusChromeColor(
+                                .error,
+                                colourblindPreset: colourblindPreset,
+                                highContrast: highContrast
+                            )
+                        )
                         .accessibilityHidden(true)
                     Text(blockedErrorMessage)
                         .linkpointFont(.footnote)

@@ -963,6 +963,8 @@ extension LocalizedStrings.Shell {
         public static let helpAndAboutSubtitle = L10nKey(rawValue: "shell.app_shell.help_and_about_subtitle")
         public static let updatesSubtitle = L10nKey(rawValue: "shell.app_shell.updates_subtitle")
         public static let developerSettingsSubtitle = L10nKey(rawValue: "shell.app_shell.developer_settings_subtitle")
+        public static let backupAndRestore = L10nKey(rawValue: "shell.app_shell.backup_and_restore")
+        public static let backupAndRestoreSubtitle = L10nKey(rawValue: "shell.app_shell.backup_and_restore_subtitle")
         public static let chooseObject = L10nKey(rawValue: "shell.app_shell.choose_object")
         public static let desktopWindowSignInPrompt = L10nKey(rawValue: "shell.app_shell.desktop_window_sign_in_prompt")
         public static let eepPresetLabel = L10nKey(rawValue: "shell.app_shell.eep_preset_label")
@@ -979,7 +981,7 @@ extension LocalizedStrings.Shell {
         public static let menuTakeSnapshot = L10nKey(rawValue: "shell.app_shell.menu_take_snapshot")
         public static let menuThemeAndLayout = L10nKey(rawValue: "shell.app_shell.menu_theme_and_layout")
         public static let quickTouchOnPinch = L10nKey(rawValue: "shell.app_shell.quick_touch_on_pinch")
-        public static let allKeys: [L10nKey] = [accessibility, animationOverrider, appearance, assetStreaming, authenticatorCodePlaceholder, bugReports, cache, chatLogs, controls, crossGridTeleportBlocked, crossGridTeleportMessage, crossGridTeleportTitle, diagnostics, director, doNotDisturb, dockedLayout, externalTeleportConfirmBody, externalTeleportGridHost, gestures, glowBloom, graphics, language, lindenBalanceUnknown, lindenBalanceValue, localRegion, lod, logOut, markAllRead, markRead, menuHideShowHud, menuHideShowWornHuds, menuLocalChat, menuToggleVoiceMute, menuWorld, messageRules, motionSmoothing, notAvailableYetTitle, notificationsCountHeader, notificationsFilter, notificationsLiveProtocolsNotice, notificationsTitle, passwordPlaceholder, privacy, quickPrefs, savedAccounts, sectionAccountCommerce, sectionAccountSystem, sectionAppearanceInterface, sectionChatPrivacy, sectionCommunicationPrivacy, sectionConnectionBackground, sectionControlsVoicePrivacy, sectionControlsWorld, sectionGraphicsRendering, sectionLayoutSession, sectionSystemDiagnostics, sectionToolsAutomation, sectionWorldAvatar, settingsAndToolsTitle, shadowDetail, switchGridAndLogOutAction, teleportAction, teleportHome, teleportToSlurlTitle, updates, chooseObject, desktopWindowSignInPrompt, eepPresetLabel, menuBuildStudio, menuCameraPan, menuCycleCameraMode, menuFollowMode, menuFreeOrbit, menuFriendsAndPeople, menuMouselook, menuParcelInfo, menuSnapCamera, menuStandUp, menuTakeSnapshot, menuThemeAndLayout, quickTouchOnPinch, soundVoiceMedia, voiceModeration, paymentSecurity, spendGuardrails, presenceAutoReply, helpAndAbout, developerSettings, appearanceSubtitle, dockedLayoutSubtitle, languageSubtitle, accessibilitySubtitle, notificationsSubtitle, connectionBackgroundSubtitle, graphicsSubtitle, quickPrefsSubtitle, assetStreamingSubtitle, controlsSubtitle, soundSubtitle, voiceModerationSubtitle, privacySubtitle, paymentSecuritySubtitle, spendGuardrailsSubtitle, messageRulesSubtitle, savedAccountsSubtitle, presenceAutoReplySubtitle, cacheSubtitle, diagnosticsSubtitle, bugReportsSubtitle, helpAndAboutSubtitle, updatesSubtitle, developerSettingsSubtitle]
+        public static let allKeys: [L10nKey] = [accessibility, animationOverrider, appearance, assetStreaming, authenticatorCodePlaceholder, bugReports, cache, chatLogs, controls, crossGridTeleportBlocked, crossGridTeleportMessage, crossGridTeleportTitle, diagnostics, director, doNotDisturb, dockedLayout, externalTeleportConfirmBody, externalTeleportGridHost, gestures, glowBloom, graphics, language, lindenBalanceUnknown, lindenBalanceValue, localRegion, lod, logOut, markAllRead, markRead, menuHideShowHud, menuHideShowWornHuds, menuLocalChat, menuToggleVoiceMute, menuWorld, messageRules, motionSmoothing, notAvailableYetTitle, notificationsCountHeader, notificationsFilter, notificationsLiveProtocolsNotice, notificationsTitle, passwordPlaceholder, privacy, quickPrefs, savedAccounts, sectionAccountCommerce, sectionAccountSystem, sectionAppearanceInterface, sectionChatPrivacy, sectionCommunicationPrivacy, sectionConnectionBackground, sectionControlsVoicePrivacy, sectionControlsWorld, sectionGraphicsRendering, sectionLayoutSession, sectionSystemDiagnostics, sectionToolsAutomation, sectionWorldAvatar, settingsAndToolsTitle, shadowDetail, switchGridAndLogOutAction, teleportAction, teleportHome, teleportToSlurlTitle, updates, chooseObject, desktopWindowSignInPrompt, eepPresetLabel, menuBuildStudio, menuCameraPan, menuCycleCameraMode, menuFollowMode, menuFreeOrbit, menuFriendsAndPeople, menuMouselook, menuParcelInfo, menuSnapCamera, menuStandUp, menuTakeSnapshot, menuThemeAndLayout, quickTouchOnPinch, soundVoiceMedia, voiceModeration, paymentSecurity, spendGuardrails, presenceAutoReply, helpAndAbout, developerSettings, appearanceSubtitle, dockedLayoutSubtitle, languageSubtitle, accessibilitySubtitle, notificationsSubtitle, connectionBackgroundSubtitle, graphicsSubtitle, quickPrefsSubtitle, assetStreamingSubtitle, controlsSubtitle, soundSubtitle, voiceModerationSubtitle, privacySubtitle, paymentSecuritySubtitle, spendGuardrailsSubtitle, messageRulesSubtitle, savedAccountsSubtitle, presenceAutoReplySubtitle, cacheSubtitle, diagnosticsSubtitle, bugReportsSubtitle, helpAndAboutSubtitle, updatesSubtitle, developerSettingsSubtitle, backupAndRestore, backupAndRestoreSubtitle]
     }
 
     public enum Appearance {
@@ -1497,9 +1499,22 @@ extension LocalizedStrings.Shell {
         public static let historyNextA11y = L10nKey(rawValue: "shell.chat.history_next_a11y")
         public static let historyPreviousA11y = L10nKey(rawValue: "shell.chat.history_previous_a11y")
         public static let historyRecalling = L10nKey(rawValue: "shell.chat.history_recalling")
+        public static let imInboxFilterClearA11y = L10nKey(rawValue: "shell.chat.im_inbox_filter_clear_a11y")
+        public static let imInboxFilterEmpty = L10nKey(rawValue: "shell.chat.im_inbox_filter_empty")
+        public static let imInboxFilterPlaceholder = L10nKey(rawValue: "shell.chat.im_inbox_filter_placeholder")
+        public static let imInboxFilterReset = L10nKey(rawValue: "shell.chat.im_inbox_filter_reset")
+        public static let inlineSearchClearA11y = L10nKey(rawValue: "shell.chat.inline_search_clear_a11y")
+        public static let inlineSearchCloseA11y = L10nKey(rawValue: "shell.chat.inline_search_close_a11y")
+        public static let inlineSearchMatchAnnouncement = L10nKey(rawValue: "shell.chat.inline_search_match_announcement")
+        public static let inlineSearchNextA11y = L10nKey(rawValue: "shell.chat.inline_search_next_a11y")
+        public static let inlineSearchNoMatches = L10nKey(rawValue: "shell.chat.inline_search_no_matches")
+        public static let inlineSearchOlderLogs = L10nKey(rawValue: "shell.chat.inline_search_older_logs")
+        public static let inlineSearchOpenA11y = L10nKey(rawValue: "shell.chat.inline_search_open_a11y")
+        public static let inlineSearchPlaceholder = L10nKey(rawValue: "shell.chat.inline_search_placeholder")
+        public static let inlineSearchPrevA11y = L10nKey(rawValue: "shell.chat.inline_search_prev_a11y")
         public static let recentLines = L10nKey(rawValue: "shell.chat.recent_lines")
         public static let recentLinesA11y = L10nKey(rawValue: "shell.chat.recent_lines_a11y")
-        public static let allKeys: [L10nKey] = [applyChannel, channelA11y, channelNumberPlaceholder, channelShort, channelValidationEmpty, channelValidationInvalid, channelValidationOutOfRange, chatChannelTitle, chatCommandsGtpGthFlr, chatRangeA11y, chatRangeCycleHint, customChannel, emotePrefixA11y, filterByResidentChannelOr, fullChat, localMessageA11y, localMessageHint, logsA11y, logsButton, mentionNameA11y, mentionedYou, mentionedYouA11y, modeRangeA11y, nearbyChat, nearbyEmptyState, objectBadge, openProfileForNameA11y, outcomeCommandRan, outcomeMacroRan, outcomeNotConnected, placeholderNearby, placeholderOnChannel, quickChannels, reattach, recentLines, recentLinesA11y, recordLocalChatImsGroup, residentFallback, savedPrivatelyOnThisDevice, saySomething, sectionPicker, segmentGroups, segmentLocal, segmentMessages, sendLocalChatA11y, sendLocalMessageA11y, slashTeleportRegionNotStarted, slashAutopilotStopped, slashFollowing, slashHomeSet, slashLandmarkCreatedNamed, slashLookingAt, slashTeleportCoords, slashTeleportHome, slashTeleportTarget, historyNextA11y, historyPreviousA11y, historyRecalling, announceIncomingSender, announceRowAnnouncement, announceSenderHeader, announceYouSender, announceNewConferenceMessagesLatest, announceNewConferenceMessagesLatestIn, announceNewGroupMessagesLatest, announceNewGroupMessagesLatestIn, announceNewMessagesLatest]
+        public static let allKeys: [L10nKey] = [applyChannel, channelA11y, channelNumberPlaceholder, channelShort, channelValidationEmpty, channelValidationInvalid, channelValidationOutOfRange, chatChannelTitle, chatCommandsGtpGthFlr, chatRangeA11y, chatRangeCycleHint, customChannel, emotePrefixA11y, filterByResidentChannelOr, fullChat, localMessageA11y, localMessageHint, logsA11y, logsButton, mentionNameA11y, mentionedYou, mentionedYouA11y, modeRangeA11y, nearbyChat, nearbyEmptyState, objectBadge, openProfileForNameA11y, outcomeCommandRan, outcomeMacroRan, outcomeNotConnected, placeholderNearby, placeholderOnChannel, quickChannels, reattach, recentLines, recentLinesA11y, recordLocalChatImsGroup, residentFallback, savedPrivatelyOnThisDevice, saySomething, sectionPicker, segmentGroups, segmentLocal, segmentMessages, sendLocalChatA11y, sendLocalMessageA11y, slashTeleportRegionNotStarted, slashAutopilotStopped, slashFollowing, slashHomeSet, slashLandmarkCreatedNamed, slashLookingAt, slashTeleportCoords, slashTeleportHome, slashTeleportTarget, historyNextA11y, historyPreviousA11y, historyRecalling, imInboxFilterClearA11y, imInboxFilterEmpty, imInboxFilterPlaceholder, imInboxFilterReset, inlineSearchClearA11y, inlineSearchCloseA11y, inlineSearchMatchAnnouncement, inlineSearchNextA11y, inlineSearchNoMatches, inlineSearchOlderLogs, inlineSearchOpenA11y, inlineSearchPlaceholder, inlineSearchPrevA11y, announceIncomingSender, announceRowAnnouncement, announceSenderHeader, announceYouSender, announceNewConferenceMessagesLatest, announceNewConferenceMessagesLatestIn, announceNewGroupMessagesLatest, announceNewGroupMessagesLatestIn, announceNewMessagesLatest]
     }
 
     public enum Common {
@@ -2796,6 +2811,7 @@ extension LocalizedStrings.Shell {
         public static let savedAccounts = L10nKey(rawValue: "shell.login.saved_accounts")
         public static let savedPasswordBadge = L10nKey(rawValue: "shell.login.saved_password_badge")
         public static let sendBugReportSaved = L10nKey(rawValue: "shell.login.send_bug_report_saved")
+        public static let restoreBackup = L10nKey(rawValue: "shell.login.restore_backup")
         public static let showPassword = L10nKey(rawValue: "shell.login.show_password")
         public static let startAt = L10nKey(rawValue: "shell.login.start_at")
         public static let switchToMatchedGrid = L10nKey(rawValue: "shell.login.switch_to_matched_grid")
@@ -2810,7 +2826,7 @@ extension LocalizedStrings.Shell {
         public static let recentRegionsSection = L10nKey(rawValue: "shell.login.recent_regions_section")
         public static let showLoginDestinationsToggle = L10nKey(rawValue: "shell.login.show_login_destinations_toggle")
         public static let starterDestinationsSection = L10nKey(rawValue: "shell.login.starter_destinations_section")
-        public static let allKeys: [L10nKey] = [addCustomGridAction, ambiguousGridHostMessage, authenticatorCode, biometricUnlockCancelled, biometricUnlockFailed, biometricUnlockLockout, biometricUnlockMismatch, biometricUnlockNotFound, biometricUnlockReason, biometricUnlockUnavailable, clearSavedPassword, createAccount, customProfile, customRegionOrSlurl, customStartLabel, deleteCustomGridHint, destinationValue, enterAValidRegionName, failedCheckDetails, failedCouldNotConnect, failedTosRequired, failedUnknownError, forgotPassword, grid, hidePassword, home, iAgreeToTheTerms, lastLocation, localRegionBackgroundStart, localRegionStartTimeout, logIn, loggingIn, mismatchedGridHostWarning, passwordsAreSentOnlyTo, readTosGrid, readTosWebsite, regionRegionXYZ, rememberMyNameOnThis, savePasswordEncrypted, savedAccounts, savedPasswordBadge, sendBugReportSaved, showPassword, startAt, switchToMatchedGrid, unlockSavedPassword, unrecognizedGridHostMessage, unrecognizedGridHostWarning, verifyAndLogIn, viewerVersion, clearDestinationHistory, favoritesSection, loginDestinationsSection, recentRegionsSection, showLoginDestinationsToggle, starterDestinationsSection]
+        public static let allKeys: [L10nKey] = [addCustomGridAction, ambiguousGridHostMessage, authenticatorCode, biometricUnlockCancelled, biometricUnlockFailed, biometricUnlockLockout, biometricUnlockMismatch, biometricUnlockNotFound, biometricUnlockReason, biometricUnlockUnavailable, clearSavedPassword, createAccount, customProfile, customRegionOrSlurl, customStartLabel, deleteCustomGridHint, destinationValue, enterAValidRegionName, failedCheckDetails, failedCouldNotConnect, failedTosRequired, failedUnknownError, forgotPassword, grid, hidePassword, home, iAgreeToTheTerms, lastLocation, localRegionBackgroundStart, localRegionStartTimeout, logIn, loggingIn, mismatchedGridHostWarning, passwordsAreSentOnlyTo, readTosGrid, readTosWebsite, regionRegionXYZ, rememberMyNameOnThis, savePasswordEncrypted, savedAccounts, savedPasswordBadge, sendBugReportSaved, showPassword, startAt, switchToMatchedGrid, unlockSavedPassword, unrecognizedGridHostMessage, unrecognizedGridHostWarning, verifyAndLogIn, viewerVersion, clearDestinationHistory, favoritesSection, loginDestinationsSection, recentRegionsSection, showLoginDestinationsToggle, starterDestinationsSection, restoreBackup]
     }
 
     public enum Macro {
@@ -3665,7 +3681,37 @@ extension LocalizedStrings.Shell {
         public static let spokenReadoutEngineUnavailable = L10nKey(rawValue: "shell.sound.spoken_readout_engine_unavailable")
         public static let spokenReadoutLanguageMissing = L10nKey(rawValue: "shell.sound.spoken_readout_language_missing")
         public static let spokenReadoutNowPlayingTitle = L10nKey(rawValue: "shell.sound.spoken_readout_now_playing_title")
-        public static let allKeys: [L10nKey] = [ambientVolume, dataSaverOverrideDetail, dataSaverOverrideTitle, dataSaverPausedDetail, dataSaverPausedTitle, dataSaverPlayAnyway, dataSaverPlayAnywayAccessibility, dataSaverRepause, dataSaverRepauseAccessibility, disconnected, effectsVolume, gestureVolume, headTrackedSpatialAudio, hudAudioPlayAccessibility, hudAudioPlayChip, hudAudioStateStopped, hudAudioStopAccessibility, hudAudioStopChip, live, masterAudio, masterVolume, microphone, muteAllAudio, muted, openVoiceMixer, parcelMediaStream, parcelMediaUnavailable, parcelMusicStream, sfxVolume, spatialAudioSection, spatialEarsAtCamera, spatialRoute, spatialStatusActive, spatialStatusDisabled, spatialStatusDisabledHeadphonesReady, spatialStatusNoHeadTracker, spatialStatusSystemOff, spatialStatusUnsupported, streamStatus, streamStatusConnecting, streamStatusCouldNotPlay, streamStatusIdle, streamStatusOffMuted, streamStatusPaused, streamStatusPlaying, uiInteractionSounds, uiSounds, uiVolume, unavailable, voiceProcessingFooter, voiceSection, voiceVolume, keywordAlerts, keywordAlertsSummary, keywordHighlightStyle, keywordIncludeAvatarName, keywordNoPreviewMatches, keywordWatchGroupChat, keywordWatchNearbyChat, keywordWatchPrivateMessages, keywordWholeWordsOnly, keywordBadge, keywordBadgeAccessibility, keywordList, keywordListPrompt, keywordPreviewMessage, keywordPreviewPrompt, keywordStyleAmber, keywordStyleError, keywordStylePrimary, keywordStyleTertiary, spokenReadoutSection, spokenReadoutEnable, spokenReadoutSummary, spokenReadoutVolume, spokenReadoutRate, spokenReadoutHeadsetOnly, spokenReadoutChannels, spokenReadoutChannelLocalChat, spokenReadoutChannelPrivateIm, spokenReadoutChannelGroupChat, spokenReadoutChannelRadarAlerts, spokenReadoutChannelScriptDialogs, spokenReadoutSkip, spokenReadoutMute, spokenReadoutUnmute, spokenReadoutEngineUnavailable, spokenReadoutLanguageMissing, spokenReadoutNowPlayingTitle]
+        public static let soundExplorer = L10nKey(rawValue: "shell.sound.sound_explorer")
+        public static let openSoundExplorer = L10nKey(rawValue: "shell.sound.open_sound_explorer")
+        public static let soundExplorerFilters = L10nKey(rawValue: "shell.sound.explorer_filters")
+        public static let soundExplorerFilterAvatars = L10nKey(rawValue: "shell.sound.explorer_filter_avatars")
+        public static let soundExplorerFilterObjects = L10nKey(rawValue: "shell.sound.explorer_filter_objects")
+        public static let soundExplorerFilterRepeated = L10nKey(rawValue: "shell.sound.explorer_filter_repeated")
+        public static let soundExplorerPauseLog = L10nKey(rawValue: "shell.sound.explorer_pause_log")
+        public static let soundExplorerSoundsSection = L10nKey(rawValue: "shell.sound.explorer_sounds_section")
+        public static let soundExplorerEmpty = L10nKey(rawValue: "shell.sound.explorer_empty")
+        public static let soundExplorerPlaying = L10nKey(rawValue: "shell.sound.explorer_playing")
+        public static let soundExplorerRecent = L10nKey(rawValue: "shell.sound.explorer_recent")
+        public static let soundExplorerSourceAvatar = L10nKey(rawValue: "shell.sound.explorer_source_avatar")
+        public static let soundExplorerSourceObject = L10nKey(rawValue: "shell.sound.explorer_source_object")
+        public static let soundExplorerPlaybackLooping = L10nKey(rawValue: "shell.sound.explorer_playback_looping")
+        public static let soundExplorerPlaybackTriggered = L10nKey(rawValue: "shell.sound.explorer_playback_triggered")
+        public static let soundExplorerPlaybackAttached = L10nKey(rawValue: "shell.sound.explorer_playback_attached")
+        public static let soundExplorerOwnerLabel = L10nKey(rawValue: "shell.sound.explorer_owner_label")
+        public static let soundExplorerObjectLabel = L10nKey(rawValue: "shell.sound.explorer_object_label")
+        public static let soundExplorerSoundUuidLabel = L10nKey(rawValue: "shell.sound.explorer_sound_uuid_label")
+        public static let soundExplorerPlayLocally = L10nKey(rawValue: "shell.sound.explorer_play_locally")
+        public static let soundExplorerStopLocally = L10nKey(rawValue: "shell.sound.explorer_stop_locally")
+        public static let soundExplorerLookAt = L10nKey(rawValue: "shell.sound.explorer_look_at")
+        public static let soundExplorerStop = L10nKey(rawValue: "shell.sound.explorer_stop")
+        public static let soundExplorerBlacklistTemp = L10nKey(rawValue: "shell.sound.explorer_blacklist_temp")
+        public static let soundExplorerBlacklistPerm = L10nKey(rawValue: "shell.sound.explorer_blacklist_perm")
+        public static let soundExplorerRemoveBlacklist = L10nKey(rawValue: "shell.sound.explorer_remove_blacklist")
+        public static let soundExplorerBlacklistedBadge = L10nKey(rawValue: "shell.sound.explorer_blacklisted_badge")
+        public static let soundExplorerClearHistory = L10nKey(rawValue: "shell.sound.explorer_clear_history")
+        public static let soundExplorerFocusedStatus = L10nKey(rawValue: "shell.sound.explorer_focused_status")
+        public static let soundExplorerFocusUnavailable = L10nKey(rawValue: "shell.sound.explorer_focus_unavailable")
+        public static let allKeys: [L10nKey] = [ambientVolume, dataSaverOverrideDetail, dataSaverOverrideTitle, dataSaverPausedDetail, dataSaverPausedTitle, dataSaverPlayAnyway, dataSaverPlayAnywayAccessibility, dataSaverRepause, dataSaverRepauseAccessibility, disconnected, effectsVolume, gestureVolume, headTrackedSpatialAudio, hudAudioPlayAccessibility, hudAudioPlayChip, hudAudioStateStopped, hudAudioStopAccessibility, hudAudioStopChip, live, masterAudio, masterVolume, microphone, muteAllAudio, muted, openVoiceMixer, parcelMediaStream, parcelMediaUnavailable, parcelMusicStream, sfxVolume, spatialAudioSection, spatialEarsAtCamera, spatialRoute, spatialStatusActive, spatialStatusDisabled, spatialStatusDisabledHeadphonesReady, spatialStatusNoHeadTracker, spatialStatusSystemOff, spatialStatusUnsupported, streamStatus, streamStatusConnecting, streamStatusCouldNotPlay, streamStatusIdle, streamStatusOffMuted, streamStatusPaused, streamStatusPlaying, uiInteractionSounds, uiSounds, uiVolume, unavailable, voiceProcessingFooter, voiceSection, voiceVolume, keywordAlerts, keywordAlertsSummary, keywordHighlightStyle, keywordIncludeAvatarName, keywordNoPreviewMatches, keywordWatchGroupChat, keywordWatchNearbyChat, keywordWatchPrivateMessages, keywordWholeWordsOnly, keywordBadge, keywordBadgeAccessibility, keywordList, keywordListPrompt, keywordPreviewMessage, keywordPreviewPrompt, keywordStyleAmber, keywordStyleError, keywordStylePrimary, keywordStyleTertiary, spokenReadoutSection, spokenReadoutEnable, spokenReadoutSummary, spokenReadoutVolume, spokenReadoutRate, spokenReadoutHeadsetOnly, spokenReadoutChannels, spokenReadoutChannelLocalChat, spokenReadoutChannelPrivateIm, spokenReadoutChannelGroupChat, spokenReadoutChannelRadarAlerts, spokenReadoutChannelScriptDialogs, spokenReadoutSkip, spokenReadoutMute, spokenReadoutUnmute, spokenReadoutEngineUnavailable, spokenReadoutLanguageMissing, spokenReadoutNowPlayingTitle, soundExplorer, openSoundExplorer, soundExplorerFilters, soundExplorerFilterAvatars, soundExplorerFilterObjects, soundExplorerFilterRepeated, soundExplorerPauseLog, soundExplorerSoundsSection, soundExplorerEmpty, soundExplorerPlaying, soundExplorerRecent, soundExplorerSourceAvatar, soundExplorerSourceObject, soundExplorerPlaybackLooping, soundExplorerPlaybackTriggered, soundExplorerPlaybackAttached, soundExplorerOwnerLabel, soundExplorerObjectLabel, soundExplorerSoundUuidLabel, soundExplorerPlayLocally, soundExplorerStopLocally, soundExplorerLookAt, soundExplorerStop, soundExplorerBlacklistTemp, soundExplorerBlacklistPerm, soundExplorerRemoveBlacklist, soundExplorerBlacklistedBadge, soundExplorerClearHistory, soundExplorerFocusedStatus, soundExplorerFocusUnavailable]
     }
 
     public enum SpotShadow {
@@ -3801,6 +3847,29 @@ extension LocalizedStrings.Shell {
         public static let loopOut = L10nKey(rawValue: "shell.upload.loop_out")
         public static let loopOutPercent = L10nKey(rawValue: "shell.upload.loop_out_percent")
         public static let materials = L10nKey(rawValue: "shell.upload.materials")
+        public static let micCountdown = L10nKey(rawValue: "upload_mic_countdown")
+        public static let micDialogTitle = L10nKey(rawValue: "upload_mic_dialog_title")
+        public static let micDiscardBody = L10nKey(rawValue: "upload_mic_discard_body")
+        public static let micDiscardConfirm = L10nKey(rawValue: "upload_mic_discard_confirm")
+        public static let micDiscardKeep = L10nKey(rawValue: "upload_mic_discard_keep")
+        public static let micDiscardTitle = L10nKey(rawValue: "upload_mic_discard_title")
+        public static let micElapsed = L10nKey(rawValue: "upload_mic_elapsed")
+        public static let micEmptyCapture = L10nKey(rawValue: "upload_mic_empty_capture")
+        public static let micEncodeFailed = L10nKey(rawValue: "upload_mic_encode_failed")
+        public static let micEncoding = L10nKey(rawValue: "upload_mic_encoding")
+        public static let micHint = L10nKey(rawValue: "upload_mic_hint")
+        public static let micLevelLabel = L10nKey(rawValue: "upload_mic_level_label")
+        public static let micPermissionDenied = L10nKey(rawValue: "upload_mic_permission_denied")
+        public static let micPlay = L10nKey(rawValue: "upload_mic_play")
+        public static let micPlaybackFailed = L10nKey(rawValue: "upload_mic_playback_failed")
+        public static let micPlaybackProgress = L10nKey(rawValue: "upload_mic_playback_progress")
+        public static let micReadFailed = L10nKey(rawValue: "upload_mic_read_failed")
+        public static let micRetake = L10nKey(rawValue: "upload_mic_retake")
+        public static let micStart = L10nKey(rawValue: "upload_mic_start")
+        public static let micStop = L10nKey(rawValue: "upload_mic_stop")
+        public static let micStopPlay = L10nKey(rawValue: "upload_mic_stop_play")
+        public static let micUnavailable = L10nKey(rawValue: "upload_mic_unavailable")
+        public static let micUseClip = L10nKey(rawValue: "upload_mic_use_clip")
         public static let metallic = L10nKey(rawValue: "shell.upload.metallic")
         public static let modify = L10nKey(rawValue: "shell.upload.modify")
         public static let nameIsLimitedTo63 = L10nKey(rawValue: "shell.upload.name_is_limited_to_63")
@@ -3837,7 +3906,7 @@ extension LocalizedStrings.Shell {
         public static let meshLandImpact = L10nKey(rawValue: "shell.upload.mesh_land_impact")
         public static let meshQuoteWithoutWeights = L10nKey(rawValue: "shell.upload.mesh_quote_without_weights")
         public static let meshCalculateFeeHint = L10nKey(rawValue: "shell.upload.mesh_calculate_fee_hint")
-        public static let allKeys: [L10nKey] = [alphaMode, animationSettings, applyUnitScale, baseColor, bitDepth, cancelRemaining, channels, characters, clearQueue, clearUploaded, conversion, convertToYUp, convertedFromCollada, copyUuid, defaultAssetDescription, defaultAssetName, description, destinationFolder, dimensions, dimensionsAreNotPowerOf, easeIn, easeOut, expressionEmote, facialExpression, file, frames, geometry, gltfBinary, handPose, joints, kind, lindenBalance, lines, llmeshPayload, loopAnimation, loopIn, loopInPercent, loopOut, loopOutPercent, materials, metallic, modify, nameIsLimitedTo63, nextOwnerPermissions, objectBuyPermNoTransfer, pickFiles, pickPhoto, pickPhotos, preFlight, priority, queueTitle, removeItem, removeQueueItem, retryFailed, retryFailedCount, retryRemaining, roughness, sampleRate, saveGlb, sourceAxisUnit, tapConvertDaeGltf2, transfer, uploadReceipts, useCurrentFolder, meshPhysicsMode, meshBoundingBoxHullHint, meshIncludeSkinWeights, meshJointsDetected, meshNoJointWeights, meshQuotedUploadFee, meshDownloadWeight, meshPhysicsWeight, meshServerWeight, meshLandImpact, meshQuoteWithoutWeights, meshCalculateFeeHint, errorDecodeImageFile, errorOpenImageFile, errorSelectedFileEmpty]
+        public static let allKeys: [L10nKey] = [alphaMode, animationSettings, applyUnitScale, baseColor, bitDepth, cancelRemaining, channels, characters, clearQueue, clearUploaded, conversion, convertToYUp, convertedFromCollada, copyUuid, defaultAssetDescription, defaultAssetName, description, destinationFolder, dimensions, dimensionsAreNotPowerOf, easeIn, easeOut, expressionEmote, facialExpression, file, frames, geometry, gltfBinary, handPose, joints, kind, lindenBalance, lines, llmeshPayload, loopAnimation, loopIn, loopInPercent, loopOut, loopOutPercent, materials, micCountdown, micDialogTitle, micDiscardBody, micDiscardConfirm, micDiscardKeep, micDiscardTitle, micElapsed, micEmptyCapture, micEncodeFailed, micEncoding, micHint, micLevelLabel, micPermissionDenied, micPlay, micPlaybackFailed, micPlaybackProgress, micReadFailed, micRetake, micStart, micStop, micStopPlay, micUnavailable, micUseClip, metallic, modify, nameIsLimitedTo63, nextOwnerPermissions, objectBuyPermNoTransfer, pickFiles, pickPhoto, pickPhotos, preFlight, priority, queueTitle, removeItem, removeQueueItem, retryFailed, retryFailedCount, retryRemaining, roughness, sampleRate, saveGlb, sourceAxisUnit, tapConvertDaeGltf2, transfer, uploadReceipts, useCurrentFolder, meshPhysicsMode, meshBoundingBoxHullHint, meshIncludeSkinWeights, meshJointsDetected, meshNoJointWeights, meshQuotedUploadFee, meshDownloadWeight, meshPhysicsWeight, meshServerWeight, meshLandImpact, meshQuoteWithoutWeights, meshCalculateFeeHint, errorDecodeImageFile, errorOpenImageFile, errorSelectedFileEmpty]
     }
 
     public enum Voice {
@@ -5080,6 +5149,43 @@ extension LocalizedStrings.Shell {
         public static let allKeys: [L10nKey] = [aisUnavailableNotice, captureFailedNotice, captureViewport, captureViewportHint, captureViewportSubtitle, changeThumbnail, changeThumbnailA11y, changeThumbnailHint, chooseDevicePhoto, chooseDevicePhotoHint, chooseDevicePhotoSubtitle, chooseInventoryTexture, chooseInventoryTextureHint, chooseInventoryTextureSubtitle, clearThumbnail, clearThumbnailHint, clearThumbnailSubtitle, clearedNotice, confirmUploadAction, confirmUploadFreeAction, confirmUploadFreeMessage, confirmUploadMessage, confirmUploadTitle, currentPreviewA11y, encodeFailedNotice, errorFolderInTrash, errorInventoryLinkReadOnly, errorItemInCurrentOutfit, errorItemInTrash, errorLibraryFolderReadOnly, errorLibraryItemReadOnly, localOnlyOutfitStatusLabel, noThumbnailPlaceholderA11y, pickTextureTitle, quotingFeeStatus, savingStatus, syncedStatusLabel, updateFailedNotice, updatedLocalNotice, updatedNotice, uploadAssetDescription, uploadAssetName, uploadCapabilityUnavailable, uploadingStatus]
     }
 
+    public enum Backup {
+        public static let appVersionLabel = L10nKey(rawValue: "shell.backup.app_version_label")
+        public static let applyRestoreAction = L10nKey(rawValue: "shell.backup.apply_restore_action")
+        public static let cancelPreviewAction = L10nKey(rawValue: "shell.backup.cancel_preview_action")
+        public static let chooseFileAction = L10nKey(rawValue: "shell.backup.choose_file_action")
+        public static let conflictMerge = L10nKey(rawValue: "shell.backup.conflict_merge")
+        public static let conflictModeFooter = L10nKey(rawValue: "shell.backup.conflict_mode_footer")
+        public static let conflictModeHeader = L10nKey(rawValue: "shell.backup.conflict_mode_header")
+        public static let conflictModeLabel = L10nKey(rawValue: "shell.backup.conflict_mode_label")
+        public static let conflictReplace = L10nKey(rawValue: "shell.backup.conflict_replace")
+        public static let emptyBackupError = L10nKey(rawValue: "shell.backup.empty_backup_error")
+        public static let exportAction = L10nKey(rawValue: "shell.backup.export_action")
+        public static let exportFailed = L10nKey(rawValue: "shell.backup.export_failed")
+        public static let exportFooter = L10nKey(rawValue: "shell.backup.export_footer")
+        public static let exportHeader = L10nKey(rawValue: "shell.backup.export_header")
+        public static let exportSuccess = L10nKey(rawValue: "shell.backup.export_success")
+        public static let exportedDateLabel = L10nKey(rawValue: "shell.backup.exported_date_label")
+        public static let groupFilesSummary = L10nKey(rawValue: "shell.backup.group_files_summary")
+        public static let groupFilesTitle = L10nKey(rawValue: "shell.backup.group_files_title")
+        public static let groupGlobalSummary = L10nKey(rawValue: "shell.backup.group_global_summary")
+        public static let groupGlobalTitle = L10nKey(rawValue: "shell.backup.group_global_title")
+        public static let groupPreferencesSummary = L10nKey(rawValue: "shell.backup.group_preferences_summary")
+        public static let groupPreferencesTitle = L10nKey(rawValue: "shell.backup.group_preferences_title")
+        public static let groupsHeader = L10nKey(rawValue: "shell.backup.groups_header")
+        public static let importFailed = L10nKey(rawValue: "shell.backup.import_failed")
+        public static let importFooter = L10nKey(rawValue: "shell.backup.import_footer")
+        public static let importHeader = L10nKey(rawValue: "shell.backup.import_header")
+        public static let includedAccountsLabel = L10nKey(rawValue: "shell.backup.included_accounts_label")
+        public static let noAccountsIncluded = L10nKey(rawValue: "shell.backup.no_accounts_included")
+        public static let preLoginTitle = L10nKey(rawValue: "shell.backup.pre_login_title")
+        public static let previewHeader = L10nKey(rawValue: "shell.backup.preview_header")
+        public static let restoreFailed = L10nKey(rawValue: "shell.backup.restore_failed")
+        public static let restoreSuccess = L10nKey(rawValue: "shell.backup.restore_success")
+        public static let screenTitle = L10nKey(rawValue: "shell.backup.screen_title")
+        public static let allKeys: [L10nKey] = [appVersionLabel, applyRestoreAction, cancelPreviewAction, chooseFileAction, conflictMerge, conflictModeFooter, conflictModeHeader, conflictModeLabel, conflictReplace, emptyBackupError, exportAction, exportFailed, exportFooter, exportHeader, exportSuccess, exportedDateLabel, groupFilesSummary, groupFilesTitle, groupGlobalSummary, groupGlobalTitle, groupPreferencesSummary, groupPreferencesTitle, groupsHeader, importFailed, importFooter, importHeader, includedAccountsLabel, noAccountsIncluded, preLoginTitle, previewHeader, restoreFailed, restoreSuccess, screenTitle]
+    }
+
     public enum MarketplaceListings {
         public static let activateAction = L10nKey(rawValue: "shell.marketplace_listings.activate_action")
         public static let associateConfirm = L10nKey(rawValue: "shell.marketplace_listings.associate_confirm")
@@ -5392,7 +5498,7 @@ extension LocalizedStrings.Shell {
         ]
     }
 
-    public static var allKeys: [L10nKey] { [Accessibility.allKeys, AutoReplace.allKeys, Beacons.allKeys, Places.allKeys, LinkManager.allKeys, RegionRestart.allKeys, RegionEstate.allKeys, Mcp.allKeys, People.allKeys, AvatarHealth.allKeys, AbuseReport.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, BugReport.allKeys, BuildStudio.allKeys, BuyLandValidation.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, ChatAi.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, Groups.allKeys, Help.allKeys, Inventory.allKeys, InventoryExt.allKeys, Language.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Logo.allKeys, MarketplaceListings.allKeys, MediaFilter.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, Notifications.allKeys, OfflineOutbox.allKeys, Omnifilter.allKeys, Onboarding.allKeys, Outfits.allKeys, Payment.allKeys, Pip.allKeys, PrivacyShield.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDialog.allKeys, SidePane.allKeys, ShapeStudio.allKeys, SharedMedia.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Thumbnail.allKeys, Typed.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, VisualLens.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
+    public static var allKeys: [L10nKey] { [Accessibility.allKeys, AutoReplace.allKeys, Backup.allKeys, Beacons.allKeys, Places.allKeys, LinkManager.allKeys, RegionRestart.allKeys, RegionEstate.allKeys, Mcp.allKeys, People.allKeys, AvatarHealth.allKeys, AbuseReport.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, BugReport.allKeys, BuildStudio.allKeys, BuyLandValidation.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, ChatAi.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, Groups.allKeys, Help.allKeys, Inventory.allKeys, InventoryExt.allKeys, Language.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Logo.allKeys, MarketplaceListings.allKeys, MediaFilter.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, Notifications.allKeys, OfflineOutbox.allKeys, Omnifilter.allKeys, Onboarding.allKeys, Outfits.allKeys, Payment.allKeys, Pip.allKeys, PrivacyShield.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDialog.allKeys, SidePane.allKeys, ShapeStudio.allKeys, SharedMedia.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Thumbnail.allKeys, Typed.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, VisualLens.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
 }
 
 public extension String {

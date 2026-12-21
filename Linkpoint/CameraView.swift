@@ -97,6 +97,9 @@ struct CameraView: View {
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
 
     @State private var newPresetName = ""
     @State private var newCameraX: Double = -3.0
@@ -191,7 +194,7 @@ struct CameraView: View {
                     HStack(alignment: .top, spacing: 12) {
                         Text(cameraError.message)
                             .linkpointFont(.footnote)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast))
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer()
                         Button(LocalizedStringKey("common.dismiss")) {
