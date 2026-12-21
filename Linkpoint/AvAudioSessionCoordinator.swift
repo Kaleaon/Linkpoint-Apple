@@ -76,6 +76,14 @@ import Foundation
         /// audio playback state (`.gained`, `.ducked`, `.paused`).
         var onInWorldAudioStateChanged: (@MainActor (MediaAudioState, AudioSuspensionReason) -> Void)?
 
+        /// Called on the main actor when active spoken readout is preempted by
+        /// WebRTC voice, an interruption, or headset disconnect.
+        var onSpokenAudioPreempted: (@MainActor () -> Void)?
+
+        /// Called on the main actor whenever the audio route changes, passing
+        /// whether headphones are currently connected.
+        var onSpokenReadoutRouteChanged: (@MainActor (Bool) -> Void)?
+
         /// Route probes for `HeadTrackedSpatialAudioPolicy` and `BinauralHrtfMixerPolicy`.
         var currentRouteIsHeadphones: Bool {
             let outputs = AVAudioSession.sharedInstance().currentRoute.outputs
@@ -130,6 +138,11 @@ import Foundation
                     self?.onFocusSuspensionChanged?(suspended)
                 }
             }
+            focusCore.onSpokenAudioPreempted = { [weak self] in
+                Task { @MainActor [weak self] in
+                    self?.onSpokenAudioPreempted?()
+                }
+            }
         }
 
         deinit {
@@ -160,6 +173,25 @@ import Foundation
                 ensureSessionSavedAndObserversInstalled()
             }
             focusCore.setMediaWanted(anyMediaWanted)
+        }
+
+        /// Requests transient spoken-audio focus, activating `.playback` +
+        /// `.spokenAudio` + `.duckOthers` + `.interruptSpokenAudioAndMixWithOthers`
+        /// and ducking parcel media to `0.2`. Returns `false` if denied.
+        @discardableResult
+        func requestSpokenAudioFocus(
+            owner: String = AudioFocusCoordinatorCore.defaultSpokenAudioOwner
+        ) -> Bool {
+            ensureSessionSavedAndObserversInstalled()
+            return focusCore.requestSpokenAudio(owner: owner)
+        }
+
+        /// Releases transient spoken-audio focus, restoring parcel media or
+        /// notifying external audio apps on deactivation.
+        func abandonSpokenAudioFocus(
+            owner: String = AudioFocusCoordinatorCore.defaultSpokenAudioOwner
+        ) {
+            focusCore.endSpokenAudio(owner: owner)
         }
 
         /// Explicit user recovery after an interruption without `.shouldResume`,
@@ -383,6 +415,30 @@ import Foundation
             }
         }
 
+        func activateSpokenAudioSession() -> Bool {
+            ensureSessionSavedAndObserversInstalled()
+            let policy = AudioFocusPolicy.spokenAudioSession
+            var options: AVAudioSession.CategoryOptions = []
+            if policy.options.contains("duckOthers") {
+                options.insert(.duckOthers)
+            }
+            if policy.options.contains("interruptSpokenAudioAndMixWithOthers") {
+                options.insert(.interruptSpokenAudioAndMixWithOthers)
+            }
+            let session = AVAudioSession.sharedInstance()
+            do {
+                try session.setCategory(
+                    .playback,
+                    mode: .spokenAudio,
+                    options: options
+                )
+                try session.setActive(true)
+                return true
+            } catch {
+                return false
+            }
+        }
+
         func deactivateSessionNotifyOthers() {
             lock.lock()
             let previous = savedState
@@ -538,8 +594,10 @@ import Foundation
                     break
                 }
                 let routeHandler = self.inWorldSoundRouteChangeHandler
+                let headphonesConnected = self.currentRouteIsHeadphones
                 Task { @MainActor [weak self] in
                     self?.onRouteChanged?(reason)
+                    self?.onSpokenReadoutRouteChanged?(headphonesConnected)
                     routeHandler?()
                 }
             }
@@ -608,6 +666,12 @@ import Foundation
         /// Called on the main actor when `AudioFocusArbiter` updates in-world audio state.
         var onInWorldAudioStateChanged: (@MainActor (MediaAudioState, AudioSuspensionReason) -> Void)?
 
+        /// Called on the main actor when active spoken readout is preempted.
+        var onSpokenAudioPreempted: (@MainActor () -> Void)?
+
+        /// Called on the main actor whenever the audio route changes.
+        var onSpokenReadoutRouteChanged: (@MainActor (Bool) -> Void)?
+
         var currentRouteIsHeadphones: Bool { false }
         var currentRouteIsBuiltInSpeaker: Bool { false }
         var isSystemSpatialAudioLikelyAvailable: Bool { false }
@@ -641,6 +705,11 @@ import Foundation
                     self?.onFocusSuspensionChanged?(suspended)
                 }
             }
+            focusCore.onSpokenAudioPreempted = { [weak self] in
+                Task { @MainActor [weak self] in
+                    self?.onSpokenAudioPreempted?()
+                }
+            }
         }
 
         deinit {
@@ -661,6 +730,19 @@ import Foundation
             let anyMediaWanted = parcelMediaWanted || inWorldAudioWanted
             lock.unlock()
             focusCore.setMediaWanted(anyMediaWanted)
+        }
+
+        @discardableResult
+        func requestSpokenAudioFocus(
+            owner: String = AudioFocusCoordinatorCore.defaultSpokenAudioOwner
+        ) -> Bool {
+            focusCore.requestSpokenAudio(owner: owner)
+        }
+
+        func abandonSpokenAudioFocus(
+            owner: String = AudioFocusCoordinatorCore.defaultSpokenAudioOwner
+        ) {
+            focusCore.endSpokenAudio(owner: owner)
         }
 
         func requestParcelAudioRecovery() {
@@ -735,6 +817,13 @@ import Foundation
         }
 
         func activateMediaSession() -> Bool {
+            lock.lock()
+            installCoreAudioObserversLocked()
+            lock.unlock()
+            return true
+        }
+
+        func activateSpokenAudioSession() -> Bool {
             lock.lock()
             installCoreAudioObserversLocked()
             lock.unlock()

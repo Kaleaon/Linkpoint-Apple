@@ -65,6 +65,7 @@ struct SharedTextureStreamerStats {
     let queuedCount: Int
     let activeCount: Int
     let readyForGpuCount: Int
+    let readyForGpuBytes: Int64
     let asyncStreamsCompleted: Int64
     let asyncPrefetchesCompleted: Int64
     let failedStreams: Int64
@@ -153,10 +154,31 @@ final class SharedTextureStreamer {
     private let readyForGpuQueue = PriorityTextureLoadQueue()
     private var tracks: [UUID: StreamTrack] = [:]
     private var activeIds = Set<UUID>()
+    private var readyForGpuEntryBytes: [UUID: Int64] = [:]
+    private var _readyForGpuBytes: Int64 = 0
+    private var _maxReadyForGpuBytes: Int64 = UploadedCpuEvictionPolicy.defaultMaxReadyForGpuBytes
 
     private var completedStreams: Int64 = 0
     private var completedPrefetches: Int64 = 0
     private var failedCount: Int64 = 0
+
+    /// Maximum cumulative bytes allowed in the ready-for-GPU upload queue.
+    var maxReadyForGpuBytes: Int64 {
+        get {
+            stateLock.lock(); defer { stateLock.unlock() }
+            return _maxReadyForGpuBytes
+        }
+        set {
+            stateLock.lock(); defer { stateLock.unlock() }
+            _maxReadyForGpuBytes = newValue
+        }
+    }
+
+    /// Current cumulative tracked bytes queued for GPU upload.
+    var readyForGpuBytes: Int64 {
+        stateLock.lock(); defer { stateLock.unlock() }
+        return _readyForGpuBytes
+    }
 
     /// Called on the worker queue when a texture lands in the pool.
     var onTexturePooled: ((UUID, SharedTextureEntry) -> Void)?
@@ -202,11 +224,12 @@ final class SharedTextureStreamer {
                 scheduleTopDownPreparation(id: id, data: pooled.data)
             }
             if enqueueGpuUploadIfPooled {
-                readyForGpuQueue.enqueue(
+                enqueueReadyForGpuBounded(
                     id: id, priorityTier: priorityTier,
                     distanceSq: safeDistSq,
                     targetMaxDimension: pooled.data.targetMaxDimension,
-                    highPriority: high
+                    highPriority: high,
+                    entryBytes: pooled.totalBytes
                 )
             }
             setStatus(id: id, status: .pooledFull)
@@ -228,23 +251,25 @@ final class SharedTextureStreamer {
             }
             setStatus(id: id, status: .pooledFull)
             if enqueueGpuUploadIfPooled {
-                readyForGpuQueue.enqueue(
+                enqueueReadyForGpuBounded(
                     id: id, priorityTier: priorityTier,
                     distanceSq: safeDistSq,
                     targetMaxDimension: alreadyFull.targetMaxDimension,
-                    highPriority: high
+                    highPriority: high,
+                    entryBytes: stored.totalBytes
                 )
             }
             incrementCompletedStreams()
             return stored
         }
 
-        if currentPooled != nil && enqueueGpuUploadIfPooled {
-            readyForGpuQueue.enqueue(
+        if let existingPooled = currentPooled, enqueueGpuUploadIfPooled {
+            enqueueReadyForGpuBounded(
                 id: id, priorityTier: priorityTier,
                 distanceSq: safeDistSq,
-                targetMaxDimension: currentPooled!.data.targetMaxDimension,
-                highPriority: high
+                targetMaxDimension: existingPooled.data.targetMaxDimension,
+                highPriority: high,
+                entryBytes: existingPooled.totalBytes
             )
         } else if currentPooled == nil,
                   let mip = fetcher.peekMip(id: id) {
@@ -257,11 +282,12 @@ final class SharedTextureStreamer {
                 fetcher.releaseMip(id: id)
             }
             if enqueueGpuUploadIfPooled {
-                readyForGpuQueue.enqueue(
+                enqueueReadyForGpuBounded(
                     id: id, priorityTier: priorityTier,
                     distanceSq: safeDistSq,
                     targetMaxDimension: mip.targetMaxDimension,
-                    highPriority: high
+                    highPriority: high,
+                    entryBytes: storedMip.totalBytes
                 )
             }
             currentPooled = storedMip
@@ -376,6 +402,12 @@ final class SharedTextureStreamer {
         guard maxDispatches > 0 else { return 0 }
         var dispatched = 0
         while dispatched < maxDispatches {
+            if UploadedCpuEvictionPolicy.dispatchBlocked(
+                readyBytes: readyForGpuBytes,
+                maxReady: maxReadyForGpuBytes
+            ) {
+                break
+            }
             guard let req = pendingQueue.pollNext() else { break }
             let isPrefetchTier =
                 req.priorityTier >= TexturePriorityTier.previewMip
@@ -398,11 +430,12 @@ final class SharedTextureStreamer {
                 if wantTopDown && pooled.metalTopDownLevel0 == nil {
                     scheduleTopDownPreparation(id: req.id, data: pooled.data)
                 }
-                readyForGpuQueue.enqueue(
+                enqueueReadyForGpuBounded(
                     id: req.id, priorityTier: req.priorityTier,
                     distanceSq: req.distanceSq,
                     targetMaxDimension: pooled.data.targetMaxDimension,
-                    highPriority: req.highPriority
+                    highPriority: req.highPriority,
+                    entryBytes: pooled.totalBytes
                 )
                 continue
             }
@@ -494,13 +527,96 @@ final class SharedTextureStreamer {
         highPriority: Bool? = nil
     ) -> Bool {
         guard let entry = pool.peekTexture(id: id) else { return false }
-        readyForGpuQueue.enqueue(
+        enqueueReadyForGpuBounded(
             id: id, priorityTier: priorityTier, distanceSq: distanceSq,
             targetMaxDimension: entry.data.targetMaxDimension,
             highPriority: highPriority
-                ?? (priorityTier <= TexturePriorityTier.otherAvatarOrHud)
+                ?? (priorityTier <= TexturePriorityTier.otherAvatarOrHud),
+            entryBytes: entry.totalBytes
         )
         return true
+    }
+
+    /// Enqueue a decoded texture for GPU upload while keeping cumulative
+    /// ready-for-GPU bytes bounded by `maxReadyForGpuBytes`. Lowest-priority
+    /// unread entries (excluding `id`) are evicted from the queue and pool.
+    func enqueueReadyForGpuBounded(
+        id: UUID,
+        priorityTier: Int,
+        distanceSq: Float,
+        targetMaxDimension: Int,
+        highPriority: Bool,
+        entryBytes: Int64
+    ) {
+        readyForGpuQueue.enqueue(
+            id: id,
+            priorityTier: priorityTier,
+            distanceSq: distanceSq,
+            targetMaxDimension: targetMaxDimension,
+            highPriority: highPriority
+        )
+        var evictedIds: [UUID] = []
+        stateLock.lock()
+        let safeBytes = max(entryBytes, 0)
+        let prevBytes = readyForGpuEntryBytes[id] ?? 0
+        readyForGpuEntryBytes[id] = safeBytes
+        _readyForGpuBytes = max(_readyForGpuBytes - prevBytes + safeBytes, 0)
+        let cap = UploadedCpuEvictionPolicy.coercedCap(_maxReadyForGpuBytes)
+        while _readyForGpuBytes > cap {
+            guard let victim = readyForGpuQueue.pollLowestPriority(excludeId: id) else {
+                break
+            }
+            let victimBytes = readyForGpuEntryBytes.removeValue(forKey: victim.id) ?? 0
+            _readyForGpuBytes = UploadedCpuEvictionPolicy.clampedSubtract(
+                _readyForGpuBytes, victimBytes
+            )
+            if !activeIds.contains(victim.id) {
+                tracks.removeValue(forKey: victim.id)
+            }
+            evictedIds.append(victim.id)
+        }
+        stateLock.unlock()
+        for victimId in evictedIds {
+            _ = pool.evictUnpinnedTexture(id: victimId)
+        }
+    }
+
+    /// Whether decoded textures should stay pooled across GPU upload.
+    var shouldRetainCpuCopyOnUpload: Bool {
+        UploadedCpuEvictionPolicy.shouldPoolOnUpload(
+            pinned: pool.isRetainForReuploadPinned
+        )
+    }
+
+    /// Evaluates a bounded ready-queue step through `UploadedCpuEvictionPolicy.enqueueReadyBounded`.
+    static func simulateBoundedReadyEnqueue(
+        queue: [UploadedCpuEvictionPolicy.ReadyRequest],
+        trackedBytes: Int64,
+        newRequest: UploadedCpuEvictionPolicy.ReadyRequest,
+        maxReadyForGpuBytes: Int64
+    ) -> (queue: [UploadedCpuEvictionPolicy.ReadyRequest], trackedBytes: Int64, evicted: [UploadedCpuEvictionPolicy.ReadyRequest]) {
+        UploadedCpuEvictionPolicy.enqueueReadyBounded(
+            queue: queue,
+            trackedBytes: trackedBytes,
+            newRequest: newRequest,
+            maxReadyForGpuBytes: maxReadyForGpuBytes
+        )
+    }
+
+    /// Notify the streamer that a texture's CPU copy was consumed after GPU
+    /// upload so its queue/byte accounting and inactive track are cleaned up.
+    func onTextureConsumed(id: UUID) {
+        _ = readyForGpuQueue.remove(id: id)
+        stateLock.lock()
+        if let tracked = readyForGpuEntryBytes.removeValue(forKey: id) {
+            _readyForGpuBytes = UploadedCpuEvictionPolicy.clampedSubtract(
+                _readyForGpuBytes, tracked
+            )
+        }
+        if !activeIds.contains(id) {
+            tracks.removeValue(forKey: id)
+        }
+        stateLock.unlock()
     }
 
     /// Drain decoded pooled textures waiting for GPU upload in
@@ -516,7 +632,7 @@ final class SharedTextureStreamer {
         guard maxItems > 0 else { return 0 }
         var uploaded = 0
         while uploaded < maxItems && shouldContinue() {
-            guard let req = readyForGpuQueue.pollNext(
+            guard let req = pollNextReadyForGpu(
                 maxPriorityTier: maxPriorityTier
             ) else { break }
             guard let entry = pool.peekTexture(id: req.id) else { continue }
@@ -529,15 +645,27 @@ final class SharedTextureStreamer {
     func pollNextReadyForGpu(
         maxPriorityTier: Int = TexturePriorityTier.previewMip
     ) -> PriorityTextureLoadQueue.Request? {
-        readyForGpuQueue.pollNext(maxPriorityTier: maxPriorityTier)
+        guard let req = readyForGpuQueue.pollNext(
+            maxPriorityTier: maxPriorityTier
+        ) else { return nil }
+        stateLock.lock()
+        if let tracked = readyForGpuEntryBytes.removeValue(forKey: req.id) {
+            _readyForGpuBytes = UploadedCpuEvictionPolicy.clampedSubtract(
+                _readyForGpuBytes, tracked
+            )
+        }
+        stateLock.unlock()
+        return req
     }
 
     func requeueReadyForGpu(_ req: PriorityTextureLoadQueue.Request) {
-        readyForGpuQueue.enqueue(
+        let entryBytes = pool.peekTexture(id: req.id)?.totalBytes ?? 0
+        enqueueReadyForGpuBounded(
             id: req.id, priorityTier: req.priorityTier,
             distanceSq: req.distanceSq,
             targetMaxDimension: req.targetMaxDimension,
-            highPriority: req.highPriority
+            highPriority: req.highPriority,
+            entryBytes: entryBytes
         )
     }
 
@@ -550,12 +678,26 @@ final class SharedTextureStreamer {
         pool.peekTexture(id: id)
     }
 
+    func evictTracks(_ ids: Set<UUID>) {
+        guard !ids.isEmpty else { return }
+        pendingQueue.remove(ids: ids)
+        readyForGpuQueue.remove(ids: ids)
+        stateLock.lock()
+        for id in ids {
+            tracks.removeValue(forKey: id)
+            activeIds.remove(id)
+        }
+        stateLock.unlock()
+    }
+
     func clear() {
         pendingQueue.clear()
         readyForGpuQueue.clear()
         stateLock.lock()
         tracks.removeAll()
         activeIds.removeAll()
+        readyForGpuEntryBytes.removeAll()
+        _readyForGpuBytes = 0
         stateLock.unlock()
     }
 
@@ -571,6 +713,7 @@ final class SharedTextureStreamer {
             queuedCount: pendingQueue.pendingCount,
             activeCount: activeCount(),
             readyForGpuCount: readyForGpuQueue.pendingCount,
+            readyForGpuBytes: readyForGpuBytes,
             asyncStreamsCompleted: completedStreamsCount(),
             asyncPrefetchesCompleted: completedPrefetchesCount(),
             failedStreams: failedStreamsCount()
@@ -620,11 +763,12 @@ final class SharedTextureStreamer {
             let effectiveDistSq = currentTrack?.distanceSq ?? req.distanceSq
             let effectiveHighPrio = currentTrack?.highPriority ?? req.highPriority
             self.stateLock.unlock()
-            self.readyForGpuQueue.enqueue(
+            self.enqueueReadyForGpuBounded(
                 id: req.id, priorityTier: effectiveTier,
                 distanceSq: effectiveDistSq,
                 targetMaxDimension: decoded.targetMaxDimension,
-                highPriority: effectiveHighPrio
+                highPriority: effectiveHighPrio,
+                entryBytes: stored.totalBytes
             )
             self.onTexturePooled?(req.id, stored)
         }
