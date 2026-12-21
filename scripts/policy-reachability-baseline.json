@@ -109,7 +109,7 @@
       }
     ]
   },
-  "max_unwired_policy_symbols": 1906,
+  "max_unwired_policy_symbols": 1905,
   "unwired_policy_symbols": {
     "Linkpoint/AgentWearablesCofSyncPolicy.swift": [
       "AgentWearablesCofSyncPolicy.decodedEntryCount",
@@ -2221,7 +2221,6 @@
     ],
     "Linkpoint/WearableLinkFetchPolicy.swift": [
       "WearableLinkFetchPolicy.couldNotLoadNotice",
-      "WearableLinkFetchPolicy.effectiveAssetId",
       "WearableLinkFetchPolicy.fetchBatchSize",
       "WearableLinkFetchPolicy.fetchBatches",
       "WearableLinkFetchPolicy.fetchInventory2Cap",
