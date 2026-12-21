@@ -678,9 +678,26 @@ enum ParcelAudioHudControlPolicy {
         activeStreamOnly: Bool
     ) -> ParcelAudioHudControlPresentation {
         let isPlayingOrLoading = playbackState.isPlayingOrLoading
+        // Declutter slice 1 (#2444, Android 256256ab):
+        // error / held streams surface for recovery in
+        // the normal HUD even with no validated stream;
+        // idle/stopped with no stream stay hidden (no
+        // permanent no-stream control). Zen
+        // (activeStreamOnly) still breaks through only
+        // for playing/loading.
+        let needsAttention: Bool
+        switch playbackState {
+        case .failed, .blocked, .awaitingConsent,
+             .pausedByFocus:
+            needsAttention = true
+        case .idle, .stopped, .loading, .playing,
+             .ducked:
+            needsAttention = false
+        }
         let isVisible = activeStreamOnly
             ? isPlayingOrLoading
-            : (isPlayingOrLoading || hasValidatedStream)
+            : (isPlayingOrLoading || hasValidatedStream
+                || needsAttention)
         let isConnecting = playbackState == .loading
         let isEffectivelyMuted = isParcelMuted || mainMuted
         let systemImage: String

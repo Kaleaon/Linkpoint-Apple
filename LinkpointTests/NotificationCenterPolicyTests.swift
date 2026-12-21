@@ -471,3 +471,71 @@ final class NotificationCenterPolicyTests: XCTestCase {
         )
     }
 }
+
+final class ScriptCautionAndGroupNoticeLabelsTests: XCTestCase {
+    func testEnglishAnnouncementAndFallback() {
+        let labels = ScriptCautionAndGroupNoticeLabels.english
+        XCTAssertEqual(
+            labels.announcement(
+                title: "Allow script to take your L$?",
+                object: "Tip Jar", owner: "Kal",
+                body: "Only allow trusted owners."
+            ),
+            "Allow script to take your L$? from Tip Jar, "
+                + "owner Kal. Only allow trusted owners."
+        )
+        XCTAssertEqual(
+            labels.groupNoticeSourceLabel(title: "  "),
+            "Group Notice"
+        )
+        XCTAssertEqual(
+            labels.groupNoticeSourceLabel(title: "Party"),
+            "Party"
+        )
+    }
+    func testLocalizedResolveAndLiteralArgs() {
+        let german = ScriptCautionAndGroupNoticeLabels
+            .resolve { key in
+                if key == L10n.Shell.Notifications
+                    .scriptCautionAnnouncement {
+                    return "%1$@ von %2$@, "
+                        + "Eigent\u{00FC}mer %3$@. %4$@"
+                }
+                if key == L10n.Shell.Notifications
+                    .groupNoticeFallback {
+                    return "Gruppenmitteilung"
+                }
+                return key.rawValue
+            }
+        XCTAssertEqual(
+            german.announcement(
+                title: "%2$@", object: "Objekt",
+                owner: "Kal", body: "Warnung"
+            ),
+            "%2$@ von Objekt, Eigent\u{00FC}mer Kal. Warnung"
+        )
+        XCTAssertEqual(
+            german.groupNoticeSourceLabel(title: ""),
+            "Gruppenmitteilung"
+        )
+    }
+    func testBrokenValuesDegradeToEnglish() {
+        let broken = ScriptCautionAndGroupNoticeLabels
+            .resolve { key in
+                key == L10n.Shell.Notifications
+                    .scriptCautionAnnouncement
+                    ? "%1$@ from %2$@"
+                    : key.rawValue
+            }
+        XCTAssertEqual(broken, .english)
+        for key in [
+            L10n.Shell.Notifications
+                .scriptCautionAnnouncement,
+            L10n.Shell.Notifications.groupNoticeFallback,
+        ] {
+            XCTAssertTrue(
+                L10n.Shell.Notifications.allKeys.contains(key)
+            )
+        }
+    }
+}

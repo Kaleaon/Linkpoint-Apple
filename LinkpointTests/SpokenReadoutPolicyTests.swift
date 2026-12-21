@@ -55,10 +55,9 @@ final class SpokenReadoutPolicyTests: XCTestCase {
 
     func testFormatRadarAlertRespectsRlvaNamesAndLocation() {
         let event = RadarAlertEvent(
-            residentId: UUID(),
+            residentId: UUID().uuidString,
             residentName: "Bob Resident",
-            kind: .range(band: .chat, transition: .entered, distanceMetres: 18.2),
-            timestampMs: 1_000
+            kind: .range(band: .chat, transition: .entered, distanceMetres: 18.2)
         )
 
         let full = SpokenReadoutPolicy.formatRadarAlert(

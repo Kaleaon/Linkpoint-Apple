@@ -535,6 +535,30 @@ struct ScriptDebitCautionModalView: View {
 
             Text(NotificationCenterPolicy.cautionBody(questions: prompt.questions))
                 .linkpointFont(.body)
+                .accessibilityLabel(
+                    ScriptCautionAndGroupNoticeLabels
+                        .localized(in: locale)
+                        .announcement(
+                            title: NotificationCenterPolicy
+                                .cautionTitle(
+                                    questions: prompt.questions
+                                ),
+                            object: prompt.objectName.isEmpty
+                                ? L10n.Shell.Notifications
+                                    .scriptedObject
+                                    .localized(in: locale)
+                                : prompt.objectName,
+                            owner: prompt.objectOwner.isEmpty
+                                ? L10n.Shell.Notifications
+                                    .unknownOwner
+                                    .localized(in: locale)
+                                : prompt.objectOwner,
+                            body: NotificationCenterPolicy
+                                .cautionBody(
+                                    questions: prompt.questions
+                                )
+                        )
+                )
 
             VStack(alignment: .leading, spacing: 6) {
                 Text(L10n.Shell.Notifications.objectField.formatted(in: locale, values: [
