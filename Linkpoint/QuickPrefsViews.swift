@@ -447,6 +447,8 @@ enum QuickPrefsMath {
                     Divider()
                     presenceSection
                     Divider()
+                    commuteReadoutSection
+                    Divider()
                     movementSection
                     Divider()
                     cameraSection
@@ -465,6 +467,58 @@ enum QuickPrefsMath {
             #if canImport(UIKit)
                 .navigationBarTitleDisplayMode(.inline)
             #endif
+        }
+
+        // MARK: Commute Spoken Readout
+
+        private var commuteReadoutSection: some View {
+            let settings = voiceStore.soundAudioSettings
+            let readoutState = voiceStore.spokenReadoutState
+
+            return VStack(alignment: .leading, spacing: 8) {
+                AccessibleSectionHeader(L10n.Shell.QuickPrefs.commuteReadout.localized(in: locale))
+
+                AccessibleSwitchRow(
+                    title: L10n.Shell.QuickPrefs.spokenReadoutToggle.localized(in: locale),
+                    summary: L10n.Shell.Sound.spokenReadoutSummary.localized(in: locale),
+                    isOn: Binding(
+                        get: { settings.spokenReadoutEnabled },
+                        set: { voiceStore.setSpokenReadoutEnabled($0) }
+                    )
+                )
+                .accessibilityIdentifier("quick_prefs_spoken_readout_toggle")
+
+                if settings.spokenReadoutEnabled {
+                    HStack(spacing: 8) {
+                        Button {
+                            voiceStore.skipSpokenReadout()
+                        } label: {
+                            Label(L10n.Shell.Sound.spokenReadoutSkip.key, systemImage: "forward.end.fill")
+                                .linkpointFont(.footnote, weight: .semibold)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(!readoutState.isSpeaking && readoutState.queueDepth == 0)
+                        .accessibilityIdentifier("quick_prefs_spoken_readout_skip")
+
+                        Button {
+                            voiceStore.toggleSpokenReadoutMuted()
+                        } label: {
+                            Label(
+                                readoutState.isMuted
+                                    ? L10n.Shell.Sound.spokenReadoutUnmute.key
+                                    : L10n.Shell.Sound.spokenReadoutMute.key,
+                                systemImage: readoutState.isMuted ? "speaker.wave.2.fill" : "speaker.slash.fill"
+                            )
+                            .linkpointFont(.footnote, weight: .semibold)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(readoutState.isMuted ? .orange : .accentColor)
+                        .accessibilityIdentifier("quick_prefs_spoken_readout_mute")
+                    }
+                }
+            }
         }
 
         // MARK: Quick Routines & Automation Studio

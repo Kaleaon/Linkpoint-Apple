@@ -253,6 +253,11 @@ struct InventorySnapshot: Equatable, Sendable {
     private let cachedTrashFolderId: UUID?
     private let cachedCurrentOutfitFolderId: UUID?
     private let cachedMyOutfitsFolderId: UUID?
+    private let cachedInboxFolderId: UUID?
+    private let cachedOutboxFolderId: UUID?
+    private let cachedMarketplaceListingsFolderId: UUID?
+    private let cachedMarketplaceStockFolderIds: Set<UUID>
+    private let cachedMarketplaceVersionFolderIds: Set<UUID>
     private let itemById: [UUID: InventoryItemInfo]
     private let policyInventoryBox: LazyWearablePolicyInventoryBox
 
@@ -274,6 +279,11 @@ struct InventorySnapshot: Equatable, Sendable {
         var trashId: UUID?
         var currentOutfitId: UUID?
         var myOutfitsId: UUID?
+        var inboxId: UUID?
+        var outboxId: UUID?
+        var marketplaceListingsId: UUID?
+        var marketplaceStockIds = Set<UUID>()
+        var marketplaceVersionIds = Set<UUID>()
         for folder in folders.values {
             if let parentId = folder.parentId {
                 byParent[parentId, default: []].append(folder)
@@ -287,11 +297,31 @@ struct InventorySnapshot: Equatable, Sendable {
             if myOutfitsId == nil && folder.typeDefault == AgentWearablesFoundationPolicy.ftMyOutfits {
                 myOutfitsId = folder.id
             }
+            if inboxId == nil && folder.typeDefault == MarketplaceFolderType.inbox {
+                inboxId = folder.id
+            }
+            if outboxId == nil && folder.typeDefault == InventoryTabsPolicy.ftOutbox {
+                outboxId = folder.id
+            }
+            if marketplaceListingsId == nil && folder.typeDefault == InventoryTabsPolicy.ftMarketplaceListings {
+                marketplaceListingsId = folder.id
+            }
+            if folder.typeDefault == InventoryTabsPolicy.ftMarketplaceStock {
+                marketplaceStockIds.insert(folder.id)
+            }
+            if folder.typeDefault == InventoryTabsPolicy.ftMarketplaceVersion {
+                marketplaceVersionIds.insert(folder.id)
+            }
         }
         self.childrenByParent = byParent
         self.cachedTrashFolderId = trashId
         self.cachedCurrentOutfitFolderId = currentOutfitId
         self.cachedMyOutfitsFolderId = myOutfitsId
+        self.cachedInboxFolderId = inboxId
+        self.cachedOutboxFolderId = outboxId
+        self.cachedMarketplaceListingsFolderId = marketplaceListingsId
+        self.cachedMarketplaceStockFolderIds = marketplaceStockIds
+        self.cachedMarketplaceVersionFolderIds = marketplaceVersionIds
 
         let totalItemCount = items.values.reduce(0) { $0 + $1.count }
         var byId: [UUID: InventoryItemInfo] = [:]
@@ -313,6 +343,11 @@ struct InventorySnapshot: Equatable, Sendable {
          cachedTrashFolderId: UUID?,
          cachedCurrentOutfitFolderId: UUID?,
          cachedMyOutfitsFolderId: UUID?,
+         cachedInboxFolderId: UUID? = nil,
+         cachedOutboxFolderId: UUID? = nil,
+         cachedMarketplaceListingsFolderId: UUID? = nil,
+         cachedMarketplaceStockFolderIds: Set<UUID> = [],
+         cachedMarketplaceVersionFolderIds: Set<UUID> = [],
          itemById: [UUID: InventoryItemInfo]) {
         self.rootId = rootId
         self.folders = folders
@@ -322,6 +357,11 @@ struct InventorySnapshot: Equatable, Sendable {
         self.cachedTrashFolderId = cachedTrashFolderId
         self.cachedCurrentOutfitFolderId = cachedCurrentOutfitFolderId
         self.cachedMyOutfitsFolderId = cachedMyOutfitsFolderId
+        self.cachedInboxFolderId = cachedInboxFolderId
+        self.cachedOutboxFolderId = cachedOutboxFolderId
+        self.cachedMarketplaceListingsFolderId = cachedMarketplaceListingsFolderId
+        self.cachedMarketplaceStockFolderIds = cachedMarketplaceStockFolderIds
+        self.cachedMarketplaceVersionFolderIds = cachedMarketplaceVersionFolderIds
         self.itemById = itemById
         self.policyInventoryBox = LazyWearablePolicyInventoryBox()
     }
@@ -413,6 +453,104 @@ struct InventorySnapshot: Equatable, Sendable {
         cachedMyOutfitsFolderId
     }
 
+    /// Returns the Received Items system folder (`FT_INBOX = 50`), if present.
+    func inboxFolderId() -> UUID? {
+        cachedInboxFolderId
+    }
+
+    /// Returns the Merchant Outbox system folder (`FT_OUTBOX = 51`), if present.
+    func outboxFolderId() -> UUID? {
+        cachedOutboxFolderId
+    }
+
+    /// Returns the Marketplace Listings root folder (`FT_MARKETPLACE_LISTINGS = 53`),
+    /// if present in the folder skeleton.
+    func marketplaceListingsFolderId() -> UUID? {
+        cachedMarketplaceListingsFolderId
+    }
+
+    /// Returns all cached `FT_MARKETPLACE_STOCK` (`54`) folder UUIDs.
+    func marketplaceStockFolderIds() -> Set<UUID> {
+        cachedMarketplaceStockFolderIds
+    }
+
+    /// Returns all cached `FT_MARKETPLACE_VERSION` (`55`) folder UUIDs.
+    func marketplaceVersionFolderIds() -> Set<UUID> {
+        cachedMarketplaceVersionFolderIds
+    }
+
+    /// True when `folderId` carries a Marketplace system folder type
+    /// (`FT_OUTBOX`, `FT_MARKETPLACE_LISTINGS`, `FT_MARKETPLACE_STOCK`, or
+    /// `FT_MARKETPLACE_VERSION`).
+    func isMarketplaceSystemFolder(_ folderId: UUID) -> Bool {
+        guard let folder = folders[folderId] else { return false }
+        return MarketplaceFolderType.isMarketplaceSystemType(folder.typeDefault)
+    }
+
+    /// True when `folderId` is `FT_MARKETPLACE_LISTINGS` or resides inside its subtree.
+    func isInMarketplaceListings(_ folderId: UUID) -> Bool {
+        guard let listingsRoot = cachedMarketplaceListingsFolderId else { return false }
+        return isInSubtree(folderId, listingsRoot)
+    }
+
+    /// True when `folderId` must be protected from accidental deletion or invalid
+    /// moves because it is a Marketplace system folder or an active SLM version folder.
+    func isMarketplaceProtectedFolder(
+        _ folderId: UUID,
+        activeVersionFolderIds: Set<UUID> = []
+    ) -> Bool {
+        isMarketplaceSystemFolder(folderId) || activeVersionFolderIds.contains(folderId)
+    }
+
+    /// Validates whether moving `folderId` under `destinationParentId` is allowed
+    /// with respect to Marketplace folder hierarchy rules.
+    func isValidMarketplaceMove(
+        folderId: UUID,
+        destinationParentId: UUID,
+        activeVersionFolderIds: Set<UUID> = []
+    ) -> Bool {
+        guard let folder = folders[folderId] else { return false }
+        if folder.typeDefault == MarketplaceFolderType.listings
+            || folder.typeDefault == MarketplaceFolderType.outbox {
+            return false
+        }
+        let isProtectedMarketplaceSubfolder =
+            folder.typeDefault == MarketplaceFolderType.stock
+                || folder.typeDefault == MarketplaceFolderType.version
+                || activeVersionFolderIds.contains(folderId)
+        if isProtectedMarketplaceSubfolder {
+            if isInTrashSubtree(destinationParentId) || isCurrentOutfitFolder(destinationParentId) {
+                return false
+            }
+            if let listingsRoot = cachedMarketplaceListingsFolderId,
+               !isInSubtree(destinationParentId, listingsRoot) {
+                return false
+            }
+        }
+        return true
+    }
+
+    /// Direct child listing folders under `FT_MARKETPLACE_LISTINGS`, sorted by name.
+    func marketplaceListingFolders() -> [InventoryFolderInfo] {
+        guard let listingsRoot = cachedMarketplaceListingsFolderId else { return [] }
+        return children(of: listingsRoot)
+    }
+
+    /// Direct child version folders (`FT_MARKETPLACE_VERSION`) inside a listing folder.
+    func marketplaceVersionFolders(in listingFolderId: UUID) -> [InventoryFolderInfo] {
+        children(of: listingFolderId).filter {
+            $0.typeDefault == MarketplaceFolderType.version
+        }
+    }
+
+    /// All `FT_MARKETPLACE_STOCK` folders inside `folderId`'s subtree (including `folderId`).
+    func marketplaceStockFolders(in folderId: UUID) -> [InventoryFolderInfo] {
+        subtreeFolderIds(folderId)
+            .compactMap { folders[$0] }
+            .filter { $0.typeDefault == MarketplaceFolderType.stock }
+            .sorted(by: inventoryNameOrder)
+    }
+
     /// Returns the Body Parts system folder (`FT_BODYPART = 13`),
     /// if present in the folder skeleton.
     func bodyPartsFolderId() -> UUID? {
@@ -466,6 +604,11 @@ struct InventorySnapshot: Equatable, Sendable {
             cachedTrashFolderId: cachedTrashFolderId,
             cachedCurrentOutfitFolderId: cachedCurrentOutfitFolderId,
             cachedMyOutfitsFolderId: cachedMyOutfitsFolderId,
+            cachedInboxFolderId: cachedInboxFolderId,
+            cachedOutboxFolderId: cachedOutboxFolderId,
+            cachedMarketplaceListingsFolderId: cachedMarketplaceListingsFolderId,
+            cachedMarketplaceStockFolderIds: cachedMarketplaceStockFolderIds,
+            cachedMarketplaceVersionFolderIds: cachedMarketplaceVersionFolderIds,
             itemById: nextItemById
         )
     }
@@ -506,6 +649,11 @@ struct InventorySnapshot: Equatable, Sendable {
             cachedTrashFolderId: cachedTrashFolderId,
             cachedCurrentOutfitFolderId: cachedCurrentOutfitFolderId,
             cachedMyOutfitsFolderId: cachedMyOutfitsFolderId,
+            cachedInboxFolderId: cachedInboxFolderId,
+            cachedOutboxFolderId: cachedOutboxFolderId,
+            cachedMarketplaceListingsFolderId: cachedMarketplaceListingsFolderId,
+            cachedMarketplaceStockFolderIds: cachedMarketplaceStockFolderIds,
+            cachedMarketplaceVersionFolderIds: cachedMarketplaceVersionFolderIds,
             itemById: nextItemById
         )
         return (next, true)
@@ -585,6 +733,11 @@ struct InventorySnapshot: Equatable, Sendable {
             cachedTrashFolderId: cachedTrashFolderId,
             cachedCurrentOutfitFolderId: cachedCurrentOutfitFolderId,
             cachedMyOutfitsFolderId: cachedMyOutfitsFolderId,
+            cachedInboxFolderId: cachedInboxFolderId,
+            cachedOutboxFolderId: cachedOutboxFolderId,
+            cachedMarketplaceListingsFolderId: cachedMarketplaceListingsFolderId,
+            cachedMarketplaceStockFolderIds: cachedMarketplaceStockFolderIds,
+            cachedMarketplaceVersionFolderIds: cachedMarketplaceVersionFolderIds,
             itemById: nextItemById
         )
         return (next, true)
@@ -823,7 +976,10 @@ struct InventorySnapshot: Equatable, Sendable {
     /// never a raw move destination, PR #609), and when moving
     /// [movingFolderId], excludes that folder and its
     /// descendants to prevent cycles.
-    func eligibleMoveTargets(movingFolderId: UUID? = nil) -> [InventoryFolderInfo] {
+    func eligibleMoveTargets(
+        movingFolderId: UUID? = nil,
+        activeMarketplaceVersionFolderIds: Set<UUID> = []
+    ) -> [InventoryFolderInfo] {
         let excludedTrash = trashFolderId().map { subtreeFolderIds($0) } ?? []
         let excludedCof = currentOutfitFolderId().map { subtreeFolderIds($0) } ?? []
         let excludedMoving = movingFolderId.map { subtreeFolderIds($0) } ?? []
@@ -832,6 +988,14 @@ struct InventorySnapshot: Equatable, Sendable {
         for candidate in folders.values {
             if excludedTrash.contains(candidate.id) || excludedCof.contains(candidate.id)
                 || excludedMoving.contains(candidate.id) {
+                continue
+            }
+            if let movingFolderId,
+               !isValidMarketplaceMove(
+                   folderId: movingFolderId,
+                   destinationParentId: candidate.id,
+                   activeVersionFolderIds: activeMarketplaceVersionFolderIds
+               ) {
                 continue
             }
             keyed.append((
@@ -904,6 +1068,11 @@ final class InventorySnapshotBridge {
     private var cachedTrashFolderId: UUID?
     private var cachedCurrentOutfitFolderId: UUID?
     private var cachedMyOutfitsFolderId: UUID?
+    private var cachedInboxFolderId: UUID?
+    private var cachedOutboxFolderId: UUID?
+    private var cachedMarketplaceListingsFolderId: UUID?
+    private var cachedMarketplaceStockFolderIds: Set<UUID> = []
+    private var cachedMarketplaceVersionFolderIds: Set<UUID> = []
 
     #if canImport(linkpoint_base)
         private var previousKotlinFolders: [UUID: InventoryFolder] = [:]
@@ -930,6 +1099,11 @@ final class InventorySnapshotBridge {
         cachedTrashFolderId = nil
         cachedCurrentOutfitFolderId = nil
         cachedMyOutfitsFolderId = nil
+        cachedInboxFolderId = nil
+        cachedOutboxFolderId = nil
+        cachedMarketplaceListingsFolderId = nil
+        cachedMarketplaceStockFolderIds.removeAll(keepingCapacity: false)
+        cachedMarketplaceVersionFolderIds.removeAll(keepingCapacity: false)
         #if canImport(linkpoint_base)
             previousKotlinFolders.removeAll(keepingCapacity: false)
             previousRawItemsByFolder.removeAll(keepingCapacity: false)
@@ -971,6 +1145,11 @@ final class InventorySnapshotBridge {
             cachedTrashFolderId: cachedTrashFolderId,
             cachedCurrentOutfitFolderId: cachedCurrentOutfitFolderId,
             cachedMyOutfitsFolderId: cachedMyOutfitsFolderId,
+            cachedInboxFolderId: cachedInboxFolderId,
+            cachedOutboxFolderId: cachedOutboxFolderId,
+            cachedMarketplaceListingsFolderId: cachedMarketplaceListingsFolderId,
+            cachedMarketplaceStockFolderIds: cachedMarketplaceStockFolderIds,
+            cachedMarketplaceVersionFolderIds: cachedMarketplaceVersionFolderIds,
             itemById: itemById
         )
     }
@@ -1099,6 +1278,9 @@ final class InventorySnapshotBridge {
         var needsTrashRecompute = false
         var needsCurrentOutfitRecompute = false
         var needsMyOutfitsRecompute = false
+        var needsInboxRecompute = false
+        var needsOutboxRecompute = false
+        var needsMarketplaceListingsRecompute = false
 
         // 1. Remove deleted folders.
         if !folders.isEmpty {
@@ -1121,6 +1303,20 @@ final class InventorySnapshotBridge {
                         cachedMyOutfitsFolderId = nil
                         needsMyOutfitsRecompute = true
                     }
+                    if cachedInboxFolderId == id {
+                        cachedInboxFolderId = nil
+                        needsInboxRecompute = true
+                    }
+                    if cachedOutboxFolderId == id {
+                        cachedOutboxFolderId = nil
+                        needsOutboxRecompute = true
+                    }
+                    if cachedMarketplaceListingsFolderId == id {
+                        cachedMarketplaceListingsFolderId = nil
+                        needsMarketplaceListingsRecompute = true
+                    }
+                    cachedMarketplaceStockFolderIds.remove(id)
+                    cachedMarketplaceVersionFolderIds.remove(id)
                 }
             }
         }
@@ -1158,6 +1354,40 @@ final class InventorySnapshotBridge {
                     && incomingFolder.typeDefault == AgentWearablesFoundationPolicy.ftMyOutfits {
                     cachedMyOutfitsFolderId = id
                 }
+                if cachedInboxFolderId == id
+                    && incomingFolder.typeDefault != MarketplaceFolderType.inbox {
+                    cachedInboxFolderId = nil
+                    needsInboxRecompute = true
+                } else if cachedInboxFolderId == nil
+                    && incomingFolder.typeDefault == MarketplaceFolderType.inbox {
+                    cachedInboxFolderId = id
+                }
+                if cachedOutboxFolderId == id
+                    && incomingFolder.typeDefault != InventoryTabsPolicy.ftOutbox {
+                    cachedOutboxFolderId = nil
+                    needsOutboxRecompute = true
+                } else if cachedOutboxFolderId == nil
+                    && incomingFolder.typeDefault == InventoryTabsPolicy.ftOutbox {
+                    cachedOutboxFolderId = id
+                }
+                if cachedMarketplaceListingsFolderId == id
+                    && incomingFolder.typeDefault != InventoryTabsPolicy.ftMarketplaceListings {
+                    cachedMarketplaceListingsFolderId = nil
+                    needsMarketplaceListingsRecompute = true
+                } else if cachedMarketplaceListingsFolderId == nil
+                    && incomingFolder.typeDefault == InventoryTabsPolicy.ftMarketplaceListings {
+                    cachedMarketplaceListingsFolderId = id
+                }
+                if incomingFolder.typeDefault == InventoryTabsPolicy.ftMarketplaceStock {
+                    cachedMarketplaceStockFolderIds.insert(id)
+                } else {
+                    cachedMarketplaceStockFolderIds.remove(id)
+                }
+                if incomingFolder.typeDefault == InventoryTabsPolicy.ftMarketplaceVersion {
+                    cachedMarketplaceVersionFolderIds.insert(id)
+                } else {
+                    cachedMarketplaceVersionFolderIds.remove(id)
+                }
             } else {
                 folders[id] = incomingFolder
                 appendChild(incomingFolder)
@@ -1171,6 +1401,24 @@ final class InventorySnapshotBridge {
                 if cachedMyOutfitsFolderId == nil
                     && incomingFolder.typeDefault == AgentWearablesFoundationPolicy.ftMyOutfits {
                     cachedMyOutfitsFolderId = id
+                }
+                if cachedInboxFolderId == nil
+                    && incomingFolder.typeDefault == MarketplaceFolderType.inbox {
+                    cachedInboxFolderId = id
+                }
+                if cachedOutboxFolderId == nil
+                    && incomingFolder.typeDefault == InventoryTabsPolicy.ftOutbox {
+                    cachedOutboxFolderId = id
+                }
+                if cachedMarketplaceListingsFolderId == nil
+                    && incomingFolder.typeDefault == InventoryTabsPolicy.ftMarketplaceListings {
+                    cachedMarketplaceListingsFolderId = id
+                }
+                if incomingFolder.typeDefault == InventoryTabsPolicy.ftMarketplaceStock {
+                    cachedMarketplaceStockFolderIds.insert(id)
+                }
+                if incomingFolder.typeDefault == InventoryTabsPolicy.ftMarketplaceVersion {
+                    cachedMarketplaceVersionFolderIds.insert(id)
                 }
             }
         }
@@ -1186,6 +1434,21 @@ final class InventorySnapshotBridge {
         if needsMyOutfitsRecompute && cachedMyOutfitsFolderId == nil {
             cachedMyOutfitsFolderId = folders.values.first {
                 $0.typeDefault == AgentWearablesFoundationPolicy.ftMyOutfits
+            }?.id
+        }
+        if needsInboxRecompute && cachedInboxFolderId == nil {
+            cachedInboxFolderId = folders.values.first {
+                $0.typeDefault == MarketplaceFolderType.inbox
+            }?.id
+        }
+        if needsOutboxRecompute && cachedOutboxFolderId == nil {
+            cachedOutboxFolderId = folders.values.first {
+                $0.typeDefault == InventoryTabsPolicy.ftOutbox
+            }?.id
+        }
+        if needsMarketplaceListingsRecompute && cachedMarketplaceListingsFolderId == nil {
+            cachedMarketplaceListingsFolderId = folders.values.first {
+                $0.typeDefault == InventoryTabsPolicy.ftMarketplaceListings
             }?.id
         }
     }
@@ -1516,12 +1779,17 @@ enum InventoryActionLogic {
         state: InventorySnapshot,
         target: InventoryTarget,
         clipboard: InventoryClipboardItem? = nil,
+        activeMarketplaceVersionFolderIds: Set<UUID> = [],
         isReadOnly: Bool = false
     ) -> InventoryActionCapabilities {
         let trashId = state.trashFolderId()
         switch target {
         case .folder(let folder):
             let protectedFolder = state.isProtectedFolder(folder.id)
+                || state.isMarketplaceProtectedFolder(
+                    folder.id,
+                    activeVersionFolderIds: activeMarketplaceVersionFolderIds
+                )
             let isTrashRoot = folder.typeDefault == 14 || (trashId != nil && folder.id == trashId)
             let inTrash = state.isFolderInTrash(folder.id)
             let inCurrentOutfit = state.isCurrentOutfitFolder(folder.id)
