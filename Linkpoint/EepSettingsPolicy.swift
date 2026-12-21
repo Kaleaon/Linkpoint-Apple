@@ -38,7 +38,7 @@
 
 import Foundation
 
-enum EepSettingsKind: String, CaseIterable, Equatable {
+enum EepSettingsKind: String, CaseIterable, Equatable, Sendable {
     case sky
     case water
     case dayCycle

@@ -378,6 +378,161 @@ enum LocalRegion {
         return (x: min(max(nextX, 1), 255), y: min(max(nextY, 1), 255), z: terrainHeight + 1)
     }
 
+    // MARK: - Grounded terrain sampler & session (`LocalWorldGroundedTerrainPolicy`)
+
+    /// Deterministic seeded fractional Brownian motion (fBm) height sampler
+    /// for offline local-world grounded locomotion. Pure value type; identical
+    /// seeds always produce identical heights.
+    struct TerrainSampler: Equatable {
+        let seed: UInt64
+        let baseHeight: Double
+        let amplitude: Double
+        let octaves: Int
+
+        init(
+            seed: UInt64 = 0x4C50_574F_524C_4401,
+            baseHeight: Double = Double(LocalRegion.terrainHeight),
+            amplitude: Double = 6.0,
+            octaves: Int = 4
+        ) {
+            self.seed = seed
+            self.baseHeight = baseHeight
+            self.amplitude = amplitude
+            self.octaves = max(octaves, 1)
+        }
+
+        func heightAt(x: Double, y: Double) -> Double {
+            guard x.isFinite, y.isFinite else { return baseHeight }
+            var total = 0.0
+            var freq = 0.02
+            var amp = 1.0
+            var norm = 0.0
+            for octave in 0 ..< octaves {
+                total += valueNoise(x: x * freq, y: y * freq, octave: UInt64(octave)) * amp
+                norm += amp
+                freq *= 2.0
+                amp *= 0.5
+            }
+            let normalized = norm > 0 ? (total / norm) : 0
+            return baseHeight + (normalized * 2.0 - 1.0) * amplitude
+        }
+
+        func heightAt(direction: LocalWorldGroundedTerrainPolicy.Vec3) -> Double {
+            let unit = direction.normalized(fallback: .up)
+            return heightAt(x: unit.x * 256.0 + unit.z * 64.0, y: unit.y * 256.0 - unit.z * 64.0)
+        }
+
+        private func valueNoise(x: Double, y: Double, octave: UInt64) -> Double {
+            let xi = Int64(floor(x))
+            let yi = Int64(floor(y))
+            let fx = x - floor(x)
+            let fy = y - floor(y)
+            let ux = fx * fx * (3.0 - 2.0 * fx)
+            let uy = fy * fy * (3.0 - 2.0 * fy)
+            let n00 = hashUnit(xi, yi, octave)
+            let n10 = hashUnit(xi &+ 1, yi, octave)
+            let n01 = hashUnit(xi, yi &+ 1, octave)
+            let n11 = hashUnit(xi &+ 1, yi &+ 1, octave)
+            let nx0 = n00 + (n10 - n00) * ux
+            let nx1 = n01 + (n11 - n01) * ux
+            return nx0 + (nx1 - nx0) * uy
+        }
+
+        private func hashUnit(_ x: Int64, _ y: Int64, _ octave: UInt64) -> Double {
+            var h = seed ^ (octave &* 0x9E37_79B9_7F4A_7C15)
+            h ^= UInt64(bitPattern: x) &* 0xBF58_476D_1CE4_E5B9
+            h ^= UInt64(bitPattern: y) &* 0x94D0_49BB_1331_11EB
+            h = (h ^ (h >> 30)) &* 0xBF58_476D_1CE4_E5B9
+            h = (h ^ (h >> 27)) &* 0x94D0_49BB_1331_11EB
+            h ^= h >> 31
+            return Double(h & 0x001F_FFFF_FFFF_FFFF) / Double(0x001F_FFFF_FFFF_FFFF)
+        }
+    }
+
+    /// Offline local-world session driving grounded slope-snap, jump, fly, and
+    /// scene-active tick gating through `LocalWorldGroundedTerrainPolicy`.
+    struct GroundedSession: Equatable {
+        let planetRadius: Double
+        let terrainSampler: TerrainSampler
+        private(set) var state: LocalWorldGroundedTerrainPolicy.State
+        var isSceneActive: Bool
+
+        init(
+            planetRadius: Double = 512.0,
+            terrainSampler: TerrainSampler = TerrainSampler(),
+            initialDirection: LocalWorldGroundedTerrainPolicy.Vec3 = .up,
+            isSceneActive: Bool = true
+        ) {
+            self.planetRadius = planetRadius
+            self.terrainSampler = terrainSampler
+            let dir = initialDirection.normalized(fallback: .up)
+            let groundR = planetRadius + terrainSampler.heightAt(direction: dir)
+            self.state = LocalWorldGroundedTerrainPolicy.State(
+                position: dir * groundR,
+                radialVelocity: 0,
+                grounded: true
+            )
+            self.isSceneActive = isSceneActive
+        }
+
+        /// Resolves a supported ProMotion/standard tick rate from
+        /// `LocalWorldGroundedTerrainPolicy.supportedTickRatesHz`.
+        static func preferredTickRateHz(requestedHz: Int) -> Int {
+            let rates = LocalWorldGroundedTerrainPolicy.supportedTickRatesHz
+            return rates.contains(requestedHz) ? requestedHz : (rates.first ?? 60)
+        }
+
+        /// Horizontal movement speed in m/s for walking vs. flying.
+        static func movementSpeed(fly: Bool) -> Double {
+            fly ? LocalWorldGroundedTerrainPolicy.flySpeed
+                : LocalWorldGroundedTerrainPolicy.walkSpeed
+        }
+
+        /// Vertical lift/jump impulse speed in m/s.
+        static func verticalImpulseSpeed(fly: Bool, jump: Bool) -> Double {
+            guard jump else { return 0 }
+            if fly {
+                return LocalWorldGroundedTerrainPolicy.flySpeed
+                    * LocalWorldGroundedTerrainPolicy.flyLiftFactor
+            }
+            return LocalWorldGroundedTerrainPolicy.jumpSpeed
+        }
+
+        @discardableResult
+        mutating func tick(
+            tangentMove: LocalWorldGroundedTerrainPolicy.Vec3,
+            jump: Bool = false,
+            fly: Bool = false,
+            dtSeconds: Double
+        ) -> LocalWorldGroundedTerrainPolicy.State {
+            guard LocalWorldGroundedTerrainPolicy.sceneTickAllowed(
+                isSceneActive: isSceneActive
+            ) else {
+                return state
+            }
+            guard dtSeconds.isFinite, dtSeconds > 0, tangentMove.isFinite else {
+                return state
+            }
+            let clampedDt = min(dtSeconds, LocalWorldGroundedTerrainPolicy.maxTickSeconds)
+            let groundedBeforeMove = LocalWorldGroundedTerrainPolicy.wasGrounded(
+                previousGrounded: state.grounded,
+                fly: fly
+            )
+            let movedPosition = state.position + (tangentMove * clampedDt)
+            state = LocalWorldGroundedTerrainPolicy.radialStep(
+                positionAfterTangentMove: movedPosition,
+                previousGrounded: groundedBeforeMove,
+                previousRadialVelocity: state.radialVelocity,
+                jump: jump,
+                fly: fly,
+                dtSeconds: clampedDt,
+                planetRadius: planetRadius,
+                heightAt: { terrainSampler.heightAt(direction: $0) }
+            )
+            return state
+        }
+    }
+
     // MARK: - LAN gating (LocalGridService.isPrivateLanAddress)
 
     /// Whether a dotted-quad address is a private LAN
@@ -729,7 +884,12 @@ final class LocalRegionRuntime {
     private(set) var status: LocalRegionStatus = .stopped
     private(set) var boundHTTPPort: Int?
     private(set) var boundUDPPort: Int?
+    private(set) var isSceneActive: Bool = true
     var settings: LocalRegionSettings
+
+    var sceneTickAllowed: Bool {
+        LocalWorldGroundedTerrainPolicy.sceneTickAllowed(isSceneActive: isSceneActive)
+    }
 
     private let engineFactory: () -> LocalRegionHostEngine
     private let requestedHTTPPort: UInt16
@@ -942,6 +1102,7 @@ final class LocalRegionRuntime {
         _ phase: LocalSimulatorAutoStartPolicy.SceneActivity,
         keepAliveInBackground: Bool
     ) {
+        isSceneActive = (phase == .active)
         guard !keepAliveInBackground else { return }
         if phase == .background, status.isHosting || status == .starting {
             stop()

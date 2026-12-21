@@ -1286,6 +1286,10 @@ final class SessionBridge {
                 gridKey: profile.gridKey,
                 name: profile.name
             )
+            OfflineOutboxStore.shared.clearAccount(
+                gridKey: profile.gridKey,
+                accountName: profile.name
+            )
         }
         lifecycleStore.onPlayAlertFeedback = { [weak self] in
             self?.playAlertFeedback()
@@ -2461,6 +2465,56 @@ final class SessionBridge {
                 Task { @MainActor in completion(createdUUID, error) }
             }
         }
+        commerceInventoryStore.onCreateUdpWearable = { [weak self] folderId, params, transactionId, callbackId in
+            guard let self, let session = self.session, let agentId = self.commerceInventoryStore.selfId else {
+                throw InventoryBridgeError.noSession
+            }
+            let beforeIds = Set(
+                (self.commerceInventoryStore.inventorySnapshot.items[folderId] ?? []).map(\.id)
+            )
+            let packet = RadarWire.createInventoryItem(
+                agentId: agentId,
+                sessionId: InventoryStreaming.nullUuid,
+                folderId: folderId,
+                transactionId: transactionId,
+                callbackId: callbackId,
+                nextOwnerMask: UInt32(AssetUploadLogic.fullPermissionsMask),
+                assetType: params.assetType,
+                invType: params.invType,
+                wearableType: params.wearableTypeCode,
+                name: params.name,
+                description: params.description
+            )
+            let sent = Self.sendRawUdpPacket(on: session, messageId: packet.id, body: packet.body)
+            guard sent else {
+                throw InventoryBridgeError.wearableCreateUnavailable
+            }
+            let timing = WearableUdpPersistencePolicy.Timing.standard
+            for attempt in 0 ..< timing.fallbackPollAttempts {
+                guard let delayMs = timing.fallbackDelayMs(attempt: attempt) else { break }
+                try? await Task.sleep(for: .milliseconds(delayMs))
+                guard self.session != nil else {
+                    throw InventoryBridgeError.noSession
+                }
+                await self.commerceInventoryStore.refreshFolderBestEffort(folderId)
+                let folderItems = (self.commerceInventoryStore.inventorySnapshot.items[folderId] ?? []).map {
+                    WearableUdpPersistencePolicy.FolderItem(itemId: $0.id, assetType: $0.assetType)
+                }
+                switch WearableUdpPersistencePolicy.fallbackCandidate(
+                    folderItems: folderItems,
+                    beforeIds: beforeIds,
+                    assetType: params.assetType
+                ) {
+                case .accepted(let realItemId):
+                    return realItemId
+                case .ambiguous:
+                    return nil
+                case .keepPolling:
+                    continue
+                }
+            }
+            return nil
+        }
         let fetchParsedNotecard: (
             UUID,
             String,
@@ -2504,6 +2558,38 @@ final class SessionBridge {
         commerceInventoryStore.onFetchNotecardText = { assetId, capUrl, notecardSession, completion in
             fetchParsedNotecard(assetId, capUrl, notecardSession) { parsed, error in
                 completion(parsed?.bodyText, error)
+            }
+        }
+        commerceInventoryStore.onFetchLandmarkAsset = { [weak self] assetId, capUrl, assetSession in
+            let policy = self?.lifecycleStore.endpointSecurityPolicy ?? .publicOnly
+            guard (try? policy.validateUrl(capUrl)) != nil,
+                  var components = URLComponents(string: capUrl)
+            else {
+                return nil
+            }
+            var items = components.queryItems ?? []
+            items.append(URLQueryItem(name: "landmark_id", value: assetId.uuidString.lowercased()))
+            components.queryItems = items
+            guard let url = components.url,
+                  (try? policy.validateUrl(url.absoluteString)) != nil
+            else {
+                return nil
+            }
+            let request = NotecardFetchSession.makeRequest(url: url)
+            do {
+                let (data, response) = try await assetSession.boundedData(
+                    for: request,
+                    maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+                )
+                let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                guard (200 ..< 300).contains(status),
+                      let text = String(data: data, encoding: .utf8)
+                else {
+                    return nil
+                }
+                return LandmarkOrganizationPolicy.parseLandmarkAsset(text)
+            } catch {
+                return nil
             }
         }
         commerceInventoryStore.onCopyInventoryFromNotecard = { [weak self] notecardItemId, objectId, itemId, targetFolderId, completion in
@@ -2849,9 +2935,12 @@ final class SessionBridge {
                 mono: mono
             )
         }
-        commerceInventoryStore.onFetchScriptSource = { [weak self] target in
+        commerceInventoryStore.onFetchScriptSource = { [weak self] target, notecardSession in
             guard let self else { throw InventoryBridgeError.noSession }
-            return try await self.fetchScriptSourceFromBridge(target: target)
+            return try await self.fetchScriptSourceFromBridge(
+                target: target,
+                notecardSession: notecardSession
+            )
         }
         commerceInventoryStore.onSaveCompileScript = { [weak self] target, source, running, mono in
             guard let session = self?.session else {
@@ -9765,7 +9854,16 @@ final class SessionBridge {
             return nil
         }
 
-        let parcelFlags = intProperty(["flags", "parcelFlags"])
+        func uint32Property(_ keys: [String]) -> UInt32? {
+            for key in keys where obj.responds(to: NSSelectorFromString(key)) {
+                if let number = obj.value(forKey: key) as? NSNumber {
+                    return ParcelFlags.fromRawInt64(number.int64Value)
+                }
+            }
+            return nil
+        }
+
+        let parcelFlags = uint32Property(["flags", "parcelFlags"])
         return ParcelSnapshot(
             localId: Int(parcel.localId),
             name: stringProperty(["name"]) ?? "",
@@ -9777,6 +9875,8 @@ final class SessionBridge {
             flags: parcelFlags,
             musicUrl: stringProperty(["musicUrl", "musicURL"]),
             mediaUrl: stringProperty(["mediaUrl", "mediaURL"]),
+            obscureMusic: boolProperty(["obscureMusic"]),
+            obscureMedia: boolProperty(["obscureMedia"]),
             maxPrims: intProperty(["maxPrims", "simWideMaxPrims"]),
             totalPrims: intProperty(["totalPrims", "simWideTotalPrims"]),
             salePrice: intProperty(["salePrice"]),
@@ -9787,7 +9887,7 @@ final class SessionBridge {
             estateName: stringProperty(["estateName", "estate"]),
             authorizedBuyerId: uuidProperty(["authorizedBuyerId", "authBuyerId", "saleBuyerId", "authorizedBuyerID"]),
             saleIncludesObjects: boolProperty(["saleIncludesObjects", "forSaleObjects", "sellWithObjects"])
-                || (((parcelFlags ?? 0) & (1 << 16)) != 0)
+                || (((parcelFlags ?? 0) & ParcelFlags.forSaleObjects) != 0)
         )
     }
 
@@ -10637,6 +10737,31 @@ final class SessionBridge {
         return false
     }
 
+    private static func sendRawUdpPacket(
+        on session: ViewerSession,
+        messageId: UInt32,
+        body: Data
+    ) -> Bool {
+        let obj = session as NSObject
+        let rawUdpSelector = NSSelectorFromString("sendRawUdpMessageId:body:reliable:zerocoded:")
+        guard obj.responds(to: rawUdpSelector) else {
+            return false
+        }
+        let imp = obj.method(for: rawUdpSelector)
+        typealias SendRawUdpIMP = @convention(c) (
+            AnyObject, Selector, UInt32, NSData, ObjCBool, ObjCBool
+        ) -> ObjCBool
+        let function = unsafeBitCast(imp, to: SendRawUdpIMP.self)
+        return function(
+            obj,
+            rawUdpSelector,
+            messageId,
+            body as NSData,
+            ObjCBool(true),
+            ObjCBool(true)
+        ).boolValue
+    }
+
     private static func invokeCreateTaskScript(
         on session: ViewerSession,
         localId: Int64,
@@ -10720,7 +10845,10 @@ final class SessionBridge {
         return false
     }
 
-    private func fetchScriptSourceFromBridge(target: LSLEditorTarget) async throws -> String {
+    private func fetchScriptSourceFromBridge(
+        target: LSLEditorTarget,
+        notecardSession: URLSession
+    ) async throws -> String {
         guard session != nil else {
             throw InventoryBridgeError.noSession
         }
@@ -10731,29 +10859,12 @@ final class SessionBridge {
             throw InventoryBridgeError.noViewerAssetCap
         }
         let policy = lifecycleStore.endpointSecurityPolicy
-        guard (try? policy.validateUrl(capUrl)) != nil,
-              var components = URLComponents(string: capUrl) else {
-            throw InventoryBridgeError.badCapUrl
-        }
-        var items = components.queryItems ?? []
-        items.append(URLQueryItem(name: "lsltext_id", value: assetId.uuidString.lowercased()))
-        components.queryItems = items
-        guard let url = components.url,
-              (try? policy.validateUrl(url.absoluteString)) != nil else {
-            throw InventoryBridgeError.badCapUrl
-        }
-        let request = NotecardFetchSession.makeRequest(url: url)
-        let urlSession = URLSession(configuration: commerceInventoryStore.notecardSessionConfiguration)
-        defer { urlSession.finishTasksAndInvalidate() }
-        let (data, response) = try await urlSession.boundedData(
-            for: request,
-            maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+        return try await NotecardFetchSession.fetchScriptSource(
+            assetId: assetId,
+            viewerAssetCapUrl: capUrl,
+            policy: policy,
+            session: notecardSession
         )
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200 ..< 300).contains(status) else {
-            throw InventoryBridgeError.notecardFetchFailed(status)
-        }
-        return String(decoding: data, as: UTF8.self)
     }
 
     private static func invokeSaveCompileScript(
@@ -12499,7 +12610,7 @@ final class SessionBridge {
             } else if !cullObjects.isEmpty {
                 renderingSettingsStore.ingestSceneObjects(cullObjects)
             }
-            renderingSettingsStore.sceneStore.replaceSelfAttachments(selfAttachments)
+            renderingSettingsStore.replaceSelfAttachments(selfAttachments)
             let killedIds = lastIngestedSceneLocalIds.subtracting(incomingSceneLocalIds)
             for killedId in killedIds {
                 renderingSettingsStore.removeSceneObject(localId: killedId)

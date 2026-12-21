@@ -284,18 +284,24 @@ final class WorldTextureUploadDriver<GpuTexture> {
     let uploadCoordinator: TextureUploadFrameCoordinator
     let maxResidentGpuTextures: Int
     let maxGpuTextureUploadsPerFrame: Int
+    var compressionProfile: TextureCompressionProfile = .uncompressed
+    var blockCompressor: TextureBlockCompressor?
     private(set) var gpuTextures: [UUID: GpuTexture] = [:]
 
     init(
         maxTexturePoolBytes: Int64 = WorldRenderSceneDefaults.maxTexturePoolBytes,
         maxResidentGpuTextures: Int = WorldRenderSceneDefaults.maxResidentGpuTextures,
         maxGpuTextureUploadsPerFrame: Int = WorldRenderSceneDefaults.maxGpuTextureUploadsPerFrame,
-        uploadCoordinator: TextureUploadFrameCoordinator = TextureUploadFrameCoordinator()
+        uploadCoordinator: TextureUploadFrameCoordinator = TextureUploadFrameCoordinator(),
+        compressionProfile: TextureCompressionProfile = .uncompressed,
+        blockCompressor: TextureBlockCompressor? = nil
     ) {
         self.resourcePool = SharedRenderResourcePool(maxTexturePoolBytes: maxTexturePoolBytes)
         self.uploadCoordinator = uploadCoordinator
         self.maxResidentGpuTextures = max(maxResidentGpuTextures, 1)
         self.maxGpuTextureUploadsPerFrame = max(maxGpuTextureUploadsPerFrame, 1)
+        self.compressionProfile = compressionProfile
+        self.blockCompressor = blockCompressor
     }
 
     var isSceneActive: Bool {
@@ -309,6 +315,73 @@ final class WorldTextureUploadDriver<GpuTexture> {
         let pixels = Int64(width).multipliedReportingOverflow(by: Int64(height))
         let byteProduct = pixels.partialValue.multipliedReportingOverflow(by: 4)
         return (pixels.overflow || byteProduct.overflow) ? .max : byteProduct.partialValue
+    }
+
+    /// Attempts validated block compression for a decoded texture entry using
+    /// `compressionProfile` and `blockCompressor`, falling back cleanly to
+    /// uncompressed RGBA8 whenever compression is disabled or validation fails.
+    func prepareCompressedUpload(
+        entry: SharedTextureEntry,
+        rgbaTopDown: Data
+    ) -> (format: TexturePixelFormat, levels: [Data], gpuBytes: Int64) {
+        let targetFormat = compressionProfile.formatFor(hasAlpha: entry.data.hasAlpha)
+        if targetFormat.isCompressed,
+           let compressor = blockCompressor,
+           let compressedLevels = TextureBlockCompression.compressValidated(
+               compressor,
+               rgbaTopDown: Array(rgbaTopDown),
+               width: entry.data.width,
+               height: entry.data.height,
+               format: targetFormat
+           ) {
+            return (
+                format: targetFormat,
+                levels: compressedLevels.map { Data($0) },
+                gpuBytes: TextureCompressionBytes.gpuBytes(
+                    width: entry.data.width,
+                    height: entry.data.height,
+                    format: targetFormat
+                )
+            )
+        }
+        return (
+            format: .rgba8,
+            levels: [rgbaTopDown],
+            gpuBytes: TextureCompressionBytes.gpuBytes(
+                width: entry.data.width,
+                height: entry.data.height,
+                format: .rgba8
+            )
+        )
+    }
+
+    /// Disk-cache key for compressed mip pyramids governed by
+    /// `CompressedTextureCacheCodec` and `TextureCompressionProfile`.
+    func compressedCacheKey(textureId: UUID) -> String {
+        let versionTag = CompressedTextureCacheCodec.cacheVersionTag
+        let suffix = compressionProfile.cacheKeySuffix
+        return "\(textureId.uuidString.lowercased())_\(versionTag)_\(suffix)"
+    }
+
+    /// Validates a serialized compressed texture payload before decoding and
+    /// verifies its level-0 byte size via `TexturePixelFormat.mipLevelBytes`.
+    static func decodeValidatedCompressedCache(_ bytes: [UInt8]) -> CompressedTextureData? {
+        guard bytes.count >= CompressedTextureCacheCodec.headerBytes else { return nil }
+        guard let wireFormat = TexturePixelFormat.fromWireId(bytes[6]),
+              wireFormat.isCompressed
+        else {
+            return nil
+        }
+        guard let decoded = CompressedTextureCacheCodec.decode(bytes),
+              decoded.levels.count <= CompressedTextureCacheCodec.maxLevels,
+              let level0 = decoded.levels.first,
+              Int64(level0.count) == decoded.pixelFormat.mipLevelBytes(
+                  width: decoded.width, height: decoded.height
+              )
+        else {
+            return nil
+        }
+        return decoded
     }
 
     /// Returns a resident GPU texture immediately if present, otherwise enqueues
@@ -343,7 +416,37 @@ final class WorldTextureUploadDriver<GpuTexture> {
     func pumpAndUpload(
         fetcher: TextureFetchSource?,
         canContinue: @escaping () -> Bool,
+        consumeImmediately: Bool = true,
         createTexture: @escaping (_ width: Int, _ height: Int, _ rgba: Data) -> GpuTexture?,
+        onEvictAll: ((_ evicted: [UUID: GpuTexture]) -> Void)? = nil,
+        onReplacePrevious: ((_ id: UUID, _ previous: GpuTexture) -> Void)? = nil,
+        onInstalled: ((_ id: UUID, _ texture: GpuTexture) -> Void)? = nil
+    ) {
+        pumpAndUploadWithEntry(
+            fetcher: fetcher,
+            canContinue: canContinue,
+            consumeImmediately: consumeImmediately,
+            createTexture: { _, entry, rgba in
+                createTexture(entry.data.width, entry.data.height, rgba)
+            },
+            onEvictAll: onEvictAll,
+            onReplacePrevious: onReplacePrevious,
+            onInstalled: onInstalled
+        )
+    }
+
+    /// Variant of `pumpAndUpload` that passes the full queue request and pooled
+    /// texture entry to `createTexture` (used by `FilamentWorldRenderEngine` for
+    /// format-aware compressed uploads and completion-callback CPU eviction).
+    func pumpAndUploadWithEntry(
+        fetcher: TextureFetchSource?,
+        canContinue: @escaping () -> Bool,
+        consumeImmediately: Bool = true,
+        createTexture: @escaping (
+            _ req: PriorityTextureLoadQueue.Request,
+            _ entry: SharedTextureEntry,
+            _ rgba: Data
+        ) -> GpuTexture?,
         onEvictAll: ((_ evicted: [UUID: GpuTexture]) -> Void)? = nil,
         onReplacePrevious: ((_ id: UUID, _ previous: GpuTexture) -> Void)? = nil,
         onInstalled: ((_ id: UUID, _ texture: GpuTexture) -> Void)? = nil
@@ -372,7 +475,7 @@ final class WorldTextureUploadDriver<GpuTexture> {
                     return false
                 }
 
-                guard let tex = createTexture(width, height, rgba) else {
+                guard let tex = createTexture(req, entry, rgba) else {
                     return true
                 }
 
@@ -386,6 +489,13 @@ final class WorldTextureUploadDriver<GpuTexture> {
                 self.gpuTextures[req.id] = tex
                 onInstalled?(req.id, tex)
                 self.uploadCoordinator.budget.recordUpload(estimatedBytes: estimatedBytes)
+                if consumeImmediately,
+                   canContinue(),
+                   UploadedCpuEvictionPolicy.shouldConsumeTexture(
+                       isPreviewMip: entry.data.isPreviewMip
+                   ) {
+                    _ = self.resourcePool.consumeAfterGpuUpload(id: req.id)
+                }
                 return true
             }
         )

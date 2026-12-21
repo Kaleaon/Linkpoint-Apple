@@ -128,6 +128,49 @@ final class PriorityTextureLoadQueue {
         latestById.removeAll()
     }
 
+    /// Remove a queued request by `id`, returning the removed live request if present.
+    /// Any stale copies left in the binary heap are skipped lazily on `pollNext`.
+    @discardableResult
+    func remove(id: UUID) -> Request? {
+        lock.lock(); defer { lock.unlock() }
+        return latestById.removeValue(forKey: id)
+    }
+
+    /// Remove and return the lowest-priority live request (highest tier, farthest
+    /// distanceSq, oldest generation), optionally protecting `excludeId`.
+    func pollLowestPriority(excludeId: UUID? = nil) -> Request? {
+        lock.lock(); defer { lock.unlock() }
+        var victim: Request?
+        for req in latestById.values where req.id != excludeId {
+            if let current = victim {
+                let candidatePolicy = UploadedCpuEvictionPolicy.ReadyRequest(
+                    id: req.id.uuidString,
+                    priorityTier: req.priorityTier,
+                    distanceSq: req.distanceSq,
+                    generation: req.generation,
+                    entryBytes: 0,
+                    isActive: false
+                )
+                let currentPolicy = UploadedCpuEvictionPolicy.ReadyRequest(
+                    id: current.id.uuidString,
+                    priorityTier: current.priorityTier,
+                    distanceSq: current.distanceSq,
+                    generation: current.generation,
+                    entryBytes: 0,
+                    isActive: false
+                )
+                if UploadedCpuEvictionPolicy.isLowerPriority(candidatePolicy, than: currentPolicy) {
+                    victim = req
+                }
+            } else {
+                victim = req
+            }
+        }
+        guard let victim else { return nil }
+        latestById.removeValue(forKey: victim.id)
+        return victim
+    }
+
     /// Pop highest-priority requests up to `maxItems` while
     /// `shouldContinue` returns true. The consumer runs outside the
     /// queue lock; returning false stops draining (e.g. an upload
