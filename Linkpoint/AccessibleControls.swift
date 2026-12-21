@@ -3067,6 +3067,7 @@ struct AccessibleHoldOrToggleAction: Equatable {
                 }
                 .padding(.horizontal, 12)
                 .frame(
+                    minWidth: AccessibleControlsDefaults.minControlRowHeight,
                     maxWidth: isFullWidth ? .infinity : nil,
                     minHeight: minHeight
                 )
