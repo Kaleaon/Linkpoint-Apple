@@ -373,6 +373,17 @@ enum SnapshotUploadError: Error, LocalizedError, Equatable {
 struct SnapshotQuoteServerResponse: Equatable {
     let uploaderURL: URL
     let uploadPrice: Int
+    let landImpactWeights: MeshLandImpactWeights?
+
+    init(
+        uploaderURL: URL,
+        uploadPrice: Int,
+        landImpactWeights: MeshLandImpactWeights? = nil
+    ) {
+        self.uploaderURL = uploaderURL
+        self.uploadPrice = uploadPrice
+        self.landImpactWeights = landImpactWeights
+    }
 }
 
 /// Parsed Step 2 (one-time uploader POST) server completion response.
@@ -755,7 +766,8 @@ enum SnapshotLlsdCodec {
         expectedUploadCost: Int,
         nextOwnerMask: Int,
         everyoneMask: Int = 0,
-        groupMask: Int = 0
+        groupMask: Int = 0,
+        assetResources: MeshAssetResourcesQuote? = nil
     ) -> Data {
         LlsdXmlCodec.encodeNewFileAgentInventoryQuote(
             folderId: folderId,
@@ -766,7 +778,8 @@ enum SnapshotLlsdCodec {
             expectedUploadCost: expectedUploadCost,
             nextOwnerMask: nextOwnerMask,
             everyoneMask: everyoneMask,
-            groupMask: groupMask
+            groupMask: groupMask,
+            assetResources: assetResources
         )
     }
 
@@ -792,7 +805,14 @@ enum SnapshotLlsdCodec {
             return .failure(.invalidUploaderURL)
         }
         let price = LlsdXmlCodec.parseIntValue(map["upload_price"]) ?? 0
-        return .success(SnapshotQuoteServerResponse(uploaderURL: uploaderURL, uploadPrice: max(price, 0)))
+        let weights = LlsdXmlCodec.parseLandImpactWeights(from: map)
+        return .success(
+            SnapshotQuoteServerResponse(
+                uploaderURL: uploaderURL,
+                uploadPrice: max(price, 0),
+                landImpactWeights: weights
+            )
+        )
     }
 
     static func parseConfirmResponse(

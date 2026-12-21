@@ -37,6 +37,7 @@ import SwiftUI
 struct InventoryView: View {
     @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointReduceTransparency) private var reduceTransparency
     @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
     @Environment(\.linkpointReduceMotion) private var linkpointReduceMotion
     var embeddedInNavigationStack: Bool = false
@@ -122,6 +123,7 @@ struct InventoryView: View {
     @State private var previewingTexture: InventoryItemInfo?
     @State private var notecardEditorMode: NotecardEditMode?
     @State private var editingScriptTarget: LSLEditorTarget?
+    @State private var editingGestureItem: InventoryItemInfo?
     @State private var attachmentPickerItem: InventoryItemInfo?
     @State private var attachmentPickerModel = OutfitActionPolicy.AttachmentPicker(itemName: "")
     @State private var presentedMarketplace: MarketplaceSheetURL?
@@ -264,18 +266,17 @@ struct InventoryView: View {
         .task(id: "\(readingNotecard?.id.uuidString ?? "none")-\(notecardReloadNonce)") {
             await loadNotecardIfNeeded()
         }
-        .onChange(of: commerceInventoryStore.inventorySnapshot) { _, snap in
+        .onChange(of: commerceInventoryStore.inventoryRevision) { _, _ in
+            let snap = commerceInventoryStore.inventorySnapshot
             // Keep the navigation path valid if a parent folder
             // was moved or deleted (trunk LaunchedEffect).
             let validPrefix = Array(path.prefix(while: { snap.folders[$0] != nil }))
             if validPrefix.count != path.count {
                 path = validPrefix
             }
-            var validIds = Set(snap.folders.keys)
-            for list in snap.items.values {
-                for item in list { validIds.insert(item.id) }
+            if !multiSelectState.selectedIds.isEmpty {
+                multiSelectState = multiSelectState.retainingValid(in: snap)
             }
-            multiSelectState = multiSelectState.retainingValid(validIds)
         }
         .onChange(
             of: commerceInventoryStore.unpackProgress
@@ -353,11 +354,10 @@ struct InventoryView: View {
                         readingNotecard = item
                     }
                 },
-                onCreateSubfolder: { parentId in
+                onCreateEntry: { parentId, kind in
                     activeSheetTarget = nil
                     deferModalPresentation {
-                        newFolderName = ""
-                        createFolderParentId = parentId
+                        handleCreateEntry(kind, in: parentId)
                     }
                 },
                 onRename: { target in
@@ -918,6 +918,11 @@ struct InventoryView: View {
                     editingScriptTarget = nil
                 }
             }
+            .sheet(item: $editingGestureItem) { item in
+                GestureEditorSheetView(item: item, initialDocument: .empty) {
+                    commerceInventoryStore.refreshInventorySnapshot()
+                }
+            }
             .sheet(
                 item: $presentedMarketplace,
                 onDismiss: {
@@ -1136,16 +1141,26 @@ struct InventoryView: View {
                 .accessibilityLabel(L10n.Shell.LinkManager.auditBrokenLinksA11y.key)
                 .accessibilityIdentifier("inventory_toolbar_broken_links")
             }
-            if !isTrash && !multiSelectState.isMultiSelectMode {
-                Button {
-                    newFolderName = ""
-                    createFolderParentId = current
+            if let targetFolderId = current,
+               InventoryActionLogic.canCreateInCurrentFolder(
+                   state: snapshot,
+                   currentFolderId: targetFolderId,
+                   isGlobalSearch: visible.isGlobalSearch,
+                   isRecentView: viewMode == .recent,
+                   isMultiSelectMode: multiSelectState.isMultiSelectMode,
+                   isReadOnly: !commerceInventoryStore.hasActiveSession
+               ) {
+                Menu {
+                    InventoryCreateNewMenuContent { kind in
+                        handleCreateEntry(kind, in: targetFolderId)
+                    }
                 } label: {
-                    Image(systemName: "folder.badge.plus")
+                    Image(systemName: "plus")
                         .frame(minWidth: 44, minHeight: 44)
                 }
-                .accessibilityLabel(L10n.Shell.Inventory.newFolder.key)
-                .accessibilityIdentifier("inventory_new_folder")
+                .disabled(mutationBusy)
+                .accessibilityLabel(L10n.Shell.InventoryExt.createNewA11y.key)
+                .accessibilityIdentifier("inventory_create_new_menu")
             }
             Button {
                 if multiSelectState.isMultiSelectMode {
@@ -1210,7 +1225,6 @@ struct InventoryView: View {
 
     @ViewBuilder
     private var deepSearchBanner: some View {
-        let unloadedCount = InventoryDeepSearchLogic.unloadedFolderIds(in: snapshot).count
         if isDeepSearching {
             HStack(spacing: 10) {
                 ProgressView()
@@ -1258,25 +1272,28 @@ struct InventoryView: View {
                     ? L10n.Shell.InventoryExt.searchingUnloadedFolders.localized(in: locale)
                     : nil
             )
-        } else if unloadedCount > 0 {
-            let unloadedLabel = unloadedCount == 1
-                ? L10n.Shell.InventoryExt.searchUnloadedOne.localized(in: locale)
-                : L10n.Shell.InventoryExt.searchUnloadedMany.formatted(in: locale, ["count": "\(unloadedCount)"])
-            HStack {
-                Button {
-                    startDeepSearch()
-                } label: {
-                    Label(
-                        unloadedLabel,
-                        systemImage: "arrow.down.circle"
-                    )
-                    .linkpointFont(.subheadline)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        } else {
+            let unloadedCount = InventoryDeepSearchLogic.unloadedFolderCount(in: snapshot)
+            if unloadedCount > 0 {
+                let unloadedLabel = unloadedCount == 1
+                    ? L10n.Shell.InventoryExt.searchUnloadedOne.localized(in: locale)
+                    : L10n.Shell.InventoryExt.searchUnloadedMany.formatted(in: locale, ["count": "\(unloadedCount)"])
+                HStack {
+                    Button {
+                        startDeepSearch()
+                    } label: {
+                        Label(
+                            unloadedLabel,
+                            systemImage: "arrow.down.circle"
+                        )
+                        .linkpointFont(.subheadline)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    }
+                    .accessibilityLabel(unloadedLabel)
+                    .accessibilityIdentifier("inventory_deep_search_start")
                 }
-                .accessibilityLabel(unloadedLabel)
-                .accessibilityIdentifier("inventory_deep_search_start")
+                .padding(.horizontal, 16)
             }
-            .padding(.horizontal, 16)
         }
     }
 
@@ -1433,7 +1450,7 @@ struct InventoryView: View {
                 }
             }
         }
-        .background(.bar)
+        .background(theme.translucentBarStyle(reduceTransparency: reduceTransparency))
     }
 
     private func bulkActionIcon(_ action: InventoryBulkAction) -> String {
@@ -2037,6 +2054,44 @@ struct InventoryView: View {
         }
     }
 
+    private func handleCreateEntry(_ kind: InventoryCreateItemKind, in folderId: UUID) {
+        switch kind {
+        case .folder:
+            newFolderName = ""
+            createFolderParentId = folderId
+        case .notecard:
+            notecardEditorMode = .create(folderId: folderId)
+        case .script, .gesture, .material, .clothing, .bodyPart, .settings:
+            guard !mutationBusy else { return }
+            mutationBusy = true
+            error = nil
+            canRetryInventoryLoad = false
+            Task { @MainActor in
+                defer { mutationBusy = false }
+                do {
+                    let result = try await commerceInventoryStore.createInventoryEntry(
+                        kind: kind,
+                        in: folderId
+                    )
+                    commerceInventoryStore.refreshInventorySnapshot()
+                    if case .item(let created) = result {
+                        highlightedEntryId = created.id
+                        switch kind {
+                        case .script:
+                            editingScriptTarget = .inventoryScript(item: created)
+                        case .gesture:
+                            editingGestureItem = created
+                        default:
+                            break
+                        }
+                    }
+                } catch {
+                    self.error = error.localizedDescription
+                }
+            }
+        }
+    }
+
     private func handleBulkCopy(_ captured: [InventoryClipboardItem]) {
         let items = captured.compactMap { snapshot.findItem(id: $0.itemId) }
         let count = commerceInventoryStore
@@ -2069,7 +2124,11 @@ struct InventoryView: View {
                 .pasteClipboardItems(into: folderId)
             mutationBusy = false
             if result.pasted == 0, let err = result.error {
-                error = err.localizedDescription
+                error = InventoryClipboardPasteAndTextureClipLabels
+                    .localized(in: locale)
+                    .pasteFailureMessage(
+                        detail: err.localizedDescription
+                    )
             } else if result.pasted == 1 {
                 bulkSummaryMessage = L10n.Shell.InventoryExt
                     .pastedIntoFolderNotice.formatted(
@@ -2112,7 +2171,11 @@ struct InventoryView: View {
                         ["count": String(count), "folder": folderName]
                     )
             case .failure(let err):
-                error = err.localizedDescription
+                error = InventoryClipboardPasteAndTextureClipLabels
+                    .localized(in: locale)
+                    .pasteAsLinkFailureMessage(
+                        detail: err.localizedDescription
+                    )
             }
         }
     }
@@ -2336,16 +2399,29 @@ struct InventoryView: View {
         deepSearchTask = Task { @MainActor in
             var attempted = Set<UUID>()
             let maxConcurrent = InventoryDeepSearchLogic.maxConcurrentFetches
+            var waveQueue = initialQueue
+            var waveCursor = 0
 
             while !Task.isCancelled {
-                let pending = InventoryDeepSearchLogic.unloadedFolderIds(
-                    in: commerceInventoryStore.inventorySnapshot,
-                    excluding: attempted
+                let currentSnapshot = commerceInventoryStore.inventorySnapshot
+                let batch = InventoryDeepSearchLogic.nextWaveBatch(
+                    from: waveQueue,
+                    cursor: &waveCursor,
+                    in: currentSnapshot,
+                    attempted: &attempted,
+                    limit: maxConcurrent
                 )
-                if pending.isEmpty { break }
-                deepSearchTotal = max(deepSearchTotal, deepSearchCompleted + pending.count)
-                let batch = Array(pending.prefix(maxConcurrent))
-                for id in batch { attempted.insert(id) }
+                if batch.isEmpty {
+                    let nextWave = InventoryDeepSearchLogic.unloadedFolderIds(
+                        in: currentSnapshot,
+                        excluding: attempted
+                    )
+                    if nextWave.isEmpty { break }
+                    deepSearchTotal = max(deepSearchTotal, deepSearchCompleted + nextWave.count)
+                    waveQueue = nextWave
+                    waveCursor = 0
+                    continue
+                }
 
                 await withTaskGroup(of: Error?.self) { group in
                     for folderId in batch {
@@ -2773,7 +2849,7 @@ private struct InventoryActionSheetView: View {
     let onEmptyTrashRequest: (InventoryFolderInfo) -> Void
     let onPrimaryLandmarkTeleport: (InventoryItemInfo) -> Void
     let onPrimaryReadNotecard: (InventoryItemInfo) -> Void
-    let onCreateSubfolder: (UUID) -> Void
+    let onCreateEntry: (UUID, InventoryCreateItemKind) -> Void
     let onRename: (InventoryTarget) -> Void
     let onMove: (InventoryTarget) -> Void
     let onMoveToTrash: (InventoryTarget) -> Void
@@ -2810,7 +2886,8 @@ private struct InventoryActionSheetView: View {
         InventoryActionLogic.capabilitiesFor(
             state: snapshot,
             target: target,
-            clipboard: clipboard
+            clipboard: clipboard,
+            isReadOnly: !commerceInventoryStore.hasActiveSession
         )
     }
 
@@ -3168,17 +3245,23 @@ private struct InventoryActionSheetView: View {
                     .accessibilityHint(L10n.Shell.Thumbnail.changeThumbnailHint.key)
                     .accessibilityIdentifier("inventory_sheet_change_thumbnail")
                 }
-                if caps.canCreateSubfolder {
-                    Button {
-                        let parentId: UUID
+                if baseVisibility.showsCreateNew {
+                    let parentId: UUID = {
                         switch target {
-                        case .folder(let folder): parentId = folder.id
-                        case .item(let item): parentId = item.parentId
+                        case .folder(let folder): return folder.id
+                        case .item(let item): return item.parentId
                         }
-                        onCreateSubfolder(parentId)
+                    }()
+                    Menu {
+                        InventoryCreateNewMenuContent { kind in
+                            onCreateEntry(parentId, kind)
+                        }
                     } label: {
-                        Label(L10n.Shell.Inventory.newFolder.key, systemImage: "folder.badge.plus")
+                        Label(L10n.Shell.InventoryExt.createNewAction.key, systemImage: "plus.circle")
+                            .frame(minHeight: 44)
                     }
+                    .accessibilityLabel(L10n.Shell.InventoryExt.createNewA11y.key)
+                    .accessibilityIdentifier("inventory_sheet_create_new")
                 }
                 if caps.canRename {
                     Button {
@@ -3255,6 +3338,83 @@ private struct InventoryActionSheetView: View {
             dismissLabel: L10n.Common.close,
             dismissPlacement: .cancellationAction
         )
+    }
+}
+
+/// Shared Create New menu content matching Firestorm Viewer and Official Second Life
+/// Viewer `menu_inventory_add.xml` across both the Inventory toolbar and folder action sheet.
+private struct InventoryCreateNewMenuContent: View {
+    let onSelect: (InventoryCreateItemKind) -> Void
+
+    var body: some View {
+        Button {
+            onSelect(.folder)
+        } label: {
+            Label(L10n.Shell.Inventory.newFolder.key, systemImage: "folder.badge.plus")
+        }
+        Divider()
+        Button {
+            onSelect(.script)
+        } label: {
+            Label(L10n.Shell.Ui.newScript.key, systemImage: "chevron.left.forwardslash.chevron.right")
+        }
+        Button {
+            onSelect(.notecard)
+        } label: {
+            Label(L10n.Shell.Inventory.notecardNewTitle.key, systemImage: "doc.text")
+        }
+        Button {
+            onSelect(.gesture)
+        } label: {
+            Label(L10n.Shell.Gestures.newGesture.key, systemImage: "hand.wave")
+        }
+        Button {
+            onSelect(.material)
+        } label: {
+            Label(L10n.Shell.InventoryExt.newMaterial.key, systemImage: "paintpalette")
+        }
+        Divider()
+        Menu {
+            ForEach(InventoryCreateItemKind.clothingSlots, id: \.self) { slot in
+                Button {
+                    onSelect(.clothing(slot))
+                } label: {
+                    Text(slot.labelKey.key)
+                }
+            }
+        } label: {
+            Label(L10n.Shell.InventoryExt.newClothes.key, systemImage: "tshirt")
+        }
+        Menu {
+            ForEach(InventoryCreateItemKind.bodyPartSlots, id: \.self) { slot in
+                Button {
+                    onSelect(.bodyPart(slot))
+                } label: {
+                    Text(slot.labelKey.key)
+                }
+            }
+        } label: {
+            Label(L10n.Shell.InventoryExt.newBodyParts.key, systemImage: "figure.stand")
+        }
+        Menu {
+            Button {
+                onSelect(.settings(.sky))
+            } label: {
+                Label(L10n.Shell.InventoryExt.newSky.key, systemImage: "sun.max")
+            }
+            Button {
+                onSelect(.settings(.water))
+            } label: {
+                Label(L10n.Shell.InventoryExt.newWater.key, systemImage: "drop")
+            }
+            Button {
+                onSelect(.settings(.dayCycle))
+            } label: {
+                Label(L10n.Shell.InventoryExt.newDayCycle.key, systemImage: "clock")
+            }
+        } label: {
+            Label(L10n.Shell.InventoryExt.newSettings.key, systemImage: "sun.horizon")
+        }
     }
 }
 
@@ -3778,6 +3938,7 @@ private struct InventoryWearablesNoticeBanner: View {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 4)
+            .linkpointPoliteStatus(notice)
             .accessibilityIdentifier("inventory_wearables_notice_banner")
         }
     }

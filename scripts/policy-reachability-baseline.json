@@ -1,6 +1,6 @@
 {
   "description": "Strict ratchet allowlist of unwired Linkpoint/**/*Policy.swift files. Remove entries as they gain live callers; never add new unwired policies.",
-  "max_unwired_policies": 18,
+  "max_unwired_policies": 16,
   "unwired_policies": {
     "Linkpoint/AgentPositionPolicy.swift": {
       "owner_wave": "wave-3-world-state",
@@ -80,12 +80,6 @@
       "kind": "zero-caller",
       "reason": "Native Filament Metal dirty-object transform sync loop"
     },
-    "Linkpoint/SurfaceInfoTouchPolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "disposition": "deferred-base-export",
-      "kind": "zero-caller",
-      "reason": "base session bridge builds GrabSurfaceInfo from pinned SurfaceInfo wire order (UV/ST/FaceIndex/Position/Normal/Binormal), TE UV transform and pick surface frame for ObjectGrab/Update/DeGrab touch (cycle 592)"
-    },
     "Linkpoint/TextureCompressionPolicy.swift": {
       "owner_wave": "wave-3-rendering",
       "disposition": "deferred-renderer-pass",
@@ -103,12 +97,6 @@
       "disposition": "deferred-renderer-pass",
       "kind": "zero-caller",
       "reason": "Metal GPU texture upload completion callback for CPU buffer eviction"
-    },
-    "Linkpoint/WearableUdpPersistencePolicy.swift": {
-      "owner_wave": "wave-3-world-state",
-      "disposition": "deferred-base-export",
-      "kind": "zero-caller",
-      "reason": "Staged docs/linkpoint-base-inventory-verbs.patch (CreateInventoryItem/UpdateCreateInventoryItem/BulkUpdateInventory) not yet landed in linkpoint-base XCFramework beside WearablesController.swift (cycle 566)"
     }
   },
   "required_policy_symbols": {
@@ -163,7 +151,7 @@
       }
     ]
   },
-  "max_unwired_policy_symbols": 1877,
+  "max_unwired_policy_symbols": 1908,
   "unwired_policy_symbols": {
     "Linkpoint/AgentWearablesCofSyncPolicy.swift": [
       "AgentWearablesCofSyncPolicy.decodedEntryCount",
@@ -243,10 +231,8 @@
       "AppearanceWire148Policy.transmitVerbs"
     ],
     "Linkpoint/AssetBlacklistPolicy.swift": [
-      "AssetBlacklistPolicy.isValidTarget",
       "AssetBlacklistPolicy.maxParentDepth",
-      "AssetBlacklistPolicy.normalizedRegion",
-      "AssetBlacklistPolicy.sanitizedKey"
+      "AssetBlacklistPolicy.normalizedRegion"
     ],
     "Linkpoint/AsyncStateFeedbackPolicy.swift": [
       "AsyncStateFeedbackPolicy.bannerIdentifiers",
@@ -513,7 +499,6 @@
       "DnsRebindingPinPolicy.isInformational",
       "DnsRebindingPinPolicy.maxRedirects",
       "DnsRebindingPinPolicy.redirectPlan",
-      "DnsRebindingPinPolicy.redirectStatuses",
       "DnsRebindingPinPolicy.resolveAndValidate",
       "DnsRebindingPinPolicy.validateRequestField",
       "PinnedConnectAttempts.attemptTimeoutMs",
@@ -544,7 +529,6 @@
       "EepSettingsKind.fromFlagSubtype",
       "EepSettingsPolicy.assetTypeSettings",
       "EepSettingsPolicy.collectRows",
-      "EepSettingsPolicy.defaultDayOffsetSeconds",
       "EepSettingsPolicy.defaultMaxCachedBytes",
       "EepSettingsPolicy.defaultMaxConcurrent",
       "EepSettingsPolicy.estimatedCachedBytes",
@@ -582,18 +566,13 @@
       "EndpointSecurityPolicy.atsAllowsLocalNetworking",
       "EndpointSecurityPolicy.isDisallowedIpv4",
       "EndpointSecurityPolicy.isDisallowedIpv6",
-      "EndpointSecurityPolicy.isIpLiteral",
       "EndpointSecurityPolicy.isIpv4MappedIpv6Literal",
       "EndpointSecurityPolicy.isUrlAllowed",
       "EndpointSecurityPolicy.maxRedirects",
-      "EndpointSecurityPolicy.parseIpv4",
-      "EndpointSecurityPolicy.parseIpv6",
-      "EndpointSecurityPolicy.redirectStatuses",
       "EndpointSecurityPolicy.registrableDomain",
       "EndpointSecurityPolicy.sanitizeOptionalHttpsUrl",
       "EndpointSecurityPolicy.selectHttpsSplashUrl",
-      "EndpointSecurityPolicy.shouldBlockSplashNavigation",
-      "EndpointSecurityPolicy.validateRedirectHop"
+      "EndpointSecurityPolicy.shouldBlockSplashNavigation"
     ],
     "Linkpoint/FilamentHandleLifecyclePolicy.swift": [
       "FilamentHandleLifecyclePolicy.backdropRemovalSteps",
@@ -753,14 +732,12 @@
       "HoverHeightSyncPolicy.defaultBoundingSize",
       "HoverHeightSyncPolicy.isSane",
       "HoverHeightSyncPolicy.minBoundingAxis",
-      "HoverHeightSyncPolicy.resolvedHover",
       "HoverHeightSyncPolicy.resolvedHoverLimit",
       "HoverHeightSyncPolicy.serverVisualParamsReceived"
     ],
     "Linkpoint/HttpResponseCapPolicy.swift": [
       "HttpResponseCapPolicy.accepts",
       "HttpResponseCapPolicy.checkChunk",
-      "HttpResponseCapPolicy.chunkBytes",
       "HttpResponseCapPolicy.eventQueueCap",
       "HttpResponseCapPolicy.formatByteLimit",
       "HttpResponseCapPolicy.loginCap",
@@ -852,8 +829,7 @@
       "InventoryBatchFetchPolicy.resolveWearBatchFailure",
       "InventoryBatchFetchPolicy.shouldPropagateCancellation",
       "InventoryBatchFetchPolicy.wearOutfitErrorKey",
-      "InventoryBfsHydrationPlanner.finishWave",
-      "InventoryBfsHydrationPlanner.nextWave"
+      "InventoryBfsHydrationPlanner.finishWave"
     ],
     "Linkpoint/InventoryFindOriginalPolicy.swift": [
       "InventoryFindOriginalPolicy.isLibraryItem",
@@ -864,7 +840,6 @@
       "InventoryGiveConsolidationPolicy.catalogueIsCollisionFree",
       "InventoryGiveConsolidationPolicy.copiedUuidNotice",
       "InventoryGiveConsolidationPolicy.copiedUuidNoticeKey",
-      "InventoryGiveConsolidationPolicy.owners",
       "InventoryGiveConsolidationPolicy.resolvedFromName",
       "InventoryGiveConsolidationPolicy.sheetActions",
       "InventoryGiveConsolidationPolicy.showsCopyAssetUuid",
@@ -948,18 +923,15 @@
       "LitBlendMaterialPolicy.cameraInsideShouldHide",
       "LitBlendMaterialPolicy.effectiveAlpha",
       "LitBlendMaterialPolicy.faceRequiresCpuSkinning",
-      "LitBlendMaterialPolicy.highlightTransparentShaderPath",
       "LitBlendMaterialPolicy.isBlendShaderPath",
       "LitBlendMaterialPolicy.litBlendDescriptor",
       "LitBlendMaterialPolicy.litSkinnedBlendDescriptor",
-      "LitBlendMaterialPolicy.needsResync",
       "LitBlendMaterialPolicy.parseTransparency",
       "LitBlendMaterialPolicy.premultipliedBaseColor",
       "LitBlendMaterialPolicy.requiredSkinnedMaterialName",
       "LitBlendMaterialPolicy.resolveEntityBlendRenderState",
       "LitBlendMaterialPolicy.sanitizedAlpha",
       "LitBlendMaterialPolicy.sanitizedGlow",
-      "LitBlendMaterialPolicy.shouldHighlightTransparentFace",
       "LitBlendMaterialPolicy.usesTransparentPriority"
     ],
     "Linkpoint/LiveRegionsPanelFocusPolicy.swift": [
@@ -1130,7 +1102,10 @@
       "McpBridgeServicePolicy.startingLabel",
       "McpRelayClientPolicy.closeCodeNormal",
       "McpRelayClientPolicy.closeEffects",
+      "McpRelayClientPolicy.closingReconnectStatus",
+      "McpRelayClientPolicy.failureReconnectStatus",
       "McpRelayClientPolicy.readTimeoutMillis",
+      "McpRelayClientPolicy.reconnectState",
       "McpRelayClientPolicy.workerThreadCount",
       "McpSessionBridgePolicy.accountMatches",
       "McpSessionBridgePolicy.appStateKeys",
@@ -1372,6 +1347,7 @@
       "NetworkHandoverRecoveryPolicy.watchdogAction"
     ],
     "Linkpoint/NotificationCenterPolicy.swift": [
+      "NotificationBellAndCalendarChooserLabels.bellLabel",
       "NotificationCenterPolicy.agentAlertMessageLow",
       "NotificationCenterPolicy.alertMessageLow",
       "NotificationCenterPolicy.alertSystemMessage",
@@ -1384,7 +1360,8 @@
       "NotificationCenterPolicy.permDebit",
       "NotificationCenterPolicy.permPrivilegedDebit",
       "NotificationCenterPolicy.scrimAlpha",
-      "NotificationCenterPolicy.webLinkSystemMessage"
+      "NotificationCenterPolicy.webLinkSystemMessage",
+      "ScriptCautionAndGroupNoticeLabels.groupNoticeSourceLabel"
     ],
     "Linkpoint/NotificationsConnectionSettingsPolicy.swift": [
       "NotificationsConnectionSettingsPolicy.drawerCloseIdentifier",
@@ -1409,8 +1386,7 @@
       "OverlayAlertAccessibilityPolicy.politeToastSortPriority",
       "OverlayAlertAccessibilityPolicy.toastAnnouncement",
       "OverlayAlertAccessibilityPolicy.toastPriority",
-      "OverlayAlertAccessibilityPolicy.toastText",
-      "View.linkpointAlertToastLiveRegion"
+      "OverlayAlertAccessibilityPolicy.toastText"
     ],
     "Linkpoint/ParcelAdminGatingPolicy.swift": [
       "ParcelAdminGatingPolicy.canManageParcel",
@@ -1487,6 +1463,7 @@
       "MaterialVariantWarmupPolicy.sceneVariantMask",
       "MaterialVariantWarmupPolicy.shadowReceiver",
       "MaterialVariantWarmupPolicy.skinnedSceneVariantMask",
+      "MaterialVariantWarmupPolicy.skinning",
       "MaterialVariantWarmupPolicy.ssr",
       "MaterialVariantWarmupPolicy.unlitBaseVariantMask",
       "MaterialVariantWarmupPolicy.unlitFogVariantMask",
@@ -1990,6 +1967,7 @@
     "Linkpoint/SplitCockpitHeaderPolicy.swift": [
       "SplitCockpitHeaderPolicy.badgeCount",
       "SplitCockpitHeaderPolicy.voiceIcon",
+      "SplitCockpitHeaderPolicy.voiceLabel",
       "SplitCockpitHeaderPolicy.voiceState",
       "SplitCockpitHeaderPolicy.voiceTone"
     ],
@@ -2047,6 +2025,30 @@
       "StaticInstancingBatchPolicy.touchPickUsesMemberSpheres",
       "StaticInstancingBatchPolicy.touchPickUsesUnionBounds",
       "StaticInstancingBatchPolicy.viewportChangeInvalidatesBounds"
+    ],
+    "Linkpoint/SurfaceInfoTouchPolicy.swift": [
+      "QuickTouchRlvaFeedbackPolicy.catalogKey",
+      "QuickTouchRlvaFeedbackPolicy.displayableMax",
+      "QuickTouchRlvaFeedbackPolicy.sitOutcome",
+      "QuickTouchRlvaFeedbackPolicy.touchOutcome",
+      "SurfaceInfoTouchPolicy.binormalOffset",
+      "SurfaceInfoTouchPolicy.defaultSurface",
+      "SurfaceInfoTouchPolicy.faceIndexOffset",
+      "SurfaceInfoTouchPolicy.normalEpsilon",
+      "SurfaceInfoTouchPolicy.normalOffset",
+      "SurfaceInfoTouchPolicy.objectDeGrabLowId",
+      "SurfaceInfoTouchPolicy.objectGrabLowId",
+      "SurfaceInfoTouchPolicy.objectGrabUpdateLowId",
+      "SurfaceInfoTouchPolicy.positionOffset",
+      "SurfaceInfoTouchPolicy.sendDecision",
+      "SurfaceInfoTouchPolicy.slabFrame",
+      "SurfaceInfoTouchPolicy.stOffset",
+      "SurfaceInfoTouchPolicy.surfaceInfoBlockBytes",
+      "SurfaceInfoTouchPolicy.surfaceInfoCount",
+      "SurfaceInfoTouchPolicy.surfaceInfoSectionBytes",
+      "SurfaceInfoTouchPolicy.triangleFrame",
+      "SurfaceInfoTouchPolicy.uvDeterminantEpsilon",
+      "SurfaceInfoTouchPolicy.uvSt"
     ],
     "Linkpoint/SwapChainLifecyclePolicy.swift": [
       "SwapChainFrameGate.headlessWarmupDt",
@@ -2292,6 +2294,27 @@
     ],
     "Linkpoint/WearableSaveSwitchGuardPolicy.swift": [
       "WearableSaveSwitchGuard.savedStatusText"
+    ],
+    "Linkpoint/WearableUdpPersistencePolicy.swift": [
+      "WearableUdpPersistencePolicy.bodyPartAssetType",
+      "WearableUdpPersistencePolicy.clothingAssetType",
+      "WearableUdpPersistencePolicy.cofSyncOutcome",
+      "WearableUdpPersistencePolicy.copyPermissions",
+      "WearableUdpPersistencePolicy.createTimeoutMs",
+      "WearableUdpPersistencePolicy.existingAssetPlan",
+      "WearableUdpPersistencePolicy.failureAnnouncementIsAssertive",
+      "WearableUdpPersistencePolicy.failureOffersRetry",
+      "WearableUdpPersistencePolicy.fallbackPollDelayMs",
+      "WearableUdpPersistencePolicy.legacyShapeCacheKey",
+      "WearableUdpPersistencePolicy.lifecycleAction",
+      "WearableUdpPersistencePolicy.matchCreation",
+      "WearableUdpPersistencePolicy.matchUpdate",
+      "WearableUdpPersistencePolicy.minimumTouchTargetPt",
+      "WearableUdpPersistencePolicy.pendingCapacity",
+      "WearableUdpPersistencePolicy.register",
+      "WearableUdpPersistencePolicy.targetFolder",
+      "WearableUdpPersistencePolicy.updateTimeoutMs",
+      "WearableUdpPersistencePolicy.wearableInvType"
     ],
     "Linkpoint/WorldHudSlotArchitecturePolicy.swift": [
       "CamSheetModel.bookmarkIdentifiers",

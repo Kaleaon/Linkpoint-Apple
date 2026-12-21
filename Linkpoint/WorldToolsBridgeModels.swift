@@ -29,6 +29,8 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
     public var updateParcelProperties: Bool
     public var updateParcelAccessList: Bool
     public var returnParcelObjects: Bool
+    public var parcelObjectOwners: Bool
+    public var returnParcelObjectsByOwner: Bool
     public var fetchEstateCovenant: Bool
     public var buyParcel: Bool
     public var deedParcel: Bool
@@ -78,6 +80,9 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
     public var groupBans: Bool
     public var groupRoleMutations: Bool
     public var groupInfoUpdate: Bool
+    public var groupLandParcels: Bool
+    public var groupLandContribution: Bool
+    public var groupAccounting: Bool
 
     public init(
         objectProperties: Bool = false,
@@ -98,6 +103,8 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         updateParcelProperties: Bool = false,
         updateParcelAccessList: Bool = false,
         returnParcelObjects: Bool = false,
+        parcelObjectOwners: Bool = false,
+        returnParcelObjectsByOwner: Bool = false,
         fetchEstateCovenant: Bool = false,
         buyParcel: Bool = false,
         deedParcel: Bool = false,
@@ -135,7 +142,10 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         groupEject: Bool = false,
         groupBans: Bool = false,
         groupRoleMutations: Bool = false,
-        groupInfoUpdate: Bool = false
+        groupInfoUpdate: Bool = false,
+        groupLandParcels: Bool = false,
+        groupLandContribution: Bool = false,
+        groupAccounting: Bool = false
     ) {
         self.objectProperties = objectProperties
         self.taskInventory = taskInventory
@@ -155,6 +165,8 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         self.updateParcelProperties = updateParcelProperties
         self.updateParcelAccessList = updateParcelAccessList
         self.returnParcelObjects = returnParcelObjects
+        self.parcelObjectOwners = parcelObjectOwners
+        self.returnParcelObjectsByOwner = returnParcelObjectsByOwner
         self.fetchEstateCovenant = fetchEstateCovenant
         self.buyParcel = buyParcel
         self.deedParcel = deedParcel
@@ -190,6 +202,9 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         self.groupBans = groupBans
         self.groupRoleMutations = groupRoleMutations
         self.groupInfoUpdate = groupInfoUpdate
+        self.groupLandParcels = groupLandParcels
+        self.groupLandContribution = groupLandContribution
+        self.groupAccounting = groupAccounting
     }
 
     public static let none = LinkpointBaseCapabilities()
@@ -213,6 +228,8 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         updateParcelProperties: true,
         updateParcelAccessList: true,
         returnParcelObjects: true,
+        parcelObjectOwners: true,
+        returnParcelObjectsByOwner: true,
         fetchEstateCovenant: true,
         buyParcel: true,
         deedParcel: true,
@@ -247,7 +264,10 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         groupEject: true,
         groupBans: true,
         groupRoleMutations: true,
-        groupInfoUpdate: true
+        groupInfoUpdate: true,
+        groupLandParcels: true,
+        groupLandContribution: true,
+        groupAccounting: true
     )
 
     public static let loadUrlEventSelectors: [String] = [
@@ -305,8 +325,35 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
 
     public var supportsSlice2AnyParcelMutation: Bool {
         updateParcelProperties || updateParcelAccessList || returnParcelObjects
+            || returnParcelObjectsByOwner
             || buyParcel || deedParcel || abandonParcel || sellParcel
     }
+
+    public static let parcelObjectOwnersTimeoutSelectors: [String] = [
+        "requestParcelObjectOwnersLocalId:timeoutMs:completionHandler:",
+        "requestParcelObjectOwnersParcelId:timeoutMs:completionHandler:",
+    ]
+
+    public static let parcelObjectOwnersSimpleSelectors: [String] = [
+        "requestParcelObjectOwnersLocalId:completionHandler:",
+        "requestParcelObjectOwnersParcelId:completionHandler:",
+    ]
+
+    public static let parcelObjectOwnersSelectors: [String] =
+        parcelObjectOwnersTimeoutSelectors + parcelObjectOwnersSimpleSelectors
+
+    public static let returnParcelObjectsByOwnerWithTypeSelectors: [String] = [
+        "returnParcelObjectsLocalId:returnType:ownerIds:",
+        "returnParcelObjectsParcelId:returnType:ownerIds:",
+    ]
+
+    public static let returnParcelObjectsOwnerListOnlySelectors: [String] = [
+        "returnParcelObjectsLocalId:ownerIds:",
+        "returnParcelObjectsParcelId:ownerIds:",
+    ]
+
+    public static let returnParcelObjectsByOwnerSelectors: [String] =
+        returnParcelObjectsByOwnerWithTypeSelectors + returnParcelObjectsOwnerListOnlySelectors
 
     public var supportsCreatorMaterialCommits: Bool {
         objectImageWrite || modifyMaterialParams
@@ -420,6 +467,8 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
                 "returnParcelObjectsLocalId:returnType:",
                 "returnParcelObjectsParcelId:returnType:",
             ]),
+            parcelObjectOwners: hasAny(Self.parcelObjectOwnersSelectors),
+            returnParcelObjectsByOwner: hasAny(Self.returnParcelObjectsByOwnerSelectors),
             fetchEstateCovenant: hasAny([
                 "requestEstateCovenant",
                 "requestEstateCovenantWithCompletionHandler:",
@@ -546,6 +595,18 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
             ]),
             groupInfoUpdate: hasAny([
                 "updateGroupInfoGroupId:charter:showInList:insigniaId:membershipFee:openEnrollment:allowPublish:maturePublish:",
+            ]),
+            groupLandParcels: hasAny([
+                "requestGroupOwnedParcelsGroupId:timeoutMs:completionHandler:",
+                "requestGroupOwnedParcelsGroupId:completionHandler:",
+            ]),
+            groupLandContribution: hasAny([
+                "setGroupContributionGroupId:contribution:",
+            ]),
+            groupAccounting: hasAny([
+                "requestGroupAccountSummaryGroupId:intervalDays:currentInterval:timeoutMs:completionHandler:",
+                "requestGroupAccountDetailsGroupId:intervalDays:currentInterval:timeoutMs:completionHandler:",
+                "requestGroupAccountTransactionsGroupId:intervalDays:currentInterval:timeoutMs:completionHandler:",
             ])
         )
     }

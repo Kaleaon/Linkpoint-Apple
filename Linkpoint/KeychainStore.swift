@@ -1,5 +1,8 @@
 import Foundation
 import Security
+#if canImport(CryptoKit)
+    import CryptoKit
+#endif
 #if canImport(LocalAuthentication)
     import LocalAuthentication
 #endif
@@ -45,6 +48,24 @@ enum KeychainReadResult: Equatable {
     case notFound
     case failure(OSStatus)
 }
+
+/// Outcome of a raw-bytes Keychain read.
+enum KeychainDataReadResult: Equatable {
+    case found(Data)
+    case notFound
+    case failure(OSStatus)
+}
+
+#if canImport(CryptoKit)
+    /// Outcome of a 256-bit symmetric key read or read-or-create operation.
+    /// Fails closed on any Keychain `OSStatus` error so encrypted stores never
+    /// fall back to ephemeral keys or plaintext storage.
+    enum KeychainSymmetricKeyResult {
+        case found(SymmetricKey)
+        case notFound
+        case failure(OSStatus)
+    }
+#endif
 
 /// Why a biometric unlock prompt failed, in iOS terms
 /// (Android 3c2d6b85 maps its prompt error code to
@@ -167,6 +188,7 @@ struct KeychainStore {
     static let shared = KeychainStore()
     static let accessibleValue: CFString = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
     static let savedPasswordService = "linkpoint.saved-password"
+    static let offlineOutboxKeyService = "linkpoint.offline-outbox-key"
     static let savedPasswordAccessControlFlags: SecAccessControlCreateFlags = .userPresence
 
     #if canImport(OSLog)
@@ -306,6 +328,101 @@ struct KeychainStore {
         }
         return status
     }
+
+    // MARK: - Raw Data & 256-bit SymmetricKey (`kSecAttrAccessibleWhenUnlockedThisDeviceOnly`)
+
+    /// Reads raw bytes from the Keychain, preserving `.notFound` vs `.failure(OSStatus)`.
+    func readDataResult(service: String, account: String) -> KeychainDataReadResult {
+        var query = baseQuery(service: service, account: account)
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+
+        var item: CFTypeRef?
+        let status = backend.copyMatching(query as CFDictionary, &item)
+        switch status {
+        case errSecSuccess:
+            guard let data = item as? Data else {
+                recordFailure(operation: "read-data", service: service, status: errSecDecode)
+                return .failure(errSecDecode)
+            }
+            return .found(data)
+        case errSecItemNotFound:
+            return .notFound
+        default:
+            recordFailure(operation: "read-data", service: service, status: status)
+            return .failure(status)
+        }
+    }
+
+    /// Writes raw bytes to the Keychain with `kSecAttrAccessibleWhenUnlockedThisDeviceOnly`
+    /// and without iCloud Keychain sync (`kSecAttrSynchronizable` is never set).
+    @discardableResult
+    func writeData(_ data: Data, service: String, account: String) -> OSStatus {
+        let query = baseQuery(service: service, account: account)
+        let lookupStatus = backend.copyMatching(query as CFDictionary, nil)
+
+        switch lookupStatus {
+        case errSecSuccess:
+            return updateItem(baseQuery: query, data: data, service: service, account: account)
+        case errSecItemNotFound:
+            let addStatus = addItem(baseQuery: query, data: data, service: service)
+            if addStatus == errSecDuplicateItem {
+                return updateItem(baseQuery: query, data: data, service: service, account: account)
+            }
+            return addStatus
+        default:
+            recordFailure(operation: "lookup-data", service: service, status: lookupStatus)
+            return lookupStatus
+        }
+    }
+
+    #if canImport(CryptoKit)
+        /// Reads an existing 256-bit `CryptoKit.SymmetricKey` from the Keychain.
+        /// Fails closed if the stored item is missing, malformed, or inaccessible.
+        func readSymmetricKeyResult(
+            service: String = KeychainStore.offlineOutboxKeyService,
+            account: String
+        ) -> KeychainSymmetricKeyResult {
+            switch readDataResult(service: service, account: account) {
+            case .found(let data):
+                guard data.count == 32 else {
+                    recordFailure(operation: "read-symmetric-key", service: service, status: errSecDecode)
+                    return .failure(errSecDecode)
+                }
+                return .found(SymmetricKey(data: data))
+            case .notFound:
+                return .notFound
+            case .failure(let status):
+                return .failure(status)
+            }
+        }
+
+        /// Reads an existing 256-bit `CryptoKit.SymmetricKey` or generates and persists a new
+        /// device-only key when absent.
+        ///
+        /// Fails closed on any Keychain read or write error (including
+        /// `errSecInteractionNotAllowed` while locked): never overwrites an existing key
+        /// and never returns an ephemeral fallback key.
+        func readOrCreateSymmetricKey(
+            service: String = KeychainStore.offlineOutboxKeyService,
+            account: String
+        ) -> KeychainSymmetricKeyResult {
+            switch readSymmetricKeyResult(service: service, account: account) {
+            case .found(let key):
+                return .found(key)
+            case .failure(let status):
+                return .failure(status)
+            case .notFound:
+                let freshKey = SymmetricKey(size: .bits256)
+                let keyData = freshKey.withUnsafeBytes { Data($0) }
+                let writeStatus = writeData(keyData, service: service, account: account)
+                guard writeStatus == errSecSuccess else {
+                    return .failure(writeStatus)
+                }
+                return .found(freshKey)
+            }
+        }
+    #endif
 
     // MARK: - Biometric-protected saved passwords (`linkpoint.saved-password`)
 
