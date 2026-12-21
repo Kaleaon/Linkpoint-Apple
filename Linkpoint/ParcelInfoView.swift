@@ -32,6 +32,7 @@ struct ParcelInfoView: View {
     @State private var saving = false
     @State private var statusMessage: String?
     @State private var showingAccessSheet = false
+    @State private var showingObjectOwnersSheet = false
     @State private var buyLandPresentation: BuyLandPresentation?
     @State private var sellLandPresentation: SellLandPresentation?
     @State private var showingDeedSheet = false
@@ -231,6 +232,17 @@ struct ParcelInfoView: View {
                     canManageAllowed: capabilities.updateParcelAccessList && canPerform(.manageAllowed),
                     canManageBanned: capabilities.updateParcelAccessList && canPerform(.manageBanned),
                     adminGroups: adminGroups
+                )
+            }
+            .sheet(isPresented: $showingObjectOwnersSheet) {
+                ParcelObjectOwnersSheetView(
+                    parcel: parcel,
+                    adminGroups: adminGroups,
+                    estateOwnerId: effectiveEstateOwnerId,
+                    isGodlike: effectiveIsGodlike,
+                    onStatus: { message in
+                        statusMessage = message
+                    }
                 )
             }
             .sheet(item: $buyLandPresentation) { presentation in
@@ -441,6 +453,18 @@ struct ParcelInfoView: View {
             }
             .disabled(!canManageAccessLists)
             .accessibilityIdentifier("parcel_access_button")
+
+            Button {
+                showingObjectOwnersSheet = true
+            } label: {
+                Label(
+                    ParcelObjectOwnersCopy.manageObjectOwners,
+                    systemImage: "person.3.fill"
+                )
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            }
+            .disabled(parcel == nil)
+            .accessibilityIdentifier("parcel_object_owners_button")
 
             Button(role: .destructive) {
                 pendingReturnKind = .others
@@ -1779,6 +1803,330 @@ private struct ParcelAccessListSheetView: View {
     }
 }
 
+/// Sheet for inspecting per-owner parcel object counts (`ParcelObjectOwnersRequest`, Low 56)
+/// and returning selected owners' prims via `ParcelReturnObjects` `RT_LIST` (`1 << 4`).
+private struct ParcelObjectOwnersSheetView: View {
+    let parcel: ParcelSnapshot?
+    let adminGroups: [ParcelAdminGroup]
+    let estateOwnerId: UUID?
+    let isGodlike: Bool
+    let onStatus: (String) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(TeleportStore.self) private var teleportStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
+
+    @State private var sortOrder: ParcelObjectOwnersSortOrder = .count
+    @State private var selectedOwnerIds: Set<UUID> = []
+    @State private var showingReturnConfirm = false
+    @State private var returning = false
+    @State private var statusMessage: String?
+
+    private var capabilities: LinkpointBaseCapabilities {
+        teleportStore.parcelCapabilities
+    }
+
+    private var sortedOwners: [ParcelObjectOwnerEntry] {
+        ParcelObjectOwnerEntry.sorted(teleportStore.parcelObjectOwners, by: sortOrder)
+    }
+
+    private var selectedEntries: [ParcelObjectOwnerEntry] {
+        sortedOwners.filter { selectedOwnerIds.contains($0.ownerId) }
+    }
+
+    private var selectedPrimTotal: Int {
+        selectedEntries.reduce(0) { $0 + $1.objectCount }
+    }
+
+    private func canReturn(entry: ParcelObjectOwnerEntry) -> Bool {
+        guard let parcel, capabilities.returnParcelObjectsByOwner else { return false }
+        let action = entry.requiredReturnAction(for: parcel.adminParcel)
+        return ParcelAdminGatingPolicy.canPerform(
+            action,
+            parcel: parcel.adminParcel,
+            selfId: lifecycleStore.selfId,
+            groups: adminGroups,
+            estateOwnerId: estateOwnerId,
+            isGodlike: isGodlike
+        )
+    }
+
+    private var canReturnSelected: Bool {
+        !returning
+            && !selectedEntries.isEmpty
+            && capabilities.returnParcelObjectsByOwner
+            && selectedEntries.allSatisfy { canReturn(entry: $0) }
+    }
+
+    private var returnConfirmSpec: ConfirmDestructiveSpec {
+        ConfirmDestructiveUndoPolicy.spec(
+            for: .returnParcelSelectedOwners,
+            name: parcel?.displayName ?? "this parcel",
+            count: selectedEntries.count,
+            primCount: selectedPrimTotal
+        )
+    }
+
+    private var unsupportedNoticeText: String? {
+        if !capabilities.parcelObjectOwners && !capabilities.returnParcelObjectsByOwner {
+            return "Object owner inspection and per-owner returns (RT_LIST) are not yet exported by this linkpoint-base build."
+        }
+        if !capabilities.parcelObjectOwners {
+            return "Object owner queries (ParcelObjectOwnersRequest) are not yet exported by this linkpoint-base build."
+        }
+        if !capabilities.returnParcelObjectsByOwner {
+            return "Per-owner object returns (RT_LIST) are not yet exported by this linkpoint-base build. Destructive return controls are disabled."
+        }
+        return nil
+    }
+
+    var body: some View {
+        List {
+            if let notice = unsupportedNoticeText {
+                Section {
+                    Label(notice, systemImage: "exclamationmark.triangle")
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("parcel_object_owners_unsupported_notice")
+                }
+            }
+
+            Section {
+                Picker(ParcelObjectOwnersCopy.sortBy, selection: $sortOrder) {
+                    ForEach(ParcelObjectOwnersSortOrder.allCases, id: \.self) { order in
+                        Text(order.label).tag(order)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("parcel_object_owners_sort_picker")
+            }
+
+            Section {
+                if teleportStore.parcelObjectOwnersLoading {
+                    Label(ParcelObjectOwnersCopy.loadingOwners, systemImage: "arrow.clockwise")
+                        .linkpointFont(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .frame(minHeight: 44)
+                } else if sortedOwners.isEmpty {
+                    Text(teleportStore.parcelObjectOwnersStatusMessage ?? ParcelObjectOwnersCopy.emptyParcel)
+                        .linkpointFont(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .frame(minHeight: 44, alignment: .leading)
+                } else {
+                    ForEach(sortedOwners) { entry in
+                        ownerRow(entry)
+                    }
+                }
+            } header: {
+                Text(ParcelObjectOwnersCopy.sectionHeader(count: sortedOwners.count))
+                    .accessibilityAddTraits(.isHeader)
+            }
+
+            Section {
+                if !selectedEntries.isEmpty {
+                    Text(ParcelObjectOwnersCopy.selectedSummary(ownerCount: selectedEntries.count, primCount: selectedPrimTotal))
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+
+                Button(role: .destructive) {
+                    showingReturnConfirm = true
+                } label: {
+                    Label(
+                        returning ? ParcelObjectOwnersCopy.returningObjects : ParcelObjectOwnersCopy.returnSelectedObjects,
+                        systemImage: "arrow.uturn.backward.circle"
+                    )
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
+                .disabled(!canReturnSelected)
+                .accessibilityIdentifier("parcel_return_selected_owners_button")
+            }
+
+            if let message = statusMessage ?? teleportStore.parcelObjectOwnersStatusMessage {
+                Section {
+                    Text(message)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                        .linkpointPoliteStatus(message)
+                }
+            }
+        }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button {
+                    refreshOwners()
+                } label: {
+                    Label(ParcelObjectOwnersCopy.refresh, systemImage: "arrow.clockwise")
+                        .frame(minHeight: 44)
+                }
+                .disabled(teleportStore.parcelObjectOwnersLoading || !capabilities.parcelObjectOwners)
+                .accessibilityIdentifier("parcel_object_owners_refresh_button")
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button(L10n.Shell.Common.done.key) { dismiss() }
+                    .frame(minHeight: 44)
+            }
+        }
+        .confirmationDialog(
+            returnConfirmSpec.title,
+            isPresented: $showingReturnConfirm,
+            titleVisibility: .visible
+        ) {
+            Button(returnConfirmSpec.confirmLabel, role: .destructive) {
+                executeReturnSelected()
+            }
+            .accessibilityIdentifier(returnConfirmSpec.confirmAccessibilityId)
+            Button(L10n.Common.cancel.key, role: .cancel) {}
+                .accessibilityIdentifier(returnConfirmSpec.dismissAccessibilityId)
+        } message: {
+            Text(returnConfirmSpec.message)
+        }
+        .task {
+            await loadOwners()
+        }
+        .linkpointSheetChrome(
+            verbatimTitle: ParcelObjectOwnersCopy.sheetTitle,
+            showsDismissButton: false
+        )
+    }
+
+    @ViewBuilder
+    private func ownerRow(_ entry: ParcelObjectOwnerEntry) -> some View {
+        let isSelected = selectedOwnerIds.contains(entry.ownerId)
+        let selectable = canReturn(entry: entry)
+        Button {
+            toggleSelection(entry.ownerId)
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(isSelected ? .accentColor : .secondary)
+                    .opacity(selectable ? 1.0 : 0.35)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(entry.effectiveDisplayName)
+                            .linkpointFont(.body)
+                            .foregroundStyle(.primary)
+                        if entry.isGroupOwned {
+                            Text(ParcelObjectOwnersCopy.groupBadge)
+                                .linkpointFont(.caption2, weight: .semibold)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Color.secondary.opacity(0.18), in: Capsule())
+                        }
+                    }
+                    HStack(spacing: 8) {
+                        Text(ParcelObjectOwnersCopy.primCount(entry.objectCount))
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.secondary)
+                        if let timestamp = entry.mostRecentTimestamp {
+                            Text(timestamp.formatted(date: .abbreviated, time: .shortened))
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        if !selectable, capabilities.returnParcelObjectsByOwner {
+                            Text(ParcelObjectOwnersCopy.readOnlyBadge)
+                                .linkpointFont(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                Spacer()
+            }
+            .frame(minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!selectable)
+    }
+
+    private func toggleSelection(_ ownerId: UUID) {
+        if selectedOwnerIds.contains(ownerId) {
+            selectedOwnerIds.remove(ownerId)
+        } else {
+            selectedOwnerIds.insert(ownerId)
+        }
+    }
+
+    private func refreshOwners() {
+        Task {
+            await loadOwners()
+        }
+    }
+
+    private func loadOwners() async {
+        let outcome = await teleportStore.refreshParcelObjectOwners()
+        switch outcome {
+        case .loaded(let entries):
+            let validIds = Set(entries.map(\.ownerId))
+            selectedOwnerIds = selectedOwnerIds.intersection(validIds)
+            statusMessage = entries.isEmpty
+                ? "No objects found on this parcel."
+                : "Loaded \(entries.count) object \(entries.count == 1 ? "owner" : "owners")."
+        case .unsupported(let message), .failed(let message):
+            selectedOwnerIds.removeAll()
+            statusMessage = message
+        }
+    }
+
+    private func executeReturnSelected() {
+        let ownerIds = selectedEntries.map(\.ownerId)
+        let ownerCount = ownerIds.count
+        let primTotal = selectedPrimTotal
+        guard !ownerIds.isEmpty else { return }
+        returning = true
+        Task {
+            defer { returning = false }
+            let outcome = await teleportStore.returnParcelObjects(
+                forOwnerIds: ownerIds,
+                selfId: lifecycleStore.selfId,
+                groups: adminGroups
+            )
+            switch outcome {
+            case .sent:
+                selectedOwnerIds.removeAll()
+                let message = "Requested return of \(primTotal) \(primTotal == 1 ? "prim" : "prims") for \(ownerCount) \(ownerCount == 1 ? "owner" : "owners")."
+                statusMessage = message
+                onStatus(message)
+            case .notAuthorized:
+                let message = ParcelAdminGatingPolicy.notAuthorizedMessage
+                statusMessage = message
+                onStatus(message)
+            case .unsupported(let message), .failed(let message):
+                statusMessage = message
+                onStatus(message)
+            }
+        }
+    }
+}
+
+private enum ParcelObjectOwnersCopy {
+    static let manageObjectOwners = "Manage Object Owners"
+    static let sheetTitle = "Object Owners"
+    static let sortBy = "Sort By"
+    static let loadingOwners = "Loading object owners\u{2026}"
+    static let emptyParcel = "No objects found on this parcel."
+    static let returnSelectedObjects = "Return Selected Objects"
+    static let returningObjects = "Returning Objects\u{2026}"
+    static let refresh = "Refresh"
+    static let groupBadge = "Group"
+    static let readOnlyBadge = "Read-Only"
+
+    static func sectionHeader(count: Int) -> String {
+        "Object Owners (\(count))"
+    }
+
+    static func primCount(_ count: Int) -> String {
+        "\(count) \(count == 1 ? "prim" : "prims")"
+    }
+
+    static func selectedSummary(ownerCount: Int, primCount: Int) -> String {
+        "Selected: \(ownerCount) \(ownerCount == 1 ? "owner" : "owners") (\(self.primCount(primCount)))"
+    }
+}
+
 private struct IdentifiableMediaUrl: Identifiable {
     let id = UUID()
     let url: URL
@@ -2194,6 +2542,7 @@ private struct BuyLandSheetView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
 
     @State private var buyForGroup: Bool
     @State private var selectedGroupId: UUID?
@@ -2208,6 +2557,10 @@ private struct BuyLandSheetView: View {
     @State private var submitting = false
     @State private var browserTripOutstanding = false
     @State private var lindeXQuoteState: LindeXQuoteState = .idle
+    @State private var spendGuardrailConfig = LindenSpendGuardrailConfig()
+    @State private var spendGuardrailAcknowledged = false
+    @State private var showingSpendGuardrails = false
+    @State private var spendGate = LindenSpendGateCoordinator()
 
     init(
         parcel: ParcelSnapshot,
@@ -2258,10 +2611,40 @@ private struct BuyLandSheetView: View {
         return ParcelAdminGatingPolicy.canBuyForGroup(groupId: selectedGroupId, groups: adminGroups)
     }
 
+    private var isBusy: Bool {
+        submitting || spendGate.isAuthorizing
+    }
+
+    private var spendGateRequest: LindenSpendGateRequest {
+        LindenSpendGateRequest(
+            amountLinden: salePrice,
+            currentBalance: lindenBalance,
+            targetId: buyForGroup ? selectedGroupId : nil,
+            targetName: parcel.displayName,
+            ledger: commerceInventoryStore.spendGuardrailLedger,
+            config: spendGuardrailConfig,
+            acknowledged: spendGuardrailAcknowledged,
+            requireKnownBalance: true,
+            biometricReason: LindenSpendGateCoordinator.biometricPromptReason(
+                amountLinden: salePrice,
+                actionLabel: "land purchase"
+            )
+        )
+    }
+
+    private var spendGateEvaluation: LindenSpendGateEvaluation {
+        spendGate.evaluate(spendGateRequest)
+    }
+
+    private var spendGuardrailGate: SpendGuardrailSheetGate {
+        spendGateEvaluation.guardrailGate
+    }
+
     private var canSubmitPurchase: Bool {
-        !submitting
+        !isBusy
             && validationReason == .valid
             && teleportStore.parcelCapabilities.buyParcel
+            && spendGateEvaluation.canSubmit
     }
 
     /// c808: first blocking validation reason, derived from
@@ -2421,6 +2804,28 @@ private struct BuyLandSheetView: View {
                 Text(LandCommerceCopy.estateCovenantTitle)
                     .accessibilityAddTraits(.isHeader)
             }
+
+            if salePrice > 0,
+               spendGuardrailGate.evaluation.hasAnyAlert || spendGateEvaluation.requiresBiometricPrompt {
+                Section {
+                    SpendGuardrailSectionView(
+                        amountLinden: salePrice,
+                        gate: spendGuardrailGate,
+                        acknowledged: $spendGuardrailAcknowledged,
+                        accessibilityPrefix: "buy_land",
+                        biometricNoticeMessage: spendGateEvaluation.requiresBiometricPrompt
+                            ? LindenSpendGateCoordinator.biometricPromptReason(
+                                amountLinden: salePrice,
+                                actionLabel: "land purchase"
+                            )
+                            : nil,
+                        onOpenSpendGuardrails: {
+                            showingSpendGuardrails = true
+                        },
+                        acknowledgeDisabled: isBusy
+                    )
+                }
+            }
         }
         .linkpointFormSurface()
         .linkpointFont(.body)
@@ -2433,17 +2838,26 @@ private struct BuyLandSheetView: View {
                     cancelCovenantTasks()
                     dismiss()
                 }
-                .disabled(submitting)
+                .disabled(isBusy)
                 .frame(minHeight: 44)
             }
         }
         .onAppear {
+            reloadSpendGuardrailConfig()
             commerceInventoryStore.refreshLindenBalance()
             startCovenantRequest(isRetry: false)
         }
         .onDisappear {
+            spendGate.invalidate()
             cancelCovenantTasks()
         }
+        .sheet(
+            isPresented: $showingSpendGuardrails,
+            onDismiss: { reloadSpendGuardrailConfig() },
+            content: {
+                LindenSpendGuardrailsSettingsView()
+            }
+        )
         .onChange(of: buyForGroup) { _, _ in
             applyClearingEdit(.ownershipMode)
         }
@@ -2454,10 +2868,12 @@ private struct BuyLandSheetView: View {
             applyClearingEdit(.covenantAcceptance)
         }
         .onChange(of: parcel.localId) { _, _ in
+            spendGuardrailAcknowledged = false
             applyClearingEdit(.targetChanged)
             startCovenantRequest(isRetry: false)
         }
         .onChange(of: parcel.salePrice) { _, _ in
+            spendGuardrailAcknowledged = false
             applyClearingEdit(.targetChanged)
         }
         .onChange(of: scenePhase) { _, newPhase in
@@ -2484,17 +2900,19 @@ private struct BuyLandSheetView: View {
             showsDismissButton: false
         )
         .linkpointCommerceConfirmation(
-            canDismiss: !submitting,
-            submitting: submitting,
+            canDismiss: !isBusy,
+            submitting: isBusy,
             onDismissBlocked: {
                 // G-701-1: BuyLand is one of the four
                 // irreversible L$ flows (mirror cycle 700);
-                // it was the only hosted one without the
-                // commerce-confirmation contract, so swipe
-                // could abandon the sheet and Escape had no
-                // blocked feedback. The submitting confirm
-                // title is the existing line; no new string.
-                submissionErrorBanner = "Submitting Purchase\u{2026}"
+                // lock dismissal while biometric confirmation
+                // or submission is active.
+                submissionErrorBanner = spendGate.isAuthorizing
+                    ? LindenSpendGateCoordinator.biometricPromptReason(
+                        amountLinden: salePrice,
+                        actionLabel: "land purchase"
+                    )
+                    : "Submitting Purchase\u{2026}"
             }
         )
         .accessibilityIdentifier("buy_land_sheet")
@@ -2627,7 +3045,7 @@ private struct BuyLandSheetView: View {
             Button {
                 submitPurchase()
             } label: {
-                let buttonLabel = submitting
+                let buttonLabel = isBusy
                     ? "Submitting Purchase\u{2026}"
                     : (buyForGroup ? "Buy for Group (L$ \(salePrice))" : "Buy Land (L$ \(salePrice))")
                 Text(buttonLabel)
@@ -2712,9 +3130,33 @@ private struct BuyLandSheetView: View {
         }
     }
 
+    private func reloadSpendGuardrailConfig() {
+        spendGuardrailConfig = LindenSpendGuardrailStore.load(
+            gridKey: commerceInventoryStore.activeGridKey ?? lifecycleStore.lastGridKey,
+            name: lifecycleStore.signedInDisplayName
+        )
+        spendGuardrailAcknowledged = false
+    }
+
     private func submitPurchase() {
         guard canSubmitPurchase else { return }
+        let request = spendGateRequest
         applyClearingEdit(.submissionSent)
+
+        Task { @MainActor in
+            let outcome = await spendGate.authorize(request)
+            switch outcome {
+            case .authorized:
+                transmitParcelPurchase()
+            case .blocked(let message), .cancelled(let message), .failed(let message):
+                submissionErrorBanner = message
+            case .stale, .busy:
+                return
+            }
+        }
+    }
+
+    private func transmitParcelPurchase() {
         submitting = true
 
         let submissionResult: BuyLandCovenantPurchaseErrorPolicy.SubmissionResult
@@ -2749,6 +3191,12 @@ private struct BuyLandSheetView: View {
                 onStatus(rendered)
             }
         } else {
+            commerceInventoryStore.recordExternalOutgoingSpend(
+                amount: salePrice,
+                targetId: buyForGroup ? selectedGroupId : nil,
+                targetName: parcel.displayName,
+                isResident: false
+            )
             submissionErrorBanner = nil
             if decision.forwardsToStatus {
                 onStatus(localizedPolicyMessage(

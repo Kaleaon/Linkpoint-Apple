@@ -186,4 +186,125 @@ final class UnifiedHudPresentationPolicyTests: XCTestCase {
                                     visibleHudCount: 0,
                                     diagnosticPick: true), .hud)
     }
+
+    func testBringToFrontOrderingNoOpsAndSuppressionInteraction() {
+        var state = P.VisibilityState()
+        XCTAssertNil(state.frontHudId)
+        XCTAssertFalse(state.bringToFront(100))
+
+        state.setVisible(100, true)
+        state.setVisible(200, true)
+        state.setVisible(300, true)
+        XCTAssertEqual(state.visibleIds, [100, 200, 300])
+        XCTAssertEqual(state.frontHudId, 300)
+
+        // Already front-most is a no-op.
+        XCTAssertFalse(state.bringToFront(300))
+        XCTAssertEqual(state.visibleIds, [100, 200, 300])
+
+        // Hidden or unknown HUD is a no-op.
+        state.setVisible(200, false)
+        XCTAssertFalse(state.bringToFront(200))
+        XCTAssertFalse(state.bringToFront(999))
+        XCTAssertEqual(state.visibleIds, [100, 300])
+
+        // Background visible HUD moves to end and becomes frontHudId.
+        XCTAssertTrue(state.bringToFront(100))
+        XCTAssertEqual(state.visibleIds, [300, 100])
+        XCTAssertEqual(state.frontHudId, 100)
+
+        // Suppression captures reordered stack; no-op bringToFront while suppressed keeps token live.
+        let token = state.suppressAllTemporarily()
+        XCTAssertNil(state.frontHudId)
+        XCTAssertFalse(state.bringToFront(300))
+        XCTAssertEqual(
+            state.restore(token, wornIds: [100, 300]),
+            .restored(visibleIds: [300, 100], activeEditHudId: nil)
+        )
+        XCTAssertEqual(state.frontHudId, 100)
+    }
+
+    func testTouchPositionAspectScalingAndInvariance() {
+        let extents = P.Extents(
+            min: P.Vec3(x: -0.05, y: -0.25, z: -0.25),
+            max: P.Vec3(x: 0.05, y: 0.25, z: 0.25)
+        )
+        let localPoint = P.Vec3(x: 0, y: 0.12, z: -0.08)
+        let anchorY = 1.0 // HUD Top Left
+        let anchorZ = 1.0
+
+        // Verify across both landscape (16:9) and portrait (9:16) aspect ratios,
+        // and verify invariance under userScale, pan offsets, and safe-area padding.
+        let viewports: [(width: Double, height: Double)] = [
+            (1600, 900),
+            (390, 844),
+        ]
+        for vp in viewports {
+            let aspect = max(vp.width / vp.height, 0.1)
+            let expectedY = anchorY * aspect + localPoint.y
+            let expectedZ = anchorZ + localPoint.z
+
+            let configs: [(scale: Double, offH: Double, offV: Double, padH: Double, padTop: Double, padBottom: Double)] = [
+                (1.0, 0.0, 0.0, 0.0, 0.0, 0.0),
+                (1.75, 0.18, -0.12, 0.06, 0.08, 0.04),
+                (0.5, -0.25, 0.22, 0.12, 0.15, 0.10),
+            ]
+            for cfg in configs {
+                let m = P.fitMatrix(
+                    extents: extents,
+                    userScale: cfg.scale,
+                    offsetH: cfg.offH,
+                    offsetV: cfg.offV,
+                    anchorY: anchorY,
+                    anchorZ: anchorZ,
+                    aspect: aspect,
+                    paddingH: cfg.padH,
+                    paddingTop: cfg.padTop,
+                    paddingBottom: cfg.padBottom
+                )
+                let viewPt = P.project(localPoint, matrix: m)
+                let touchX = ((viewPt.x / aspect) + 1.0) * 0.5 * vp.width
+                let touchY = (1.0 - viewPt.y) * 0.5 * vp.height
+
+                let pos = P.touchPosition(
+                    touchX: touchX,
+                    touchY: touchY,
+                    viewportWidth: vp.width,
+                    viewportHeight: vp.height,
+                    anchorY: anchorY,
+                    anchorZ: anchorZ,
+                    userScale: cfg.scale,
+                    offsetH: cfg.offH,
+                    offsetV: cfg.offV,
+                    paddingH: cfg.padH,
+                    paddingTop: cfg.padTop,
+                    paddingBottom: cfg.padBottom
+                )
+                XCTAssertEqual(pos.x, 0, accuracy: 1e-9)
+                XCTAssertEqual(pos.y, expectedY, accuracy: 1e-9)
+                XCTAssertEqual(pos.z, expectedZ, accuracy: 1e-9)
+            }
+        }
+    }
+
+    func testTouchPositionNonFiniteAndDegenerateGuards() {
+        let pos = P.touchPosition(
+            touchX: .nan,
+            touchY: .infinity,
+            viewportWidth: 0,
+            viewportHeight: -10,
+            anchorY: .nan,
+            anchorZ: .infinity,
+            userScale: .nan,
+            offsetH: .infinity,
+            offsetV: -.infinity,
+            paddingH: .nan,
+            paddingTop: .infinity,
+            paddingBottom: -.infinity
+        )
+        XCTAssertTrue(pos.isFinite)
+        XCTAssertEqual(pos.x, 0)
+        XCTAssertEqual(pos.y, 0, accuracy: 1e-9)
+        XCTAssertEqual(pos.z, 0, accuracy: 1e-9)
+    }
 }

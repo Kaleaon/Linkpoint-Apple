@@ -176,6 +176,9 @@ struct WorldPrimFaceAppearance: Equatable {
     var normalTransform: WorldPbrTextureTransform
     var metallicRoughnessTransform: WorldPbrTextureTransform
     var emissiveTransform: WorldPbrTextureTransform
+    var bump: Int
+    var shiny: Int
+    var texGen: Int
 
     init(
         faceIndex: Int = 0,
@@ -201,7 +204,10 @@ struct WorldPrimFaceAppearance: Equatable {
         baseColorTransform: WorldPbrTextureTransform = .identity,
         normalTransform: WorldPbrTextureTransform = .identity,
         metallicRoughnessTransform: WorldPbrTextureTransform = .identity,
-        emissiveTransform: WorldPbrTextureTransform = .identity
+        emissiveTransform: WorldPbrTextureTransform = .identity,
+        bump: Int = 0,
+        shiny: Int = 0,
+        texGen: Int = 0
     ) {
         self.faceIndex = faceIndex
         self.textureId = textureId
@@ -227,6 +233,9 @@ struct WorldPrimFaceAppearance: Equatable {
         self.normalTransform = normalTransform
         self.metallicRoughnessTransform = metallicRoughnessTransform
         self.emissiveTransform = emissiveTransform
+        self.bump = bump
+        self.shiny = shiny
+        self.texGen = texGen
     }
 }
 
@@ -525,6 +534,7 @@ struct WorldLiveSceneSnapshot: Equatable {
     var waterPrims: [WorldWaterPrimSurface]
     var animeshRecords: [WorldAnimeshRecord]
     var particleEmitters: [WorldParticleEmitterSpec]
+    var activeSoundObjectIds: Set<UUID>
     var selfAvatarPosition: SIMD3<Float>?
     var selfAvatarLocalId: Int64?
 
@@ -541,6 +551,7 @@ struct WorldLiveSceneSnapshot: Equatable {
         waterPrims: [WorldWaterPrimSurface] = [],
         animeshRecords: [WorldAnimeshRecord] = [],
         particleEmitters: [WorldParticleEmitterSpec] = [],
+        activeSoundObjectIds: Set<UUID> = [],
         selfAvatarPosition: SIMD3<Float>? = nil,
         selfAvatarLocalId: Int64? = nil
     ) {
@@ -556,8 +567,31 @@ struct WorldLiveSceneSnapshot: Equatable {
         self.waterPrims = waterPrims
         self.animeshRecords = animeshRecords
         self.particleEmitters = particleEmitters
+        self.activeSoundObjectIds = activeSoundObjectIds
         self.selfAvatarPosition = selfAvatarPosition
         self.selfAvatarLocalId = selfAvatarLocalId
+    }
+}
+
+/// Second Life `PCode` byte constants matching `BuildStudioTextureLogic` and `ObjectUpdate`.
+enum PCode {
+    static let prim: Int = 9
+    static let avatar: Int = 47
+    static let grass: Int = 95
+    static let newTree: Int = 111
+    static let particleSystem: Int = 143
+    static let tree: Int = 255
+
+    static func isTree(_ pcode: Int) -> Bool {
+        pcode == tree || pcode == newTree
+    }
+
+    static func isGrass(_ pcode: Int) -> Bool {
+        pcode == grass
+    }
+
+    static func isFoliage(_ pcode: Int) -> Bool {
+        isTree(pcode) || isGrass(pcode)
     }
 }
 
@@ -596,8 +630,19 @@ struct WorldRenderPrim: Equatable, Identifiable {
     var velocity: SIMD3<Float>
     var flexibleParams: FlexibleParams?
     var clickAction: Int
+    var isPhysical: Bool
+    var isTouchScripted: Bool
+    var hasSound: Bool
+    var hasMedia: Bool
+    var hasParticles: Bool
+    var isMirror: Bool
+    var pcode: Int
+    var treeSpecies: Int?
 
     var id: Int64 { localId }
+    var isTree: Bool { PCode.isTree(pcode) }
+    var isGrass: Bool { PCode.isGrass(pcode) }
+    var isFoliage: Bool { PCode.isFoliage(pcode) }
 
     init(
         localId: Int64,
@@ -632,7 +677,15 @@ struct WorldRenderPrim: Equatable, Identifiable {
         isFlying: Bool = false,
         velocity: SIMD3<Float> = SIMD3<Float>(0, 0, 0),
         flexibleParams: FlexibleParams? = nil,
-        clickAction: Int = 0
+        clickAction: Int = 0,
+        isPhysical: Bool = false,
+        isTouchScripted: Bool = false,
+        hasSound: Bool = false,
+        hasMedia: Bool = false,
+        hasParticles: Bool = false,
+        isMirror: Bool = false,
+        pcode: Int = PCode.prim,
+        treeSpecies: Int? = nil
     ) {
         self.localId = localId
         self.fullId = fullId
@@ -667,6 +720,14 @@ struct WorldRenderPrim: Equatable, Identifiable {
         self.velocity = velocity
         self.flexibleParams = flexibleParams
         self.clickAction = clickAction
+        self.isPhysical = isPhysical
+        self.isTouchScripted = isTouchScripted
+        self.hasSound = hasSound
+        self.hasMedia = hasMedia
+        self.hasParticles = hasParticles
+        self.isMirror = isMirror
+        self.pcode = isAvatar && pcode == PCode.prim ? PCode.avatar : pcode
+        self.treeSpecies = treeSpecies
     }
 
     /// Resolve texture appearance for a specific face index.
@@ -733,6 +794,8 @@ struct WorldPickResult: Equatable {
     var worldPosition: SIMD3<Float>
     var distanceMeters: Float
     var clickAction: Int
+    var hudRootLocalId: Int64?
+    var hudTouchPosition: SIMD3<Float>?
 
     var resolvedClickAction: WorldClickAction {
         WorldClickAction.fromWireValue(clickAction)
@@ -752,7 +815,9 @@ struct WorldPickResult: Equatable {
         st: SIMD2<Float>,
         worldPosition: SIMD3<Float>,
         distanceMeters: Float,
-        clickAction: Int = 0
+        clickAction: Int = 0,
+        hudRootLocalId: Int64? = nil,
+        hudTouchPosition: SIMD3<Float>? = nil
     ) {
         self.localId = localId
         self.fullId = fullId
@@ -768,6 +833,8 @@ struct WorldPickResult: Equatable {
         self.worldPosition = worldPosition
         self.distanceMeters = distanceMeters
         self.clickAction = clickAction
+        self.hudRootLocalId = hudRootLocalId
+        self.hudTouchPosition = hudTouchPosition
     }
 }
 
@@ -1213,6 +1280,8 @@ protocol WorldRenderEngine: AnyObject {
     func resetHudLayout()
     /// Select a worn HUD by local id, or nil to hide.
     func selectHud(localId: Int64?)
+    /// Promote an already-visible worn HUD to the front visual and pick layer.
+    func bringHudToFront(localId: Int64)
     /// Explicitly show or hide a worn HUD by root local id.
     func setHudVisible(localId: Int64, visible: Bool)
     /// Compute per-HUD render & pick plans for all currently visible multi-prim HUD linksets.
@@ -1254,6 +1323,11 @@ protocol WorldRenderEngine: AnyObject {
     /// Apply live graphics quality settings (SSAO, SSR, anti-aliasing, shadows, glow, draw distance)
     /// to the active renderer without recreating the engine.
     func applyGraphicsSettings(_ snapshot: GraphicsQualitySnapshot)
+    /// Update live Highlight Transparent and six-category Beacons overlay state without rebuilding the scene.
+    func updateInspectionOverlays(
+        highlightTransparent: Bool,
+        beacons: BeaconOverlaySettings
+    )
     /// Update local self-avatar bone rotation overrides (never applied to remote avatars or Animesh).
     func updateSelfPoserOverrides(_ overrides: [String: PoserQuat])
     /// Update per-avatar JellyDoll render overrides (`Always Render` / `Do Not Render`).
@@ -2824,6 +2898,25 @@ enum WorldSceneRayPicker {
 
             if let best = bestHit {
                 let hitPos = rayOrigin + rayDir * best.hit.t
+                let projectedTouch = UnifiedHudPresentationPolicy.touchPosition(
+                    touchX: Double(point.x),
+                    touchY: Double(point.y),
+                    viewportWidth: Double(viewportSize.x),
+                    viewportHeight: Double(viewportSize.y),
+                    anchorY: plan.linkset.anchorY,
+                    anchorZ: plan.linkset.anchorZ,
+                    userScale: plan.userScale,
+                    offsetH: plan.offsetH,
+                    offsetV: plan.offsetV,
+                    paddingH: plan.paddingH,
+                    paddingTop: plan.paddingTop,
+                    paddingBottom: plan.paddingBottom
+                )
+                let hudTouchPos = SIMD3<Float>(
+                    Float(projectedTouch.x),
+                    Float(projectedTouch.y),
+                    Float(projectedTouch.z)
+                )
                 return WorldPickResult(
                     localId: best.prim.localId,
                     fullId: best.prim.fullId,
@@ -2838,7 +2931,9 @@ enum WorldSceneRayPicker {
                     st: best.hit.uv,
                     worldPosition: hitPos,
                     distanceMeters: best.hit.t,
-                    clickAction: best.prim.clickAction
+                    clickAction: best.prim.clickAction,
+                    hudRootLocalId: plan.linkset.rootLocalId,
+                    hudTouchPosition: hudTouchPos
                 )
             }
         }
@@ -3479,6 +3574,9 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     private(set) var selfAvatarRigRevision: UInt64 = 0
     private(set) var lastSyncedSceneVersion: Int64 = -1
     private(set) var appliedGraphicsSettings: GraphicsQualitySnapshot = GraphicsPreset.recommended.toSnapshot()
+    private(set) var highlightTransparentEnabled: Bool = false
+    private(set) var beaconSettings: BeaconOverlaySettings = .default
+    private(set) var activeSoundObjectIds: Set<UUID> = []
     private(set) var cinematicLook: ResolvedCinematicLook = CinematicLookState().resolve()
     private(set) var effectiveDepthOfFieldEnabled: Bool = false
     private(set) var isDepthOfFieldThermalCapped: Bool = false
@@ -3510,6 +3608,8 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     var measuredVramMb: Int = 0
     /// Measured culled object count from the active culling pipeline.
     var measuredCulledCount: Int = 0
+    /// Optional per-frame drawn object count supplied by the active culling pipeline.
+    var measuredDrawnCount: Int?
     /// Optional per-frame drawn records supplied by the active culling pipeline.
     var measuredDrawnRecords: [DiagnosticDrawnRecord]?
     /// Optional per-frame visible avatar count supplied by the active culling pipeline.
@@ -4199,45 +4299,12 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         )
     }
 
-    /// Record live culling counts and drawn records into `BaseWorldRenderEngine` diagnostics.
+    /// Record live culling counts into `BaseWorldRenderEngine` diagnostics
+    /// without allocating per-object `DiagnosticDrawnRecord` arrays.
     func recordCullingDiagnostics(from result: SceneCullingResult) {
         measuredCulledCount = result.culledCount
         measuredAvatarCount = result.avatarsCount
-        var records: [DiagnosticDrawnRecord] = []
-        records.reserveCapacity(result.candidates.count)
-        for candidate in result.candidates {
-            let localId = candidate.object.localId
-            if let prim = primsByLocalId[localId] {
-                let kind: String
-                let skinning: String
-                if prim.isAvatar {
-                    kind = "avatar"
-                    skinning = "cpu"
-                } else if prim.isAnimesh && PoseRiggedUnifyPolicy.tracksAnimesh(sculpt: prim.sculptKind) {
-                    kind = "animesh"
-                    skinning = "cpu"
-                } else {
-                    kind = prim.sculptAssetId != nil ? "mesh" : "prim"
-                    skinning = "rigid"
-                }
-                records.append(DiagnosticDrawnRecord(
-                    localId: prim.localId,
-                    geometryKind: kind,
-                    meshLod: nil,
-                    skinningMode: skinning,
-                    faceCount: max(prim.faceAppearances.count, 1)
-                ))
-            } else {
-                records.append(DiagnosticDrawnRecord(
-                    localId: localId,
-                    geometryKind: candidate.object.isAvatar ? "avatar" : (candidate.object.isMesh ? "mesh" : "prim"),
-                    meshLod: nil,
-                    skinningMode: candidate.object.isAvatar ? "cpu" : "rigid",
-                    faceCount: 1
-                ))
-            }
-        }
-        measuredDrawnRecords = records
+        measuredDrawnCount = result.candidates.count
     }
 
     var cameraPose: WorldEngineCameraPose {
@@ -4251,34 +4318,14 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     }
 
     var diagnosticsSnapshot: SceneDiagnosticsSnapshot {
-        let records = measuredDrawnRecords ?? scenePrims.map { prim -> DiagnosticDrawnRecord in
-            let kind: String
-            let skinning: String
-            if prim.isAvatar {
-                kind = "avatar"
-                skinning = "cpu"
-            } else if prim.isAnimesh && PoseRiggedUnifyPolicy.tracksAnimesh(sculpt: prim.sculptKind) {
-                kind = "animesh"
-                skinning = "cpu"
-            } else {
-                kind = prim.sculptAssetId != nil ? "mesh" : "prim"
-                skinning = "rigid"
-            }
-            return DiagnosticDrawnRecord(
-                localId: prim.localId,
-                geometryKind: kind,
-                meshLod: nil,
-                skinningMode: skinning,
-                faceCount: max(prim.faceAppearances.count, 1)
-            )
-        }
+        let drawnCount = measuredDrawnCount ?? measuredDrawnRecords?.count ?? scenePrims.count
         let avatarCount = measuredAvatarCount ?? scenePrims.filter(\.isAvatar).count
         let jellyDollCount = avatarPoseCoordinator.trackedAvatarIds.reduce(0) { acc, id in
             acc + (avatarPoseCoordinator.state(for: id).jellyDolled ? 1 : 0)
         }
         return SceneDiagnostics.buildSnapshot(
             backend: backend,
-            drawn: records,
+            drawnCount: drawnCount,
             objectsInRegion: scenePrims.count,
             culled: measuredCulledCount,
             avatars: avatarCount,
@@ -4650,10 +4697,19 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         if let localId {
             let uid = UInt64(bitPattern: localId)
             hudVisibilityState.setVisible(uid, true)
+            _ = hudVisibilityState.bringToFront(uid)
             hudVisibilityState.setActiveEdit(uid)
         } else {
             hudVisibilityState.setActiveEdit(nil)
         }
+        noteHudOverlayChanged()
+        onVirtualNodesInvalidated?()
+    }
+
+    func bringHudToFront(localId: Int64) {
+        let uid = UInt64(bitPattern: localId)
+        guard hudVisibilityState.bringToFront(uid) else { return }
+        hudSuppressionToken = nil
         noteHudOverlayChanged()
         onVirtualNodesInvalidated?()
     }
@@ -4775,6 +4831,7 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         waterState = snapshot.waterState
         waterPrims = snapshot.waterPrims
         animeshRecords = snapshot.animeshRecords
+        activeSoundObjectIds = snapshot.activeSoundObjectIds
         selfAvatarLocalId = snapshot.selfAvatarLocalId
         if let selfPos = snapshot.selfAvatarPosition {
             avatarPosition = selfPos
@@ -4790,6 +4847,14 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         appliedGraphicsSettings = snapshot.clamped()
         avatarPoseCoordinator.maxAvatarComplexity = appliedGraphicsSettings.maxAvatarComplexity
         recomputeEffectiveDepthOfField()
+    }
+
+    func updateInspectionOverlays(
+        highlightTransparent: Bool,
+        beacons: BeaconOverlaySettings
+    ) {
+        highlightTransparentEnabled = highlightTransparent
+        beaconSettings = beacons
     }
 
     func pickObject(at point: SIMD2<Float>, viewportSize: SIMD2<Float>) -> WorldPickResult? {

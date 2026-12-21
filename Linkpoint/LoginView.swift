@@ -993,36 +993,42 @@ struct LoginView: View {
                     Text(verbatim: grid.loginUrl)
                         .linkpointFont(12)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .accessibleLineLimit(1)
                         .truncationMode(.middle)
-                    HStack(spacing: 12) {
-                        Button {
-                            openEditCustomGridForm()
-                        } label: {
-                            Text(L10n.Login.editCustomGrid.key)
+                    AccessibleAdaptiveStack(
+                        horizontalAlignment: .center,
+                        verticalAlignment: .leading,
+                        spacing: 12,
+                        verticalSpacing: 8
+                    ) {
+                        AccessibleFittingStack(spacing: 12, verticalSpacing: 8) {
+                            Button {
+                                openEditCustomGridForm()
+                            } label: {
+                                Text(L10n.Login.editCustomGrid.key)
+                                    .linkpointFont(13)
+                            }
+                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                            .disabled(working || refreshingCustomGrid)
+                            .accessibilityLabel(Text(L10n.Login.editCustomGrid.key))
+                            .accessibilityIdentifier("login_edit_custom_grid")
+
+                            Button {
+                                refreshSelectedCustomGrid()
+                            } label: {
+                                Text(
+                                    refreshingCustomGrid
+                                        ? L10n.Login.refreshingGridInfo.key
+                                        : L10n.Login.refreshCustomGrid.key
+                                )
                                 .linkpointFont(13)
+                            }
+                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                            .disabled(working || refreshingCustomGrid)
+                            .accessibilityLabel(Text(L10n.Login.refreshCustomGrid.key))
+                            .accessibilityIdentifier("login_refresh_custom_grid")
                         }
-                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                        .disabled(working || refreshingCustomGrid)
-                        .accessibilityLabel(Text(L10n.Login.editCustomGrid.key))
-                        .accessibilityIdentifier("login_edit_custom_grid")
-
-                        Button {
-                            refreshSelectedCustomGrid()
-                        } label: {
-                            Text(
-                                refreshingCustomGrid
-                                    ? L10n.Login.refreshingGridInfo.key
-                                    : L10n.Login.refreshCustomGrid.key
-                            )
-                            .linkpointFont(13)
-                        }
-                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                        .disabled(working || refreshingCustomGrid)
-                        .accessibilityLabel(Text(L10n.Login.refreshCustomGrid.key))
-                        .accessibilityIdentifier("login_refresh_custom_grid")
-
-                        Spacer()
+                        .frame(maxWidth: .infinity, alignment: .leading)
 
                         Button(role: .destructive) {
                             requestDeleteSelectedCustomGrid()
@@ -1244,7 +1250,11 @@ struct LoginView: View {
                         .linkpointFont(12)
                         .foregroundStyle(.secondary)
                         .linkpointHeading(.h2)
-                    HStack(spacing: 8) {
+                    AccessibleAdaptiveStack(
+                        horizontalAlignment: .center,
+                        verticalAlignment: .leading,
+                        spacing: 8
+                    ) {
                         Menu {
                             Button(L10n.Shell.Login.customProfile.key) { applyProfile(nil) }
                             ForEach(profiles, id: \.label) { profile in
@@ -1253,38 +1263,40 @@ struct LoginView: View {
                         } label: {
                             HStack {
                                 Text(selectedProfile.map(profileChipLabel) ?? L10n.Shell.Login.customProfile.localized(in: locale))
-                                    .lineLimit(1)
+                                    .accessibleLineLimit(1)
                                     .truncationMode(.tail)
                                 Spacer()
                                 Image(systemName: "chevron.up.chevron.down")
                                     .foregroundStyle(.secondary)
                             }
                             .padding(.horizontal, 12)
-                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                            .frame(maxWidth: .infinity, minHeight: AccessibleControlsDefaults.minControlRowHeight, alignment: .leading)
                             .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
                         }
                         .layoutPriority(1)
                         .disabled(working)
                         .accessibilityLabel(Text(LocalizedStringKey("login.select_saved_profile")))
                         .accessibilityIdentifier("login_profile_picker")
-                        Button { saveProfileFromForm() } label: {
-                            Text(LocalizedStringKey("login.save_profile"))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.75)
+                        AccessibleFittingStack(spacing: 8) {
+                            Button { saveProfileFromForm() } label: {
+                                Text(LocalizedStringKey("login.save_profile"))
+                                    .accessibleLineLimit(1)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.large)
+                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                            .disabled(working || name.trimmingCharacters(in: .whitespaces).isEmpty)
+                            .accessibilityIdentifier("login_save_profile")
+                            Button(role: .destructive) { requestRemoveSelectedProfile() } label: {
+                                Text(L10n.Login.removeProfile.key)
+                                    .accessibleLineLimit(1)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.large)
+                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                            .disabled(working || selectedProfile == nil)
+                            .accessibilityIdentifier("login_remove_profile")
                         }
-                        .buttonStyle(.bordered)
-                        .controlSize(.large)
-                        .disabled(working || name.trimmingCharacters(in: .whitespaces).isEmpty)
-                        .accessibilityIdentifier("login_save_profile")
-                        Button(role: .destructive) { requestRemoveSelectedProfile() } label: {
-                            Text(L10n.Login.removeProfile.key)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.75)
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.large)
-                        .disabled(working || selectedProfile == nil)
-                        .accessibilityIdentifier("login_remove_profile")
                     }
                 }
                 .padding(.top, 6)
@@ -1327,8 +1339,7 @@ struct LoginView: View {
                 Spacer()
                 Button { saveProfileFromForm() } label: {
                     Text(L10n.Common.save.key)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
+                        .accessibleLineLimit(1)
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)

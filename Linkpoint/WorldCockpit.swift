@@ -93,6 +93,7 @@ enum WorldCockpitTool: Equatable {
     case eepEditor
     case places
     case animationExplorer
+    case beacons
 }
 
 // MARK: - State (pure, testable)
@@ -147,9 +148,11 @@ struct WorldCockpitState: Equatable {
     /// a developer-mode setting lands — Inspect 3D hides.
     var developerMode: Bool = false
     /// A render-filter override is active (Android
-    /// `renderFilterState.hasActiveOverrides`). False until
-    /// the renderer leg feeds it.
+    /// `renderFilterState.hasActiveOverrides`). True when Highlight
+    /// Transparent or any Beacon category is active.
     var hasActiveRenderFilterOverrides: Bool = false
+    /// Highlight Transparent debug overlay is active.
+    var highlightTransparentEnabled: Bool = false
     /// Diagnostic pick mode on (Android `diagnosticPickMode`).
     /// False until the diagnostics leg feeds it.
     var diagnosticPickMode: Bool = false

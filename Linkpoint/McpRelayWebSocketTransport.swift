@@ -139,6 +139,9 @@ public final class McpRelayWebSocketTransport: NSObject, McpRelayTransporting, U
         snapshot.callback?(connectingState)
 
         let config = URLSessionConfiguration.ephemeral
+        config.urlCache = nil
+        config.httpCookieStorage = nil
+        config.httpShouldSetCookies = false
         config.timeoutIntervalForRequest = TimeInterval(McpRelayClientPolicy.connectTimeoutSeconds)
         config.waitsForConnectivity = McpRelayClientPolicy.retryOnConnectionFailure
 
@@ -312,6 +315,18 @@ public final class McpRelayWebSocketTransport: NSObject, McpRelayTransporting, U
             self.reconnectWorkItem = workItem
         }
         retryQueue.asyncAfter(deadline: .now() + .seconds(delay), execute: workItem)
+    }
+
+    // MARK: - URLSessionTaskDelegate
+
+    public func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        completionHandler(nil)
     }
 
     // MARK: - URLSessionWebSocketDelegate
