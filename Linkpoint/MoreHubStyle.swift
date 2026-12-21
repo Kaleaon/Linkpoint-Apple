@@ -981,7 +981,7 @@ struct MoreSectionTitleView: View {
                                 ? theme.scheme.secondary.color
                                 : theme.scheme.primary.color
                         )
-                        .lineLimit(1)
+                        .accessibleLineLimit(1)
                         .linkpointHeading(.h2)
                 #else
                     Text(theme.header(title))
@@ -992,7 +992,7 @@ struct MoreSectionTitleView: View {
                                 ? theme.scheme.secondary.color
                                 : theme.scheme.primary.color
                         )
-                        .lineLimit(1)
+                        .accessibleLineLimit(1)
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityHeading(.h2)
                 #endif
@@ -1595,7 +1595,7 @@ struct MoreHubView: View {
                         .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                         .frame(minWidth: 44, minHeight: 44)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.linkpointFocusableCircle)
                 .accessibilityLabel(L10n.Inventory.clearSearch.key)
                 .accessibilityIdentifier("more_hub_search_clear")
             }
@@ -1620,8 +1620,13 @@ struct MoreHubView: View {
         return Button(action: onOpenProfile) {
             HStack(spacing: MoreHubStyle.rowContentSpacing) {
                 avatarBox(chrome)
-                VStack(alignment: .leading, spacing: 0) {
-                    HStack(spacing: MoreHubStyle.titleStatusSpacing) {
+                VStack(alignment: .leading, spacing: 2) {
+                    AccessibleAdaptiveStack(
+                        horizontalAlignment: .center,
+                        verticalAlignment: .leading,
+                        spacing: MoreHubStyle.titleStatusSpacing,
+                        verticalSpacing: 4
+                    ) {
                         Text(MoreHubStyle.residentTitle(
                             accountLabel: accountLabel, navChrome: chrome
                         ))
@@ -1632,24 +1637,27 @@ struct MoreHubView: View {
                                 ? theme.scheme.primary.color
                                 : theme.scheme.onSurface.color
                         )
-                        .lineLimit(1)
-                        Circle()
-                            .fill(presenceStatus.dotColor(theme.scheme))
-                            .frame(
-                                width: MoreHubStyle.presenceDotSize,
-                                height: MoreHubStyle.presenceDotSize
-                            )
-                        Text(MoreHubStyle.presenceLabel(
-                            presenceStatus,
-                            uppercaseHeaders: layout.uppercaseHeaders
-                        ))
-                        .linkpointFont(.caption)
-                        .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                        .accessibleLineLimit(1)
+                        HStack(spacing: MoreHubStyle.titleStatusSpacing) {
+                            Circle()
+                                .fill(presenceStatus.dotColor(theme.scheme))
+                                .frame(
+                                    width: MoreHubStyle.presenceDotSize,
+                                    height: MoreHubStyle.presenceDotSize
+                                )
+                            Text(MoreHubStyle.presenceLabel(
+                                presenceStatus,
+                                uppercaseHeaders: layout.uppercaseHeaders
+                            ))
+                            .linkpointFont(.caption)
+                            .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                            .accessibleLineLimit(1)
+                        }
                     }
                     Text(L10n.Shell.More.myProfileBioPicksClassifieds.key)
                         .linkpointFont(.subheadline)
                         .foregroundStyle(theme.scheme.onSurfaceVariant.color)
-                        .lineLimit(1)
+                        .accessibleLineLimit(1)
                 }
                 Spacer()
                 DirectionalIcon(.chevronForward)
@@ -1663,7 +1671,7 @@ struct MoreHubView: View {
             .padding(.horizontal, MoreHubStyle.profileRowHPadding)
             .padding(.vertical, MoreHubStyle.profileRowVPadding)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.linkpointFocusable(cornerRadius: radius))
         .background(
             MoreHubStyle.profileSurface(chrome).color(theme.scheme),
             in: RoundedRectangle(cornerRadius: radius)
@@ -1711,7 +1719,7 @@ struct MoreHubView: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: radius))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.linkpointFocusable(cornerRadius: radius))
         .accessibilityIdentifier("more_item_mcp_agent")
     }
 
@@ -1740,7 +1748,11 @@ struct MoreHubView: View {
         let rows = tiles.chunked(into: 2)
         return VStack(spacing: MoreHubStyle.quickTileRowSpacing) {
             ForEach(rows.indices, id: \.self) { rowIndex in
-                HStack(spacing: MoreHubStyle.quickTileRowSpacing) {
+                AccessibleAdaptiveStack(
+                    horizontalAlignment: .center,
+                    verticalAlignment: .leading,
+                    spacing: MoreHubStyle.quickTileRowSpacing
+                ) {
                     ForEach(rows[rowIndex], id: \.self) { tile in
                         quickTile(tile)
                     }
@@ -1780,11 +1792,11 @@ struct MoreHubView: View {
                     Text(theme.header(tile.localizedShortTitle(in: locale)))
                         .linkpointFont(.subheadline)
                         .fontWeight(.semibold)
-                        .lineLimit(1)
+                        .accessibleLineLimit(1)
                     Text(tile.localizedSubtitle(in: locale))
                         .linkpointFont(.caption)
                         .foregroundStyle(theme.scheme.onSurfaceVariant.color)
-                        .lineLimit(1)
+                        .accessibleLineLimit(1)
                 }
                 Spacer()
             }
@@ -1792,7 +1804,7 @@ struct MoreHubView: View {
             .padding(.vertical, MoreHubStyle.tilePaddingV)
             .frame(minHeight: MoreHubStyle.tileMinHeight)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.linkpointFocusable(cornerRadius: radius))
         .frame(maxWidth: .infinity)
         .background(
             MoreHubStyle.tileSurface(chrome).color(theme.scheme),
@@ -1852,7 +1864,7 @@ struct MoreHubView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(screen.localizedLabel(in: locale, parcelMutationAvailable: parcelMutationAvailable))
                         .linkpointFont(.body)
-                        .lineLimit(1)
+                        .accessibleLineLimit(1)
                     let localizedSub = screen.localizedSubtitle(
                         in: locale,
                         parcelMutationAvailable: parcelMutationAvailable
@@ -1861,7 +1873,7 @@ struct MoreHubView: View {
                         Text(localizedSub)
                             .linkpointFont(.subheadline)
                             .foregroundStyle(theme.scheme.onSurfaceVariant.color)
-                            .lineLimit(1)
+                            .accessibleLineLimit(1)
                     }
                 }
                 Spacer()
@@ -1874,7 +1886,7 @@ struct MoreHubView: View {
             .padding(.vertical, MoreHubStyle.rowPaddingV)
             .frame(minHeight: MoreHubStyle.rowMinHeight)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.linkpointFocusableRectangle)
         .accessibilityIdentifier(screen.testTag)
     }
 
@@ -1927,11 +1939,11 @@ struct MoreHubView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(item.localizedTitle(in: locale))
                         .linkpointFont(.body)
-                        .lineLimit(1)
+                        .accessibleLineLimit(1)
                     Text(item.localizedSubtitle(in: locale))
                         .linkpointFont(.subheadline)
                         .foregroundStyle(theme.scheme.onSurfaceVariant.color)
-                        .lineLimit(1)
+                        .accessibleLineLimit(1)
                 }
                 Spacer()
                 DirectionalIcon(.chevronForward)
@@ -1943,7 +1955,7 @@ struct MoreHubView: View {
             .padding(.vertical, MoreHubStyle.rowPaddingV)
             .frame(minHeight: MoreHubStyle.rowMinHeight)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.linkpointFocusableRectangle)
         .accessibilityIdentifier("more_search_setting_\(item.destinationId)")
     }
 

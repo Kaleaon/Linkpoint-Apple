@@ -397,7 +397,18 @@ import os
         private let isAssetFetchAllowed: () -> Bool
         private let blacklistedSoundIdsProvider: () -> Set<UUID>
         private let objectPositionProvider: (UUID) -> BinauralHrtfMixerPolicy.Vec3?
-        private let urlSession: URLSession
+        private let customUrlSession: URLSession?
+        private let soundSessionHolder: EndpointPolicySessionHolder
+
+        /// Exposes the active sound `URLSessionConfiguration` for unit tests.
+        var soundSessionConfiguration: URLSessionConfiguration {
+            customUrlSession?.configuration ?? soundSessionHolder.currentConfiguration
+        }
+
+        /// Exposes the active sound `URLSessionDelegate` for unit tests.
+        var soundSessionDelegate: URLSessionDelegate? {
+            customUrlSession?.delegate ?? soundSessionHolder.currentSession.delegate
+        }
 
         let pcmCache = DecodedPcmLruCache()
         private var stagedClearTracker = StagedSoundClearPolicy.Tracker()
@@ -566,7 +577,7 @@ import os
             isAssetFetchAllowed: @escaping () -> Bool = { true },
             blacklistedSoundIdsProvider: @escaping () -> Set<UUID> = { [] },
             objectPositionProvider: @escaping (UUID) -> BinauralHrtfMixerPolicy.Vec3? = { _ in nil },
-            urlSession: URLSession = .shared
+            urlSession: URLSession? = nil
         ) {
             self.audioSessionCoordinator = audioSessionCoordinator
             self.diskCacheProvider = diskCacheProvider
@@ -575,7 +586,11 @@ import os
             self.isAssetFetchAllowed = isAssetFetchAllowed
             self.blacklistedSoundIdsProvider = blacklistedSoundIdsProvider
             self.objectPositionProvider = objectPositionProvider
-            self.urlSession = urlSession
+            self.customUrlSession = urlSession
+            self.soundSessionHolder = EndpointPolicySessionHolder(
+                policy: endpointPolicyProvider(),
+                timeoutIntervalForRequest: 15
+            )
 
             let ctx = RealtimeBinauralRenderContext()
             self.renderContext = ctx
@@ -708,10 +723,15 @@ import os
             refreshAllVoiceGainsAndPoses()
         }
 
+        func updateEndpointSecurityPolicy(_ policy: EndpointSecurityPolicy) {
+            soundSessionHolder.updatePolicy(policy)
+        }
+
         func stopAllAndReset() {
             crossfadeTask?.cancel()
             crossfadeTask = nil
             stopHeadMotionUpdates()
+            soundSessionHolder.resetAndInvalidate(policy: .publicOnly)
 
             for player in spatialPlayers {
                 player.stop()
@@ -1061,18 +1081,22 @@ import os
 
             guard isAssetFetchAllowed() else { return }
             guard !inFlightDownloads.contains(soundId) else { return }
+            let policy = endpointPolicyProvider()
             guard let capUrl = viewerAssetCapabilityProvider(),
                   let url = ViewerAssetSoundURL.build(
                       capabilityUrl: capUrl,
                       soundId: soundId,
-                      policy: endpointPolicyProvider()
+                      policy: policy
                   )
             else {
                 return
             }
 
+            soundSessionHolder.updatePolicy(policy)
             inFlightDownloads.insert(soundId)
-            Task.detached(priority: .utility) { [weak self, urlSession] in
+            let customSession = customUrlSession
+            let sessionHolder = soundSessionHolder
+            Task.detached(priority: .utility) { [weak self] in
                 defer {
                     Task { @MainActor [weak self] in
                         self?.inFlightDownloads.remove(soundId)
@@ -1080,8 +1104,20 @@ import os
                 }
                 var request = URLRequest(url: url)
                 request.setValue("application/ogg", forHTTPHeaderField: "Accept")
-                request.timeoutInterval = 30
-                guard let (data, response) = try? await urlSession.data(for: request),
+                request.timeoutInterval = 15
+                let fetched: (Data, URLResponse)?
+                if let customSession {
+                    fetched = try? await customSession.boundedData(
+                        for: request,
+                        maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+                    )
+                } else {
+                    fetched = try? await sessionHolder.boundedData(
+                        for: request,
+                        maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+                    )
+                }
+                guard let (data, response) = fetched,
                       let http = response as? HTTPURLResponse,
                       (200 ... 299).contains(http.statusCode),
                       !data.isEmpty

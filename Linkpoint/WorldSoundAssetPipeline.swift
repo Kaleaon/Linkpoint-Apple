@@ -111,7 +111,18 @@ final class WorldSoundAssetPipeline {
     private let policyProvider: () -> EndpointSecurityPolicy
     private let isAssetFetchAllowed: () -> Bool
     private let blacklistedSoundIdsProvider: () -> Set<UUID>
+    private let sessionHolder: EndpointPolicySessionHolder?
     private let dataLoader: DataLoader
+
+    /// Exposes the active sound `URLSessionConfiguration` for unit tests.
+    var soundSessionConfiguration: URLSessionConfiguration? {
+        sessionHolder?.currentConfiguration
+    }
+
+    /// Exposes the active sound `URLSessionDelegate` for unit tests.
+    var soundSessionDelegate: URLSessionDelegate? {
+        sessionHolder?.currentSession.delegate
+    }
 
     private var inFlight: [UUID: Task<Result<DecodedSoundClip, WorldSoundFetchError>, Never>] = [:]
 
@@ -130,7 +141,33 @@ final class WorldSoundAssetPipeline {
         self.policyProvider = policyProvider
         self.isAssetFetchAllowed = isAssetFetchAllowed
         self.blacklistedSoundIdsProvider = blacklistedSoundIdsProvider
-        self.dataLoader = dataLoader ?? Self.defaultDataLoader
+        if let dataLoader {
+            self.sessionHolder = nil
+            self.dataLoader = dataLoader
+        } else {
+            let holder = EndpointPolicySessionHolder(
+                policy: policyProvider(),
+                timeoutIntervalForRequest: 15
+            )
+            self.sessionHolder = holder
+            self.dataLoader = { url in
+                var request = URLRequest(url: url)
+                request.httpMethod = "GET"
+                request.setValue("application/ogg", forHTTPHeaderField: "Accept")
+                request.timeoutInterval = 15.0
+                let (data, response) = try await holder.boundedData(
+                    for: request,
+                    maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+                )
+                let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                return (data, status)
+            }
+        }
+    }
+
+    /// Updates the active endpoint security policy for sound asset fetches.
+    func updateEndpointSecurityPolicy(_ policy: EndpointSecurityPolicy) {
+        sessionHolder?.updatePolicy(policy)
     }
 
     /// Synchronous peek into the in-memory decoded PCM cache.
@@ -162,6 +199,7 @@ final class WorldSoundAssetPipeline {
         let allowFetch = isAssetFetchAllowed()
         let capabilityUrl = capabilityUrlProvider()
         let policy = policyProvider()
+        sessionHolder?.updatePolicy(policy)
         let pcmCache = self.pcmCache
         let dataLoader = self.dataLoader
 
@@ -195,13 +233,15 @@ final class WorldSoundAssetPipeline {
         }
     }
 
-    /// Cancels all in-flight fetches (e.g. on logout/disconnect).
+    /// Cancels all in-flight fetches and resets the redirect-guarded session
+    /// back to `.publicOnly` (e.g. on logout/disconnect or grid switch).
     func cancelInFlight() {
         let tasks = Array(inFlight.values)
         inFlight.removeAll()
         for task in tasks {
             task.cancel()
         }
+        sessionHolder?.resetAndInvalidate(policy: .publicOnly)
     }
 
     private static func fetchAndDecodeOffActor(
@@ -279,14 +319,5 @@ final class WorldSoundAssetPipeline {
 
     static func diskCacheKey(for soundId: UUID) -> String {
         "sound_\(soundId.uuidString.lowercased()).ogg"
-    }
-
-    private static func defaultDataLoader(_ url: URL) async throws -> (Data, Int) {
-        var request = URLRequest(url: url)
-        request.httpMethod = "GET"
-        request.timeoutInterval = 15.0
-        let (data, response) = try await URLSession.shared.data(for: request)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        return (data, status)
     }
 }

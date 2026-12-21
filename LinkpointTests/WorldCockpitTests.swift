@@ -307,6 +307,32 @@ final class WorldCockpitTests: XCTestCase {
         XCTAssertTrue(state.flyUpDownVisible)
     }
 
+    func testHudFrontBadgeAndBringToFrontRequireMultipleVisibleHuds() {
+        var state = WorldBottomEndState()
+        state.wornHuds = [
+            WorldHudRef(localId: 10, label: "HUD A"),
+            WorldHudRef(localId: 20, label: "HUD B"),
+        ]
+        state.visibleHudIds = [10]
+        state.frontHudId = 10
+        XCTAssertFalse(state.hasMultipleVisibleHuds)
+        XCTAssertFalse(state.isHudFront(10))
+        XCTAssertFalse(state.canBringHudToFront(20))
+
+        state.visibleHudIds = [10, 20]
+        state.frontHudId = 20
+        XCTAssertTrue(state.hasMultipleVisibleHuds)
+        XCTAssertFalse(state.isHudFront(10))
+        XCTAssertTrue(state.canBringHudToFront(10))
+        XCTAssertTrue(state.isHudFront(20))
+        XCTAssertFalse(state.canBringHudToFront(20))
+
+        state.rlvaHudHidden = true
+        XCTAssertFalse(state.hasMultipleVisibleHuds)
+        XCTAssertFalse(state.isHudFront(20))
+        XCTAssertFalse(state.canBringHudToFront(10))
+    }
+
     // MARK: - W8 geometry + W7 constants
 
     func testDrawerGeometry() {
