@@ -342,3 +342,70 @@ final class MapSearchTeleportPolicyTests: XCTestCase {
         XCTAssertTrue(summary.contains("2 land parcels for sale"))
     }
 }
+
+
+final class RegionRatingLabelsTests: XCTestCase {
+    func testRatingKindMappingMatchesAndroid() {
+        XCTAssertEqual(
+            MapSearchTeleportPolicy.ratingKind(access: 13),
+            .general)
+        XCTAssertEqual(
+            MapSearchTeleportPolicy.ratingKind(access: 21),
+            .moderate)
+        XCTAssertEqual(
+            MapSearchTeleportPolicy.ratingKind(access: 42),
+            .adult)
+        XCTAssertEqual(
+            MapSearchTeleportPolicy.ratingKind(access: 254),
+            .offline)
+        XCTAssertEqual(
+            MapSearchTeleportPolicy.ratingKind(access: 255),
+            .water)
+        XCTAssertEqual(
+            MapSearchTeleportPolicy.ratingKind(access: nil),
+            .unknown)
+        XCTAssertEqual(
+            MapSearchTeleportPolicy.ratingKind(access: 99),
+            .unknown)
+    }
+
+    func testEnglishLabelsMatchRatingName() {
+        for access in [13, 21, 42, 254, 255, 99] {
+            XCTAssertEqual(
+                RegionRatingLabels.english.label(
+                    for: MapSearchTeleportPolicy
+                        .ratingKind(access: access)),
+                MapSearchTeleportPolicy.ratingName(
+                    access: access))
+        }
+    }
+
+    func testLocalizedLabelsAndDegradation() {
+        let labels = RegionRatingLabels.resolve { key in
+            switch key.rawValue {
+            case "world_map_sim_rating_general":
+                return "Allgemein"
+            case "world_map_sim_rating_adult":
+                return "  "
+            case "world_map_sim_status_water":
+                return "world_map_sim_status_water"
+            default:
+                return "OK"
+            }
+        }
+        XCTAssertEqual(labels.general, "Allgemein")
+        XCTAssertEqual(labels.adult, "Adult")
+        XCTAssertEqual(labels.water, "Water")
+        XCTAssertEqual(labels.moderate, "OK")
+        XCTAssertEqual(
+            labels.label(for: .unknown), "OK")
+    }
+
+    func testRatingKeysAreTyped() {
+        XCTAssertEqual(
+            L10n.World.mapSimRatingGeneral.rawValue,
+            "world_map_sim_rating_general")
+        XCTAssertTrue(L10n.World.allKeys.contains(
+            L10n.World.mapSimStatusWater))
+    }
+}

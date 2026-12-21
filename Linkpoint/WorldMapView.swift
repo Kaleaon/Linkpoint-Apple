@@ -740,7 +740,9 @@ struct WorldMapView: View {
         case .onlineRegion(let gx, let gy, let localX, let localY, let name, let access, let handle):
             regionName = name
             coordsText = "(\(Int(localX)), \(Int(localY)), 25)"
-            rating = overlayItem?.maturityLabel ?? MapSearchTeleportPolicy.ratingName(access: access)
+            rating = overlayItem?.maturityLabel
+                ?? RegionRatingLabels.localized(in: locale)
+                    .label(for: MapSearchTeleportPolicy.ratingKind(access: access))
             agents = overlayItem?.category == .people
                 ? overlayItem?.agentCount
                 : navigation.mapBlocks["\(gx),\(gy)"]?.agents

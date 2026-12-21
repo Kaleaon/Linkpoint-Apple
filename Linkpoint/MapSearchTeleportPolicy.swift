@@ -7,6 +7,30 @@
 // UNVERIFIED-ON-APPLE (no Xcode).
 import Foundation
 
+/// Typed Second Life / OpenSimulator `SimAccess` rating
+/// (Android 06d02979 RegionRatingKind); `label` is the
+/// English debug/fallback, localized via
+/// RegionRatingLabels.
+public enum RegionRatingKind: Equatable {
+    case general
+    case moderate
+    case adult
+    case offline
+    case water
+    case unknown
+
+    public var label: String {
+        switch self {
+        case .general: return "General"
+        case .moderate: return "Moderate"
+        case .adult: return "Adult"
+        case .offline: return "Offline"
+        case .water: return "Water"
+        case .unknown: return "Unknown"
+        }
+    }
+}
+
 public enum MapSearchTeleportPolicy {
     // Wire IDs (Low): ParcelInfo 54/55, EventInfo 179/180,
     // JoinGroup 343/344, MapBlockRequest 407 (reply pre-existing).
@@ -44,15 +68,24 @@ public enum MapSearchTeleportPolicy {
     public static let mapBlockDebounceMs = 200
 
     // SimAccess: 13 PG, 21 Mature, 42 Adult, 254 Down, 255 Water.
-    public static func ratingName(access: Int?) -> String {
+    public static func ratingKind(
+        access: Int?
+    ) -> RegionRatingKind {
         switch access {
-        case 13: return "General"
-        case 21: return "Moderate"
-        case 42: return "Adult"
-        case 254: return "Offline"
-        case 255: return "Water"
-        default: return "Unknown"
+        case 13: return .general
+        case 21: return .moderate
+        case 42: return .adult
+        case 254: return .offline
+        case 255: return .water
+        default: return .unknown
         }
+    }
+
+    /// English label for `ratingKind`; debug/fallback and
+    /// existing tests. Display surfaces localize through
+    /// RegionRatingLabels.
+    public static func ratingName(access: Int?) -> String {
+        ratingKind(access: access).label
     }
 
     public struct MapBlock: Equatable {
@@ -929,5 +962,101 @@ public final class MapTileLRUCache<Value> {
         }
         eldest.next = nil
         store.removeValue(forKey: eldest.key)
+    }
+}
+
+
+// MARK: - RegionRatingLabels (session 1703)
+
+/// Android 06d02979: localized region-rating label.
+/// The six world_map_sim_rating_*/status_* catalog keys
+/// are verbatim Android x11 (rating adult/general/
+/// moderate/unknown new there; offline/water reuse the
+/// pre-existing Android status keys); English defaults
+/// reproduce MapSearchTeleportPolicy.ratingName literals
+/// byte-for-byte. Blank, raw-key, control-character, or
+/// %-bearing catalog values degrade per-field to English.
+/// iOS parameters: the selected-region card rating in
+/// the in-app locale; VoiceOver selection summary takes
+/// the same labels seam (default English).
+struct RegionRatingLabels: Equatable {
+    var general = "General"
+    var moderate = "Moderate"
+    var adult = "Adult"
+    var offline = "Offline"
+    var water = "Water"
+    var unknown = "Unknown"
+
+    static let english = RegionRatingLabels()
+
+    static func localized(
+        in locale: Locale
+    ) -> RegionRatingLabels {
+        resolve { $0.localized(in: locale) }
+    }
+
+    func label(for kind: RegionRatingKind) -> String {
+        switch kind {
+        case .general: return general
+        case .moderate: return moderate
+        case .adult: return adult
+        case .offline: return offline
+        case .water: return water
+        case .unknown: return unknown
+        }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> RegionRatingLabels {
+        RegionRatingLabels(
+            general: plain(
+                localized(L10n.World.mapSimRatingGeneral),
+                key: L10n.World.mapSimRatingGeneral,
+                androidKey: "world_map_sim_rating_general"
+            ) ?? english.general,
+            moderate: plain(
+                localized(L10n.World.mapSimRatingModerate),
+                key: L10n.World.mapSimRatingModerate,
+                androidKey: "world_map_sim_rating_moderate"
+            ) ?? english.moderate,
+            adult: plain(
+                localized(L10n.World.mapSimRatingAdult),
+                key: L10n.World.mapSimRatingAdult,
+                androidKey: "world_map_sim_rating_adult"
+            ) ?? english.adult,
+            offline: plain(
+                localized(L10n.World.mapSimStatusOffline),
+                key: L10n.World.mapSimStatusOffline,
+                androidKey: "world_map_sim_status_offline"
+            ) ?? english.offline,
+            water: plain(
+                localized(L10n.World.mapSimStatusWater),
+                key: L10n.World.mapSimStatusWater,
+                androidKey: "world_map_sim_status_water"
+            ) ?? english.water,
+            unknown: plain(
+                localized(L10n.World.mapSimRatingUnknown),
+                key: L10n.World.mapSimRatingUnknown,
+                androidKey: "world_map_sim_rating_unknown"
+            ) ?? english.unknown
+        )
+    }
+
+    private static func plain(
+        _ value: String, key: L10nKey, androidKey: String
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        guard !trimmed.isEmpty,
+              trimmed != key.rawValue,
+              trimmed != androidKey,
+              !trimmed.contains("%"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        return trimmed
     }
 }
