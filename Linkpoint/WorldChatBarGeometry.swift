@@ -283,3 +283,118 @@ enum WorldChatBarGeometry {
         }
     }
 }
+
+/// World-chat channel label + input description templates
+/// (Android 45070505 world_chat_channel_label /
+/// world_chat_input_description_cd, catalog x11 s1683).
+/// Per-field degradation as in MicRecorderLabels: a template
+/// missing/duplicating its placeholders, carrying a stray %,
+/// blank, raw-key, or control characters falls back to
+/// English. Range short labels stay English on iOS (no
+/// catalogued range labels yet; Android shortLabelRes).
+struct WorldChatChannelLabels {
+    var channelTemplate = "Ch %1$lld"
+    var inputDescriptionTemplate =
+        "Local chat message on channel %1$lld (%2$@)"
+
+    static let english = WorldChatChannelLabels()
+
+    static func localized(in locale: Locale)
+        -> WorldChatChannelLabels
+    {
+        resolve { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> WorldChatChannelLabels {
+        WorldChatChannelLabels(
+            channelTemplate: template(
+                localized(L10n.World.chatChannelLabel),
+                key: L10n.World.chatChannelLabel,
+                required: ["%1$lld"]
+            ) ?? english.channelTemplate,
+            inputDescriptionTemplate: template(
+                localized(L10n.World.chatInputDescriptionCd),
+                key: L10n.World.chatInputDescriptionCd,
+                required: ["%1$lld", "%2$@"]
+            ) ?? english.inputDescriptionTemplate
+        )
+    }
+
+    private static func template(
+        _ value: String, key: L10nKey, required: [String]
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != key.rawValue,
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        var rest = trimmed
+        for placeholder in required {
+            guard rest.components(
+                separatedBy: placeholder).count == 2
+            else { return nil }
+            rest = rest.replacingOccurrences(
+                of: placeholder, with: "")
+        }
+        guard !rest.contains("%") else { return nil }
+        return trimmed
+    }
+}
+
+/// Active-channel resolution for the world chat bar
+/// (Android resolveActiveChatChannel /
+/// resolveWorldChatChannelLabel /
+/// resolveWorldChatInputDescription, 45070505). Android's
+/// label branches all render the channel template (the
+/// resolved channel, else 0), so they collapse here.
+enum WorldChatChannelLabelPolicy {
+    static func activeChannel(raw: String) -> Int {
+        let trimmed = raw.drop(while: { $0.isWhitespace })
+        guard trimmed.hasPrefix("/") else { return 0 }
+        let token = trimmed.dropFirst()
+            .prefix(while: { $0 != " " })
+        return Int(token) ?? 0
+    }
+
+    static func effectiveRange(
+        raw: String, range: WorldChatRange
+    ) -> WorldChatRange {
+        guard activeChannel(raw: raw) == 0 else { return range }
+        let trimmed = raw.drop(while: { $0.isWhitespace })
+        guard trimmed.hasPrefix("/") else { return range }
+        let cmd = trimmed.dropFirst()
+            .prefix(while: { $0 != " " }).lowercased()
+        switch cmd {
+        case "shout": return .shout
+        case "whisper": return .whisper
+        case "say": return .say
+        default: return range
+        }
+    }
+
+    static func channelLabel(
+        raw: String, labels: WorldChatChannelLabels
+    ) -> String {
+        labels.channelTemplate.replacingOccurrences(
+            of: "%1$lld",
+            with: String(activeChannel(raw: raw)))
+    }
+
+    static func inputDescription(
+        raw: String, range: WorldChatRange,
+        labels: WorldChatChannelLabels
+    ) -> String {
+        labels.inputDescriptionTemplate
+            .replacingOccurrences(
+                of: "%1$lld",
+                with: String(activeChannel(raw: raw)))
+            .replacingOccurrences(
+                of: "%2$@",
+                with: effectiveRange(raw: raw, range: range)
+                    .shortLabel)
+    }
+}
