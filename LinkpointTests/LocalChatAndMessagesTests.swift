@@ -658,3 +658,67 @@ final class LocalChatAndMessagesTests: XCTestCase {
         XCTAssertNil(store.localChatInputHistory.stepUp(currentDraft: "after logout"))
     }
 }
+
+final class WorldChatChannelLabelPolicyTests: XCTestCase {
+    func testActiveChannel() {
+        XCTAssertEqual(
+            WorldChatChannelLabelPolicy.activeChannel(
+                raw: "/1 dance"), 1)
+        XCTAssertEqual(
+            WorldChatChannelLabelPolicy.activeChannel(
+                raw: "  /-42 reset"), -42)
+        XCTAssertEqual(
+            WorldChatChannelLabelPolicy.activeChannel(
+                raw: "hello"), 0)
+        XCTAssertEqual(
+            WorldChatChannelLabelPolicy.activeChannel(
+                raw: "/shout hi"), 0)
+        XCTAssertEqual(
+            WorldChatChannelLabelPolicy.activeChannel(
+                raw: "/"), 0)
+    }
+
+    func testChannelLabelAndDescriptionEnglish() {
+        let labels = WorldChatChannelLabels.english
+        XCTAssertEqual(
+            WorldChatChannelLabelPolicy.channelLabel(
+                raw: "/7 hi", labels: labels), "Ch 7")
+        XCTAssertEqual(
+            WorldChatChannelLabelPolicy.channelLabel(
+                raw: "hi", labels: labels), "Ch 0")
+        XCTAssertEqual(
+            WorldChatChannelLabelPolicy.inputDescription(
+                raw: "/7 hi", range: .say, labels: labels),
+            "Local chat message on channel 7 (Say)")
+        XCTAssertEqual(
+            WorldChatChannelLabelPolicy.inputDescription(
+                raw: "/shout hi", range: .say, labels: labels),
+            "Local chat message on channel 0 (Shout)")
+        XCTAssertEqual(
+            WorldChatChannelLabelPolicy.inputDescription(
+                raw: "/7 hi", range: .whisper, labels: labels),
+            "Local chat message on channel 7 (Whisper)")
+    }
+
+    func testResolveDegradesPerField() {
+        let labels = WorldChatChannelLabels.resolve {
+            switch $0.rawValue {
+            case "world_chat_channel_label":
+                return "Kanal %1$lld"
+            default:
+                return "broken %3$@"
+            }
+        }
+        XCTAssertEqual(labels.channelTemplate, "Kanal %1$lld")
+        XCTAssertEqual(
+            labels.inputDescriptionTemplate,
+            WorldChatChannelLabels.english
+                .inputDescriptionTemplate)
+        let rawKey = WorldChatChannelLabels.resolve {
+            $0.rawValue
+        }
+        XCTAssertEqual(
+            rawKey.channelTemplate,
+            WorldChatChannelLabels.english.channelTemplate)
+    }
+}
