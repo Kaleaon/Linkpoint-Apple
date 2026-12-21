@@ -295,20 +295,15 @@ final class SsaShapeSyncCoordinator {
         if let canonical = request.canonicalExistingAsset {
             wearable = canonical
         } else if let legacy = request.existingAsset {
-            let permsBlock = legacy.permissionsBlock ?? ""
-            let saleBlock = legacy.saleInfoBlock ?? ""
-            let rawText = "LLWearable version \(WearableCodecPolicy.formatVersion)\n\(legacy.name)\n\n\(permsBlock)\n\(saleBlock)\ntype \(request.slot.code)\nparameters 0\ntextures 0\n"
-            wearable = (try? WearableCodecPolicy.parse(rawText)) ?? CanonicalWearable(typeCode: request.slot.code)
-            for id in legacy.parameters.keys.sorted() {
-                if let val = legacy.parameters[id] {
-                    wearable = wearable.withParameter(id, val)
-                }
-            }
-            for teIndex in legacy.textures.keys.sorted() {
-                if let uuid = legacy.textures[teIndex] {
-                    wearable = wearable.withTexture(teIndex, uuid)
-                }
-            }
+            let legacyText = SsaWearableAssetCodec.serializeShape(
+                editedParams: [:],
+                name: legacy.name,
+                existing: legacy,
+                ownerId: request.ownerId,
+                creatorId: request.creatorId
+            )
+            wearable = (try? WearableCodecPolicy.parse(legacyText)) ?? CanonicalWearable(typeCode: request.slot.code)
+            wearable.typeCode = request.slot.code
         } else {
             wearable = CanonicalWearable(
                 version: WearableCodecPolicy.formatVersion,

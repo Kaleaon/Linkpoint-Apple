@@ -1013,7 +1013,11 @@ struct ShapeStudioSheet: View {
     }
 
     private func currentTextureId(for entry: WearableTextureSlotEntry) -> String? {
-        editorState.activeWearable(slotCode: activeSlot.code)?.textureId(entry.teIndex)
+        ShapeSliderCatalog.effectiveTextureId(
+            teIndex: entry.teIndex,
+            draft: editorState.draftWearables[activeSlot.code],
+            saved: editorState.savedWearables[activeSlot.code]
+        )
     }
 
     private func hasCustomTexture(for entry: WearableTextureSlotEntry) -> Bool {

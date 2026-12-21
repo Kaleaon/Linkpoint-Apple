@@ -182,6 +182,11 @@ enum ShapeSliderCatalog {
         return UInt8((clamped * 255.0).rounded())
     }
 
+    /// Returns the canonical shape sliders matching `category`.
+    static func sliders(forCategory category: String) -> [ShapeSliderSpec] {
+        BodyShapeEditorPolicy.slidersForCategory(category, in: canonicalSliders)
+    }
+
     // MARK: - Unified 17-Wearable Catalog (Sex-Tagged Sliders, Tints, Textures, Alpha)
 
     /// RGB color tint triple in normalized `[0, 1]` range.
@@ -480,9 +485,41 @@ enum ShapeSliderCatalog {
         return AvatarTextureSlotRegistryPolicy.slots(kind: kind)
     }
 
+    /// Resolves the effective texture UUID for a wearable texture slot,
+    /// giving any draft wearable override precedence over the saved wearable.
+    static func effectiveTextureId(
+        teIndex: Int,
+        draft: CanonicalWearable?,
+        saved: CanonicalWearable?
+    ) -> String? {
+        UnifiedShapeEditorPolicy.resolveBaseColorTexture(
+            overridePresent: draft != nil,
+            overrideTexture: draft?.textureId(teIndex),
+            materialTexture: saved?.textureId(teIndex)
+        )
+    }
+
+    /// Returns the set of texture TE indices hidden (`IMG_INVISIBLE`) in `wearable`.
+    static func hiddenAlphaSlots(in wearable: CanonicalWearable) -> Set<Int> {
+        let invisibleId = AvatarTextureSlots.imgInvisible.uuidString.lowercased()
+        var textureToSlots: [String: Set<Int>] = [:]
+        var faceTextures: [String?] = []
+        for entry in wearable.textures {
+            let normalized = entry.textureId.lowercased()
+            faceTextures.append(normalized)
+            if normalized == invisibleId {
+                textureToSlots[normalized, default: []].insert(entry.teIndex)
+            }
+        }
+        return UnifiedShapeEditorPolicy.hiddenClassicSlots(
+            faceTextures: faceTextures,
+            slotsForTexture: { textureToSlots[$0] ?? [] }
+        )
+    }
+
     /// True when an alpha mask texture slot is set to `IMG_INVISIBLE` (hiding the body region).
     static func isAlphaRegionHidden(wearable: CanonicalWearable, teIndex: Int) -> Bool {
-        wearable.textureId(teIndex)?.lowercased() == AvatarTextureSlots.imgInvisible.uuidString.lowercased()
+        hiddenAlphaSlots(in: wearable).contains(teIndex)
     }
 
     /// Toggles an alpha mask region between hidden (`IMG_INVISIBLE`) and visible (`IMG_DEFAULT_AVATAR`).
