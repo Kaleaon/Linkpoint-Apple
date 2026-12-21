@@ -581,3 +581,55 @@ struct SlashCommandUsageLabels {
         return trimmed
     }
 }
+
+// Session 1692 (mirror c858 stage landed): bare slash-trigger
+// usage errors. SlashCommandUsageLabels (s1685) has no
+// production call site; LocalChatTriggerParser silently
+// returns .empty for a bare /shout, /whisper, /say, or
+// /<channel> with no body, so the line vanishes with no
+// feedback. This policy is the single decision for that
+// seam: exactly those four bare triggers render their
+// localized usage message; everything else returns nil
+// and keeps its current route. Bare /me stays silent
+// (no usage label exists for it -- none invented), a
+// trigger with a body is ordinary triggered chat, and
+// an unknown /word still passes through to CmdLine
+// matching untouched. iOS parameters: single-window
+// composer, the message surfaces through the existing
+// navigationNotice outcome (never sent on the wire),
+// VoiceOver announces it as-is; no sheet, no 44 pt
+// target, no new strings.
+enum SlashBareTriggerUsagePolicy {
+    static func message(
+        forTrimmedLine line: String,
+        labels: SlashCommandUsageLabels
+    ) -> String? {
+        guard line.hasPrefix("/") else { return nil }
+        let afterSlash = line.dropFirst()
+        let token: String
+        let remainder: String
+        if let spaceIdx = afterSlash.firstIndex(
+            where: { $0.isWhitespace })
+        {
+            token = String(afterSlash[..<spaceIdx])
+            remainder = String(
+                afterSlash[afterSlash.index(after: spaceIdx)...]
+            ).trimmingCharacters(in: .whitespacesAndNewlines)
+        } else {
+            token = String(afterSlash)
+            remainder = ""
+        }
+        guard remainder.isEmpty, !token.isEmpty else {
+            return nil
+        }
+        switch token.lowercased() {
+        case "shout", "whisper", "say":
+            return labels.errorMessage(
+                token: token, prefix: "/", trimmed: line)
+        default:
+            guard Int(token) != nil else { return nil }
+            return labels.errorMessage(
+                token: token, prefix: "/", trimmed: line)
+        }
+    }
+}

@@ -96,10 +96,18 @@ final class LocalChatAndMessagesTests: XCTestCase {
             classify("/SHOUT over here!", speechRange: .whisper, channel: 0),
             .chat(text: "over here!", chatType: 2, channel: 0)
         )
-        XCTAssertEqual(classify("/whisper"), .empty)
-        XCTAssertEqual(classify("/say"), .empty)
-        XCTAssertEqual(classify("/say   "), .empty)
-        XCTAssertEqual(classify("/shout   "), .empty)
+        XCTAssertEqual(
+            classify("/whisper"),
+            .usageError(message: "Usage: /whisper <message>"))
+        XCTAssertEqual(
+            classify("/say"),
+            .usageError(message: "Usage: /say <message>"))
+        XCTAssertEqual(
+            classify("/say   "),
+            .usageError(message: "Usage: /say <message>"))
+        XCTAssertEqual(
+            classify("/shout   "),
+            .usageError(message: "Usage: /shout <message>"))
 
         // /<channel> sets explicit channel and strips the channel token.
         XCTAssertEqual(
@@ -110,9 +118,14 @@ final class LocalChatAndMessagesTests: XCTestCase {
             classify("/-99 dance", speechRange: .whisper, channel: 0),
             .chat(text: "dance", chatType: 0, channel: -99)
         )
-        // Bare /<channel> must not fall back to channel 0.
-        XCTAssertEqual(classify("/1"), .empty)
-        XCTAssertEqual(classify("/1   "), .empty)
+        // Bare /<channel> must not fall back to channel 0;
+        // it surfaces the usage message instead (s1692).
+        XCTAssertEqual(
+            classify("/1"),
+            .usageError(message: "Enter a message after /1"))
+        XCTAssertEqual(
+            classify("/1   "),
+            .usageError(message: "Enter a message after /1"))
     }
 
     func testCmdLineRunsOnlyOnChannelZeroAfterTriggers() {
@@ -822,5 +835,44 @@ final class GesturesEnabledChatTriggerTests: XCTestCase {
             route("/shout /wave", enabled: false),
             .chat(text: "/wave", chatType: 2,
                   channel: 0, matchedGestureItemId: nil))
+    }
+}
+
+final class SlashBareTriggerUsagePolicyTests: XCTestCase {
+    private func message(_ line: String) -> String? {
+        SlashBareTriggerUsagePolicy.message(
+            forTrimmedLine: line,
+            labels: .english)
+    }
+
+    func testBareSpeechTriggersRenderUsage() {
+        XCTAssertEqual(message("/shout"), "Usage: /shout <message>")
+        XCTAssertEqual(
+            message("/whisper"), "Usage: /whisper <message>")
+        XCTAssertEqual(message("/say"), "Usage: /say <message>")
+        XCTAssertEqual(
+            message("/SHOUT"), "Usage: /shout <message>")
+        XCTAssertEqual(
+            message("/shout   "), "Usage: /shout <message>")
+    }
+
+    func testBareChannelRendersUsage() {
+        XCTAssertEqual(
+            message("/7"), "Enter a message after /7")
+        XCTAssertEqual(
+            message("/-3"), "Enter a message after /-3")
+        XCTAssertEqual(
+            message("/0"), "Enter a message after /0")
+    }
+
+    func testNonBareLinesStaySilent() {
+        XCTAssertNil(message(""))
+        XCTAssertNil(message("hello"))
+        XCTAssertNil(message("/me"))
+        XCTAssertNil(message("/shout hello"))
+        XCTAssertNil(message("/7 hello"))
+        XCTAssertNil(message("/touch"))
+        XCTAssertNil(message("/"))
+        XCTAssertNil(message("/7x"))
     }
 }

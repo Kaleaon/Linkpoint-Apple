@@ -4502,10 +4502,13 @@ final class SessionBridge {
                 gestureTriggers: self.socialChatStore.gestureTriggers,
                 gesturesEnabled: UserDefaults.standard
                     .object(forKey: "gestures_enabled")
-                    as? Bool ?? true
+                    as? Bool ?? true,
+                locale: .current
             ) {
             case .empty:
                 completion(.empty)
+            case .usageError(let message):
+                completion(.navigationNotice(message))
             case .macro:
                 let trimmedMacro = line.trimmingCharacters(in: .whitespacesAndNewlines)
                 let gateDecision = RlvaMacroGatePolicy.evaluateCommand(

@@ -119,6 +119,9 @@ enum LocalChatTriggerParse: Equatable {
     /// A bare trigger (`/me`, `/whisper`, `/say`, `/shout`, or `/<channel>`) had no
     /// message body — do not send or fall back to channel 0.
     case empty
+    /// A bare speech/channel trigger had no body; surface
+    /// the localized usage message, never send (s1692).
+    case usageError(message: String)
     /// A chat-type or channel trigger matched; dispatch directly as chat
     /// with the resolved payload, `chatType`, and `channel` (skipping CmdLine).
     case triggered(text: String, chatType: Int, channel: Int)
@@ -134,7 +137,8 @@ enum LocalChatTriggerParser {
     static func parse(
         trimmedLine: String,
         defaultRange: LocalChatSpeechRange = .say,
-        defaultChannel: Int = 0
+        defaultChannel: Int = 0,
+        usageLabels: SlashCommandUsageLabels = .english
     ) -> LocalChatTriggerParse {
         if trimmedLine.isEmpty { return .empty }
         guard trimmedLine.hasPrefix("/") else {
@@ -186,21 +190,45 @@ enum LocalChatTriggerParser {
 
         switch token.lowercased() {
         case "whisper":
-            if remainder.isEmpty { return .empty }
+            if remainder.isEmpty {
+                return .usageError(message:
+                    SlashBareTriggerUsagePolicy.message(
+                        forTrimmedLine: trimmedLine,
+                        labels: usageLabels)
+                    ?? usageLabels.errorMessage(
+                        token: "whisper", prefix: "/",
+                        trimmed: trimmedLine))
+            }
             return .triggered(
                 text: remainder,
                 chatType: LocalChatSpeechRange.whisper.chatType,
                 channel: defaultChannel
             )
         case "say":
-            if remainder.isEmpty { return .empty }
+            if remainder.isEmpty {
+                return .usageError(message:
+                    SlashBareTriggerUsagePolicy.message(
+                        forTrimmedLine: trimmedLine,
+                        labels: usageLabels)
+                    ?? usageLabels.errorMessage(
+                        token: "say", prefix: "/",
+                        trimmed: trimmedLine))
+            }
             return .triggered(
                 text: remainder,
                 chatType: LocalChatSpeechRange.say.chatType,
                 channel: defaultChannel
             )
         case "shout":
-            if remainder.isEmpty { return .empty }
+            if remainder.isEmpty {
+                return .usageError(message:
+                    SlashBareTriggerUsagePolicy.message(
+                        forTrimmedLine: trimmedLine,
+                        labels: usageLabels)
+                    ?? usageLabels.errorMessage(
+                        token: "shout", prefix: "/",
+                        trimmed: trimmedLine))
+            }
             return .triggered(
                 text: remainder,
                 chatType: LocalChatSpeechRange.shout.chatType,
@@ -214,7 +242,15 @@ enum LocalChatTriggerParser {
         // (positive, zero, or negative). Bare `/<channel>` returns `.empty`
         // so it never falls back to channel 0.
         if !token.isEmpty, let explicitChannel = Int(token) {
-            if remainder.isEmpty { return .empty }
+            if remainder.isEmpty {
+                return .usageError(message:
+                    SlashBareTriggerUsagePolicy.message(
+                        forTrimmedLine: trimmedLine,
+                        labels: usageLabels)
+                    ?? usageLabels.errorMessage(
+                        token: token, prefix: "/",
+                        trimmed: trimmedLine))
+            }
             return .triggered(
                 text: remainder,
                 chatType: defaultRange.chatType,
@@ -298,6 +334,7 @@ enum LocalChatGestureExpander {
 /// 6. Ordinary chat with resolved text, `chatType`, `channel`, and optional gesture ID
 enum LocalChatPipelineRoute<Command: Equatable>: Equatable {
     case empty
+    case usageError(message: String)
     case macro
     case cmdLineCandidate(
         command: Command,
@@ -323,6 +360,7 @@ enum LocalChatPipeline {
         cmdLineEnabled: Bool,
         gestureTriggers: [LocalChatGestureTrigger] = [],
         gesturesEnabled: Bool = true,
+        usageLabels: SlashCommandUsageLabels = .english,
         lookupCommand: (String) -> Command?
     ) -> LocalChatPipelineRoute<Command> {
         // c856: gestures_enabled off suppresses step-4
@@ -339,10 +377,13 @@ enum LocalChatPipeline {
         switch LocalChatTriggerParser.parse(
             trimmedLine: trimmed,
             defaultRange: speechRange,
-            defaultChannel: channel
+            defaultChannel: channel,
+            usageLabels: usageLabels
         ) {
         case .empty:
             return .empty
+        case .usageError(let message):
+            return .usageError(message: message)
         case .triggered(let resolvedText, let chatType, let resolvedChannel):
             // Step 4: Gesture expansion after chat-type/channel triggers.
             let expanded = LocalChatGestureExpander.expand(text: resolvedText, triggers: effectiveTriggers)
