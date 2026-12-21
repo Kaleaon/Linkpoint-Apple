@@ -467,16 +467,13 @@ final class AppLocalizationTests: XCTestCase {
                     let value = try XCTUnwrap(unit["value"] as? String)
                     _ = extractBalancedPlaceholders(from: value, context: "\(key) [\(lang).\(category)]")
                     XCTAssertTrue(
-                        hasNumericPluralSpecifier(value),
+                        value.contains("%lld")
+                            || value.contains("%1$lld"),
                         "Plural variant \(key) [\(lang).\(category)] must contain %lld or %1$lld"
                     )
                 }
             }
         }
-    }
-
-    private func hasNumericPluralSpecifier(_ value: String) -> Bool {
-        value.contains("%lld") || value.contains("%1$lld")
     }
 
     func testEveryPluralVariantCarriesNumericalSpecifier() throws {
@@ -514,7 +511,8 @@ final class AppLocalizationTests: XCTestCase {
                     }
                     checked += 1
                     XCTAssertTrue(
-                        hasNumericPluralSpecifier(value),
+                        value.contains("%lld")
+                            || value.contains("%1$lld"),
                         "Plural variant \(key) [\(lang).\(category)] must contain %lld or %1$lld"
                     )
                 }
@@ -554,7 +552,7 @@ final class AppLocalizationTests: XCTestCase {
             ["ja", "en"]
         )
         XCTAssertTrue(
-            AppLocalization.localizationCandidates(for: Locale(identifier: "zh-CN")).contains("zh-Hans")
+            Set(AppLocalization.localizationCandidates(for: Locale(identifier: "zh-CN"))).isSuperset(of: ["zh-Hans"])
         )
     }
 
@@ -616,7 +614,7 @@ final class AppLocalizationTests: XCTestCase {
             LocalePackCatalogPolicy.bundledBundleLocalizations
         )
         let zhCandidates = AppLocalization.localizationCandidates(for: Locale(identifier: "zh-CN"))
-        XCTAssertTrue(zhCandidates.contains("zh-Hans"))
+        XCTAssertTrue(Set(zhCandidates).isSuperset(of: ["zh-Hans"]))
     }
 
     // MARK: - Guardrails on all SwiftUI views

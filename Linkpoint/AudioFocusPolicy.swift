@@ -88,6 +88,7 @@ enum AudioSuspensionReason: String, Equatable {
 enum AudioFocusAction: String, Equatable {
     case activateVoiceSession // setCategory playAndRecord/voiceChat + setActive(true)
     case activateMediaSession // setCategory playback/default + setActive(true)
+    case activateSpokenAudioSession // setCategory playback/spokenAudio + duckOthers + interruptSpokenAudioAndMixWithOthers
     case deactivateNotifyOthers // setActive(false, .notifyOthersOnDeactivation)
     case duckParcelStreams
     case restoreParcelStreams
@@ -118,6 +119,11 @@ enum AudioFocusPolicy {
         category: "playback", mode: "default",
         options: ["duckOthers"],
         requiresBackgroundAudioMode: true
+    )
+    static let spokenAudioSession = AudioSessionDescriptor(
+        category: "playback", mode: "spokenAudio",
+        options: ["duckOthers", "interruptSpokenAudioAndMixWithOthers"],
+        requiresBackgroundAudioMode: false
     )
 
     /// Mirror suspension into mic state (Android
@@ -154,21 +160,26 @@ enum AudioFocusPolicy {
 /// generation tokens drop stale async callbacks.
 struct AudioFocusArbiter: Equatable {
     private(set) var voiceActive = false
+    private(set) var spokenAudioActive = false
     private(set) var mediaWanted = false
     private(set) var mediaState: MediaAudioState = .gained
     private(set) var suspension: AudioSuspensionReason = .none
     private(set) var generation = 0
     private var voiceOwner: String?
+    private var spokenAudioOwner: String?
 
     var voiceSuspended: Bool { suspension != .none && voiceActive }
 
     /// Voice takes priority: parcel streams duck in-app and the
-    /// session switches to voiceChat; never fight an external
-    /// interruption — park suspended instead.
+    /// session switches to voiceChat; preempts any active spoken
+    /// readout; never fight an external interruption — park
+    /// suspended instead.
     mutating func requestVoice(owner: String) -> [AudioFocusAction] {
         generation += 1
         voiceOwner = owner
         voiceActive = true
+        spokenAudioOwner = nil
+        spokenAudioActive = false
         if suspension == .interruption || suspension == .interruptionNeedsRecovery {
             mediaState = mediaWanted ? .paused : mediaState
             return [.suspendMicrophone]
@@ -178,6 +189,44 @@ struct AudioFocusArbiter: Equatable {
         return mediaWanted
             ? [.activateVoiceSession, .duckParcelStreams]
             : [.activateVoiceSession]
+    }
+
+    /// Transient spoken-readout lane: ducks parcel media to `0.2`
+    /// and external audio apps on iOS/visionOS. Denied while
+    /// WebRTC voice or an external interruption/route loss holds.
+    mutating func requestSpokenAudio(owner: String) -> [AudioFocusAction] {
+        guard !voiceActive else { return [] }
+        guard suspension == .none || suspension == .activationDenied else { return [] }
+        generation += 1
+        spokenAudioOwner = owner
+        spokenAudioActive = true
+        suspension = .none
+        if mediaWanted {
+            mediaState = .ducked
+            return [.activateSpokenAudioSession, .duckParcelStreams]
+        }
+        return [.activateSpokenAudioSession]
+    }
+
+    /// Ends transient spoken readout for `owner`. Restores parcel
+    /// media to `1.0` if still wanted, or deactivates session
+    /// with `.notifyOthersOnDeactivation` so external apps unduck.
+    mutating func endSpokenAudio(owner: String) -> [AudioFocusAction] {
+        guard spokenAudioOwner == owner, spokenAudioActive else { return [] }
+        generation += 1
+        spokenAudioOwner = nil
+        spokenAudioActive = false
+        if voiceActive {
+            return []
+        }
+        if mediaWanted {
+            if suspension == .none {
+                mediaState = .gained
+                return [.activateMediaSession, .restoreParcelStreams]
+            }
+            return []
+        }
+        return [.deactivateNotifyOthers]
     }
 
     /// Voice activation denied (another call owns audio):
@@ -221,15 +270,15 @@ struct AudioFocusArbiter: Equatable {
     }
 
     /// Shared parcel music+media want flag: one session, both
-    /// streams; while voice is active they stay ducked and no
-    /// media session is requested.
+    /// streams; while voice or spoken readout is active they stay
+    /// ducked and no media session is requested.
     mutating func setMediaWanted(_ wanted: Bool) -> [AudioFocusAction] {
         mediaWanted = wanted
         if !wanted {
             mediaState = .gained
-            return voiceActive ? [] : [.deactivateNotifyOthers]
+            return (voiceActive || spokenAudioActive) ? [] : [.deactivateNotifyOthers]
         }
-        if voiceActive && suspension == .none {
+        if (voiceActive || spokenAudioActive) && suspension == .none {
             mediaState = .ducked
             return [.duckParcelStreams]
         }
@@ -241,10 +290,12 @@ struct AudioFocusArbiter: Equatable {
         return [.activateMediaSession, .restoreParcelStreams]
     }
 
-    /// Interruption began: suspend mic, pause parcel media.
+    /// Interruption began: suspend mic, clear spoken readout, pause parcel media.
     mutating func interruptionBegan() -> [AudioFocusAction] {
         generation += 1
         suspension = .interruption
+        spokenAudioOwner = nil
+        spokenAudioActive = false
         var actions: [AudioFocusAction] = []
         if voiceActive { actions.append(.suspendMicrophone) }
         if mediaWanted {
@@ -282,6 +333,8 @@ struct AudioFocusArbiter: Equatable {
     /// a new device arriving never auto-resumes or steals.
     mutating func routeOldDeviceUnavailable() -> [AudioFocusAction] {
         generation += 1
+        spokenAudioOwner = nil
+        spokenAudioActive = false
         if suspension == .none { suspension = .routeDeviceLost }
         var actions: [AudioFocusAction] = []
         if voiceActive { actions.append(.suspendMicrophone) }
@@ -328,6 +381,9 @@ struct AudioFocusArbiter: Equatable {
         }
 
         generation += 1
+        let hadSpokenAudio = spokenAudioActive
+        spokenAudioOwner = nil
+        spokenAudioActive = false
         if suspension == .none {
             suspension = .backgrounded
         }
@@ -335,7 +391,7 @@ struct AudioFocusArbiter: Equatable {
             mediaState = .paused
             return [.pauseParcelStreams, .deactivateNotifyOthers]
         }
-        return []
+        return hadSpokenAudio ? [.deactivateNotifyOthers] : []
     }
 
     /// App returned to `.active`: clears background suspension and resumes
@@ -396,10 +452,12 @@ struct AudioFocusArbiter: Equatable {
 
     /// Full teardown; idempotent.
     mutating func release() -> [AudioFocusAction] {
-        let wasActive = voiceActive || mediaWanted
+        let wasActive = voiceActive || spokenAudioActive || mediaWanted
         generation += 1
         voiceOwner = nil
         voiceActive = false
+        spokenAudioOwner = nil
+        spokenAudioActive = false
         mediaWanted = false
         mediaState = .gained
         suspension = .none

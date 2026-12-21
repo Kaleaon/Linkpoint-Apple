@@ -396,7 +396,10 @@ final class WorldToolsAndMuteListTests: XCTestCase {
     func testTeleportStoreEnforcesPerActionParcelAdminPolicyAndSyncWait() async {
         let store = TeleportStore()
         store.bindSession(gridKey: "sl", name: "Test Resident")
-        store.parcelSaveWaitTimeoutSeconds = 0.05
+        // Generous wait: confirmation arrives via an async MainActor
+        // Task in the handler below; a 50 ms budget raced it under
+        // simulator load and flaked the .confirmed assert.
+        store.parcelSaveWaitTimeoutSeconds = 2.0
         store.parcelSaveWaitPollIntervalNs = 5_000_000
         store.applyParcelCapabilities(.allLive)
 
@@ -1895,3 +1898,4 @@ final class WorldToolsAndMuteListTests: XCTestCase {
         XCTAssertEqual(resolution.action, .presentPoseStandSheet)
     }
 }
+

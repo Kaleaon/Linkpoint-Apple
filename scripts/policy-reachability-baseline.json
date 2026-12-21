@@ -109,7 +109,7 @@
       }
     ]
   },
-  "max_unwired_policy_symbols": 1891,
+  "max_unwired_policy_symbols": 1890,
   "unwired_policy_symbols": {
     "Linkpoint/AgentWearablesCofSyncPolicy.swift": [
       "AgentWearablesCofSyncPolicy.decodedEntryCount",
@@ -1672,7 +1672,6 @@
       "RlvaRestrictionStore.canDetachSharedFolder",
       "RlvaRestrictionStore.canOpenWorldMap",
       "RlvaRestrictionStore.canShowHud",
-      "RlvaRestrictionStore.canShowLocation",
       "RlvaRestrictionStore.canTouchHud",
       "RlvaRestrictionStore.hasException",
       "RlvaRestrictionStore.isFolderLocked",

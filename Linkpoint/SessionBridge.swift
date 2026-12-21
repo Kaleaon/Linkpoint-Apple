@@ -49,6 +49,7 @@ final class SessionBridge {
     let eventReminderStore = EventReminderStore()
     let eventReminderNotificationCoordinator = EventReminderNotificationCoordinator()
     let mcpBridgeCoordinator = McpBridgeCoordinator()
+    let chatIntelligenceController: ChatIntelligenceController
 
     /// App Store update controller (mirror cycle 76).
     var updates: AppUpdateController { lifecycleStore.updates }
@@ -198,10 +199,54 @@ final class SessionBridge {
         controller.onStateChanged = { [weak self] captionState in
             Task { @MainActor [weak self] in
                 self?.voiceStore.applyVoiceCaptionState(captionState)
+                self?.spokenReadoutCoordinator.onDictationStateChanged(listening: captionState.active)
             }
         }
         return controller
     }()
+
+    /// Native AVSpeechSynthesizer commute spoken readout coordinator.
+    private lazy var spokenReadoutCoordinator: SpokenReadoutCoordinator = SpokenReadoutCoordinator(
+        audioSessionCoordinator: audioSessionCoordinator,
+        settingsProvider: { [weak self] in
+            self?.voiceStore.soundAudioSettings ?? .default
+        },
+        isVoiceOrRingingActive: { [weak self] in
+            guard let self else { return false }
+            return self.voiceStore.voiceConnected
+                || self.voiceStore.voiceConnecting
+                || self.voiceStore.ringingIncomingCall != nil
+        },
+        isDoNotDisturb: { [weak self] in
+            guard let self else { return false }
+            return self.lifecycleStore.doNotDisturb
+                || self.socialChatStore.notificationDoNotDisturb
+        },
+        mutedIdsProvider: { [weak self] in
+            self?.socialChatStore.mutedResidentIds ?? []
+        },
+        isPrivacyShieldActive: { false },
+        canShowNames: { [weak self] in
+            self?.commerceInventoryStore.rlvaRestrictions.canShowNames() ?? true
+        },
+        canShowLocation: { [weak self] in
+            self?.commerceInventoryStore.rlvaRestrictions.canShowLocation() ?? true
+        },
+        appLocaleProvider: { [weak self] in
+            self?.renderingSettingsStore.appLocale ?? .current
+        },
+        isParcelAudioOwningNowPlaying: { [weak self] in
+            self?.parcelAudioPlayer.ownsNowPlayingControls ?? false
+        },
+        onStateChanged: { [weak self] readoutState in
+            self?.voiceStore.applySpokenReadoutState(readoutState)
+        }
+    )
+
+    private var seenSpokenChatIds: Set<Int64> = []
+    private var hasSeededSpokenChatIds = false
+    private var seenSpokenScriptDialogIds: Set<String> = []
+    private var hasSeededSpokenScriptDialogIds = false
 
     private let voiceCoordinator = VoiceParityCoordinator()
     private var voiceSpatialTickTask: Task<Void, Never>?
@@ -360,6 +405,8 @@ final class SessionBridge {
     /// `renderingSettingsStore.sceneStore` so updates and kills stay reconciled.
     private var lastIngestedSceneVersion: Int64 = -1
     private var lastIngestedSceneLocalIds: Set<Int64> = []
+    /// Composite sync token for the last snapshot returned by `buildLiveSceneSnapshotResult`.
+    private var lastLiveSceneSyncToken: WorldLiveSceneSyncToken?
     /// Tracks `ChatEntry.id` values already evaluated for RLVa owner-say
     /// commands and those suppressed from the local chat log.
     private var processedRlvaChatEntryIds: Set<Int64> = []
@@ -639,6 +686,7 @@ final class SessionBridge {
     func clearSceneStore() {
         lastIngestedSceneVersion = -1
         lastIngestedSceneLocalIds.removeAll()
+        lastLiveSceneSyncToken = nil
         renderingSettingsStore.clearSceneStore()
         commerceInventoryStore.resetObjectPropertiesForRegionChange()
     }
@@ -1004,6 +1052,11 @@ final class SessionBridge {
             audioSessionCoordinator: audioSessionCoordinator,
             mediaFilterStore: mediaFilter
         )
+        self.chatIntelligenceController = ChatIntelligenceController(
+            selfDisplayNameProvider: { [weak lifecycle] in
+                lifecycle?.signedInDisplayName
+            }
+        )
 
         anchor.bridge = self
         self.socialChatStore.residentProfileGateway = residentProfileGateway
@@ -1037,6 +1090,19 @@ final class SessionBridge {
         self.audioSessionCoordinator.onInWorldAudioStateChanged = { [weak self] state, suspension in
             self?.inWorldAudioEngine.applyMediaAudioState(state, suspension: suspension)
         }
+        self.parcelAudioPlayer.onNowPlayingOwnershipChanged = { [weak self] owns in
+            self?.spokenReadoutCoordinator.onParcelNowPlayingOwnershipChanged(parcelOwnsNowPlaying: owns)
+        }
+        self.voiceStore.onSkipSpokenReadout = { [weak self] in
+            self?.spokenReadoutCoordinator.skipCurrent()
+        }
+        self.voiceStore.onToggleSpokenReadoutMuted = { [weak self] in
+            _ = self?.spokenReadoutCoordinator.toggleMuted()
+        }
+        self.voiceStore.onSetSpokenReadoutMuted = { [weak self] muted in
+            self?.spokenReadoutCoordinator.setMuted(muted)
+        }
+        self.spokenReadoutCoordinator.onSettingsChanged(self.voiceStore.soundAudioSettings)
         self.networkDataSaverMonitor.onStateChanged = { [weak self] in
             self?.syncDataSaverPolicyToRuntime()
         }
@@ -1074,9 +1140,12 @@ final class SessionBridge {
         }
         #if os(iOS) || os(visionOS)
             // Forward CallKit / AVAudioSession activation changes synchronously to WebRTC's RTCAudioSession.
-            self.audioSessionCoordinator.onAudioSessionActivationChanged = { active, audioSession in
+            self.audioSessionCoordinator.onAudioSessionActivationChanged = { [weak self] active, audioSession in
                 if active {
                     IosWebRtcVoiceEngine.handleAudioSessionDidActivate(audioSession)
+                    Task { @MainActor [weak self] in
+                        self?.spokenReadoutCoordinator.onVoiceOrCallBecameActive()
+                    }
                 } else {
                     IosWebRtcVoiceEngine.handleAudioSessionDidDeactivate(audioSession)
                 }
@@ -1113,6 +1182,12 @@ final class SessionBridge {
         #if canImport(UserNotifications)
             self.voiceCallKitCoordinator.onUnhandledNotificationResponse = { [weak self] response, completionHandler in
                 guard let self else { return false }
+                if self.handleSpokenReadoutNotificationResponse(
+                    response,
+                    completionHandler: completionHandler
+                ) {
+                    return true
+                }
                 if self.eventReminderNotificationCoordinator.handleNotificationResponse(
                     response,
                     completionHandler: completionHandler
@@ -1388,6 +1463,7 @@ final class SessionBridge {
                 message: event.message,
                 category: .general
             )
+            self?.spokenReadoutCoordinator.enqueueRadarAlert(event)
         }
         teleportStore.onNearbyResidentsForProfilePrefetch = { [weak self] residentIds in
             guard let self else { return }
@@ -1924,6 +2000,10 @@ final class SessionBridge {
         renderingSettingsStore.liveSceneSnapshotProvider = { [weak self] terrainHeights in
             self?.buildLiveSceneSnapshot(terrainHeights: terrainHeights)
         }
+        renderingSettingsStore.liveSceneSnapshotResultProvider = { [weak self] terrainHeights, forceRefresh in
+            self?.buildLiveSceneSnapshotResult(terrainHeights: terrainHeights, forceRefresh: forceRefresh)
+                ?? .unavailable
+        }
 
         // Voice wiring
         voiceStore.onRefreshModerationContext = { [weak self] in
@@ -2033,6 +2113,7 @@ final class SessionBridge {
             self?.voiceEngine?.applySoundAudioSettings(settings)
             self?.parcelAudioPlayer.applySoundAudioSettings(settings)
             self?.inWorldAudioEngine.applySoundAudioSettings(settings)
+            self?.spokenReadoutCoordinator.onSettingsChanged(settings)
             self?.updateInWorldAudioListenerPose()
         }
         voiceStore.onPlayParcelAudio = { [weak self] in
@@ -5919,6 +6000,7 @@ final class SessionBridge {
     }
 
     private func resetAllStoresForLogout() {
+        spokenReadoutCoordinator.shutdown()
         rlvaRuntimeCoordinator.resetForDisconnectOrLogout()
         teleportStore.resetForLogout()
         voiceStore.resetForLogout()
@@ -5927,6 +6009,7 @@ final class SessionBridge {
         commerceInventoryStore.resetForLogout()
         renderingSettingsStore.resetForLogout()
         lifecycleStore.resetForLogout()
+        chatIntelligenceController.resetSessionState()
     }
 
     private func clearCoreCaches() {
@@ -5946,11 +6029,16 @@ final class SessionBridge {
         latestCoreInvitesById = [:]
         lastIngestedSceneVersion = -1
         lastIngestedSceneLocalIds.removeAll()
+        lastLiveSceneSyncToken = nil
         processedRlvaChatEntryIds.removeAll()
         suppressedRlvaChatEntryIds.removeAll()
         suppressedRecvimChatEntryIds.removeAll()
         seenOfferCueIds.removeAll()
         hasSeededOfferCueIds = false
+        seenSpokenChatIds.removeAll()
+        hasSeededSpokenChatIds = false
+        seenSpokenScriptDialogIds.removeAll()
+        hasSeededSpokenScriptDialogIds = false
         activePresenceAnimationId = nil
         cachedKeywordMatcher = nil
         cachedKeywordAvatarName = nil
@@ -7390,6 +7478,21 @@ final class SessionBridge {
                     attempt: attempt
                 )
             },
+            quickRepliesProvider: { [weak self] threadKey, messages in
+                guard let self else { return [] }
+                return self.chatIntelligenceController.buildNotificationSmartReplies(
+                    threadKey: threadKey,
+                    recentMessages: messages
+                )
+            },
+            catchUpLineProvider: { [weak self] threadKey, messages, totalUnreadCount in
+                guard let self else { return nil }
+                return self.chatIntelligenceController.buildNotificationCatchUpLine(
+                    threadKey: threadKey,
+                    messages: messages,
+                    totalUnreadCount: totalUnreadCount
+                )
+            },
             onReloginGaveUp: { [weak self] in
                 guard let self else { return }
                 switch self.lifecycleStore.state {
@@ -7913,6 +8016,60 @@ final class SessionBridge {
             groupNames: membershipNames,
             doNotDisturb: lifecycleStore.doNotDisturb || socialChatStore.notificationDoNotDisturb
         )
+        evaluateSpokenReadoutForChat(chatRows: chatRows, groupIds: groupIds)
+    }
+
+    private func evaluateSpokenReadoutForChat(
+        chatRows: [linkpoint_base.ChatEntry],
+        groupIds: Set<UUID>
+    ) {
+        let currentIds = Set(chatRows.map(\.id))
+        if !hasSeededSpokenChatIds {
+            seenSpokenChatIds = currentIds
+            hasSeededSpokenChatIds = true
+            return
+        }
+
+        for entry in chatRows where !seenSpokenChatIds.contains(entry.id) {
+            seenSpokenChatIds.insert(entry.id)
+            guard !entry.outgoing else { continue }
+
+            let senderUuid = entry.fromId.flatMap { UUID(uuidString: "\($0)") }
+            let channel: SpokenReadoutChannel
+            let priority: SpokenReadoutPriority
+            let conversationId: String?
+
+            if entry.kind == linkpoint_base.ChatKind.im,
+               let sessionId = entry.sessionId,
+               let groupId = UUID(uuidString: "\(sessionId)"),
+               groupIds.contains(groupId) {
+                channel = .groupChat
+                priority = .normal
+                conversationId = "group:\(groupId.uuidString)"
+            } else if entry.kind == linkpoint_base.ChatKind.im
+                || entry.kind == linkpoint_base.ChatKind.objectIm {
+                channel = .privateIm
+                priority = .high
+                let key = entry.sessionId.map { "\($0)" } ?? entry.fromId.map { "\($0)" }
+                conversationId = key.map { "im:\($0)" }
+            } else if entry.kind == linkpoint_base.ChatKind.local {
+                channel = .localChat
+                priority = .low
+                conversationId = "local"
+            } else {
+                continue
+            }
+
+            spokenReadoutCoordinator.enqueueChatMessage(
+                channel: channel,
+                priority: priority,
+                text: entry.text,
+                senderId: senderUuid,
+                senderName: entry.fromName,
+                messageId: entry.id,
+                conversationId: conversationId
+            )
+        }
     }
 
     func requestNotificationAuthorizationIfNeeded() {
@@ -7934,8 +8091,21 @@ final class SessionBridge {
         content.body = payload.body
         content.sound = .default
         content.threadIdentifier = payload.threadIdentifier
-        if let categoryIdentifier = payload.categoryIdentifier {
-            content.categoryIdentifier = categoryIdentifier
+        var resolvedCategory = payload.categoryIdentifier
+        if let baseCategory = payload.categoryIdentifier,
+           !payload.quickReplies.isEmpty {
+            let dynamicCategory = ChatDirectReplyPolicy.quickReplyCategoryIdentifier(
+                baseCategory: baseCategory,
+                replies: payload.quickReplies
+            )
+            registerQuickReplyNotificationCategory(
+                identifier: dynamicCategory,
+                quickReplies: payload.quickReplies
+            )
+            resolvedCategory = dynamicCategory
+        }
+        if let resolvedCategory {
+            content.categoryIdentifier = resolvedCategory
         }
         if !payload.userInfo.isEmpty {
             content.userInfo = payload.userInfo
@@ -7947,6 +8117,54 @@ final class SessionBridge {
         )
         UNUserNotificationCenter.current().add(request, withCompletionHandler: nil)
     }
+
+    #if canImport(UserNotifications)
+        private func registerQuickReplyNotificationCategory(
+            identifier: String,
+            quickReplies: [String]
+        ) {
+            let replyTitle = NSLocalizedString(
+                ChatDirectReplyPolicy.replyLabelKey,
+                value: "Reply",
+                comment: "Inline notification reply action title"
+            )
+            // Options intentionally exclude `.foreground` so quick replies and inline replies
+            // never launch the foreground UI shell.
+            let replyAction = UNTextInputNotificationAction(
+                identifier: ChatDirectReplyPolicy.actionReply,
+                title: replyTitle,
+                options: [],
+                textInputButtonTitle: replyTitle,
+                textInputPlaceholder: replyTitle
+            )
+            let decoded = ChatDirectReplyPolicy.decodeQuickReplies(
+                ChatDirectReplyPolicy.encodeQuickReplies(quickReplies)
+            )
+            var actions: [UNNotificationAction] = decoded
+                .prefix(ChatDirectReplyPolicy.maxQuickReplyActions)
+                .enumerated()
+                .map { index, title in
+                    UNNotificationAction(
+                        identifier: ChatDirectReplyPolicy.quickReplyActionIdentifier(index: index),
+                        title: title,
+                        options: []
+                    )
+                }
+            actions.append(replyAction)
+            let category = UNNotificationCategory(
+                identifier: identifier,
+                actions: actions,
+                intentIdentifiers: [],
+                options: []
+            )
+            let center = UNUserNotificationCenter.current()
+            center.getNotificationCategories { existing in
+                var updated = existing
+                updated.update(with: category)
+                center.setNotificationCategories(updated)
+            }
+        }
+    #endif
 
     // MARK: - ChatDirectReplyPolicy (Inline Notification Reply & Reconnect)
 
@@ -7973,6 +8191,7 @@ final class SessionBridge {
                 categories.append(incomingCallCategory)
             }
             categories.append(contentsOf: self.makeDirectReplyNotificationCategories())
+            categories.append(self.makeSpokenReadoutNotificationCategory())
             categories.append(
                 self.eventReminderNotificationCoordinator.makeNotificationCategory(
                     locale: self.renderingSettingsStore.appLocale
@@ -8016,13 +8235,13 @@ final class SessionBridge {
             )
             let privateImCategory = UNNotificationCategory(
                 identifier: ChatDirectReplyPolicy.categoryPrivateIm,
-                actions: [replyAction],
+                actions: [replyAction] + self.makeSpokenReadoutNotificationActions(),
                 intentIdentifiers: [],
                 options: []
             )
             let groupChatCategory = UNNotificationCategory(
                 identifier: ChatDirectReplyPolicy.categoryGroupChat,
-                actions: [replyAction],
+                actions: [replyAction] + self.makeSpokenReadoutNotificationActions(),
                 intentIdentifiers: [],
                 options: []
             )
@@ -8034,6 +8253,52 @@ final class SessionBridge {
             )
             return [privateImCategory, groupChatCategory, disconnectedCategory]
         }
+
+        private func makeSpokenReadoutNotificationActions() -> [UNNotificationAction] {
+            let locale = self.renderingSettingsStore.appLocale
+            let skipAction = UNNotificationAction(
+                identifier: SpokenReadoutNotificationPolicy.actionSkip,
+                title: L10n.Shell.Sound.spokenReadoutSkip.localized(in: locale),
+                options: []
+            )
+            let muteAction = UNNotificationAction(
+                identifier: SpokenReadoutNotificationPolicy.actionMute,
+                title: L10n.Shell.Sound.spokenReadoutMute.localized(in: locale),
+                options: []
+            )
+            return [skipAction, muteAction]
+        }
+
+        private func makeSpokenReadoutNotificationCategory() -> UNNotificationCategory {
+            UNNotificationCategory(
+                identifier: SpokenReadoutNotificationPolicy.categoryIdentifier,
+                actions: self.makeSpokenReadoutNotificationActions(),
+                intentIdentifiers: [],
+                options: []
+            )
+        }
+
+        private func handleSpokenReadoutNotificationResponse(
+            _ response: UNNotificationResponse,
+            completionHandler: @escaping () -> Void
+        ) -> Bool {
+            switch response.actionIdentifier {
+            case SpokenReadoutNotificationPolicy.actionSkip:
+                Task { @MainActor [weak self] in
+                    defer { completionHandler() }
+                    self?.spokenReadoutCoordinator.skipCurrent()
+                }
+                return true
+            case SpokenReadoutNotificationPolicy.actionMute:
+                Task { @MainActor [weak self] in
+                    defer { completionHandler() }
+                    self?.spokenReadoutCoordinator.setMuted(true)
+                }
+                return true
+            default:
+                return false
+            }
+        }
     #endif
 
     #if canImport(UserNotifications)
@@ -8043,8 +8308,12 @@ final class SessionBridge {
         ) -> Bool {
             let content = response.notification.request.content
             let category = content.categoryIdentifier
-            guard category == ChatDirectReplyPolicy.categoryPrivateIm
-                || category == ChatDirectReplyPolicy.categoryGroupChat
+            let isPrivateImCategory = category == ChatDirectReplyPolicy.categoryPrivateIm
+                || category.hasPrefix(ChatDirectReplyPolicy.categoryPrivateIm + ".qr.")
+            let isGroupChatCategory = category == ChatDirectReplyPolicy.categoryGroupChat
+                || category.hasPrefix(ChatDirectReplyPolicy.categoryGroupChat + ".qr.")
+            guard isPrivateImCategory
+                || isGroupChatCategory
                 || category == ChatDirectReplyPolicy.categoryDisconnected else {
                 return false
             }
@@ -8088,12 +8357,23 @@ final class SessionBridge {
                 return true
             }
 
-            guard let textResponse = response as? UNTextInputNotificationResponse,
-                  response.actionIdentifier == ChatDirectReplyPolicy.actionReply,
-                  let request = ChatDirectReplyPolicy.parse(
-                      userInfo: stringUserInfo,
-                      rawReplyText: textResponse.userText
-                  ) else {
+            let parsedRequest: ChatDirectReplyRequest?
+            if let textResponse = response as? UNTextInputNotificationResponse,
+               response.actionIdentifier == ChatDirectReplyPolicy.actionReply {
+                parsedRequest = ChatDirectReplyPolicy.parse(
+                    userInfo: stringUserInfo,
+                    rawReplyText: textResponse.userText
+                )
+            } else if response.actionIdentifier.hasPrefix(ChatDirectReplyPolicy.actionQuickReplyPrefix) {
+                parsedRequest = ChatDirectReplyPolicy.parseQuickReply(
+                    userInfo: stringUserInfo,
+                    actionIdentifier: response.actionIdentifier
+                )
+            } else {
+                parsedRequest = nil
+            }
+
+            guard let request = parsedRequest else {
                 completionHandler()
                 return true
             }
@@ -8923,6 +9203,8 @@ final class SessionBridge {
             // presence stay silent, and unknown never
             // overwrites the last known state.
             if let self {
+                var friendUuidSet: Set<UUID> = []
+                friendUuidSet.reserveCapacity(list.count)
                 var cued = false
                 var friendUuidSet: Set<UUID> = []
                 friendUuidSet.reserveCapacity(list.count)
@@ -9645,6 +9927,17 @@ final class SessionBridge {
             }
             socialChatStore?.applyPendingOffers(offerRows)
             socialChatStore?.applyScriptDialogs(dialogs)
+            if let self {
+                if !self.hasSeededSpokenScriptDialogIds {
+                    self.seenSpokenScriptDialogIds = Set(dialogs.map(\.id))
+                    self.hasSeededSpokenScriptDialogIds = true
+                } else {
+                    for dialog in dialogs where !self.seenSpokenScriptDialogIds.contains(dialog.id) {
+                        self.seenSpokenScriptDialogIds.insert(dialog.id)
+                        self.spokenReadoutCoordinator.enqueueScriptDialog(dialog)
+                    }
+                }
+            }
             socialChatStore?.syncLiveOffersAndDialogsToNotifications(nowMs: nowMs)
         }
 
@@ -12352,15 +12645,58 @@ final class SessionBridge {
     /// (`session.scene.snapshot()`, `session.animesh.snapshot()`, `session.appearances`,
     /// `WaterPrimRenderer`, and `terrainHeights`) for `MetalWorldRenderEngine`.
     private func buildLiveSceneSnapshot(terrainHeights: [Float]) -> WorldLiveSceneSnapshot? {
-        guard let session, case .connected(let connected) = lifecycleStore.state else {
+        switch buildLiveSceneSnapshotResult(terrainHeights: terrainHeights, forceRefresh: false) {
+        case .updated(let snapshot):
+            return snapshot
+        case .unchanged:
+            return renderingSettingsStore.latestLiveSceneSnapshot
+        case .unavailable:
             return nil
+        }
+    }
+
+    private func buildLiveSceneSnapshotResult(
+        terrainHeights: [Float],
+        forceRefresh: Bool
+    ) -> WorldLiveSceneSnapshotFetchResult {
+        guard let session, case .connected(let connected) = lifecycleStore.state else {
+            lastLiveSceneSyncToken = nil
+            return .unavailable
+        }
+
+        let sceneVersion = session.scene.version
+        let rawAnimesh = session.animesh.snapshot()
+        var animeshHasher = Hasher()
+        animeshHasher.combine(rawAnimesh.count)
+        for record in rawAnimesh {
+            animeshHasher.combine(Int64(record.rootLocalId))
+            animeshHasher.combine(record.rigResolved)
+            animeshHasher.combine(record.objectId.description)
+        }
+        let waterSettings = renderingSettingsStore.currentWaterFogSettings
+        let syncToken = WorldLiveSceneSyncToken(
+            sessionIdentifier: UInt(bitPattern: ObjectIdentifier(session)),
+            sceneVersion: sceneVersion,
+            animeshCount: rawAnimesh.count,
+            animeshDigest: animeshHasher.finalize(),
+            waterFogSettings: waterSettings,
+            waterPrimDrawCount: renderingSettingsStore.waterPrimDrawCount,
+            terrainHeights: terrainHeights,
+            lifecycleState: lifecycleStore.state
+        )
+        if !forceRefresh && syncToken == lastLiveSceneSyncToken {
+            return .unchanged
         }
 
         let selfAgentUuid = UUID(uuidString: connected.agentId)
         let rawObjects = session.scene.snapshot()
-        let sceneVersion = session.scene.version
-        let waterSettings = renderingSettingsStore.currentWaterFogSettings
         let waterState = WorldWaterSurfaceState(settings: waterSettings)
+
+        var rawObjectsByLocalId: [Int64: linkpoint_base.SimObject] = [:]
+        rawObjectsByLocalId.reserveCapacity(rawObjects.count)
+        for obj in rawObjects {
+            rawObjectsByLocalId[Int64(obj.localId)] = obj
+        }
 
         var selfAvatarLocalId: Int64?
         var selfAvatarPosition: SIMD3<Float>?
@@ -12387,10 +12723,10 @@ final class SessionBridge {
             }
         }
 
-        // Collect animesh records from `session.animesh.snapshot()`.
-        let animeshRecords: [WorldAnimeshRecord] = session.animesh.snapshot().map { record in
+        // Collect animesh records from `rawAnimesh` using the O(1) `rawObjectsByLocalId` lookup.
+        let animeshRecords: [WorldAnimeshRecord] = rawAnimesh.map { record in
             let rootId = Int64(record.rootLocalId)
-            let rootObj = rawObjects.first { Int64($0.localId) == rootId }
+            let rootObj = rawObjectsByLocalId[rootId]
             let kind: PoseRiggedUnifyPolicy.SculptKind
             if let sculpt = rootObj?.sculpt {
                 kind = sculpt.kind == .mesh ? .mesh : .other
@@ -12417,11 +12753,6 @@ final class SessionBridge {
         }
         var wornHuds: [WorldHudRef] = []
         var hudTextureIds: [Int64: UUID] = [:]
-        var rawObjectsByLocalId: [Int64: linkpoint_base.SimObject] = [:]
-        rawObjectsByLocalId.reserveCapacity(rawObjects.count)
-        for obj in rawObjects {
-            rawObjectsByLocalId[Int64(obj.localId)] = obj
-        }
         var waterPrimSurfaces: [WorldWaterPrimSurface] = []
         var selfAttachments: [SelfWornAttachmentRecord] = []
         var particleEmitters: [WorldParticleEmitterSpec] = []
@@ -12618,14 +12949,15 @@ final class SessionBridge {
             let avatarIsFriend: Bool
             if obj.isAvatar {
                 if isSelfAvatar {
-                    resolvedAvatarDisplayName = connected.displayName
+                    resolvedAvatarDisplayName = resolvedAvatarDetails?.displayName ?? connected.displayName
                     resolvedAvatarUsername = resolvedAvatarDetails?.username
+                    avatarIsFriend = false
                 } else {
                     resolvedAvatarDisplayName = resolvedAvatarDetails?.displayName
                         ?? fullId.flatMap { commerceInventoryStore.knownAgentNames[$0] }
                     resolvedAvatarUsername = resolvedAvatarDetails?.username
+                    avatarIsFriend = fullId.map { cachedFriendIds.contains($0) } ?? false
                 }
-                avatarIsFriend = fullId.map { cachedFriendIds.contains($0) } ?? false
             } else {
                 resolvedAvatarDisplayName = nil
                 resolvedAvatarUsername = nil
@@ -12866,7 +13198,9 @@ final class SessionBridge {
 
         let terrainMetadata = resolveTerrainMetadata(session: session)
 
-        return WorldLiveSceneSnapshot(
+        lastLiveSceneSyncToken = syncToken
+
+        return .updated(WorldLiveSceneSnapshot(
             sceneVersion: sceneVersion,
             isConnected: true,
             prims: prims,
@@ -12882,7 +13216,7 @@ final class SessionBridge {
             activeSoundObjectIds: inWorldAudioEngine.activeSoundObjectIds,
             selfAvatarPosition: selfAvatarPosition,
             selfAvatarLocalId: selfAvatarLocalId
-        )
+        ))
     }
 
     /// Walk `parentId` chains to detect whether `obj` is a HUD root (attachment point 31...38)

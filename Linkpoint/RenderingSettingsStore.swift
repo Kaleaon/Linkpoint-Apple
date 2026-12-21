@@ -42,6 +42,8 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     static let autoResetSkeletonAfterStandUpDefaultsKey = "linkpoint.avatarHealth.autoResetSkeletonAfterStandUp"
     /// Optional Camera preference (Firestorm parity: DisableCameraConstraints) lifting the 64 m / 80 m distance limits to 512 m.
     static let disableCameraConstraintsDefaultsKey = "linkpoint.camera.disableCameraConstraints"
+    /// Persisted 3D avatar name tag & in-world hover text overlay settings.
+    static let nameTagSettingsDefaultsKey = "linkpoint.overlay.nameTagAndHoverTextSettings.v1"
     /// Persistent 3D in-world avatar name tag & floating object hover text overlay preferences.
     static let worldOverlayLabelSettingsDefaultsKey = "linkpoint.worldOverlayLabelSettings"
     /// The interrupted-start check runs once per process: a later
@@ -68,6 +70,25 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     func setDisableCameraConstraints(_ enabled: Bool) {
         disableCameraConstraints = enabled
         UserDefaults.standard.set(enabled, forKey: Self.disableCameraConstraintsDefaultsKey)
+    }
+
+    /// 3D billboard name tag and floating object hover text visibility settings.
+    private(set) var nameTagSettings: WorldBillboardLabelSettings = RenderingSettingsStore.loadNameTagSettings()
+
+    func updateNameTagSettings(_ settings: WorldBillboardLabelSettings) {
+        let clamped = settings.clamped()
+        nameTagSettings = clamped
+        if let encoded = try? JSONEncoder().encode(clamped) {
+            UserDefaults.standard.set(encoded, forKey: Self.nameTagSettingsDefaultsKey)
+        }
+    }
+
+    static func loadNameTagSettings(defaults: UserDefaults = .standard) -> WorldBillboardLabelSettings {
+        guard let data = defaults.data(forKey: nameTagSettingsDefaultsKey),
+              let decoded = try? JSONDecoder().decode(WorldBillboardLabelSettings.self, from: data) else {
+            return .defaultSettings
+        }
+        return decoded.clamped()
     }
 
     /// Persistent 3D in-world name tag and floating object hover text settings.
@@ -98,7 +119,6 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     func resetWorldOverlayLabelSettings(defaults: UserDefaults = .standard) {
         updateWorldOverlayLabelSettings(.default, defaults: defaults)
     }
-
     /// Native iOS `SceneStore` conforming to `SceneCullIndex`, populated from
     /// active region object updates and queried by `SharedSceneCuller` and LOD debug.
     @ObservationIgnored let sceneStore = SceneStore()
@@ -170,6 +190,9 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     @ObservationIgnored let waterPrimRenderer = WaterPrimRenderer()
     /// Provider wired by `SessionBridge` to capture a live `WorldLiveSceneSnapshot` from `session.scene.snapshot()`.
     @ObservationIgnored var liveSceneSnapshotProvider: (([Float]) -> WorldLiveSceneSnapshot?)?
+    /// Version-gated provider wired by `SessionBridge` that returns `.unchanged` before calling
+    /// `session.scene.snapshot()` when the composite scene sync token matches the last synced state.
+    @ObservationIgnored var liveSceneSnapshotResultProvider: (([Float], Bool) -> WorldLiveSceneSnapshotFetchResult)?
     /// Latest live 3D scene snapshot published by `SessionBridge` / `WorldViewportHostController`
     /// and observed reactively by `VisionOsImmersiveWorldView` without a duplicate engine or polling timer.
     private(set) var latestLiveSceneSnapshot: WorldLiveSceneSnapshot?
@@ -188,14 +211,37 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         liveSceneRevision &+= 1
     }
 
+    /// Fetch the latest live scene snapshot result, returning `.unchanged` on idle ticks
+    /// without re-running `publishLiveSceneSnapshot`'s O(N) equality check.
+    func fetchLiveSceneSnapshotResult(
+        terrainHeights: [Float],
+        forceRefresh: Bool = false
+    ) -> WorldLiveSceneSnapshotFetchResult {
+        if let resultProvider = liveSceneSnapshotResultProvider {
+            let result = resultProvider(terrainHeights, forceRefresh)
+            if case .updated(let snapshot) = result {
+                publishLiveSceneSnapshot(snapshot)
+            }
+            return result
+        }
+        guard let snapshot = liveSceneSnapshotProvider?(terrainHeights) else {
+            return .unavailable
+        }
+        publishLiveSceneSnapshot(snapshot)
+        return .updated(snapshot)
+    }
+
     /// Fetch the latest live scene snapshot (objects, worn HUDs, terrain heights, water state, water prims, animesh)
     /// and publish it to shared scene observers.
     func fetchLiveSceneSnapshot(terrainHeights: [Float]) -> WorldLiveSceneSnapshot? {
-        guard let snapshot = liveSceneSnapshotProvider?(terrainHeights) else {
+        switch fetchLiveSceneSnapshotResult(terrainHeights: terrainHeights, forceRefresh: false) {
+        case .updated(let snapshot):
+            return snapshot
+        case .unchanged:
+            return latestLiveSceneSnapshot
+        case .unavailable:
             return nil
         }
-        publishLiveSceneSnapshot(snapshot)
-        return snapshot
     }
 
     @ObservationIgnored private(set) var filamentLightCount: Int = 0

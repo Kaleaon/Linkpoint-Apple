@@ -154,6 +154,20 @@ final class CommerceInventoryStore {
     /// custom/OpenSim grids unless explicitly configured with a valid HTTPS URL).
     /// Cleared on logout.
     private(set) var marketplaceUrl: URL?
+    /// Merchant account status for the Second Life Marketplace (SLM) API.
+    /// Cleared on disconnect/logout via `clearPaymentState()`.
+    private(set) var marketplaceMerchantStatus: MarketplaceMerchantStatus = .unknown
+    /// Cached SLM listings keyed by listing folder UUID (`FT_MARKETPLACE_LISTINGS` child).
+    /// Cleared on disconnect/logout via `clearPaymentState()`.
+    private(set) var marketplaceListingsByFolderId: [UUID: MarketplaceListingTuple] = [:]
+    /// True while an SLM API sync or mutation is in flight.
+    private(set) var isSyncingMarketplaceListings: Bool = false
+    /// Most recent SLM API error message for UI display.
+    private(set) var marketplaceSyncError: String?
+    /// Most recent pre-activation validation result for UI display.
+    private(set) var lastMarketplaceValidation: MarketplaceValidationResult?
+    /// Optional test transport override for SLM API requests.
+    @ObservationIgnored var onPerformMarketplaceSlmRequest: ((URLRequest) async throws -> (Data, URLResponse))?
     @ObservationIgnored var lindeXQuoteService = LindeXQuoteService()
     /// Maintainer override for Agni/Aditi live L$ transfers. Defaults to
     /// `LindenTransferGridPolicy.defaultMaintainerLiveTransfersEnabled`
@@ -533,6 +547,41 @@ final class CommerceInventoryStore {
     var hasNewFileAgentInventoryCapability: Bool {
         guard let url = capabilities[SsaShapeSaveBakePolicy.companionCap] else { return false }
         return !url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// Validated SLM API capability URL (`DirectDelivery` / `Marketplace` / `SLM`),
+    /// filtered through `EndpointSecurityPolicy`. Returns `nil` on OpenSim and
+    /// non-SLM grids without ever falling back to `secondlife.com`.
+    var marketplaceSlmCapUrl: URL? {
+        guard hasActiveSession else { return nil }
+        return MarketplaceSlmClient.validatedCapabilityURL(
+            from: capabilities,
+            policy: endpointSecurityPolicy
+        )
+    }
+
+    /// True when connected and the current grid advertises a valid SLM capability URL.
+    var isMarketplaceSlmSupported: Bool {
+        marketplaceSlmCapUrl != nil
+    }
+
+    /// Active version folder UUIDs for currently listed Marketplace products.
+    var activeMarketplaceVersionFolderIds: Set<UUID> {
+        Set(
+            marketplaceListingsByFolderId.values.compactMap { listing in
+                listing.isActive ? listing.versionFolderId : nil
+            }
+        )
+    }
+
+    /// Resolved `FT_MARKETPLACE_LISTINGS` (`53`) folder UUID, if present.
+    var marketplaceListingsFolderId: UUID? {
+        InventoryTabsPolicy.marketplaceListingsFolderId(inventorySnapshot)
+    }
+
+    /// Resolved `FT_OUTBOX` (`51`) folder UUID, if present.
+    var marketplaceOutboxFolderId: UUID? {
+        InventoryTabsPolicy.outboxFolderId(inventorySnapshot)
     }
 
     /// The `InventoryAPIv3` capability URL from the reactive `capabilities` StateFlow.
@@ -1446,7 +1495,8 @@ final class CommerceInventoryStore {
     }
 
     /// Refreshes both L$ balance and the Received Items inventory folder after
-    /// dismissing the in-app Marketplace Safari sheet.
+    /// dismissing the in-app Marketplace Safari sheet, and refreshes SLM listings
+    /// when merchant mode is active.
     func refreshAfterMarketplaceDismissal() {
         let plan = MarketplacePolicy.returnPlan
         if plan.refreshBalance {
@@ -1459,6 +1509,470 @@ final class CommerceInventoryStore {
                 fetchInventoryFolder(id: folderId) { _ in }
             }
         }
+        if isMarketplaceSlmSupported && marketplaceMerchantStatus.isMerchant {
+            Task { @MainActor [weak self] in
+                _ = try? await self?.fetchMarketplaceListings()
+            }
+        }
+    }
+
+    // MARK: - Marketplace Listings (SLM API)
+
+    /// Returns merged listing tuples for `tab`, combining cached SLM listings with
+    /// local child folders under `FT_MARKETPLACE_LISTINGS` so unassociated folders
+    /// appear in `.all` and `.unassociated`.
+    func marketplaceListings(matching tab: MarketplaceListingFilterTab = .all) -> [MarketplaceListingTuple] {
+        var merged = marketplaceListingsByFolderId
+        for folder in inventorySnapshot.marketplaceListingFolders() {
+            if var existing = merged[folder.id] {
+                if existing.name.isEmpty {
+                    existing.name = folder.name
+                }
+                if existing.versionFolderId == nil {
+                    existing.versionFolderId = inventorySnapshot.marketplaceVersionFolders(in: folder.id).first?.id
+                }
+                merged[folder.id] = existing
+            } else {
+                let versionId = inventorySnapshot.marketplaceVersionFolders(in: folder.id).first?.id
+                let countOnHand = versionId.map {
+                    MarketplaceListingValidator.computeStockCount(versionFolderId: $0, in: inventorySnapshot)
+                } ?? -1
+                merged[folder.id] = MarketplaceListingTuple(
+                    listingFolderId: folder.id,
+                    listingId: 0,
+                    versionFolderId: versionId,
+                    isListed: false,
+                    countOnHand: countOnHand,
+                    name: folder.name,
+                    editUrl: nil
+                )
+            }
+        }
+        return merged.values
+            .filter { $0.matches(tab: tab) }
+            .sorted { lhs, rhs in
+                let left = lhs.name.lowercased()
+                let right = rhs.name.lowercased()
+                if left != right { return left < right }
+                return lhs.listingFolderId.uuidString < rhs.listingFolderId.uuidString
+            }
+    }
+
+    /// Runs local pre-activation validation (matching `LLFloaterMarketplaceValidation`)
+    /// and caches the result in `lastMarketplaceValidation`.
+    @discardableResult
+    func validateMarketplaceListing(
+        folderId: UUID,
+        versionFolderId: UUID? = nil
+    ) -> MarketplaceValidationResult {
+        let resolvedVersionId = versionFolderId
+            ?? marketplaceListingsByFolderId[folderId]?.versionFolderId
+        let result = MarketplaceListingValidator.validate(
+            listingFolderId: folderId,
+            versionFolderId: resolvedVersionId,
+            in: inventorySnapshot
+        )
+        lastMarketplaceValidation = result
+        return result
+    }
+
+    /// Resolves a validated web listing editor URL for `MarketplaceSafariSheetContainer`.
+    func marketplaceListingEditURL(for folderId: UUID) -> URL? {
+        guard let listing = marketplaceListingsByFolderId[folderId] else { return nil }
+        return MarketplaceSlmClient.webEditorURL(
+            for: listing,
+            marketplaceBaseURL: marketplaceUrl
+        )
+    }
+
+    /// Initializes SLM merchant status via `GET <cap>/merchant` (`LLMarketplaceData::initializeSLM`).
+    @discardableResult
+    func initializeMarketplaceSLM() async -> MarketplaceMerchantStatus {
+        guard hasActiveSession else {
+            marketplaceMerchantStatus = .unavailable(
+                reason: MarketplaceSlmError.noActiveSession.localizedDescription
+            )
+            return marketplaceMerchantStatus
+        }
+        guard let capURL = marketplaceSlmCapUrl else {
+            marketplaceMerchantStatus = .unavailable(
+                reason: MarketplaceSlmError.capabilityUnavailable.localizedDescription
+            )
+            return marketplaceMerchantStatus
+        }
+        guard let url = MarketplaceSlmClient.endpointURL(
+            baseCapURL: capURL,
+            route: "merchant",
+            policy: endpointSecurityPolicy
+        ) else {
+            marketplaceMerchantStatus = .unavailable(
+                reason: MarketplaceSlmError.invalidCapabilityURL.localizedDescription
+            )
+            return marketplaceMerchantStatus
+        }
+
+        marketplaceMerchantStatus = .initializing
+        marketplaceSyncError = nil
+        isSyncingMarketplaceListings = true
+        defer { isSyncingMarketplaceListings = false }
+
+        do {
+            let request = MarketplaceSlmClient.makeRequest(url: url, method: "GET")
+            let (data, response) = try await performMarketplaceSlmRequest(request)
+            let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
+            let status = MarketplaceSlmClient.parseMerchantStatus(statusCode: statusCode, data: data)
+            marketplaceMerchantStatus = status
+            if case .unavailable(let reason) = status {
+                marketplaceSyncError = reason
+            }
+            return status
+        } catch {
+            let reason = error.localizedDescription
+            marketplaceMerchantStatus = .unavailable(reason: reason)
+            marketplaceSyncError = reason
+            return marketplaceMerchantStatus
+        }
+    }
+
+    /// Fetches all SLM listings via `GET <cap>/listings` (`LLMarketplaceData::getSLMListings`).
+    @discardableResult
+    func fetchMarketplaceListings() async throws -> [MarketplaceListingTuple] {
+        let capURL = try validatedSlmCapabilityURL()
+        guard let url = MarketplaceSlmClient.endpointURL(
+            baseCapURL: capURL,
+            route: "listings",
+            policy: endpointSecurityPolicy
+        ) else {
+            throw MarketplaceSlmError.invalidCapabilityURL
+        }
+
+        isSyncingMarketplaceListings = true
+        marketplaceSyncError = nil
+        defer { isSyncingMarketplaceListings = false }
+
+        do {
+            let request = MarketplaceSlmClient.makeRequest(url: url, method: "GET")
+            let (data, response) = try await performMarketplaceSlmRequest(request)
+            let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
+            if statusCode == 403 || statusCode == 404 {
+                marketplaceMerchantStatus = .notMerchant
+                throw MarketplaceSlmError.notMerchant
+            }
+            guard (200 ... 299).contains(statusCode) else {
+                throw MarketplaceSlmError.httpStatus(statusCode)
+            }
+            let fetched = try MarketplaceSlmClient.parseListingsResponse(data: data)
+            var nextMap: [UUID: MarketplaceListingTuple] = [:]
+            for var item in fetched {
+                if item.name.isEmpty, let folder = inventorySnapshot.folders[item.listingFolderId] {
+                    item.name = folder.name
+                }
+                nextMap[item.listingFolderId] = item
+            }
+            marketplaceListingsByFolderId = nextMap
+            if marketplaceMerchantStatus == .unknown || marketplaceMerchantStatus == .initializing {
+                marketplaceMerchantStatus = .merchant
+            }
+            return marketplaceListings(matching: .all)
+        } catch let slmError as MarketplaceSlmError {
+            marketplaceSyncError = slmError.localizedDescription
+            throw slmError
+        } catch {
+            let wrapped = MarketplaceSlmError.networkError(error.localizedDescription)
+            marketplaceSyncError = wrapped.localizedDescription
+            throw wrapped
+        }
+    }
+
+    /// Creates a new SLM listing for `folderId` via `POST <cap>/listings` (`LLMarketplaceData::createListing`).
+    @discardableResult
+    func createMarketplaceListing(
+        folderId: UUID,
+        name: String? = nil
+    ) async throws -> MarketplaceListingTuple {
+        let capURL = try validatedSlmCapabilityURL()
+        guard let url = MarketplaceSlmClient.endpointURL(
+            baseCapURL: capURL,
+            route: "listings",
+            policy: endpointSecurityPolicy
+        ) else {
+            throw MarketplaceSlmError.invalidCapabilityURL
+        }
+
+        let resolvedName = name?.trimmingCharacters(in: .whitespacesAndNewlines)
+            ?? inventorySnapshot.folders[folderId]?.name
+            ?? "Marketplace Listing"
+        let versionId = inventorySnapshot.marketplaceVersionFolders(in: folderId).first?.id
+        let countOnHand = versionId.map {
+            MarketplaceListingValidator.computeStockCount(versionFolderId: $0, in: inventorySnapshot)
+        }
+
+        isSyncingMarketplaceListings = true
+        marketplaceSyncError = nil
+        defer { isSyncingMarketplaceListings = false }
+
+        do {
+            let body = try MarketplaceSlmClient.encodeCreateListingBody(
+                folderId: folderId,
+                name: resolvedName,
+                versionFolderId: versionId,
+                countOnHand: countOnHand
+            )
+            let request = MarketplaceSlmClient.makeRequest(url: url, method: "POST", body: body)
+            let (data, response) = try await performMarketplaceSlmRequest(request)
+            let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard (200 ... 299).contains(statusCode) else {
+                throw MarketplaceSlmError.httpStatus(statusCode)
+            }
+            let created = try MarketplaceSlmClient.parseSingleListingResponse(
+                data: data,
+                fallbackFolderId: folderId,
+                fallbackName: resolvedName
+            )
+            marketplaceListingsByFolderId[folderId] = created
+            return created
+        } catch let slmError as MarketplaceSlmError {
+            marketplaceSyncError = slmError.localizedDescription
+            throw slmError
+        } catch {
+            let wrapped = MarketplaceSlmError.networkError(error.localizedDescription)
+            marketplaceSyncError = wrapped.localizedDescription
+            throw wrapped
+        }
+    }
+
+    /// Activates or deactivates an associated SLM listing via `PUT <cap>/listing/<id>`
+    /// (`LLMarketplaceData::activateListing`). Runs local pre-activation validation
+    /// before activating (`isListed == true`).
+    @discardableResult
+    func activateMarketplaceListing(
+        folderId: UUID,
+        isListed: Bool
+    ) async throws -> MarketplaceListingTuple {
+        guard var current = marketplaceListingsByFolderId[folderId], current.isAssociated else {
+            throw MarketplaceSlmError.listingNotAssociated
+        }
+        if isListed {
+            let validation = validateMarketplaceListing(
+                folderId: folderId,
+                versionFolderId: current.versionFolderId
+            )
+            guard validation.isValid else {
+                let err = MarketplaceSlmError.validationFailed(validation.issues)
+                marketplaceSyncError = err.localizedDescription
+                throw err
+            }
+            if current.versionFolderId == nil {
+                current.versionFolderId = validation.versionFolderId
+            }
+        }
+        return try await updateMarketplaceListingOnServer(
+            listingId: current.listingId,
+            folderId: folderId,
+            versionFolderId: current.versionFolderId,
+            isListed: isListed,
+            countOnHand: nil,
+            fallbackName: current.name
+        )
+    }
+
+    /// Assigns the active version folder for a listing via `PUT <cap>/listing/<id>`
+    /// (`LLMarketplaceData::setVersionFolder`).
+    @discardableResult
+    func setMarketplaceVersionFolder(
+        listingFolderId: UUID,
+        versionFolderId: UUID
+    ) async throws -> MarketplaceListingTuple {
+        guard let current = marketplaceListingsByFolderId[listingFolderId], current.isAssociated else {
+            throw MarketplaceSlmError.listingNotAssociated
+        }
+        let stockCount = MarketplaceListingValidator.computeStockCount(
+            versionFolderId: versionFolderId,
+            in: inventorySnapshot
+        )
+        return try await updateMarketplaceListingOnServer(
+            listingId: current.listingId,
+            folderId: listingFolderId,
+            versionFolderId: versionFolderId,
+            isListed: nil,
+            countOnHand: stockCount,
+            fallbackName: current.name
+        )
+    }
+
+    /// Associates a local listing folder with an existing SLM listing ID via
+    /// `PUT <cap>/listing/<id>` (`LLMarketplaceData::associateListing`).
+    @discardableResult
+    func associateMarketplaceListing(
+        folderId: UUID,
+        listingId: Int
+    ) async throws -> MarketplaceListingTuple {
+        guard listingId > 0 else {
+            throw MarketplaceSlmError.invalidListingId
+        }
+        let folderName = inventorySnapshot.folders[folderId]?.name ?? ""
+        let versionId = inventorySnapshot.marketplaceVersionFolders(in: folderId).first?.id
+        return try await updateMarketplaceListingOnServer(
+            listingId: listingId,
+            folderId: folderId,
+            versionFolderId: versionId,
+            isListed: nil,
+            countOnHand: nil,
+            fallbackName: folderName
+        )
+    }
+
+    /// Recalculates stock count from `FT_MARKETPLACE_STOCK` folders inside the active
+    /// version folder and syncs `count_on_hand` via `PUT <cap>/listing/<id>`
+    /// (`LLMarketplaceData::updateCountOnHand`).
+    @discardableResult
+    func syncMarketplaceStockCount(
+        listingFolderId: UUID
+    ) async throws -> MarketplaceListingTuple {
+        guard let current = marketplaceListingsByFolderId[listingFolderId], current.isAssociated else {
+            throw MarketplaceSlmError.listingNotAssociated
+        }
+        let versionId = current.versionFolderId
+            ?? inventorySnapshot.marketplaceVersionFolders(in: listingFolderId).first?.id
+        let countOnHand = versionId.map {
+            MarketplaceListingValidator.computeStockCount(versionFolderId: $0, in: inventorySnapshot)
+        } ?? -1
+        return try await updateMarketplaceListingOnServer(
+            listingId: current.listingId,
+            folderId: listingFolderId,
+            versionFolderId: versionId,
+            isListed: nil,
+            countOnHand: countOnHand,
+            fallbackName: current.name
+        )
+    }
+
+    /// Deletes an SLM listing association via `DELETE <cap>/listing/<id>`
+    /// (`LLMarketplaceData::deleteListing`).
+    func deleteMarketplaceListing(folderId: UUID) async throws {
+        guard let current = marketplaceListingsByFolderId[folderId], current.isAssociated else {
+            throw MarketplaceSlmError.listingNotAssociated
+        }
+        let capURL = try validatedSlmCapabilityURL()
+        guard let url = MarketplaceSlmClient.endpointURL(
+            baseCapURL: capURL,
+            route: "listing/\(current.listingId)",
+            policy: endpointSecurityPolicy
+        ) else {
+            throw MarketplaceSlmError.invalidCapabilityURL
+        }
+
+        isSyncingMarketplaceListings = true
+        marketplaceSyncError = nil
+        defer { isSyncingMarketplaceListings = false }
+
+        do {
+            let request = MarketplaceSlmClient.makeRequest(url: url, method: "DELETE")
+            let (_, response) = try await performMarketplaceSlmRequest(request)
+            let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard (200 ... 299).contains(statusCode) else {
+                throw MarketplaceSlmError.httpStatus(statusCode)
+            }
+            marketplaceListingsByFolderId.removeValue(forKey: folderId)
+        } catch let slmError as MarketplaceSlmError {
+            marketplaceSyncError = slmError.localizedDescription
+            throw slmError
+        } catch {
+            let wrapped = MarketplaceSlmError.networkError(error.localizedDescription)
+            marketplaceSyncError = wrapped.localizedDescription
+            throw wrapped
+        }
+    }
+
+    private func validatedSlmCapabilityURL() throws -> URL {
+        guard hasActiveSession else {
+            throw MarketplaceSlmError.noActiveSession
+        }
+        guard let capURL = marketplaceSlmCapUrl else {
+            throw MarketplaceSlmError.capabilityUnavailable
+        }
+        return capURL
+    }
+
+    private func updateMarketplaceListingOnServer(
+        listingId: Int,
+        folderId: UUID,
+        versionFolderId: UUID?,
+        isListed: Bool?,
+        countOnHand: Int?,
+        fallbackName: String
+    ) async throws -> MarketplaceListingTuple {
+        let capURL = try validatedSlmCapabilityURL()
+        guard let url = MarketplaceSlmClient.endpointURL(
+            baseCapURL: capURL,
+            route: "listing/\(listingId)",
+            policy: endpointSecurityPolicy
+        ) else {
+            throw MarketplaceSlmError.invalidCapabilityURL
+        }
+
+        isSyncingMarketplaceListings = true
+        marketplaceSyncError = nil
+        defer { isSyncingMarketplaceListings = false }
+
+        do {
+            let body = try MarketplaceSlmClient.encodeUpdateListingBody(
+                listingFolderId: folderId,
+                versionFolderId: versionFolderId,
+                isListed: isListed,
+                countOnHand: countOnHand
+            )
+            let request = MarketplaceSlmClient.makeRequest(url: url, method: "PUT", body: body)
+            let (data, response) = try await performMarketplaceSlmRequest(request)
+            let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard (200 ... 299).contains(statusCode) else {
+                throw MarketplaceSlmError.httpStatus(statusCode)
+            }
+            var updated: MarketplaceListingTuple
+            if data.isEmpty {
+                var existing = marketplaceListingsByFolderId[folderId] ?? MarketplaceListingTuple(
+                    listingFolderId: folderId,
+                    listingId: listingId,
+                    name: fallbackName
+                )
+                existing.listingId = listingId
+                if let versionFolderId { existing.versionFolderId = versionFolderId }
+                if let isListed { existing.isListed = isListed }
+                if let countOnHand { existing.countOnHand = countOnHand }
+                updated = existing
+            } else {
+                updated = try MarketplaceSlmClient.parseSingleListingResponse(
+                    data: data,
+                    fallbackFolderId: folderId,
+                    fallbackName: fallbackName
+                )
+                if updated.listingId == 0 {
+                    updated.listingId = listingId
+                }
+                if updated.versionFolderId == nil {
+                    updated.versionFolderId = versionFolderId
+                }
+            }
+            marketplaceListingsByFolderId[folderId] = updated
+            return updated
+        } catch let slmError as MarketplaceSlmError {
+            marketplaceSyncError = slmError.localizedDescription
+            throw slmError
+        } catch {
+            let wrapped = MarketplaceSlmError.networkError(error.localizedDescription)
+            marketplaceSyncError = wrapped.localizedDescription
+            throw wrapped
+        }
+    }
+
+    private func performMarketplaceSlmRequest(_ request: URLRequest) async throws -> (Data, URLResponse) {
+        if let customTransport = onPerformMarketplaceSlmRequest {
+            return try await customTransport(request)
+        }
+        return try await capabilityHttpSessionHolder.boundedData(
+            for: request,
+            maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+        )
     }
 
     func clearPaymentState() {
@@ -1469,6 +1983,11 @@ final class CommerceInventoryStore {
         activeSessionId = nil
         buyCurrencyUrl = nil
         marketplaceUrl = nil
+        marketplaceMerchantStatus = .unknown
+        marketplaceListingsByFolderId = [:]
+        isSyncingMarketplaceListings = false
+        marketplaceSyncError = nil
+        lastMarketplaceValidation = nil
         let quoteService = lindeXQuoteService
         Task { await quoteService.clearCache() }
         objectOwnerIds = [:]
@@ -2757,6 +3276,31 @@ final class CommerceInventoryStore {
             ? MultipleObjectUpdateTypeMask.allTransforms
             : (MultipleObjectUpdateTypeMask.allTransforms | MultipleObjectUpdateTypeMask.linkedSet)
         return updateObjectTransform(localId: localId, transform: transform, typeMask: mask)
+    }
+
+    /// Commits position-only updates for multiple objects (e.g., Align tool), using
+    /// `MultipleObjectUpdateTypeMask.position` (plus `.linkedSet` when `editLinked` is false).
+    @discardableResult
+    func updateObjectPositions(
+        _ updates: [(localId: Int64, transform: BuildStudioObjectTransform)],
+        editLinked: Bool
+    ) -> (allAccepted: Bool, rejectedLocalIds: [Int64]) {
+        guard !updates.isEmpty else { return (false, []) }
+        let mask = editLinked
+            ? MultipleObjectUpdateTypeMask.position
+            : (MultipleObjectUpdateTypeMask.position | MultipleObjectUpdateTypeMask.linkedSet)
+        var rejected: [Int64] = []
+        for entry in updates {
+            let accepted = updateObjectTransform(
+                localId: entry.localId,
+                transform: entry.transform,
+                typeMask: mask
+            )
+            if !accepted {
+                rejected.append(entry.localId)
+            }
+        }
+        return (rejected.isEmpty, rejected)
     }
 
     /// Updates a prim's geometric shape parameters (`ObjectShape`, Low 98).

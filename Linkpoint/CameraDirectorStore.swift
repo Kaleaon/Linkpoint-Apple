@@ -5,23 +5,238 @@
 import Foundation
 import Observation
 
-/// Articulated bones controllable by the client-side local self-avatar poser.
-enum SelfPoserJoint: String, CaseIterable, Identifiable, Sendable {
-    case mPelvis
-    case mChest
-    case mHead
-    case mShoulderLeft
-    case mShoulderRight
-    case mHipLeft
-    case mHipRight
-    case mFootLeft
-    case mFootRight
+/// Grouped body and Bento regions for the studio Poser Drawer (6 tabs).
+enum SelfPoserJointGroup: String, CaseIterable, Identifiable, Sendable {
+    case headSpine
+    case face
+    case leftArm
+    case rightArm
+    case legs
+    case hands
 
     var id: String { rawValue }
 }
 
+/// Articulated body, Bento face, and Bento hand bones controllable by the
+/// client-side local self-avatar poser.
+enum SelfPoserJoint: String, CaseIterable, Identifiable, Sendable {
+    // Head & Spine
+    case mHead
+    case mNeck
+    case mChest
+    case mTorso
+    case mPelvis
+
+    // Bento Face
+    case mFaceJaw
+    case mFaceChin
+    case mFaceLipCornerLeft
+    case mFaceLipCornerRight
+    case mFaceLipUpperCenter
+    case mFaceLipUpperLeft
+    case mFaceLipUpperRight
+    case mFaceLipLowerCenter
+    case mFaceLipLowerLeft
+    case mFaceLipLowerRight
+    case mFaceEyeLidUpperLeft
+    case mFaceEyeLidUpperRight
+    case mFaceEyeLidLowerLeft
+    case mFaceEyeLidLowerRight
+    case mFaceEyeAltLeft
+    case mFaceEyeAltRight
+    case mFaceEyebrowInnerLeft
+    case mFaceEyebrowInnerRight
+    case mFaceEyebrowCenterLeft
+    case mFaceEyebrowCenterRight
+    case mFaceEyebrowOuterLeft
+    case mFaceEyebrowOuterRight
+    case mFaceForeheadCenter
+    case mFaceForeheadLeft
+    case mFaceForeheadRight
+    case mFaceCheekUpperLeft
+    case mFaceCheekUpperRight
+    case mFaceCheekLowerLeft
+    case mFaceCheekLowerRight
+    case mFaceNoseLeft
+    case mFaceNoseRight
+
+    // Left Arm
+    case mCollarLeft
+    case mShoulderLeft
+    case mElbowLeft
+    case mWristLeft
+
+    // Right Arm
+    case mCollarRight
+    case mShoulderRight
+    case mElbowRight
+    case mWristRight
+
+    // Legs
+    case mHipLeft
+    case mKneeLeft
+    case mAnkleLeft
+    case mFootLeft
+    case mHipRight
+    case mKneeRight
+    case mAnkleRight
+    case mFootRight
+
+    // Bento Hands
+    case mHandThumb1Left
+    case mHandIndex1Left
+    case mHandMiddle1Left
+    case mHandRing1Left
+    case mHandPinky1Left
+    case mHandThumb1Right
+    case mHandIndex1Right
+    case mHandMiddle1Right
+    case mHandRing1Right
+    case mHandPinky1Right
+
+    var id: String { rawValue }
+
+    var group: SelfPoserJointGroup {
+        switch self {
+        case .mHead, .mNeck, .mChest, .mTorso, .mPelvis:
+            return .headSpine
+        case .mFaceJaw, .mFaceChin,
+             .mFaceLipCornerLeft, .mFaceLipCornerRight,
+             .mFaceLipUpperCenter, .mFaceLipUpperLeft, .mFaceLipUpperRight,
+             .mFaceLipLowerCenter, .mFaceLipLowerLeft, .mFaceLipLowerRight,
+             .mFaceEyeLidUpperLeft, .mFaceEyeLidUpperRight,
+             .mFaceEyeLidLowerLeft, .mFaceEyeLidLowerRight,
+             .mFaceEyeAltLeft, .mFaceEyeAltRight,
+             .mFaceEyebrowInnerLeft, .mFaceEyebrowInnerRight,
+             .mFaceEyebrowCenterLeft, .mFaceEyebrowCenterRight,
+             .mFaceEyebrowOuterLeft, .mFaceEyebrowOuterRight,
+             .mFaceForeheadCenter, .mFaceForeheadLeft, .mFaceForeheadRight,
+             .mFaceCheekUpperLeft, .mFaceCheekUpperRight,
+             .mFaceCheekLowerLeft, .mFaceCheekLowerRight,
+             .mFaceNoseLeft, .mFaceNoseRight:
+            return .face
+        case .mCollarLeft, .mShoulderLeft, .mElbowLeft, .mWristLeft:
+            return .leftArm
+        case .mCollarRight, .mShoulderRight, .mElbowRight, .mWristRight:
+            return .rightArm
+        case .mHipLeft, .mKneeLeft, .mAnkleLeft, .mFootLeft,
+             .mHipRight, .mKneeRight, .mAnkleRight, .mFootRight:
+            return .legs
+        case .mHandThumb1Left, .mHandIndex1Left, .mHandMiddle1Left,
+             .mHandRing1Left, .mHandPinky1Left,
+             .mHandThumb1Right, .mHandIndex1Right, .mHandMiddle1Right,
+             .mHandRing1Right, .mHandPinky1Right:
+            return .hands
+        }
+    }
+
+    var isFacialJoint: Bool {
+        group == .face
+    }
+
+    /// Bento facial joints support millimeter-scale position offsets (`±12 mm`).
+    var supportsPositionOffset: Bool {
+        isFacialJoint
+    }
+
+    /// Safe pitch range in degrees for this joint.
+    var pitchRange: ClosedRange<Float> {
+        if self == .mFaceJaw {
+            return FaceBlendshapeRetargeter.minJawPitchDegrees ... FaceBlendshapeRetargeter.maxJawPitchDegrees
+        }
+        if isFacialJoint {
+            let maxDeg = FaceBlendshapeRetargeter.maxFaceJointRotationDegrees
+            return -maxDeg ... maxDeg
+        }
+        return -90 ... 90
+    }
+
+    /// Safe yaw/roll range in degrees for this joint.
+    var yawRollRange: ClosedRange<Float> {
+        if self == .mFaceJaw {
+            let maxDeg = FaceBlendshapeRetargeter.maxJawYawRollDegrees
+            return -maxDeg ... maxDeg
+        }
+        if isFacialJoint {
+            let maxDeg = FaceBlendshapeRetargeter.maxFaceJointRotationDegrees
+            return -maxDeg ... maxDeg
+        }
+        return -90 ... 90
+    }
+
+    /// Left/right symmetry partner for L/R mirroring, or `nil` for centerline joints.
+    var mirrorJoint: SelfPoserJoint? {
+        switch self {
+        case .mCollarLeft: return .mCollarRight
+        case .mCollarRight: return .mCollarLeft
+        case .mShoulderLeft: return .mShoulderRight
+        case .mShoulderRight: return .mShoulderLeft
+        case .mElbowLeft: return .mElbowRight
+        case .mElbowRight: return .mElbowLeft
+        case .mWristLeft: return .mWristRight
+        case .mWristRight: return .mWristLeft
+        case .mHipLeft: return .mHipRight
+        case .mHipRight: return .mHipLeft
+        case .mKneeLeft: return .mKneeRight
+        case .mKneeRight: return .mKneeLeft
+        case .mAnkleLeft: return .mAnkleRight
+        case .mAnkleRight: return .mAnkleLeft
+        case .mFootLeft: return .mFootRight
+        case .mFootRight: return .mFootLeft
+        case .mHandThumb1Left: return .mHandThumb1Right
+        case .mHandThumb1Right: return .mHandThumb1Left
+        case .mHandIndex1Left: return .mHandIndex1Right
+        case .mHandIndex1Right: return .mHandIndex1Left
+        case .mHandMiddle1Left: return .mHandMiddle1Right
+        case .mHandMiddle1Right: return .mHandMiddle1Left
+        case .mHandRing1Left: return .mHandRing1Right
+        case .mHandRing1Right: return .mHandRing1Left
+        case .mHandPinky1Left: return .mHandPinky1Right
+        case .mHandPinky1Right: return .mHandPinky1Left
+        case .mFaceLipCornerLeft: return .mFaceLipCornerRight
+        case .mFaceLipCornerRight: return .mFaceLipCornerLeft
+        case .mFaceLipUpperLeft: return .mFaceLipUpperRight
+        case .mFaceLipUpperRight: return .mFaceLipUpperLeft
+        case .mFaceLipLowerLeft: return .mFaceLipLowerRight
+        case .mFaceLipLowerRight: return .mFaceLipLowerLeft
+        case .mFaceEyeLidUpperLeft: return .mFaceEyeLidUpperRight
+        case .mFaceEyeLidUpperRight: return .mFaceEyeLidUpperLeft
+        case .mFaceEyeLidLowerLeft: return .mFaceEyeLidLowerRight
+        case .mFaceEyeLidLowerRight: return .mFaceEyeLidLowerLeft
+        case .mFaceEyeAltLeft: return .mFaceEyeAltRight
+        case .mFaceEyeAltRight: return .mFaceEyeAltLeft
+        case .mFaceEyebrowInnerLeft: return .mFaceEyebrowInnerRight
+        case .mFaceEyebrowInnerRight: return .mFaceEyebrowInnerLeft
+        case .mFaceEyebrowCenterLeft: return .mFaceEyebrowCenterRight
+        case .mFaceEyebrowCenterRight: return .mFaceEyebrowCenterLeft
+        case .mFaceEyebrowOuterLeft: return .mFaceEyebrowOuterRight
+        case .mFaceEyebrowOuterRight: return .mFaceEyebrowOuterLeft
+        case .mFaceForeheadLeft: return .mFaceForeheadRight
+        case .mFaceForeheadRight: return .mFaceForeheadLeft
+        case .mFaceCheekUpperLeft: return .mFaceCheekUpperRight
+        case .mFaceCheekUpperRight: return .mFaceCheekUpperLeft
+        case .mFaceCheekLowerLeft: return .mFaceCheekLowerRight
+        case .mFaceCheekLowerRight: return .mFaceCheekLowerLeft
+        case .mFaceNoseLeft: return .mFaceNoseRight
+        case .mFaceNoseRight: return .mFaceNoseLeft
+        case .mHead, .mNeck, .mChest, .mTorso, .mPelvis,
+             .mFaceJaw, .mFaceChin,
+             .mFaceLipUpperCenter, .mFaceLipLowerCenter, .mFaceForeheadCenter:
+            return nil
+        }
+    }
+
+    static func joints(in group: SelfPoserJointGroup) -> [SelfPoserJoint] {
+        allCases.filter { $0.group == group }
+    }
+
+    static func mirrorBoneName(for boneName: String) -> String? {
+        SelfPoserJoint(rawValue: boneName)?.mirrorJoint?.rawValue
+    }
+}
+
 /// Per-bone Euler rotation angles in degrees for the local self-avatar poser.
-struct PoserEulerAngles: Equatable, Hashable, Sendable {
+struct PoserEulerAngles: Equatable, Hashable, Sendable, Codable {
     var pitchDegrees: Float
     var yawDegrees: Float
     var rollDegrees: Float
@@ -105,6 +320,34 @@ enum SelfPoserPreset: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// User-saved local custom avatar pose preset (body, Bento face, and hand overrides).
+struct CustomPoserPreset: Identifiable, Equatable, Codable, Sendable {
+    var id: UUID
+    var name: String
+    var rotations: [String: PoserEulerAngles]
+    var positions: [String: PoserPositionOffset]
+
+    init(
+        id: UUID = UUID(),
+        name: String,
+        rotations: [String: PoserEulerAngles],
+        positions: [String: PoserPositionOffset] = [:]
+    ) {
+        self.id = id
+        self.name = name
+        self.rotations = rotations
+        self.positions = positions
+    }
+}
+
+/// Snapshot of local self-avatar poser overrides used by undo/redo history.
+struct SelfPoserSnapshot: Equatable, Sendable {
+    var rotations: [String: PoserEulerAngles]
+    var positions: [String: PoserPositionOffset]
+    var activePreset: SelfPoserPreset?
+    var activeCustomPresetId: UUID?
+}
+
 /// Live pose `.anim` publishing phase tracked by `CameraDirectorStore`.
 enum LivePoserPublishPhase: Equatable, Sendable {
     case idle
@@ -181,7 +424,13 @@ final class CameraDirectorStore {
 
     private(set) var selfPoserOverrides = PoseRiggedUnifyPolicy.SelfPoserOverrides()
     private(set) var selfPoserEulerByBone: [String: PoserEulerAngles] = [:]
+    private(set) var selfPoserPositionByBone: [String: PoserPositionOffset] = [:]
     private(set) var activeSelfPoserPreset: SelfPoserPreset? = .neutral
+    private(set) var activeCustomSelfPoserPresetId: UUID?
+    private(set) var selfPoserMirrorSymmetry: Bool = false
+    private(set) var selfPoserCanUndo: Bool = false
+    private(set) var selfPoserCanRedo: Bool = false
+    private(set) var customSelfPoserPresets: [CustomPoserPreset] = []
 
     /// Live published `.anim` pose tracking and upload quote state.
     private(set) var activePublishedPoseAssetId: UUID?
@@ -192,12 +441,28 @@ final class CameraDirectorStore {
     private(set) var livePoserPublishPhase: LivePoserPublishPhase = .idle
 
     var hasActiveSelfPoserOverrides: Bool {
-        !selfPoserOverrides.map.isEmpty
+        !selfPoserOverrides.isEmpty
+    }
+
+    @ObservationIgnored private var selfPoserUndoStack: [SelfPoserSnapshot] = []
+    @ObservationIgnored private var selfPoserRedoStack: [SelfPoserSnapshot] = []
+    @ObservationIgnored private static let maxSelfPoserUndoDepth: Int = 50
+    @ObservationIgnored private static let customPresetsDefaultsKey = "linkpoint.poser.customPresets.v1"
+    @ObservationIgnored private let customPresetsDefaults: UserDefaults
+
+    init(customPresetsDefaults: UserDefaults = .standard) {
+        self.customPresetsDefaults = customPresetsDefaults
+        if let raw = customPresetsDefaults.string(forKey: Self.customPresetsDefaultsKey),
+           let decoded = Self.decodeCustomPoserPresetsJSON(raw) {
+            customSelfPoserPresets = decoded
+        }
     }
 
     private(set) var cameraBookmarks: [CameraBookmark] = []
     private(set) var cinematicLookState = CinematicLookState()
     private(set) var resolvedCinematicLook: ResolvedCinematicLook = CinematicLookState().resolve()
+    private(set) var liveDofFocusDistanceMeters: Double = CinematicLookState.defaultFocusDistanceMeters
+    private(set) var freezeFrameEnabled: Bool = false
     private(set) var studioLightState = StudioLightState()
 
     // MARK: - Director Track & Playback State (U-66)
@@ -594,6 +859,7 @@ final class CameraDirectorStore {
         guard recording == false || directorPlayer.isActive else { return }
         if recording {
             guard !directorIsRecording else { return }
+            evaluateFreezeFrameAutoUnfreeze(videoRecordingStarting: true)
             directorRecordingError = nil
             directorRecordingStatusMessage = nil
             directorEncodedFrameCount = 0
@@ -897,6 +1163,79 @@ final class CameraDirectorStore {
         resolvedCinematicLook = state.resolve()
     }
 
+    func updateLiveDofFocusDistance(_ meters: Double) {
+        let clamped = CinematicLookState.clamp(
+            meters,
+            CinematicLookState.minFocusDistanceMeters,
+            CinematicLookState.maxFocusDistanceMeters,
+            fallback: CinematicLookState.defaultFocusDistanceMeters
+        )
+        guard abs(clamped - liveDofFocusDistanceMeters) >= CinematicLookState.dofFocusUpdateThresholdMeters else {
+            return
+        }
+        liveDofFocusDistanceMeters = clamped
+    }
+
+    func setDofFocusMode(_ mode: DofFocusMode) {
+        var updated = cinematicLookState
+        if mode == .locked {
+            updated.focusDistanceMeters = CinematicLookState.clamp(
+                liveDofFocusDistanceMeters,
+                CinematicLookState.minFocusDistanceMeters,
+                CinematicLookState.maxFocusDistanceMeters,
+                fallback: updated.focusDistanceMeters
+            )
+        }
+        updated.dofFocusMode = mode
+        updateCinematicLook(updated)
+    }
+
+    func toggleDofFocusLock() {
+        if cinematicLookState.dofFocusMode == .locked {
+            setDofFocusMode(.auto)
+        } else {
+            setDofFocusMode(.locked)
+        }
+    }
+
+    func setManualDofFocusDistance(_ meters: Double) {
+        var updated = cinematicLookState
+        updated.focusDistanceMeters = CinematicLookState.clamp(
+            meters,
+            CinematicLookState.minFocusDistanceMeters,
+            CinematicLookState.maxFocusDistanceMeters,
+            fallback: CinematicLookState.defaultFocusDistanceMeters
+        )
+        updated.dofFocusMode = .manual
+        updateCinematicLook(updated)
+    }
+
+    func setFreezeFrameEnabled(_ enabled: Bool) {
+        if enabled, directorIsRecording {
+            freezeFrameEnabled = false
+            return
+        }
+        guard freezeFrameEnabled != enabled else { return }
+        freezeFrameEnabled = enabled
+    }
+
+    func evaluateFreezeFrameAutoUnfreeze(
+        regionChanged: Bool = false,
+        videoRecordingStarting: Bool = false,
+        teleportActive: Bool = false,
+        sessionDisconnected: Bool = false
+    ) {
+        guard freezeFrameEnabled else { return }
+        if FreezeFrameClock.shouldAutoUnfreeze(
+            regionChanged: regionChanged,
+            videoRecordingStarting: videoRecordingStarting,
+            teleportActive: teleportActive,
+            sessionDisconnected: sessionDisconnected
+        ) {
+            freezeFrameEnabled = false
+        }
+    }
+
     func resetCinematicLook() {
         updateCinematicLook(CinematicLookState())
     }
@@ -924,19 +1263,65 @@ final class CameraDirectorStore {
         selfPoserEulerByBone[boneName] ?? .zero
     }
 
+    /// Returns local-space position offset in meters for a bone (`.zero` when unposed).
+    func selfPoserPosition(for boneName: String) -> PoserPositionOffset {
+        selfPoserPositionByBone[boneName] ?? .zero
+    }
+
+    /// Enables or disables L/R symmetry mirroring for subsequent poser edits.
+    func setSelfPoserMirrorSymmetry(_ enabled: Bool) {
+        selfPoserMirrorSymmetry = enabled
+    }
+
+    /// Captures the current poser state onto the undo stack (clearing redo).
+    func recordSelfPoserUndoCheckpoint() {
+        let snapshot = currentSelfPoserSnapshot()
+        if selfPoserUndoStack.last == snapshot { return }
+        selfPoserUndoStack.append(snapshot)
+        if selfPoserUndoStack.count > Self.maxSelfPoserUndoDepth {
+            selfPoserUndoStack.removeFirst(selfPoserUndoStack.count - Self.maxSelfPoserUndoDepth)
+        }
+        selfPoserRedoStack.removeAll()
+        syncSelfPoserUndoFlags()
+    }
+
+    /// Reverts to the previous poser snapshot on the undo stack.
+    @discardableResult
+    func undoSelfPoser(trackedAvatarIds: [Int64] = []) -> [Int64] {
+        guard let previous = selfPoserUndoStack.popLast() else { return [] }
+        selfPoserRedoStack.append(currentSelfPoserSnapshot())
+        syncSelfPoserUndoFlags()
+        return restoreSelfPoserSnapshot(previous, trackedAvatarIds: trackedAvatarIds)
+    }
+
+    /// Re-applies the most recently undone poser snapshot.
+    @discardableResult
+    func redoSelfPoser(trackedAvatarIds: [Int64] = []) -> [Int64] {
+        guard let next = selfPoserRedoStack.popLast() else { return [] }
+        selfPoserUndoStack.append(currentSelfPoserSnapshot())
+        syncSelfPoserUndoFlags()
+        return restoreSelfPoserSnapshot(next, trackedAvatarIds: trackedAvatarIds)
+    }
+
     /// Sets local rotation overrides for a single self-avatar bone from Euler angles in degrees.
+    /// Applies L/R symmetry mirroring when `selfPoserMirrorSymmetry` is enabled.
     @discardableResult
     func setSelfPoserBoneRotation(
         boneName: String,
         pitchDegrees: Float,
         yawDegrees: Float,
         rollDegrees: Float,
+        recordUndo: Bool = false,
         trackedAvatarIds: [Int64] = []
     ) -> [Int64] {
-        let clamped = PoserEulerAngles(
-            pitchDegrees: min(max(pitchDegrees, -90), 90),
-            yawDegrees: min(max(yawDegrees, -90), 90),
-            rollDegrees: min(max(rollDegrees, -90), 90)
+        if recordUndo {
+            recordSelfPoserUndoCheckpoint()
+        }
+        let clamped = clampEulerAngles(
+            boneName: boneName,
+            pitchDegrees: pitchDegrees,
+            yawDegrees: yawDegrees,
+            rollDegrees: rollDegrees
         )
         var nextMap = selfPoserOverrides.map
         if clamped.isZero {
@@ -946,8 +1331,70 @@ final class CameraDirectorStore {
             selfPoserEulerByBone[boneName] = clamped
             nextMap[boneName] = clamped.toPoserQuat()
         }
-        activeSelfPoserPreset = nextMap.isEmpty ? .neutral : nil
-        return selfPoserOverrides.set(nextMap, trackedAvatarIds: trackedAvatarIds)
+        if selfPoserMirrorSymmetry, let twin = SelfPoserJoint.mirrorBoneName(for: boneName) {
+            let mirrored = clampEulerAngles(
+                boneName: twin,
+                pitchDegrees: clamped.pitchDegrees,
+                yawDegrees: -clamped.yawDegrees,
+                rollDegrees: -clamped.rollDegrees
+            )
+            if mirrored.isZero {
+                selfPoserEulerByBone.removeValue(forKey: twin)
+                nextMap.removeValue(forKey: twin)
+            } else {
+                selfPoserEulerByBone[twin] = mirrored
+                nextMap[twin] = mirrored.toPoserQuat()
+            }
+        }
+        activeSelfPoserPreset = (nextMap.isEmpty && selfPoserPositionByBone.isEmpty) ? .neutral : nil
+        activeCustomSelfPoserPresetId = nil
+        return selfPoserOverrides.set(
+            rotations: nextMap,
+            positions: selfPoserPositionByBone,
+            trackedAvatarIds: trackedAvatarIds
+        )
+    }
+
+    /// Sets local-space position offset (in meters) for a single self-avatar bone.
+    /// Bento facial bones are clamped to `±0.012 m` (`±12 mm`).
+    /// Applies L/R symmetry mirroring (`x`, `-y`, `z`) when `selfPoserMirrorSymmetry` is enabled.
+    @discardableResult
+    func setSelfPoserBonePosition(
+        boneName: String,
+        x: Float,
+        y: Float,
+        z: Float,
+        recordUndo: Bool = false,
+        trackedAvatarIds: [Int64] = []
+    ) -> [Int64] {
+        if recordUndo {
+            recordSelfPoserUndoCheckpoint()
+        }
+        let maxMeters = maxPositionOffsetMeters(for: boneName)
+        let clamped = PoserPositionOffset(x: x, y: y, z: z).clamped(maxMeters: maxMeters)
+        var nextPos = selfPoserPositionByBone
+        if clamped.isZero {
+            nextPos.removeValue(forKey: boneName)
+        } else {
+            nextPos[boneName] = clamped
+        }
+        if selfPoserMirrorSymmetry, let twin = SelfPoserJoint.mirrorBoneName(for: boneName) {
+            let mirrored = PoserPositionOffset(x: clamped.x, y: -clamped.y, z: clamped.z)
+                .clamped(maxMeters: maxPositionOffsetMeters(for: twin))
+            if mirrored.isZero {
+                nextPos.removeValue(forKey: twin)
+            } else {
+                nextPos[twin] = mirrored
+            }
+        }
+        selfPoserPositionByBone = nextPos
+        activeSelfPoserPreset = (selfPoserOverrides.map.isEmpty && nextPos.isEmpty) ? .neutral : nil
+        activeCustomSelfPoserPresetId = nil
+        return selfPoserOverrides.set(
+            rotations: selfPoserOverrides.map,
+            positions: nextPos,
+            trackedAvatarIds: trackedAvatarIds
+        )
     }
 
     /// Sets a direct quaternion override for a single self-avatar bone.
@@ -964,45 +1411,265 @@ final class CameraDirectorStore {
         } else {
             nextMap[boneName] = rotation
         }
-        activeSelfPoserPreset = nextMap.isEmpty ? .neutral : nil
-        return selfPoserOverrides.set(nextMap, trackedAvatarIds: trackedAvatarIds)
+        activeSelfPoserPreset = (nextMap.isEmpty && selfPoserPositionByBone.isEmpty) ? .neutral : nil
+        activeCustomSelfPoserPresetId = nil
+        return selfPoserOverrides.set(
+            rotations: nextMap,
+            positions: selfPoserPositionByBone,
+            trackedAvatarIds: trackedAvatarIds
+        )
     }
 
-    /// Resets a single bone back to neutral.
+    /// Applies a retargeted facial capture frame (from ARKit live tracking or Vision photo fallback)
+    /// onto `mHead` and Bento `mFace*` joints, preserving non-facial body overrides.
+    @discardableResult
+    func applyFaceRetargetResult(
+        _ result: FaceRetargetResult,
+        recordUndo: Bool = false,
+        trackedAvatarIds: [Int64] = []
+    ) -> [Int64] {
+        if recordUndo {
+            recordSelfPoserUndoCheckpoint()
+        }
+        selfPoserEulerByBone = result.rotations
+        selfPoserPositionByBone = result.positions
+        var nextQuats: [String: PoserQuat] = [:]
+        nextQuats.reserveCapacity(result.rotations.count)
+        for (bone, euler) in result.rotations where !euler.isZero {
+            nextQuats[bone] = euler.toPoserQuat()
+        }
+        activeSelfPoserPreset = (nextQuats.isEmpty && result.positions.isEmpty) ? .neutral : nil
+        activeCustomSelfPoserPresetId = nil
+        return selfPoserOverrides.set(
+            rotations: nextQuats,
+            positions: result.positions,
+            trackedAvatarIds: trackedAvatarIds
+        )
+    }
+
+    /// Resets both rotation and position overrides for a single bone back to neutral.
     @discardableResult
     func resetSelfPoserBone(_ boneName: String, trackedAvatarIds: [Int64] = []) -> [Int64] {
+        recordSelfPoserUndoCheckpoint()
         selfPoserEulerByBone.removeValue(forKey: boneName)
+        selfPoserPositionByBone.removeValue(forKey: boneName)
         var nextMap = selfPoserOverrides.map
         nextMap.removeValue(forKey: boneName)
-        activeSelfPoserPreset = nextMap.isEmpty ? .neutral : nil
-        return selfPoserOverrides.set(nextMap, trackedAvatarIds: trackedAvatarIds)
+        if selfPoserMirrorSymmetry, let twin = SelfPoserJoint.mirrorBoneName(for: boneName) {
+            selfPoserEulerByBone.removeValue(forKey: twin)
+            selfPoserPositionByBone.removeValue(forKey: twin)
+            nextMap.removeValue(forKey: twin)
+        }
+        activeSelfPoserPreset = (nextMap.isEmpty && selfPoserPositionByBone.isEmpty) ? .neutral : nil
+        activeCustomSelfPoserPresetId = nil
+        return selfPoserOverrides.set(
+            rotations: nextMap,
+            positions: selfPoserPositionByBone,
+            trackedAvatarIds: trackedAvatarIds
+        )
     }
 
-    /// Resets all self-avatar poser overrides back to neutral.
+    /// Resets all self-avatar poser overrides (rotations and positions) back to neutral.
     @discardableResult
-    func resetAllSelfPoserOverrides(trackedAvatarIds: [Int64] = []) -> [Int64] {
+    func resetAllSelfPoserOverrides(
+        recordUndo: Bool = true,
+        trackedAvatarIds: [Int64] = []
+    ) -> [Int64] {
+        if recordUndo && !selfPoserOverrides.isEmpty {
+            recordSelfPoserUndoCheckpoint()
+        }
         selfPoserEulerByBone = [:]
+        selfPoserPositionByBone = [:]
         activeSelfPoserPreset = .neutral
-        return selfPoserOverrides.set([:], trackedAvatarIds: trackedAvatarIds)
+        activeCustomSelfPoserPresetId = nil
+        return selfPoserOverrides.set(
+            rotations: [:],
+            positions: [:],
+            trackedAvatarIds: trackedAvatarIds
+        )
     }
 
     /// Applies a built-in local pose preset to the self avatar.
     @discardableResult
     func applySelfPoserPreset(_ preset: SelfPoserPreset, trackedAvatarIds: [Int64] = []) -> [Int64] {
+        recordSelfPoserUndoCheckpoint()
         let angles = preset.boneAngles
         selfPoserEulerByBone = angles
+        selfPoserPositionByBone = [:]
         var nextMap: [String: PoserQuat] = [:]
         for (bone, euler) in angles where !euler.isZero {
             nextMap[bone] = euler.toPoserQuat()
         }
         activeSelfPoserPreset = preset
-        return selfPoserOverrides.set(nextMap, trackedAvatarIds: trackedAvatarIds)
+        activeCustomSelfPoserPresetId = nil
+        return selfPoserOverrides.set(
+            rotations: nextMap,
+            positions: [:],
+            trackedAvatarIds: trackedAvatarIds
+        )
     }
 
-    /// Scoped override lookup: returns active overrides for the self avatar only;
+    // MARK: - Custom Local Poser Presets
+
+    /// Saves the current self-avatar pose (rotations and Bento positions) as a custom local preset.
+    @discardableResult
+    func saveCustomSelfPoserPreset(name: String) -> CustomPoserPreset? {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, hasActiveSelfPoserOverrides else { return nil }
+        let preset = CustomPoserPreset(
+            name: trimmed,
+            rotations: selfPoserEulerByBone,
+            positions: selfPoserPositionByBone
+        )
+        customSelfPoserPresets.append(preset)
+        activeSelfPoserPreset = nil
+        activeCustomSelfPoserPresetId = preset.id
+        persistCustomSelfPoserPresets()
+        return preset
+    }
+
+    /// Applies a saved custom local pose preset to the self avatar.
+    @discardableResult
+    func applyCustomSelfPoserPreset(
+        _ preset: CustomPoserPreset,
+        trackedAvatarIds: [Int64] = []
+    ) -> [Int64] {
+        recordSelfPoserUndoCheckpoint()
+        selfPoserEulerByBone = preset.rotations
+        selfPoserPositionByBone = preset.positions
+        var nextMap: [String: PoserQuat] = [:]
+        for (bone, euler) in preset.rotations where !euler.isZero {
+            nextMap[bone] = euler.toPoserQuat()
+        }
+        activeSelfPoserPreset = nil
+        activeCustomSelfPoserPresetId = preset.id
+        return selfPoserOverrides.set(
+            rotations: nextMap,
+            positions: preset.positions,
+            trackedAvatarIds: trackedAvatarIds
+        )
+    }
+
+    /// Deletes a saved custom local pose preset by ID.
+    func deleteCustomSelfPoserPreset(id: UUID) {
+        customSelfPoserPresets.removeAll { $0.id == id }
+        if activeCustomSelfPoserPresetId == id {
+            activeCustomSelfPoserPresetId = nil
+        }
+        persistCustomSelfPoserPresets()
+    }
+
+    /// Serializes custom local presets to JSON.
+    func exportCustomSelfPoserPresetsJSON() -> String {
+        Self.encodeCustomPoserPresetsJSON(customSelfPoserPresets)
+    }
+
+    /// Imports custom local presets from JSON, replacing the current list if valid.
+    @discardableResult
+    func importCustomSelfPoserPresetsJSON(_ json: String) -> Bool {
+        guard let decoded = Self.decodeCustomPoserPresetsJSON(json) else { return false }
+        customSelfPoserPresets = decoded
+        persistCustomSelfPoserPresets()
+        return true
+    }
+
+    /// Scoped rotation override lookup: returns active overrides for the self avatar only;
     /// remote avatars and Animesh always receive an empty map.
     func selfPoserOverridesForAvatar(isSelf: Bool) -> [String: PoserQuat] {
         selfPoserOverrides.overrides(isSelf: isSelf)
+    }
+
+    /// Scoped position override lookup: returns active position offsets in meters for the
+    /// self avatar only; remote avatars and Animesh always receive an empty map.
+    func selfPoserPositionOverridesForAvatar(isSelf: Bool) -> [String: PoserPositionOffset] {
+        selfPoserOverrides.positionOverrides(isSelf: isSelf)
+    }
+
+    private func clampEulerAngles(
+        boneName: String,
+        pitchDegrees: Float,
+        yawDegrees: Float,
+        rollDegrees: Float
+    ) -> PoserEulerAngles {
+        let pitchBounds: ClosedRange<Float>
+        let yawRollBounds: ClosedRange<Float>
+        if let joint = SelfPoserJoint(rawValue: boneName) {
+            pitchBounds = joint.pitchRange
+            yawRollBounds = joint.yawRollRange
+        } else if boneName.hasPrefix("mFace") {
+            let maxDeg = FaceBlendshapeRetargeter.maxFaceJointRotationDegrees
+            pitchBounds = boneName == "mFaceJaw"
+                ? FaceBlendshapeRetargeter.minJawPitchDegrees ... FaceBlendshapeRetargeter.maxJawPitchDegrees
+                : -maxDeg ... maxDeg
+            yawRollBounds = boneName == "mFaceJaw"
+                ? -FaceBlendshapeRetargeter.maxJawYawRollDegrees ... FaceBlendshapeRetargeter.maxJawYawRollDegrees
+                : -maxDeg ... maxDeg
+        } else {
+            pitchBounds = -90 ... 90
+            yawRollBounds = -90 ... 90
+        }
+        let safePitch = pitchDegrees.isFinite ? min(max(pitchDegrees, pitchBounds.lowerBound), pitchBounds.upperBound) : 0
+        let safeYaw = yawDegrees.isFinite ? min(max(yawDegrees, yawRollBounds.lowerBound), yawRollBounds.upperBound) : 0
+        let safeRoll = rollDegrees.isFinite ? min(max(rollDegrees, yawRollBounds.lowerBound), yawRollBounds.upperBound) : 0
+        return PoserEulerAngles(pitchDegrees: safePitch, yawDegrees: safeYaw, rollDegrees: safeRoll)
+    }
+
+    private func maxPositionOffsetMeters(for boneName: String) -> Float {
+        if boneName.hasPrefix("mFace") {
+            return PoserPositionOffset.maxFaceOffsetMeters
+        }
+        return PoserPositionOffset.maxOffsetMeters
+    }
+
+    private func currentSelfPoserSnapshot() -> SelfPoserSnapshot {
+        SelfPoserSnapshot(
+            rotations: selfPoserEulerByBone,
+            positions: selfPoserPositionByBone,
+            activePreset: activeSelfPoserPreset,
+            activeCustomPresetId: activeCustomSelfPoserPresetId
+        )
+    }
+
+    private func restoreSelfPoserSnapshot(
+        _ snapshot: SelfPoserSnapshot,
+        trackedAvatarIds: [Int64]
+    ) -> [Int64] {
+        selfPoserEulerByBone = snapshot.rotations
+        selfPoserPositionByBone = snapshot.positions
+        activeSelfPoserPreset = snapshot.activePreset
+        activeCustomSelfPoserPresetId = snapshot.activeCustomPresetId
+        var nextMap: [String: PoserQuat] = [:]
+        for (bone, euler) in snapshot.rotations where !euler.isZero {
+            nextMap[bone] = euler.toPoserQuat()
+        }
+        return selfPoserOverrides.set(
+            rotations: nextMap,
+            positions: snapshot.positions,
+            trackedAvatarIds: trackedAvatarIds
+        )
+    }
+
+    private func syncSelfPoserUndoFlags() {
+        selfPoserCanUndo = !selfPoserUndoStack.isEmpty
+        selfPoserCanRedo = !selfPoserRedoStack.isEmpty
+    }
+
+    private func persistCustomSelfPoserPresets() {
+        let encoded = Self.encodeCustomPoserPresetsJSON(customSelfPoserPresets)
+        customPresetsDefaults.set(encoded, forKey: Self.customPresetsDefaultsKey)
+    }
+
+    private static func encodeCustomPoserPresetsJSON(_ presets: [CustomPoserPreset]) -> String {
+        guard let data = try? JSONEncoder().encode(presets),
+              let str = String(data: data, encoding: .utf8) else {
+            return "[]"
+        }
+        return str
+    }
+
+    private static func decodeCustomPoserPresetsJSON(_ raw: String) -> [CustomPoserPreset]? {
+        guard let data = raw.data(using: .utf8) else { return nil }
+        return try? JSONDecoder().decode([CustomPoserPreset].self, from: data)
     }
 
     // MARK: - Live Avatar Poser `.anim` Publish State
@@ -1083,7 +1750,14 @@ final class CameraDirectorStore {
         liveFovOverrideDegrees = nil
         cinematicLookState = CinematicLookState()
         resolvedCinematicLook = cinematicLookState.resolve()
-        resetAllSelfPoserOverrides()
+        liveDofFocusDistanceMeters = CinematicLookState.defaultFocusDistanceMeters
+        evaluateFreezeFrameAutoUnfreeze(sessionDisconnected: true)
+        freezeFrameEnabled = false
+        resetAllSelfPoserOverrides(recordUndo: false)
+        selfPoserMirrorSymmetry = false
+        selfPoserUndoStack.removeAll()
+        selfPoserRedoStack.removeAll()
+        syncSelfPoserUndoFlags()
         activePublishedPoseAssetId = nil
         activePublishedPoseName = nil
         pendingLivePoseQuote = nil

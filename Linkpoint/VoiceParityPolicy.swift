@@ -418,3 +418,75 @@ enum VoiceParityPolicy {
         return swapSucceeded ? .swapDisposeOld : .keepOldDisposeNew
     }
 }
+
+// MARK: - Mic recorder typed failures (mirror cycle 847)
+
+// Translation of Android 6049d9a1 "stop raw mic recorder
+// exception messages reaching the UI": capture-loop failures
+// (read-failed with code, empty capture) and playback failures
+// (uninitialised track, failed write) are TYPED localized
+// errors carrying a caller-localized message; every other
+// (raw platform) failure resolves to a caller-localized generic
+// message, never its own description. Encode failure always
+// resolves to the generic encode-failed message. iOS has no mic
+// recorder surface yet (no MicRecorder/upload_mic at 131ed685),
+// so this is the policy the recorder shell binds when it lands:
+// AVAudioRecorder/AVAudioPlayer NSErrors are raw failures here,
+// Task cancellation is never surfaced as an error, and all
+// user-visible strings arrive caller-localized (no string is
+// invented in this file). Touch/single-window shell owns
+// presentation; backgrounding/interruption handling stays with
+// the audio-session coordinator, not this resolver.
+enum MicRecorderLocalizedError: Error, Equatable {
+    case readFailed(code: Int, message: String)
+    case emptyCapture(message: String)
+    case playbackFailed(message: String)
+    case localized(reason: String)
+
+    var localizedReason: String {
+        switch self {
+        case let .readFailed(_, message): return message
+        case let .emptyCapture(message): return message
+        case let .playbackFailed(message): return message
+        case let .localized(reason): return reason
+        }
+    }
+}
+
+enum MicRecorderFailurePolicy {
+    // Capture start/runner seam: typed reason passes through,
+    // raw platform failure becomes the generic unavailable
+    // message (Android upload_mic_unavailable seam).
+    static func captureDisplayMessage(
+        for error: Error?, unavailableMessage: String
+    ) -> String? {
+        resolve(error, fallback: unavailableMessage)
+    }
+
+    // Playback seam: typed reason passes through, raw failure
+    // becomes the generic playback-failed message.
+    static func playbackDisplayMessage(
+        for error: Error?, playbackFailedMessage: String
+    ) -> String? {
+        resolve(error, fallback: playbackFailedMessage)
+    }
+
+    // Encode seam: Android discards even a typed reason here;
+    // any non-cancellation failure shows encode-failed only.
+    static func encodeDisplayMessage(
+        for error: Error?, encodeFailedMessage: String
+    ) -> String? {
+        guard let error, !(error is CancellationError) else { return nil }
+        return encodeFailedMessage
+    }
+
+    private static func resolve(_ error: Error?, fallback: String) -> String? {
+        guard let error, !(error is CancellationError) else { return nil }
+        if let typed = error as? MicRecorderLocalizedError {
+            let reason = typed.localizedReason
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            return reason.isEmpty ? fallback : typed.localizedReason
+        }
+        return fallback
+    }
+}

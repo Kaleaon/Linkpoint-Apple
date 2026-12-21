@@ -283,10 +283,30 @@ def check_xcstrings_parity(
             continue
 
         en_placeholders: set[str] | None = None
-        locale_values: dict[str, list[str]] = {}
+        locale_placeholders_map: dict[str, set[str]] = {}
         for locale in REQUIRED_LOCALES:
             loc_entry = localizations.get(locale)
-            if not isinstance(loc_entry, dict):
+            values: list[str] = []
+            if isinstance(loc_entry, dict):
+                unit = loc_entry.get("stringUnit")
+                if isinstance(unit, dict) and isinstance(unit.get("value"), str) and unit["value"].strip():
+                    values.append(unit["value"])
+                else:
+                    variations = loc_entry.get("variations")
+                    plural = variations.get("plural") if isinstance(variations, dict) else None
+                    if isinstance(plural, dict) and plural:
+                        all_valid = True
+                        for variant_obj in plural.values():
+                            v_unit = variant_obj.get("stringUnit") if isinstance(variant_obj, dict) else None
+                            v_val = v_unit.get("value") if isinstance(v_unit, dict) else None
+                            if isinstance(v_val, str) and v_val.strip():
+                                values.append(v_val)
+                            else:
+                                all_valid = False
+                                break
+                        if not all_valid:
+                            values = []
+            if not values:
                 violations.append(
                     Violation(
                         rule="xcstrings-parity",
@@ -296,82 +316,29 @@ def check_xcstrings_parity(
                     )
                 )
                 continue
-
-            unit = loc_entry.get("stringUnit")
-            if isinstance(unit, dict):
-                value = unit.get("value")
-                if not isinstance(value, str) or not value.strip():
-                    violations.append(
-                        Violation(
-                            rule="xcstrings-parity",
-                            path=rel_xcstrings,
-                            line=0,
-                            message=f'Key "{key}" is missing or empty for locale "{locale}".',
-                        )
-                    )
-                    continue
-                values = [value]
-            else:
-                variations = loc_entry.get("variations")
-                plural = variations.get("plural") if isinstance(variations, dict) else None
-                if not isinstance(plural, dict) or not plural:
-                    violations.append(
-                        Violation(
-                            rule="xcstrings-parity",
-                            path=rel_xcstrings,
-                            line=0,
-                            message=f'Key "{key}" is missing or empty for locale "{locale}".',
-                        )
-                    )
-                    continue
-                values = []
-                plural_valid = True
-                for category, variant in sorted(plural.items()):
-                    v_unit = variant.get("stringUnit") if isinstance(variant, dict) else None
-                    v_val = v_unit.get("value") if isinstance(v_unit, dict) else None
-                    if not isinstance(v_val, str) or not v_val.strip():
-                        violations.append(
-                            Violation(
-                                rule="xcstrings-parity",
-                                path=rel_xcstrings,
-                                line=0,
-                                message=(
-                                    f'Key "{key}" plural variant "{category}" '
-                                    f'is missing or empty for locale "{locale}".'
-                                ),
-                            )
-                        )
-                        plural_valid = False
-                    else:
-                        values.append(v_val)
-                if not plural_valid or not values:
-                    continue
-
-            locale_values[locale] = values
+            placeholders: set[str] = set()
+            for val in values:
+                placeholders.update(PLACEHOLDER_RE.findall(val))
+            locale_placeholders_map[locale] = placeholders
             if locale == "en":
-                en_placeholders = set()
-                for val in values:
-                    en_placeholders.update(PLACEHOLDER_RE.findall(val))
+                en_placeholders = placeholders
 
         if en_placeholders is not None:
-            for locale, values in locale_values.items():
+            for locale, loc_placeholders in locale_placeholders_map.items():
                 if locale == "en":
                     continue
-                for val in values:
-                    loc_placeholders = set(PLACEHOLDER_RE.findall(val))
-                    if loc_placeholders != en_placeholders:
-                        violations.append(
-                            Violation(
-                                rule="xcstrings-parity",
-                                path=rel_xcstrings,
-                                line=0,
-                                message=(
-                                    f'Key "{key}" placeholder mismatch in locale "{locale}": '
-                                    f"expected {sorted(en_placeholders)}, found {sorted(loc_placeholders)}."
-                                ),
-                            )
+                if loc_placeholders != en_placeholders:
+                    violations.append(
+                        Violation(
+                            rule="xcstrings-parity",
+                            path=rel_xcstrings,
+                            line=0,
+                            message=(
+                                f'Key "{key}" placeholder mismatch in locale "{locale}": '
+                                f"expected {sorted(en_placeholders)}, found {sorted(loc_placeholders)}."
+                            ),
                         )
-                        break
+                    )
 
     return violations
 

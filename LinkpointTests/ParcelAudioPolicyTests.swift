@@ -326,7 +326,10 @@ final class ParcelAudioPolicyTests: XCTestCase {
             "https://alice:secret@events.example.org/schedule",
             policy: .publicOnly
         ) {
-            XCTAssertTrue(reason.lowercased().contains("userinfo") || reason.lowercased().contains("credentials"))
+            XCTAssertTrue(
+                reason.localizedCaseInsensitiveContains("userinfo")
+                    || reason.localizedCaseInsensitiveContains("credentials")
+            )
         } else {
             XCTFail("Expected userinfo media URL to be blocked")
         }
@@ -367,15 +370,11 @@ final class ParcelAudioPolicyTests: XCTestCase {
         XCTAssertFalse(soundSettings.contains("sound_settings_parcel_stream_unavailable"))
 
         let parcelInfo = try readRepoFile("Linkpoint/ParcelInfoView.swift")
-        for token in [
-            "SFSafariViewController",
-            "ParcelMediaUrlValidation",
-            "parcel_audio_play_pause_button",
-            "parcel_audio_mute_button",
-            "parcel_media_open_button",
-        ] {
-            XCTAssertTrue(parcelInfo.contains(token), "Missing \(token) in ParcelInfoView.swift")
-        }
+        XCTAssertTrue(parcelInfo.contains("SFSafariViewController"))
+        XCTAssertTrue(parcelInfo.contains("ParcelMediaUrlValidation"))
+        XCTAssertTrue(parcelInfo.contains("parcel_audio_play_pause_button"))
+        XCTAssertTrue(parcelInfo.contains("parcel_audio_mute_button"))
+        XCTAssertTrue(parcelInfo.contains("parcel_media_open_button"))
 
         let infoPlist = try readRepoFile("Linkpoint/Info.plist")
         // Media-only ATS exception for parcel streams; the

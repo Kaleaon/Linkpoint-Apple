@@ -549,11 +549,33 @@ final class AvatarPoseCoordinator {
         }
     }
 
+    /// Live self-only poser bone position offsets in meters.
+    /// Assigning a different map dirties every tracked avatar state.
+    var selfPoserPositionOverrides: [String: PoserPositionOffset] {
+        get { poserOverrides.positionMap }
+        set {
+            let dirtied = poserOverrides.setPositions(newValue, trackedAvatarIds: Array(states.keys))
+            for avatarId in dirtied {
+                if var existing = states[avatarId] {
+                    existing.overridesDirty = true
+                    states[avatarId] = existing
+                }
+            }
+        }
+    }
+
     /// Returns the active poser quaternion overrides strictly for the local
     /// user's own avatar (`isSelf == true`); remote avatars and Animesh always
     /// receive an empty dictionary (`PoseRiggedUnifyPolicy.SelfPoserOverrides`).
     func poserOverrides(isSelf: Bool) -> [String: PoserQuat] {
         poserOverrides.overrides(isSelf: isSelf)
+    }
+
+    /// Returns the active poser position offsets strictly for the local
+    /// user's own avatar (`isSelf == true`); remote avatars and Animesh always
+    /// receive an empty dictionary.
+    func poserPositionOverrides(isSelf: Bool) -> [String: PoserPositionOffset] {
+        poserOverrides.positionOverrides(isSelf: isSelf)
     }
 
     /// Tracked avatar local IDs currently managed by the coordinator.

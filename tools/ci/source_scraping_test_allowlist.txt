@@ -47,7 +47,7 @@ LinkpointTests/MultiplatformBuildConfigTests.swift 42
 LinkpointTests/NotificationPresentationCoordinatorTests.swift 14
 LinkpointTests/ParcelAudioAndLiveGatewaysTests.swift 34
 LinkpointTests/ParcelAudioAndPhotoToolsTests.swift 57
-LinkpointTests/ParcelAudioPolicyTests.swift 13
+LinkpointTests/ParcelAudioPolicyTests.swift 15
 LinkpointTests/ParcelVideoPolicyTests.swift 16
 LinkpointTests/SessionModalCoordinatorTests.swift 8
 LinkpointTests/SpatialAudioAndBackgroundSuspendTests.swift 35

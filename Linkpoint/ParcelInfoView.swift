@@ -3157,7 +3157,7 @@ private struct BuyLandSheetView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
-                .background(theme.extra.warn.color.opacity(0.12))
+                .background(theme.scheme.tertiary.color.opacity(0.12))
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier(
                     "buy_land_validation_banner"
