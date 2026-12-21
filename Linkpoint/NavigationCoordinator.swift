@@ -728,6 +728,61 @@ final class NavigationCoordinator {
         hasPendingWorldMapFocus = true
     }
 
+    /// Focuses the World Map on a `SlurlDestination` using a known `regionHandle`,
+    /// a matching loaded `mapBlocks` entry, or the current region when names match.
+    @discardableResult
+    func focusWorldMap(
+        destination: SlurlDestination,
+        label: String? = nil,
+        regionHandle: UInt64? = nil
+    ) -> Bool {
+        let trimmedRegion = destination.region.trimmingCharacters(in: .whitespacesAndNewlines)
+        let localX = Float(max(SlurlParser.minXY, min(SlurlParser.maxXY, destination.x)))
+        let localY = Float(max(SlurlParser.minXY, min(SlurlParser.maxXY, destination.y)))
+        let localZ = Float(max(SlurlParser.minZ, min(SlurlParser.maxZ, destination.z)))
+
+        let resolvedGrid: (x: Int, y: Int, handle: UInt64)? = {
+            if let regionHandle, regionHandle != 0 {
+                let grid = MinimapGeometry.regionGridXY(handle: Int64(bitPattern: regionHandle))
+                return (grid.x, grid.y, regionHandle)
+            }
+            if !trimmedRegion.isEmpty,
+               let match = mapBlocks.values.first(where: {
+                   $0.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                       .caseInsensitiveCompare(trimmedRegion) == .orderedSame
+               }) {
+                let handle = MapSearchTeleportPolicy.regionHandle(gridX: match.x, gridY: match.y)
+                return (match.x, match.y, handle)
+            }
+            if !trimmedRegion.isEmpty,
+               let driver,
+               driver.currentRegionHandle != 0,
+               let currentName = driver.currentRegionName?.trimmingCharacters(in: .whitespacesAndNewlines),
+               currentName.caseInsensitiveCompare(trimmedRegion) == .orderedSame {
+                let grid = MinimapGeometry.regionGridXY(handle: driver.currentRegionHandle)
+                return (grid.x, grid.y, UInt64(bitPattern: driver.currentRegionHandle))
+            }
+            return nil
+        }()
+
+        guard let resolvedGrid else { return false }
+        let coords = MapSearchTeleportPolicy.DirectoryCoords(
+            gridX: resolvedGrid.x,
+            gridY: resolvedGrid.y,
+            localX: localX,
+            localY: localY,
+            localZ: localZ,
+            regionHandle: resolvedGrid.handle,
+            maturityLabel: ""
+        )
+        focusWorldMap(
+            name: label ?? trimmedRegion,
+            simName: trimmedRegion,
+            coords: coords
+        )
+        return true
+    }
+
     func handleWorldMapTap(tapX: Float, tapY: Float, width: Float, height: Float) {
         let currentGrid: (x: Int, y: Int)
         if let handle = driver?.currentRegionHandle, handle != 0 {

@@ -405,6 +405,126 @@ final class BulkUploadQueueAndBvhEncoderTests: XCTestCase {
         XCTAssertTrue(unexpectedFree.canProceedWithBalance)
     }
 
+    // MARK: - Upload Gating, BOM Detection & Batch Fee Confirmation
+
+    func testIsBvhDataDetectsFileExtensionAndUtf8BomHeader() {
+        let bvhBytes = makeSampleBvh(frameCount: 2, frameTime: 0.25)
+        XCTAssertTrue(BvhAnimationEncoder.isBvhData(bvhBytes))
+        XCTAssertTrue(BvhAnimationEncoder.isBvhData(Data(), fileName: "dance.BVH"))
+
+        var bomBytes = Data([0xEF, 0xBB, 0xBF])
+        bomBytes.append(bvhBytes)
+        XCTAssertTrue(BvhAnimationEncoder.isBvhData(bomBytes))
+        XCTAssertFalse(BvhAnimationEncoder.isBvhData(makeValidPreEncodedAnim(), fileName: "idle.anim"))
+    }
+
+    func testRejectsOver60SecondBvhAndBlocksGridUpload() {
+        let tooLongBvh = Data("""
+        HIERARCHY
+        ROOT hip
+        {
+            OFFSET 0.0 0.0 0.0
+            CHANNELS 3 Zrotation Xrotation Yrotation
+        }
+        MOTION
+        Frames: 1810
+        Frame Time: 0.0333333
+        """.utf8)
+
+        XCTAssertThrowsError(try BvhAnimationEncoder.encode(tooLongBvh)) { error in
+            guard case BvhAnimationEncoderError.durationTooLong = error else {
+                XCTFail("Expected durationTooLong, got \(error)")
+                return
+            }
+        }
+
+        let validationMsg = BvhAnimationEncoder.validateBvhForUpload(tooLongBvh)
+        XCTAssertNotNil(validationMsg)
+        XCTAssertTrue(validationMsg?.contains("60 seconds") == true)
+
+        let inspection = AssetInspection.animation(
+            AssetUploadLogic.inspectAnimation(bytes: tooLongBvh, fileName: "long_dance.bvh")
+        )
+        XCTAssertFalse(
+            AssetUploadLogic.isReadyForGridUpload(
+                kind: .animation,
+                meshStage: .noFile,
+                inspection: inspection,
+                rawBytes: tooLongBvh,
+                parseError: nil,
+                fileName: "long_dance.bvh"
+            )
+        )
+    }
+
+    func testRejectsInvalidPriorityWhenEncodingBvh() {
+        let validBvh = makeSampleBvh(frameCount: 2, frameTime: 0.25)
+        XCTAssertThrowsError(
+            try BvhAnimationEncoder.encode(
+                validBvh,
+                options: BvhAnimationOptions(priority: 7)
+            )
+        ) { error in
+            XCTAssertEqual(error as? BvhAnimationEncoderError, .invalidPriority(7))
+        }
+    }
+
+    func testValidBvhClearsUnsupportedMessageAndEnablesGridUpload() throws {
+        let bvhBytes = makeSampleBvh(frameCount: 3, frameTime: 0.5)
+        let inspection = AssetInspection.animation(
+            AssetUploadLogic.inspectAnimation(bytes: bvhBytes, fileName: "wave.bvh")
+        )
+
+        XCTAssertNil(
+            AssetUploadLogic.unsupportedRawEncodingMessage(
+                kind: .animation,
+                fileName: "wave.bvh",
+                bytes: bvhBytes,
+                inspection: inspection
+            )
+        )
+        XCTAssertTrue(
+            AssetUploadLogic.isReadyForGridUpload(
+                kind: .animation,
+                meshStage: .noFile,
+                inspection: inspection,
+                rawBytes: bvhBytes,
+                parseError: nil,
+                fileName: "wave.bvh"
+            )
+        )
+
+        let prepared = try AssetUploadPayloadPreparer.prepare(
+            kind: .animation,
+            name: "Wave.bvh",
+            description: "Wave animation",
+            bytes: bvhBytes,
+            inspection: inspection,
+            animationOptions: BvhAnimationOptions(priority: 4, loop: true)
+        )
+        XCTAssertEqual(prepared.assetType, "animation")
+        XCTAssertEqual(prepared.inventoryType, "animation")
+        let decoded = try PoserAnimEncoder.decode(prepared.payload)
+        XCTAssertEqual(decoded.version, 1)
+        XCTAssertEqual(decoded.subVersion, 0)
+        XCTAssertEqual(decoded.basePriority, 4)
+        XCTAssertTrue(decoded.loop)
+    }
+
+    func testBatchFeeConfirmationHelpersPreserveFailClosedContract() {
+        XCTAssertTrue(AssetUploadLogic.requiresBatchFeeConfirmation(totalQuotedPrice: 40, totalExpectedPrice: 40))
+        XCTAssertTrue(AssetUploadLogic.requiresBatchFeeConfirmation(totalQuotedPrice: 0, totalExpectedPrice: 10))
+        XCTAssertFalse(AssetUploadLogic.requiresBatchFeeConfirmation(totalQuotedPrice: 0, totalExpectedPrice: 0))
+
+        let message = AssetUploadLogic.aggregateFeeConfirmationMessage(
+            itemCount: 4,
+            totalQuotedPrice: 40,
+            totalExpectedPrice: 40
+        )
+        XCTAssertTrue(message.contains("L$40"))
+        XCTAssertTrue(message.contains("4 assets"))
+    }
+
     // MARK: - Mesh Quoted Fee Policy & Quote Invalidation
 
     func testMeshUploadFeePolicyRequiresServerQuoteAndInvalidatesOnConfigChange() throws {

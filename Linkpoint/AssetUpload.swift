@@ -1567,7 +1567,7 @@ enum AssetUploadLogic {
     /// Inspect Second Life `.anim` binary or `.bvh` text animation headers.
     static func inspectAnimation(bytes: Data, fileName: String) -> AssetInspection.Animation {
         let headText = String(decoding: bytes.prefix(4096), as: UTF8.self)
-        let isBvh = BvhToAnimEncoder.isBvhData(bytes, fileName: fileName)
+        let isBvh = BvhAnimationEncoder.isBvhData(bytes, fileName: fileName)
         if isBvh {
             if let parsed = try? BvhAnimationEncoder.parse(bytes) {
                 let activeJointCount = parsed.joints.filter { !$0.channels.isEmpty }.count
@@ -1587,11 +1587,9 @@ enum AssetUploadLogic {
             let frameTime = firstRegexGroup(fullText, pattern: "Frame Time:\\s*([0-9.eE+-]+)").flatMap(Float.init)
             let duration: Float? = (frames != nil && frameTime != nil && frameTime! > 0) ? Float(frames!) * frameTime! : nil
             let warning: String?
-            if let validationError = BvhToAnimEncoder.validateBvhForUpload(bytes) {
-                warning = validationError
-            } else if joints == 0 {
+            if joints == 0 {
                 warning = "No ROOT/JOINT hierarchy found in BVH file."
-            } else if let duration, duration > BvhToAnimEncoder.maxDurationSeconds {
+            } else if let duration, duration > BvhAnimationEncoder.maxDurationSeconds {
                 warning = "Duration is \(String(format: "%.1fs", duration)); Second Life limits animations to 60 seconds."
             } else {
                 warning = BvhAnimationEncoder.validateBvhForUpload(bytes)
@@ -1799,7 +1797,7 @@ enum AssetUploadLogic {
             throw BvhAnimationEncoderError.emptyInput
         }
         if isBvhAnimation(bytes: bytes, fileName: fileName) ||
-            BvhToAnimEncoder.isBvhData(bytes, fileName: fileName) {
+            BvhAnimationEncoder.isBvhData(bytes, fileName: fileName) {
             let compiled = try BvhAnimationEncoder.encode(bytes, options: options)
             let inspection = inspectAnimation(bytes: compiled, fileName: "compiled.anim")
             if let warning = inspection.warning {
