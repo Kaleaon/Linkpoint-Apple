@@ -374,3 +374,53 @@ struct AdaptiveSplitCockpitState: Equatable {
         }
     }
 #endif
+
+// MARK: - SidePaneOptInPolicy (mirror cycle 845)
+
+/// Android e2997c0d declutter slice 4: the wide-layout
+/// side pane (44% non-world detail/Radar) is opt-in via a
+/// 48 pt toggle rail and starts collapsed so content is
+/// dominant; pane cycling only fires while it is visible.
+/// iOS parameters: regular-width (iPad) single window only
+/// — compact width has no docked pane and no rail; touch
+/// target 48 pt; visibility persists per scene
+/// (@SceneStorage at the call site), never across logout.
+/// Labels are catalog keys shell.side_pane_show/hide,
+/// verbatim Android shell_side_pane_show/hide x11.
+enum SidePaneOptInPolicy {
+    static let defaultVisible = false
+    static let toggleRailWidth: Double = 48
+    static let toggleIdentifier = "non_world_side_pane_toggle"
+
+    static func toggled(_ visible: Bool) -> Bool { !visible }
+
+    /// Rail exists only where a pane can dock.
+    static func railShown(isRegularWidth: Bool) -> Bool {
+        isRegularWidth
+    }
+
+    static func paneShown(
+        visible: Bool, isRegularWidth: Bool
+    ) -> Bool {
+        visible && isRegularWidth
+    }
+
+    /// Android Ctrl+K cycling gated on visibility; iOS
+    /// hardware-keyboard cycling follows the same gate.
+    static func paneCyclingAllowed(
+        visible: Bool, isRegularWidth: Bool
+    ) -> Bool {
+        paneShown(visible: visible, isRegularWidth: isRegularWidth)
+    }
+
+    static func toggleLabelKey(visible: Bool) -> L10nKey {
+        visible
+            ? LocalizedStrings.Shell.SidePane.hide
+            : LocalizedStrings.Shell.SidePane.show
+    }
+
+    /// Chevron points toward the pane edge it reveals.
+    static func toggleSystemImage(visible: Bool) -> String {
+        visible ? "chevron.right" : "chevron.left"
+    }
+}

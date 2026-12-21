@@ -26,13 +26,76 @@ import Foundation
 
 /// Decoded `PARAMS_FLEXIBLE` (`0x10`) extra-param block (16 bytes)
 /// for flexible prims (skirts, hair ribbons, curtains, flags).
-struct FlexibleParams: Equatable {
+struct FlexibleParams: Equatable, Sendable {
+    static let minSoftness = 0
+    static let maxSoftness = 3
+    static let minGravity: Float = -10.0
+    static let maxGravity: Float = 10.0
+    static let minDrag: Float = 0.0
+    static let maxDrag: Float = 10.0
+    static let minWind: Float = 0.0
+    static let maxWind: Float = 10.0
+    static let minTension: Float = 0.0
+    static let maxTension: Float = 10.0
+    static let minForce: Float = -1.0
+    static let maxForce: Float = 1.0
+
+    static let `default` = FlexibleParams()
+
     var softness: Int = 2
     var gravity: Float = 0.3
     var drag: Float = 2.0
     var wind: Float = 0
     var tension: Float = 1.0
     var force: CameraVec3 = .zero
+
+    /// Returns a copy with all fields clamped to Second Life simulator bounds.
+    func clamped() -> FlexibleParams {
+        func clampFloat(_ value: Float, min lo: Float, max hi: Float, fallback: Float) -> Float {
+            guard value.isFinite else { return fallback }
+            return min(max(value, lo), hi)
+        }
+        return FlexibleParams(
+            softness: min(max(softness, Self.minSoftness), Self.maxSoftness),
+            gravity: clampFloat(gravity, min: Self.minGravity, max: Self.maxGravity, fallback: 0.3),
+            drag: clampFloat(drag, min: Self.minDrag, max: Self.maxDrag, fallback: 2.0),
+            wind: clampFloat(wind, min: Self.minWind, max: Self.maxWind, fallback: 0.0),
+            tension: clampFloat(tension, min: Self.minTension, max: Self.maxTension, fallback: 1.0),
+            force: CameraVec3(
+                x: clampFloat(force.x, min: Self.minForce, max: Self.maxForce, fallback: 0.0),
+                y: clampFloat(force.y, min: Self.minForce, max: Self.maxForce, fallback: 0.0),
+                z: clampFloat(force.z, min: Self.minForce, max: Self.maxForce, fallback: 0.0)
+            )
+        )
+    }
+
+    /// Encode the 16-byte little-endian `PARAMS_FLEXIBLE` (`0x10`) payload
+    /// (symmetric inverse of `parse(bytes:)`), clamping fields to valid SL bounds first.
+    func encode() -> [UInt8] {
+        let c = clamped()
+        let tensionQ = Int((c.tension * 10.0).rounded()) & 0x7F
+        let dragQ = Int((c.drag * 10.0).rounded()) & 0x7F
+        let gravityQ = min(max(Int(((c.gravity + 10.0) * 10.0).rounded()), 0), 200)
+        let windQ = min(max(Int((c.wind * 10.0).rounded()), 0), 100)
+
+        var out = [UInt8](repeating: 0, count: 16)
+        out[0] = UInt8(((c.softness & 0x02) << 6) | tensionQ)
+        out[1] = UInt8(((c.softness & 0x01) << 7) | dragQ)
+        out[2] = UInt8(gravityQ)
+        out[3] = UInt8(windQ)
+
+        func writeF32(_ value: Float, at offset: Int) {
+            let bits = value.bitPattern
+            out[offset] = UInt8(bits & 0xFF)
+            out[offset + 1] = UInt8((bits >> 8) & 0xFF)
+            out[offset + 2] = UInt8((bits >> 16) & 0xFF)
+            out[offset + 3] = UInt8((bits >> 24) & 0xFF)
+        }
+        writeF32(c.force.x, at: 4)
+        writeF32(c.force.y, at: 8)
+        writeF32(c.force.z, at: 12)
+        return out
+    }
 
     /// Wire layout (`LLTextureAnim` family — the flexible block is
     /// 16 bytes, little-endian): softness/tension/drag/gravity/wind

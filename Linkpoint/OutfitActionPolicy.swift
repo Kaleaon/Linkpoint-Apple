@@ -375,6 +375,20 @@ enum OutfitActionPolicy {
         attachmentPoints.filter(\.isHud)
     }
 
+    enum WornAttachmentGroup: Equatable, Sendable {
+        case hud
+        case body
+    }
+
+    static func classifyWornAttachment(isHud: Bool?) -> WornAttachmentGroup {
+        isHud == true ? .hud : .body
+    }
+
+    enum BulkDetachScope: Equatable, Sendable {
+        case huds
+        case allAttachments
+    }
+
     // MARK: - Saved-outfit per-item actions (cycle 678)
 
     /// Inline primary action for one item inside an expanded

@@ -1803,7 +1803,9 @@ struct ParcelPropertiesUpdateRequest: Equatable, Sendable {
     let descriptionText: String
     let musicUrl: String
     let mediaUrl: String
-    let flags: Int?
+    let obscureMusic: Bool
+    let obscureMedia: Bool
+    let flags: UInt32?
     let salePrice: Int?
     let authorizedBuyerId: UUID?
     let updatesSaleInfo: Bool
@@ -1815,7 +1817,9 @@ struct ParcelPropertiesUpdateRequest: Equatable, Sendable {
         descriptionText: String,
         musicUrl: String,
         mediaUrl: String,
-        flags: Int? = nil,
+        obscureMusic: Bool = false,
+        obscureMedia: Bool = false,
+        flags: UInt32? = nil,
         salePrice: Int? = nil,
         authorizedBuyerId: UUID? = nil,
         updatesSaleInfo: Bool = false,
@@ -1826,6 +1830,8 @@ struct ParcelPropertiesUpdateRequest: Equatable, Sendable {
         self.descriptionText = descriptionText
         self.musicUrl = musicUrl
         self.mediaUrl = mediaUrl
+        self.obscureMusic = obscureMusic
+        self.obscureMedia = obscureMedia
         self.flags = flags
         self.salePrice = salePrice
         self.authorizedBuyerId = authorizedBuyerId

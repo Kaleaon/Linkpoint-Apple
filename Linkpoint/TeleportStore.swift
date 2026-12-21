@@ -2969,7 +2969,10 @@ final class TeleportStore {
         )
 
         let changedIdentity = draft.name != parcel.name || draft.descriptionText != parcel.descriptionText
-        let changedMedia = draft.musicUrl != (parcel.musicUrl ?? "") || draft.mediaUrl != (parcel.mediaUrl ?? "")
+        let changedMedia = draft.musicUrl != (parcel.musicUrl ?? "")
+            || draft.mediaUrl != (parcel.mediaUrl ?? "")
+            || draft.obscureMusic != parcel.obscureMusic
+            || draft.obscureMedia != parcel.obscureMedia
         let changedSale = draft.updatesSaleInfo || draft.salePrice != nil || draft.authorizedBuyerId != nil
         let saleFlagMask = ParcelSaleFlags.forSale | ParcelSaleFlags.forSaleObjects
         let nonSaleDraftFlags = draft.flags & ~saleFlagMask
@@ -3029,6 +3032,8 @@ final class TeleportStore {
             descriptionText: draft.descriptionText,
             musicUrl: draft.musicUrl,
             mediaUrl: draft.mediaUrl,
+            obscureMusic: draft.obscureMusic,
+            obscureMedia: draft.obscureMedia,
             flags: draft.flags,
             salePrice: draft.salePrice,
             authorizedBuyerId: draft.authorizedBuyerId,
