@@ -178,3 +178,68 @@ final class BoundedSessionCachesPolicyTests: XCTestCase {
         ))
     }
 }
+
+
+final class CapabilityAssetRetryPolicyTests: XCTestCase {
+    func testDelayDoublesToCap() {
+        let policy = CapabilityAssetRetryPolicy()
+        XCTAssertEqual(policy.retryDelayMs(attempts: 0), 30_000)
+        XCTAssertEqual(policy.retryDelayMs(attempts: 1), 30_000)
+        XCTAssertEqual(policy.retryDelayMs(attempts: 2), 60_000)
+        XCTAssertEqual(policy.retryDelayMs(attempts: 3), 120_000)
+        XCTAssertEqual(policy.retryDelayMs(attempts: 4), 240_000)
+        XCTAssertEqual(policy.retryDelayMs(attempts: 5), 300_000)
+        XCTAssertEqual(policy.retryDelayMs(attempts: 99), 300_000)
+    }
+
+    func testZeroAndOversizedBase() {
+        XCTAssertEqual(
+            CapabilityAssetRetryPolicy(retryAfterMs: 0)
+                .retryDelayMs(attempts: 3), 0)
+        XCTAssertEqual(
+            CapabilityAssetRetryPolicy(retryAfterMs: -5)
+                .retryDelayMs(attempts: 3), 0)
+        let big = CapabilityAssetRetryPolicy(
+            retryAfterMs: 400_000)
+        XCTAssertEqual(big.retryDelayMs(attempts: 1), 400_000)
+        XCTAssertEqual(big.retryDelayMs(attempts: 2), 400_000)
+    }
+
+    func testPermanentNeverRetries() {
+        let policy = CapabilityAssetRetryPolicy()
+        for status in [404, 410] {
+            XCTAssertFalse(policy.canRetry(
+                status: status, forceRetry: true,
+                failedAtMs: nil, attempts: 0,
+                nowMs: 1_000_000))
+        }
+        XCTAssertTrue(policy.canRetry(
+            status: 500, forceRetry: true,
+            failedAtMs: 999_999, attempts: 9,
+            nowMs: 1_000_000))
+    }
+
+    func testCooldownBoundaryAndAttempts() {
+        let policy = CapabilityAssetRetryPolicy()
+        XCTAssertTrue(policy.canRetry(
+            status: nil, forceRetry: false,
+            failedAtMs: nil, attempts: 0, nowMs: 0))
+        XCTAssertFalse(policy.canRetry(
+            status: 503, forceRetry: false,
+            failedAtMs: 10_000, attempts: 2,
+            nowMs: 69_999))
+        XCTAssertTrue(policy.canRetry(
+            status: 503, forceRetry: false,
+            failedAtMs: 10_000, attempts: 2,
+            nowMs: 70_000))
+        XCTAssertEqual(
+            CapabilityAssetRetryPolicy.nextAttempts(
+                previous: nil, permanent: false), 1)
+        XCTAssertEqual(
+            CapabilityAssetRetryPolicy.nextAttempts(
+                previous: 2, permanent: false), 3)
+        XCTAssertNil(
+            CapabilityAssetRetryPolicy.nextAttempts(
+                previous: 2, permanent: true))
+    }
+}

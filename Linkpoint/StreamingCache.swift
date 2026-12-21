@@ -1865,3 +1865,67 @@ final class CacheOperationsCoordinator {
         }
     }
 }
+
+
+// Session 1713 (iOS): capability-asset failure cooldown
+// + exponential backoff policy, mirroring Android
+// fc9b5cef (CapabilityAssetCache). iOS has no
+// CapabilityAssetCache production caller yet (asset
+// fetch lives behind the base bridge), so this is the
+// pure policy seam that caller will consume -- no
+// live fetch path is claimed. Semantics match Android
+// exactly: 30 s base, doubling per recorded transient
+// attempt, 300 s cap (cap rises to a larger configured
+// base), zero base disables the cooldown, HTTP 404/410
+// are permanent and never retry (force included),
+// forceRetry bypasses only the cooldown, and a missing
+// failure record always allows the retry. The caller
+// owns the bounded failure table: record nextAttempts
+// on a cacheable transient failure, clear the record
+// on success, permanent failure, cache clear/reset.
+struct CapabilityAssetRetryPolicy: Equatable {
+    static let defaultRetryAfterMs: Int64 = 30_000
+    static let maxRetryAfterMs: Int64 = 300_000
+
+    var retryAfterMs: Int64 = defaultRetryAfterMs
+
+    func retryDelayMs(attempts: Int) -> Int64 {
+        let base = max(retryAfterMs, 0)
+        if base == 0 { return 0 }
+        let cap = max(Self.maxRetryAfterMs, base)
+        let shift = min(max(attempts - 1, 0), 30)
+        let factor = Int64(1) << shift
+        return base > cap / factor
+            ? cap
+            : min(base * factor, cap)
+    }
+
+    static func isPermanentMissingAsset(
+        status: Int?
+    ) -> Bool {
+        status == 404 || status == 410
+    }
+
+    func canRetry(
+        status: Int?,
+        forceRetry: Bool,
+        failedAtMs: Int64?,
+        attempts: Int,
+        nowMs: Int64
+    ) -> Bool {
+        if Self.isPermanentMissingAsset(status: status) {
+            return false
+        }
+        if forceRetry { return true }
+        guard let failedAtMs else { return true }
+        return nowMs - failedAtMs
+            >= retryDelayMs(attempts: attempts)
+    }
+
+    static func nextAttempts(
+        previous: Int?,
+        permanent: Bool
+    ) -> Int? {
+        permanent ? nil : (previous ?? 0) + 1
+    }
+}
