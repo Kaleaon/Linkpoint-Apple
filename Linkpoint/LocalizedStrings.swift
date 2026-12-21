@@ -2236,6 +2236,38 @@ extension LocalizedStrings.Shell {
     }
 
     public enum Gamepad {
+        public static let buttonA = L10nKey(rawValue: "settings_controller_button_a")
+        public static let buttonASlHint = L10nKey(rawValue: "settings_controller_button_a_sl_hint")
+        public static let buttonB = L10nKey(rawValue: "settings_controller_button_b")
+        public static let buttonBSlHint = L10nKey(rawValue: "settings_controller_button_b_sl_hint")
+        public static let buttonDpadDown = L10nKey(rawValue: "settings_controller_button_dpad_down")
+        public static let buttonDpadDownSlHint = L10nKey(rawValue: "settings_controller_button_dpad_down_sl_hint")
+        public static let buttonDpadLeft = L10nKey(rawValue: "settings_controller_button_dpad_left")
+        public static let buttonDpadLeftSlHint = L10nKey(rawValue: "settings_controller_button_dpad_left_sl_hint")
+        public static let buttonDpadRight = L10nKey(rawValue: "settings_controller_button_dpad_right")
+        public static let buttonDpadRightSlHint = L10nKey(rawValue: "settings_controller_button_dpad_right_sl_hint")
+        public static let buttonDpadUp = L10nKey(rawValue: "settings_controller_button_dpad_up")
+        public static let buttonDpadUpSlHint = L10nKey(rawValue: "settings_controller_button_dpad_up_sl_hint")
+        public static let buttonL1 = L10nKey(rawValue: "settings_controller_button_l1")
+        public static let buttonL1SlHint = L10nKey(rawValue: "settings_controller_button_l1_sl_hint")
+        public static let buttonL2 = L10nKey(rawValue: "settings_controller_button_l2")
+        public static let buttonL2SlHint = L10nKey(rawValue: "settings_controller_button_l2_sl_hint")
+        public static let buttonR1 = L10nKey(rawValue: "settings_controller_button_r1")
+        public static let buttonR1SlHint = L10nKey(rawValue: "settings_controller_button_r1_sl_hint")
+        public static let buttonR2 = L10nKey(rawValue: "settings_controller_button_r2")
+        public static let buttonR2SlHint = L10nKey(rawValue: "settings_controller_button_r2_sl_hint")
+        public static let buttonSelect = L10nKey(rawValue: "settings_controller_button_select")
+        public static let buttonSelectSlHint = L10nKey(rawValue: "settings_controller_button_select_sl_hint")
+        public static let buttonStart = L10nKey(rawValue: "settings_controller_button_start")
+        public static let buttonStartSlHint = L10nKey(rawValue: "settings_controller_button_start_sl_hint")
+        public static let buttonThumbl = L10nKey(rawValue: "settings_controller_button_thumbl")
+        public static let buttonThumblSlHint = L10nKey(rawValue: "settings_controller_button_thumbl_sl_hint")
+        public static let buttonThumbr = L10nKey(rawValue: "settings_controller_button_thumbr")
+        public static let buttonThumbrSlHint = L10nKey(rawValue: "settings_controller_button_thumbr_sl_hint")
+        public static let buttonX = L10nKey(rawValue: "settings_controller_button_x")
+        public static let buttonXSlHint = L10nKey(rawValue: "settings_controller_button_x_sl_hint")
+        public static let buttonY = L10nKey(rawValue: "settings_controller_button_y")
+        public static let buttonYSlHint = L10nKey(rawValue: "settings_controller_button_y_sl_hint")
         public static let clearPad = L10nKey(rawValue: "shell.gamepad.clear_pad")
         public static let controllerDiagram = L10nKey(rawValue: "shell.gamepad.controller_diagram")
         public static let controllerPreset = L10nKey(rawValue: "shell.gamepad.controller_preset")
@@ -2248,7 +2280,7 @@ extension LocalizedStrings.Shell {
         public static let thisReplacesTheCurrentController = L10nKey(rawValue: "shell.gamepad.this_replaces_the_current_controller")
         public static let unbind = L10nKey(rawValue: "shell.gamepad.unbind")
         public static let unbound = L10nKey(rawValue: "shell.gamepad.unbound")
-        public static let allKeys: [L10nKey] = [clearPad, controllerDiagram, controllerPreset, leftStickHorizontalAxis, liveCapturePressAPad, liveController, restore, restoreSlStandard, theDiagramEditsTheSame, thisReplacesTheCurrentController, unbind, unbound]
+        public static let allKeys: [L10nKey] = [buttonA, buttonASlHint, buttonB, buttonBSlHint, buttonDpadDown, buttonDpadDownSlHint, buttonDpadLeft, buttonDpadLeftSlHint, buttonDpadRight, buttonDpadRightSlHint, buttonDpadUp, buttonDpadUpSlHint, buttonL1, buttonL1SlHint, buttonL2, buttonL2SlHint, buttonR1, buttonR1SlHint, buttonR2, buttonR2SlHint, buttonSelect, buttonSelectSlHint, buttonStart, buttonStartSlHint, buttonThumbl, buttonThumblSlHint, buttonThumbr, buttonThumbrSlHint, buttonX, buttonXSlHint, buttonY, buttonYSlHint, clearPad, controllerDiagram, controllerPreset, leftStickHorizontalAxis, liveCapturePressAPad, liveController, restore, restoreSlStandard, theDiagramEditsTheSame, thisReplacesTheCurrentController, unbind, unbound]
     }
 
     public enum Gestures {

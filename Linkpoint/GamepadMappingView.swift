@@ -361,6 +361,16 @@ struct GamepadMappingDiagramView: View {
     /// action's short label underneath, pressed highlight from the
     /// live state, selected ring while its rebind sheet is open.
     /// Tapping opens the rebind sheet (D-GP-IOS-1).
+    private func localizedButtonName(
+        _ button: WorldGamepadButton
+    ) -> String {
+        GamepadButtonLabelKeys.localizedName(
+            for: button, locale: locale,
+            fallback: GamepadButtonCatalog
+                .spec(for: button)?.fullName
+                ?? button.displayLabel)
+    }
+
     private func diagramButton(button: WorldGamepadButton, shape: DiagramButtonShape = .rounded) -> some View {
         let spec = GamepadButtonCatalog.spec(for: button)
         let bound = config.actionForGamepadButton(button)
@@ -390,8 +400,8 @@ struct GamepadMappingDiagramView: View {
             }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(spec?.fullName ?? button.displayLabel), \(WorldInputConfig.shortActionLabel(bound))")
-        .accessibilityHint(L10n.Shell.Ui.rebind.formatted(in: locale, ["v1": "\(spec?.fullName ?? button.displayLabel)", "v2": "\(spec?.secondLifeHint ?? "")"]))
+        .accessibilityLabel("\(localizedButtonName(button)), \(WorldInputConfig.shortActionLabel(bound))")
+        .accessibilityHint(L10n.Shell.Ui.rebind.formatted(in: locale, ["v1": "\(localizedButtonName(button))", "v2": "\(GamepadButtonLabelKeys.localizedHint(for: button, locale: locale, fallback: spec?.secondLifeHint ?? ""))"]))
         .accessibilityValue(pressed ? "Pressed" : "Not pressed")
     }
 
@@ -469,7 +479,7 @@ struct GamepadMappingDiagramView: View {
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 } else {
-                    Text(AppLocalization.string("gamepad.bind.press_or_pick_action", locale: locale, placeholders: ["button": GamepadButtonCatalog.spec(for: button)?.fullName ?? button.displayLabel]))
+                    Text(AppLocalization.string("gamepad.bind.press_or_pick_action", locale: locale, placeholders: ["button": localizedButtonName(button)]))
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -480,7 +490,7 @@ struct GamepadMappingDiagramView: View {
                     rebindButton = nil
                 }
                 .frame(minHeight: 48)
-                .accessibilityHint(L10n.Shell.Ui.removesTheBindingFrom.formatted(in: locale, ["v1": "\(GamepadButtonCatalog.spec(for: button)?.fullName ?? button.displayLabel)"]))
+                .accessibilityHint(L10n.Shell.Ui.removesTheBindingFrom.formatted(in: locale, ["v1": "\(localizedButtonName(button))"]))
             }
             ForEach([WorldActionCategory.movement, .camera, .interaction, .interface], id: \.self) { category in
                 Section(category.labelKey.key) {
@@ -490,7 +500,7 @@ struct GamepadMappingDiagramView: View {
                             rebindButton = nil
                         }
                         .frame(minHeight: 48)
-                        .accessibilityHint(L10n.Shell.Ui.bindsTo.formatted(in: locale, ["v1": "\(GamepadButtonCatalog.spec(for: button)?.fullName ?? button.displayLabel)", "v2": action.labelKey.localized(in: locale)]))
+                        .accessibilityHint(L10n.Shell.Ui.bindsTo.formatted(in: locale, ["v1": "\(localizedButtonName(button))", "v2": action.labelKey.localized(in: locale)]))
                     }
                 }
             }
@@ -512,7 +522,7 @@ struct GamepadMappingDiagramView: View {
             controller.captureListener = nil
         }
         .linkpointSheetChrome(
-            title: L10n.Shell.Ui.bind.formatted(in: locale, ["v1": "\(GamepadButtonCatalog.spec(for: button)?.fullName ?? button.displayLabel)"]),
+            title: L10n.Shell.Ui.bind.formatted(in: locale, ["v1": "\(localizedButtonName(button))"]),
             dismissLabel: L10n.Common.cancel,
             dismissPlacement: .cancellationAction,
             onDismiss: { rebindButton = nil }
@@ -553,5 +563,115 @@ private struct AnyShape: Shape {
 
     func path(in rect: CGRect) -> Path {
         pathBuilder(rect)
+    }
+}
+
+
+// Mirror cycle 867 (iOS): localized gamepad button
+// names + SL hints, mirroring Android fa368a1b
+// settings_controller_button_* 32 keys x11 (staged
+// c866 under the s1699 lock). Catalog fullName and
+// secondLifeHint stay the English fallback; a
+// missing/blank/raw-key localization degrades to
+// them, never a raw key on screen. dpadCenter has
+// no trunk counterpart and returns nil. Glyphs
+// (LT/LB/Y...) stay unlocalized. Note: Android l1
+// hint is "SL Sit / Stand" vs catalog "SL Voice
+// Mic" -- Android verbatim adopted; SL Standard
+// preset l1 binding re-check queued.
+// UNVERIFIED-ON-APPLE (no Xcode).
+enum GamepadButtonLabelKeys {
+    static func keys(
+        for button: WorldGamepadButton
+    ) -> (name: L10nKey, hint: L10nKey)? {
+        switch button {
+        case .buttonA:
+            return (L10n.Shell.Gamepad.buttonA,
+                    L10n.Shell.Gamepad.buttonASlHint)
+        case .buttonB:
+            return (L10n.Shell.Gamepad.buttonB,
+                    L10n.Shell.Gamepad.buttonBSlHint)
+        case .buttonX:
+            return (L10n.Shell.Gamepad.buttonX,
+                    L10n.Shell.Gamepad.buttonXSlHint)
+        case .buttonY:
+            return (L10n.Shell.Gamepad.buttonY,
+                    L10n.Shell.Gamepad.buttonYSlHint)
+        case .dpadUp:
+            return (L10n.Shell.Gamepad.buttonDpadUp,
+                    L10n.Shell.Gamepad.buttonDpadUpSlHint)
+        case .dpadDown:
+            return (L10n.Shell.Gamepad.buttonDpadDown,
+                    L10n.Shell.Gamepad.buttonDpadDownSlHint)
+        case .dpadLeft:
+            return (L10n.Shell.Gamepad.buttonDpadLeft,
+                    L10n.Shell.Gamepad.buttonDpadLeftSlHint)
+        case .dpadRight:
+            return (L10n.Shell.Gamepad.buttonDpadRight,
+                    L10n.Shell.Gamepad.buttonDpadRightSlHint)
+        case .l1:
+            return (L10n.Shell.Gamepad.buttonL1,
+                    L10n.Shell.Gamepad.buttonL1SlHint)
+        case .l2:
+            return (L10n.Shell.Gamepad.buttonL2,
+                    L10n.Shell.Gamepad.buttonL2SlHint)
+        case .r1:
+            return (L10n.Shell.Gamepad.buttonR1,
+                    L10n.Shell.Gamepad.buttonR1SlHint)
+        case .r2:
+            return (L10n.Shell.Gamepad.buttonR2,
+                    L10n.Shell.Gamepad.buttonR2SlHint)
+        case .select:
+            return (L10n.Shell.Gamepad.buttonSelect,
+                    L10n.Shell.Gamepad.buttonSelectSlHint)
+        case .start:
+            return (L10n.Shell.Gamepad.buttonStart,
+                    L10n.Shell.Gamepad.buttonStartSlHint)
+        case .l3:
+            return (L10n.Shell.Gamepad.buttonThumbl,
+                    L10n.Shell.Gamepad.buttonThumblSlHint)
+        case .r3:
+            return (L10n.Shell.Gamepad.buttonThumbr,
+                    L10n.Shell.Gamepad.buttonThumbrSlHint)
+        case .dpadCenter:
+            return nil
+        }
+    }
+
+    static func resolve(
+        _ localized: String?, key: String,
+        fallback: String
+    ) -> String {
+        guard let localized else { return fallback }
+        let trimmed = localized.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        if trimmed.isEmpty || trimmed == key {
+            return fallback
+        }
+        return localized
+    }
+
+    static func localizedName(
+        for button: WorldGamepadButton,
+        locale: Locale, fallback: String
+    ) -> String {
+        guard let pair = keys(for: button) else {
+            return fallback
+        }
+        return resolve(
+            pair.name.localized(in: locale),
+            key: pair.name.rawValue, fallback: fallback)
+    }
+
+    static func localizedHint(
+        for button: WorldGamepadButton,
+        locale: Locale, fallback: String
+    ) -> String {
+        guard let pair = keys(for: button) else {
+            return fallback
+        }
+        return resolve(
+            pair.hint.localized(in: locale),
+            key: pair.hint.rawValue, fallback: fallback)
     }
 }

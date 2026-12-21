@@ -91443,6 +91443,2278 @@
         }
       }
     },
+      "settings_controller_button_a": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "A / صليب"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "A / Kreuz"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "A / Cross"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "A / Cruz"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "A / Croix"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "A / Croce"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "A / バツ"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "A / 십자"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "A / Cruz"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "A / Крест"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "A / 叉"
+            }
+          }
+        }
+      },
+      "settings_controller_button_a_sl_hint": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL قفز / طيران لأعلى"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Springen / Hochfliegen"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Jump / Fly Up"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Saltar / Volar arriba"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Sauter / Voler vers le haut"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Saltare / Volare su"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL ジャンプ / 上昇飛行"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL 점프 / 상승 비행"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Pular / Voar para cima"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Прыжок / Лететь вверх"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL 跳跃 / 向上飞"
+            }
+          }
+        }
+      },
+      "settings_controller_button_b": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "B / دائرة"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "B / Kreis"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "B / Circle"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "B / Círculo"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "B / Cercle"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "B / Cerchio"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "B / 丸"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "B / 원형"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "B / Círculo"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "B / Круг"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "B / 圆圈"
+            }
+          }
+        }
+      },
+      "settings_controller_button_b_sl_hint": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL انحناء / طيران لأسفل"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Ducken / Runterfliegen"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Crouch / Fly Down"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Agacharse / Volar abajo"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL S'accroupir / Voler vers le bas"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Accovacciarsi / Volare giù"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL しゃがむ / 下降飛行"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL 웅크리기 / 하강 비행"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Agachar / Voar para baixo"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Пригнуться / Лететь вниз"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL 蹲下 / 向下飞"
+            }
+          }
+        }
+      },
+      "settings_controller_button_dpad_down": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "لوحة الاتجاهات لأسفل"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Steuerkreuz runter"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "D-Pad Down"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Cruceta abajo"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Croix directionnelle bas"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Croce direzionale giù"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "十字キー下"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "D패드 아래"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Direcional para baixo"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Крестовина вниз"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "方向键下"
+            }
+          }
+        }
+      },
+      "settings_controller_button_dpad_down_sl_hint": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL التحرك للخلف"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Rückwärts bewegen"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Move Back"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Retroceder"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Reculer"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Muoversi indietro"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL 後退"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL 뒤로 이동"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Mover para trás"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Движение назад"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL 向后移动"
+            }
+          }
+        }
+      },
+      "settings_controller_button_dpad_left": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "لوحة الاتجاهات لليسار"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Steuerkreuz links"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "D-Pad Left"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Cruceta izquierda"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Croix directionnelle gauche"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Croce direzionale sinistra"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "十字キー左"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "D패드 왼쪽"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Direcional para esquerda"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Крестовина влево"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "方向键左"
+            }
+          }
+        }
+      },
+      "settings_controller_button_dpad_left_sl_hint": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL الانعطاف لليسار"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Links drehen"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Turn Left"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Girar a la izquierda"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Tourner à gauche"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Girare a sinistra"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL 左折"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL 왼쪽 회전"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Virar à esquerda"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Поворот влево"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL 向左转"
+            }
+          }
+        }
+      },
+      "settings_controller_button_dpad_right": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "لوحة الاتجاهات لليمين"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Steuerkreuz rechts"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "D-Pad Right"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Cruceta derecha"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Croix directionnelle droite"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Croce direzionale destra"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "十字キー右"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "D패드 오른쪽"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Direcional para direita"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Крестовина вправо"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "方向键右"
+            }
+          }
+        }
+      },
+      "settings_controller_button_dpad_right_sl_hint": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL الانعطاف لليمين"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Rechts drehen"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Turn Right"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Girar a la derecha"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Tourner à droite"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Girare a destra"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL 右折"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL 오른쪽 회전"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Virar à direita"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Поворот вправо"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL 向右转"
+            }
+          }
+        }
+      },
+      "settings_controller_button_dpad_up": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "لوحة الاتجاهات لأعلى"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Steuerkreuz hoch"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "D-Pad Up"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Cruceta arriba"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Croix directionnelle haut"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Croce direzionale su"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "十字キー上"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "D패드 위"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Direcional para cima"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Крестовина вверх"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "方向键上"
+            }
+          }
+        }
+      },
+      "settings_controller_button_dpad_up_sl_hint": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL التحرك للأمام"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Vorwärts bewegen"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Move Forward"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Avanzar"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Avancer"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Muoversi in avanti"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL 前進"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL 앞으로 이동"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Mover para frente"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Движение вперёд"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL 向前移动"
+            }
+          }
+        }
+      },
+      "settings_controller_button_l1": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "المصد الأيسر (L1 / LB)"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Linker Bumper (L1 / LB)"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Left Bumper (L1 / LB)"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Parachoques izquierdo (L1 / LB)"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Pare-chocs gauche (L1 / LB)"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Paraurti sinistro (L1 / LB)"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "左バンパー (L1 / LB)"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "왼쪽 범퍼 (L1 / LB)"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Para-choque esquerdo (L1 / LB)"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Левый бампер (L1 / LB)"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "左肩键 (L1 / LB)"
+            }
+          }
+        }
+      },
+      "settings_controller_button_l1_sl_hint": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL جلوس / وقوف"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Sitzen / Stehen"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Sit / Stand"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Sentarse / Levantarse"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL S'asseoir / Se lever"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Sedersi / Alzarsi"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL 座る / 立つ"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL 앉기 / 서기"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Sentar / Levantar"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Сесть / Встать"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL 坐下 / 站起"
+            }
+          }
+        }
+      },
+      "settings_controller_button_l2": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "الزناد الأيسر (L2 / LT)"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Linker Trigger (L2 / LT)"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Left Trigger (L2 / LT)"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Gatillo izquierdo (L2 / LT)"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Gâchette gauche (L2 / LT)"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Grilletto sinistro (L2 / LT)"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "左トリガー (L2 / LT)"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "왼쪽 트리거 (L2 / LT)"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Gatilho esquerdo (L2 / LT)"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Левый триггер (L2 / LT)"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "左扳机 (L2 / LT)"
+            }
+          }
+        }
+      },
+      "settings_controller_button_l2_sl_hint": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL إبعاد العرض"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Herauszoomen"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Zoom Out"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Alejar zoom"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Zoom arrière"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Zoom indietro"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL ズームアウト"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL 축소"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Diminuir zoom"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Отдаление"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL 缩小"
+            }
+          }
+        }
+      },
+      "settings_controller_button_r1": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "المصد الأيمن (R1 / RB)"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Rechter Bumper (R1 / RB)"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Right Bumper (R1 / RB)"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Parachoques derecho (R1 / RB)"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Pare-chocs droit (R1 / RB)"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Paraurti destro (R1 / RB)"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "右バンパー (R1 / RB)"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "오른쪽 범퍼 (R1 / RB)"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Para-choque direito (R1 / RB)"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Правый бампер (R1 / RB)"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "右肩键 (R1 / RB)"
+            }
+          }
+        }
+      },
+      "settings_controller_button_r1_sl_hint": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL النظر بالفأرة"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Mouselook"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Mouselook"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Vista con ratón"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Vue souris"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Mouselook"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL マウスルック"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL 마우스룩"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Mouselook"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Mouselook"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL 鼠标视角"
+            }
+          }
+        }
+      },
+      "settings_controller_button_r2": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "الزناد الأيمن (R2 / RT)"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Rechter Trigger (R2 / RT)"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Right Trigger (R2 / RT)"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Gatillo derecho (R2 / RT)"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Gâchette droite (R2 / RT)"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Grilletto destro (R2 / RT)"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "右トリガー (R2 / RT)"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "오른쪽 트리거 (R2 / RT)"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Gatilho direito (R2 / RT)"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Правый триггер (R2 / RT)"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "右扳机 (R2 / RT)"
+            }
+          }
+        }
+      },
+      "settings_controller_button_r2_sl_hint": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL تقريب العرض"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Heranzoomen"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Zoom In"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Acercar zoom"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Zoom avant"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Zoom avanti"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL ズームイン"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL 확대"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Aumentar zoom"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Приближение"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL 放大"
+            }
+          }
+        }
+      },
+      "settings_controller_button_select": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "تحديد / عرض"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Select / Ansicht"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Select / View"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Seleccionar / Vista"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Sélection / Vue"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Seleziona / Vista"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "セレクト / ビュー"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "셀렉트 / 보기"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Selecionar / Visualizar"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Select / Вид"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "选择 / 视图"
+            }
+          }
+        }
+      },
+      "settings_controller_button_select_sl_hint": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL إخفاء HUD"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL HUD ausblenden"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Hide HUD"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Ocultar HUD"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Masquer le HUD"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Nascondi HUD"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL HUDを隠す"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL HUD 숨기기"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Ocultar HUD"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Скрыть HUD"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL 隐藏 HUD"
+            }
+          }
+        }
+      },
+      "settings_controller_button_start": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "بدء / قائمة"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Start / Menü"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Start / Menu"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Inicio / Menú"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Démarrer / Menu"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Avvia / Menu"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "スタート / メニュー"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "스타트 / 메뉴"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Iniciar / Menu"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Start / Меню"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "开始 / 菜单"
+            }
+          }
+        }
+      },
+      "settings_controller_button_start_sl_hint": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL القائمة السريعة"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Schnellmenü"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Quick Menu"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Menú rápido"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Menu rapide"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Menu rapido"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL クイックメニュー"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL 빠른 메뉴"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Menu rápido"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Быстрое меню"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL 快捷菜单"
+            }
+          }
+        }
+      },
+      "settings_controller_button_thumbl": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "نقر العصا اليسرى (L3)"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Linker Stick-Klick (L3)"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Left Stick Click (L3)"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Clic del stick izquierdo (L3)"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Clic du stick gauche (L3)"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Clic stick sinistro (L3)"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "左スティッククリック (L3)"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "왼쪽 스틱 클릭 (L3)"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Clique do analógico esquerdo (L3)"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Щелчок левого стика (L3)"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "左摇杆按下 (L3)"
+            }
+          }
+        }
+      },
+      "settings_controller_button_thumbl_sl_hint": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL ركض دائمًا"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Immer rennen"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Always Run"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Correr siempre"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Courir toujours"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Corri sempre"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL 常時ダッシュ"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL 항상 달리기"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Correr sempre"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Всегда бежать"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL 始终奔跑"
+            }
+          }
+        }
+      },
+      "settings_controller_button_thumbr": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "نقر العصا اليمنى (R3)"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Rechter Stick-Klick (R3)"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Right Stick Click (R3)"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Clic del stick derecho (R3)"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Clic du stick droit (R3)"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Clic stick destro (R3)"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "右スティッククリック (R3)"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "오른쪽 스틱 클릭 (R3)"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Clique do analógico direito (R3)"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Щелчок правого стика (R3)"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "右摇杆按下 (R3)"
+            }
+          }
+        }
+      },
+      "settings_controller_button_thumbr_sl_hint": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL إعادة ضبط الكاميرا"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Kamera zurücksetzen"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Reset Camera"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Restablecer cámara"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Réinitialiser la caméra"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Reimposta fotocamera"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL カメラリセット"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL 카메라 초기화"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Redefinir câmera"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Сбросить камеру"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL 重置相机"
+            }
+          }
+        }
+      },
+      "settings_controller_button_x": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "X / مربع"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "X / Quadrat"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "X / Square"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "X / Cuadrado"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "X / Carré"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "X / Quadrato"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "X / 四角"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "X / 사각형"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "X / Quadrado"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "X / Квадрат"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "X / 方块"
+            }
+          }
+        }
+      },
+      "settings_controller_button_x_sl_hint": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL تفاعل"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Interagieren"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Interact"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Interactuar"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Interagir"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Interagisci"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL インタラクト"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL 상호작용"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Interagir"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Взаимодействие"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL 互动"
+            }
+          }
+        }
+      },
+      "settings_controller_button_y": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Y / مثلث"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Y / Dreieck"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Y / Triangle"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Y / Triángulo"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Y / Triangle"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Y / Triangolo"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Y / 三角"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Y / 삼각형"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Y / Triângulo"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Y / Треугольник"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Y / 三角"
+            }
+          }
+        }
+      },
+      "settings_controller_button_y_sl_hint": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL تبديل الطيران"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Fliegen umschalten"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Toggle Fly"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Alternar vuelo"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Basculer le vol"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Attiva/disattiva volo"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL 飛行切替"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL 비행 토글"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Alternar voo"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL Переключить полёт"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "SL 切换飞行"
+            }
+          }
+        }
+      },
     "settings_outfit_bom_dialogs_rebake": {
       "localizations": {
         "ar": {

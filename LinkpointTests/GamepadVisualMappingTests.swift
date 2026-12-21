@@ -154,3 +154,59 @@ final class GamepadVisualMappingTests: XCTestCase {
         XCTAssertEqual(controller.gamepadLive, GamepadLiveState())
     }
 }
+
+
+final class GamepadButtonLabelKeysTests: XCTestCase {
+    func testAllDiagramButtonsHaveKeys() {
+        for spec in GamepadButtonCatalog.allButtons {
+            XCTAssertNotNil(
+                GamepadButtonLabelKeys.keys(
+                    for: spec.button),
+                "\(spec.button)")
+        }
+        XCTAssertEqual(
+            GamepadButtonCatalog.allButtons.count, 16)
+    }
+
+    func testDpadCenterHasNoKeys() {
+        XCTAssertNil(
+            GamepadButtonLabelKeys.keys(
+                for: .dpadCenter))
+    }
+
+    func testKeyShapes() {
+        XCTAssertEqual(
+            GamepadButtonLabelKeys.keys(for: .buttonA)?
+                .name.rawValue,
+            "settings_controller_button_a")
+        XCTAssertEqual(
+            GamepadButtonLabelKeys.keys(for: .l3)?
+                .hint.rawValue,
+            "settings_controller_button_thumbl_sl_hint")
+        XCTAssertEqual(
+            GamepadButtonLabelKeys.keys(for: .r3)?
+                .name.rawValue,
+            "settings_controller_button_thumbr")
+    }
+
+    func testResolveDegradesToFallback() {
+        let key = "settings_controller_button_a"
+        XCTAssertEqual(
+            GamepadButtonLabelKeys.resolve(
+                nil, key: key, fallback: "A / Cross"),
+            "A / Cross")
+        XCTAssertEqual(
+            GamepadButtonLabelKeys.resolve(
+                "  ", key: key, fallback: "A / Cross"),
+            "A / Cross")
+        XCTAssertEqual(
+            GamepadButtonLabelKeys.resolve(
+                key, key: key, fallback: "A / Cross"),
+            "A / Cross")
+        XCTAssertEqual(
+            GamepadButtonLabelKeys.resolve(
+                "A / Croix", key: key,
+                fallback: "A / Cross"),
+            "A / Croix")
+    }
+}
