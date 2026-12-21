@@ -250,7 +250,7 @@ enum WorldDrawerGeometry {
                             restoreTargetPresent: !cockpit.zenMode,
                             onFocusAction: onFocusAction
                         )
-                    case .eepEditor, .none:
+                    case .eepEditor, .animationExplorer, .none:
                         EmptyView()
                     }
                 }

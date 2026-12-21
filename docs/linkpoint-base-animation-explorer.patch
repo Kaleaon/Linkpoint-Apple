@@ -1,0 +1,229 @@
+diff --git a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+index e87d652..85f7db0 100644
+--- a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
++++ b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
+@@ -736,6 +736,21 @@ class ViewerSession(
+     @Volatile
+     private var lastSignaledOwnAnimations: Set<Uuid> = emptySet()
+ 
++    private val _recentSelfAnimations = MutableStateFlow<List<SelfAnimationHistoryEntry>>(emptyList())
++    /**
++     * Bounded recent animation history (up to 100 entries, newest-first) for the self avatar,
++     * paired with each animation's sequence id and source object id from `AvatarAnimation`.
++     */
++    val recentSelfAnimations: StateFlow<List<SelfAnimationHistoryEntry>> = _recentSelfAnimations
++
++    /** Snapshot of bounded recent self-avatar animation history for Swift callers. */
++    fun recentSelfAnimationsSnapshot(): List<SelfAnimationHistoryEntry> = _recentSelfAnimations.value
++
++    /** Prunes inactive (`active == false`) entries under memory pressure while keeping active animations. */
++    fun trimRecentSelfAnimations() {
++        _recentSelfAnimations.update { current -> current.filter { it.active } }
++    }
++
+     @Volatile
+     private var rebindProbeBreakSignal: CompletableDeferred<Unit>? = null
+ 
+@@ -925,7 +940,7 @@ class ViewerSession(
+         for ((txId, deferred) in createItemWaiters.entriesSnapshot()) {
+             createItemWaiters.remove(txId)?.cancel()
+         }
+-        _ownAvatarSitStatus.value = OwnAvatarSitStatus(); lastSignaledOwnAnimations = emptySet(); rebindProbeBreakSignal = null
++        _ownAvatarSitStatus.value = OwnAvatarSitStatus(); lastSignaledOwnAnimations = emptySet(); _recentSelfAnimations.value = emptyList(); rebindProbeBreakSignal = null
+         parcelAccessListWaits.valuesSnapshot().forEach { it.cancel() }; parcelAccessListWaits.clear()
+         estateCovenantWaits.valuesSnapshot().forEach { it.cancel() }; estateCovenantWaits.clear()
+         regionInfoWaits.valuesSnapshot().forEach { it.cancel() }; regionInfoWaits.clear()
+@@ -1215,7 +1230,7 @@ class ViewerSession(
+         previousJobs.forEach { it.cancel() }
+         cancelComplexityWorker()
+         scene.clear(); particleScene.clear(); grassScene.clear(); heightmap.clear(); _nearby.value = emptyList()
+-        _ownAvatarSitStatus.value = OwnAvatarSitStatus(); lastSignaledOwnAnimations = emptySet()
++        _ownAvatarSitStatus.value = OwnAvatarSitStatus(); lastSignaledOwnAnimations = emptySet(); _recentSelfAnimations.value = emptyList()
+         _parcel.value = null; clearParcelOverlay(); _parcelMedia.value = null; _mediaPlayback.value = MediaPlayback() // the old parcel's stream must not follow us
+         parcelAccessListWaits.valuesSnapshot().forEach { it.cancel() }; parcelAccessListWaits.clear()
+         estateCovenantWaits.valuesSnapshot().forEach { it.cancel() }; estateCovenantWaits.clear()
+@@ -3531,6 +3546,7 @@ class ViewerSession(
+     fun stopAnimation(animId: Uuid) {
+         requireConnected()
+         ownAnimations.remove(animId)
++        markRecentSelfAnimationStopped(animId)
+         sendOwnAnimations(listOf(AoToggle(animId, false)))
+     }
+ 
+@@ -3548,19 +3564,69 @@ class ViewerSession(
+         if (ids.isEmpty()) return
+         sendOwnAnimations(ids.map { AoToggle(it, false) })
+         ownAnimations.clear()
++        _recentSelfAnimations.update { current ->
++            current.map { if (it.active) it.copy(active = false) else it }
++        }
+     }
+ 
+     /**
+      * Revokes granted script permissions (`RevokePermissions`, Low 193,
+      * `0xFFFF00C1`) across active scripts when connected.
+      */
+-    fun revokePermissions(): Boolean {
++    fun revokePermissions(): Boolean = revokePermissions(Uuid.ZERO, 0xFFFF_FFFFL)
++
++    /**
++     * Revokes granted script permissions (`RevokePermissions`, Low 193,
++     * `0xFFFF00C1`) for a specific [objectId] and [objectPermissions] mask
++     * when connected. Passing [Uuid.ZERO] revokes across all objects.
++     */
++    fun revokePermissions(objectId: Uuid, objectPermissions: Long): Boolean {
+         if (_state.value != ConnectionState.CONNECTED) return false
+         val c = circuit ?: return false
+-        c.send(Messages.revokePermissions(agentId, sessionId))
++        c.send(Messages.revokePermissions(agentId, sessionId, objectId, objectPermissions))
+         return true
+     }
+ 
++    /**
++     * Request object properties and avatar/owner names for animation source UUIDs
++     * that do not yet have cached human-readable metadata. Safe to call offline (no-op).
++     */
++    fun requestAnimationSourceMetadata(sourceIds: List<Uuid>) {
++        if (_state.value != ConnectionState.CONNECTED || sourceIds.isEmpty()) return
++        val c = circuit ?: return
++        val avatarNameIds = ArrayList<Uuid>()
++        for (sourceId in sourceIds) {
++            if (sourceId == Uuid.ZERO) continue
++            val sceneObj = scene.findByFullId(sourceId)
++            if (sceneObj != null && sceneObj.isAvatar) {
++                if (nameStore.agentName(sourceId) == null) {
++                    avatarNameIds += sourceId
++                }
++            } else {
++                val cachedProps = propertiesStore.get(sourceId)
++                if (cachedProps == null || cachedProps.name.isBlank()) {
++                    c.send(Messages.requestObjectPropertiesFamily(agentId, sessionId, 0L, sourceId))
++                    if (sceneObj == null && nameStore.agentName(sourceId) == null) {
++                        avatarNameIds += sourceId
++                    }
++                }
++                val ownerId = cachedProps?.ownerId
++                if (ownerId != null && ownerId != Uuid.ZERO && nameStore.agentName(ownerId) == null) {
++                    avatarNameIds += ownerId
++                }
++            }
++        }
++        if (avatarNameIds.isNotEmpty()) {
++            requestNames(avatarNameIds.distinct())
++        }
++    }
++
++    /** Returns the cached `.anim` `basePriority` for [animId] if already decoded, else null. */
++    fun animationBasePriority(animId: Uuid): Int? = animationAssets.peek(animId)?.basePriority
++
++    /** Initiates an asynchronous `.anim` asset fetch for [animId] so its priority can be decoded. */
++    fun prefetchAnimationAsset(animId: Uuid): Boolean = animationAssets.request(animId) != null
++
+     /**
+      * Forces release of script-captured avatar controls
+      * (`ForceScriptControlRelease`, Low 192, `0xFFFF00C0`) when connected.
+@@ -3689,6 +3755,7 @@ class ViewerSession(
+             AoSignaled(ref.animId, ref.sequenceId, m.sourceObjects.getOrNull(i))
+         }
+         lastSignaledOwnAnimations = m.animations.map { it.animId }.toSet()
++        updateRecentSelfAnimations(signaled, clock())
+         val (foreign, onPrim) = foreignAnimationsFor(signaled)
+         animationOverride.foreignAnimations = foreign
+         animationOverride.sittingOnPrim = onPrim
+@@ -3697,6 +3764,69 @@ class ViewerSession(
+         refreshOwnAvatarSitStatus()
+     }
+ 
++    private fun markRecentSelfAnimationStopped(animId: Uuid) {
++        if (animId == Uuid.ZERO) return
++        _recentSelfAnimations.update { current ->
++            var changed = false
++            val updated = current.map { entry ->
++                if (entry.animationId == animId && entry.active) {
++                    changed = true
++                    entry.copy(active = false)
++                } else {
++                    entry
++                }
++            }
++            if (changed) updated else current
++        }
++    }
++
++    private fun updateRecentSelfAnimations(signaled: List<AoSignaled>, timestampMs: Long) {
++        val incomingByKey = LinkedHashMap<Pair<Uuid, Int>, AoSignaled>(signaled.size)
++        for (entry in signaled) {
++            if (entry.animId == Uuid.ZERO) continue
++            incomingByKey[entry.animId to entry.sequenceId] = entry
++        }
++        _recentSelfAnimations.update { existing ->
++            val matchedKeys = HashSet<Pair<Uuid, Int>>(incomingByKey.size)
++            val updatedExisting = ArrayList<SelfAnimationHistoryEntry>(existing.size)
++            for (item in existing) {
++                val key = item.animationId to item.sequenceId
++                val live = incomingByKey[key]
++                if (live != null && matchedKeys.add(key)) {
++                    val cleanSource = live.sourceId?.takeIf { it != Uuid.ZERO }
++                    updatedExisting += item.copy(
++                        sourceObjectId = cleanSource ?: item.sourceObjectId,
++                        active = true,
++                    )
++                } else if (item.active) {
++                    updatedExisting += item.copy(active = false)
++                } else {
++                    updatedExisting += item
++                }
++            }
++            val newlyStarted = ArrayList<SelfAnimationHistoryEntry>()
++            for ((key, live) in incomingByKey) {
++                if (key !in matchedKeys) {
++                    newlyStarted += SelfAnimationHistoryEntry(
++                        animationId = live.animId,
++                        sequenceId = live.sequenceId,
++                        sourceObjectId = live.sourceId?.takeIf { it != Uuid.ZERO },
++                        startedAtMs = timestampMs,
++                        active = true,
++                    )
++                }
++            }
++            val combined = ArrayList<SelfAnimationHistoryEntry>(newlyStarted.size + updatedExisting.size)
++            combined.addAll(newlyStarted.asReversed())
++            combined.addAll(updatedExisting)
++            if (combined.size <= MAX_RECENT_SELF_ANIMATIONS) {
++                combined
++            } else {
++                combined.subList(0, MAX_RECENT_SELF_ANIMATIONS).toList()
++            }
++        }
++    }
++
+     /**
+      * The seat is the root of the self avatar's parent chain in the scene; a
+      * signaled animation is foreign when its source is not self, not an
+@@ -7267,7 +7397,7 @@ class ViewerSession(
+         groupAccountTransactionsWaits.valuesSnapshot().forEach { it.cancel() }; groupAccountTransactionsWaits.clear()
+         recordingConsentFlag = true; lastMotionTickMs = 0L
+         inFlightOnDemandTextures.valuesSnapshot().forEach { it.cancel() }; inFlightOnDemandTextures.clear()
+-        _ownAvatarSitStatus.value = OwnAvatarSitStatus(); lastSignaledOwnAnimations = emptySet()
++        _ownAvatarSitStatus.value = OwnAvatarSitStatus(); lastSignaledOwnAnimations = emptySet(); _recentSelfAnimations.value = emptyList()
+         rebindProbeBreakSignal?.complete(Unit); rebindProbeBreakSignal = null
+         parcelAccessListWaits.valuesSnapshot().forEach { it.cancel() }; parcelAccessListWaits.clear()
+         estateCovenantWaits.valuesSnapshot().forEach { it.cancel() }; estateCovenantWaits.clear()
+@@ -9616,3 +9746,17 @@ data class ActiveGestureTrigger(
+     val trigger: String,
+     val replaceWith: String,
+ )
++
++private const val MAX_RECENT_SELF_ANIMATIONS = 100
++
++/**
++ * Bounded recent animation history entry for the self avatar, paired with
++ * sequence id and source object id from `AvatarAnimation`.
++ */
++data class SelfAnimationHistoryEntry(
++    val animationId: Uuid,
++    val sequenceId: Int,
++    val sourceObjectId: Uuid?,
++    val startedAtMs: Long,
++    val active: Boolean,
++)

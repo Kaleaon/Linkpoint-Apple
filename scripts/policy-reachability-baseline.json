@@ -109,7 +109,7 @@
       }
     ]
   },
-  "max_unwired_policy_symbols": 1885,
+  "max_unwired_policy_symbols": 1879,
   "unwired_policy_symbols": {
     "Linkpoint/AgentWearablesCofSyncPolicy.swift": [
       "AgentWearablesCofSyncPolicy.decodedEntryCount",
@@ -289,7 +289,6 @@
       "BoundedSessionCachesPolicy.trimMemoryDrops",
       "SessionCacheCaps.animationCacheBytes",
       "SessionCacheCaps.landmarkAssets",
-      "SessionCacheCaps.objectOwners",
       "SessionCacheCaps.requestedGroupNames",
       "SessionCacheCaps.requestedNames",
       "SessionCacheCaps.requestedObjectProps"
@@ -1046,10 +1045,7 @@
       "McpBridgeServicePolicy.startingLabel",
       "McpRelayClientPolicy.closeCodeNormal",
       "McpRelayClientPolicy.closeEffects",
-      "McpRelayClientPolicy.closingReconnectStatus",
-      "McpRelayClientPolicy.failureReconnectStatus",
       "McpRelayClientPolicy.readTimeoutMillis",
-      "McpRelayClientPolicy.reconnectState",
       "McpRelayClientPolicy.workerThreadCount",
       "McpSessionBridgePolicy.accountMatches",
       "McpSessionBridgePolicy.appStateKeys",
@@ -1908,7 +1904,6 @@
     "Linkpoint/SplitCockpitHeaderPolicy.swift": [
       "SplitCockpitHeaderPolicy.badgeCount",
       "SplitCockpitHeaderPolicy.voiceIcon",
-      "SplitCockpitHeaderPolicy.voiceLabel",
       "SplitCockpitHeaderPolicy.voiceState",
       "SplitCockpitHeaderPolicy.voiceTone"
     ],
@@ -2277,7 +2272,6 @@
       "WorldToolChrome.closeLabel",
       "WorldToolHostPolicy.collapseLabel",
       "WorldToolHostPolicy.collapseToggleMinTarget",
-      "WorldToolHostPolicy.dockMaxHeight",
       "WorldToolHostPolicy.dockMaxHeightFraction",
       "WorldToolHostPolicy.dockMaxWidth",
       "WorldToolHostPolicy.dockMinHeight",

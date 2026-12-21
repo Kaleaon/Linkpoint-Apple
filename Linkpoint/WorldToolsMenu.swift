@@ -72,6 +72,7 @@ enum WorldToolsMenuItem: Hashable, CaseIterable {
     case poseStand
     case outfits
     case avatarHealth
+    case animationExplorer
     case soundExplorer
     case mcpAgent
     case mcpKillSwitch
@@ -105,6 +106,7 @@ enum WorldToolsMenuItem: Hashable, CaseIterable {
         case .poseStand: return "world_pose_stand_chip"
         case .outfits: return "world_outfits_chip"
         case .avatarHealth: return "world_avatar_health_chip"
+        case .animationExplorer: return "world_animation_explorer_chip"
         case .soundExplorer: return "world_sound_explorer_chip"
         case .mcpAgent: return "world_mcp_agent_chip"
         case .mcpKillSwitch: return "world_mcp_kill_switch_chip"
@@ -132,6 +134,7 @@ enum WorldToolsMenuItem: Hashable, CaseIterable {
         case .poseStand: return "Pose Stand"
         case .outfits: return "Outfits"
         case .avatarHealth: return "Avatar Health"
+        case .animationExplorer: return "Animation Explorer"
         case .soundExplorer: return "Sound Explorer"
         case .mcpAgent: return "MCP Agent"
         case .mcpKillSwitch: return "Kill Switch"
@@ -165,6 +168,7 @@ enum WorldToolsMenuItem: Hashable, CaseIterable {
         case .poseStand: return "figure.arms.open"
         case .outfits: return "tshirt.fill"
         case .avatarHealth: return "heart.text.square.fill"
+        case .animationExplorer: return "figure.walk.motion"
         case .soundExplorer: return "speaker.wave.3.fill"
         case .mcpAgent: return "cpu"
         case .mcpKillSwitch: return "hand.raised.fill"
@@ -201,6 +205,7 @@ struct WorldToolsMenu: View {
         .poseStand,
         .outfits,
         .avatarHealth,
+        .animationExplorer,
         .soundExplorer,
         .mcpAgent,
         .mcpKillSwitch,
@@ -256,6 +261,7 @@ struct WorldToolsMenu: View {
         if cockpit.poseStandAvailable { items.append(.poseStand) }
         if cockpit.outfitsAvailable { items.append(.outfits) }
         if cockpit.avatarHealthAvailable { items.append(.avatarHealth) }
+        if cockpit.animationExplorerAvailable { items.append(.animationExplorer) }
         if cockpit.soundExplorerAvailable { items.append(.soundExplorer) }
         if cockpit.rlvaEnabled { items.append(.rlva) }
         if cockpit.developerMode && !cockpit.diagnosticPickMode { items.append(.inspect3D) }

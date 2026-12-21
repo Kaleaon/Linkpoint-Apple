@@ -249,6 +249,17 @@ final class ClientAoSessionAdapter {
         return updates
     }
 
+    /// Clears the AO controller's playing asset slot only if `assetId` matches the
+    /// currently playing AO animation, without disabling or pausing the client-side AO.
+    @discardableResult
+    func clearPlayingAssetIfMatched(_ assetId: UUID) -> Bool {
+        let cleared = controller.clearPlayingAsset(assetId)
+        if cleared {
+            runtime.playingAssetId = controller.currentPlayingAssetId()
+        }
+        return cleared
+    }
+
     // MARK: - Pose Stand lifecycle
 
     /// Enter built-in Pose Stand mode: pause the Client AO without mutating

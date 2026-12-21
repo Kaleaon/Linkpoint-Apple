@@ -568,6 +568,56 @@ def validate_unwired_policy_symbols(
     return errors
 
 
+def _is_preexisting_unwired_symbol_in_base(base_ref: str, entry: str) -> bool:
+    """Return True iff `rel::qualified` was already declared and had zero non-policy callers at `base_ref`."""
+    if "::" not in entry:
+        return False
+    rel, qualified = entry.split("::", 1)
+    show_res = subprocess.run(
+        ["git", "show", f"{base_ref}:{rel}"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if show_res.returncode != 0:
+        return False
+    decls = dict(extract_policy_member_symbols(strip_comments_and_strings(show_res.stdout)))
+    member_name = decls.get(qualified)
+    if not member_name:
+        return False
+    grep_res = subprocess.run(
+        ["git", "grep", "-l", "-w", "--", member_name, base_ref, "--", "Linkpoint/"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if grep_res.returncode not in (0, 1):
+        return False
+    for line in grep_res.stdout.splitlines():
+        if ":" not in line:
+            continue
+        matched_rel = line.split(":", 1)[1]
+        if not matched_rel.endswith(".swift") or matched_rel.endswith("Policy.swift"):
+            continue
+        rel_parts = pathlib.Path(matched_rel).parts
+        if any(part in EXCLUDED_DIRS for part in rel_parts):
+            continue
+        caller_res = subprocess.run(
+            ["git", "show", f"{base_ref}:{matched_rel}"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if caller_res.returncode != 0:
+            return False
+        if member_name in set(IDENT_RE.findall(strip_comments_and_strings(caller_res.stdout))):
+            return False
+    return True
+
+
 def check_no_new_baseline_entries(
     current_allowlisted: dict,
     current_max: int | None,
@@ -598,6 +648,7 @@ def check_no_new_baseline_entries(
         return errors
 
     base_policies = base_data.get("unwired_policies")
+    graduated_policies: set[str] = set()
     if isinstance(base_policies, dict):
         added = sorted(set(current_allowlisted.keys()) - set(base_policies.keys()))
         if added:
@@ -606,6 +657,7 @@ def check_no_new_baseline_entries(
                 f"(wire these policies into a live caller instead of expanding {rel_manifest_path}):\n"
                 + "\n".join(f"  - {rel}" for rel in added)
             )
+        graduated_policies = set(base_policies.keys()) - set(current_allowlisted.keys())
     base_max = base_data.get("max_unwired_policies")
     if (
         isinstance(base_max, int)
@@ -620,10 +672,24 @@ def check_no_new_baseline_entries(
         )
 
     base_symbols = base_data.get("unwired_policy_symbols")
+    graduated_symbol_count = 0
+    preexisting_base_symbol_count = 0
     if isinstance(base_symbols, dict) and isinstance(current_unwired_symbols, dict):
-        added_symbols = sorted(
-            _flatten_symbol_map(current_unwired_symbols) - _flatten_symbol_map(base_symbols)
+        added_symbols_all = _flatten_symbol_map(current_unwired_symbols) - _flatten_symbol_map(
+            base_symbols
         )
+        graduated_symbol_count = sum(
+            1 for entry in added_symbols_all if entry.split("::", 1)[0] in graduated_policies
+        )
+        non_graduated_added = sorted(
+            entry for entry in added_symbols_all if entry.split("::", 1)[0] not in graduated_policies
+        )
+        added_symbols: list[str] = []
+        for entry in non_graduated_added:
+            if _is_preexisting_unwired_symbol_in_base(base_ref, entry):
+                preexisting_base_symbol_count += 1
+            else:
+                added_symbols.append(entry)
         if added_symbols:
             errors.append(
                 f"New allowlisted unwired_policy_symbols entries forbidden relative to {base_ref} "
@@ -631,17 +697,25 @@ def check_no_new_baseline_entries(
                 + "\n".join(f"  - {entry}" for entry in added_symbols)
             )
     base_max_symbols = base_data.get("max_unwired_policy_symbols")
+    allowed_symbol_offset = graduated_symbol_count + preexisting_base_symbol_count
     if (
         isinstance(base_max_symbols, int)
         and not isinstance(base_max_symbols, bool)
         and isinstance(current_max_symbols, int)
         and not isinstance(current_max_symbols, bool)
-        and current_max_symbols > base_max_symbols
+        and current_max_symbols > base_max_symbols + allowed_symbol_offset
     ):
-        errors.append(
-            f"max_unwired_policy_symbols increased from {base_max_symbols} ({base_ref}) "
-            f"to {current_max_symbols}; ratchet may only stay equal or decrease."
-        )
+        if allowed_symbol_offset > 0:
+            errors.append(
+                f"max_unwired_policy_symbols increased from {base_max_symbols} ({base_ref}) "
+                f"+ {allowed_symbol_offset} graduated/pre-existing base policy symbol(s) "
+                f"to {current_max_symbols}; ratchet may only stay equal or decrease."
+            )
+        else:
+            errors.append(
+                f"max_unwired_policy_symbols increased from {base_max_symbols} ({base_ref}) "
+                f"to {current_max_symbols}; ratchet may only stay equal or decrease."
+            )
     return errors
 
 

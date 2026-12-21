@@ -648,7 +648,7 @@ struct WorldBottomEndCluster: View {
                         "world_posture_expander",
                     onTap: { state.togglePostureExpanded() }
                 )
-                .frame(minHeight: 48)
+                .frame(minHeight: max(48, CGFloat(state.posturePlan.expanderMinHeight)))
             }
             if state.hudChipVisible {
                 hudChip

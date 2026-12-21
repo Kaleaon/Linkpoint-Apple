@@ -4668,6 +4668,39 @@ extension LocalizedStrings.Shell {
         public static let allKeys: [L10nKey] = [abuseCategoryFooter, abuseCategoryHeader, abuserNameOptional, abuserUuidOptional, briefSummaryRequired, capturingFrozenFrame, frozenScreenshotA11y, incidentDescriptionHeader, includeViewerScreenshot, locationHeader, objectNameOptional, objectUuidOptional, regionName, reportAbuse, reportAbuseForA11y, retakeViewerScreenshot, screenshotAttached, selectCategory, sendAbuseReport, sendingAbuseReport, slurl, uploadingScreenshot, viewerFrameFrozen, viewerScreenshotFooter, viewerScreenshotHeader]
     }
 
+    public enum AnimationExplorer {
+        public static let actionBlacklist = L10nKey(rawValue: "shell.animation_explorer.action_blacklist")
+        public static let actionBlacklisted = L10nKey(rawValue: "shell.animation_explorer.action_blacklisted")
+        public static let actionPreview = L10nKey(rawValue: "shell.animation_explorer.action_preview")
+        public static let actionPreviewStop = L10nKey(rawValue: "shell.animation_explorer.action_preview_stop")
+        public static let actionStop = L10nKey(rawValue: "shell.animation_explorer.action_stop")
+        public static let actionStopRevoke = L10nKey(rawValue: "shell.animation_explorer.action_stop_revoke")
+        public static let closeA11y = L10nKey(rawValue: "shell.animation_explorer.close_a11y")
+        public static let collapseA11y = L10nKey(rawValue: "shell.animation_explorer.collapse_a11y")
+        public static let emptyActive = L10nKey(rawValue: "shell.animation_explorer.empty_active")
+        public static let emptyRecent = L10nKey(rawValue: "shell.animation_explorer.empty_recent")
+        public static let expandA11y = L10nKey(rawValue: "shell.animation_explorer.expand_a11y")
+        public static let hideOwned = L10nKey(rawValue: "shell.animation_explorer.hide_owned")
+        public static let offlineHint = L10nKey(rawValue: "shell.animation_explorer.offline_hint")
+        public static let openFromHealthSubtitle = L10nKey(rawValue: "shell.animation_explorer.open_from_health_subtitle")
+        public static let ownedBadge = L10nKey(rawValue: "shell.animation_explorer.owned_badge")
+        public static let priorityUnknown = L10nKey(rawValue: "shell.animation_explorer.priority_unknown")
+        public static let priorityValue = L10nKey(rawValue: "shell.animation_explorer.priority_value")
+        public static let statePlaying = L10nKey(rawValue: "shell.animation_explorer.state_playing")
+        public static let stateStopped = L10nKey(rawValue: "shell.animation_explorer.state_stopped")
+        public static let statusBlacklisted = L10nKey(rawValue: "shell.animation_explorer.status_blacklisted")
+        public static let statusPreviewStopped = L10nKey(rawValue: "shell.animation_explorer.status_preview_stopped")
+        public static let statusPreviewing = L10nKey(rawValue: "shell.animation_explorer.status_previewing")
+        public static let statusRevoked = L10nKey(rawValue: "shell.animation_explorer.status_revoked")
+        public static let statusStopped = L10nKey(rawValue: "shell.animation_explorer.status_stopped")
+        public static let subtitle = L10nKey(rawValue: "shell.animation_explorer.subtitle")
+        public static let tabActive = L10nKey(rawValue: "shell.animation_explorer.tab_active")
+        public static let tabRecent = L10nKey(rawValue: "shell.animation_explorer.tab_recent")
+        public static let title = L10nKey(rawValue: "shell.animation_explorer.title")
+        public static let unknownSource = L10nKey(rawValue: "shell.animation_explorer.unknown_source")
+        public static let allKeys: [L10nKey] = [actionBlacklist, actionBlacklisted, actionPreview, actionPreviewStop, actionStop, actionStopRevoke, closeA11y, collapseA11y, emptyActive, emptyRecent, expandA11y, hideOwned, offlineHint, openFromHealthSubtitle, ownedBadge, priorityUnknown, priorityValue, statePlaying, stateStopped, statusBlacklisted, statusPreviewStopped, statusPreviewing, statusRevoked, statusStopped, subtitle, tabActive, tabRecent, title, unknownSource]
+    }
+
     public enum AvatarHealth {
         public static let animationsAndScriptsHeader = L10nKey(rawValue: "shell.avatar_health.animations_and_scripts_header")
         public static let appearanceAndAttachmentsHeader = L10nKey(rawValue: "shell.avatar_health.appearance_and_attachments_header")
@@ -5533,7 +5566,7 @@ extension LocalizedStrings.Shell {
         ]
     }
 
-    public static var allKeys: [L10nKey] { [Accessibility.allKeys, AutoReplace.allKeys, Backup.allKeys, Beacons.allKeys, Places.allKeys, LinkManager.allKeys, RegionRestart.allKeys, RegionEstate.allKeys, Mcp.allKeys, People.allKeys, AvatarHealth.allKeys, AbuseReport.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, BugReport.allKeys, BuildStudio.allKeys, BuyLandValidation.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, ChatAi.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Experiences.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, Groups.allKeys, Help.allKeys, Inventory.allKeys, InventoryExt.allKeys, Language.allKeys, LocalCapture.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Logo.allKeys, MarketplaceListings.allKeys, MediaFilter.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, Notifications.allKeys, OfflineOutbox.allKeys, Omnifilter.allKeys, Onboarding.allKeys, Outfits.allKeys, Payment.allKeys, Pip.allKeys, PrivacyShield.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDialog.allKeys, SidePane.allKeys, ShapeStudio.allKeys, SharedMedia.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Thumbnail.allKeys, Typed.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, VisualLens.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
+    public static var allKeys: [L10nKey] { [Accessibility.allKeys, AnimationExplorer.allKeys, AutoReplace.allKeys, Backup.allKeys, Beacons.allKeys, Places.allKeys, LinkManager.allKeys, RegionRestart.allKeys, RegionEstate.allKeys, Mcp.allKeys, People.allKeys, AvatarHealth.allKeys, AbuseReport.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, BugReport.allKeys, BuildStudio.allKeys, BuyLandValidation.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, ChatAi.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Experiences.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, Groups.allKeys, Help.allKeys, Inventory.allKeys, InventoryExt.allKeys, Language.allKeys, LocalCapture.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Logo.allKeys, MarketplaceListings.allKeys, MediaFilter.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, Notifications.allKeys, OfflineOutbox.allKeys, Omnifilter.allKeys, Onboarding.allKeys, Outfits.allKeys, Payment.allKeys, Pip.allKeys, PrivacyShield.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDialog.allKeys, SidePane.allKeys, ShapeStudio.allKeys, SharedMedia.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Thumbnail.allKeys, Typed.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, VisualLens.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
 }
 
 extension LocalizedStrings.Shell.Typed {

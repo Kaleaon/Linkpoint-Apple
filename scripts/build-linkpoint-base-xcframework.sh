@@ -590,6 +590,18 @@ if [ -f "$PARCEL_OVERLAY_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
   fi
 fi
 
+# Apply staged Animation Explorer patch (per-object revokePermissions,
+# bounded self-avatar animation history, requestAnimationSourceMetadata,
+# and decoded .anim basePriority lookup) if upstream has not landed it yet.
+ANIMATION_EXPLORER_PATCH="$REPO_ROOT/docs/linkpoint-base-animation-explorer.patch"
+if [ -f "$ANIMATION_EXPLORER_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
+  if ! grep -q "fun requestAnimationSourceMetadata(" "$VIEWER_SESSION_KT"; then
+    echo "Applying staged Animation Explorer patch to $BASE"
+    git -C "$BASE" apply --check "$ANIMATION_EXPLORER_PATCH"
+    git -C "$BASE" apply "$ANIMATION_EXPLORER_PATCH"
+  fi
+fi
+
 # Stock Kotlin/Native 2.4.21 does not ship xrosArm64()/xrosSimulatorArm64()
 # Gradle DSL targets (see docs/MIRROR-CYCLE-634.md). Because linkpoint-base's
 # appleMain uses only Foundation/CoreFoundation/CFNetwork/POSIX, we can

@@ -24,6 +24,7 @@ enum WorldViewportToolAction: Equatable {
     case presentPoseStandSheet
     case presentOutfitLookbookSheet
     case presentAvatarHealthSheet
+    case openDockedAnimationExplorer
     case presentSoundExplorerSheet
     case presentMcpControlCenter
     case triggerMcpKillSwitch
@@ -76,6 +77,8 @@ enum WorldViewportActionCoordinator {
             return .poser
         case .avatarHealth:
             return .avatarHealth
+        case .animationExplorer:
+            return .animationExplorer
         case .gestures, .search, .camera, .quickTouch, .pictureInPicture, .highlightTransparent, .beacons, .inspect3D, .poseStand, .outfits, .soundExplorer, .mcpAgent, .mcpKillSwitch, .visualLens:
             return .none
         }
@@ -149,6 +152,8 @@ enum WorldViewportActionCoordinator {
             action = .presentOutfitLookbookSheet
         case .avatarHealth:
             action = .presentAvatarHealthSheet
+        case .animationExplorer:
+            action = .openDockedAnimationExplorer
         case .soundExplorer:
             action = .presentSoundExplorerSheet
         case .mcpAgent:

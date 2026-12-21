@@ -413,6 +413,152 @@ class ReachabilityRatchetTests(unittest.TestCase):
             )
             self.assertEqual(errs_legacy, [])
 
+    def test_no_new_baseline_entries_allows_graduated_policy_symbols_and_rejects_excess(self) -> None:
+        base_json = json.dumps(
+            {
+                "max_unwired_policies": 2,
+                "unwired_policies": {
+                    "Linkpoint/OldPolicy.swift": {},
+                    "Linkpoint/GraduatedPolicy.swift": {},
+                },
+                "max_unwired_policy_symbols": 2,
+                "unwired_policy_symbols": {
+                    "Linkpoint/APolicy.swift": ["APolicy.oldOne", "APolicy.oldTwo"],
+                },
+            }
+        )
+        fake_proc = mock.Mock(returncode=0, stdout=base_json, stderr="")
+        with mock.patch.object(check_policy.subprocess, "run", return_value=fake_proc):
+            # Graduating GraduatedPolicy.swift out of unwired_policies may carry its
+            # remaining unwired symbols into unwired_policy_symbols without violating the ratchet.
+            errs_ok = check_policy.check_no_new_baseline_entries(
+                {"Linkpoint/OldPolicy.swift": {}},
+                1,
+                "origin/main",
+                "scripts/policy-reachability-baseline.json",
+                current_unwired_symbols={
+                    "Linkpoint/APolicy.swift": ["APolicy.oldOne", "APolicy.oldTwo"],
+                    "Linkpoint/GraduatedPolicy.swift": [
+                        "GraduatedPolicy.helperA",
+                        "GraduatedPolicy.helperB",
+                    ],
+                },
+                current_max_symbols=4,
+            )
+            self.assertEqual(errs_ok, [])
+
+            # Non-graduated new symbols and ceilings above base + graduated remain forbidden.
+            errs_bad = check_policy.check_no_new_baseline_entries(
+                {"Linkpoint/OldPolicy.swift": {}},
+                1,
+                "origin/main",
+                "scripts/policy-reachability-baseline.json",
+                current_unwired_symbols={
+                    "Linkpoint/APolicy.swift": [
+                        "APolicy.oldOne",
+                        "APolicy.oldTwo",
+                        "APolicy.newDead",
+                    ],
+                    "Linkpoint/GraduatedPolicy.swift": [
+                        "GraduatedPolicy.helperA",
+                        "GraduatedPolicy.helperB",
+                    ],
+                },
+                current_max_symbols=5,
+            )
+            self.assertEqual(len(errs_bad), 2)
+            self.assertIn("APolicy.newDead", errs_bad[0])
+            self.assertIn("max_unwired_policy_symbols increased", errs_bad[1])
+
+    def test_no_new_baseline_entries_allows_preexisting_base_unwired_symbols_and_rejects_pr_regressions(
+        self,
+    ) -> None:
+        base_json = json.dumps(
+            {
+                "max_unwired_policies": 1,
+                "unwired_policies": {"Linkpoint/OldPolicy.swift": {}},
+                "max_unwired_policy_symbols": 1,
+                "unwired_policy_symbols": {
+                    "Linkpoint/APolicy.swift": ["APolicy.oldOne"],
+                },
+            }
+        )
+        base_policy_swift = (
+            "enum APolicy {\n"
+            "    static func oldOne() {}\n"
+            "    static func preExistingDead() {}\n"
+            "    static func previouslyWired() {}\n"
+            "}\n"
+        )
+        base_caller_swift = "func run() { APolicy.previouslyWired() }\n"
+
+        def fake_run(cmd, **_kwargs):
+            if cmd[:2] == ["git", "show"]:
+                spec = cmd[2]
+                if spec == "origin/main:scripts/policy-reachability-baseline.json":
+                    return mock.Mock(returncode=0, stdout=base_json, stderr="")
+                if spec == "origin/main:Linkpoint/APolicy.swift":
+                    return mock.Mock(returncode=0, stdout=base_policy_swift, stderr="")
+                if spec == "origin/main:Linkpoint/Caller.swift":
+                    return mock.Mock(returncode=0, stdout=base_caller_swift, stderr="")
+                return mock.Mock(returncode=128, stdout="", stderr="missing")
+            if cmd[:2] == ["git", "grep"]:
+                sym = cmd[5]
+                if sym == "preExistingDead":
+                    return mock.Mock(
+                        returncode=0,
+                        stdout="origin/main:Linkpoint/APolicy.swift\n",
+                        stderr="",
+                    )
+                if sym == "previouslyWired":
+                    return mock.Mock(
+                        returncode=0,
+                        stdout=(
+                            "origin/main:Linkpoint/APolicy.swift\n"
+                            "origin/main:Linkpoint/Caller.swift\n"
+                        ),
+                        stderr="",
+                    )
+                return mock.Mock(returncode=1, stdout="", stderr="")
+            return mock.Mock(returncode=1, stdout="", stderr="unexpected")
+
+        with mock.patch.object(check_policy.subprocess, "run", side_effect=fake_run):
+            # Reconciling a symbol that was already declared and unwired in base_ref is allowed.
+            errs_ok = check_policy.check_no_new_baseline_entries(
+                {"Linkpoint/OldPolicy.swift": {}},
+                1,
+                "origin/main",
+                "scripts/policy-reachability-baseline.json",
+                current_unwired_symbols={
+                    "Linkpoint/APolicy.swift": ["APolicy.oldOne", "APolicy.preExistingDead"],
+                },
+                current_max_symbols=2,
+            )
+            self.assertEqual(errs_ok, [])
+
+            # Disconnecting a symbol that had a live caller in base_ref, or adding a brand-new
+            # unwired symbol in the PR, remains strictly forbidden.
+            errs_bad = check_policy.check_no_new_baseline_entries(
+                {"Linkpoint/OldPolicy.swift": {}},
+                1,
+                "origin/main",
+                "scripts/policy-reachability-baseline.json",
+                current_unwired_symbols={
+                    "Linkpoint/APolicy.swift": [
+                        "APolicy.oldOne",
+                        "APolicy.preExistingDead",
+                        "APolicy.previouslyWired",
+                        "APolicy.prNewDead",
+                    ],
+                },
+                current_max_symbols=4,
+            )
+            self.assertEqual(len(errs_bad), 2)
+            self.assertIn("APolicy.previouslyWired", errs_bad[0])
+            self.assertIn("APolicy.prNewDead", errs_bad[0])
+            self.assertNotIn("APolicy.preExistingDead", errs_bad[0])
+            self.assertIn("max_unwired_policy_symbols increased", errs_bad[1])
+
 
 if __name__ == "__main__":
     unittest.main()

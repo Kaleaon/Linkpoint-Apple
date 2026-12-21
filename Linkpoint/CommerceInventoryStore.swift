@@ -137,6 +137,14 @@ final class CommerceInventoryStore {
     private(set) var selfId: UUID?
     private(set) var activeSessionId: UUID?
     private(set) var activeGridKey: String?
+    /// Bounded recent self-avatar animation history (up to 100 entries, newest-first)
+    /// for the docked Animation Explorer panel.
+    private(set) var recentSelfAnimations: [AnimationExplorerHistoryEntry] = []
+    /// Decoded `.anim` `basePriority` cache keyed by animation asset UUID.
+    private(set) var animationPrioritiesById: [UUID: Int] = [:]
+    /// Monotonic revision bumped whenever Animation Explorer metadata refreshes.
+    private(set) var animationExplorerRevision: Int = 0
+    @ObservationIgnored private var selfAnimationHistoryStore = AnimationExplorerHistoryStore()
     /// Validated HTTPS currency purchase URL for the active grid
     /// (`agni` / `aditi` -> LindeX; `nil` on custom/OpenSim grids unless
     /// explicitly configured with a valid HTTPS URL). Cleared on logout.
@@ -887,6 +895,13 @@ final class CommerceInventoryStore {
     @ObservationIgnored var onStopAnimation: ((String) -> Void)?
     @ObservationIgnored var onStopAllAnimations: (() -> Void)?
     @ObservationIgnored var onDispatchScriptWireMessage: ((ScriptWireIdPolicy.Message) -> Bool)?
+    @ObservationIgnored var onRevokeObjectPermissions: ((UUID, UInt32) -> Bool)?
+    @ObservationIgnored var onRequestAnimationSourceMetadata: (([UUID]) -> Void)?
+    @ObservationIgnored var onResolveAnimationPriorities: (([UUID]) -> [UUID: Int])?
+    @ObservationIgnored var onSceneObjectsForAnimationExplorer: (() -> [UUID: AnimationExplorerSceneObjectInfo])?
+    @ObservationIgnored var onObjectPropertiesForAnimationExplorer: (() -> [UUID: AnimationExplorerObjectPropsInfo])?
+    @ObservationIgnored var onAvatarNamesForAnimationExplorer: (() -> [UUID: AnimationExplorerAvatarNameInfo])?
+    @ObservationIgnored var onBlacklistAnimationSource: ((UUID, String, Bool) -> Bool)?
     @ObservationIgnored var onCreateLandmark: ((String, String) -> Bool)?
     @ObservationIgnored var onNearbyObjects: (() -> [TextModeObject])?
     @ObservationIgnored var onTouchObject: ((Int64) -> Void)?
@@ -3070,6 +3085,190 @@ final class CommerceInventoryStore {
             return .transportUnavailable(stoppedAnimations: true)
         }
         return .sent(wireIds: dispatchedWireIds)
+    }
+
+    // MARK: - Docked Animation Explorer
+
+    /// Replaces the published self-avatar animation history from the live core session stream.
+    func applyRecentSelfAnimations(_ entries: [AnimationExplorerHistoryEntry]) {
+        let bounded = entries.count > AnimationExplorerHistoryStore.maxEntries
+            ? Array(entries.prefix(AnimationExplorerHistoryStore.maxEntries))
+            : entries
+        if bounded != recentSelfAnimations {
+            recentSelfAnimations = bounded
+            animationExplorerRevision &+= 1
+        }
+    }
+
+    /// Merges signaled self-avatar `(animationId, sequenceId, sourceObjectId)` entries into
+    /// the local bounded history store (self-avatar-only, newest-first, max 100).
+    @discardableResult
+    func applySignaledSelfAnimations(
+        avatarId: UUID,
+        signaled: [AnimationExplorerSignaledEntry],
+        timestampMs: Int64 = Int64(Date().timeIntervalSince1970 * 1_000)
+    ) -> Bool {
+        selfAnimationHistoryStore.setSelfAvatarId(selfId)
+        guard selfAnimationHistoryStore.applyAvatarAnimation(
+            avatarId: avatarId,
+            signaled: signaled,
+            timestampMs: timestampMs
+        ) else {
+            return false
+        }
+        recentSelfAnimations = selfAnimationHistoryStore.entries
+        animationExplorerRevision &+= 1
+        return true
+    }
+
+    /// Evicts tracked self-avatar animation history if `avatarId` was removed from the scene.
+    @discardableResult
+    func evictSelfAnimationHistoryIfRemoved(avatarId: UUID) -> Bool {
+        guard selfAnimationHistoryStore.evictOnAvatarRemoved(avatarId) else {
+            return false
+        }
+        recentSelfAnimations = []
+        animationExplorerRevision &+= 1
+        return true
+    }
+
+    /// Prunes inactive (`active == false`) history entries on memory pressure while
+    /// preserving currently playing animations.
+    @discardableResult
+    func pruneInactiveAnimationHistoryForMemoryPressure() -> Int {
+        let prunedLocal = selfAnimationHistoryStore.pruneInactiveForMemoryPressure()
+        let before = recentSelfAnimations.count
+        recentSelfAnimations.removeAll { !$0.active }
+        let prunedPublished = before - recentSelfAnimations.count
+        if prunedPublished > 0 {
+            animationExplorerRevision &+= 1
+        }
+        return max(prunedLocal, prunedPublished)
+    }
+
+    /// Stops a single animation on the self avatar without pausing client-side AO and
+    /// optimistically marks it inactive in the published history.
+    @discardableResult
+    func stopSingleAnimationForExplorer(_ animationId: UUID) -> Bool {
+        guard isConnected, AnimationExplorerPolicy.nonZeroUUID(animationId) != nil else {
+            return false
+        }
+        stopAnimation(id: animationId.uuidString.lowercased())
+        _ = selfAnimationHistoryStore.markAnimationStopped(animationId)
+        var changed = false
+        recentSelfAnimations = recentSelfAnimations.map { entry in
+            if entry.animationId == animationId && entry.active {
+                changed = true
+                return AnimationExplorerHistoryEntry(
+                    animationId: entry.animationId,
+                    sequenceId: entry.sequenceId,
+                    sourceObjectId: entry.sourceObjectId,
+                    startedAtMs: entry.startedAtMs,
+                    active: false
+                )
+            }
+            return entry
+        }
+        if changed {
+            animationExplorerRevision &+= 1
+        }
+        return true
+    }
+
+    /// Stops a single animation and sends targeted `RevokePermissions` for its paired
+    /// `sourceObjectId` (never `Uuid.ZERO` and never self) without pausing client-side AO.
+    @discardableResult
+    func stopAndRevokeAnimationSourceForExplorer(
+        animationId: UUID,
+        sourceObjectId: UUID?
+    ) -> (stopped: Bool, revoked: Bool) {
+        guard isConnected else {
+            return (false, false)
+        }
+        let stopped = stopSingleAnimationForExplorer(animationId)
+        guard let cleanSource = AnimationExplorerPolicy.nonZeroUUID(sourceObjectId),
+              cleanSource != selfId else {
+            return (stopped, false)
+        }
+        let revoked = onRevokeObjectPermissions?(
+            cleanSource,
+            AnimationExplorerPolicy.allRevocablePermissionsMask
+        ) ?? false
+        return (stopped, revoked)
+    }
+
+    /// Requests missing object properties and avatar/owner names for animation sources,
+    /// and resolves any decoded `.anim` `basePriority` values.
+    func refreshAnimationExplorerMetadata(for entries: [AnimationExplorerHistoryEntry]) {
+        guard isConnected, !entries.isEmpty else { return }
+        let sourceIds = Array(
+            Set(entries.compactMap { AnimationExplorerPolicy.nonZeroUUID($0.sourceObjectId) })
+        )
+        if !sourceIds.isEmpty {
+            onRequestAnimationSourceMetadata?(sourceIds)
+        }
+        let animIds = Array(Set(entries.map(\.animationId)))
+        if let resolved = onResolveAnimationPriorities?(animIds), !resolved.isEmpty {
+            var updated = animationPrioritiesById
+            var changed = false
+            for (animId, priority) in resolved where updated[animId] != priority {
+                updated[animId] = priority
+                changed = true
+            }
+            if changed {
+                animationPrioritiesById = updated
+                animationExplorerRevision &+= 1
+            }
+        }
+    }
+
+    /// Builds resolved `AnimationExplorerRow` models for the docked Animation Explorer panel.
+    func buildAnimationExplorerRows(
+        activePreviewAnimId: UUID?,
+        blacklistedIds: Set<UUID>,
+        unknownSourceLabel: String
+    ) -> [AnimationExplorerRow] {
+        let sceneObjects = onSceneObjectsForAnimationExplorer?() ?? [:]
+        let objectProps = onObjectPropertiesForAnimationExplorer?() ?? [:]
+        let avatarNames = onAvatarNamesForAnimationExplorer?() ?? [:]
+        var objectOwners: [UUID: UUID] = [:]
+        for (fullId, props) in objectProps {
+            if let ownerId = AnimationExplorerPolicy.nonZeroUUID(props.ownerId) {
+                objectOwners[fullId] = ownerId
+            }
+        }
+        return AnimationExplorerPolicy.buildRows(
+            entries: recentSelfAnimations,
+            selfId: selfId,
+            sceneObjects: sceneObjects,
+            objectProperties: objectProps,
+            objectOwners: objectOwners,
+            avatarNames: avatarNames,
+            activePreviewAnimId: activePreviewAnimId,
+            blacklistedIds: blacklistedIds,
+            priorityLookup: { [animationPrioritiesById] animId in
+                animationPrioritiesById[animId]
+            },
+            unknownSourceLabel: unknownSourceLabel
+        )
+    }
+
+    /// Permanently blacklists an animation source object or avatar via `AssetBlacklistStore`.
+    @discardableResult
+    func blacklistAnimationSource(
+        sourceObjectId: UUID,
+        sourceName: String,
+        isAvatar: Bool
+    ) -> Bool {
+        guard let cleanSource = AnimationExplorerPolicy.nonZeroUUID(sourceObjectId),
+              cleanSource != selfId else {
+            return false
+        }
+        let added = onBlacklistAnimationSource?(cleanSource, sourceName, isAvatar) ?? false
+        if added {
+            animationExplorerRevision &+= 1
+        }
+        return added
     }
 
     @discardableResult
@@ -7111,6 +7310,10 @@ final class CommerceInventoryStore {
         hasActiveSession = false
         clearInventoryShareHandler()
         selfId = nil
+        recentSelfAnimations = []
+        animationPrioritiesById = [:]
+        selfAnimationHistoryStore.clearOnDisconnect()
+        animationExplorerRevision &+= 1
         sessionLoginEpochSec = nil
         capabilities = [:]
         clearPaymentState()
