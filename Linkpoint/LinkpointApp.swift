@@ -3090,6 +3090,7 @@ enum SettingsDestination: String, Hashable, Identifiable, CaseIterable {
     case helpAndAbout
     case updates
     case developerSettings
+    case backupAndRestore
 
     var id: String { rawValue }
 }
@@ -3329,6 +3330,14 @@ struct UnifiedSettingsHubView: View {
                         systemImage: "person.2.fill",
                         role: .overview,
                         destination: .savedAccounts
+                    ),
+                    SettingsRowDescriptor(
+                        title: L10n.Shell.AppShell.backupAndRestore.localized(in: locale),
+                        subtitle: L10n.Shell.AppShell.backupAndRestoreSubtitle.localized(in: locale),
+                        systemImage: "externaldrive.badge.timemachine",
+                        role: .overview,
+                        destination: .backupAndRestore,
+                        accessibilityId: "settings_destination_backupAndRestore"
                     ),
                     SettingsRowDescriptor(
                         title: L10n.Shell.AppShell.presenceAutoReply.localized(in: locale),
@@ -3613,6 +3622,8 @@ struct UnifiedSettingsHubView: View {
             )
         case .developerSettings:
             DeveloperSettingsView(embeddedInNavigationStack: true)
+        case .backupAndRestore:
+            SettingsBackupView(embeddedInNavigationStack: true)
         }
     }
 }
