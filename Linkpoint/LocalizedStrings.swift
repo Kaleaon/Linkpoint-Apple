@@ -4701,7 +4701,13 @@ extension LocalizedStrings.Shell {
 
     public enum People {
         public static let aResidentFallback = L10nKey(rawValue: "shell.people.a_resident_fallback")
-        public static let allKeys: [L10nKey] = [aResidentFallback]
+        public static let badgeBlocked = L10nKey(rawValue: "shell.people.badge_blocked")
+        public static let follow = L10nKey(rawValue: "shell.people.follow")
+        public static let presenceOffline = L10nKey(rawValue: "shell.people.presence_offline")
+        public static let presenceOnline = L10nKey(rawValue: "shell.people.presence_online")
+        public static let statusUnknown = L10nKey(rawValue: "shell.people.status_unknown")
+        public static let stop = L10nKey(rawValue: "shell.people.stop")
+        public static let allKeys: [L10nKey] = [aResidentFallback, badgeBlocked, follow, presenceOffline, presenceOnline, statusUnknown, stop]
     }
 
     public enum Places {
