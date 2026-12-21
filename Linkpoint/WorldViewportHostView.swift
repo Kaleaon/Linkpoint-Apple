@@ -1084,6 +1084,7 @@ struct WorldViewportHostView: View {
     @State private var controller = WorldViewportHostController()
     @AccessibilityFocusState private var focusedCockpitTriggerId: String?
     @State private var showingGesturesSheet = false
+    @State private var showingMiniMapSheet = false
     @State private var showingCameraSheet = false
     @State private var showingRlvaAuditSheet = false
     @State private var showingDiagnosticsSheet = false
@@ -1710,6 +1711,9 @@ struct WorldViewportHostView: View {
         hostLifecycle
             .sheet(isPresented: $showingGesturesSheet) {
                 GesturesView()
+            }
+            .sheet(isPresented: $showingMiniMapSheet) {
+                MinimapView()
             }
             .sheet(isPresented: $showingCameraSheet) {
                 CameraView()
@@ -2595,6 +2599,30 @@ struct WorldViewportHostView: View {
                 }
                 .padding(.top, 8)
                 .padding(.horizontal, 8)
+
+                if HudMiniMapMountPolicy.plan(
+                    gateShowMiniMap: hudGatePlan.showMiniMap,
+                    slotOverlayAllowed:
+                        controller.showMinimapOverlay,
+                    suppressForSnapshotCapture:
+                        suppressInterfaceUIForSnapshot
+                ).mounted {
+                    HStack {
+                        Spacer(minLength: 0)
+                        Button {
+                            showingMiniMapSheet = true
+                        } label: {
+                            Label(
+                                L10n.Shell.Connected.minimap.key,
+                                systemImage: "map")
+                                .frame(minHeight: 44)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier(
+                            "world_minimap_mount_chip")
+                    }
+                    .padding(.horizontal, 8)
+                }
 
                 if !controller.cockpit.zenMode && controller.selectedPick == nil {
                     LandmarkFavoritesBarView(

@@ -578,3 +578,30 @@ final class HudCockpitGateExhaustiveTests: XCTestCase {
         }
     }
 }
+
+
+final class HudMiniMapMountPolicyTests: XCTestCase {
+    func testMountRequiresGateSlotAndNoSnapshot() {
+        for mask in 0..<8 {
+            let plan = HudMiniMapMountPolicy.plan(
+                gateShowMiniMap: mask & 1 != 0,
+                slotOverlayAllowed: mask & 2 != 0,
+                suppressForSnapshotCapture: mask & 4 != 0)
+            XCTAssertEqual(plan.mounted, mask == 0b011)
+            XCTAssertEqual(plan.chipMinHeight, 44)
+        }
+    }
+
+    func testZenGatePlanNeverMounts() {
+        var settings = HudClusterVisibilitySettings.default
+        settings.showMiniMap = true
+        let gate = HudCockpitGatePolicy.plan(
+            settings: settings, zenActive: true,
+            pickActive: false)
+        let plan = HudMiniMapMountPolicy.plan(
+            gateShowMiniMap: gate.showMiniMap,
+            slotOverlayAllowed: true,
+            suppressForSnapshotCapture: false)
+        XCTAssertFalse(plan.mounted)
+    }
+}

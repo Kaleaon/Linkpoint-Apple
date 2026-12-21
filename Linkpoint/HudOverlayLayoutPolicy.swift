@@ -728,3 +728,36 @@ enum HudCockpitGatePolicy {
         settings.withAllPrimaryClustersShown()
     }
 }
+
+
+// Mirror cycle 855 (iOS): live Mini-Map cockpit mount.
+// The opt-in hud_show_minimap flag (c850) fed the gate
+// plan (c853/s1686) and WorldHudSlotArchitecture already
+// decided zen/sheet/pick suppression, but nothing in the
+// host ever mounted on either signal -- the flag was
+// dead. This policy is the single mount decision: the
+// gate plan AND the slot architecture AND not capturing
+// a snapshot. iOS parameters: single window, safe-area
+// top-trailing chip at the 44 pt touch floor opening
+// the minimap sheet; the 256 pt corner canvas overlay
+// (D-U79-2) stays owed, never faked by the chip.
+struct HudMiniMapMountPlan: Equatable {
+    var mounted: Bool
+    var chipMinHeight: Double
+}
+
+enum HudMiniMapMountPolicy {
+    static let chipMinHeight: Double = 44
+
+    static func plan(
+        gateShowMiniMap: Bool,
+        slotOverlayAllowed: Bool,
+        suppressForSnapshotCapture: Bool
+    ) -> HudMiniMapMountPlan {
+        HudMiniMapMountPlan(
+            mounted: gateShowMiniMap
+                && slotOverlayAllowed
+                && !suppressForSnapshotCapture,
+            chipMinHeight: chipMinHeight)
+    }
+}
