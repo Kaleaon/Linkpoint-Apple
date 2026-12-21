@@ -96599,7 +96599,7 @@
           "de": {
             "stringUnit": {
               "state": "translated",
-              "value": "Strafe L"
+              "value": "Seitw. L"
             }
           },
           "en": {
@@ -96670,7 +96670,7 @@
           "de": {
             "stringUnit": {
               "state": "translated",
-              "value": "Strafe R"
+              "value": "Seitw. R"
             }
           },
           "en": {
@@ -431262,7 +431262,7 @@
           "de": {
             "stringUnit": {
               "state": "translated",
-              "value": "Voice"
+              "value": "Sprache"
             }
           },
           "en": {

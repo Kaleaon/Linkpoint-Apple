@@ -878,3 +878,53 @@ final class PresetCountPluralTests: XCTestCase {
         )
     }
 }
+
+
+final class PassthroughGermanTranslationTests: XCTestCase {
+    private func catalogValue(
+        _ key: String, _ locale: String
+    ) throws -> String? {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let data = try Data(contentsOf: root
+            .appendingPathComponent("Linkpoint")
+            .appendingPathComponent("Localizable.xcstrings"))
+        let json = try JSONSerialization.jsonObject(with: data)
+        let strings = (json as? [String: Any])?["strings"]
+            as? [String: Any]
+        let entry = strings?[key] as? [String: Any]
+        let localizations = entry?["localizations"]
+            as? [String: Any]
+        let unit = (localizations?[locale] as? [String: Any])?[
+            "stringUnit"] as? [String: Any]
+        return unit?["value"] as? String
+    }
+
+    func testGermanStrafeShortLabelsAreTranslated() throws {
+        XCTAssertEqual(
+            try catalogValue(
+                "settings_controller_action_short_strafe_left",
+                "de"),
+            "Seitw. L")
+        XCTAssertEqual(
+            try catalogValue(
+                "settings_controller_action_short_strafe_right",
+                "de"),
+            "Seitw. R")
+        XCTAssertEqual(
+            try catalogValue(
+                "settings_controller_action_short_strafe_left",
+                "en"),
+            "Strafe L")
+    }
+
+    func testGermanRegionFlagVoiceIsTranslated() throws {
+        XCTAssertEqual(
+            try catalogValue("world_map_sim_flag_voice", "de"),
+            "Sprache")
+        XCTAssertEqual(
+            try catalogValue("world_map_sim_flag_voice", "en"),
+            "Voice")
+    }
+}
