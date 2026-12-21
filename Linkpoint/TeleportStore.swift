@@ -150,6 +150,15 @@ final class TeleportStore {
     /// Runtime capability flags probed on `linkpoint_base` (Slice 2).
     private(set) var parcelCapabilities: LinkpointBaseCapabilities = .none
 
+    /// Region & Estate administration state (RegionInfo, EstateOwnerMessage, Top Objects).
+    private(set) var regionEstateInfo: RegionEstateInfoSnapshot?
+    private(set) var estateAccessLists: EstateAccessListsSnapshot = EstateAccessListsSnapshot()
+    private(set) var topObjectsEntries: [TopObjectEntry] = []
+    private(set) var topObjectsKind: TopObjectsKind = .topScripts
+    private(set) var topObjectsBeaconTarget: TopObjectEntry?
+    private(set) var regionEstateLoading: Bool = false
+    private(set) var regionEstateStatusMessage: String?
+
     /// True only when `parcelCapabilities.supportsSlice2AnyParcelMutation` is
     /// true and at least one parcel mutation handler is wired.
     var supportsParcelMutation: Bool {
@@ -251,6 +260,11 @@ final class TeleportStore {
     @ObservationIgnored var buyParcelHandler: ((ParcelBuyRequest, [ParcelAdminGroup]) -> ParcelAdminGatewayOutcome)?
     @ObservationIgnored var deedParcelHandler: ((ParcelDeedRequest, ParcelAdminAuthorityContext) -> ParcelAdminGatewayOutcome)?
     @ObservationIgnored var abandonParcelHandler: ((ParcelAbandonRequest, ParcelAdminAuthorityContext) -> ParcelAdminGatewayOutcome)?
+    // Region & Estate administration handlers (wired by SessionBridge)
+    @ObservationIgnored var requestRegionInfoHandler: (() async -> RegionEstateInfoGatewayOutcome)?
+    @ObservationIgnored var sendEstateOwnerMessageHandler: ((String, [String], RegionEstateAuthorityContext, RegionEstateAction) -> RegionEstateGatewayOutcome)?
+    @ObservationIgnored var requestTopObjectsHandler: ((TopObjectsKind, String, RegionEstateAuthorityContext) async -> TopObjectsGatewayOutcome)?
+    @ObservationIgnored var returnTopObjectsHandler: (([UUID], UUID?, RegionEstateAuthorityContext) -> RegionEstateGatewayOutcome)?
     // Slice 2: Parcel access-list read handler (wired by SessionBridge)
     @ObservationIgnored var onRequestParcelAccessLists: ((Int) async -> (allowed: [ParcelAccessEntry], banned: [ParcelAccessEntry])?)?
     @ObservationIgnored var parcelSaveWaitPollIntervalNs: UInt64 = 150_000_000
@@ -3492,6 +3506,341 @@ final class TeleportStore {
         return outcome
     }
 
+    // MARK: - Region & Estate Administration
+
+    func regionEstateAuthority(selfId: UUID?) -> RegionEstateAuthorityContext {
+        RegionEstateAuthorityContext(
+            selfId: selfId,
+            estateOwnerId: currentRegionEstateOwnerId ?? estateOwnerId,
+            isEstateManager: isCurrentRegionEstateManager,
+            isGodlike: isCurrentSessionGodlike || isGodlike
+        )
+    }
+
+    @discardableResult
+    func refreshRegionEstateInfo() async -> RegionEstateInfoGatewayOutcome {
+        regionEstateLoading = true
+        defer { regionEstateLoading = false }
+        let outcome = await requestRegionInfoHandler?()
+            ?? .unsupported("Region info requests are pending linkpoint-base support.")
+        switch outcome {
+        case .loaded(let snapshot):
+            regionEstateInfo = snapshot
+            regionEstateStatusMessage = nil
+        case .unsupported(let message):
+            regionEstateStatusMessage = message
+        case .failed(let message):
+            regionEstateStatusMessage = message
+        }
+        return outcome
+    }
+
+    @discardableResult
+    func setRegionDebugFlags(
+        _ flags: RegionDebugFlags,
+        authority: RegionEstateAuthorityContext,
+        requiredAction: RegionEstateAction
+    ) -> RegionEstateGatewayOutcome {
+        guard authority.canPerform(requiredAction) else {
+            regionEstateStatusMessage = "Not authorized for region administration."
+            return .notAuthorized
+        }
+        let params = RegionEstatePolicy.debugFlagsParams(flags: flags)
+        let outcome = sendEstateOwnerMessageHandler?("setregiondebug", params, authority, requiredAction)
+            ?? .unsupported("Estate owner commands are pending linkpoint-base support.")
+        switch outcome {
+        case .sent:
+            if var info = regionEstateInfo {
+                info.debugFlags = flags
+                regionEstateInfo = info
+            } else {
+                regionEstateInfo = RegionEstateInfoSnapshot(
+                    regionName: minimapSnapshot?.regionName ?? "",
+                    debugFlags: flags
+                )
+            }
+            regionEstateStatusMessage = "Updated region debug flags."
+        case .notAuthorized:
+            regionEstateStatusMessage = "Not authorized for region administration."
+        case .unsupported(let message), .failed(let message):
+            regionEstateStatusMessage = message
+        }
+        return outcome
+    }
+
+    @discardableResult
+    func scheduleRegionRestart(
+        delaySeconds: Int,
+        authority: RegionEstateAuthorityContext
+    ) -> RegionEstateGatewayOutcome {
+        guard authority.canPerform(.scheduleRestart) else {
+            regionEstateStatusMessage = "Not authorized to schedule region restarts."
+            return .notAuthorized
+        }
+        let params = RegionEstatePolicy.restartParams(delaySeconds: delaySeconds)
+        let outcome = sendEstateOwnerMessageHandler?("restart", params, authority, .scheduleRestart)
+            ?? .unsupported("Estate owner commands are pending linkpoint-base support.")
+        switch outcome {
+        case .sent:
+            var info = regionEstateInfo ?? RegionEstateInfoSnapshot(regionName: minimapSnapshot?.regionName ?? "")
+            info.restartPending = true
+            info.restartDelaySeconds = max(15, min(delaySeconds, 7200))
+            regionEstateInfo = info
+            regionEstateStatusMessage = "Region restart scheduled."
+        case .notAuthorized:
+            regionEstateStatusMessage = "Not authorized to schedule region restarts."
+        case .unsupported(let message), .failed(let message):
+            regionEstateStatusMessage = message
+        }
+        return outcome
+    }
+
+    @discardableResult
+    func cancelRegionRestart(
+        authority: RegionEstateAuthorityContext
+    ) -> RegionEstateGatewayOutcome {
+        guard authority.canPerform(.cancelRestart) else {
+            regionEstateStatusMessage = "Not authorized to cancel region restarts."
+            return .notAuthorized
+        }
+        let params = RegionEstatePolicy.cancelRestartParams()
+        let outcome = sendEstateOwnerMessageHandler?("restart", params, authority, .cancelRestart)
+            ?? .unsupported("Estate owner commands are pending linkpoint-base support.")
+        switch outcome {
+        case .sent:
+            if var info = regionEstateInfo {
+                info.restartPending = false
+                info.restartDelaySeconds = nil
+                regionEstateInfo = info
+            }
+            regionEstateStatusMessage = "Region restart canceled."
+        case .notAuthorized:
+            regionEstateStatusMessage = "Not authorized to cancel region restarts."
+        case .unsupported(let message), .failed(let message):
+            regionEstateStatusMessage = message
+        }
+        return outcome
+    }
+
+    @discardableResult
+    func sendEstateMessage(
+        senderName: String,
+        message: String,
+        authority: RegionEstateAuthorityContext
+    ) -> RegionEstateGatewayOutcome {
+        guard authority.canPerform(.sendEstateMessage) else {
+            regionEstateStatusMessage = "Not authorized to send estate messages."
+            return .notAuthorized
+        }
+        let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            return .failed("Estate message cannot be empty.")
+        }
+        let params = RegionEstatePolicy.estateMessageParams(senderName: senderName, message: trimmed)
+        let outcome = sendEstateOwnerMessageHandler?("instantmessage", params, authority, .sendEstateMessage)
+            ?? .unsupported("Estate owner commands are pending linkpoint-base support.")
+        switch outcome {
+        case .sent:
+            regionEstateStatusMessage = "Estate message sent."
+        case .notAuthorized:
+            regionEstateStatusMessage = "Not authorized to send estate messages."
+        case .unsupported(let message), .failed(let message):
+            regionEstateStatusMessage = message
+        }
+        return outcome
+    }
+
+    @discardableResult
+    func kickResidentFromEstate(
+        residentId: UUID,
+        authority: RegionEstateAuthorityContext
+    ) -> RegionEstateGatewayOutcome {
+        guard authority.canPerform(.kickResident) else {
+            regionEstateStatusMessage = "Not authorized to kick residents."
+            return .notAuthorized
+        }
+        let outcome = sendEstateOwnerMessageHandler?(
+            "kickestate",
+            [residentId.uuidString.lowercased()],
+            authority,
+            .kickResident
+        ) ?? .unsupported("Estate owner commands are pending linkpoint-base support.")
+        switch outcome {
+        case .sent:
+            regionEstateStatusMessage = "Resident kick command sent."
+        case .notAuthorized:
+            regionEstateStatusMessage = "Not authorized to kick residents."
+        case .unsupported(let message), .failed(let message):
+            regionEstateStatusMessage = message
+        }
+        return outcome
+    }
+
+    @discardableResult
+    func kickAllResidentsFromEstate(
+        authority: RegionEstateAuthorityContext
+    ) -> RegionEstateGatewayOutcome {
+        guard authority.canPerform(.kickAllResidents) else {
+            regionEstateStatusMessage = "Not authorized to kick all residents."
+            return .notAuthorized
+        }
+        let outcome = sendEstateOwnerMessageHandler?("teleporthomeallusers", [], authority, .kickAllResidents)
+            ?? .unsupported("Estate owner commands are pending linkpoint-base support.")
+        switch outcome {
+        case .sent:
+            regionEstateStatusMessage = "Kick All residents command sent."
+        case .notAuthorized:
+            regionEstateStatusMessage = "Not authorized to kick all residents."
+        case .unsupported(let message), .failed(let message):
+            regionEstateStatusMessage = message
+        }
+        return outcome
+    }
+
+    @discardableResult
+    func updateEstateAccessEntry(
+        agentId: UUID,
+        entry: EstateAccessEntry,
+        kind: EstateAccessListKind,
+        add: Bool,
+        authority: RegionEstateAuthorityContext
+    ) -> RegionEstateGatewayOutcome {
+        guard authority.canPerform(kind.requiredAction) else {
+            regionEstateStatusMessage = "Not authorized to modify this estate access list."
+            return .notAuthorized
+        }
+        let params = RegionEstatePolicy.accessDeltaParams(
+            agentId: agentId,
+            kind: kind,
+            add: add,
+            targetId: entry.id
+        )
+        let outcome = sendEstateOwnerMessageHandler?("estateaccessdelta", params, authority, kind.requiredAction)
+            ?? .unsupported("Estate owner commands are pending linkpoint-base support.")
+        switch outcome {
+        case .sent:
+            estateAccessLists.apply(entry: entry, to: kind, add: add)
+            regionEstateStatusMessage = add ? "Added entry to estate list." : "Removed entry from estate list."
+        case .notAuthorized:
+            regionEstateStatusMessage = "Not authorized to modify this estate access list."
+        case .unsupported(let message), .failed(let message):
+            regionEstateStatusMessage = message
+        }
+        return outcome
+    }
+
+    @discardableResult
+    func requestTopObjects(
+        kind: TopObjectsKind,
+        filter: String,
+        authority: RegionEstateAuthorityContext
+    ) async -> TopObjectsGatewayOutcome {
+        topObjectsKind = kind
+        guard authority.canPerform(.queryTopObjects) else {
+            regionEstateStatusMessage = "Not authorized to query Top Objects."
+            return .notAuthorized
+        }
+        regionEstateLoading = true
+        defer { regionEstateLoading = false }
+        let outcome = await requestTopObjectsHandler?(kind, filter, authority)
+            ?? .unsupported("Top Objects queries are pending linkpoint-base support.")
+        switch outcome {
+        case .loaded(let entries):
+            topObjectsEntries = entries
+            regionEstateStatusMessage = nil
+        case .notAuthorized:
+            regionEstateStatusMessage = "Not authorized to query Top Objects."
+        case .unsupported(let message), .failed(let message):
+            regionEstateStatusMessage = message
+        }
+        return outcome
+    }
+
+    @discardableResult
+    func returnTopObject(
+        _ entry: TopObjectEntry,
+        authority: RegionEstateAuthorityContext
+    ) -> RegionEstateGatewayOutcome {
+        guard authority.canPerform(.returnTopObject) else {
+            regionEstateStatusMessage = "Not authorized to return objects."
+            return .notAuthorized
+        }
+        let outcome = returnTopObjectsHandler?([entry.taskId], nil, authority)
+            ?? .unsupported("Top Objects return commands are pending linkpoint-base support.")
+        switch outcome {
+        case .sent:
+            topObjectsEntries.removeAll { $0.taskId == entry.taskId }
+            if topObjectsBeaconTarget?.taskId == entry.taskId {
+                topObjectsBeaconTarget = nil
+            }
+            regionEstateStatusMessage = "Return command sent for \(entry.name)."
+        case .notAuthorized:
+            regionEstateStatusMessage = "Not authorized to return objects."
+        case .unsupported(let message), .failed(let message):
+            regionEstateStatusMessage = message
+        }
+        return outcome
+    }
+
+    @discardableResult
+    func returnTopObjectsByOwner(
+        ownerName: String,
+        ownerId: UUID?,
+        taskIds: [UUID],
+        authority: RegionEstateAuthorityContext
+    ) -> RegionEstateGatewayOutcome {
+        guard authority.canPerform(.returnTopObjectsByOwner) else {
+            regionEstateStatusMessage = "Not authorized to return objects."
+            return .notAuthorized
+        }
+        let outcome = returnTopObjectsHandler?(taskIds, ownerId, authority)
+            ?? .unsupported("Top Objects return commands are pending linkpoint-base support.")
+        switch outcome {
+        case .sent:
+            let returnedIds = Set(taskIds)
+            topObjectsEntries.removeAll {
+                returnedIds.contains($0.taskId)
+                    || $0.ownerName.caseInsensitiveCompare(ownerName) == .orderedSame
+            }
+            if let beacon = topObjectsBeaconTarget,
+               returnedIds.contains(beacon.taskId) {
+                topObjectsBeaconTarget = nil
+            }
+            regionEstateStatusMessage = "Return all command sent for \(ownerName)."
+        case .notAuthorized:
+            regionEstateStatusMessage = "Not authorized to return objects."
+        case .unsupported(let message), .failed(let message):
+            regionEstateStatusMessage = message
+        }
+        return outcome
+    }
+
+    func setTopObjectBeacon(_ entry: TopObjectEntry?) {
+        topObjectsBeaconTarget = entry
+        if let entry {
+            regionEstateStatusMessage = "Beacon set on \(entry.name) at \(RegionEstatePolicy.formattedLocation(for: entry))."
+        }
+    }
+
+    func teleportToTopObject(_ entry: TopObjectEntry) {
+        if let handle = minimapSnapshot?.regionHandle, handle != 0 {
+            teleportToRegionHandle(
+                handle: handle,
+                x: entry.locationX,
+                y: entry.locationY,
+                z: entry.locationZ,
+                label: entry.name
+            )
+        } else if let name = minimapSnapshot?.regionName, !name.isEmpty {
+            teleportToRegion(
+                regionName: name,
+                x: entry.locationX,
+                y: entry.locationY,
+                z: entry.locationZ
+            )
+        }
+    }
+
     // MARK: - Logout Reset
 
     func resetForLogout() {
@@ -3517,6 +3866,13 @@ final class TeleportStore {
         parcelObjectOwnersStatusMessage = nil
         currentCovenant = nil
         parcelCapabilities = .none
+        regionEstateInfo = nil
+        estateAccessLists = EstateAccessListsSnapshot()
+        topObjectsEntries = []
+        topObjectsKind = .topScripts
+        topObjectsBeaconTarget = nil
+        regionEstateLoading = false
+        regionEstateStatusMessage = nil
         onResetForLogout?()
         mapServerURL = nil
         minimapAccount = nil

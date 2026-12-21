@@ -366,6 +366,8 @@ struct AdaptiveSplitCockpitState: Equatable {
                 DockedAreaSearchPanelHost()
             case .parcelAdmin:
                 ParcelInfoView()
+            case .regionEstate:
+                RegionEstateView()
             case .sound:
                 SoundSettingsView()
             }
@@ -419,6 +421,6 @@ enum SidePaneOptInPolicy {
 
     /// Chevron points toward the pane edge it reveals.
     static func toggleSystemImage(visible: Bool) -> String {
-        visible ? "chevron.right" : "chevron.left"
+        visible ? "chevron.forward" : "chevron.backward"
     }
 }

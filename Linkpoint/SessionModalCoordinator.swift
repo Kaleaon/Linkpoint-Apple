@@ -58,6 +58,7 @@ enum SessionToolSheet: String, Identifiable, Equatable, Hashable {
     case calendarComposer
     case contacts
     case parcelInfo
+    case regionEstate
     case objects
     case areaSearch
     case blocked

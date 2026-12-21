@@ -2529,6 +2529,10 @@
                 hudOverlayRenderer?.setSuppressedForSnapshot(suppressed)
             }
 
+            func setNameTagsSuppressedForSnapshot(_ suppressed: Bool) {
+                hudOverlayRenderer?.setNameTagsSuppressedForSnapshot(suppressed)
+            }
+
             func tearDownHudOverlay() {
                 hudOverlayRenderer?.tearDown()
                 hudOverlayRenderer = nil
@@ -2540,6 +2544,7 @@
             let engine: any WorldRenderEngine
             let focusController: WorldInputFocusController
             var suppressHudForSnapshot: Bool = false
+            var suppressNameTagsForSnapshot: Bool = false
             var onPickResult: (WorldPickResult?) -> Void
             var onActivateHudPrim: (WorldPickResult) -> Void
             var onGizmoTransformChanged: ((_ localId: Int64, _ transform: BuildStudioObjectTransform, _ isFinal: Bool) -> Void)?
@@ -2558,6 +2563,7 @@
                 let container = MetalWorldViewportContainerView()
                 container.attachEngine(engine)
                 container.setHudSuppressedForSnapshot(suppressHudForSnapshot)
+                container.setNameTagsSuppressedForSnapshot(suppressNameTagsForSnapshot)
 
                 let surface = container.surfaceView
                 let dragSession = GizmoDragSession()
@@ -2742,6 +2748,7 @@
 
             func updateUIView(_ uiView: MetalWorldViewportContainerView, context: Context) {
                 uiView.setHudSuppressedForSnapshot(suppressHudForSnapshot)
+                uiView.setNameTagsSuppressedForSnapshot(suppressNameTagsForSnapshot)
             }
 
             static func dismantleUIView(_ uiView: MetalWorldViewportContainerView, coordinator: ()) {
@@ -2846,6 +2853,10 @@
                 hudOverlayRenderer?.setSuppressedForSnapshot(suppressed)
             }
 
+            func setNameTagsSuppressedForSnapshot(_ suppressed: Bool) {
+                hudOverlayRenderer?.setNameTagsSuppressedForSnapshot(suppressed)
+            }
+
             func tearDownHudOverlay() {
                 hudOverlayRenderer?.tearDown()
                 hudOverlayRenderer = nil
@@ -2857,6 +2868,7 @@
             let engine: any WorldRenderEngine
             let focusController: WorldInputFocusController
             var suppressHudForSnapshot: Bool = false
+            var suppressNameTagsForSnapshot: Bool = false
             var onPickResult: (WorldPickResult?) -> Void
             var onActivateHudPrim: (WorldPickResult) -> Void
             var onGizmoTransformChanged: ((_ localId: Int64, _ transform: BuildStudioObjectTransform, _ isFinal: Bool) -> Void)?
@@ -2876,6 +2888,7 @@
                 let container = MetalWorldViewportContainerView(frame: .zero)
                 container.attachEngine(engine)
                 container.setHudSuppressedForSnapshot(suppressHudForSnapshot)
+                container.setNameTagsSuppressedForSnapshot(suppressNameTagsForSnapshot)
 
                 let surface = container.surfaceView
                 let dragSession = GizmoDragSession()
@@ -3080,6 +3093,7 @@
 
             func updateNSView(_ nsView: MetalWorldViewportContainerView, context: Context) {
                 nsView.setHudSuppressedForSnapshot(suppressHudForSnapshot)
+                nsView.setNameTagsSuppressedForSnapshot(suppressNameTagsForSnapshot)
             }
 
             static func dismantleNSView(_ nsView: MetalWorldViewportContainerView, coordinator: ()) {

@@ -20,7 +20,7 @@
 #
 # Format: <repo-relative-path> <max_plain_buttons>
 Linkpoint/AccessibleControls.swift 4
-Linkpoint/AdaptiveSplitCockpit.swift 3
+Linkpoint/AdaptiveSplitCockpit.swift 1
 Linkpoint/AppContentDispatcher.swift 3
 Linkpoint/AppearanceViews.swift 3
 Linkpoint/AssetUploadViews.swift 1

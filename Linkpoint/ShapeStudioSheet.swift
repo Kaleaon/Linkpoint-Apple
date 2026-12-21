@@ -1,13 +1,20 @@
-// Linkpoint for iOS — Body Shape Studio sheet and shared SSA sync banner.
+// Linkpoint for iOS — Unified 17-Wearable Appearance Studio sheet and shared SSA sync banner.
 //
-// Touch-first SwiftUI sheet driven by `BodyShapeEditorPolicy`,
-// `SsaShapeSaveBakePolicy`, and `ShapeSliderCatalog` (9 categories,
-// 83 sliders, 44 pt minimum touch targets, VoiceOver labels, unsaved-change
-// prompts, and Save / Save-As flows). Excluded from SwiftPM `LinkpointCore`
-// (references `CommerceInventoryStore` environment and iOS-only
+// Touch-first SwiftUI sheet driven by `UnifiedShapeEditorPolicy`,
+// `WearableCodecPolicy`, `AvatarTextureSlotRegistryPolicy`,
+// `BodyShapeEditorPolicy`, `SsaShapeSaveBakePolicy`, and
+// `ShapeSliderCatalog` (all 17 wearable slots, sex-filtered sliders,
+// 11 standard color tints, 5 alpha mask visibility toggles, 34 texture
+// slots, 44 pt minimum touch targets, VoiceOver labels, unsaved-change
+// prompts, safe load-failure recovery, and Save / Save-As flows).
+// Excluded from SwiftPM `LinkpointCore` (references
+// `CommerceInventoryStore` environment and iOS-only
 // `navigationBarTitleDisplayMode`); compiled in the Xcode iOS target.
 
 import SwiftUI
+#if canImport(UIKit)
+    import UIKit
+#endif
 
 // MARK: - Shared SSA Appearance Sync Status Banner
 
@@ -140,7 +147,20 @@ struct SsaAppearanceSyncBannerView: View {
     }
 }
 
-// MARK: - Shape Studio Sheet
+// MARK: - Unified Wearable Studio Helpers
+
+private struct PickingTextureSlot: Identifiable {
+    let entry: WearableTextureSlotEntry
+    var id: Int { entry.teIndex }
+}
+
+private struct WearableEditorHistorySnapshot: Equatable {
+    let slotCode: Int
+    let visualParams: [UInt8]
+    let draftWearable: CanonicalWearable?
+}
+
+// MARK: - Unified Shape & Wearable Studio Sheet
 
 struct ShapeStudioSheet: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
@@ -151,14 +171,15 @@ struct ShapeStudioSheet: View {
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.scenePhase) private var scenePhase
 
+    let initialSlot: WearableResolutionPolicy.Slot
     let initialOpenSaveAs: Bool
 
+    @State private var activeSlot: WearableResolutionPolicy.Slot
     @State private var selectedCategoryIndex: Int = 0
-    @State private var visualParams: [UInt8] = ShapeSliderCatalog.neutralVisualParams()
-    @State private var savedBaseline: [UInt8] = ShapeSliderCatalog.neutralVisualParams()
-    @State private var parsedExistingAsset: SsaParsedWearableAsset?
-    @State private var existingFetchFailed: Bool = false
-    @State private var isLoadingAsset: Bool = false
+    @State private var editorState = UnifiedShapeEditorState()
+    @State private var editorRevision = RevisionCounter()
+    @State private var previewHover = PreviewHover()
+    @State private var pickingTexture: PickingTextureSlot?
 
     @State private var pendingLeaveAction: PendingShapeLeaveAction?
     @State private var showingUnsavedPrompt: Bool = false
@@ -166,30 +187,47 @@ struct ShapeStudioSheet: View {
     @State private var saveAsNameDraft: String = ""
     @State private var saveAsDescriptionDraft: String = ""
     @State private var saveSwitchGuard = WearableSaveSwitchGuard()
-    @State private var editHistory = EditHistoryStack<[UInt8]>()
+    @State private var editHistory = EditHistoryStack<WearableEditorHistorySnapshot>()
     @State private var isRestoringHistory: Bool = false
-    @State private var unifiedState = UnifiedShapeEditorState()
-    @State private var previewHover = PreviewHover()
-    @State private var searchQuery: String = ""
     @State private var startedPoseStandInShapeStudio: Bool = false
 
-    private let sliders: [ShapeSliderSpec] = ShapeSliderCatalog.canonicalSliders
     private let categories: [String] = BodyShapeEditorPolicy.shapeCategories
 
-    private var sexTaggedSliders: [SexTaggedSlider] {
-        sliders.map {
-            SexTaggedSlider(
-                wearable: WearableSliderSpec(
-                    spec: $0,
-                    wearableTypeCode: UnifiedShapeEditorPolicy.shapeTypeCode
-                ),
-                sex: .unisex
-            )
-        }
+    init(
+        initialSlot: WearableResolutionPolicy.Slot = .shape,
+        initialOpenSaveAs: Bool = false
+    ) {
+        self.initialSlot = initialSlot
+        self.initialOpenSaveAs = initialOpenSaveAs
+        self._activeSlot = State(initialValue: initialSlot)
     }
 
-    init(initialOpenSaveAs: Bool = false) {
-        self.initialOpenSaveAs = initialOpenSaveAs
+    private var wornSlots: [WearableResolutionPolicy.Slot] {
+        let deduped = UnifiedShapeEditorPolicy.dedupeWornEntries(
+            commerceInventoryStore.wearablesController.wornSorted.map { entry in
+                WornWearableEntry(
+                    itemId: entry.itemId.uuidString.lowercased(),
+                    slotCode: entry.slot.code,
+                    slotLabel: entry.slot.label,
+                    itemName: entry.name
+                )
+            }
+        )
+        var slots: [WearableResolutionPolicy.Slot] = []
+        for item in deduped {
+            if let code = item.slotCode,
+               let slot = WearableResolutionPolicy.Slot.fromCode(code),
+               !slots.contains(slot) {
+                slots.append(slot)
+            }
+        }
+        if slots.isEmpty {
+            return [activeSlot]
+        }
+        if slots.contains(activeSlot) {
+            return slots
+        }
+        return [activeSlot] + slots
     }
 
     private var selectedCategory: String {
@@ -199,111 +237,110 @@ struct ShapeStudioSheet: View {
         return categories[selectedCategoryIndex]
     }
 
-    private var categorySliders: [ShapeSliderSpec] {
-        let baseCategorySliders = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            ? BodyShapeEditorPolicy.slidersForCategory(selectedCategory).map {
-                SexTaggedSlider(
-                    wearable: WearableSliderSpec(
-                        spec: $0,
-                        wearableTypeCode: UnifiedShapeEditorPolicy.shapeTypeCode
-                    ),
-                    sex: .unisex
-                )
-            }
-            : sexTaggedSliders
-        let isMale = unifiedState.isMale ?? UnifiedShapeEditorPolicy.isMaleAvatar(params: visualParams)
-        let sexFiltered = UnifiedShapeEditorPolicy.filterForSex(baseCategorySliders, isMale: isMale)
-        return UnifiedShapeEditorPolicy.visibleSliders(
-            slotCode: UnifiedShapeEditorPolicy.shapeTypeCode,
+    private var currentParams: [UInt8] {
+        editorState.params.isEmpty
+            ? ShapeSliderCatalog.neutralVisualParams()
+            : editorState.params
+    }
+
+    private var isMaleAvatar: Bool {
+        if let hydratedMale = editorState.isMale {
+            return hydratedMale
+        }
+        guard currentParams.indices.contains(UnifiedShapeEditorPolicy.idxMale) else {
+            return false
+        }
+        return UnifiedShapeEditorPolicy.isMaleAvatar(params: currentParams)
+    }
+
+    private var visibleSliderGroups: [(category: String, sliders: [SexTaggedSlider])] {
+        UnifiedShapeEditorPolicy.visibleGroupedSliders(
+            slotCode: activeSlot.code,
             category: selectedCategory,
-            query: searchQuery,
-            isMale: isMale,
-            in: sexFiltered
-        ).map(\.spec)
+            query: "",
+            isMale: isMaleAvatar,
+            in: ShapeSliderCatalog.allSexTaggedSliders
+        )
     }
 
-    private var groupedVisibleSliders: [(category: String, sliders: [SexTaggedSlider])] {
-        let isMale = unifiedState.isMale ?? UnifiedShapeEditorPolicy.isMaleAvatar(params: visualParams)
-        return UnifiedShapeEditorPolicy.visibleGroupedSliders(
-            slotCode: UnifiedShapeEditorPolicy.shapeTypeCode,
+    private var hasVisibleSliders: Bool {
+        !UnifiedShapeEditorPolicy.visibleSliders(
+            slotCode: activeSlot.code,
             category: selectedCategory,
-            query: searchQuery,
-            isMale: isMale,
-            in: sexTaggedSliders
-        )
+            query: "",
+            isMale: isMaleAvatar,
+            in: ShapeSliderCatalog.allSexTaggedSliders
+        ).isEmpty
     }
 
-    private var currentHoverHeightMeters: Double {
-        let _ = (
-            UnifiedShapeEditorPolicy.idxMale,
-            UnifiedShapeEditorPolicy.idxHover,
-            UnifiedShapeEditorPolicy.paramIdHover
-        )
-        return UnifiedShapeEditorPolicy.hoverHeightZ(params: visualParams)
+    private var activeSlotSpecs: [WearableSliderSpec] {
+        UnifiedShapeEditorPolicy.filterForSex(
+            ShapeSliderCatalog.allSexTaggedSliders.filter {
+                $0.wearable.wearableTypeCode == activeSlot.code
+            },
+            isMale: isMaleAvatar
+        ).map(\.wearable)
     }
 
-    private func canApplyLiveShapePreview(hasPreviousAppearance: Bool) -> Bool {
-        UnifiedShapeEditorPolicy.canApplyPreview(hasPreviousAppearance: hasPreviousAppearance)
+    private var activeTintSpec: ShapeSliderCatalog.WearableTintSpec? {
+        ShapeSliderCatalog.tintSpec(forSlotCode: activeSlot.code)
     }
 
-    private func resolveHiddenClassicSlots(
-        overridePresent: Bool,
-        overrideTexture: String?,
-        materialTexture: String?,
-        slotsForTexture: (String) -> Set<Int>
-    ) -> Set<Int> {
-        let baseColor = UnifiedShapeEditorPolicy.resolveBaseColorTexture(
-            overridePresent: overridePresent,
-            overrideTexture: overrideTexture,
-            materialTexture: materialTexture
-        )
-        return UnifiedShapeEditorPolicy.hiddenClassicSlots(
-            faceTextures: [baseColor],
-            slotsForTexture: slotsForTexture
-        )
+    private var activeTextureSlots: [WearableTextureSlotEntry] {
+        ShapeSliderCatalog.textureSlots(for: activeSlot)
     }
 
-    private func deduplicatedWornEntries(_ entries: [WornWearableEntry]) -> [WornWearableEntry] {
-        UnifiedShapeEditorPolicy.dedupeWornEntries(entries)
+    private var activeWornEntry: WearableResolutionPolicy.Worn? {
+        commerceInventoryStore.wornWearableEntry(for: activeSlot)
     }
 
-    private func applyAuthoritativeAppearanceRevision(_ revision: Int64, params: [UInt8]) {
-        unifiedState.onAppearanceUpdate(revision: revision, incomingParams: params)
+    private var activeSlotLabel: String {
+        activeSlot.labelKey.localized(in: locale)
     }
 
-    private func discardCurrentSlotDraft() {
-        unifiedState.onWearableDiscarded(
-            slotCode: UnifiedShapeEditorPolicy.shapeTypeCode,
-            restoredParams: savedBaseline
-        )
+    private var activeWearableName: String? {
+        commerceInventoryStore.wornWearableInventoryItem(for: activeSlot)?.name
+            ?? activeWornEntry?.name
+            ?? editorState.activeWearable(slotCode: activeSlot.code)?.name
     }
 
-    private func markShapeSyncStarted() {
-        unifiedState.onSyncStarted()
+    private var activeLoadState: WearableLoadState? {
+        editorState.loadState(slotCode: activeSlot.code)
     }
 
-    private var wornShape: WearableResolutionPolicy.Worn? {
-        commerceInventoryStore.wornShapeEntry()
+    private var isLoadingAsset: Bool {
+        if case .loading = activeLoadState { return true }
+        return false
     }
 
-    private var wornShapeName: String? {
-        commerceInventoryStore.wornShapeInventoryItem()?.name ?? wornShape?.name
+    private var isActiveSlotLoadFailed: Bool {
+        if case .loadFailed = activeLoadState { return true }
+        return false
     }
 
-    private var canModifyWornShape: Bool {
-        commerceInventoryStore.canModifyWornShape
+    private var loadFailureRecovery: (showBanner: Bool, retry: Bool, saveAsCopy: Bool) {
+        UnifiedShapeEditorPolicy.loadFailureRecovery(loadState: activeLoadState)
+    }
+
+    private var canModifyActiveWearable: Bool {
+        let inventoryModifiable = commerceInventoryStore.canModifyWornWearable(slot: activeSlot)
+        let assetModifiable = editorState.activeWearable(slotCode: activeSlot.code)?
+            .permissions.isModifiable ?? true
+        return inventoryModifiable
+            && assetModifiable
+            && !commerceInventoryStore.rlvaBlocksWearableEdit(slot: activeSlot)
     }
 
     private var syncState: SsaAppearanceSyncState {
         commerceInventoryStore.appearanceSyncState
     }
 
+    private var isActiveSlotDirty: Bool {
+        editorState.dirtySlots.contains(activeSlot.code)
+    }
+
     private var hasUnsavedChanges: Bool {
-        BodyShapeEditorPolicy.hasUnsavedChanges(
-            current: visualParams,
-            savedBaseline: savedBaseline,
-            sliders: sliders
-        )
+        editorState.hasAnyDirty
     }
 
     private var controlsEnabled: Bool {
@@ -313,42 +350,50 @@ struct ShapeStudioSheet: View {
         )
     }
 
-    private var shapeLoadState: WearableLoadState? {
-        unifiedState.loadState(slotCode: UnifiedShapeEditorPolicy.shapeTypeCode)
-    }
-
-    private var loadFailureRecovery: (showBanner: Bool, retry: Bool, saveAsCopy: Bool) {
-        UnifiedShapeEditorPolicy.loadFailureRecovery(loadState: shapeLoadState)
-    }
-
     private var canSaveInPlace: Bool {
-        controlsEnabled && UnifiedShapeEditorPolicy.canSaveInPlace(
-            loadState: shapeLoadState,
-            slotDirty: hasUnsavedChanges,
-            canModify: canModifyWornShape,
-            hasRequiredCap: commerceInventoryStore.isConnected,
+        UnifiedShapeEditorPolicy.canSaveInPlace(
+            loadState: activeLoadState,
+            slotDirty: isActiveSlotDirty,
+            canModify: canModifyActiveWearable,
+            hasRequiredCap: controlsEnabled,
             saving: saveSwitchGuard.isSaving,
             syncActive: syncState.isActive
         )
     }
 
     private var highlightSaveAs: Bool {
-        BodyShapeEditorPolicy.shouldHighlightSaveAs(
-            canModifyWornShape: canModifyWornShape,
-            hasUnsavedChanges: hasUnsavedChanges
-        )
+        loadFailureRecovery.showBanner
+            || BodyShapeEditorPolicy.shouldHighlightSaveAs(
+                canModifyWornShape: canModifyActiveWearable,
+                hasUnsavedChanges: isActiveSlotDirty
+            )
+    }
+
+    private var navigationTitleText: String {
+        if let name = activeWearableName, !name.isEmpty {
+            return name
+        }
+        return activeSlot.code == UnifiedShapeEditorPolicy.shapeTypeCode
+            ? L10n.Shell.ShapeStudio.title.localized(in: locale)
+            : activeSlotLabel
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            categoryChipBar
-            Divider()
-            sliderListContent
+            if wornSlots.count > 1 {
+                wearableSlotChipBar
+                Divider()
+            }
+            if activeSlot.code == UnifiedShapeEditorPolicy.shapeTypeCode {
+                categoryChipBar
+                Divider()
+            }
+            editorListContent
             Divider()
             bottomActionBar
         }
         .linkpointScreenSurface()
-        .navigationTitle(wornShapeName ?? L10n.Shell.ShapeStudio.title.localized(in: locale))
+        .navigationTitle(navigationTitleText)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
@@ -412,10 +457,26 @@ struct ShapeStudioSheet: View {
             }
         }
         .task {
-            await loadWornShapeAsset()
+            if !editorState.hydrated {
+                let neutral = ShapeSliderCatalog.neutralVisualParams()
+                editorRevision.bumpIfChanged(true)
+                editorState.onAppearanceUpdate(
+                    revision: editorRevision.value,
+                    incomingParams: neutral
+                )
+                previewHover = PreviewHover(
+                    x: 0,
+                    y: 0,
+                    z: UnifiedShapeEditorPolicy.hoverHeightZ(params: neutral)
+                )
+            }
+            await loadWornWearableAsset(slot: activeSlot, forceReload: false)
             if initialOpenSaveAs {
                 openSaveAsPrompt()
             }
+        }
+        .task(id: activeSlot) {
+            await loadWornWearableAsset(slot: activeSlot, forceReload: false)
         }
         .onDisappear {
             commerceInventoryStore.clearLiveShapePreview()
@@ -428,15 +489,11 @@ struct ShapeStudioSheet: View {
             var guardState = saveSwitchGuard
             guardState.setSyncActive(newState.isActive)
             saveSwitchGuard = guardState
-            let mappedSync: ShapeSyncState
-            switch newState {
-            case .idle: mappedSync = .idle
-            case .uploading: mappedSync = .uploading
-            case .baking: mappedSync = .baking
-            case .succeeded: mappedSync = .succeeded
-            case .failed(let message, _, _): mappedSync = .failed(message: message)
+            let mapped = mapSyncState(newState)
+            editorState.onSyncStateChanged(mapped)
+            if mapped == .succeeded {
+                editorRevision.observeCompletion(editorRevision.value + 1)
             }
-            unifiedState.onSyncStateChanged(mappedSync)
         }
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .background {
@@ -469,6 +526,28 @@ struct ShapeStudioSheet: View {
         .sheet(isPresented: $showingSaveAsAlert) {
             saveShapeAsSheet
         }
+        .sheet(item: $pickingTexture) { selection in
+            InventoryAssetPickerSheetView(
+                assetType: InventoryAssetPickerLogic.assetTexture,
+                title: L10n.Shell.ShapeStudio.pickTextureTitle.formatted(
+                    in: locale,
+                    values: ["slot": selection.entry.label]
+                ),
+                onSelect: { assetId, _ in
+                    applyPickedTexture(
+                        teIndex: selection.entry.teIndex,
+                        textureId: assetId.uuidString.lowercased()
+                    )
+                    pickingTexture = nil
+                },
+                onDismiss: {
+                    pickingTexture = nil
+                }
+            )
+            .environment(commerceInventoryStore)
+            .linkpointScreenSurface()
+            .presentationDetents([.medium, .large])
+        }
         .interactiveDismissDisabled(
             BodyShapeEditorPolicy.interactiveDismissDisabled(
                 syncActive: syncState.isActive,
@@ -477,12 +556,63 @@ struct ShapeStudioSheet: View {
         )
         .accessibilityIdentifier("shape_studio_sheet")
         .linkpointSheetChrome(
-            verbatimTitle: wornShapeName ?? L10n.Shell.ShapeStudio.title.localized(in: locale),
+            verbatimTitle: navigationTitleText,
             showsDismissButton: false
         )
     }
 
     // MARK: - Subviews
+
+    private var wearableSlotChipBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(wornSlots, id: \.code) { slot in
+                    let isSelected = slot == activeSlot
+                    let isDirty = editorState.dirtySlots.contains(slot.code)
+                    wearableSlotChipButton(slot: slot, isSelected: isSelected, isDirty: isDirty)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+        }
+        .accessibilityIdentifier("shape_studio_slot_bar")
+    }
+
+    @ViewBuilder
+    private func wearableSlotChipButton(
+        slot: WearableResolutionPolicy.Slot,
+        isSelected: Bool,
+        isDirty: Bool
+    ) -> some View {
+        let label = slot.labelKey.localized(in: locale)
+        let title = isDirty ? "\(label) •" : label
+        let a11yLabel = L10n.Shell.ShapeStudio.wearableSlotA11y.formatted(
+            in: locale,
+            values: ["slot": label]
+        )
+        if isSelected {
+            Button(title) {
+                activeSlot = slot
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(!saveSwitchGuard.canSwitchLayer || syncState.isActive)
+            .frame(minWidth: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt),
+                   minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
+            .accessibilityLabel(a11yLabel)
+            .accessibilityAddTraits(.isSelected)
+            .accessibilityIdentifier("shape_studio_slot_\(slot.code)")
+        } else {
+            Button(title) {
+                activeSlot = slot
+            }
+            .buttonStyle(.bordered)
+            .disabled(!saveSwitchGuard.canSwitchLayer || syncState.isActive)
+            .frame(minWidth: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt),
+                   minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
+            .accessibilityLabel(a11yLabel)
+            .accessibilityIdentifier("shape_studio_slot_\(slot.code)")
+        }
+    }
 
     private var saveShapeAsSheet: some View {
         Form {
@@ -586,8 +716,9 @@ struct ShapeStudioSheet: View {
         }
     }
 
-    private var sliderListContent: some View {
-        List {
+    private var editorListContent: some View {
+        let interactive = !syncState.isActive && saveSwitchGuard.canSwitchLayer
+        return List {
             if syncState != .idle {
                 Section {
                     SsaAppearanceSyncBannerView(
@@ -605,7 +736,13 @@ struct ShapeStudioSheet: View {
                 }
             }
 
-            if !canModifyWornShape {
+            if loadFailureRecovery.showBanner {
+                Section {
+                    loadFailureBannerView
+                }
+            }
+
+            if !canModifyActiveWearable {
                 Section {
                     Label {
                         Text(L10n.Shell.ShapeStudio.noModifyBanner.key)
@@ -623,62 +760,198 @@ struct ShapeStudioSheet: View {
             if isLoadingAsset {
                 Section {
                     AccessibleLoadingRow(
-                        L10n.Shell.ShapeStudio.loadingWornShape.localized(in: locale),
+                        L10n.Shell.ShapeStudio.loadingWearable.formatted(
+                            in: locale,
+                            values: ["slot": activeSlotLabel]
+                        ),
                         font: .subheadline
                     )
                     .frame(minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
                 }
             }
 
-            if loadFailureRecovery.showBanner {
-                Section {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Label {
-                            Text(L10n.Shell.ShapeStudio.saveAsMessage.key)
-                                .linkpointFont(.caption)
-                                .foregroundStyle(Color.secondary)
-                        } icon: {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .foregroundStyle(theme.extra.warn.color)
-                        }
-                        HStack(spacing: 10) {
-                            if loadFailureRecovery.retry {
-                                Button(L10n.Common.retry.key) {
-                                    Task { await loadWornShapeAsset() }
-                                }
-                                .buttonStyle(.borderedProminent)
-                                .frame(minWidth: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt),
-                                       minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
-                                .accessibilityIdentifier("shape_studio_load_retry_button")
-                            }
-                            if loadFailureRecovery.saveAsCopy {
-                                Button(L10n.Shell.ShapeStudio.saveCopy.key) {
-                                    openSaveAsPrompt()
-                                }
-                                .buttonStyle(.bordered)
-                                .frame(minWidth: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt),
-                                       minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
-                                .accessibilityIdentifier("shape_studio_load_save_copy_button")
-                            }
-                        }
-                    }
-                    .accessibilityIdentifier("shape_studio_load_failure_banner")
-                }
+            if let tintSpec = activeTintSpec {
+                colorTintSection(spec: tintSpec, enabled: interactive)
             }
 
-            Section {
-                ForEach(categorySliders, id: \.id) { spec in
-                    ShapeSliderRow(
-                        spec: spec,
-                        value: sliderBinding(for: spec),
-                        enabled: !syncState.isActive && saveSwitchGuard.canSwitchLayer
-                    )
+            if activeSlot == .alpha && !activeTextureSlots.isEmpty {
+                alphaMaskSection(slots: activeTextureSlots, enabled: interactive)
+            } else if !activeTextureSlots.isEmpty {
+                texturesSection(slots: activeTextureSlots, enabled: interactive)
+            }
+
+            if hasVisibleSliders {
+                ForEach(visibleSliderGroups, id: \.category) { group in
+                    Section {
+                        ForEach(group.sliders, id: \.spec.id) { tagged in
+                            ShapeSliderRow(
+                                spec: tagged.spec,
+                                value: sliderBinding(for: tagged.spec),
+                                enabled: interactive
+                            )
+                        }
+                    } header: {
+                        Text("\(categoryLabel(group.category)) (\(group.sliders.count))")
+                    }
                 }
-            } header: {
-                Text("\(categoryLabel(selectedCategory)) (\(categorySliders.count))")
             }
         }
         .linkpointFormSurface()
+    }
+
+    private var loadFailureBannerView: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label {
+                Text(L10n.Shell.ShapeStudio.loadFailedBanner.key)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(Color.secondary)
+            } icon: {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(theme.extra.warn.color)
+            }
+            .frame(minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
+
+            HStack(spacing: 10) {
+                if loadFailureRecovery.retry {
+                    Button(L10n.Common.retry.key) {
+                        Task { await loadWornWearableAsset(slot: activeSlot, forceReload: true) }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .frame(minWidth: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt),
+                           minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
+                    .accessibilityIdentifier("shape_studio_load_retry_button")
+                }
+                if loadFailureRecovery.saveAsCopy {
+                    Button(L10n.Shell.ShapeStudio.saveCopy.key) {
+                        openSaveAsPrompt()
+                    }
+                    .buttonStyle(.bordered)
+                    .frame(minWidth: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt),
+                           minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
+                    .accessibilityIdentifier("shape_studio_load_save_copy_button")
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("shape_studio_load_failed_banner")
+    }
+
+    private func colorTintSection(
+        spec: ShapeSliderCatalog.WearableTintSpec,
+        enabled: Bool
+    ) -> some View {
+        Section {
+            HStack(spacing: 12) {
+                ColorPicker(
+                    L10n.Shell.ShapeStudio.colorTintHeader.localized(in: locale),
+                    selection: tintColorBinding(for: spec),
+                    supportsOpacity: false
+                )
+                .disabled(!enabled)
+                .frame(minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
+                .accessibilityLabel(
+                    L10n.Shell.ShapeStudio.tintColorA11y.formatted(
+                        in: locale,
+                        values: ["slot": activeSlotLabel]
+                    )
+                )
+                .accessibilityIdentifier("shape_studio_tint_picker_\(spec.slotCode)")
+
+                Button(L10n.Shell.ShapeStudio.resetTint.key) {
+                    applyTintRGB(.white, spec: spec)
+                }
+                .buttonStyle(.bordered)
+                .disabled(!enabled)
+                .frame(minWidth: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt),
+                       minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
+                .accessibilityIdentifier("shape_studio_reset_tint_\(spec.slotCode)")
+            }
+        } header: {
+            Text(L10n.Shell.ShapeStudio.colorTintHeader.key)
+        }
+    }
+
+    private func alphaMaskSection(
+        slots: [WearableTextureSlotEntry],
+        enabled: Bool
+    ) -> some View {
+        Section {
+            ForEach(slots, id: \.teIndex) { entry in
+                VStack(alignment: .leading, spacing: 6) {
+                    AccessibleSwitchRow(
+                        title: entry.label,
+                        isOn: alphaHideBinding(for: entry),
+                        summary: textureStatusLabel(for: entry),
+                        enabled: enabled,
+                        accessibilityLabelOverride: L10n.Shell.ShapeStudio.hideAlphaRegion.formatted(
+                            in: locale,
+                            values: ["region": entry.label]
+                        ),
+                        accessibilityIdentifier: "shape_studio_alpha_toggle_\(entry.teIndex)"
+                    )
+                    HStack(spacing: 8) {
+                        Button(L10n.Shell.ShapeStudio.pickTexture.key) {
+                            pickingTexture = PickingTextureSlot(entry: entry)
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(!enabled)
+                        .frame(minWidth: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt),
+                               minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
+                        .accessibilityIdentifier("shape_studio_pick_texture_\(entry.teIndex)")
+
+                        Spacer(minLength: 0)
+                    }
+                }
+            }
+        } header: {
+            Text(L10n.Shell.ShapeStudio.alphaMaskHeader.key)
+        }
+    }
+
+    private func texturesSection(
+        slots: [WearableTextureSlotEntry],
+        enabled: Bool
+    ) -> some View {
+        Section {
+            ForEach(slots, id: \.teIndex) { entry in
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(entry.label)
+                            .linkpointFont(.body)
+                        Text(textureStatusLabel(for: entry))
+                            .linkpointFont(.caption)
+                            .foregroundStyle(Color.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                    if hasCustomTexture(for: entry) {
+                        Button(L10n.Shell.ShapeStudio.clearTexture.key) {
+                            applyPickedTexture(
+                                teIndex: entry.teIndex,
+                                textureId: WearableCodecPolicy.nullUUID
+                            )
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(!enabled)
+                        .frame(minWidth: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt),
+                               minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
+                        .accessibilityIdentifier("shape_studio_clear_texture_\(entry.teIndex)")
+                    }
+
+                    Button(L10n.Shell.ShapeStudio.pickTexture.key) {
+                        pickingTexture = PickingTextureSlot(entry: entry)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!enabled)
+                    .frame(minWidth: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt),
+                           minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
+                    .accessibilityIdentifier("shape_studio_pick_texture_\(entry.teIndex)")
+                }
+                .frame(minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
+            }
+        } header: {
+            Text("\(L10n.Shell.ShapeStudio.texturesHeader.localized(in: locale)) (\(slots.count))")
+        }
     }
 
     private var bottomActionBar: some View {
@@ -727,87 +1000,286 @@ struct ShapeStudioSheet: View {
         }
     }
 
-    // MARK: - Bindings & Actions
+    // MARK: - Bindings & Helpers
+
+    private func draftOrScaffoldWearable(for slot: WearableResolutionPolicy.Slot) -> CanonicalWearable {
+        if let existing = editorState.activeWearable(slotCode: slot.code) {
+            return existing
+        }
+        return CanonicalWearable(
+            name: activeWearableName ?? slot.label,
+            typeCode: slot.code
+        )
+    }
+
+    private func currentTextureId(for entry: WearableTextureSlotEntry) -> String? {
+        ShapeSliderCatalog.effectiveTextureId(
+            teIndex: entry.teIndex,
+            draft: editorState.draftWearables[activeSlot.code],
+            saved: editorState.savedWearables[activeSlot.code]
+        )
+    }
+
+    private func hasCustomTexture(for entry: WearableTextureSlotEntry) -> Bool {
+        guard let raw = currentTextureId(for: entry)?.lowercased(), !raw.isEmpty else {
+            return false
+        }
+        return raw != WearableCodecPolicy.nullUUID
+            && raw != AvatarTextureSlotRegistryPolicy.defaultAssetId
+            && raw != AvatarTextureSlotRegistryPolicy.invisibleAssetId
+    }
+
+    private func textureStatusLabel(for entry: WearableTextureSlotEntry) -> String {
+        guard let raw = currentTextureId(for: entry)?.lowercased(), !raw.isEmpty else {
+            return L10n.Shell.ShapeStudio.textureStatusDefault.localized(in: locale)
+        }
+        if raw == AvatarTextureSlotRegistryPolicy.invisibleAssetId {
+            return L10n.Shell.ShapeStudio.textureStatusInvisible.localized(in: locale)
+        }
+        if raw == WearableCodecPolicy.nullUUID || raw == AvatarTextureSlotRegistryPolicy.defaultAssetId {
+            return L10n.Shell.ShapeStudio.textureStatusDefault.localized(in: locale)
+        }
+        let shortId = String(raw.prefix(8))
+        return L10n.Shell.ShapeStudio.textureStatusCustom.formatted(
+            in: locale,
+            values: ["id": shortId]
+        )
+    }
 
     private func sliderBinding(for spec: ShapeSliderSpec) -> Binding<Float> {
         Binding<Float>(
             get: {
-                Float(BodyShapeEditorPolicy.readSlider(visualParams: visualParams, spec: spec))
+                if let active = editorState.activeWearable(slotCode: activeSlot.code),
+                   active.parameterValue(spec.resolvedWearableParamId) != nil {
+                    return Float(active.readSliderNormalized(spec))
+                }
+                return Float(BodyShapeEditorPolicy.readSlider(visualParams: currentParams, spec: spec))
             },
             set: { newValue in
-                guard visualParams.indices.contains(spec.paramIndex) else { return }
-                let before = visualParams
-                visualParams[spec.paramIndex] = ShapeSliderCatalog.normalizedToByte(Double(newValue))
-                if !isRestoringHistory {
-                    editHistory.recordTransition(before: before, after: visualParams)
+                let beforeParams = currentParams
+                let beforeDraft = editorState.activeWearable(slotCode: activeSlot.code)
+                var nextParams = WearableCodecPolicy.ensureStandardParamArray(beforeParams)
+                if nextParams.indices.contains(spec.paramIndex) {
+                    nextParams[spec.paramIndex] = ShapeSliderCatalog.normalizedToByte(Double(newValue))
                 }
-                unifiedState.onWearableEdited(
-                    slotCode: UnifiedShapeEditorPolicy.shapeTypeCode,
-                    draft: unifiedState.activeWearable(
-                        slotCode: UnifiedShapeEditorPolicy.shapeTypeCode
-                    ),
-                    nextParams: visualParams
-                )
                 previewHover = UnifiedShapeEditorPolicy.resolvePreviewHover(
                     edited: spec,
-                    params: visualParams,
+                    params: nextParams,
                     previous: previewHover
                 )
-                commerceInventoryStore.updateLiveShapePreview(visualParams: visualParams)
+                if spec.paramIndex != UnifiedShapeEditorPolicy.idxHover,
+                   spec.id != UnifiedShapeEditorPolicy.paramIdHover,
+                   beforeParams.indices.contains(UnifiedShapeEditorPolicy.idxHover),
+                   nextParams.indices.contains(UnifiedShapeEditorPolicy.idxHover) {
+                    nextParams[UnifiedShapeEditorPolicy.idxHover] = beforeParams[UnifiedShapeEditorPolicy.idxHover]
+                }
+                let nextDraft = draftOrScaffoldWearable(for: activeSlot)
+                    .withSliderNormalized(spec, Double(newValue))
+                recordAndApplyEdit(
+                    beforeParams: beforeParams,
+                    beforeDraft: beforeDraft,
+                    nextParams: nextParams,
+                    nextDraft: nextDraft
+                )
             }
         )
     }
 
-    private func loadWornShapeAsset() async {
-        guard let worn = wornShape,
+    private func tintColorBinding(for spec: ShapeSliderCatalog.WearableTintSpec) -> Binding<Color> {
+        Binding<Color>(
+            get: {
+                let rgb = spec.readRGB(
+                    from: editorState.activeWearable(slotCode: activeSlot.code),
+                    visualParams: currentParams
+                )
+                return Color(red: rgb.red, green: rgb.green, blue: rgb.blue)
+            },
+            set: { newColor in
+                let rgb = extractRGB(from: newColor)
+                applyTintRGB(rgb, spec: spec)
+            }
+        )
+    }
+
+    private func extractRGB(from color: Color) -> ShapeSliderCatalog.WearableTintRGB {
+        #if canImport(UIKit)
+            var red: CGFloat = 1
+            var green: CGFloat = 1
+            var blue: CGFloat = 1
+            var alpha: CGFloat = 1
+            if UIColor(color).getRed(&red, green: &green, blue: &blue, alpha: &alpha) {
+                return ShapeSliderCatalog.WearableTintRGB(
+                    red: Double(red),
+                    green: Double(green),
+                    blue: Double(blue)
+                )
+            }
+        #endif
+        return .white
+    }
+
+    private func applyTintRGB(
+        _ rgb: ShapeSliderCatalog.WearableTintRGB,
+        spec: ShapeSliderCatalog.WearableTintSpec
+    ) {
+        let beforeParams = currentParams
+        let beforeDraft = editorState.activeWearable(slotCode: activeSlot.code)
+        let nextParams = spec.applyRGBToVisualParams(rgb, base: beforeParams)
+        let nextDraft = spec.applyRGB(rgb, to: draftOrScaffoldWearable(for: activeSlot))
+        recordAndApplyEdit(
+            beforeParams: beforeParams,
+            beforeDraft: beforeDraft,
+            nextParams: nextParams,
+            nextDraft: nextDraft
+        )
+    }
+
+    private func alphaHideBinding(for entry: WearableTextureSlotEntry) -> Binding<Bool> {
+        Binding<Bool>(
+            get: {
+                guard let wearable = editorState.activeWearable(slotCode: activeSlot.code) else {
+                    return false
+                }
+                return ShapeSliderCatalog.isAlphaRegionHidden(
+                    wearable: wearable,
+                    teIndex: entry.teIndex
+                )
+            },
+            set: { hidden in
+                let beforeParams = currentParams
+                let beforeDraft = editorState.activeWearable(slotCode: activeSlot.code)
+                let nextDraft = ShapeSliderCatalog.withAlphaRegionHidden(
+                    wearable: draftOrScaffoldWearable(for: activeSlot),
+                    teIndex: entry.teIndex,
+                    hidden: hidden
+                )
+                recordAndApplyEdit(
+                    beforeParams: beforeParams,
+                    beforeDraft: beforeDraft,
+                    nextParams: beforeParams,
+                    nextDraft: nextDraft
+                )
+            }
+        )
+    }
+
+    private func applyPickedTexture(teIndex: Int, textureId: String) {
+        let beforeParams = currentParams
+        let beforeDraft = editorState.activeWearable(slotCode: activeSlot.code)
+        let nextDraft = draftOrScaffoldWearable(for: activeSlot)
+            .withTexture(teIndex, textureId)
+        recordAndApplyEdit(
+            beforeParams: beforeParams,
+            beforeDraft: beforeDraft,
+            nextParams: beforeParams,
+            nextDraft: nextDraft
+        )
+    }
+
+    private func recordAndApplyEdit(
+        beforeParams: [UInt8],
+        beforeDraft: CanonicalWearable?,
+        nextParams: [UInt8],
+        nextDraft: CanonicalWearable
+    ) {
+        let beforeSnap = WearableEditorHistorySnapshot(
+            slotCode: activeSlot.code,
+            visualParams: beforeParams,
+            draftWearable: beforeDraft
+        )
+        let afterSnap = WearableEditorHistorySnapshot(
+            slotCode: activeSlot.code,
+            visualParams: nextParams,
+            draftWearable: nextDraft
+        )
+        editorState.onWearableEdited(
+            slotCode: activeSlot.code,
+            draft: nextDraft,
+            nextParams: nextParams
+        )
+        if !isRestoringHistory {
+            editHistory.recordTransition(before: beforeSnap, after: afterSnap)
+        }
+        if UnifiedShapeEditorPolicy.canApplyPreview(hasPreviousAppearance: editorState.hydrated) {
+            commerceInventoryStore.updateLiveShapePreview(visualParams: nextParams)
+        }
+    }
+
+    // MARK: - Loading & Lifecycle
+
+    private func loadWornWearableAsset(
+        slot: WearableResolutionPolicy.Slot,
+        forceReload: Bool
+    ) async {
+        if !forceReload, case .loaded = editorState.loadState(slotCode: slot.code) {
+            return
+        }
+        guard let worn = commerceInventoryStore.wornWearableEntry(for: slot),
               worn.assetId != WearablesController.nullUUID else {
             return
         }
-        isLoadingAsset = true
-        unifiedState.onWearableLoading(slotCode: UnifiedShapeEditorPolicy.shapeTypeCode)
-        defer { isLoadingAsset = false }
+        editorState.onWearableLoading(slotCode: slot.code)
 
-        if let parsed = await commerceInventoryStore.fetchWornShapeAsset(assetId: worn.assetId) {
-            parsedExistingAsset = parsed
-            existingFetchFailed = false
-            let loadedBytes = ShapeSliderCatalog.visualParams(from: parsed, sliders: sliders)
-            visualParams = loadedBytes
-            savedBaseline = loadedBytes
-            let loadedWearable = CanonicalWearable(
-                name: wornShapeName ?? "",
-                typeCode: UnifiedShapeEditorPolicy.shapeTypeCode
+        if let canonical = await commerceInventoryStore.fetchWornWearableAsset(
+            slot: slot,
+            assetId: worn.assetId
+        ) {
+            var syncedParams = canonical.applyToVisualParams(
+                base: currentParams,
+                specs: ShapeSliderCatalog.allWearableSliderSpecs
             )
-            unifiedState.onWearableLoaded(
-                slotCode: UnifiedShapeEditorPolicy.shapeTypeCode,
-                wearable: loadedWearable,
-                syncedParams: loadedBytes
+            if let tintSpec = ShapeSliderCatalog.tintSpec(forSlotCode: slot.code) {
+                let rgb = tintSpec.readRGB(from: canonical, visualParams: syncedParams)
+                syncedParams = tintSpec.applyRGBToVisualParams(rgb, base: syncedParams)
+            }
+            editorState.onWearableLoaded(
+                slotCode: slot.code,
+                wearable: canonical,
+                syncedParams: syncedParams
             )
             previewHover = UnifiedShapeEditorPolicy.resolvePreviewHover(
                 edited: nil,
-                params: loadedBytes,
+                params: syncedParams,
                 previous: previewHover
             )
             editHistory.clear()
-            editHistory.push(loadedBytes)
-            commerceInventoryStore.updateLiveShapePreview(visualParams: loadedBytes)
-        } else {
-            existingFetchFailed = true
-            unifiedState.onWearableLoadFailed(
-                slotCode: UnifiedShapeEditorPolicy.shapeTypeCode
+            editHistory.push(
+                WearableEditorHistorySnapshot(
+                    slotCode: slot.code,
+                    visualParams: syncedParams,
+                    draftWearable: canonical
+                )
             )
+            if UnifiedShapeEditorPolicy.canApplyPreview(hasPreviousAppearance: editorState.hydrated) {
+                commerceInventoryStore.updateLiveShapePreview(visualParams: syncedParams)
+            }
+        } else {
+            editorState.onWearableLoadFailed(slotCode: slot.code, reason: nil)
+        }
+    }
+
+    private func mapSyncState(_ state: SsaAppearanceSyncState) -> ShapeSyncState {
+        switch state {
+        case .idle:
+            return .idle
+        case .uploading:
+            return .uploading
+        case .baking:
+            return .baking
+        case .succeeded:
+            return .succeeded
+        case .failed(let message, _, _):
+            return .failed(message: message)
         }
     }
 
     private func openSaveAsPrompt() {
-        saveAsNameDraft = BodyShapeEditorPolicy.defaultSaveAsName(wornShapeName)
+        saveAsNameDraft = BodyShapeEditorPolicy.defaultSaveAsName(activeWearableName ?? activeSlotLabel)
         saveAsDescriptionDraft = ""
         showingSaveAsAlert = true
     }
 
     private func requestClose() {
-        // Live state at tap time (syncState/hasUnsavedChanges
-        // are computed from current store/@State), and no
-        // close at all while an upload/bake is in flight.
         switch BodyShapeEditorPolicy.closeDecision(
             syncActive: syncState.isActive,
             hasUnsavedChanges: hasUnsavedChanges
@@ -823,31 +1295,67 @@ struct ShapeStudioSheet: View {
     }
 
     private func requestResetToNeutral() {
-        if hasUnsavedChanges {
+        if isActiveSlotDirty {
             pendingLeaveAction = .resetNeutral
             showingUnsavedPrompt = true
         } else {
-            let before = visualParams
-            visualParams = ShapeSliderCatalog.neutralVisualParams(sliders: sliders)
-            editHistory.recordTransition(before: before, after: visualParams)
-            commerceInventoryStore.updateLiveShapePreview(visualParams: visualParams)
+            resetActiveSlotToNeutral()
         }
+    }
+
+    private func resetActiveSlotToNeutral() {
+        let beforeParams = currentParams
+        let beforeDraft = editorState.activeWearable(slotCode: activeSlot.code)
+        var nextParams = WearableCodecPolicy.ensureStandardParamArray(beforeParams)
+        var nextDraft = draftOrScaffoldWearable(for: activeSlot)
+        for entry in activeSlotSpecs {
+            let neutral = entry.spec.defaultNormalized
+            if nextParams.indices.contains(entry.spec.paramIndex) {
+                nextParams[entry.spec.paramIndex] = ShapeSliderCatalog.normalizedToByte(neutral)
+            }
+            nextDraft = nextDraft.withSliderNormalized(entry.spec, neutral)
+        }
+        if let tintSpec = activeTintSpec {
+            nextParams = tintSpec.applyRGBToVisualParams(.white, base: nextParams)
+            nextDraft = tintSpec.applyRGB(.white, to: nextDraft)
+        }
+        previewHover = UnifiedShapeEditorPolicy.resolvePreviewHover(
+            edited: nil,
+            params: nextParams,
+            previous: previewHover
+        )
+        recordAndApplyEdit(
+            beforeParams: beforeParams,
+            beforeDraft: beforeDraft,
+            nextParams: nextParams,
+            nextDraft: nextDraft
+        )
     }
 
     private func performUndo() {
         guard let restored = editHistory.undo() else { return }
-        isRestoringHistory = true
-        visualParams = restored
-        isRestoringHistory = false
-        commerceInventoryStore.updateLiveShapePreview(visualParams: restored)
+        restoreHistorySnapshot(restored)
     }
 
     private func performRedo() {
         guard let restored = editHistory.redo() else { return }
+        restoreHistorySnapshot(restored)
+    }
+
+    private func restoreHistorySnapshot(_ snapshot: WearableEditorHistorySnapshot) {
         isRestoringHistory = true
-        visualParams = restored
+        if let restoredSlot = WearableResolutionPolicy.Slot.fromCode(snapshot.slotCode) {
+            activeSlot = restoredSlot
+        }
+        editorState.onWearableEdited(
+            slotCode: snapshot.slotCode,
+            draft: snapshot.draftWearable,
+            nextParams: snapshot.visualParams
+        )
         isRestoringHistory = false
-        commerceInventoryStore.updateLiveShapePreview(visualParams: restored)
+        if UnifiedShapeEditorPolicy.canApplyPreview(hasPreviousAppearance: editorState.hydrated) {
+            commerceInventoryStore.updateLiveShapePreview(visualParams: snapshot.visualParams)
+        }
     }
 
     private func applyPendingLeaveAction() {
@@ -855,11 +1363,20 @@ struct ShapeStudioSheet: View {
         pendingLeaveAction = nil
         switch action {
         case .resetNeutral:
-            let before = visualParams
-            visualParams = ShapeSliderCatalog.neutralVisualParams(sliders: sliders)
-            editHistory.recordTransition(before: before, after: visualParams)
-            commerceInventoryStore.updateLiveShapePreview(visualParams: visualParams)
+            if let baseline = editorState.baselineParams {
+                editorState.onWearableDiscarded(
+                    slotCode: activeSlot.code,
+                    restoredParams: baseline
+                )
+            }
+            resetActiveSlotToNeutral()
         case .switchTab:
+            if let baseline = editorState.baselineParams {
+                editorState.onWearableDiscarded(
+                    slotCode: activeSlot.code,
+                    restoredParams: baseline
+                )
+            }
             commerceInventoryStore.clearLiveShapePreview()
             dismiss()
         case .none:
@@ -874,10 +1391,10 @@ struct ShapeStudioSheet: View {
         var guardState = saveSwitchGuard
         let snapshot = guardState.beginSave(
             operation: operation,
-            slot: 0,
-            itemID: nil,
+            slot: activeSlot.code,
+            itemID: activeWornEntry?.itemId.uuidString,
             displayName: displayName,
-            visualParams: visualParams
+            visualParams: currentParams
         )
         saveSwitchGuard = guardState
         return snapshot
@@ -892,30 +1409,66 @@ struct ShapeStudioSheet: View {
         return finished
     }
 
+    private func collectEditedParameters(
+        visualParams: [UInt8],
+        wearable: CanonicalWearable?
+    ) -> [Int: Double] {
+        var result = ShapeSliderCatalog.wearableParameters(
+            from: visualParams,
+            sliders: activeSlotSpecs.map(\.spec)
+        )
+        if let wearable {
+            for param in wearable.parameters {
+                result[param.id] = Double(param.value)
+            }
+        }
+        if let tintSpec = activeTintSpec {
+            let rgb = tintSpec.readRGB(from: wearable, visualParams: visualParams)
+            result[tintSpec.redParamId] = rgb.red
+            result[tintSpec.greenParamId] = rgb.green
+            result[tintSpec.blueParamId] = rgb.blue
+        }
+        return result
+    }
+
+    private func collectEditedTextures(
+        wearable: CanonicalWearable?
+    ) -> [Int: String] {
+        guard let wearable else { return [:] }
+        var result: [Int: String] = [:]
+        for tex in wearable.textures {
+            result[tex.teIndex] = tex.textureId
+        }
+        return result
+    }
+
     @discardableResult
     private func performSaveInPlace() async -> Bool {
+        let slot = activeSlot
         guard let snapshot = beginGuardedSave(
             operation: .saveInPlace,
-            displayName: wornShapeName ?? "Shape"
+            displayName: activeWearableName ?? slot.label
         ) else { return false }
-        let editedParams = ShapeSliderCatalog.wearableParameters(
-            from: snapshot.visualParams,
-            sliders: sliders
+        let draft = editorState.activeWearable(slotCode: slot.code)
+        let editedParams = collectEditedParameters(
+            visualParams: snapshot.visualParams,
+            wearable: draft
         )
-        let outcome = await commerceInventoryStore.saveEditedShape(
+        let editedTextures = collectEditedTextures(wearable: draft)
+        editorState.onSyncStarted()
+        let outcome = await commerceInventoryStore.saveEditedWearable(
+            slot: slot,
             editedParams: editedParams,
+            editedTextures: editedTextures,
             saveAsNew: false,
-            existingAsset: parsedExistingAsset,
-            existingFetchFailed: existingFetchFailed
+            existingWearable: draft,
+            existingFetchFailed: isActiveSlotLoadFailed
         )
-        let finished = finishGuardedSave(snapshot)
-        if case .success = outcome.result, let finished {
-            savedBaseline = finished.visualParams
-            unifiedState.onWearableSaved(
-                slotCode: UnifiedShapeEditorPolicy.shapeTypeCode,
-                saved: unifiedState.activeWearable(
-                    slotCode: UnifiedShapeEditorPolicy.shapeTypeCode
-                )
+        _ = finishGuardedSave(snapshot)
+        if case .success = outcome.result {
+            editorState.onWearableSaved(
+                slotCode: slot.code,
+                saved: outcome.savedWearable ?? draft
             )
             return true
         }
@@ -935,35 +1488,36 @@ struct ShapeStudioSheet: View {
     }
 
     private func performSaveAs(rawName: String, rawDescription: String) async {
-        let sanitizedName = BodyShapeEditorPolicy.sanitizeSaveAsName(rawName) ?? "Custom Shape"
+        let slot = activeSlot
+        let fallbackName = "Custom \(slot.label)"
+        let sanitizedName = BodyShapeEditorPolicy.sanitizeSaveAsName(rawName) ?? fallbackName
         let sanitizedDesc = BodyShapeEditorPolicy.sanitizeSaveAsDescription(rawDescription)
         guard let snapshot = beginGuardedSave(
             operation: .saveAsCopy,
             displayName: sanitizedName
         ) else { return }
-        let editedParams = ShapeSliderCatalog.wearableParameters(
-            from: snapshot.visualParams,
-            sliders: sliders
+        let draft = editorState.activeWearable(slotCode: slot.code)
+        let editedParams = collectEditedParameters(
+            visualParams: snapshot.visualParams,
+            wearable: draft
         )
-        let outcome = await commerceInventoryStore.saveEditedShape(
+        let editedTextures = collectEditedTextures(wearable: draft)
+        editorState.onSyncStarted()
+        let outcome = await commerceInventoryStore.saveEditedWearable(
+            slot: slot,
             editedParams: editedParams,
+            editedTextures: editedTextures,
             saveAsNew: true,
-            newShapeName: sanitizedName,
-            newShapeDescription: sanitizedDesc.isEmpty ? nil : sanitizedDesc,
-            existingAsset: parsedExistingAsset,
-            existingFetchFailed: existingFetchFailed
+            newName: sanitizedName,
+            newDescription: sanitizedDesc.isEmpty ? nil : sanitizedDesc,
+            existingWearable: draft,
+            existingFetchFailed: isActiveSlotLoadFailed
         )
-        let finished = finishGuardedSave(snapshot)
-        if case .success = outcome.result, let finished {
-            savedBaseline = finished.visualParams
-            existingFetchFailed = false
-            unifiedState.onWearableSaved(
-                slotCode: UnifiedShapeEditorPolicy.shapeTypeCode,
-                saved: CanonicalWearable(
-                    name: sanitizedName,
-                    description: sanitizedDesc,
-                    typeCode: UnifiedShapeEditorPolicy.shapeTypeCode
-                )
+        _ = finishGuardedSave(snapshot)
+        if case .success = outcome.result {
+            editorState.onWearableSaved(
+                slotCode: slot.code,
+                saved: outcome.savedWearable ?? draft
             )
         }
     }

@@ -109,7 +109,7 @@
       }
     ]
   },
-  "max_unwired_policy_symbols": 1906,
+  "max_unwired_policy_symbols": 1898,
   "unwired_policy_symbols": {
     "Linkpoint/AgentWearablesCofSyncPolicy.swift": [
       "AgentWearablesCofSyncPolicy.decodedEntryCount",
@@ -1933,7 +1933,6 @@
       "SsaShapeSaveBakePolicy.mandatorySlotCodes",
       "SsaShapeSaveBakePolicy.permAll",
       "SsaShapeSaveBakePolicy.viewerAssetCap",
-      "SsaShapeSaveBakePolicy.viewerAssetParam",
       "SsaShapeSaveBakePolicy.wantedCapsAdded",
       "SsaShapeSaveBakePolicy.wearableVersion"
     ],
@@ -2201,13 +2200,7 @@
       "WaterMaterialDriverPolicy.worldBindForwarding"
     ],
     "Linkpoint/WearableCodecPolicy.swift": [
-      "CanonicalWearable.applyToVisualParams",
-      "CanonicalWearable.parameterValue",
-      "CanonicalWearable.readSliderNormalized",
       "CanonicalWearable.serializeData",
-      "CanonicalWearable.withParameter",
-      "CanonicalWearable.withSliderNormalized",
-      "CanonicalWearable.withTexture",
       "CanonicalWearable.withVisualParams",
       "WearableCodecPolicy.createDefault",
       "WearableCodecPolicy.formatMask",
@@ -2221,7 +2214,6 @@
     ],
     "Linkpoint/WearableLinkFetchPolicy.swift": [
       "WearableLinkFetchPolicy.couldNotLoadNotice",
-      "WearableLinkFetchPolicy.effectiveAssetId",
       "WearableLinkFetchPolicy.fetchBatchSize",
       "WearableLinkFetchPolicy.fetchBatches",
       "WearableLinkFetchPolicy.fetchInventory2Cap",
