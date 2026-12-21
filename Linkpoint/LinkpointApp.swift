@@ -1943,17 +1943,18 @@ struct ContentView: View {
                             outboxPendingCount = scope.isEmpty
                                 ? 0
                                 : OfflineOutboxStore.shared.pendingCount(accountScope: scope)
+                        },
+                        content: {
+                            OfflineOutboxReviewSheet(
+                                accountScope: activeOutboxAccountScope,
+                                onComplete: {
+                                    outboxReviewSheetOpen = false
+                                    outboxPendingCount = 0
+                                }
+                            )
+                            .linkpointScreenSurface()
                         }
-                    ) {
-                        OfflineOutboxReviewSheet(
-                            accountScope: activeOutboxAccountScope,
-                            onComplete: {
-                                outboxReviewSheetOpen = false
-                                outboxPendingCount = 0
-                            }
-                        )
-                        .linkpointScreenSurface()
-                    }
+                    )
             } else if lifecycleStore.isAutoReconnecting {
                 ReconnectingView(
                     statusText: lifecycleStore.reconnectingStatusText,

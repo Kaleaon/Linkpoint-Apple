@@ -897,14 +897,15 @@ struct LoginView: View {
         }
         .sheet(
             isPresented: $offlineHubSheetOpen,
-            onDismiss: { refreshOfflineOutboxPendingCount() }
-        ) {
-            OfflineCompanionHubView(
-                accountOptions: offlineHubAccountOptions,
-                initialScope: currentOfflineOutboxScope
-            )
-            .linkpointScreenSurface()
-        }
+            onDismiss: { refreshOfflineOutboxPendingCount() },
+            content: {
+                OfflineCompanionHubView(
+                    accountOptions: offlineHubAccountOptions,
+                    initialScope: currentOfflineOutboxScope
+                )
+                .linkpointScreenSurface()
+            }
+        )
         .destructiveConfirmation($pendingDestructiveAction)
         .onAppear {
             lifecycleStore.refreshDiagnosticsState()
