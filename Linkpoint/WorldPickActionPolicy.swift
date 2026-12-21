@@ -534,6 +534,10 @@ struct WorldBuildSelectionState: Equatable, Sendable {
         selectedLocalIds.count >= 2 && !editLinked
     }
 
+    var canAlign: Bool {
+        selectedLocalIds.count >= 2
+    }
+
     var canUnlink: Bool {
         !selectedLocalIds.isEmpty
     }

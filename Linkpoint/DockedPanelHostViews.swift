@@ -3520,6 +3520,20 @@ struct DockedPhotoToolsPanelHost: View {
                 .disabled(!renderingSettingsStore.viewportPhotoToolsAvailable)
                 .accessibilityLabel(L10n.Shell.VisualLens.launchFromPhotoTools.key)
                 .accessibilityIdentifier("photo_tools_visual_lens_button")
+
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Docked.photoToolsFreezeFrameTitle.localized(in: locale),
+                    isOn: Binding(
+                        get: { cameraDirectorStore.freezeFrameEnabled },
+                        set: { next in
+                            cameraDirectorStore.setFreezeFrameEnabled(next)
+                        }
+                    ),
+                    summary: L10n.Shell.Docked.photoToolsFreezeFrameSummary.localized(in: locale),
+                    accessibilityIdentifier: "photo_tools_freeze_frame_toggle"
+                )
+                .frame(minHeight: 44)
+                .disabled(!renderingSettingsStore.viewportPhotoToolsAvailable || cameraDirectorStore.directorIsRecording)
             } header: {
                 Text(L10n.Shell.Docked.environmentAndSnapshotTools.key)
                     .accessibilityAddTraits(.isHeader)
@@ -3823,6 +3837,9 @@ struct DockedPhotoToolsPanelHost: View {
                 identifiers: DepthOfFieldControlIdentifiers(
                     toggle: "photo_tools_dof_toggle",
                     thermalNotice: "photo_tools_dof_thermal_notice",
+                    focusModePrefix: "photo_tools_dof_mode_",
+                    focusLockButton: "photo_tools_dof_focus_lock_button",
+                    liveFocusReadout: "photo_tools_dof_live_focus_readout",
                     focusSlider: "photo_tools_dof_focus_slider",
                     fStopSlider: "photo_tools_dof_fstop_slider"
                 ),
