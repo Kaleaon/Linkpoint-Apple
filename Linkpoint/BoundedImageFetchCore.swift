@@ -5,6 +5,10 @@ import Foundation
 #if canImport(FoundationNetworking)
     import FoundationNetworking
 #endif
+#if canImport(ImageIO) && (canImport(UIKit) || canImport(AppKit))
+    import CoreGraphics
+    import ImageIO
+#endif
 
 /// Shared `@MainActor` engine for bounded HTTP image downloads, positive and
 /// negative `MapTileLRUCache` storage, `EndpointPolicySessionHolder` lifecycle
@@ -15,6 +19,13 @@ import Foundation
 @MainActor
 final class BoundedImageFetchCore {
     typealias DataFetcher = @Sendable (URL) async throws -> Data
+
+    private struct CachedEntry {
+        let data: Data
+        #if canImport(ImageIO) && (canImport(UIKit) || canImport(AppKit))
+            let image: PlatformImage?
+        #endif
+    }
 
     struct PrioritizedRequest {
         let key: String
@@ -47,13 +58,22 @@ final class BoundedImageFetchCore {
     private(set) var revision: Int = 0
 
     /// Optional callback invoked on `@MainActor` whenever `revision` changes so
-    /// `@Observable` wrapper loaders can bump their own tracked `revision`.
+    /// `@Observable` wrapper loaders can bump or coalesce their tracked `revision`.
     var onRevisionChange: (() -> Void)?
 
-    private let cache: MapTileLRUCache<Data>
+    /// Optional callback invoked on `@MainActor` when both `inFlight` and
+    /// `pendingQueue` become empty after a task finishes.
+    var onIdle: (() -> Void)?
+
+    /// Optional test hook invoked whenever off-main image decoding runs,
+    /// passing `Thread.isMainThread` so benchmarks can assert off-main execution.
+    var onImageDecode: (@Sendable (Bool) -> Void)?
+
+    private let cache: MapTileLRUCache<CachedEntry>
     private let failedCache: MapTileLRUCache<Bool>
     private let sessionHolder: EndpointPolicySessionHolder
     private let customFetcher: DataFetcher?
+    private let decodeImagesOffMain: Bool
     private var inFlight: [String: ActiveTask] = [:]
     private var pendingQueue: [PendingRequest] = []
     private var pendingKeys: Set<String> = []
@@ -87,9 +107,10 @@ final class BoundedImageFetchCore {
         endpointSecurityPolicy: EndpointSecurityPolicy = .publicOnly,
         timeoutIntervalForRequest: TimeInterval? = nil,
         timeoutIntervalForResource: TimeInterval? = nil,
+        decodeImagesOffMain: Bool = false,
         fetcher: DataFetcher? = nil
     ) {
-        self.cache = MapTileLRUCache<Data>(maxEntries: max(1, maxEntries))
+        self.cache = MapTileLRUCache<CachedEntry>(maxEntries: max(1, maxEntries))
         self.failedCache = MapTileLRUCache<Bool>(maxEntries: max(1, maxFailedEntries))
         self.maxConcurrentFetches = max(1, maxConcurrentFetches)
         self.sessionHolder = EndpointPolicySessionHolder(
@@ -97,6 +118,7 @@ final class BoundedImageFetchCore {
             timeoutIntervalForRequest: timeoutIntervalForRequest,
             timeoutIntervalForResource: timeoutIntervalForResource
         )
+        self.decodeImagesOffMain = decodeImagesOffMain
         self.customFetcher = fetcher
     }
 
@@ -115,8 +137,16 @@ final class BoundedImageFetchCore {
     }
 
     func cachedData(forKey key: String) -> Data? {
-        cache.get(key)
+        cache.get(key)?.data
     }
+
+    #if canImport(ImageIO) && (canImport(UIKit) || canImport(AppKit))
+        /// O(1) lookup of a pre-decoded `PlatformImage` stored alongside raw `Data`.
+        /// Performs zero main-thread decoding.
+        func cachedImage(forKey key: String) -> PlatformImage? {
+            cache.get(key)?.image
+        }
+    #endif
 
     /// Updates the active `EndpointSecurityPolicy`, cancelling in-flight and
     /// queued requests, clearing positive and negative caches, invalidating the
@@ -285,19 +315,45 @@ final class BoundedImageFetchCore {
         nextTaskID &+= 1
         let taskID = nextTaskID
         let fetcher = customFetcher ?? Self.makeDefaultFetcher(sessionHolder: sessionHolder)
+        let shouldDecodeOffMain = decodeImagesOffMain
+        let decodeHook = onImageDecode
         let task = Task { @MainActor [weak self] in
+            var removedFromInFlight = false
             defer {
                 if let self {
-                    if self.inFlight[key]?.id == taskID {
+                    if !removedFromInFlight, self.inFlight[key]?.id == taskID {
                         self.inFlight.removeValue(forKey: key)
                     }
                     self.drainPendingQueue()
+                    if self.inFlight.isEmpty, self.pendingQueue.isEmpty {
+                        self.onIdle?()
+                    }
                 }
             }
             do {
                 let data = try await fetcher(url)
                 guard !Task.isCancelled, let self, self.inFlight[key]?.id == taskID else { return }
-                self.cache.put(key, data)
+                #if canImport(ImageIO) && (canImport(UIKit) || canImport(AppKit))
+                    let platformImage: PlatformImage?
+                    if shouldDecodeOffMain {
+                        let cgImage = await MapTileImageDecoder.decodeCGImageOffMain(
+                            from: data,
+                            onDecode: decodeHook
+                        )
+                        guard !Task.isCancelled, self.inFlight[key]?.id == taskID else { return }
+                        platformImage = cgImage.map(MapTileImageDecoder.makePlatformImage(from:))
+                    } else {
+                        platformImage = nil
+                    }
+                    self.cache.put(key, CachedEntry(data: data, image: platformImage))
+                #else
+                    _ = shouldDecodeOffMain
+                    _ = decodeHook
+                    self.cache.put(key, CachedEntry(data: data))
+                #endif
+                self.inFlight.removeValue(forKey: key)
+                removedFromInFlight = true
+                self.drainPendingQueue()
                 self.notifyRevisionChanged()
             } catch is CancellationError {
                 return

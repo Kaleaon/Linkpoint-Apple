@@ -2325,4 +2325,82 @@ final class WorldMapGridSearchTeleportTests: XCTestCase {
             XCTFail("Expected .unsupported for PendingBaseDirectorySearchGateway classified detail")
         }
     }
+
+    @MainActor
+    func testTeleportStoreLoadMapTileImageOffMainDecodeBoundedLRUAndClear() async throws {
+        #if canImport(ImageIO) && (canImport(UIKit) || canImport(AppKit))
+            final class DecodeCounter: @unchecked Sendable {
+                private let lock = NSLock()
+                private var total = 0
+                private var mainThread = 0
+
+                func record(isMainThread: Bool) {
+                    lock.lock()
+                    total += 1
+                    if isMainThread {
+                        mainThread += 1
+                    }
+                    lock.unlock()
+                }
+
+                func snapshot() -> (total: Int, mainThread: Int) {
+                    lock.lock()
+                    defer { lock.unlock() }
+                    return (total, mainThread)
+                }
+            }
+
+            let pngData = Data([
+                0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+                0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+                0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x04,
+                0x08, 0x02, 0x00, 0x00, 0x00, 0x26, 0x93, 0x09,
+                0x29, 0x00, 0x00, 0x00, 0x10, 0x49, 0x44, 0x41,
+                0x54, 0x78, 0x9C, 0x63, 0x50, 0x48, 0x58, 0x00,
+                0x47, 0x0C, 0xC4, 0x71, 0x00, 0xCC, 0x43, 0x12,
+                0x01, 0xB0, 0xB4, 0x9C, 0xD7, 0x00, 0x00, 0x00,
+                0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60,
+                0x82,
+            ])
+
+            let store = TeleportStore()
+            let counter = DecodeCounter()
+            store.onMapTileImageDecode = { isMainThread in
+                counter.record(isMainThread: isMainThread)
+            }
+            store.configureMapServerURL("https://tiles.mygrid.example/maps/", gridKey: "agni")
+            store.worldMapTileStore.storeTileData(pngData, x: 1000, y: 1000, zoomLevel: 1)
+
+            // First call decodes off @MainActor and caches the PlatformImage.
+            let first = try XCTUnwrap(await store.loadMapTileImage(x: 1000, y: 1000, zoomLevel: 1))
+            let afterFirst = counter.snapshot()
+            XCTAssertEqual(afterFirst.total, 1)
+            XCTAssertEqual(afterFirst.mainThread, 0)
+            XCTAssertEqual(store.cachedMapTileImageCount, 1)
+
+            // Second call returns the exact cached PlatformImage without re-decoding.
+            let second = try XCTUnwrap(await store.loadMapTileImage(x: 1000, y: 1000, zoomLevel: 1))
+            XCTAssertTrue(first === second)
+            XCTAssertEqual(counter.snapshot().total, 1)
+
+            // Populate 65 distinct tiles to verify the 64-entry LRU cap.
+            for idx in 1 ..< 66 {
+                store.worldMapTileStore.storeTileData(pngData, x: 1000 + idx, y: 1000, zoomLevel: 1)
+                _ = await store.loadMapTileImage(x: 1000 + idx, y: 1000, zoomLevel: 1)
+            }
+            XCTAssertEqual(store.cachedMapTileImageCount, WorldMapTileStore.defaultMaxEntries)
+            XCTAssertEqual(counter.snapshot().mainThread, 0)
+
+            // Switching grids clears decoded image cache immediately.
+            store.configureMapServerURL(nil, gridKey: "osgrid")
+            XCTAssertEqual(store.cachedMapTileImageCount, 0)
+
+            // Reloading and logging out clears decoded image cache.
+            store.worldMapTileStore.storeTileData(pngData, x: 2000, y: 2000, zoomLevel: 1)
+            _ = await store.loadMapTileImage(x: 2000, y: 2000, zoomLevel: 1)
+            XCTAssertEqual(store.cachedMapTileImageCount, 1)
+            store.clear()
+            XCTAssertEqual(store.cachedMapTileImageCount, 0)
+        #endif
+    }
 }

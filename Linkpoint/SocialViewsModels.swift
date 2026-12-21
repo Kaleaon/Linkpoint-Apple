@@ -159,6 +159,7 @@ struct ResidentProfileTarget: Identifiable, Equatable {
     let isMuted: Bool
     let isSelf: Bool
     let loadState: ResidentProfileLoadState
+    let notes: String?
 
     var hasValidUUID: Bool { id != ResidentProfile.nilUUID }
     var displayName: String { name.isEmpty ? id.uuidString : name }
@@ -183,7 +184,8 @@ struct ResidentProfileTarget: Identifiable, Equatable {
         distanceMeters: Double? = nil,
         isMuted: Bool = false,
         isSelf: Bool = false,
-        loadState: ResidentProfileLoadState = .pendingBaseVerb
+        loadState: ResidentProfileLoadState = .pendingBaseVerb,
+        notes: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -205,6 +207,7 @@ struct ResidentProfileTarget: Identifiable, Equatable {
         self.isMuted = isMuted
         self.isSelf = isSelf
         self.loadState = loadState
+        self.notes = notes
     }
 }
 

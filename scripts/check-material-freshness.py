@@ -15,7 +15,7 @@ from __future__ import annotations
 import pathlib
 import sys
 
-EXPECTED_MATERIAL_COUNT = 21
+EXPECTED_MATERIAL_COUNT = 23
 
 
 def main() -> int:

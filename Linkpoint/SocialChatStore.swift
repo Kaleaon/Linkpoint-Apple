@@ -66,17 +66,35 @@ final class SocialChatStore {
     private(set) var groupTitlesByGroup: [UUID: [GroupTitleChoiceRow]] = [:]
     private(set) var groupOwnTitlesByGroup: [UUID: String] = [:]
     private(set) var groupBansByGroup: [UUID: [GroupBanRow]] = [:]
+    private(set) var groupOwnedParcelsByGroup: [UUID: [GroupOwnedParcelRow]] = [:]
+    private(set) var groupAccountSummaryByGroup: [UUID: GroupAccountSummarySnapshot] = [:]
+    private(set) var groupAccountDetailsByGroup: [UUID: GroupAccountDetailsSnapshot] = [:]
+    private(set) var groupAccountTransactionsByGroup: [UUID: GroupAccountTransactionsSnapshot] = [:]
+    private(set) var groupMaxLandContributionByGroup: [UUID: Int] = [:]
     private(set) var loadingGroupProfileIds: Set<UUID> = []
     private(set) var loadingGroupMembersIds: Set<UUID> = []
     private(set) var loadingGroupRolesIds: Set<UUID> = []
     private(set) var loadingGroupTitlesIds: Set<UUID> = []
     private(set) var loadingGroupBansIds: Set<UUID> = []
+    private(set) var loadingGroupLandIds: Set<UUID> = []
+    private(set) var updatingGroupContributionIds: Set<UUID> = []
+    private(set) var loadingGroupAccountSummaryIds: Set<UUID> = []
+    private(set) var loadingGroupAccountDetailsIds: Set<UUID> = []
+    private(set) var loadingGroupAccountTransactionsIds: Set<UUID> = []
     private(set) var groupProfileErrorByGroup: [UUID: String] = [:]
     private(set) var groupMembersErrorByGroup: [UUID: String] = [:]
     private(set) var groupRolesErrorByGroup: [UUID: String] = [:]
     private(set) var groupTitlesErrorByGroup: [UUID: String] = [:]
     private(set) var groupBansErrorByGroup: [UUID: String] = [:]
+    private(set) var groupLandErrorByGroup: [UUID: String] = [:]
+    private(set) var groupAccountSummaryErrorByGroup: [UUID: String] = [:]
+    private(set) var groupAccountDetailsErrorByGroup: [UUID: String] = [:]
+    private(set) var groupAccountTransactionsErrorByGroup: [UUID: String] = [:]
     private(set) var groupAdminStatusByGroup: [UUID: GroupNoticeStatusFeedback] = [:]
+    private(set) var sessionParticipantsBySession: [UUID: [GroupSessionParticipantRow]] = [:]
+    private(set) var sessionRosterSourceBySession: [UUID: GroupSessionRosterSource] = [:]
+    private(set) var moderationStatusBySession: [UUID: GroupNoticeStatusFeedback] = [:]
+    private(set) var pendingModerationSessions: Set<UUID> = []
     private(set) var groupChatInvites: [GroupChatInviteRow] = []
     private(set) var pendingOffers: [PendingOfferRow] = []
     private(set) var groupChatEntries: [GroupChatEntry] = []
@@ -102,6 +120,9 @@ final class SocialChatStore {
     // MARK: - Chat Modernisation (mirror cycle 139)
 
     private(set) var localChatEntries: [LocalChatEntry] = []
+    /// Session-scoped sent-line history shared across `WorldChatBar` and
+    /// `LocalChatPaneView`; cleared in `resetForLogout()`.
+    var localChatInputHistory = LocalChatInputHistory()
     /// Live chat retained across the last disconnect for
     /// the login banner's View-chat strip (G-698-1).
     /// Captured in `resetForLogout` before the entries
@@ -113,6 +134,7 @@ final class SocialChatStore {
         NetworkHandoverRecoveryPolicy.RetainedChatSnapshot?
     private(set) var friendsList: [FriendRow] = []
     private(set) var nearbyResidents: [NearbyResidentRow] = []
+    private(set) var recentPeople: [RecentPerson] = []
     private(set) var imTarget: ImTarget?
     private(set) var profileTarget: ResidentProfileTarget?
     private(set) var detachedImPartners: Set<UUID> = []
@@ -187,6 +209,27 @@ final class SocialChatStore {
 
     var supportsGroupInfoUpdate: Bool {
         muteCapabilities.groupInfoUpdate
+    }
+
+    var supportsGroupLandParcels: Bool {
+        muteCapabilities.groupLandParcels
+    }
+
+    var supportsGroupLandContribution: Bool {
+        muteCapabilities.groupLandContribution
+    }
+
+    var supportsGroupAccounting: Bool {
+        muteCapabilities.groupAccounting
+    }
+
+    func groupLandQuotaSummary(for groupId: UUID) -> GroupLandQuotaSummary {
+        GroupLandQuotaSummary.compute(
+            parcels: groupOwnedParcelsByGroup[groupId] ?? [],
+            members: groupMembersByGroup[groupId] ?? [],
+            membership: membership(for: groupId),
+            maxAvailableContribution: groupMaxLandContributionByGroup[groupId]
+        )
     }
 
     /// Memberships where the resident holds `GP_MEMBER_INVITE` (`1 << 1`).
@@ -289,6 +332,12 @@ final class SocialChatStore {
     var notificationsDoNotDisturb: Bool { notificationDoNotDisturb }
 
     @ObservationIgnored let localContactsStore: LocalContactsStore
+    @ObservationIgnored private let recentPeopleTracker = RecentPeopleTracker()
+    @ObservationIgnored private let recentPeopleStore: RecentPeopleStore
+    @ObservationIgnored private var recentPeopleAccount: (gridKey: String, name: String)?
+    @ObservationIgnored private var previousNearbyResidentIds: Set<UUID> = []
+    @ObservationIgnored private var lastRecentLocalChatId: Int64 = Int64.min
+    @ObservationIgnored private var lastRecentImChatId: Int64 = Int64.min
     @ObservationIgnored private let muteStore: ResidentMuteStore
     @ObservationIgnored private let preferencesDefaults: UserDefaults
     @ObservationIgnored private var pendingTeleportRequests: [PendingOfferRow] = []
@@ -369,6 +418,7 @@ final class SocialChatStore {
 
     // Protocol-typed resident profile & social actions gateway (wired by SessionBridge)
     @ObservationIgnored var residentProfileGateway: any ResidentProfileGateway = PendingBaseResidentProfileGateway()
+    @ObservationIgnored var groupChatModerationGateway: any GroupChatModerationGateway = UnavailableGroupChatModerationGateway()
     private(set) var cachedProfileDetails: [UUID: ResidentProfileDetails] = [:]
     private(set) var cachedProfileBornOn: [UUID: String] = [:]
     private(set) var profileLoadStates: [UUID: ResidentProfileLoadState] = [:]
@@ -407,6 +457,12 @@ final class SocialChatStore {
     @ObservationIgnored var onDeleteGroupRole: ((UUID, UUID, @escaping @MainActor (Result<Void, Error>) -> Void) -> Void)?
     @ObservationIgnored var onAddGroupBans: ((UUID, [UUID], @escaping @MainActor (Result<Void, Error>) -> Void) -> Void)?
     @ObservationIgnored var onRemoveGroupBans: ((UUID, [UUID], @escaping @MainActor (Result<Void, Error>) -> Void) -> Void)?
+    // Group Land & L$ callbacks (wired by SessionBridge)
+    @ObservationIgnored var onRequestGroupOwnedParcels: ((UUID, @escaping @MainActor (Result<[GroupOwnedParcelRow], Error>) -> Void) -> Void)?
+    @ObservationIgnored var onSetGroupContribution: ((UUID, Int, @escaping @MainActor (Result<Void, Error>) -> Void) -> Void)?
+    @ObservationIgnored var onRequestGroupAccountSummary: ((UUID, Int, Int, @escaping @MainActor (Result<GroupAccountSummarySnapshot, Error>) -> Void) -> Void)?
+    @ObservationIgnored var onRequestGroupAccountDetails: ((UUID, Int, Int, @escaping @MainActor (Result<GroupAccountDetailsSnapshot, Error>) -> Void) -> Void)?
+    @ObservationIgnored var onRequestGroupAccountTransactions: ((UUID, Int, Int, @escaping @MainActor (Result<GroupAccountTransactionsSnapshot, Error>) -> Void) -> Void)?
     @ObservationIgnored var onAcceptPendingOffer: ((PendingOfferRow) -> Void)?
     @ObservationIgnored var onDeclinePendingOffer: ((PendingOfferRow) -> Void)?
     @ObservationIgnored var onAcceptGroupChatInvite: ((GroupChatInviteRow) -> Void)?
@@ -463,10 +519,14 @@ final class SocialChatStore {
 
     init(
         chatLogStore: ChatLogStore? = ChatLogStore.appStore(),
-        muteDefaults: UserDefaults = .standard
+        offlineOutboxStore: OfflineOutboxStore = .shared,
+        muteDefaults: UserDefaults = .standard,
+        recentPeopleRootDirectory: URL? = nil
     ) {
         self.chatLogStore = chatLogStore
+        self.offlineOutboxStore = offlineOutboxStore
         self.localContactsStore = LocalContactsStore(defaults: muteDefaults)
+        self.recentPeopleStore = RecentPeopleStore(rootDirectory: recentPeopleRootDirectory)
         self.muteStore = ResidentMuteStore(defaults: muteDefaults)
         self.preferencesDefaults = muteDefaults
         self.translateIncomingChat = muteDefaults.bool(forKey: Self.translateIncomingChatDefaultsKey)
@@ -496,6 +556,18 @@ final class SocialChatStore {
         signedInAgentId = agentId.flatMap { UUID(uuidString: $0) }
         signedInDisplayName = displayName ?? name
         localContactsStore.bindAccount(gridKey: gridKey, name: name)
+        recentPeopleAccount = (gridKey: gridKey, name: name)
+        previousNearbyResidentIds = []
+        lastRecentLocalChatId = Int64.min
+        lastRecentImChatId = Int64.min
+        let persistedRecent = recentPeopleStore.load(gridKey: gridKey, name: name)
+        recentPeople = recentPeopleTracker.hydrate(
+            persistedRecent,
+            selfId: signedInAgentId,
+            knownNameLookup: { [weak self] id in
+                self?.resolveViewerUriAgentName(for: id)
+            }
+        )
         muteStore.bindAccount(gridKey: gridKey, avatarName: name)
         mutedResidents = muteStore.entries
         mutedResidentIds = Set(mutedResidents.map(\.id))
@@ -632,10 +704,26 @@ final class SocialChatStore {
     func applyLocalChatEntries(_ rows: [LocalChatEntry]) {
         let filtered = muteStore.filterLocalChat(rows)
         localChatEntries = filtered
+        var latestRecentSnapshot: [RecentPerson]?
         for entry in filtered {
             if let fromId = entry.fromId {
                 noteResolvedAgentName(id: fromId, name: entry.fromName)
             }
+            if entry.id > lastRecentLocalChatId {
+                lastRecentLocalChatId = entry.id
+                if let updated = recentPeopleTracker.recordLocalChatEntry(
+                    entry,
+                    selfId: signedInAgentId,
+                    knownNameLookup: { [weak self] id in
+                        self?.resolveViewerUriAgentName(for: id)
+                    }
+                ) {
+                    latestRecentSnapshot = updated
+                }
+            }
+        }
+        if let latestRecentSnapshot {
+            publishRecentPeople(latestRecentSnapshot)
         }
         recomputeChatUnreadCounts()
         rebuildMentionCandidates()
@@ -724,8 +812,62 @@ final class SocialChatStore {
         for resident in nearbyResidents {
             noteResolvedAgentName(id: resident.id, name: resident.name)
         }
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1_000)
+        let currentNearby = nearbyResidents.map { (id: $0.id, name: Optional($0.name)) }
+        if let updated = recentPeopleTracker.recordNearbyUpdate(
+            currentNearby: currentNearby,
+            previousNearbyIds: previousNearbyResidentIds,
+            timestampMs: nowMs,
+            selfId: signedInAgentId,
+            knownNameLookup: { [weak self] id in
+                self?.resolveViewerUriAgentName(for: id)
+            }
+        ) {
+            publishRecentPeople(updated)
+        }
+        previousNearbyResidentIds = Set(nearbyResidents.map(\.id))
         nearbyAvatarNames = nearbyResidents.map(\.name).filter { !$0.isEmpty }
         rebuildMentionCandidates()
+    }
+
+    func ingestRecentPeopleFromImEntries(_ entries: [ImChatEntry]) {
+        var latestRecentSnapshot: [RecentPerson]?
+        for entry in entries where entry.id > lastRecentImChatId {
+            lastRecentImChatId = entry.id
+            if let updated = recentPeopleTracker.recordImEntry(
+                partnerId: entry.partnerId,
+                fromId: entry.fromId,
+                fromName: entry.fromName,
+                outgoing: entry.outgoing,
+                history: entry.history,
+                timestampMs: entry.timestampMs,
+                selfId: signedInAgentId,
+                knownNameLookup: { [weak self] id in
+                    self?.resolveViewerUriAgentName(for: id)
+                }
+            ) {
+                latestRecentSnapshot = updated
+            }
+        }
+        if let latestRecentSnapshot {
+            publishRecentPeople(latestRecentSnapshot)
+        }
+    }
+
+    /// Clears all tracked recent encounters in memory and deletes the active
+    /// account's persisted recent-people file on disk.
+    func clearRecentPeople() {
+        recentPeople = recentPeopleTracker.clear()
+        if let account = recentPeopleAccount {
+            recentPeopleStore.clear(gridKey: account.gridKey, name: account.name)
+        }
+    }
+
+    private func publishRecentPeople(_ snapshot: [RecentPerson]) {
+        recentPeople = snapshot
+        if let account = recentPeopleAccount {
+            recentPeopleStore.save(snapshot, gridKey: account.gridKey, name: account.name)
+        }
     }
 
     // s1385: apply* feed verbs are platform-neutral (state above is
@@ -740,7 +882,14 @@ final class SocialChatStore {
                 if let fromId = entry.fromId {
                     noteResolvedAgentName(id: fromId, name: entry.fromName)
                 }
+                let partnerName = entry.outgoing
+                    ? (resolveViewerUriAgentName(for: entry.partnerId) ?? entry.partnerId.uuidString.lowercased())
+                    : (entry.fromName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        ? (resolveViewerUriAgentName(for: entry.partnerId) ?? entry.partnerId.uuidString.lowercased())
+                        : entry.fromName)
+                recordOfflineOutboxImPeer(partnerId: entry.partnerId, displayName: partnerName)
             }
+            ingestRecentPeopleFromImEntries(filtered)
             var pendingAutoReplies: [(partnerId: UUID, text: String)] = []
             let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
             for entry in filtered where entry.id > lastAutoReplyChatId {
@@ -1208,17 +1357,35 @@ final class SocialChatStore {
         groupTitlesByGroup = [:]
         groupOwnTitlesByGroup = [:]
         groupBansByGroup = [:]
+        groupOwnedParcelsByGroup = [:]
+        groupAccountSummaryByGroup = [:]
+        groupAccountDetailsByGroup = [:]
+        groupAccountTransactionsByGroup = [:]
+        groupMaxLandContributionByGroup = [:]
         loadingGroupProfileIds = []
         loadingGroupMembersIds = []
         loadingGroupRolesIds = []
         loadingGroupTitlesIds = []
         loadingGroupBansIds = []
+        loadingGroupLandIds = []
+        updatingGroupContributionIds = []
+        loadingGroupAccountSummaryIds = []
+        loadingGroupAccountDetailsIds = []
+        loadingGroupAccountTransactionsIds = []
         groupProfileErrorByGroup = [:]
         groupMembersErrorByGroup = [:]
         groupRolesErrorByGroup = [:]
         groupTitlesErrorByGroup = [:]
         groupBansErrorByGroup = [:]
+        groupLandErrorByGroup = [:]
+        groupAccountSummaryErrorByGroup = [:]
+        groupAccountDetailsErrorByGroup = [:]
+        groupAccountTransactionsErrorByGroup = [:]
         groupAdminStatusByGroup = [:]
+        sessionParticipantsBySession = [:]
+        sessionRosterSourceBySession = [:]
+        moderationStatusBySession = [:]
+        pendingModerationSessions = []
         answeredNoticeAttachments = [:]
         groupChatInvites = []
         pendingOffers = []
@@ -1289,6 +1456,7 @@ final class SocialChatStore {
     }
 
     @ObservationIgnored private let chatLogStore: ChatLogStore?
+    @ObservationIgnored private let offlineOutboxStore: OfflineOutboxStore
 
     func openGroupChat(groupId: UUID) {
         let groupName = resolveViewerUriGroupName(for: groupId) ?? "Group"
@@ -1478,16 +1646,30 @@ final class SocialChatStore {
                 self.groupTitlesByGroup.removeValue(forKey: groupId)
                 self.groupOwnTitlesByGroup.removeValue(forKey: groupId)
                 self.groupBansByGroup.removeValue(forKey: groupId)
+                self.groupOwnedParcelsByGroup.removeValue(forKey: groupId)
+                self.groupAccountSummaryByGroup.removeValue(forKey: groupId)
+                self.groupAccountDetailsByGroup.removeValue(forKey: groupId)
+                self.groupAccountTransactionsByGroup.removeValue(forKey: groupId)
+                self.groupMaxLandContributionByGroup.removeValue(forKey: groupId)
                 self.loadingGroupProfileIds.remove(groupId)
                 self.loadingGroupMembersIds.remove(groupId)
                 self.loadingGroupRolesIds.remove(groupId)
                 self.loadingGroupTitlesIds.remove(groupId)
                 self.loadingGroupBansIds.remove(groupId)
+                self.loadingGroupLandIds.remove(groupId)
+                self.updatingGroupContributionIds.remove(groupId)
+                self.loadingGroupAccountSummaryIds.remove(groupId)
+                self.loadingGroupAccountDetailsIds.remove(groupId)
+                self.loadingGroupAccountTransactionsIds.remove(groupId)
                 self.groupProfileErrorByGroup.removeValue(forKey: groupId)
                 self.groupMembersErrorByGroup.removeValue(forKey: groupId)
                 self.groupRolesErrorByGroup.removeValue(forKey: groupId)
                 self.groupTitlesErrorByGroup.removeValue(forKey: groupId)
                 self.groupBansErrorByGroup.removeValue(forKey: groupId)
+                self.groupLandErrorByGroup.removeValue(forKey: groupId)
+                self.groupAccountSummaryErrorByGroup.removeValue(forKey: groupId)
+                self.groupAccountDetailsErrorByGroup.removeValue(forKey: groupId)
+                self.groupAccountTransactionsErrorByGroup.removeValue(forKey: groupId)
                 self.groupAdminStatusByGroup.removeValue(forKey: groupId)
                 self.groupUnreadCounts.removeValue(forKey: groupId)
                 if self.groupTarget?.id == groupId {
@@ -1606,6 +1788,200 @@ final class SocialChatStore {
 
     func clearGroupAdminStatus(for groupId: UUID) {
         groupAdminStatusByGroup.removeValue(forKey: groupId)
+    }
+
+    // MARK: - Group & Conference Session Participants + ChatSessionRequest Moderation
+
+    /// Publishes live participant roster rows (e.g. from `ChatterBoxSessionAgentListUpdates`)
+    /// for a group chat or conference IM session.
+    func applySessionParticipants(
+        _ rows: [GroupSessionParticipantRow],
+        for sessionId: UUID,
+        isLive: Bool = true
+    ) {
+        sessionParticipantsBySession[sessionId] = rows
+        sessionRosterSourceBySession[sessionId] = isLive ? .live : .derivedFallback
+    }
+
+    /// Returns the resolved participant roster for `sessionId` together with
+    /// whether it came from live `ChatterBoxSessionAgentListUpdates` or a local
+    /// fallback merge of active chat speakers, online group members, and active
+    /// voice speakers.
+    func resolvedSessionParticipants(
+        for sessionId: UUID,
+        isConference: Bool,
+        voiceParticipants: [VoiceParticipantRow] = [],
+        selfDisplayName: String? = nil
+    ) -> (rows: [GroupSessionParticipantRow], source: GroupSessionRosterSource) {
+        let liveRows = sessionRosterSourceBySession[sessionId] == .live
+            ? sessionParticipantsBySession[sessionId]
+            : nil
+        let onlineMembers = isConference ? [] : (groupMembersByGroup[sessionId] ?? [])
+        let selfIsModerator = !isConference && (membership(for: sessionId)?.canModerateChat == true)
+        return GroupSessionParticipantRoster.merge(
+            sessionId: sessionId,
+            liveParticipants: liveRows,
+            chatEntries: groupChatEntries,
+            onlineGroupMembers: onlineMembers,
+            voiceParticipants: voiceParticipants,
+            selfAgentId: signedInAgentId,
+            selfDisplayName: selfDisplayName,
+            selfIsModerator: selfIsModerator
+        )
+    }
+
+    /// True when the signed-in resident holds moderator authority in `sessionId`
+    /// (`GP_SESSION_MODERATOR` for a group chat, or moderator flag in the live
+    /// roster for a group chat or ad-hoc conference IM).
+    func canModerateSession(sessionId: UUID, isConference: Bool) -> Bool {
+        GroupChatModerationRules.canModerateSession(
+            hasActiveSession: hasActiveSession,
+            isConference: isConference,
+            membership: membership(for: sessionId),
+            participants: sessionParticipantsBySession[sessionId] ?? [],
+            selfAgentId: signedInAgentId
+        )
+    }
+
+    /// Honest capability availability reported by `groupChatModerationGateway`.
+    var groupChatModerationCapabilityStatus: CapabilityAvailability {
+        groupChatModerationGateway.capabilityStatus
+    }
+
+    func clearModerationStatus(for sessionId: UUID) {
+        moderationStatusBySession.removeValue(forKey: sessionId)
+    }
+
+    /// Executes a `ChatSessionRequest` text/voice moderation action for one
+    /// participant or the whole session and records an inline status banner
+    /// result in `moderationStatusBySession[sessionId]`.
+    @discardableResult
+    func moderateSession(
+        sessionId: UUID,
+        isConference: Bool,
+        action: GroupChatModerationAction,
+        targetAgentId: UUID? = nil,
+        targetDisplayName: String? = nil
+    ) async -> GroupChatModerationOutcome {
+        guard canModerateSession(sessionId: sessionId, isConference: isConference) else {
+            let outcome = GroupChatModerationOutcome.failed(
+                "You do not have permission to moderate this session."
+            )
+            moderationStatusBySession[sessionId] = GroupNoticeStatusFeedback(
+                message: outcome.message,
+                isError: true
+            )
+            return outcome
+        }
+
+        pendingModerationSessions.insert(sessionId)
+        defer { pendingModerationSessions.remove(sessionId) }
+
+        let outcome = await groupChatModerationGateway.moderate(
+            sessionId: sessionId,
+            action: action,
+            targetAgentId: targetAgentId,
+            targetDisplayName: targetDisplayName,
+            hasSession: hasActiveSession
+        )
+
+        moderationStatusBySession[sessionId] = GroupNoticeStatusFeedback(
+            message: outcome.message,
+            isError: outcome.isError
+        )
+
+        if !outcome.isError, var rows = sessionParticipantsBySession[sessionId] {
+            rows = rows.map { row in
+                if action.isSessionWide {
+                    if row.isModerator { return row }
+                    switch action {
+                    case .muteAllText:
+                        return GroupSessionParticipantRow(
+                            id: row.id,
+                            displayName: row.displayName,
+                            isModerator: row.isModerator,
+                            isTextMuted: true,
+                            isVoiceMuted: row.isVoiceMuted,
+                            isSpeaking: row.isSpeaking
+                        )
+                    case .allowAllText:
+                        return GroupSessionParticipantRow(
+                            id: row.id,
+                            displayName: row.displayName,
+                            isModerator: row.isModerator,
+                            isTextMuted: false,
+                            isVoiceMuted: row.isVoiceMuted,
+                            isSpeaking: row.isSpeaking
+                        )
+                    case .muteAllVoice:
+                        return GroupSessionParticipantRow(
+                            id: row.id,
+                            displayName: row.displayName,
+                            isModerator: row.isModerator,
+                            isTextMuted: row.isTextMuted,
+                            isVoiceMuted: true,
+                            isSpeaking: row.isSpeaking
+                        )
+                    case .allowAllVoice:
+                        return GroupSessionParticipantRow(
+                            id: row.id,
+                            displayName: row.displayName,
+                            isModerator: row.isModerator,
+                            isTextMuted: row.isTextMuted,
+                            isVoiceMuted: false,
+                            isSpeaking: row.isSpeaking
+                        )
+                    case .muteText, .allowText, .muteVoice, .allowVoice:
+                        return row
+                    }
+                } else if row.id == targetAgentId {
+                    switch action {
+                    case .muteText:
+                        return GroupSessionParticipantRow(
+                            id: row.id,
+                            displayName: row.displayName,
+                            isModerator: row.isModerator,
+                            isTextMuted: true,
+                            isVoiceMuted: row.isVoiceMuted,
+                            isSpeaking: row.isSpeaking
+                        )
+                    case .allowText:
+                        return GroupSessionParticipantRow(
+                            id: row.id,
+                            displayName: row.displayName,
+                            isModerator: row.isModerator,
+                            isTextMuted: false,
+                            isVoiceMuted: row.isVoiceMuted,
+                            isSpeaking: row.isSpeaking
+                        )
+                    case .muteVoice:
+                        return GroupSessionParticipantRow(
+                            id: row.id,
+                            displayName: row.displayName,
+                            isModerator: row.isModerator,
+                            isTextMuted: row.isTextMuted,
+                            isVoiceMuted: true,
+                            isSpeaking: row.isSpeaking
+                        )
+                    case .allowVoice:
+                        return GroupSessionParticipantRow(
+                            id: row.id,
+                            displayName: row.displayName,
+                            isModerator: row.isModerator,
+                            isTextMuted: row.isTextMuted,
+                            isVoiceMuted: false,
+                            isSpeaking: row.isSpeaking
+                        )
+                    case .muteAllText, .allowAllText, .muteAllVoice, .allowAllVoice:
+                        return row
+                    }
+                }
+                return row
+            }
+            sessionParticipantsBySession[sessionId] = rows
+        }
+
+        return outcome
     }
 
     private func recordGroupAdminOutcome(
@@ -2367,6 +2743,255 @@ final class SocialChatStore {
         }
     }
 
+    // MARK: - Group Land & L$ State & Handlers
+
+    func applyGroupOwnedParcels(_ parcels: [GroupOwnedParcelRow], for groupId: UUID) {
+        groupOwnedParcelsByGroup[groupId] = parcels.sorted { lhs, rhs in
+            let cmp = lhs.name.localizedCaseInsensitiveCompare(rhs.name)
+            if cmp != .orderedSame { return cmp == .orderedAscending }
+            return lhs.simName.localizedCaseInsensitiveCompare(rhs.simName) == .orderedAscending
+        }
+        groupLandErrorByGroup.removeValue(forKey: groupId)
+    }
+
+    func applyGroupMaxLandContribution(_ maxContribution: Int?, for groupId: UUID) {
+        if let maxContribution {
+            groupMaxLandContributionByGroup[groupId] = max(0, maxContribution)
+        } else {
+            groupMaxLandContributionByGroup.removeValue(forKey: groupId)
+        }
+    }
+
+    func applyGroupAccountSummary(_ summary: GroupAccountSummarySnapshot) {
+        groupAccountSummaryByGroup[summary.groupId] = summary
+        groupAccountSummaryErrorByGroup.removeValue(forKey: summary.groupId)
+    }
+
+    func applyGroupAccountDetails(_ details: GroupAccountDetailsSnapshot) {
+        groupAccountDetailsByGroup[details.groupId] = details
+        groupAccountDetailsErrorByGroup.removeValue(forKey: details.groupId)
+    }
+
+    func applyGroupAccountTransactions(_ transactions: GroupAccountTransactionsSnapshot) {
+        groupAccountTransactionsByGroup[transactions.groupId] = transactions
+        groupAccountTransactionsErrorByGroup.removeValue(forKey: transactions.groupId)
+    }
+
+    /// Requests group-owned parcels via `PlacesQuery` (`DFQ_GROUP_OWNED`).
+    /// Retains previously loaded parcel rows if a refresh fails or the session is offline.
+    func refreshGroupOwnedParcels(
+        groupId: UUID,
+        completion: ((GroupAdminActionOutcome) -> Void)? = nil
+    ) {
+        guard hasActiveSession else {
+            recordGroupAdminOutcome(.offline("Not connected to Second Life."), for: groupId, completion: completion)
+            return
+        }
+        guard let handler = onRequestGroupOwnedParcels else {
+            let message = "Group land parcel queries are not supported on this grid or base build."
+            groupLandErrorByGroup[groupId] = message
+            recordGroupAdminOutcome(.unsupported(message), for: groupId, completion: completion)
+            return
+        }
+        groupLandErrorByGroup.removeValue(forKey: groupId)
+        loadingGroupLandIds.insert(groupId)
+        handler(groupId) { [weak self] result in
+            guard let self else { return }
+            self.loadingGroupLandIds.remove(groupId)
+            switch result {
+            case .success(let parcels):
+                self.applyGroupOwnedParcels(parcels, for: groupId)
+                completion?(.succeeded("Loaded group-owned parcels."))
+            case .failure(let error):
+                self.groupLandErrorByGroup[groupId] = error.localizedDescription
+                self.recordGroupAdminOutcome(.failed(error.localizedDescription), for: groupId, completion: completion)
+            }
+        }
+    }
+
+    /// Validates and submits a personal land tier contribution update (`SetGroupContribution`).
+    func setGroupContribution(
+        groupId: UUID,
+        rawContributionText: String,
+        completion: ((GroupAdminActionOutcome) -> Void)? = nil
+    ) {
+        guard hasActiveSession else {
+            recordGroupAdminOutcome(.offline("Not connected to Second Life."), for: groupId, completion: completion)
+            return
+        }
+        let maxQuota = groupMaxLandContributionByGroup[groupId]
+        let contribution: Int
+        switch GroupContributionValidation.validate(rawText: rawContributionText, maxAvailableContribution: maxQuota) {
+        case .valid(let parsed):
+            contribution = parsed
+        case .invalid(let reason):
+            recordGroupAdminOutcome(.invalidInput(reason), for: groupId, completion: completion)
+            return
+        }
+        guard let handler = onSetGroupContribution else {
+            recordGroupAdminOutcome(
+                .unsupported("Updating group land contributions is not supported on this grid or base build."),
+                for: groupId,
+                completion: completion
+            )
+            return
+        }
+        updatingGroupContributionIds.insert(groupId)
+        handler(groupId, contribution) { [weak self] result in
+            guard let self else { return }
+            self.updatingGroupContributionIds.remove(groupId)
+            switch result {
+            case .success:
+                self.updateLocalMembershipContribution(groupId: groupId, contribution: contribution)
+                self.recordGroupAdminOutcome(
+                    .succeeded("Updated your land contribution to \(contribution) m²."),
+                    for: groupId,
+                    completion: completion
+                )
+            case .failure(let error):
+                self.recordGroupAdminOutcome(.failed(error.localizedDescription), for: groupId, completion: completion)
+            }
+        }
+    }
+
+    private func updateLocalMembershipContribution(groupId: UUID, contribution: Int) {
+        let clamped = max(0, contribution)
+        if let idx = groupMemberships.firstIndex(where: { $0.id == groupId }) {
+            let existing = groupMemberships[idx]
+            groupMemberships[idx] = GroupMembership(
+                id: existing.id,
+                name: existing.name,
+                acceptNotices: existing.acceptNotices,
+                powers: existing.powers,
+                listInProfile: existing.listInProfile,
+                contribution: clamped
+            )
+        }
+    }
+
+    /// Requests the Group L$ Planning summary (`GroupAccountSummaryRequest`).
+    /// Requires `GP_ACCOUNTING_ACCOUNTABLE` (`1 << 40`).
+    func refreshGroupAccountSummary(
+        groupId: UUID,
+        intervalDays: Int = 7,
+        currentInterval: Int = 0,
+        completion: ((GroupAdminActionOutcome) -> Void)? = nil
+    ) {
+        guard hasActiveSession else {
+            recordGroupAdminOutcome(.offline("Not connected to Second Life."), for: groupId, completion: completion)
+            return
+        }
+        guard membership(for: groupId)?.canViewAccounting == true else {
+            let message = "Your group role does not include accounting permission."
+            recordGroupAdminOutcome(.unauthorized(message), for: groupId, completion: completion)
+            return
+        }
+        guard let handler = onRequestGroupAccountSummary else {
+            let message = "Group L$ accounting is not supported on this grid or base build."
+            groupAccountSummaryErrorByGroup[groupId] = message
+            recordGroupAdminOutcome(.unsupported(message), for: groupId, completion: completion)
+            return
+        }
+        let safeDays = max(1, intervalDays)
+        let safeInterval = max(0, currentInterval)
+        groupAccountSummaryErrorByGroup.removeValue(forKey: groupId)
+        loadingGroupAccountSummaryIds.insert(groupId)
+        handler(groupId, safeDays, safeInterval) { [weak self] result in
+            guard let self else { return }
+            self.loadingGroupAccountSummaryIds.remove(groupId)
+            switch result {
+            case .success(let summary):
+                self.applyGroupAccountSummary(summary)
+                completion?(.succeeded("Loaded group L$ summary."))
+            case .failure(let error):
+                self.groupAccountSummaryErrorByGroup[groupId] = error.localizedDescription
+                self.recordGroupAdminOutcome(.failed(error.localizedDescription), for: groupId, completion: completion)
+            }
+        }
+    }
+
+    /// Requests the Group L$ Details statement (`GroupAccountDetailsRequest`).
+    /// Requires `GP_ACCOUNTING_ACCOUNTABLE` (`1 << 40`).
+    func refreshGroupAccountDetails(
+        groupId: UUID,
+        intervalDays: Int = 7,
+        currentInterval: Int = 0,
+        completion: ((GroupAdminActionOutcome) -> Void)? = nil
+    ) {
+        guard hasActiveSession else {
+            recordGroupAdminOutcome(.offline("Not connected to Second Life."), for: groupId, completion: completion)
+            return
+        }
+        guard membership(for: groupId)?.canViewAccounting == true else {
+            let message = "Your group role does not include accounting permission."
+            recordGroupAdminOutcome(.unauthorized(message), for: groupId, completion: completion)
+            return
+        }
+        guard let handler = onRequestGroupAccountDetails else {
+            let message = "Group L$ accounting details are not supported on this grid or base build."
+            groupAccountDetailsErrorByGroup[groupId] = message
+            recordGroupAdminOutcome(.unsupported(message), for: groupId, completion: completion)
+            return
+        }
+        let safeDays = max(1, intervalDays)
+        let safeInterval = max(0, currentInterval)
+        groupAccountDetailsErrorByGroup.removeValue(forKey: groupId)
+        loadingGroupAccountDetailsIds.insert(groupId)
+        handler(groupId, safeDays, safeInterval) { [weak self] result in
+            guard let self else { return }
+            self.loadingGroupAccountDetailsIds.remove(groupId)
+            switch result {
+            case .success(let details):
+                self.applyGroupAccountDetails(details)
+                completion?(.succeeded("Loaded group L$ details."))
+            case .failure(let error):
+                self.groupAccountDetailsErrorByGroup[groupId] = error.localizedDescription
+                self.recordGroupAdminOutcome(.failed(error.localizedDescription), for: groupId, completion: completion)
+            }
+        }
+    }
+
+    /// Requests the Group L$ Sales/Transactions history (`GroupAccountTransactionsRequest`).
+    /// Requires `GP_ACCOUNTING_ACCOUNTABLE` (`1 << 40`).
+    func refreshGroupAccountTransactions(
+        groupId: UUID,
+        intervalDays: Int = 7,
+        currentInterval: Int = 0,
+        completion: ((GroupAdminActionOutcome) -> Void)? = nil
+    ) {
+        guard hasActiveSession else {
+            recordGroupAdminOutcome(.offline("Not connected to Second Life."), for: groupId, completion: completion)
+            return
+        }
+        guard membership(for: groupId)?.canViewAccounting == true else {
+            let message = "Your group role does not include accounting permission."
+            recordGroupAdminOutcome(.unauthorized(message), for: groupId, completion: completion)
+            return
+        }
+        guard let handler = onRequestGroupAccountTransactions else {
+            let message = "Group L$ sales history is not supported on this grid or base build."
+            groupAccountTransactionsErrorByGroup[groupId] = message
+            recordGroupAdminOutcome(.unsupported(message), for: groupId, completion: completion)
+            return
+        }
+        let safeDays = max(1, intervalDays)
+        let safeInterval = max(0, currentInterval)
+        groupAccountTransactionsErrorByGroup.removeValue(forKey: groupId)
+        loadingGroupAccountTransactionsIds.insert(groupId)
+        handler(groupId, safeDays, safeInterval) { [weak self] result in
+            guard let self else { return }
+            self.loadingGroupAccountTransactionsIds.remove(groupId)
+            switch result {
+            case .success(let transactions):
+                self.applyGroupAccountTransactions(transactions)
+                completion?(.succeeded("Loaded group L$ sales."))
+            case .failure(let error):
+                self.groupAccountTransactionsErrorByGroup[groupId] = error.localizedDescription
+                self.recordGroupAdminOutcome(.failed(error.localizedDescription), for: groupId, completion: completion)
+            }
+        }
+    }
+
     /// Validates and sends a group notice with an optional inventory attachment.
     func sendGroupNotice(
         groupId: UUID,
@@ -2676,7 +3301,12 @@ final class SocialChatStore {
 
     @discardableResult
     func sendInstantMessage(partnerId: UUID, text: String) -> Bool {
-        onSendInstantMessage?(partnerId, text) ?? false
+        let sent = onSendInstantMessage?(partnerId, text) ?? false
+        if sent {
+            let name = resolveViewerUriAgentName(for: partnerId) ?? partnerId.uuidString.lowercased()
+            recordOfflineOutboxImPeer(partnerId: partnerId, displayName: name)
+        }
+        return sent
     }
 
     /// Transmits `IM_TYPING_START` (41) or `IM_TYPING_STOP` (42) for a 1-on-1
@@ -2728,6 +3358,7 @@ final class SocialChatStore {
     func openIm(partnerId: UUID, partnerName: String) {
         imTarget = ImTarget(partnerId: partnerId, partnerName: partnerName)
         imTargetPartner = (id: partnerId, name: partnerName)
+        recordOfflineOutboxImPeer(partnerId: partnerId, displayName: partnerName)
     }
 
     /// Clear `imTarget` and `imTargetPartner` once `MessagesView` has opened the thread.
@@ -2857,6 +3488,25 @@ final class SocialChatStore {
         return "\(account.gridKey)_\(account.name)"
     }
 
+    var offlineOutboxAccountScope: String? {
+        guard let account = chatLogAccount else { return nil }
+        let scope = OfflineOutboxStore.canonicalAccountScope(
+            gridKey: account.gridKey,
+            accountName: account.name
+        )
+        return scope.isEmpty ? nil : scope
+    }
+
+    func recordOfflineOutboxImPeer(partnerId: UUID, displayName: String) {
+        guard let scope = offlineOutboxAccountScope else { return }
+        _ = offlineOutboxStore.recordImPeer(
+            accountScope: scope,
+            channelKey: "im_\(partnerId.uuidString.lowercased())",
+            peerId: partnerId,
+            displayName: displayName
+        )
+    }
+
     var chatLogAccountLabel: String {
         guard let account = chatLogAccount else { return "Not signed in" }
         return "\(account.name) (\(account.gridKey))"
@@ -2928,6 +3578,13 @@ final class SocialChatStore {
     func loadChatLogs() async -> [ChatLogRecord] {
         guard let key = chatLogAccountKey, let store = chatLogStore else { return [] }
         return await store.loadAllAsync(accountKey: key)
+    }
+
+    func loadOfflineChatLogs(gridKey: String, name: String) async -> [ChatLogRecord] {
+        let trimmedGrid = gridKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedGrid.isEmpty, !trimmedName.isEmpty, let store = chatLogStore else { return [] }
+        return await store.loadAllAsync(accountKey: "\(trimmedGrid)_\(trimmedName)")
     }
 
     func clearChatLogs() async {
@@ -3291,7 +3948,8 @@ final class SocialChatStore {
             distanceMeters: matchingNearby?.distanceMetres,
             isMuted: mutedResidentIds.contains(id) || muteStore.isMuted(agentId: id),
             isSelf: isSelf,
-            loadState: loadState
+            loadState: loadState,
+            notes: details?.notes
         )
     }
 
@@ -3433,6 +4091,160 @@ final class SocialChatStore {
                 }
                 completion(outcome)
             }
+        }
+    }
+
+    func savePick(_ draft: ResidentProfilePickDraft) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?> {
+        guard let selfId = signedInAgentId else {
+            return .failed("Signed-in resident UUID is not available.")
+        }
+        if let validationError = ResidentProfileWriteValidator.validatePick(draft) {
+            return .failed(validationError)
+        }
+        guard let normalized = ResidentProfileWriteValidator.normalizedPick(draft) else {
+            return .failed("Pick details are invalid.")
+        }
+        let outcome = await residentProfileGateway.savePick(
+            agentId: selfId,
+            draft: normalized,
+            hasSession: hasActiveSession
+        )
+        if case .live(let refreshed) = outcome {
+            applyRefreshedSelfProfile(selfId: selfId, refreshed: refreshed)
+        }
+        return outcome
+    }
+
+    func deletePick(pickId: UUID) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?> {
+        guard let selfId = signedInAgentId else {
+            return .failed("Signed-in resident UUID is not available.")
+        }
+        let outcome = await residentProfileGateway.deletePick(
+            agentId: selfId,
+            pickId: pickId,
+            hasSession: hasActiveSession
+        )
+        if case .live(let refreshed) = outcome {
+            applyRefreshedSelfProfile(selfId: selfId, refreshed: refreshed)
+        }
+        return outcome
+    }
+
+    func saveClassified(_ draft: ResidentProfileClassifiedDraft) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?> {
+        guard let selfId = signedInAgentId else {
+            return .failed("Signed-in resident UUID is not available.")
+        }
+        if let validationError = ResidentProfileWriteValidator.validateClassified(draft) {
+            return .failed(validationError)
+        }
+        guard let normalized = ResidentProfileWriteValidator.normalizedClassified(draft) else {
+            return .failed("Classified details are invalid.")
+        }
+        let outcome = await residentProfileGateway.saveClassified(
+            agentId: selfId,
+            draft: normalized,
+            hasSession: hasActiveSession
+        )
+        if case .live(let refreshed) = outcome {
+            applyRefreshedSelfProfile(selfId: selfId, refreshed: refreshed)
+        }
+        return outcome
+    }
+
+    func deleteClassified(classifiedId: UUID) async -> SocialProfileGatewayOutcome<ResidentProfileDetails?> {
+        guard let selfId = signedInAgentId else {
+            return .failed("Signed-in resident UUID is not available.")
+        }
+        let outcome = await residentProfileGateway.deleteClassified(
+            agentId: selfId,
+            classifiedId: classifiedId,
+            hasSession: hasActiveSession
+        )
+        if case .live(let refreshed) = outcome {
+            applyRefreshedSelfProfile(selfId: selfId, refreshed: refreshed)
+        }
+        return outcome
+    }
+
+    func loadNotes(for avatarId: UUID) async -> SocialProfileGatewayOutcome<String> {
+        guard avatarId != ResidentProfile.nilUUID else {
+            return .failed("Resident UUID is not available.")
+        }
+        let outcome = await residentProfileGateway.fetchNotes(
+            avatarId: avatarId,
+            hasSession: hasActiveSession
+        )
+        if case .live(let notes) = outcome {
+            applyUpdatedNotes(notes, for: avatarId)
+        }
+        return outcome
+    }
+
+    func saveNotes(_ notes: String, for avatarId: UUID) async -> SocialProfileGatewayOutcome<String> {
+        guard avatarId != ResidentProfile.nilUUID else {
+            return .failed("Resident UUID is not available.")
+        }
+        if let validationError = ResidentProfileWriteValidator.validateNotes(notes) {
+            return .failed(validationError)
+        }
+        guard let normalized = ResidentProfileWriteValidator.normalizedNotes(notes) else {
+            return .failed("Notes are invalid.")
+        }
+        let outcome = await residentProfileGateway.updateNotes(
+            avatarId: avatarId,
+            notes: normalized,
+            hasSession: hasActiveSession
+        )
+        if case .live(let savedNotes) = outcome {
+            applyUpdatedNotes(savedNotes, for: avatarId)
+        }
+        return outcome
+    }
+
+    private func applyRefreshedSelfProfile(selfId: UUID, refreshed: ResidentProfileDetails?) {
+        if let refreshed {
+            cachedProfileDetails[selfId] = refreshed
+            profileLoadStates[selfId] = .loaded
+            onProfileDetailsCached?(selfId, refreshed)
+            if profileTarget?.id == selfId {
+                profileTarget = buildProfileTarget(
+                    id: selfId,
+                    fallbackName: profileTarget?.displayName ?? signedInDisplayName ?? "Resident",
+                    details: refreshed,
+                    loadState: .loaded
+                )
+            }
+        } else {
+            refreshProfile(id: selfId)
+        }
+    }
+
+    private func applyUpdatedNotes(_ notes: String, for avatarId: UUID) {
+        let existing = cachedProfileDetails[avatarId]
+        let updated = ResidentProfileDetails(
+            bio: existing?.bio,
+            firstLifeBio: existing?.firstLifeBio,
+            bornOn: existing?.bornOn,
+            partnerId: existing?.partnerId,
+            profileUrl: existing?.profileUrl,
+            imageId: existing?.imageId,
+            firstLifeImageId: existing?.firstLifeImageId,
+            picks: existing?.picks ?? [],
+            classifieds: existing?.classifieds ?? [],
+            groups: existing?.groups ?? [],
+            allowPublish: existing?.allowPublish ?? true,
+            isOnline: existing?.isOnline,
+            notes: notes
+        )
+        cachedProfileDetails[avatarId] = updated
+        if profileTarget?.id == avatarId {
+            let state = profileLoadStates[avatarId] ?? profileTarget?.loadState ?? .loaded
+            profileTarget = buildProfileTarget(
+                id: avatarId,
+                fallbackName: profileTarget?.displayName ?? "Resident",
+                details: updated,
+                loadState: state
+            )
         }
     }
 
@@ -4208,6 +5020,9 @@ final class SocialChatStore {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed.lowercased() != id.uuidString.lowercased() else { return }
         cachedViewerUriAgentNames[id] = trimmed
+        if let updated = recentPeopleTracker.updateKnownName(id: id, name: trimmed) {
+            publishRecentPeople(updated)
+        }
     }
 
     /// Resolves an agent display name from the in-session cache, signed-in
@@ -5140,6 +5955,11 @@ final class SocialChatStore {
         signedInAgentId = nil
         signedInDisplayName = nil
         localContactsStore.resetForLogout()
+        recentPeopleAccount = nil
+        previousNearbyResidentIds = []
+        lastRecentLocalChatId = Int64.min
+        lastRecentImChatId = Int64.min
+        recentPeople = recentPeopleTracker.clear()
         muteList = []
         muteListLoading = false
         muteListStatusMessage = nil
@@ -5150,6 +5970,7 @@ final class SocialChatStore {
         expireAndResetNotificationsOnLogout()
         chatReadCursors.reset()
         chatUnreadCounts = ChatUnreadCounts485()
+        localChatInputHistory.clear()
         clearGroupChat()
         groupSnoozeAccount = nil
         groupSnoozes = [:]

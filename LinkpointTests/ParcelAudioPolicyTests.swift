@@ -326,7 +326,10 @@ final class ParcelAudioPolicyTests: XCTestCase {
             "https://alice:secret@events.example.org/schedule",
             policy: .publicOnly
         ) {
-            XCTAssertTrue(reason.lowercased().contains("userinfo") || reason.lowercased().contains("credentials"))
+            XCTAssertTrue(
+                reason.localizedCaseInsensitiveContains("userinfo")
+                    || reason.localizedCaseInsensitiveContains("credentials")
+            )
         } else {
             XCTFail("Expected userinfo media URL to be blocked")
         }
@@ -802,5 +805,75 @@ final class ParcelAudioPolicyTests: XCTestCase {
         holder.resetAndInvalidate(policy: .publicOnly)
         let resetDelegate = holder.currentSession.delegate as? EndpointPolicyRedirectDelegate
         XCTAssertNotNil(resetDelegate?.targetUrlValidator)
+    }
+}
+
+final class ParcelAudioHudDeclutterGatingTests: XCTestCase {
+    private func presentation(
+        _ state: ParcelAudioPlaybackState,
+        validated: Bool = false,
+        activeOnly: Bool = false
+    ) -> ParcelAudioHudControlPresentation {
+        ParcelAudioHudControlPolicy.presentation(
+            playbackState: state,
+            hasValidatedStream: validated,
+            isParcelMuted: false,
+            mainMuted: false,
+            activeStreamOnly: activeOnly
+        )
+    }
+
+    func testNoStreamStatesStayHidden() {
+        // Declutter slice 1 (#2444): no permanent
+        // no-stream music control in the normal HUD.
+        XCTAssertFalse(presentation(.idle).isVisible)
+        XCTAssertFalse(presentation(.stopped).isVisible)
+    }
+
+    func testAttentionStatesSurfaceWithoutValidatedStream() {
+        // Android 256256ab: error / held streams surface
+        // for recovery even when nothing is playing.
+        XCTAssertTrue(
+            presentation(.failed("boom")).isVisible
+        )
+        XCTAssertTrue(
+            presentation(.blocked("ats")).isVisible
+        )
+        XCTAssertTrue(
+            presentation(
+                .awaitingConsent(host: "stream.example")
+            ).isVisible
+        )
+        XCTAssertTrue(
+            presentation(
+                .pausedByFocus(.interruptionNeedsRecovery)
+            ).isVisible
+        )
+        XCTAssertFalse(
+            presentation(.failed("boom")).isActive
+        )
+        XCTAssertTrue(
+            presentation(.failed("boom")).nextStreamEnabled
+        )
+    }
+
+    func testZenActiveOnlyStillHidesAttentionStates() {
+        // Zen is an explicit hide; only playing/loading
+        // breaks through, as before.
+        XCTAssertFalse(
+            presentation(
+                .failed("boom"), activeOnly: true
+            ).isVisible
+        )
+        XCTAssertTrue(
+            presentation(
+                .playing, activeOnly: true
+            ).isVisible
+        )
+        XCTAssertTrue(
+            presentation(
+                .stopped, validated: true
+            ).isVisible
+        )
     }
 }

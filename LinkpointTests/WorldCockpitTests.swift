@@ -173,6 +173,8 @@ final class WorldCockpitTests: XCTestCase {
         XCTAssertEqual(WorldToolsMenuItem.search.testTag, "world_area_search_chip")
         XCTAssertEqual(WorldToolsMenuItem.camera.testTag, "world_camera_mode_chip")
         XCTAssertEqual(WorldToolsMenuItem.quickTouch.testTag, "world_quick_touch_chip")
+        XCTAssertEqual(WorldToolsMenuItem.highlightTransparent.testTag, "world_highlight_transparent_chip")
+        XCTAssertEqual(WorldToolsMenuItem.beacons.testTag, "world_beacons_chip")
         XCTAssertEqual(WorldToolsMenuItem.rlva.testTag, "world_rlva_badge")
         XCTAssertEqual(WorldToolsMenuItem.inspect3D.testTag, "world_inspect_3d_button")
     }
@@ -181,7 +183,7 @@ final class WorldCockpitTests: XCTestCase {
         let menu = WorldToolsMenu(cockpit: WorldCockpitState())
         XCTAssertEqual(
             menu.visibleItems,
-            [.photo, .gestures, .search, .camera, .quickTouch, .pictureInPicture]
+            [.photo, .gestures, .search, .camera, .quickTouch, .pictureInPicture, .highlightTransparent, .beacons]
         )
     }
 
@@ -303,6 +305,32 @@ final class WorldCockpitTests: XCTestCase {
         XCTAssertFalse(state.flyUpDownVisible)
         state.isFlying = true
         XCTAssertTrue(state.flyUpDownVisible)
+    }
+
+    func testHudFrontBadgeAndBringToFrontRequireMultipleVisibleHuds() {
+        var state = WorldBottomEndState()
+        state.wornHuds = [
+            WorldHudRef(localId: 10, label: "HUD A"),
+            WorldHudRef(localId: 20, label: "HUD B"),
+        ]
+        state.visibleHudIds = [10]
+        state.frontHudId = 10
+        XCTAssertFalse(state.hasMultipleVisibleHuds)
+        XCTAssertFalse(state.isHudFront(10))
+        XCTAssertFalse(state.canBringHudToFront(20))
+
+        state.visibleHudIds = [10, 20]
+        state.frontHudId = 20
+        XCTAssertTrue(state.hasMultipleVisibleHuds)
+        XCTAssertFalse(state.isHudFront(10))
+        XCTAssertTrue(state.canBringHudToFront(10))
+        XCTAssertTrue(state.isHudFront(20))
+        XCTAssertFalse(state.canBringHudToFront(20))
+
+        state.rlvaHudHidden = true
+        XCTAssertFalse(state.hasMultipleVisibleHuds)
+        XCTAssertFalse(state.isHudFront(20))
+        XCTAssertFalse(state.canBringHudToFront(10))
     }
 
     // MARK: - W8 geometry + W7 constants

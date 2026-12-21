@@ -124,12 +124,20 @@ struct WorldBottomEndState: Equatable {
     var displayedHudId: Int64?
     /// Firestorm-style Show HUD Attachments toggle displaying all worn HUDs at their slot anchors.
     var showAllHuds: Bool = false
+    /// Currently visible HUD root local ids in back-to-front z-order.
+    var visibleHudIds: [Int64] = []
+    /// Front-most visible HUD root local id (end of `visibleHudIds`), if any.
+    var frontHudId: Int64?
     /// RLVa `@showhud=n` held (session 1473): the HUD chip menu
     /// (selector) and scale row hide with the HUDs themselves, so
     /// worn-HUD names do not leak and the durable displayed/showAll
     /// selection cannot be mutated while hidden. A touch lock
     /// alone does not hide the selector.
     var rlvaHudHidden: Bool = false
+    /// Resident-driven live HUD hide toggle (`Hide HUDs` / `Option+Shift+H`):
+    /// hides the scale row and dims the HUD chip without hiding the chip itself
+    /// so the resident can restore HUDs in one tap.
+    var userHudHidden: Bool = false
 
     /// The Cam chip selected rule, verbatim: expanded, OR a
     /// non-zero hover height (|hover| > 0.004).
@@ -157,11 +165,21 @@ struct WorldBottomEndState: Equatable {
 
     var hudScaleRowVisible: Bool {
         !rlvaHudHidden
+            && !userHudHidden
             && (displayedHudId != nil || (showAllHuds && !wornHuds.isEmpty))
     }
 
     var hudChipVisible: Bool { !rlvaHudHidden && !wornHuds.isEmpty }
     var flyUpDownVisible: Bool { isFlying }
+    var hasMultipleVisibleHuds: Bool { !rlvaHudHidden && visibleHudIds.count > 1 }
+
+    func isHudFront(_ localId: Int64) -> Bool {
+        hasMultipleVisibleHuds && visibleHudIds.contains(localId) && frontHudId == localId
+    }
+
+    func canBringHudToFront(_ localId: Int64) -> Bool {
+        hasMultipleVisibleHuds && visibleHudIds.contains(localId) && frontHudId != localId
+    }
 
     /// Toggle Cam: closing it hides the hover popover
     /// (Android: `if (!next) showHoverPopover = false`).
@@ -279,8 +297,12 @@ struct WorldBottomEndActions {
     /// Select a HUD by local id, or nil for none (Android
     /// `renderer.selectHud(…)`).
     var onSelectHud: (Int64?) -> Void = { _ in }
+    /// Promote an already-visible background HUD to the front layer.
+    var onBringHudToFront: (Int64) -> Void = { _ in }
     /// Toggle Firestorm-style Show All HUD Attachments mode.
     var onSetShowAllHuds: (Bool) -> Void = { _ in }
+    /// Toggle resident-driven live HUD visibility without clearing selection or layout.
+    var onSetUserHudHidden: (Bool) -> Void = { _ in }
 }
 
 // MARK: - The cluster (W7)
@@ -573,24 +595,56 @@ struct WorldBottomEndCluster: View {
         }
     }
 
+    private func hudMenuItemLabel(for hud: WorldHudRef) -> String {
+        var parts = [hud.label]
+        if state.displayedHudId == hud.localId {
+            parts.append("shown")
+        }
+        if state.isHudFront(hud.localId) {
+            parts.append(L10n.World.hudFrontBadge.localized(in: locale))
+        }
+        return parts.joined(separator: " · ")
+    }
+
     private var hudChip: some View {
         Menu {
+            Button(action: { actions.onSetUserHudHidden(!state.userHudHidden) }, label: {
+                Text(state.userHudHidden ? L10n.Shell.World.showHuds.key : L10n.Shell.World.hideHuds.key)
+            })
+            Divider()
             Button(action: { actions.onSetShowAllHuds(!state.showAllHuds) }, label: {
                 Text(state.showAllHuds ? "Show All HUDs · shown" : "Show All HUDs")
             })
             Divider()
             ForEach(state.wornHuds) { hud in
                 Button(action: { actions.onSelectHud(hud.localId) }, label: {
-                    Text(state.displayedHudId == hud.localId ? "\(hud.label) · shown" : hud.label)
+                    Text(hudMenuItemLabel(for: hud))
                 })
             }
+            if state.hasMultipleVisibleHuds {
+                let backgroundHuds = state.wornHuds.filter { state.canBringHudToFront($0.localId) }
+                if !backgroundHuds.isEmpty {
+                    Divider()
+                    Section(L10n.World.hudBringToFront.key) {
+                        ForEach(backgroundHuds) { hud in
+                            Button(action: { actions.onBringHudToFront(hud.localId) }, label: {
+                                Text(L10n.World.hudBringToFrontNamed.formatted(
+                                    in: locale,
+                                    ["name": hud.label]
+                                ))
+                            })
+                        }
+                    }
+                }
+            }
+            Divider()
             Button(action: { actions.onSelectHud(nil) }, label: {
                 Text(L10n.Shell.Common.none.key)
             })
         } label: {
             ThemedHudChipLabel(
                 label: "HUD",
-                active: state.displayedHudId != nil || state.showAllHuds,
+                active: !state.userHudHidden && (state.displayedHudId != nil || state.showAllHuds),
                 minHeight: 48
             )
         }

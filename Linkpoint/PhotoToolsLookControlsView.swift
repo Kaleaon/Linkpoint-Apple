@@ -67,17 +67,26 @@ struct SunPositionControlIdentifiers {
 struct DepthOfFieldControlIdentifiers {
     let toggle: String
     let thermalNotice: String?
+    let focusModePrefix: String?
+    let focusLockButton: String?
+    let liveFocusReadout: String?
     let focusSlider: String
     let fStopSlider: String
 
     init(
         toggle: String,
         thermalNotice: String? = nil,
+        focusModePrefix: String? = nil,
+        focusLockButton: String? = nil,
+        liveFocusReadout: String? = nil,
         focusSlider: String,
         fStopSlider: String
     ) {
         self.toggle = toggle
         self.thermalNotice = thermalNotice
+        self.focusModePrefix = focusModePrefix
+        self.focusLockButton = focusLockButton
+        self.liveFocusReadout = liveFocusReadout
         self.focusSlider = focusSlider
         self.fStopSlider = fStopSlider
     }
@@ -279,6 +288,10 @@ struct DepthOfFieldControlsContent: View {
 
     var body: some View {
         let lookState = cameraDirectorStore.cinematicLookState
+        let displayedFocusMeters = lookState.dofFocusMode == .auto
+            ? cameraDirectorStore.liveDofFocusDistanceMeters
+            : lookState.focusDistanceMeters
+        let isLocked = lookState.dofFocusMode == .locked
 
         AccessibleSwitchRow(
             title: L10n.Shell.Docked.photoToolsDofTitle.localized(in: locale),
@@ -299,17 +312,65 @@ struct DepthOfFieldControlsContent: View {
             thermalNoticeRow
         }
 
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(DofFocusMode.allCases) { mode in
+                    AccessibleFilterChip(
+                        label: focusModeLabel(for: mode),
+                        isSelected: lookState.dofFocusMode == mode
+                    ) {
+                        cameraDirectorStore.setDofFocusMode(mode)
+                    }
+                    .disabled(!lookState.depthOfFieldEnabled)
+                    .accessibilityIdentifier("\(identifiers.focusModePrefix ?? "")\(mode.rawValue)")
+                }
+            }
+            .padding(.vertical, 2)
+        }
+
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(L10n.Shell.Docked.photoToolsDofLiveFocus.key)
+                    .linkpointFont(.caption)
+                    .foregroundStyle(.secondary)
+                Text(String(format: "%.1f m", locale: Locale(identifier: "en_US"), displayedFocusMeters))
+                    .linkpointFont(.subheadline)
+                    .fontWeight(.semibold)
+                    .accessibilityIdentifier(identifiers.liveFocusReadout ?? "")
+            }
+            Spacer()
+            Button {
+                cameraDirectorStore.toggleDofFocusLock()
+            } label: {
+                Label(
+                    isLocked
+                        ? L10n.Shell.Docked.photoToolsDofFocusUnlock.localized(in: locale)
+                        : L10n.Shell.Docked.photoToolsDofFocusLock.localized(in: locale),
+                    systemImage: isLocked ? "lock.fill" : "lock.open"
+                )
+                .linkpointFont(.subheadline)
+                .padding(.horizontal, 12)
+                .frame(minHeight: minTouchTarget)
+            }
+            .buttonStyle(.bordered)
+            .tint(isLocked ? .accentColor : .secondary)
+            .disabled(!lookState.depthOfFieldEnabled)
+            .accessibilityIdentifier(identifiers.focusLockButton ?? "")
+        }
+
         AccessibleLabeledSlider(
             label: L10n.Shell.Docked.photoToolsDofFocusDistance.localized(in: locale),
             value: Binding(
-                get: { cameraDirectorStore.cinematicLookState.focusDistanceMeters },
+                get: {
+                    cameraDirectorStore.cinematicLookState.dofFocusMode == .auto
+                        ? cameraDirectorStore.liveDofFocusDistanceMeters
+                        : cameraDirectorStore.cinematicLookState.focusDistanceMeters
+                },
                 set: { next in
-                    var updated = cameraDirectorStore.cinematicLookState
-                    updated.focusDistanceMeters = next
-                    cameraDirectorStore.updateCinematicLook(updated)
+                    cameraDirectorStore.setManualDofFocusDistance(next)
                 }
             ),
-            range: 0.5 ... 120.0,
+            range: CinematicLookState.minFocusDistanceMeters ... CinematicLookState.maxFocusDistanceMeters,
             unit: .meters,
             enabled: lookState.depthOfFieldEnabled,
             accessibilityIdentifier: identifiers.focusSlider
@@ -332,6 +393,17 @@ struct DepthOfFieldControlsContent: View {
                 String(format: "f/%.1f", locale: Locale(identifier: "en_US"), value)
             }
         )
+    }
+
+    private func focusModeLabel(for mode: DofFocusMode) -> String {
+        switch mode {
+        case .auto:
+            return L10n.Shell.Docked.photoToolsDofModeAuto.localized(in: locale)
+        case .locked:
+            return L10n.Shell.Docked.photoToolsDofModeLocked.localized(in: locale)
+        case .manual:
+            return L10n.Shell.Docked.photoToolsDofModeManual.localized(in: locale)
+        }
     }
 
     @ViewBuilder

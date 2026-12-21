@@ -161,6 +161,608 @@ enum EepRanges {
     }
 }
 
+// MARK: - Five-Track Day Cycle Models
+
+/// Canonical Second Life EEP Day Cycle limits (`LLSettingsDay`).
+enum EepDayCycleLimits {
+    static let trackWater: Int = 0
+    static let trackGroundLevel: Int = 1
+    static let trackMax: Int = 5
+    static let frameMax: Int = 56
+    static let defaultPlaybackStepFraction: Float = 1.0 / 24.0
+}
+
+/// The five canonical Second Life EEP Day Cycle altitude tracks:
+/// Water (0) plus Sky 1 (ground level, 1) through Sky 4 (skybox altitudes, 2-4).
+enum EepDayCycleTrack: Int, CaseIterable, Codable, Equatable, Hashable, Identifiable, Sendable {
+    case water = 0
+    case sky1 = 1
+    case sky2 = 2
+    case sky3 = 3
+    case sky4 = 4
+
+    var id: Int { rawValue }
+
+    var isWater: Bool { self == .water }
+
+    var isSky: Bool { !isWater }
+
+    var label: String {
+        switch self {
+        case .water: return "Water"
+        case .sky1: return "Sky 1"
+        case .sky2: return "Sky 2"
+        case .sky3: return "Sky 3"
+        case .sky4: return "Sky 4"
+        }
+    }
+
+    var altitudeBandLabel: String {
+        switch self {
+        case .water: return "Water"
+        case .sky1: return "0m+"
+        case .sky2: return "1000m+"
+        case .sky3: return "2000m+"
+        case .sky4: return "3000m+"
+        }
+    }
+
+    var expectedPresetTarget: EepSaveAssetTarget {
+        isWater ? .water : .sky
+    }
+
+    var accessibilityIdentifier: String {
+        switch self {
+        case .water: return "eep_track_water"
+        case .sky1: return "eep_track_sky1"
+        case .sky2: return "eep_track_sky2"
+        case .sky3: return "eep_track_sky3"
+        case .sky4: return "eep_track_sky4"
+        }
+    }
+
+    static let skyTracks: [EepDayCycleTrack] = [.sky1, .sky2, .sky3, .sky4]
+}
+
+/// Errors returned by five-track day cycle editing operations.
+enum EepDayCycleMutationError: LocalizedError, Equatable, Sendable {
+    case frameLimitReached(max: Int)
+    case incompatibleTrackClone(source: EepDayCycleTrack, destination: EepDayCycleTrack)
+    case keyframeNotFound
+    case incompatiblePresetTarget(expected: EepSaveAssetTarget, actual: EepSaveAssetTarget)
+    case emptySourceTrack
+
+    var errorDescription: String? {
+        switch self {
+        case .frameLimitReached(let max):
+            return "Day cycle frame limit reached (\(max)/\(max) frames). Delete a keyframe before adding more."
+        case .incompatibleTrackClone(let source, let destination):
+            return "Cannot clone \(source.label) onto \(destination.label)."
+        case .keyframeNotFound:
+            return "Select a keyframe first."
+        case .incompatiblePresetTarget(let expected, let actual):
+            return "Expected a \(expected.label) preset instead of \(actual.label)."
+        case .emptySourceTrack:
+            return "Source track has no keyframes to clone."
+        }
+    }
+}
+
+/// A single keyframe positioned on a normalized 0.0...1.0 day cycle track.
+struct EepDayCycleKeyframe: Codable, Equatable, Identifiable, Sendable {
+    var id: String
+    var timeFraction: Float
+    var presetName: String?
+    var sky: EepSkyParameters?
+    var water: EepWaterParameters?
+
+    init(
+        id: String = UUID().uuidString,
+        timeFraction: Float,
+        presetName: String? = nil,
+        sky: EepSkyParameters? = nil,
+        water: EepWaterParameters? = nil
+    ) {
+        self.id = id
+        self.timeFraction = EepRanges.clamp(timeFraction, to: EepRanges.unit)
+        self.presetName = presetName
+        self.sky = sky
+        self.water = water
+    }
+
+    func clamped(for track: EepDayCycleTrack) -> EepDayCycleKeyframe {
+        let resolvedId = id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? UUID().uuidString
+            : id
+        let trimmedPreset = presetName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedPresetName = (trimmedPreset?.isEmpty == false)
+            ? String(trimmedPreset!.prefix(EepRanges.maxAssetNameLength))
+            : nil
+        if track.isWater {
+            return EepDayCycleKeyframe(
+                id: resolvedId,
+                timeFraction: EepRanges.clamp(timeFraction, to: EepRanges.unit),
+                presetName: resolvedPresetName,
+                sky: nil,
+                water: (water ?? .default).clamped()
+            )
+        }
+        return EepDayCycleKeyframe(
+            id: resolvedId,
+            timeFraction: EepRanges.clamp(timeFraction, to: EepRanges.unit),
+            presetName: resolvedPresetName,
+            sky: (sky ?? .default).clamped(),
+            water: nil
+        )
+    }
+}
+
+/// Five-track EEP Day Cycle container holding Water (track 0) and Sky 1-4
+/// (tracks 1-4) keyframes, enforcing Second Life's `TRACK_MAX = 5` and
+/// `FRAME_MAX = 56` limits with deterministic circular interpolation.
+struct EepDayCycleState: Codable, Equatable, Sendable {
+    private(set) var tracks: [[EepDayCycleKeyframe]]
+
+    init(tracks: [[EepDayCycleKeyframe]] = Array(repeating: [], count: EepDayCycleLimits.trackMax)) {
+        self.tracks = Self.normalizeTracks(tracks)
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let rawTracks = try container.decodeIfPresent([[EepDayCycleKeyframe]].self, forKey: .tracks)
+            ?? Array(repeating: [], count: EepDayCycleLimits.trackMax)
+        self.tracks = Self.normalizeTracks(rawTracks)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case tracks
+    }
+
+    /// Initializes a single-frame day cycle with Water (track 0) and Sky 1
+    /// (track 1) seeded at 0.0 and Sky 2-4 empty.
+    static func singleFrame(
+        sky: EepSkyParameters,
+        water: EepWaterParameters,
+        waterFrameId: String = "frame_water_0",
+        skyFrameId: String = "frame_sky1_0"
+    ) -> EepDayCycleState {
+        let waterFrame = EepDayCycleKeyframe(
+            id: waterFrameId,
+            timeFraction: 0.0,
+            water: water.clamped()
+        )
+        let skyFrame = EepDayCycleKeyframe(
+            id: skyFrameId,
+            timeFraction: 0.0,
+            sky: sky.clamped()
+        )
+        return EepDayCycleState(tracks: [
+            [waterFrame],
+            [skyFrame],
+            [],
+            [],
+            [],
+        ])
+    }
+
+    static func normalizeTracks(_ rawTracks: [[EepDayCycleKeyframe]]) -> [[EepDayCycleKeyframe]] {
+        var normalized = Array(repeating: [EepDayCycleKeyframe](), count: EepDayCycleLimits.trackMax)
+        var remainingBudget = EepDayCycleLimits.frameMax
+        for track in EepDayCycleTrack.allCases {
+            guard track.rawValue < rawTracks.count, remainingBudget > 0 else { continue }
+            let clamped = rawTracks[track.rawValue]
+                .prefix(remainingBudget)
+                .map { $0.clamped(for: track) }
+                .sorted(by: Self.keyframeSort)
+            normalized[track.rawValue] = clamped
+            remainingBudget -= clamped.count
+        }
+        return normalized
+    }
+
+    private static func keyframeSort(_ lhs: EepDayCycleKeyframe, _ rhs: EepDayCycleKeyframe) -> Bool {
+        if abs(lhs.timeFraction - rhs.timeFraction) > 1e-6 {
+            return lhs.timeFraction < rhs.timeFraction
+        }
+        return lhs.id < rhs.id
+    }
+
+    func clamped() -> EepDayCycleState {
+        EepDayCycleState(tracks: tracks)
+    }
+
+    /// Total number of keyframes/frames across all 5 tracks (capped at 56).
+    var totalFrameCount: Int {
+        tracks.reduce(0) { $0 + $1.count }
+    }
+
+    var remainingFrameCapacity: Int {
+        max(0, EepDayCycleLimits.frameMax - totalFrameCount)
+    }
+
+    var isAtFrameLimit: Bool {
+        totalFrameCount >= EepDayCycleLimits.frameMax
+    }
+
+    func keyframes(for track: EepDayCycleTrack) -> [EepDayCycleKeyframe] {
+        guard track.rawValue < tracks.count else { return [] }
+        return tracks[track.rawValue]
+    }
+
+    func keyframe(id: String, on track: EepDayCycleTrack) -> EepDayCycleKeyframe? {
+        keyframes(for: track).first { $0.id == id }
+    }
+
+    /// Adds a keyframe to `track` at `timeFraction`, enforcing `FRAME_MAX = 56`.
+    @discardableResult
+    mutating func addKeyframe(
+        to track: EepDayCycleTrack,
+        at timeFraction: Float,
+        sky: EepSkyParameters? = nil,
+        water: EepWaterParameters? = nil,
+        presetName: String? = nil,
+        id: String = UUID().uuidString
+    ) -> Result<EepDayCycleKeyframe, EepDayCycleMutationError> {
+        guard totalFrameCount < EepDayCycleLimits.frameMax else {
+            return .failure(.frameLimitReached(max: EepDayCycleLimits.frameMax))
+        }
+        let clampedTime = EepRanges.clamp(timeFraction, to: EepRanges.unit)
+        let frame: EepDayCycleKeyframe
+        if track.isWater {
+            let resolvedWater = (water ?? evaluateWater(at: clampedTime)).clamped()
+            frame = EepDayCycleKeyframe(
+                id: id,
+                timeFraction: clampedTime,
+                presetName: presetName,
+                water: resolvedWater
+            ).clamped(for: track)
+        } else {
+            let resolvedSky = (sky ?? evaluateSky(at: clampedTime, track: track)).clamped()
+            frame = EepDayCycleKeyframe(
+                id: id,
+                timeFraction: clampedTime,
+                presetName: presetName,
+                sky: resolvedSky
+            ).clamped(for: track)
+        }
+        tracks[track.rawValue].append(frame)
+        tracks[track.rawValue].sort(by: Self.keyframeSort)
+        return .success(frame)
+    }
+
+    /// Moves an existing keyframe to a new normalized `0.0...1.0` position.
+    @discardableResult
+    mutating func moveKeyframe(
+        id: String,
+        on track: EepDayCycleTrack,
+        to timeFraction: Float
+    ) -> Bool {
+        guard let index = tracks[track.rawValue].firstIndex(where: { $0.id == id }) else {
+            return false
+        }
+        tracks[track.rawValue][index].timeFraction = EepRanges.clamp(timeFraction, to: EepRanges.unit)
+        tracks[track.rawValue].sort(by: Self.keyframeSort)
+        return true
+    }
+
+    /// Deletes a keyframe by ID from `track`.
+    @discardableResult
+    mutating func deleteKeyframe(id: String, from track: EepDayCycleTrack) -> Bool {
+        guard let index = tracks[track.rawValue].firstIndex(where: { $0.id == id }) else {
+            return false
+        }
+        tracks[track.rawValue].remove(at: index)
+        return true
+    }
+
+    /// Updates the sky or water parameters on an existing keyframe.
+    @discardableResult
+    mutating func updateKeyframe(
+        id: String,
+        on track: EepDayCycleTrack,
+        sky: EepSkyParameters? = nil,
+        water: EepWaterParameters? = nil,
+        presetName: String? = nil
+    ) -> Bool {
+        guard let index = tracks[track.rawValue].firstIndex(where: { $0.id == id }) else {
+            return false
+        }
+        if track.isWater, let water {
+            tracks[track.rawValue][index].water = water.clamped()
+            tracks[track.rawValue][index].sky = nil
+        } else if track.isSky, let sky {
+            tracks[track.rawValue][index].sky = sky.clamped()
+            tracks[track.rawValue][index].water = nil
+        }
+        if let presetName {
+            tracks[track.rawValue][index].presetName = presetName
+        }
+        return true
+    }
+
+    /// Loads a saved Sky or Water preset onto an existing keyframe on `track`.
+    @discardableResult
+    mutating func loadPreset(
+        _ preset: EepPresetRecord,
+        ontoKeyframe id: String,
+        on track: EepDayCycleTrack
+    ) -> Result<EepDayCycleKeyframe, EepDayCycleMutationError> {
+        let clamped = preset.clamped()
+        let expected = track.expectedPresetTarget
+        guard clamped.target == expected else {
+            return .failure(.incompatiblePresetTarget(expected: expected, actual: clamped.target))
+        }
+        guard let index = tracks[track.rawValue].firstIndex(where: { $0.id == id }) else {
+            return .failure(.keyframeNotFound)
+        }
+        if track.isWater {
+            tracks[track.rawValue][index].water = clamped.water
+            tracks[track.rawValue][index].sky = nil
+        } else {
+            tracks[track.rawValue][index].sky = clamped.sky
+            tracks[track.rawValue][index].water = nil
+        }
+        tracks[track.rawValue][index].presetName = clamped.name
+        return .success(tracks[track.rawValue][index])
+    }
+
+    /// Clones all keyframes from `source` to `destination` (Sky tracks only),
+    /// generating fresh keyframe IDs and enforcing the `FRAME_MAX = 56` budget.
+    @discardableResult
+    mutating func cloneTrack(
+        from source: EepDayCycleTrack,
+        to destination: EepDayCycleTrack
+    ) -> Result<Int, EepDayCycleMutationError> {
+        guard source.isSky, destination.isSky, source != destination else {
+            return .failure(.incompatibleTrackClone(source: source, destination: destination))
+        }
+        let sourceFrames = tracks[source.rawValue]
+        guard !sourceFrames.isEmpty else {
+            return .failure(.emptySourceTrack)
+        }
+        let existingDestCount = tracks[destination.rawValue].count
+        let projectedTotal = totalFrameCount - existingDestCount + sourceFrames.count
+        guard projectedTotal <= EepDayCycleLimits.frameMax else {
+            return .failure(.frameLimitReached(max: EepDayCycleLimits.frameMax))
+        }
+        tracks[destination.rawValue] = sourceFrames.map { frame in
+            EepDayCycleKeyframe(
+                id: UUID().uuidString,
+                timeFraction: frame.timeFraction,
+                presetName: frame.presetName,
+                sky: frame.sky?.clamped(),
+                water: nil
+            ).clamped(for: destination)
+        }.sorted(by: Self.keyframeSort)
+        return .success(tracks[destination.rawValue].count)
+    }
+
+    /// Loads a track from a saved preset:
+    /// - `.dayCycle` preset with multi-track data replaces `track` with that preset's track
+    ///   (falling back to `.sky1` if loading onto an empty skybox track when `.sky1` has frames).
+    /// - `.sky` / `.water` preset matching `track` replaces `track` with a single keyframe at `0.0`.
+    @discardableResult
+    mutating func loadTrack(
+        from preset: EepPresetRecord,
+        onto track: EepDayCycleTrack
+    ) -> Result<Int, EepDayCycleMutationError> {
+        let clamped = preset.clamped()
+        let replacementFrames: [EepDayCycleKeyframe]
+        switch clamped.target {
+        case .dayCycle:
+            if let presetCycle = clamped.dayCycle {
+                let candidate = presetCycle.keyframes(for: track)
+                let chosen = (!candidate.isEmpty || track.isWater)
+                    ? candidate
+                    : presetCycle.keyframes(for: .sky1)
+                if chosen.isEmpty {
+                    replacementFrames = [
+                        EepDayCycleKeyframe(
+                            id: UUID().uuidString,
+                            timeFraction: 0.0,
+                            presetName: clamped.name,
+                            sky: track.isSky ? clamped.sky : nil,
+                            water: track.isWater ? clamped.water : nil
+                        ).clamped(for: track),
+                    ]
+                } else {
+                    replacementFrames = chosen.map { frame in
+                        EepDayCycleKeyframe(
+                            id: UUID().uuidString,
+                            timeFraction: frame.timeFraction,
+                            presetName: frame.presetName ?? clamped.name,
+                            sky: track.isSky ? frame.sky : nil,
+                            water: track.isWater ? frame.water : nil
+                        ).clamped(for: track)
+                    }
+                }
+            } else {
+                replacementFrames = [
+                    EepDayCycleKeyframe(
+                        id: UUID().uuidString,
+                        timeFraction: 0.0,
+                        presetName: clamped.name,
+                        sky: track.isSky ? clamped.sky : nil,
+                        water: track.isWater ? clamped.water : nil
+                    ).clamped(for: track),
+                ]
+            }
+        case .sky, .water:
+            let expected = track.expectedPresetTarget
+            guard clamped.target == expected else {
+                return .failure(.incompatiblePresetTarget(expected: expected, actual: clamped.target))
+            }
+            replacementFrames = [
+                EepDayCycleKeyframe(
+                    id: UUID().uuidString,
+                    timeFraction: 0.0,
+                    presetName: clamped.name,
+                    sky: track.isSky ? clamped.sky : nil,
+                    water: track.isWater ? clamped.water : nil
+                ).clamped(for: track),
+            ]
+        }
+
+        let existingCount = tracks[track.rawValue].count
+        let projectedTotal = totalFrameCount - existingCount + replacementFrames.count
+        guard projectedTotal <= EepDayCycleLimits.frameMax else {
+            return .failure(.frameLimitReached(max: EepDayCycleLimits.frameMax))
+        }
+        tracks[track.rawValue] = replacementFrames.sorted(by: Self.keyframeSort)
+        return .success(tracks[track.rawValue].count)
+    }
+
+    /// Removes all keyframes from `track`.
+    mutating func clearTrack(_ track: EepDayCycleTrack) {
+        tracks[track.rawValue] = []
+    }
+
+    // MARK: - Deterministic Interpolation
+
+    /// Evaluates interpolated sky parameters at `timeFraction` (`0.0...1.0`) for
+    /// the given sky track, falling back to `.sky1` for empty skybox tracks and
+    /// to `fallback` if `.sky1` is also empty.
+    func evaluateSky(
+        at timeFraction: Float,
+        track: EepDayCycleTrack = .sky1,
+        fallback: EepSkyParameters = .default
+    ) -> EepSkyParameters {
+        let resolvedTrack = track.isSky ? track : .sky1
+        let primaryFrames = keyframes(for: resolvedTrack)
+        let activeFrames = (!primaryFrames.isEmpty)
+            ? primaryFrames
+            : keyframes(for: .sky1)
+        guard !activeFrames.isEmpty else {
+            return fallback.clamped()
+        }
+        let (prev, next, alpha) = Self.bracketKeyframes(activeFrames, at: timeFraction)
+        let a = (prev.sky ?? fallback).clamped()
+        let b = (next.sky ?? fallback).clamped()
+        if alpha <= 1e-6 { return a }
+        if alpha >= 1.0 - 1e-6 { return b }
+        return Self.interpolateSky(a, b, t: alpha)
+    }
+
+    /// Evaluates interpolated water parameters at `timeFraction` (`0.0...1.0`),
+    /// falling back to `fallback` if the Water track is empty.
+    func evaluateWater(
+        at timeFraction: Float,
+        fallback: EepWaterParameters = .default
+    ) -> EepWaterParameters {
+        let activeFrames = keyframes(for: .water)
+        guard !activeFrames.isEmpty else {
+            return fallback.clamped()
+        }
+        let (prev, next, alpha) = Self.bracketKeyframes(activeFrames, at: timeFraction)
+        let a = (prev.water ?? fallback).clamped()
+        let b = (next.water ?? fallback).clamped()
+        if alpha <= 1e-6 { return a }
+        if alpha >= 1.0 - 1e-6 { return b }
+        return Self.interpolateWater(a, b, t: alpha)
+    }
+
+    /// Evaluates both sky (for `previewTrack`, falling back to `.sky1`) and water
+    /// at `timeFraction` for live local viewport preview.
+    func evaluate(
+        at timeFraction: Float,
+        previewTrack: EepDayCycleTrack = .sky1,
+        fallbackSky: EepSkyParameters = .default,
+        fallbackWater: EepWaterParameters = .default
+    ) -> (sky: EepSkyParameters, water: EepWaterParameters) {
+        (
+            sky: evaluateSky(at: timeFraction, track: previewTrack, fallback: fallbackSky),
+            water: evaluateWater(at: timeFraction, fallback: fallbackWater)
+        )
+    }
+
+    private static func bracketKeyframes(
+        _ sortedFrames: [EepDayCycleKeyframe],
+        at rawTime: Float
+    ) -> (prev: EepDayCycleKeyframe, next: EepDayCycleKeyframe, alpha: Float) {
+        let t = EepRanges.clamp(rawTime, to: EepRanges.unit)
+        guard sortedFrames.count > 1, let first = sortedFrames.first, let last = sortedFrames.last else {
+            let single = sortedFrames[0]
+            return (single, single, 0.0)
+        }
+        if t <= first.timeFraction || t >= last.timeFraction {
+            let wrapSpan = (1.0 - last.timeFraction) + first.timeFraction
+            if wrapSpan <= 1e-6 {
+                return (last, first, 0.0)
+            }
+            let elapsed = (t >= last.timeFraction)
+                ? (t - last.timeFraction)
+                : ((1.0 - last.timeFraction) + t)
+            return (last, first, EepRanges.clamp(elapsed / wrapSpan, to: EepRanges.unit))
+        }
+        var lowerIndex = 0
+        for idx in 0 ..< (sortedFrames.count - 1) where sortedFrames[idx].timeFraction <= t {
+            lowerIndex = idx
+        }
+        let prev = sortedFrames[lowerIndex]
+        let next = sortedFrames[lowerIndex + 1]
+        let span = next.timeFraction - prev.timeFraction
+        let alpha = (span <= 1e-6) ? 0.0 : EepRanges.clamp((t - prev.timeFraction) / span, to: EepRanges.unit)
+        return (prev, next, alpha)
+    }
+
+    private static func lerp(_ a: Float, _ b: Float, t: Float) -> Float {
+        a + (b - a) * t
+    }
+
+    private static func lerpAngleDegrees(_ a: Float, _ b: Float, t: Float) -> Float {
+        var delta = (b - a).truncatingRemainder(dividingBy: 360.0)
+        if delta > 180.0 { delta -= 360.0 }
+        if delta < -180.0 { delta += 360.0 }
+        var result = (a + delta * t).truncatingRemainder(dividingBy: 360.0)
+        if result < 0.0 { result += 360.0 }
+        return result
+    }
+
+    private static func interpolateSky(
+        _ a: EepSkyParameters,
+        _ b: EepSkyParameters,
+        t: Float
+    ) -> EepSkyParameters {
+        EepSkyParameters(
+            sunAzimuth: lerpAngleDegrees(a.sunAzimuth, b.sunAzimuth, t: t),
+            sunElevation: lerp(a.sunElevation, b.sunElevation, t: t),
+            sunlightR: lerp(a.sunlightR, b.sunlightR, t: t),
+            sunlightG: lerp(a.sunlightG, b.sunlightG, t: t),
+            sunlightB: lerp(a.sunlightB, b.sunlightB, t: t),
+            ambientLevel: lerp(a.ambientLevel, b.ambientLevel, t: t),
+            blueHorizonR: lerp(a.blueHorizonR, b.blueHorizonR, t: t),
+            blueHorizonG: lerp(a.blueHorizonG, b.blueHorizonG, t: t),
+            blueHorizonB: lerp(a.blueHorizonB, b.blueHorizonB, t: t),
+            hazeHorizon: lerp(a.hazeHorizon, b.hazeHorizon, t: t),
+            hazeDensity: lerp(a.hazeDensity, b.hazeDensity, t: t),
+            cloudShadow: lerp(a.cloudShadow, b.cloudShadow, t: t),
+            cloudScale: lerp(a.cloudScale, b.cloudScale, t: t),
+            starBrightness: lerp(a.starBrightness, b.starBrightness, t: t),
+            moonBrightness: lerp(a.moonBrightness, b.moonBrightness, t: t),
+            gamma: lerp(a.gamma, b.gamma, t: t),
+            probeAmbiance: lerp(a.probeAmbiance, b.probeAmbiance, t: t)
+        ).clamped()
+    }
+
+    private static func interpolateWater(
+        _ a: EepWaterParameters,
+        _ b: EepWaterParameters,
+        t: Float
+    ) -> EepWaterParameters {
+        EepWaterParameters(
+            fogR: lerp(a.fogR, b.fogR, t: t),
+            fogG: lerp(a.fogG, b.fogG, t: t),
+            fogB: lerp(a.fogB, b.fogB, t: t),
+            waterFogDensity: lerp(a.waterFogDensity, b.waterFogDensity, t: t),
+            underwaterFogMod: lerp(a.underwaterFogMod, b.underwaterFogMod, t: t),
+            fresnelScale: lerp(a.fresnelScale, b.fresnelScale, t: t),
+            fresnelOffset: lerp(a.fresnelOffset, b.fresnelOffset, t: t),
+            blurMultiplier: lerp(a.blurMultiplier, b.blurMultiplier, t: t),
+            waveSpeed: lerp(a.waveSpeed, b.waveSpeed, t: t)
+        ).clamped()
+    }
+}
+
 /// Snapshot of the active region/parcel environment state used to initialize
 /// and cleanly revert `EepDraftState`.
 struct EepEnvironmentSnapshot: Equatable, Sendable {
@@ -271,6 +873,8 @@ struct EepPresetRecord: Codable, Equatable, Identifiable, Sendable {
     var dayLengthHours: Float
     var timeOfDayFraction: Float
     var updatedAtEpochSeconds: Double
+    /// Multi-track day cycle data (version 2 catalog). `nil` for legacy version 1 records.
+    var dayCycle: EepDayCycleState?
 
     init(
         id: String = UUID().uuidString,
@@ -281,7 +885,8 @@ struct EepPresetRecord: Codable, Equatable, Identifiable, Sendable {
         useFourPhaseCycle: Bool,
         dayLengthHours: Float,
         timeOfDayFraction: Float,
-        updatedAtEpochSeconds: Double = Date().timeIntervalSince1970
+        updatedAtEpochSeconds: Double = Date().timeIntervalSince1970,
+        dayCycle: EepDayCycleState? = nil
     ) {
         self.id = id
         self.name = name
@@ -292,6 +897,7 @@ struct EepPresetRecord: Codable, Equatable, Identifiable, Sendable {
         self.dayLengthHours = dayLengthHours
         self.timeOfDayFraction = timeOfDayFraction
         self.updatedAtEpochSeconds = updatedAtEpochSeconds
+        self.dayCycle = dayCycle
     }
 
     /// Returns a copy with all numeric values clamped to canonical studio bounds
@@ -313,7 +919,8 @@ struct EepPresetRecord: Codable, Equatable, Identifiable, Sendable {
             useFourPhaseCycle: useFourPhaseCycle,
             dayLengthHours: resolvedHours,
             timeOfDayFraction: EepRanges.clamp(timeOfDayFraction, to: EepRanges.unit),
-            updatedAtEpochSeconds: updatedAtEpochSeconds.isFinite ? updatedAtEpochSeconds : 0
+            updatedAtEpochSeconds: updatedAtEpochSeconds.isFinite ? updatedAtEpochSeconds : 0,
+            dayCycle: dayCycle?.clamped()
         )
     }
 
@@ -332,13 +939,16 @@ struct EepPresetRecord: Codable, Equatable, Identifiable, Sendable {
             useFourPhaseCycle: draft.useFourPhaseCycle,
             dayLengthHours: draft.dayLengthHours,
             timeOfDayFraction: draft.timeOfDayFraction,
-            updatedAtEpochSeconds: updatedAtEpochSeconds
+            updatedAtEpochSeconds: updatedAtEpochSeconds,
+            dayCycle: draft.saveTarget == .dayCycle ? draft.dayCycle.clamped() : nil
         ).clamped()
     }
 }
 
 private struct EepPresetCatalogEnvelope: Codable {
-    var version: Int = 1
+    static let currentVersion = 2
+
+    var version: Int = EepPresetCatalogEnvelope.currentVersion
     var presets: [EepPresetRecord]
 }
 
@@ -381,12 +991,13 @@ struct EepPresetStore {
         return []
     }
 
-    /// Atomically writes the full preset catalog for the given account as UTF-8 JSON.
+    /// Atomically writes the full preset catalog for the given account as UTF-8 JSON
+    /// using the version 2 multi-track catalog envelope.
     func save(_ presets: [EepPresetRecord], gridKey: String, name: String) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let envelope = EepPresetCatalogEnvelope(
-            version: 1,
+            version: EepPresetCatalogEnvelope.currentVersion,
             presets: presets.map { $0.clamped() }
         )
         let data = try encoder.encode(envelope)
@@ -495,6 +1106,9 @@ struct EepDraftState: Equatable, Sendable {
     var useFourPhaseCycle: Bool
     var dayLengthHours: Float
     var timeOfDayFraction: Float
+    var dayCycle: EepDayCycleState
+    var selectedDayCycleTrack: EepDayCycleTrack
+    var selectedKeyframeId: String?
     var assetName: String
     var saveTarget: EepSaveAssetTarget
 
@@ -520,6 +1134,8 @@ struct EepDraftState: Equatable, Sendable {
             parcelLocalId: env.parcelLocalId,
             parcelName: env.parcelName
         )
+        let initialDayCycle = EepDayCycleState.singleFrame(sky: sky, water: water)
+        let initialKeyframeId = initialDayCycle.keyframes(for: .sky1).first?.id
         return EepDraftState(
             baseline: normalizedBaseline,
             sunAzimuth: sky.sunAzimuth,
@@ -551,6 +1167,9 @@ struct EepDraftState: Equatable, Sendable {
             useFourPhaseCycle: false,
             dayLengthHours: resolvedHours,
             timeOfDayFraction: 0.5,
+            dayCycle: initialDayCycle,
+            selectedDayCycleTrack: .sky1,
+            selectedKeyframeId: initialKeyframeId,
             assetName: String(assetName.prefix(EepRanges.maxAssetNameLength)),
             saveTarget: saveTarget
         )
@@ -574,6 +1193,7 @@ struct EepDraftState: Equatable, Sendable {
             || useFourPhaseCycle != base.useFourPhaseCycle
             || abs(dayLengthHours - base.dayLengthHours) > 1e-4
             || abs(timeOfDayFraction - base.timeOfDayFraction) > 1e-4
+            || dayCycle != base.dayCycle
     }
 
     func buildSky() -> EepSkyParameters {
@@ -625,13 +1245,43 @@ struct EepDraftState: Equatable, Sendable {
     }
 
     func buildPreviewPayload() -> EepLocalPreviewPayload {
-        EepLocalPreviewPayload(
-            sky: buildSky(),
-            water: buildWater(),
+        let clampedFraction = EepRanges.clamp(timeOfDayFraction, to: EepRanges.unit)
+        let previewSky: EepSkyParameters
+        let previewWater: EepWaterParameters
+        if useFourPhaseCycle {
+            let evaluated = dayCycle.evaluate(
+                at: clampedFraction,
+                previewTrack: selectedDayCycleTrack,
+                fallbackSky: buildSky(),
+                fallbackWater: buildWater()
+            )
+            previewSky = evaluated.sky
+            previewWater = evaluated.water
+        } else {
+            previewSky = buildSky()
+            previewWater = buildWater()
+        }
+        return EepLocalPreviewPayload(
+            sky: previewSky,
+            water: previewWater,
             useFourPhaseCycle: useFourPhaseCycle,
             dayLengthSeconds: dayLengthSeconds,
-            timeOfDayFraction: Double(EepRanges.clamp(timeOfDayFraction, to: EepRanges.unit)),
+            timeOfDayFraction: Double(clampedFraction),
             assetName: assetName.isEmpty ? "Linkpoint EEP" : assetName
+        )
+    }
+
+    /// Returns a normalized five-track day cycle suitable for canonical LLSD
+    /// serialization, guaranteeing at least one Water and Sky 1 frame if all
+    /// tracks were cleared.
+    func resolvedDayCycleForSerialization() -> EepDayCycleState {
+        let clamped = dayCycle.clamped()
+        if clamped.totalFrameCount > 0 {
+            return clamped
+        }
+        return EepDayCycleState.singleFrame(
+            sky: clampedSky(),
+            water: clampedWater()
         )
     }
 
@@ -681,9 +1331,41 @@ struct EepDraftState: Equatable, Sendable {
             useFourPhaseCycle = clamped.useFourPhaseCycle
             dayLengthHours = clamped.dayLengthHours
             timeOfDayFraction = clamped.timeOfDayFraction
+            if let multiTrack = clamped.dayCycle {
+                dayCycle = multiTrack.clamped()
+                let evaluated = dayCycle.evaluate(
+                    at: timeOfDayFraction,
+                    previewTrack: selectedDayCycleTrack,
+                    fallbackSky: clamped.sky,
+                    fallbackWater: clamped.water
+                )
+                applySkyParameters(evaluated.sky)
+                applyWaterParameters(evaluated.water)
+            } else {
+                // Version 1 single-frame preset migration without data loss.
+                dayCycle = EepDayCycleState.singleFrame(
+                    sky: clamped.sky,
+                    water: clamped.water
+                )
+            }
+            selectedKeyframeId = dayCycle.keyframes(for: selectedDayCycleTrack).first?.id
         }
         setAssetName(clamped.name)
         saveTarget = clamped.target
+    }
+
+    /// Syncs the currently selected keyframe (if any) with the active flat Sky or
+    /// Water slider values when editing in Day Cycle mode.
+    mutating func syncSelectedKeyframeFromSliders(for tab: EepEditorTab) {
+        guard useFourPhaseCycle, let keyframeId = selectedKeyframeId else { return }
+        switch tab {
+        case .sky where selectedDayCycleTrack.isSky:
+            dayCycle.updateKeyframe(id: keyframeId, on: selectedDayCycleTrack, sky: buildSky())
+        case .water where selectedDayCycleTrack.isWater:
+            dayCycle.updateKeyframe(id: keyframeId, on: selectedDayCycleTrack, water: buildWater())
+        default:
+            break
+        }
     }
 
     private mutating func applySkyParameters(_ sky: EepSkyParameters) {
@@ -730,12 +1412,36 @@ struct EepDraftState: Equatable, Sendable {
     /// Builds a Second Life `ExtEnvironment` LLSD XML payload representing
     /// this draft's sky, water, and day-cycle parameters for grid writes or
     /// `.settings` inventory asset uploads.
+    ///
+    /// When Day Cycle mode (`useFourPhaseCycle`) is active, emits canonical
+    /// Second Life `tracks` arrays (5 tracks: Water + Sky 1..4) and `frames`
+    /// maps so `EepSettingsPolicy.classify` validates the asset as `.dayCycle`.
     func toExtEnvironmentLlsdXml(scope: EepGridApplyScope = .parcel) -> String {
-        let sky = clampedSky()
-        let water = clampedWater()
         let escapedName = LlsdXmlCodec.xmlEscape(resolvedAssetName)
         let dayLengthSec = Int((EepRanges.clamp(dayLengthHours, to: EepRanges.dayLengthHours) * 3600.0).rounded())
         let dayOffsetSec = Int((Double(EepRanges.clamp(timeOfDayFraction, to: EepRanges.unit)) * Double(dayLengthSec)).rounded())
+        if useFourPhaseCycle {
+            let cycle = resolvedDayCycleForSerialization()
+            let tracksXml = Self.encodeTracksLlsdXml(cycle)
+            let framesXml = Self.encodeFramesLlsdXml(cycle)
+            return """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <llsd><map>
+              <key>type</key><string>daycycle</string>
+              <key>name</key><string>\(escapedName)</string>
+              <key>scope</key><string>\(scope.rawValue)</string>
+              <key>target</key><string>\(saveTarget.rawValue)</string>
+              <key>day_length</key><integer>\(dayLengthSec)</integer>
+              <key>day_offset</key><integer>\(dayOffsetSec)</integer>
+              <key>use_four_phase</key><boolean>true</boolean>
+              <key>tracks</key>\(tracksXml)
+              <key>frames</key>\(framesXml)
+            </map></llsd>
+            """
+        }
+
+        let sky = clampedSky()
+        let water = clampedWater()
         return """
         <?xml version="1.0" encoding="UTF-8"?>
         <llsd><map>
@@ -745,34 +1451,130 @@ struct EepDraftState: Equatable, Sendable {
             <key>target</key><string>\(saveTarget.rawValue)</string>
             <key>day_length</key><integer>\(dayLengthSec)</integer>
             <key>day_offset</key><integer>\(dayOffsetSec)</integer>
-            <key>use_four_phase</key><boolean>\(useFourPhaseCycle ? "true" : "false")</boolean>
-            <key>sky</key><map>
-              <key>sun_azimuth</key><real>\(sky.sunAzimuth)</real>
-              <key>sun_elevation</key><real>\(sky.sunElevation)</real>
-              <key>sunlight_color</key><array><real>\(sky.sunlightR)</real><real>\(sky.sunlightG)</real><real>\(sky.sunlightB)</real></array>
-              <key>ambient</key><array><real>\(sky.ambientLevel)</real><real>\(sky.ambientLevel)</real><real>\(sky.ambientLevel)</real></array>
-              <key>blue_horizon</key><array><real>\(sky.blueHorizonR)</real><real>\(sky.blueHorizonG)</real><real>\(sky.blueHorizonB)</real></array>
-              <key>haze_horizon</key><real>\(sky.hazeHorizon)</real>
-              <key>haze_density</key><real>\(sky.hazeDensity)</real>
-              <key>cloud_shadow</key><real>\(sky.cloudShadow)</real>
-              <key>cloud_scale</key><real>\(sky.cloudScale)</real>
-              <key>star_brightness</key><real>\(sky.starBrightness)</real>
-              <key>moon_brightness</key><real>\(sky.moonBrightness)</real>
-              <key>gamma</key><real>\(sky.gamma)</real>
-              <key>probe_ambiance</key><real>\(sky.probeAmbiance)</real>
-            </map>
-            <key>water</key><map>
-              <key>water_fog_color</key><array><real>\(water.fogR)</real><real>\(water.fogG)</real><real>\(water.fogB)</real></array>
-              <key>water_fog_density</key><real>\(water.waterFogDensity)</real>
-              <key>under_water_fog_mod</key><real>\(water.underwaterFogMod)</real>
-              <key>fresnel_scale</key><real>\(water.fresnelScale)</real>
-              <key>fresnel_offset</key><real>\(water.fresnelOffset)</real>
-              <key>blur_multiplier</key><real>\(water.blurMultiplier)</real>
-              <key>wave_speed</key><real>\(water.waveSpeed)</real>
-            </map>
+            <key>use_four_phase</key><boolean>false</boolean>
+            <key>sky</key>\(Self.encodeSkyMapLlsdXml(sky, includeTypeMetadata: false))
+            <key>water</key>\(Self.encodeWaterMapLlsdXml(water, includeTypeMetadata: false))
           </map>
         </map></llsd>
         """
+    }
+
+    static func encodeTracksLlsdXml(_ dayCycle: EepDayCycleState) -> String {
+        var out = "<array>"
+        for track in EepDayCycleTrack.allCases {
+            out += "<array>"
+            for frame in dayCycle.keyframes(for: track) {
+                let escapedKey = LlsdXmlCodec.xmlEscape(frame.id)
+                out += "<map>"
+                out += "<key>key_keyframe</key><real>\(formatLlsdReal(Double(frame.timeFraction)))</real>"
+                out += "<key>key_name</key><string>\(escapedKey)</string>"
+                out += "</map>"
+            }
+            out += "</array>"
+        }
+        out += "</array>"
+        return out
+    }
+
+    static func encodeFramesLlsdXml(_ dayCycle: EepDayCycleState) -> String {
+        var out = "<map>"
+        for track in EepDayCycleTrack.allCases {
+            for frame in dayCycle.keyframes(for: track) {
+                let escapedKey = LlsdXmlCodec.xmlEscape(frame.id)
+                out += "<key>\(escapedKey)</key>"
+                if track.isWater {
+                    out += encodeWaterMapLlsdXml(
+                        (frame.water ?? .default).clamped(),
+                        name: frame.presetName,
+                        includeTypeMetadata: true
+                    )
+                } else {
+                    out += encodeSkyMapLlsdXml(
+                        (frame.sky ?? .default).clamped(),
+                        name: frame.presetName,
+                        includeTypeMetadata: true
+                    )
+                }
+            }
+        }
+        out += "</map>"
+        return out
+    }
+
+    static func encodeSkyMapLlsdXml(
+        _ sky: EepSkyParameters,
+        name: String? = nil,
+        includeTypeMetadata: Bool
+    ) -> String {
+        let clamped = sky.clamped()
+        var out = "<map>"
+        if includeTypeMetadata {
+            out += "<key>type</key><string>sky</string>"
+            if let name, !name.isEmpty {
+                out += "<key>name</key><string>\(LlsdXmlCodec.xmlEscape(name))</string>"
+            }
+        }
+        out += "<key>sun_azimuth</key><real>\(formatLlsdReal(Double(clamped.sunAzimuth)))</real>"
+        out += "<key>sun_elevation</key><real>\(formatLlsdReal(Double(clamped.sunElevation)))</real>"
+        out += "<key>sunlight_color</key><array>"
+        out += "<real>\(formatLlsdReal(Double(clamped.sunlightR)))</real>"
+        out += "<real>\(formatLlsdReal(Double(clamped.sunlightG)))</real>"
+        out += "<real>\(formatLlsdReal(Double(clamped.sunlightB)))</real>"
+        out += "<real>1.0</real></array>"
+        out += "<key>ambient</key><array>"
+        out += "<real>\(formatLlsdReal(Double(clamped.ambientLevel)))</real>"
+        out += "<real>\(formatLlsdReal(Double(clamped.ambientLevel)))</real>"
+        out += "<real>\(formatLlsdReal(Double(clamped.ambientLevel)))</real>"
+        out += "<real>1.0</real></array>"
+        out += "<key>blue_horizon</key><array>"
+        out += "<real>\(formatLlsdReal(Double(clamped.blueHorizonR)))</real>"
+        out += "<real>\(formatLlsdReal(Double(clamped.blueHorizonG)))</real>"
+        out += "<real>\(formatLlsdReal(Double(clamped.blueHorizonB)))</real>"
+        out += "<real>1.0</real></array>"
+        out += "<key>haze_horizon</key><real>\(formatLlsdReal(Double(clamped.hazeHorizon)))</real>"
+        out += "<key>haze_density</key><real>\(formatLlsdReal(Double(clamped.hazeDensity)))</real>"
+        out += "<key>cloud_shadow</key><real>\(formatLlsdReal(Double(clamped.cloudShadow)))</real>"
+        out += "<key>cloud_scale</key><real>\(formatLlsdReal(Double(clamped.cloudScale)))</real>"
+        out += "<key>star_brightness</key><real>\(formatLlsdReal(Double(clamped.starBrightness)))</real>"
+        out += "<key>moon_brightness</key><real>\(formatLlsdReal(Double(clamped.moonBrightness)))</real>"
+        out += "<key>gamma</key><real>\(formatLlsdReal(Double(clamped.gamma)))</real>"
+        out += "<key>probe_ambiance</key><real>\(formatLlsdReal(Double(clamped.probeAmbiance)))</real>"
+        out += "</map>"
+        return out
+    }
+
+    static func encodeWaterMapLlsdXml(
+        _ water: EepWaterParameters,
+        name: String? = nil,
+        includeTypeMetadata: Bool
+    ) -> String {
+        let clamped = water.clamped()
+        var out = "<map>"
+        if includeTypeMetadata {
+            out += "<key>type</key><string>water</string>"
+            if let name, !name.isEmpty {
+                out += "<key>name</key><string>\(LlsdXmlCodec.xmlEscape(name))</string>"
+            }
+        }
+        out += "<key>water_fog_color</key><array>"
+        out += "<real>\(formatLlsdReal(Double(clamped.fogR)))</real>"
+        out += "<real>\(formatLlsdReal(Double(clamped.fogG)))</real>"
+        out += "<real>\(formatLlsdReal(Double(clamped.fogB)))</real>"
+        out += "<real>1.0</real></array>"
+        out += "<key>water_fog_density</key><real>\(formatLlsdReal(Double(clamped.waterFogDensity)))</real>"
+        out += "<key>underwater_fog_mod</key><real>\(formatLlsdReal(Double(clamped.underwaterFogMod)))</real>"
+        out += "<key>fresnel_scale</key><real>\(formatLlsdReal(Double(clamped.fresnelScale)))</real>"
+        out += "<key>fresnel_offset</key><real>\(formatLlsdReal(Double(clamped.fresnelOffset)))</real>"
+        out += "<key>blur_multiplier</key><real>\(formatLlsdReal(Double(clamped.blurMultiplier)))</real>"
+        out += "<key>wave1_direction</key><array><real>\(formatLlsdReal(Double(clamped.waveSpeed)))</real><real>0.0</real></array>"
+        out += "<key>wave2_direction</key><array><real>0.0</real><real>\(formatLlsdReal(Double(clamped.waveSpeed)))</real></array>"
+        out += "</map>"
+        return out
+    }
+
+    private static func formatLlsdReal(_ value: Double) -> String {
+        guard value.isFinite else { return "0.0" }
+        return String(format: "%.6g", locale: Locale(identifier: "en_US_POSIX"), value)
     }
 }
 
@@ -818,6 +1620,8 @@ struct EepEditorSessionState: Equatable, Sendable {
     var supportsParcelGridApply: Bool = false
     var supportsRegionGridApply: Bool = false
     var supportsInventoryAssetUpload: Bool = false
+    var isPlayingDayCycle: Bool = false
+    var dayCycleInlineFeedback: String?
 
     init(
         environment: EepEnvironmentSnapshot = .fallback,
@@ -976,10 +1780,195 @@ struct EepEditorSessionState: Equatable, Sendable {
     /// region environment snapshot.
     mutating func revert(to regionEnvironment: EepEnvironmentSnapshot) {
         hasLocalOverride = false
+        isPlayingDayCycle = false
+        dayCycleInlineFeedback = nil
         draft.revertToRegion(regionEnvironment)
         errorMessage = nil
         statusMessage = "Reverted to region/parcel sky"
         statusLocalization = EepLocalizedStatus(L10n.Shell.Typed.Status.eepRevertedSky)
+    }
+
+    // MARK: - Five-Track Day Cycle Editing & Transport Controls
+
+    /// Switches the selected day cycle track and updates `selectedKeyframeId`
+    /// to that track's first keyframe (if any), returning an updated live preview
+    /// when Day Cycle mode is active.
+    @discardableResult
+    mutating func selectDayCycleTrack(_ track: EepDayCycleTrack) -> EepLocalPreviewPayload? {
+        draft.selectedDayCycleTrack = track
+        draft.selectedKeyframeId = draft.dayCycle.keyframes(for: track).first?.id
+        dayCycleInlineFeedback = nil
+        guard draft.useFourPhaseCycle else { return nil }
+        hasLocalOverride = true
+        return draft.buildPreviewPayload()
+    }
+
+    /// Selects a specific keyframe on the active track and scrubs the playhead
+    /// to its normalized position.
+    @discardableResult
+    mutating func selectDayCycleKeyframe(id: String) -> EepLocalPreviewPayload? {
+        let track = draft.selectedDayCycleTrack
+        guard let frame = draft.dayCycle.keyframe(id: id, on: track) else { return nil }
+        draft.selectedKeyframeId = id
+        draft.updateTimeOfDayFraction(frame.timeFraction)
+        dayCycleInlineFeedback = nil
+        hasLocalOverride = true
+        return draft.buildPreviewPayload()
+    }
+
+    /// Adds a keyframe on the active track at `timeFraction` (defaulting to the
+    /// current `timeOfDayFraction`), enforcing `FRAME_MAX = 56` with inline feedback.
+    @discardableResult
+    mutating func addDayCycleKeyframe(at timeFraction: Float? = nil) -> EepLocalPreviewPayload? {
+        let track = draft.selectedDayCycleTrack
+        let position = EepRanges.clamp(timeFraction ?? draft.timeOfDayFraction, to: EepRanges.unit)
+        let result = draft.dayCycle.addKeyframe(
+            to: track,
+            at: position,
+            sky: track.isSky ? draft.dayCycle.evaluateSky(at: position, track: track, fallback: draft.buildSky()) : nil,
+            water: track.isWater ? draft.dayCycle.evaluateWater(at: position, fallback: draft.buildWater()) : nil
+        )
+        switch result {
+        case .success(let created):
+            draft.useFourPhaseCycle = true
+            draft.timeOfDayFraction = created.timeFraction
+            draft.selectedKeyframeId = created.id
+            dayCycleInlineFeedback = nil
+            hasLocalOverride = true
+            return draft.buildPreviewPayload()
+        case .failure(let error):
+            dayCycleInlineFeedback = error.localizedDescription
+            return nil
+        }
+    }
+
+    /// Moves a keyframe on the active track to `timeFraction` (`0.0...1.0`) and
+    /// emits a live preview payload.
+    @discardableResult
+    mutating func moveDayCycleKeyframe(id: String, to timeFraction: Float) -> EepLocalPreviewPayload? {
+        let track = draft.selectedDayCycleTrack
+        let clamped = EepRanges.clamp(timeFraction, to: EepRanges.unit)
+        guard draft.dayCycle.moveKeyframe(id: id, on: track, to: clamped) else {
+            return nil
+        }
+        draft.selectedKeyframeId = id
+        draft.useFourPhaseCycle = true
+        draft.timeOfDayFraction = clamped
+        dayCycleInlineFeedback = nil
+        hasLocalOverride = true
+        return draft.buildPreviewPayload()
+    }
+
+    /// Deletes the currently selected keyframe from the active track.
+    @discardableResult
+    mutating func deleteSelectedDayCycleKeyframe() -> EepLocalPreviewPayload? {
+        let track = draft.selectedDayCycleTrack
+        guard let selectedId = draft.selectedKeyframeId,
+              draft.dayCycle.deleteKeyframe(id: selectedId, from: track) else {
+            dayCycleInlineFeedback = EepDayCycleMutationError.keyframeNotFound.localizedDescription
+            return nil
+        }
+        draft.selectedKeyframeId = draft.dayCycle.keyframes(for: track).first?.id
+        dayCycleInlineFeedback = nil
+        hasLocalOverride = true
+        return draft.buildPreviewPayload()
+    }
+
+    /// Loads a saved Sky or Water preset onto the currently selected keyframe.
+    @discardableResult
+    mutating func loadPresetIntoSelectedKeyframe(_ preset: EepPresetRecord) -> EepLocalPreviewPayload? {
+        let track = draft.selectedDayCycleTrack
+        guard let selectedId = draft.selectedKeyframeId else {
+            dayCycleInlineFeedback = EepDayCycleMutationError.keyframeNotFound.localizedDescription
+            return nil
+        }
+        switch draft.dayCycle.loadPreset(preset, ontoKeyframe: selectedId, on: track) {
+        case .success:
+            draft.useFourPhaseCycle = true
+            dayCycleInlineFeedback = nil
+            hasLocalOverride = true
+            return draft.buildPreviewPayload()
+        case .failure(let error):
+            dayCycleInlineFeedback = error.localizedDescription
+            return nil
+        }
+    }
+
+    /// Clones `source` sky track onto `destination` sky track, enforcing `FRAME_MAX = 56`.
+    @discardableResult
+    mutating func cloneDayCycleTrack(
+        from source: EepDayCycleTrack,
+        to destination: EepDayCycleTrack
+    ) -> EepLocalPreviewPayload? {
+        switch draft.dayCycle.cloneTrack(from: source, to: destination) {
+        case .success:
+            draft.useFourPhaseCycle = true
+            if draft.selectedDayCycleTrack == destination {
+                draft.selectedKeyframeId = draft.dayCycle.keyframes(for: destination).first?.id
+            }
+            dayCycleInlineFeedback = nil
+            hasLocalOverride = true
+            return draft.buildPreviewPayload()
+        case .failure(let error):
+            dayCycleInlineFeedback = error.localizedDescription
+            return nil
+        }
+    }
+
+    /// Loads a compatible preset onto the currently selected day cycle track.
+    @discardableResult
+    mutating func loadPresetIntoSelectedTrack(_ preset: EepPresetRecord) -> EepLocalPreviewPayload? {
+        let track = draft.selectedDayCycleTrack
+        switch draft.dayCycle.loadTrack(from: preset, onto: track) {
+        case .success:
+            draft.useFourPhaseCycle = true
+            draft.selectedKeyframeId = draft.dayCycle.keyframes(for: track).first?.id
+            dayCycleInlineFeedback = nil
+            hasLocalOverride = true
+            return draft.buildPreviewPayload()
+        case .failure(let error):
+            dayCycleInlineFeedback = error.localizedDescription
+            return nil
+        }
+    }
+
+    /// Clears all keyframes on the currently selected day cycle track.
+    @discardableResult
+    mutating func clearSelectedDayCycleTrack() -> EepLocalPreviewPayload {
+        let track = draft.selectedDayCycleTrack
+        draft.dayCycle.clearTrack(track)
+        draft.selectedKeyframeId = nil
+        dayCycleInlineFeedback = nil
+        hasLocalOverride = true
+        return draft.buildPreviewPayload()
+    }
+
+    /// Toggles timeline playback on/off, activating Day Cycle mode when starting.
+    @discardableResult
+    mutating func toggleDayCyclePlayback() -> EepLocalPreviewPayload? {
+        isPlayingDayCycle.toggle()
+        guard isPlayingDayCycle else { return nil }
+        draft.useFourPhaseCycle = true
+        hasLocalOverride = true
+        return draft.buildPreviewPayload()
+    }
+
+    /// Pauses timeline playback.
+    mutating func pauseDayCyclePlayback() {
+        isPlayingDayCycle = false
+    }
+
+    /// Steps the timeline forward or backward by `deltaFraction` (wrapping
+    /// cleanly across `0.0...1.0`) and returns the interpolated local preview.
+    @discardableResult
+    mutating func stepDayCycle(
+        by deltaFraction: Float = EepDayCycleLimits.defaultPlaybackStepFraction
+    ) -> EepLocalPreviewPayload {
+        var next = (draft.timeOfDayFraction + deltaFraction).truncatingRemainder(dividingBy: 1.0)
+        if next < 0.0 { next += 1.0 }
+        draft.updateTimeOfDayFraction(next)
+        hasLocalOverride = true
+        return draft.buildPreviewPayload()
     }
 
     /// Applies a saved local preset to the active draft and produces the
@@ -1060,6 +2049,8 @@ struct EepEditorSessionState: Equatable, Sendable {
         updatedRegionEnvironment: EepEnvironmentSnapshot
     ) {
         isWorking = false
+        isPlayingDayCycle = false
+        dayCycleInlineFeedback = nil
         pendingGridApply = nil
         hasLocalOverride = false
         draft = EepDraftState.fromEnvironment(
@@ -1100,6 +2091,8 @@ struct EepEditorSessionState: Equatable, Sendable {
         isCollapsed = false
         activeTab = .sky
         isWorking = false
+        isPlayingDayCycle = false
+        dayCycleInlineFeedback = nil
         hasLocalOverride = false
         pendingGridApply = nil
         statusMessage = nil

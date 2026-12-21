@@ -62,6 +62,8 @@ enum WorldToolsMenuItem: Hashable, CaseIterable {
     case camera
     case quickTouch
     case pictureInPicture
+    case highlightTransparent
+    case beacons
     case rlva
     case inspect3D
     case buildStudio
@@ -91,6 +93,8 @@ enum WorldToolsMenuItem: Hashable, CaseIterable {
         case .camera: return "world_camera_mode_chip"
         case .quickTouch: return "world_quick_touch_chip"
         case .pictureInPicture: return PictureInPictureWorldToolsPolicy.chipTestTag
+        case .highlightTransparent: return "world_highlight_transparent_chip"
+        case .beacons: return "world_beacons_chip"
         case .rlva: return "world_rlva_badge"
         case .inspect3D: return "world_inspect_3d_button"
         case .buildStudio: return "world_build_studio_chip"
@@ -114,6 +118,8 @@ enum WorldToolsMenuItem: Hashable, CaseIterable {
         case .camera: return "Camera"
         case .quickTouch: return "Quick-Touch"
         case .pictureInPicture: return "PiP"
+        case .highlightTransparent: return "Highlight Transparent"
+        case .beacons: return "Beacons"
         case .rlva: return "RLVa"
         case .inspect3D: return "Inspect 3D"
         case .buildStudio: return "Build Studio"
@@ -143,6 +149,8 @@ enum WorldToolsMenuItem: Hashable, CaseIterable {
         case .camera: return WorldHudSymbols.camera
         case .quickTouch: return "bolt.fill"
         case .pictureInPicture: return "pip.fill"
+        case .highlightTransparent: return "eye.trianglebadge.exclamationmark"
+        case .beacons: return "antenna.radiowaves.left.and.right"
         case .rlva: return "shield.fill"
         case .inspect3D: return "ant.fill"
         case .buildStudio: return "hammer.fill"
@@ -175,6 +183,8 @@ struct WorldToolsMenu: View {
         .camera,
         .quickTouch,
         .pictureInPicture,
+        .highlightTransparent,
+        .beacons,
         .rlva,
         .inspect3D,
         .buildStudio,
@@ -229,7 +239,7 @@ struct WorldToolsMenu: View {
     var visibleItems: [WorldToolsMenuItem] {
         var items: [WorldToolsMenuItem] = [.photo]
         if cockpit.canOpenEepEditor { items.append(.eepEditor) }
-        items.append(contentsOf: [.gestures, .search, .camera, .quickTouch, .pictureInPicture])
+        items.append(contentsOf: [.gestures, .search, .camera, .quickTouch, .pictureInPicture, .highlightTransparent, .beacons])
         if cockpit.buildStudioAvailable { items.append(.buildStudio) }
         if cockpit.poserAvailable { items.append(.poser) }
         if cockpit.poseStandAvailable { items.append(.poseStand) }
@@ -328,6 +338,24 @@ struct WorldToolsMenu: View {
                 onTap: onTogglePictureInPicture
             )
             .frame(minHeight: max(48, PictureInPictureWorldToolsPolicy.minTouchTargetPt))
+        case .highlightTransparent:
+            ThemedHudChip(
+                label: L10n.Shell.Beacons.highlightTransparent.localized(in: locale),
+                systemImage: item.systemImage,
+                active: cockpit.highlightTransparentEnabled,
+                accessibilityId: item.testTag,
+                onTap: { onSelectItem(.highlightTransparent) }
+            )
+            .frame(minHeight: 48)
+        case .beacons:
+            ThemedHudChip(
+                label: L10n.Shell.Beacons.title.localized(in: locale),
+                systemImage: item.systemImage,
+                active: cockpit.hasActiveBeacon || cockpit.activeTool == .beacons,
+                accessibilityId: item.testTag,
+                onTap: { onSelectItem(.beacons) }
+            )
+            .frame(minHeight: 48)
         case .rlva:
             ThemedHudChip(
                 label: cockpit.rlvaRestrictionCount > 0
