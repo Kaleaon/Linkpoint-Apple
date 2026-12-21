@@ -515,9 +515,12 @@ struct ScriptDebitCautionModalView: View {
     @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
     @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(ExperienceCacheStore.self) private var experienceStore
     @Environment(\.dismiss) private var dismiss
 
     let prompt: ScriptPermissionPrompt
+
+    @State private var inspectedExperience: ExperienceProfileSheetTarget?
 
     var body: some View {
         let cautionBoxFg = theme.tintedCapsuleForeground(for: theme.scheme.error, alpha: 0.12).color
@@ -585,6 +588,15 @@ struct ScriptDebitCautionModalView: View {
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(theme.scheme.error.color.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+
+            if prompt.isExperienceRequest {
+                ScriptPermissionExperienceCard(
+                    experienceId: prompt.experienceId,
+                    onInspect: { id in
+                        inspectedExperience = ExperienceProfileSheetTarget(id: id)
+                    }
+                )
+            }
 
             if let error = socialChatStore.scriptPermissionErrorMessage, !error.isEmpty {
                 HStack(spacing: 8) {
@@ -655,6 +667,14 @@ struct ScriptDebitCautionModalView: View {
         )
         .presentationDetents([.medium])
         .accessibilityIdentifier("script_debit_caution_modal")
+        .sheet(item: $inspectedExperience) { target in
+            ExperienceProfileSheetView(experienceId: target.id)
+        }
+        .task(id: prompt.experienceId) {
+            if let experienceId = prompt.experienceId {
+                _ = await experienceStore.fetchProfile(id: experienceId)
+            }
+        }
     }
 }
 
@@ -664,9 +684,12 @@ struct ScriptPermissionModalView: View {
     @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
     @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(ExperienceCacheStore.self) private var experienceStore
     @Environment(\.dismiss) private var dismiss
 
     let prompt: ScriptPermissionPrompt
+
+    @State private var inspectedExperience: ExperienceProfileSheetTarget?
 
     var body: some View {
         let errorFg = theme.tintedCapsuleForeground(for: theme.scheme.error, alpha: 0.12).color
@@ -705,6 +728,15 @@ struct ScriptPermissionModalView: View {
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(theme.scheme.surfaceContainer.color, in: RoundedRectangle(cornerRadius: 10))
+
+            if prompt.isExperienceRequest {
+                ScriptPermissionExperienceCard(
+                    experienceId: prompt.experienceId,
+                    onInspect: { id in
+                        inspectedExperience = ExperienceProfileSheetTarget(id: id)
+                    }
+                )
+            }
 
             if let error = socialChatStore.scriptPermissionErrorMessage, !error.isEmpty {
                 HStack(spacing: 8) {
@@ -776,5 +808,75 @@ struct ScriptPermissionModalView: View {
         )
         .presentationDetents([.medium])
         .accessibilityIdentifier("script_permission_modal")
+        .sheet(item: $inspectedExperience) { target in
+            ExperienceProfileSheetView(experienceId: target.id)
+        }
+        .task(id: prompt.experienceId) {
+            if let experienceId = prompt.experienceId {
+                _ = await experienceStore.fetchProfile(id: experienceId)
+            }
+        }
+    }
+}
+
+/// Inline Experience metadata card shown inside script permission prompts when
+/// bit `0x2000` (`Experience`) or an explicit `experienceId` is present.
+private struct ScriptPermissionExperienceCard: View {
+    @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(ExperienceCacheStore.self) private var experienceStore
+    @Environment(SocialChatStore.self) private var socialChatStore
+
+    let experienceId: UUID?
+    let onInspect: (UUID) -> Void
+
+    private var resolvedProfile: ExperienceProfile? {
+        guard let experienceId else { return nil }
+        return experienceStore.profile(for: experienceId)
+    }
+
+    private var ownerName: String? {
+        guard let ownerId = resolvedProfile?.ownerId else { return nil }
+        return ViewerUriRouter.cachedResidentName(
+            for: ownerId,
+            socialChatStore: socialChatStore
+        ) ?? ownerId.uuidString
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: "sparkles")
+                    .foregroundStyle(theme.scheme.primary.color)
+                    .accessibilityHidden(true)
+                Text(resolvedProfile?.displayName ?? experienceId?.uuidString ?? MoreScreen.experiences.localizedLabel(in: locale))
+                    .linkpointFont(.subheadline, weight: .semibold)
+            }
+            if let ownerName {
+                Text(L10n.Shell.Experiences.promptOwner.formatted(in: locale, values: ["name": ownerName]))
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+            }
+            if let summary = resolvedProfile?.description, !summary.isEmpty {
+                Text(summary)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                    .lineLimit(3)
+            }
+            if let experienceId {
+                Button {
+                    onInspect(experienceId)
+                } label: {
+                    Label(L10n.Shell.Experiences.inspectProfile.localized(in: locale), systemImage: "info.circle")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("script_permission_inspect_experience_button")
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.scheme.surfaceContainer.color, in: RoundedRectangle(cornerRadius: 10))
+        .accessibilityIdentifier("script_permission_experience_card")
     }
 }

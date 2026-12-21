@@ -12,6 +12,8 @@
 		A1B2C3D4E5F6D001 /* FlowBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6D002 /* FlowBridge.swift */; };
 		A1B2C3D4E5F6D003 /* CapabilityGateways.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6D004 /* CapabilityGateways.swift */; };
 		E7E1B2C300000001 /* ExtEnvironmentGateway.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7E1B2C300000002 /* ExtEnvironmentGateway.swift */; };
+		E7E1B2C300000013 /* ExperiencesViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7E1B2C300000014 /* ExperiencesViews.swift */; };
+		E7E1B2C300000011 /* ExperienceCapabilityGateway.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7E1B2C300000012 /* ExperienceCapabilityGateway.swift */; };
 		A1B2C3D4E5F6D005 /* SessionLifecycleStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6D006 /* SessionLifecycleStore.swift */; };
 		A1B2C3D4E5F6D007 /* TeleportStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6D008 /* TeleportStore.swift */; };
 		A1B2C3D4E5F6D009 /* VoiceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6D00A /* VoiceStore.swift */; };
@@ -487,6 +489,7 @@
 		C470470470479006 /* ChatLogChannelLabelPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C470470470479007 /* ChatLogChannelLabelPolicyTests.swift */; };
 		C47047047047900A /* SessionCleanupGenerationPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47047047047900B /* SessionCleanupGenerationPolicyTests.swift */; };
 		C470470470479008 /* LandExperiencesPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C470470470479009 /* LandExperiencesPolicyTests.swift */; };
+		E7E1B2C300000015 /* ExperienceCapabilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7E1B2C300000016 /* ExperienceCapabilityTests.swift */; };
 		C471471471471462 /* StagedMaterialPreloadPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C471471471471463 /* StagedMaterialPreloadPolicyTests.swift */; };
 		C473473473473462 /* InventoryTabsSharingPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C473473473473463 /* InventoryTabsSharingPolicyTests.swift */; };
 		C474474474474462 /* HudSlotCoordinatorPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C474474474474463 /* HudSlotCoordinatorPolicyTests.swift */; };
@@ -1149,6 +1152,8 @@
 		A1B2C3D4E5F6D002 /* FlowBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowBridge.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6D004 /* CapabilityGateways.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CapabilityGateways.swift; sourceTree = "<group>"; };
 		E7E1B2C300000002 /* ExtEnvironmentGateway.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExtEnvironmentGateway.swift; sourceTree = "<group>"; };
+		E7E1B2C300000014 /* ExperiencesViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExperiencesViews.swift; sourceTree = "<group>"; };
+		E7E1B2C300000012 /* ExperienceCapabilityGateway.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExperienceCapabilityGateway.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6D006 /* SessionLifecycleStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionLifecycleStore.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6D008 /* TeleportStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeleportStore.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6D00A /* VoiceStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceStore.swift; sourceTree = "<group>"; };
@@ -1624,6 +1629,7 @@
 		C470470470479007 /* ChatLogChannelLabelPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatLogChannelLabelPolicyTests.swift; sourceTree = "<group>"; };
 		C47047047047900B /* SessionCleanupGenerationPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionCleanupGenerationPolicyTests.swift; sourceTree = "<group>"; };
 		C470470470479009 /* LandExperiencesPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LandExperiencesPolicyTests.swift; sourceTree = "<group>"; };
+		E7E1B2C300000016 /* ExperienceCapabilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExperienceCapabilityTests.swift; sourceTree = "<group>"; };
 		C471471471471463 /* StagedMaterialPreloadPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StagedMaterialPreloadPolicyTests.swift; sourceTree = "<group>"; };
 		C473473473473463 /* InventoryTabsSharingPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryTabsSharingPolicyTests.swift; sourceTree = "<group>"; };
 		C474474474474463 /* HudSlotCoordinatorPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HudSlotCoordinatorPolicyTests.swift; sourceTree = "<group>"; };
@@ -2293,6 +2299,8 @@
 				A1B2C3D4E5F6D002 /* FlowBridge.swift */,
 				A1B2C3D4E5F6D004 /* CapabilityGateways.swift */,
 				E7E1B2C300000002 /* ExtEnvironmentGateway.swift */,
+				E7E1B2C300000014 /* ExperiencesViews.swift */,
+				E7E1B2C300000012 /* ExperienceCapabilityGateway.swift */,
 				A1B2C3D4E5F6D006 /* SessionLifecycleStore.swift */,
 				A1B2C3D4E5F6D008 /* TeleportStore.swift */,
 				A1B2C3D4E5F6D00A /* VoiceStore.swift */,
@@ -3112,6 +3120,7 @@
 				C470470470479007 /* ChatLogChannelLabelPolicyTests.swift */,
 				C47047047047900B /* SessionCleanupGenerationPolicyTests.swift */,
 				C470470470479009 /* LandExperiencesPolicyTests.swift */,
+				E7E1B2C300000016 /* ExperienceCapabilityTests.swift */,
 				C471471471471463 /* StagedMaterialPreloadPolicyTests.swift */,
 				C473473473473463 /* InventoryTabsSharingPolicyTests.swift */,
 				C474474474474463 /* HudSlotCoordinatorPolicyTests.swift */,
@@ -3530,6 +3539,8 @@
 				A1B2C3D4E5F6D001 /* FlowBridge.swift in Sources */,
 				A1B2C3D4E5F6D003 /* CapabilityGateways.swift in Sources */,
 				E7E1B2C300000001 /* ExtEnvironmentGateway.swift in Sources */,
+				E7E1B2C300000013 /* ExperiencesViews.swift in Sources */,
+				E7E1B2C300000011 /* ExperienceCapabilityGateway.swift in Sources */,
 				A1B2C3D4E5F6D005 /* SessionLifecycleStore.swift in Sources */,
 				A1B2C3D4E5F6D007 /* TeleportStore.swift in Sources */,
 				A1B2C3D4E5F6D009 /* VoiceStore.swift in Sources */,
@@ -4323,6 +4334,7 @@
 				C470470470479006 /* ChatLogChannelLabelPolicyTests.swift in Sources */,
 				C47047047047900A /* SessionCleanupGenerationPolicyTests.swift in Sources */,
 				C470470470479008 /* LandExperiencesPolicyTests.swift in Sources */,
+				E7E1B2C300000015 /* ExperienceCapabilityTests.swift in Sources */,
 				C471471471471462 /* StagedMaterialPreloadPolicyTests.swift in Sources */,
 				C473473473473462 /* InventoryTabsSharingPolicyTests.swift in Sources */,
 				C474474474474462 /* HudSlotCoordinatorPolicyTests.swift in Sources */,

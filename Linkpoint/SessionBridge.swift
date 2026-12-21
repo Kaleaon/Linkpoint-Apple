@@ -46,6 +46,7 @@ final class SessionBridge {
     let cameraDirectorStore: CameraDirectorStore
     let commerceInventoryStore: CommerceInventoryStore
     let renderingSettingsStore: RenderingSettingsStore
+    let experienceStore = ExperienceCacheStore()
     let eventReminderStore = EventReminderStore()
     let eventReminderNotificationCoordinator = EventReminderNotificationCoordinator()
     let mcpBridgeCoordinator = McpBridgeCoordinator()
@@ -1333,6 +1334,24 @@ final class SessionBridge {
             self.commerceInventoryStore.applyCapabilities(caps)
             self.renderingSettingsStore.applyCapabilities(caps)
             self.socialChatStore.applyCapabilities(caps)
+            self.experienceStore.configureGateway(
+                LiveExperienceCapabilityGateway(
+                    capabilitiesProvider: { [weak self] in
+                        self?.lifecycleStore.sessionCapabilities ?? [:]
+                    },
+                    endpointPolicyProvider: { [weak self] in
+                        self?.lifecycleStore.endpointSecurityPolicy ?? .publicOnly
+                    },
+                    onCapabilityGone: { [weak self] key, goneUrl in
+                        self?.lifecycleStore.forgetGoneCapability(key, matching: goneUrl)
+                    }
+                )
+            )
+            self.experienceStore.applyCapabilities(
+                caps,
+                policy: policy,
+                hasSession: self.lifecycleStore.activeShellSession != nil || self.session != nil
+            )
         }
         lifecycleStore.onBackgroundSessionSettingsChanged = { [weak self] next in
             self?.backgroundController.updateSettings(next)
@@ -5929,6 +5948,7 @@ final class SessionBridge {
         cameraDirectorStore.resetForLogout()
         commerceInventoryStore.resetForLogout()
         renderingSettingsStore.resetForLogout()
+        experienceStore.resetForSessionChange()
         lifecycleStore.resetForLogout()
         chatIntelligenceController.resetSessionState()
     }

@@ -61,7 +61,9 @@
     "typed.enum_label.director_format_239_1",
     "typed.enum_label.director_format_2_1",
     "typed.enum_label.director_format_4_3",
-    "typed.enum_label.director_format_9_16"
+    "typed.enum_label.director_format_9_16",
+    "upload_mic_countdown",
+    "upload_mic_elapsed"
   ],
   "perLocale": {
     "es": [

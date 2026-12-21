@@ -569,7 +569,15 @@ enum QuickPrefsMath {
                             .frame(maxWidth: .infinity, minHeight: 44)
                         }
                         .buttonStyle(.bordered)
-                        .tint(readoutState.isMuted ? .orange : .accentColor)
+                        .tint(
+                            readoutState.isMuted
+                                ? theme.statusColor(
+                                    .warning,
+                                    colourblindPreset: colourblindPreset,
+                                    highContrast: highContrast
+                                )
+                                : .accentColor
+                        )
                         .accessibilityIdentifier("quick_prefs_spoken_readout_mute")
                     }
                 }
@@ -1092,20 +1100,14 @@ enum QuickPrefsMath {
             identifier: String,
             onChange: @escaping (Bool) -> Void
         ) -> some View {
-            Toggle(
+            AccessibleSwitchRow(
+                title: title,
+                summary: summary,
                 isOn: Binding(
                     get: { isOn },
                     set: { onChange($0) }
                 )
-            ) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                    Text(summary)
-                        .linkpointFont(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .frame(minHeight: 44)
+            )
             .accessibilityIdentifier(identifier)
         }
 
