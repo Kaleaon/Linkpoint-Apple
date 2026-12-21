@@ -4902,6 +4902,13 @@ struct WorldViewportHostView: View {
                 .buttonStyle(.bordered)
                 .tint(controller.buildSelection.multiSelectMode ? Color.accentColor : .secondary)
                 .accessibilityLabel(L10n.Shell.BuildStudio.toggleMultiselectA11y.key)
+                .accessibilityValue(
+                    BuildStudioSaleAndStatusLabels
+                        .localized(in: locale)
+                        .multiSelectStatus(
+                            enabled: controller.buildSelection
+                                .multiSelectMode)
+                )
                 .accessibilityIdentifier("world_gizmo_multiselect_toggle")
             }
             .padding(.horizontal, 10)

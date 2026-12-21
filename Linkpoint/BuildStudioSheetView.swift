@@ -831,7 +831,10 @@ struct BuildStudioSheetView: View {
 
                 Button(L10n.Shell.Ui.blank.key) {
                     legacyTextureUuidText = TextureEntry.blankId.uuidString.lowercased()
-                    pickedLegacyTextureName = "Blank Texture"
+                    pickedLegacyTextureName =
+                        BuildStudioSaleAndStatusLabels
+                            .localized(in: locale)
+                            .blankTextureName
                     legacyTextureUuidError = nil
                 }
                 .buttonStyle(.bordered)
@@ -1924,7 +1927,11 @@ struct BuildStudioSheetView: View {
                 if generalDraft.forSale {
                     Picker(L10n.Shell.BuildStudio.saleType.key, selection: $generalDraft.saleType) {
                         ForEach(BuildStudioSaleType.forSaleOptions) { option in
-                            Text(option.label).tag(option)
+                            Text(
+                                BuildStudioSaleAndStatusLabels
+                                    .localized(in: locale)
+                                    .saleLabel(for: option)
+                            ).tag(option)
                         }
                     }
                     .pickerStyle(.segmented)
@@ -3493,5 +3500,88 @@ struct BuildStudioSheetView: View {
         }
         .padding(12)
         .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+    }
+}
+
+/// Build Studio multi-select status, sale-type chips, and
+/// blank texture name (Android 1436e802; catalog x11 s1687).
+/// Per-field degradation as in MicRecorderLabels.
+struct BuildStudioSaleAndStatusLabels {
+    var blankTextureName = "Blank Texture"
+    var multiSelectOn =
+        "Multi-select on: tap prims in viewport (last tapped is root)"
+    var multiSelectOff = "Multi-select off"
+    var saleNone = "Not for sale"
+    var saleOriginal = "Original"
+    var saleCopy = "Copy"
+    var saleContents = "Contents"
+
+    static let english = BuildStudioSaleAndStatusLabels()
+
+    static func localized(in locale: Locale)
+        -> BuildStudioSaleAndStatusLabels
+    {
+        resolve { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> BuildStudioSaleAndStatusLabels {
+        typealias K = L10n.Shell.BuildStudio
+        return BuildStudioSaleAndStatusLabels(
+            blankTextureName: plain(
+                localized(K.blankTextureName),
+                key: K.blankTextureName
+            ) ?? english.blankTextureName,
+            multiSelectOn: plain(
+                localized(K.statusMultiSelectOn),
+                key: K.statusMultiSelectOn
+            ) ?? english.multiSelectOn,
+            multiSelectOff: plain(
+                localized(K.statusMultiSelectOff),
+                key: K.statusMultiSelectOff
+            ) ?? english.multiSelectOff,
+            saleNone: plain(
+                localized(K.saleNone), key: K.saleNone
+            ) ?? english.saleNone,
+            saleOriginal: plain(
+                localized(K.saleOriginal), key: K.saleOriginal
+            ) ?? english.saleOriginal,
+            saleCopy: plain(
+                localized(K.saleCopy), key: K.saleCopy
+            ) ?? english.saleCopy,
+            saleContents: plain(
+                localized(K.saleContents), key: K.saleContents
+            ) ?? english.saleContents
+        )
+    }
+
+    func multiSelectStatus(enabled: Bool) -> String {
+        enabled ? multiSelectOn : multiSelectOff
+    }
+
+    func saleLabel(for saleType: BuildStudioSaleType) -> String {
+        switch saleType {
+        case .notForSale: return saleNone
+        case .original: return saleOriginal
+        case .copy: return saleCopy
+        case .contents: return saleContents
+        }
+    }
+
+    private static func plain(
+        _ value: String, key: L10nKey
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              trimmed != key.rawValue,
+              !trimmed.contains("%"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters
+                      .contains($0)
+              })
+        else { return nil }
+        return trimmed
     }
 }
