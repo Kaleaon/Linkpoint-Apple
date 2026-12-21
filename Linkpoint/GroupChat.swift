@@ -2837,3 +2837,25 @@ struct GroupAccountTransactionsSnapshot: Equatable, Sendable {
         items.reduce(0) { $0 + $1.amount }
     }
 }
+
+// MARK: - Contents picker type label (session 1716)
+
+/// Android 0abc81d8 localized the Build Studio contents
+/// row subtitle and icon content description via
+/// InventoryActionLogic.assetTypeLabel(context); the iOS
+/// contents tab already did both (s1714). The remaining
+/// raw site was the add-to-object inventory picker row,
+/// which rendered the English-only
+/// InventoryActionLogic.assetTypeLabel. Picker rows now
+/// resolve the same localized inventory label (script
+/// 10/11 -> Script, link/folder-link, unknown keeps its
+/// code) in the in-app locale; stored English typeLabel
+/// stays for search.
+enum ContentsInventoryPickerLabels {
+    static func typeLabel(
+        assetType: Int,
+        labels: AssetTypeLabels = .english
+    ) -> String {
+        labels.inventoryLabel(for: assetType)
+    }
+}

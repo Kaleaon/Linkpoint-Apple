@@ -437,3 +437,36 @@ final class InventoryAssetTypeLabelsTests: XCTestCase {
             "Object link")
     }
 }
+
+final class ContentsInventoryPickerLabelsTests: XCTestCase {
+    func testEnglishMatchesInventoryLabel() {
+        XCTAssertEqual(
+            ContentsInventoryPickerLabels.typeLabel(
+                assetType: 10), "Script")
+        XCTAssertEqual(
+            ContentsInventoryPickerLabels.typeLabel(
+                assetType: 11), "Script")
+        XCTAssertEqual(
+            ContentsInventoryPickerLabels.typeLabel(
+                assetType: 7), "Notecard")
+        XCTAssertEqual(
+            ContentsInventoryPickerLabels.typeLabel(
+                assetType: 24), "Link")
+        XCTAssertEqual(
+            ContentsInventoryPickerLabels.typeLabel(
+                assetType: 99), "Item (99)")
+    }
+
+    func testLocalizedLabelsFlowThrough() {
+        var labels = AssetTypeLabels.english
+        labels.script = "Skript"
+        labels.itemWithCode = "Artikel (%1$lld)"
+        XCTAssertEqual(
+            ContentsInventoryPickerLabels.typeLabel(
+                assetType: 11, labels: labels), "Skript")
+        XCTAssertEqual(
+            ContentsInventoryPickerLabels.typeLabel(
+                assetType: 42, labels: labels),
+            "Artikel (42)")
+    }
+}

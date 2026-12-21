@@ -647,11 +647,19 @@ struct ContentsInventoryItemPickerSheet: View {
                         HStack(spacing: 10) {
                             Image(systemName: ObjectBuySheetLogic.taskItemSymbol(assetType: item.assetType))
                                 .foregroundStyle(.secondary)
+                                .accessibilityLabel(
+                                    ContentsInventoryPickerLabels
+                                        .typeLabel(
+                                            assetType: item.assetType,
+                                            labels: AssetTypeLabels
+                                                .localized(in: locale)))
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(item.name)
                                     .linkpointFont(.body)
                                     .lineLimit(1)
-                                Text(InventoryActionLogic.assetTypeLabel(item.assetType))
+                                Text(ContentsInventoryPickerLabels.typeLabel(
+                                    assetType: item.assetType,
+                                    labels: AssetTypeLabels.localized(in: locale)))
                                     .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
                             }
