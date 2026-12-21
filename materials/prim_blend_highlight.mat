@@ -1,0 +1,54 @@
+// Highlight Transparent diagnostic material for translucent and invisible world prim faces.
+// Unlit, transparent, double-sided, depthWrite false; keeps the same parameter surface as
+// prim_blend.mat so FilamentWorldRenderEngine can bind it in-place without shader parameter
+// mismatches while tinting eligible faces bright red.
+material {
+    name : prim_blend_highlight,
+    shadingModel : unlit,
+    blending : transparent,
+    depthWrite : false,
+    doubleSided : true,
+    variables : [
+        worldNrm
+    ],
+    parameters : [
+        { type : float4, name : uColor },
+        { type : float3, name : uLightDir },
+        { type : float3, name : uLightColor },
+        { type : float3, name : uAmbientColor },
+        { type : float,  name : uGlow },
+        { type : float,  name : uUseTexture },
+        { type : float,  name : uFullbright },
+        { type : float4, name : uUvXform },
+        { type : float,  name : uRotation },
+        { type : sampler2d, name : uTexture },
+        { type : float3, name : uWaterFogColor },
+        { type : float,  name : uWaterFogDensity },
+        { type : float,  name : uWaterFogKS },
+        { type : float,  name : uWaterHeight }
+    ],
+    requires : [ uv0, tangents ]
+}
+
+vertex {
+    void materialVertex(inout MaterialVertexInputs material) {
+        material.worldNrm = vec4(normalize(material.worldNormal), 0.0);
+    }
+}
+
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        vec2 uv = getUV0() - vec2(0.5);
+        float cs = cos(materialParams.uRotation);
+        float sn = sin(materialParams.uRotation);
+        uv = vec2(uv.x * cs - uv.y * sn, uv.x * sn + uv.y * cs) * materialParams.uUvXform.xy + vec2(0.5) + materialParams.uUvXform.zw;
+        vec4 tex = texture(materialParams_uTexture, uv);
+        vec4 base = materialParams.uUseTexture > 0.5 ? tex : vec4(1.0);
+        float faceAlpha = clamp(base.a * materialParams.uColor.a, 0.0, 1.0);
+        // Ensure even completely invisible (alpha == 0) faces render as a vivid red overlay.
+        float highlightAlpha = clamp(mix(0.55, 0.80, faceAlpha), 0.55, 0.85);
+        vec3 redTint = vec3(1.0, 0.08, 0.08);
+        material.baseColor = vec4(redTint * highlightAlpha, highlightAlpha);
+    }
+}

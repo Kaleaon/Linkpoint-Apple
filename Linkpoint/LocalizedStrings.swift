@@ -2234,6 +2234,47 @@ extension LocalizedStrings.Shell {
         public static let tabMembers = L10nKey(rawValue: "shell.groups.tab_members")
         public static let tabRoles = L10nKey(rawValue: "shell.groups.tab_roles")
         public static let tabBanList = L10nKey(rawValue: "shell.groups.tab_ban_list")
+        public static let tabLandAndMoney = L10nKey(rawValue: "shell.groups.tab_land_and_money")
+        public static let landParcelsHeading = L10nKey(rawValue: "shell.groups.land_parcels_heading")
+        public static let noParcelsOwned = L10nKey(rawValue: "shell.groups.no_parcels_owned")
+        public static let showOnMap = L10nKey(rawValue: "shell.groups.show_on_map")
+        public static let teleportToParcel = L10nKey(rawValue: "shell.groups.teleport_to_parcel")
+        public static let landQuotaHeading = L10nKey(rawValue: "shell.groups.land_quota_heading")
+        public static let totalLandInUse = L10nKey(rawValue: "shell.groups.total_land_in_use")
+        public static let landAvailable = L10nKey(rawValue: "shell.groups.land_available")
+        public static let totalContribution = L10nKey(rawValue: "shell.groups.total_contribution")
+        public static let yourContribution = L10nKey(rawValue: "shell.groups.your_contribution")
+        public static let maxAvailableContribution = L10nKey(rawValue: "shell.groups.max_available_contribution")
+        public static let overLimitWarning = L10nKey(rawValue: "shell.groups.over_limit_warning")
+        public static let contributionInputLabel = L10nKey(rawValue: "shell.groups.contribution_input_label")
+        public static let contributionInputPlaceholder = L10nKey(rawValue: "shell.groups.contribution_input_placeholder")
+        public static let updateContribution = L10nKey(rawValue: "shell.groups.update_contribution")
+        public static let confirmContributionTitle = L10nKey(rawValue: "shell.groups.confirm_contribution_title")
+        public static let confirmContributionAction = L10nKey(rawValue: "shell.groups.confirm_contribution_action")
+        public static let accountingHeading = L10nKey(rawValue: "shell.groups.accounting_heading")
+        public static let accountingPermissionRequired = L10nKey(rawValue: "shell.groups.accounting_permission_required")
+        public static let accountingTabPlanning = L10nKey(rawValue: "shell.groups.accounting_tab_planning")
+        public static let accountingTabDetails = L10nKey(rawValue: "shell.groups.accounting_tab_details")
+        public static let accountingTabSales = L10nKey(rawValue: "shell.groups.accounting_tab_sales")
+        public static let accountingPeriodPrevious = L10nKey(rawValue: "shell.groups.accounting_period_previous")
+        public static let accountingPeriodNext = L10nKey(rawValue: "shell.groups.accounting_period_next")
+        public static let accountingPeriodStart = L10nKey(rawValue: "shell.groups.accounting_period_start")
+        public static let accountingBalance = L10nKey(rawValue: "shell.groups.accounting_balance")
+        public static let accountingTotalCredits = L10nKey(rawValue: "shell.groups.accounting_total_credits")
+        public static let accountingTotalDebits = L10nKey(rawValue: "shell.groups.accounting_total_debits")
+        public static let accountingNetBalance = L10nKey(rawValue: "shell.groups.accounting_net_balance")
+        public static let accountingCurrentTaxes = L10nKey(rawValue: "shell.groups.accounting_current_taxes")
+        public static let accountingEstimatedTaxes = L10nKey(rawValue: "shell.groups.accounting_estimated_taxes")
+        public static let accountingLandTax = L10nKey(rawValue: "shell.groups.accounting_land_tax")
+        public static let accountingParcelDirFee = L10nKey(rawValue: "shell.groups.accounting_parcel_dir_fee")
+        public static let accountingObjectTax = L10nKey(rawValue: "shell.groups.accounting_object_tax")
+        public static let accountingGroupTax = L10nKey(rawValue: "shell.groups.accounting_group_tax")
+        public static let accountingNonExemptMembers = L10nKey(rawValue: "shell.groups.accounting_non_exempt_members")
+        public static let accountingLastTaxDate = L10nKey(rawValue: "shell.groups.accounting_last_tax_date")
+        public static let accountingNextTaxDate = L10nKey(rawValue: "shell.groups.accounting_next_tax_date")
+        public static let accountingNoDetails = L10nKey(rawValue: "shell.groups.accounting_no_details")
+        public static let accountingNoSales = L10nKey(rawValue: "shell.groups.accounting_no_sales")
+        public static let accountingNoSummary = L10nKey(rawValue: "shell.groups.accounting_no_summary")
         public static let charterHeading = L10nKey(rawValue: "shell.groups.charter_heading")
         public static let founderLabel = L10nKey(rawValue: "shell.groups.founder_label")
         public static let enrollmentLabel = L10nKey(rawValue: "shell.groups.enrollment_label")
@@ -2290,7 +2331,7 @@ extension LocalizedStrings.Shell {
         public static let removeOwnRoleTitle = L10nKey(rawValue: "shell.groups.remove_own_role_title")
         public static let removeOwnRoleMessage = L10nKey(rawValue: "shell.groups.remove_own_role_message")
         public static let removeOwnRoleConfirm = L10nKey(rawValue: "shell.groups.remove_own_role_confirm")
-        public static let allKeys: [L10nKey] = [activateTag, activateTagA11y, activeBadge, activeRoleTitleHeading, activeTag, activeTagA11y, addEventIcs, addResidentButton, addResidentUuidPlaceholder, attachInventoryItem, attachInventoryItemHint, attachmentLabel, attachmentNone, banMember, batchInviteHint, cancelComposeNoticeA11y, charterHeading, charterPlaceholder, chooseAttachment, clearAttachment, clearAttachmentHint, closeChat, closeChatA11y, composeNotice, composeNoticeA11y, composeNoticeA11yHint, confirmPayFee, copyRole, createRole, currentActiveTitle, declined, deleteRole, editGroupSettings, editRole, ejectMember, enrollmentClosed, enrollmentLabel, enrollmentOpen, exportIcs, feeFree, feeLabel, founderLabel, groupActions, groupActionsA11y, groupChatInvitation, groupInfo, groupInfoA11y, groupSessionJoinedMessagesSent, inviteMembers, inviteToGroup, inviteToGroupA11y, join, leave, leaveGroup, leaveGroupA11y, live, loadInventoryAttachmentHint, loadMoreMembers, loadingNoticeDetail, loadingNotices, memberDetailsTitle, memberRolesHeading, membershipFeePlaceholder, newNotice, noBansLoaded, noGroupsYetJoinA, noMatchingMembers, noMembersLoaded, noRoleTitlesLoaded, noRolesLoaded, noTransferableItems, noticeAttachment, noticeAttachmentPickerEmptyFolder, noticeAttachmentPickerEmptySearch, noticeAttachmentPickerTitle, noticeAttachmentSection, noticeComposerTitle, noticeGroupPicker, noticeMessage, noticeMessageLabel, noticeMessagePlaceholder, noticeSentStatus, noticeSubject, noticeSubjectLabel, noticeSubjectPlaceholder, noticeUnauthorizedError, noticeUnsupportedError, noticesReadOnlyHint, noticesRefreshedStatus, offlineAdminNotice, openEnrollmentSummary, openEnrollmentToggle, ownerBadge, paidInviteBalanceAfterLabel, paidInviteCurrentBalanceLabel, paidInviteFeeLabel, paidInviteGroupLabel, paidInviteHeading, paidInviteInviterLabel, paidInviteMessageLabel, paidInviteTitle, readOnlyNotice, receiveNotices, receiveNoticesSummary, refreshInfo, refreshNotices, refreshNoticesA11yHint, removeBan, removeOwnRoleConfirm, removeOwnRoleMessage, removeOwnRoleTitle, roleAbilitiesHeading, roleDescriptionPlaceholder, roleNamePlaceholder, roleTitlePlaceholder, saveAttachment, saveGroupSettings, saveRole, saveRoles, savedToInventory, searchMembersPlaceholder, selectGroupLabel, selectRoleLabel, sendInvite, sendInvites, sendNotice, sendNoticeA11y, sendingNotice, sessionInvitations, showInProfile, showInProfileSummary, snoozeFor1Hour, snoozeFor8Hours, snoozeUntilITurnIt, tabBanList, tabGeneral, tabMembers, tabRoles, tapToLoadNotice, turnSnoozeOff]
+        public static let allKeys: [L10nKey] = [accountingBalance, accountingCurrentTaxes, accountingEstimatedTaxes, accountingGroupTax, accountingHeading, accountingLandTax, accountingLastTaxDate, accountingNetBalance, accountingNextTaxDate, accountingNoDetails, accountingNoSales, accountingNoSummary, accountingNonExemptMembers, accountingObjectTax, accountingParcelDirFee, accountingPeriodNext, accountingPeriodPrevious, accountingPeriodStart, accountingPermissionRequired, accountingTabDetails, accountingTabPlanning, accountingTabSales, accountingTotalCredits, accountingTotalDebits, activateTag, activateTagA11y, activeBadge, activeRoleTitleHeading, activeTag, activeTagA11y, addEventIcs, addResidentButton, addResidentUuidPlaceholder, attachInventoryItem, attachInventoryItemHint, attachmentLabel, attachmentNone, banMember, batchInviteHint, cancelComposeNoticeA11y, charterHeading, charterPlaceholder, chooseAttachment, clearAttachment, clearAttachmentHint, closeChat, closeChatA11y, composeNotice, composeNoticeA11y, composeNoticeA11yHint, confirmContributionAction, confirmContributionTitle, confirmPayFee, contributionInputLabel, contributionInputPlaceholder, copyRole, createRole, currentActiveTitle, declined, deleteRole, editGroupSettings, editRole, ejectMember, enrollmentClosed, enrollmentLabel, enrollmentOpen, exportIcs, feeFree, feeLabel, founderLabel, groupActions, groupActionsA11y, groupChatInvitation, groupInfo, groupInfoA11y, groupSessionJoinedMessagesSent, inviteMembers, inviteToGroup, inviteToGroupA11y, join, landAvailable, landParcelsHeading, landQuotaHeading, leave, leaveGroup, leaveGroupA11y, live, loadInventoryAttachmentHint, loadMoreMembers, loadingNoticeDetail, loadingNotices, maxAvailableContribution, memberDetailsTitle, memberRolesHeading, membershipFeePlaceholder, newNotice, noBansLoaded, noGroupsYetJoinA, noMatchingMembers, noMembersLoaded, noParcelsOwned, noRoleTitlesLoaded, noRolesLoaded, noTransferableItems, noticeAttachment, noticeAttachmentPickerEmptyFolder, noticeAttachmentPickerEmptySearch, noticeAttachmentPickerTitle, noticeAttachmentSection, noticeComposerTitle, noticeGroupPicker, noticeMessage, noticeMessageLabel, noticeMessagePlaceholder, noticeSentStatus, noticeSubject, noticeSubjectLabel, noticeSubjectPlaceholder, noticeUnauthorizedError, noticeUnsupportedError, noticesReadOnlyHint, noticesRefreshedStatus, offlineAdminNotice, openEnrollmentSummary, openEnrollmentToggle, overLimitWarning, ownerBadge, paidInviteBalanceAfterLabel, paidInviteCurrentBalanceLabel, paidInviteFeeLabel, paidInviteGroupLabel, paidInviteHeading, paidInviteInviterLabel, paidInviteMessageLabel, paidInviteTitle, readOnlyNotice, receiveNotices, receiveNoticesSummary, refreshInfo, refreshNotices, refreshNoticesA11yHint, removeBan, removeOwnRoleConfirm, removeOwnRoleMessage, removeOwnRoleTitle, roleAbilitiesHeading, roleDescriptionPlaceholder, roleNamePlaceholder, roleTitlePlaceholder, saveAttachment, saveGroupSettings, saveRole, saveRoles, savedToInventory, searchMembersPlaceholder, selectGroupLabel, selectRoleLabel, sendInvite, sendInvites, sendNotice, sendNoticeA11y, sendingNotice, sessionInvitations, showInProfile, showInProfileSummary, showOnMap, snoozeFor1Hour, snoozeFor8Hours, snoozeUntilITurnIt, tabBanList, tabGeneral, tabLandAndMoney, tabMembers, tabRoles, tapToLoadNotice, teleportToParcel, totalContribution, totalLandInUse, turnSnoozeOff, updateContribution, yourContribution]
     }
 
     public enum Help {
@@ -2808,6 +2849,7 @@ extension LocalizedStrings.Shell {
         public static let externalBrowserNotice = L10nKey(rawValue: "shell.notifications.external_browser_notice")
         public static let filterPicker = L10nKey(rawValue: "shell.notifications.filter_picker")
         public static let grant = L10nKey(rawValue: "shell.notifications.grant")
+        public static let groupNoticeFallback = L10nKey(rawValue: "social_info_group_notice_fallback")
         public static let iosBackgroundPowerStatus = L10nKey(rawValue: "shell.notifications.ios_background_power_status")
         public static let iosNotificationSettings = L10nKey(rawValue: "shell.notifications.ios_notification_settings")
         public static let iosNotificationSettingsHint = L10nKey(rawValue: "shell.notifications.ios_notification_settings_hint")
@@ -2830,7 +2872,8 @@ extension LocalizedStrings.Shell {
         public static let macOsNotificationSettingsSubtitle = L10nKey(rawValue: "shell.notifications.macos_notification_settings_subtitle")
         public static let macOsSystemNotificationsBody = L10nKey(rawValue: "shell.notifications.macos_system_notifications_body")
         public static let scriptPermissionRequest = L10nKey(rawValue: "shell.notifications.script_permission_request")
-        public static let allKeys: [L10nKey] = [bellDoNotDisturbCd, bellSecurityWarningCd, bellUnreadCd, blockedUnsafeLink, clearRead, deny, denyPermission, destinationHost, dndSummary, doNotDisturb, externalBrowserNotice, filterPicker, grant, iosBackgroundPowerStatus, iosNotificationSettings, iosNotificationSettingsHint, markRead, notificationCategories, objectField, openLink, ownerField, requestedField, scriptedObject, securityWarningTitle, systemNotifications, systemNotificationsBody, title, unknownOwner, unreadA11y, webLinkInChat, webLinkRequestTitle, macOsNotificationSettings, macOsNotificationSettingsSubtitle, macOsSystemNotificationsBody, scriptPermissionRequest]
+        public static let scriptCautionAnnouncement = L10nKey(rawValue: "social_script_caution_announcement")
+        public static let allKeys: [L10nKey] = [groupNoticeFallback, scriptCautionAnnouncement, bellDoNotDisturbCd, bellSecurityWarningCd, bellUnreadCd, blockedUnsafeLink, clearRead, deny, denyPermission, destinationHost, dndSummary, doNotDisturb, externalBrowserNotice, filterPicker, grant, iosBackgroundPowerStatus, iosNotificationSettings, iosNotificationSettingsHint, markRead, notificationCategories, objectField, openLink, ownerField, requestedField, scriptedObject, securityWarningTitle, systemNotifications, systemNotificationsBody, title, unknownOwner, unreadA11y, webLinkInChat, webLinkRequestTitle, macOsNotificationSettings, macOsNotificationSettingsSubtitle, macOsSystemNotificationsBody, scriptPermissionRequest]
     }
 
     public enum Omnifilter {
@@ -4218,7 +4261,9 @@ extension LocalizedStrings.Shell {
             public static let focusChat = L10nKey(rawValue: "typed.world_action.focus_chat")
             public static let toggleHud = L10nKey(rawValue: "typed.world_action.toggle_hud")
             public static let openQuickMenu = L10nKey(rawValue: "typed.world_action.open_quick_menu")
-            public static let allKeys: [L10nKey] = [moveForward, moveBackward, turnLeft, turnRight, strafeLeft, strafeRight, jumpFlyUp, crouchFlyDown, toggleFly, toggleRun, toggleMouselook, resetCamera, zoomIn, zoomOut, orbitUp, orbitDown, orbitLeft, orbitRight, interactReticle, sitOrStand, toggleVoiceMute, focusChat, toggleHud, openQuickMenu]
+            public static let toggleHighlightTransparent = L10nKey(rawValue: "typed.world_action.toggle_highlight_transparent")
+            public static let toggleBeacons = L10nKey(rawValue: "typed.world_action.toggle_beacons")
+            public static let allKeys: [L10nKey] = [moveForward, moveBackward, turnLeft, turnRight, strafeLeft, strafeRight, jumpFlyUp, crouchFlyDown, toggleFly, toggleRun, toggleMouselook, resetCamera, zoomIn, zoomOut, orbitUp, orbitDown, orbitLeft, orbitRight, interactReticle, sitOrStand, toggleVoiceMute, focusChat, toggleHud, openQuickMenu, toggleHighlightTransparent, toggleBeacons]
         }
 
         public enum WorldActionCategory {
@@ -4790,6 +4835,27 @@ extension LocalizedStrings.Shell {
         public static let allKeys: [L10nKey] = [aisUnavailableNotice, captureFailedNotice, captureViewport, captureViewportHint, captureViewportSubtitle, changeThumbnail, changeThumbnailA11y, changeThumbnailHint, chooseDevicePhoto, chooseDevicePhotoHint, chooseDevicePhotoSubtitle, chooseInventoryTexture, chooseInventoryTextureHint, chooseInventoryTextureSubtitle, clearThumbnail, clearThumbnailHint, clearThumbnailSubtitle, clearedNotice, confirmUploadAction, confirmUploadFreeAction, confirmUploadFreeMessage, confirmUploadMessage, confirmUploadTitle, currentPreviewA11y, encodeFailedNotice, errorFolderInTrash, errorInventoryLinkReadOnly, errorItemInCurrentOutfit, errorItemInTrash, errorLibraryFolderReadOnly, errorLibraryItemReadOnly, localOnlyOutfitStatusLabel, noThumbnailPlaceholderA11y, pickTextureTitle, quotingFeeStatus, savingStatus, syncedStatusLabel, updateFailedNotice, updatedLocalNotice, updatedNotice, uploadAssetDescription, uploadAssetName, uploadCapabilityUnavailable, uploadingStatus]
     }
 
+    public enum Beacons {
+        public static let title = L10nKey(rawValue: "shell.beacons.title")
+        public static let subtitle = L10nKey(rawValue: "shell.beacons.subtitle")
+        public static let categoriesHeader = L10nKey(rawValue: "shell.beacons.categories_header")
+        public static let displayHeader = L10nKey(rawValue: "shell.beacons.display_header")
+        public static let physicalObjects = L10nKey(rawValue: "shell.beacons.physical_objects")
+        public static let scriptedObjects = L10nKey(rawValue: "shell.beacons.scripted_objects")
+        public static let touchOnlyObjects = L10nKey(rawValue: "shell.beacons.touch_only_objects")
+        public static let soundSources = L10nKey(rawValue: "shell.beacons.sound_sources")
+        public static let particleSources = L10nKey(rawValue: "shell.beacons.particle_sources")
+        public static let mediaSources = L10nKey(rawValue: "shell.beacons.media_sources")
+        public static let showBeaconLines = L10nKey(rawValue: "shell.beacons.show_beacon_lines")
+        public static let showHighlights = L10nKey(rawValue: "shell.beacons.show_highlights")
+        public static let beamWidth = L10nKey(rawValue: "shell.beacons.beam_width")
+        public static let clearAllBeacons = L10nKey(rawValue: "shell.beacons.clear_all_beacons")
+        public static let highlightTransparent = L10nKey(rawValue: "shell.beacons.highlight_transparent")
+        public static let highlightTransparentSummary = L10nKey(rawValue: "shell.beacons.highlight_transparent_summary")
+        public static let beaconsSummary = L10nKey(rawValue: "shell.beacons.beacons_summary")
+        public static let allKeys: [L10nKey] = [title, subtitle, categoriesHeader, displayHeader, physicalObjects, scriptedObjects, touchOnlyObjects, soundSources, particleSources, mediaSources, showBeaconLines, showHighlights, beamWidth, clearAllBeacons, highlightTransparent, highlightTransparentSummary, beaconsSummary]
+    }
+
     public enum MediaFilter {
         public static let addAllowed = L10nKey(rawValue: "shell.media_filter.add_allowed")
         public static let addBlocked = L10nKey(rawValue: "shell.media_filter.add_blocked")
@@ -4826,7 +4892,7 @@ extension LocalizedStrings.Shell {
         public static let allKeys: [L10nKey] = [addAllowed, addBlocked, allow, allowA11y, allowedDomainLabel, allowedDomainPrompt, alwaysAllow, alwaysAllowA11y, alwaysDeny, alwaysDenyA11y, blockedDomainLabel, blockedDomainPrompt, clearSession, clearSessionA11y, deny, denyA11y, mediaKindAudio, mediaKindSafari, mediaKindVideo, mediaKindWebPage, promptSubtitle, promptTitle, removeAllowedA11y, removeBlockedA11y, sectionTitle, sessionDecisionsSummary, statusAddedAllowed, statusAddedBlocked, statusClearedSession, statusInvalidPattern, toggleSummary, toggleTitle]
     }
 
-    public static var allKeys: [L10nKey] { [Accessibility.allKeys, AutoReplace.allKeys, Places.allKeys, LinkManager.allKeys, RegionRestart.allKeys, RegionEstate.allKeys, Mcp.allKeys, People.allKeys, AvatarHealth.allKeys, AbuseReport.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, BugReport.allKeys, BuildStudio.allKeys, BuyLandValidation.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, Groups.allKeys, Help.allKeys, Inventory.allKeys, InventoryExt.allKeys, Language.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Logo.allKeys, MediaFilter.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, Notifications.allKeys, Omnifilter.allKeys, Onboarding.allKeys, Outfits.allKeys, Payment.allKeys, Pip.allKeys, PrivacyShield.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDialog.allKeys, ShapeStudio.allKeys, SharedMedia.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Thumbnail.allKeys, Typed.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
+    public static var allKeys: [L10nKey] { [Accessibility.allKeys, AutoReplace.allKeys, Beacons.allKeys, Places.allKeys, LinkManager.allKeys, RegionRestart.allKeys, RegionEstate.allKeys, Mcp.allKeys, People.allKeys, AvatarHealth.allKeys, AbuseReport.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, BugReport.allKeys, BuildStudio.allKeys, BuyLandValidation.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, Groups.allKeys, Help.allKeys, Inventory.allKeys, InventoryExt.allKeys, Language.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Logo.allKeys, MediaFilter.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, Notifications.allKeys, Omnifilter.allKeys, Onboarding.allKeys, Outfits.allKeys, Payment.allKeys, Pip.allKeys, PrivacyShield.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDialog.allKeys, ShapeStudio.allKeys, SharedMedia.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Thumbnail.allKeys, Typed.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
 }
 
 public extension String {

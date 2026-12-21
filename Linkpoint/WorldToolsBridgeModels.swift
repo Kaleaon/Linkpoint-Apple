@@ -80,6 +80,9 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
     public var groupBans: Bool
     public var groupRoleMutations: Bool
     public var groupInfoUpdate: Bool
+    public var groupLandParcels: Bool
+    public var groupLandContribution: Bool
+    public var groupAccounting: Bool
 
     // Region & Estate Administration (RegionInfo, EstateOwnerMessage, LandStat)
     public var requestRegionInfo: Bool
@@ -145,6 +148,9 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         groupBans: Bool = false,
         groupRoleMutations: Bool = false,
         groupInfoUpdate: Bool = false,
+        groupLandParcels: Bool = false,
+        groupLandContribution: Bool = false,
+        groupAccounting: Bool = false,
         requestRegionInfo: Bool = false,
         estateOwnerMessage: Bool = false,
         landStatTopObjects: Bool = false
@@ -204,6 +210,9 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         self.groupBans = groupBans
         self.groupRoleMutations = groupRoleMutations
         self.groupInfoUpdate = groupInfoUpdate
+        self.groupLandParcels = groupLandParcels
+        self.groupLandContribution = groupLandContribution
+        self.groupAccounting = groupAccounting
         self.requestRegionInfo = requestRegionInfo
         self.estateOwnerMessage = estateOwnerMessage
         self.landStatTopObjects = landStatTopObjects
@@ -267,6 +276,9 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         groupBans: true,
         groupRoleMutations: true,
         groupInfoUpdate: true,
+        groupLandParcels: true,
+        groupLandContribution: true,
+        groupAccounting: true,
         requestRegionInfo: true,
         estateOwnerMessage: true,
         landStatTopObjects: true
@@ -601,6 +613,18 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
             ]),
             groupInfoUpdate: hasAny([
                 "updateGroupInfoGroupId:charter:showInList:insigniaId:membershipFee:openEnrollment:allowPublish:maturePublish:",
+            ]),
+            groupLandParcels: hasAny([
+                "requestGroupOwnedParcelsGroupId:timeoutMs:completionHandler:",
+                "requestGroupOwnedParcelsGroupId:completionHandler:",
+            ]),
+            groupLandContribution: hasAny([
+                "setGroupContributionGroupId:contribution:",
+            ]),
+            groupAccounting: hasAny([
+                "requestGroupAccountSummaryGroupId:intervalDays:currentInterval:timeoutMs:completionHandler:",
+                "requestGroupAccountDetailsGroupId:intervalDays:currentInterval:timeoutMs:completionHandler:",
+                "requestGroupAccountTransactionsGroupId:intervalDays:currentInterval:timeoutMs:completionHandler:",
             ]),
             requestRegionInfo: hasAny([
                 "requestRegionInfoTimeoutMs:completionHandler:",
