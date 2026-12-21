@@ -2863,6 +2863,39 @@ enum NotecardFetchSession {
     static func makeRequest(url: URL) -> URLRequest {
         URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
     }
+
+    /// Downloads LSL script source via `ViewerAsset?lsltext_id=<uuid>` using the
+    /// supplied redirect-guarded ephemeral `URLSession`. Callers own the session's
+    /// lifecycle (for example `notecardSessionHolder.currentSession`), so this
+    /// helper never invalidates `session`.
+    static func fetchScriptSource(
+        assetId: UUID,
+        viewerAssetCapUrl: String,
+        policy: EndpointSecurityPolicy,
+        session: URLSession
+    ) async throws -> String {
+        guard (try? policy.validateUrl(viewerAssetCapUrl)) != nil,
+              var components = URLComponents(string: viewerAssetCapUrl) else {
+            throw InventoryBridgeError.badCapUrl
+        }
+        var items = components.queryItems ?? []
+        items.append(URLQueryItem(name: "lsltext_id", value: assetId.uuidString.lowercased()))
+        components.queryItems = items
+        guard let url = components.url,
+              (try? policy.validateUrl(url.absoluteString)) != nil else {
+            throw InventoryBridgeError.badCapUrl
+        }
+        let request = makeRequest(url: url)
+        let (data, response) = try await session.boundedData(
+            for: request,
+            maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+        )
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200 ..< 300).contains(status) else {
+            throw InventoryBridgeError.notecardFetchFailed(status)
+        }
+        return String(decoding: data, as: UTF8.self)
+    }
 }
 
 private extension Int {

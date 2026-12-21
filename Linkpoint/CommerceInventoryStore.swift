@@ -732,7 +732,7 @@ final class CommerceInventoryStore {
     @ObservationIgnored var onRemoveTaskInventoryItem: ((Int64, UUID) async -> Bool)?
     @ObservationIgnored var onInsertTaskInventoryItem: ((Int64, UUID) async -> Bool)?
     @ObservationIgnored var onCreateTaskScript: ((Int64, String, String, Bool, Bool) async -> Bool)?
-    @ObservationIgnored var onFetchScriptSource: ((LSLEditorTarget) async throws -> String)?
+    @ObservationIgnored var onFetchScriptSource: ((LSLEditorTarget, URLSession) async throws -> String)?
     @ObservationIgnored var onSaveCompileScript: ((LSLEditorTarget, String, Bool, Bool) async -> LSLCompileResult)?
     @ObservationIgnored var onSetScriptRunning: ((Int64, UUID, Bool) async -> Bool)?
     @ObservationIgnored var onResetScript: ((Int64, UUID) async -> Bool)?
@@ -3104,7 +3104,7 @@ final class CommerceInventoryStore {
             throw InventoryBridgeError.noSession
         }
         if let handler = onFetchScriptSource {
-            return try await handler(target)
+            return try await handler(target, notecardSessionHolder.currentSession)
         }
         throw InventoryBridgeError.unsupportedVerb
     }
