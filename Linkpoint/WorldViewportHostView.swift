@@ -796,6 +796,130 @@ final class WorldViewportHostController {
         return BuildStudioObjectTransform()
     }
 
+    func linkedParts(for localId: Int64) -> [WorldLinksetPart] {
+        guard localId > 0,
+              let baseEngine = engine as? BaseWorldRenderEngine
+        else {
+            return []
+        }
+        var nodesByLocalId: [Int64: WorldLinksetPrimNode] = [:]
+        nodesByLocalId.reserveCapacity(baseEngine.primsByLocalId.count)
+        for (primId, prim) in baseEngine.primsByLocalId {
+            nodesByLocalId[primId] = WorldLinksetPrimNode(
+                localId: prim.localId,
+                parentId: prim.parentId,
+                name: prim.name,
+                isAvatar: prim.isAvatar
+            )
+        }
+        return WorldBuildSelectionState.resolveLinksetParts(
+            for: localId,
+            in: nodesByLocalId
+        )
+    }
+
+    var activeLinkedParts: [WorldLinksetPart] {
+        guard let localId = buildSelection.primaryLocalId ?? selectedPick?.localId,
+              localId > 0,
+              !(selectedPick?.isAvatar ?? false),
+              !(selectedPick?.isHudPrim ?? false)
+        else {
+            return []
+        }
+        return linkedParts(for: localId)
+    }
+
+    @discardableResult
+    func selectLinkedPart(localId: Int64) -> WorldPickResult? {
+        guard localId > 0,
+              let baseEngine = engine as? BaseWorldRenderEngine,
+              let prim = baseEngine.primsByLocalId[localId],
+              !prim.isAvatar
+        else {
+            return nil
+        }
+
+        let trimmedName = prim.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let label = trimmedName.isEmpty ? "Prim \(prim.localId)" : trimmedName
+        let distance = simd_distance(baseEngine.cameraPose.eye, prim.position)
+        let pick = WorldPickResult(
+            localId: prim.localId,
+            fullId: prim.fullId,
+            label: label,
+            isHudPrim: false,
+            isAvatar: false,
+            isScripted: prim.isScripted,
+            isAnimesh: prim.isAnimesh,
+            hoverText: prim.hoverText,
+            face: -1,
+            uv: .zero,
+            st: .zero,
+            worldPosition: prim.position,
+            distanceMeters: distance,
+            clickAction: prim.clickAction
+        )
+
+        buildSelection.editLinked = true
+        buildSelection.selectSingle(prim.localId)
+        selectedPick = pick
+
+        if let commerceStore = boundCommerceStore {
+            let hasCachedLocal = commerceStore.objectPropertiesByLocalId[pick.localId] != nil
+            let hasCachedSale = pick.fullId.flatMap { commerceStore.objectPropertiesById[$0] } != nil
+            if !hasCachedLocal && !hasCachedSale {
+                if commerceStore.objectPropertiesCapabilityStatus == .available {
+                    _ = commerceStore.requestObjectProperties(localId: pick.localId)
+                }
+                if let fullId = pick.fullId {
+                    Task { @MainActor in
+                        _ = await commerceStore.requestObjectProperties(objectId: fullId)
+                    }
+                }
+            }
+            if let fullId = pick.fullId {
+                Task { @MainActor in
+                    _ = await commerceStore.fetchObjectMedia(
+                        objectId: fullId,
+                        localId: pick.localId,
+                        objectName: pick.label
+                    )
+                }
+            }
+        }
+
+        if let renderingStore = boundRenderingStore {
+            renderingStore.noteViewportTelemetry(
+                cameraEye: baseEngine.cameraPose.eye,
+                diagnostics: baseEngine.diagnosticsSnapshot,
+                selectedLocalId: pick.localId
+            )
+            if renderingStore.showLodDebug {
+                renderingStore.refreshLodDebugSnapshot()
+            }
+        }
+
+        syncGizmoState()
+        return pick
+    }
+
+    @discardableResult
+    func stepLinkedPart(delta: Int) -> WorldPickResult? {
+        guard let currentLocalId = buildSelection.primaryLocalId ?? selectedPick?.localId,
+              currentLocalId > 0
+        else {
+            return nil
+        }
+        let parts = linkedParts(for: currentLocalId)
+        guard let nextPart = WorldBuildSelectionState.stepLinkedPart(
+            in: parts,
+            currentLocalId: currentLocalId,
+            delta: delta
+        ) else {
+            return nil
+        }
+        return selectLinkedPart(localId: nextPart.localId)
+    }
+
     func alignItemsForSelection() -> [WorldGizmoAlignItem] {
         let selectedIds = buildSelection.selectedLocalIds
         guard selectedIds.count >= 2 else { return [] }
@@ -1997,6 +2121,17 @@ struct WorldViewportHostView: View {
                         }
                         controller.engine?.applyOptimisticPrimTransform(localId: localId, transform: transform)
                         controller.syncGizmoState()
+                    },
+                    onSelectLinkedPart: { localId in
+                        if let pick = controller.selectLinkedPart(localId: localId) {
+                            buildStudioTarget = makeBuildStudioTarget(
+                                localId: pick.localId,
+                                objectId: pick.fullId,
+                                label: pick.label,
+                                initialFaceIndex: -1,
+                                initialTab: .object
+                            )
+                        }
                     },
                     initialGizmoSnap: controller.gizmoSnap,
                     onUpdateGizmoSnap: { updated in
@@ -4752,6 +4887,7 @@ struct WorldViewportHostView: View {
         let selectedIds = controller.buildSelection.selectedLocalIds.isEmpty
             ? [localId]
             : controller.buildSelection.selectedLocalIds
+        let linksetParts = controller.linkedParts(for: localId)
         let initialFeatures = controller.currentFeatures(for: localId)
         if let selfAttachment = renderingSettingsStore.sceneStore.selfAttachment(localId: localId) {
             return BuildStudioTarget(
@@ -4764,6 +4900,7 @@ struct WorldViewportHostView: View {
                 initialFeatures: initialFeatures,
                 selectedLocalIds: selectedIds,
                 editLinked: controller.buildSelection.editLinked,
+                linksetParts: linksetParts,
                 permissions: currentBuildPermissions,
                 coordinateSpace: .attachmentLocal,
                 attachmentPointName: selfAttachment.attachmentPointName
@@ -4780,6 +4917,7 @@ struct WorldViewportHostView: View {
             initialFeatures: initialFeatures,
             selectedLocalIds: selectedIds,
             editLinked: controller.buildSelection.editLinked,
+            linksetParts: linksetParts,
             permissions: currentBuildPermissions
         )
     }
@@ -4938,6 +5076,51 @@ struct WorldViewportHostView: View {
                 .tint(controller.buildSelection.editLinked ? Color.accentColor : .secondary)
                 .accessibilityLabel(L10n.Shell.BuildStudio.toggleEditLinkedA11y.key)
                 .accessibilityIdentifier("world_gizmo_edit_linked_toggle")
+
+                if controller.buildSelection.editLinked {
+                    let linkedParts = controller.activeLinkedParts
+                    if linkedParts.count > 1 {
+                        let currentId = controller.buildSelection.primaryLocalId ?? controller.selectedPick?.localId ?? 0
+                        let currentPart = linkedParts.first(where: { $0.localId == currentId }) ?? linkedParts[0]
+
+                        Button {
+                            controller.stepLinkedPart(delta: -1)
+                        } label: {
+                            Image(systemName: "chevron.backward")
+                                .linkpointFont(.caption, weight: .semibold)
+                                .frame(minWidth: 32, minHeight: 44)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityLabel(L10n.Shell.BuildStudio.previousPart.key)
+                        .accessibilityIdentifier("world_gizmo_prev_part_button")
+
+                        Text("\(currentPart.linkNumber)/\(linkedParts.count)")
+                            .linkpointFont(.caption, weight: .semibold)
+                            .monospacedDigit()
+                            .padding(.horizontal, 6)
+                            .accessibilityLabel(
+                                L10n.Shell.BuildStudio.linkedPartCounter.formatted(
+                                    in: locale,
+                                    values: [
+                                        "index": "\(currentPart.linkNumber)",
+                                        "total": "\(linkedParts.count)",
+                                    ]
+                                )
+                            )
+                            .accessibilityIdentifier("world_gizmo_part_index_badge")
+
+                        Button {
+                            controller.stepLinkedPart(delta: 1)
+                        } label: {
+                            Image(systemName: "chevron.forward")
+                                .linkpointFont(.caption, weight: .semibold)
+                                .frame(minWidth: 32, minHeight: 44)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityLabel(L10n.Shell.BuildStudio.nextPart.key)
+                        .accessibilityIdentifier("world_gizmo_next_part_button")
+                    }
+                }
 
                 Button {
                     controller.buildSelection.multiSelectMode.toggle()
