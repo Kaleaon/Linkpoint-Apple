@@ -2560,6 +2560,38 @@ final class SessionBridge {
                 completion(parsed?.bodyText, error)
             }
         }
+        commerceInventoryStore.onFetchLandmarkAsset = { [weak self] assetId, capUrl, assetSession in
+            let policy = self?.lifecycleStore.endpointSecurityPolicy ?? .publicOnly
+            guard (try? policy.validateUrl(capUrl)) != nil,
+                  var components = URLComponents(string: capUrl)
+            else {
+                return nil
+            }
+            var items = components.queryItems ?? []
+            items.append(URLQueryItem(name: "landmark_id", value: assetId.uuidString.lowercased()))
+            components.queryItems = items
+            guard let url = components.url,
+                  (try? policy.validateUrl(url.absoluteString)) != nil
+            else {
+                return nil
+            }
+            let request = NotecardFetchSession.makeRequest(url: url)
+            do {
+                let (data, response) = try await assetSession.boundedData(
+                    for: request,
+                    maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+                )
+                let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                guard (200 ..< 300).contains(status),
+                      let text = String(data: data, encoding: .utf8)
+                else {
+                    return nil
+                }
+                return LandmarkOrganizationPolicy.parseLandmarkAsset(text)
+            } catch {
+                return nil
+            }
+        }
         commerceInventoryStore.onCopyInventoryFromNotecard = { [weak self] notecardItemId, objectId, itemId, targetFolderId, completion in
             guard let self,
                   let session = self.session,

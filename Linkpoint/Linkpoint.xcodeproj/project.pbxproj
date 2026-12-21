@@ -1062,6 +1062,9 @@
 		F4A8C2D10000000000000103 /* InventoryLinkManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4A8C2D10000000000000104 /* InventoryLinkManager.swift */; };
 		F4A8C2D10000000000000105 /* InventoryLinkManagerSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4A8C2D10000000000000106 /* InventoryLinkManagerSheetView.swift */; };
 		F4A8C2D10000000000000201 /* InventoryLinkManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4A8C2D10000000000000202 /* InventoryLinkManagerTests.swift */; };
+		A3AE6340A8E60FDA881CE6C9 /* LandmarkOrganizationPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0C559036926DC6F8B0459C5 /* LandmarkOrganizationPolicy.swift */; };
+		71D9AC9E0C785B21FBE44C79 /* InventoryLandmarkInspectorSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 319A812AB776011F84583859 /* InventoryLandmarkInspectorSheet.swift */; };
+		FDEB255BA1486847C1D5BA6C /* LandmarkOrganizationPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A63DABC36FE73AFA21043DB /* LandmarkOrganizationPolicyTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -2151,6 +2154,9 @@
 		F4A8C2D10000000000000104 /* InventoryLinkManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryLinkManager.swift; sourceTree = "<group>"; };
 		F4A8C2D10000000000000106 /* InventoryLinkManagerSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryLinkManagerSheetView.swift; sourceTree = "<group>"; };
 		F4A8C2D10000000000000202 /* InventoryLinkManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryLinkManagerTests.swift; sourceTree = "<group>"; };
+		C0C559036926DC6F8B0459C5 /* LandmarkOrganizationPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LandmarkOrganizationPolicy.swift; sourceTree = "<group>"; };
+		319A812AB776011F84583859 /* InventoryLandmarkInspectorSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryLandmarkInspectorSheet.swift; sourceTree = "<group>"; };
+		9A63DABC36FE73AFA21043DB /* LandmarkOrganizationPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LandmarkOrganizationPolicyTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -2833,6 +2839,8 @@
 				F4A8C2D10000000000000102 /* WearableLayerOrderCodec.swift */,
 				F4A8C2D10000000000000104 /* InventoryLinkManager.swift */,
 				F4A8C2D10000000000000106 /* InventoryLinkManagerSheetView.swift */,
+				C0C559036926DC6F8B0459C5 /* LandmarkOrganizationPolicy.swift */,
+				319A812AB776011F84583859 /* InventoryLandmarkInspectorSheet.swift */,
 			);
 			name = Linkpoint;
 			sourceTree = "<group>";
@@ -3256,6 +3264,7 @@
 				A1B2C3D4E5F69A010000000A /* VoiceLiveCaptionTests.swift */,
 				A1B2C3D4E5F69B010000000A /* VideoRecordingAndMotionExportTests.swift */,
 				F4A8C2D10000000000000202 /* InventoryLinkManagerTests.swift */,
+				9A63DABC36FE73AFA21043DB /* LandmarkOrganizationPolicyTests.swift */,
 			);
 			name = LinkpointTests;
 			path = ../LinkpointTests;
@@ -4001,6 +4010,8 @@
 				F4A8C2D10000000000000101 /* WearableLayerOrderCodec.swift in Sources */,
 				F4A8C2D10000000000000103 /* InventoryLinkManager.swift in Sources */,
 				F4A8C2D10000000000000105 /* InventoryLinkManagerSheetView.swift in Sources */,
+				A3AE6340A8E60FDA881CE6C9 /* LandmarkOrganizationPolicy.swift in Sources */,
+				71D9AC9E0C785B21FBE44C79 /* InventoryLandmarkInspectorSheet.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -4415,6 +4426,7 @@
 				A1B2C3D4E5F69A0100000009 /* VoiceLiveCaptionTests.swift in Sources */,
 				A1B2C3D4E5F69B0100000009 /* VideoRecordingAndMotionExportTests.swift in Sources */,
 				F4A8C2D10000000000000201 /* InventoryLinkManagerTests.swift in Sources */,
+				FDEB255BA1486847C1D5BA6C /* LandmarkOrganizationPolicyTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
