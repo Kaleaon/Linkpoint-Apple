@@ -945,3 +945,82 @@ struct ObjectBuyDeliveryLabels: Equatable {
         return trimmed
     }
 }
+
+
+// MARK: - ObjectSaleTypeLabels (mirror cycle 870)
+
+/// Android 1aa3f431: object sale-type label localized
+/// in the buy and world sheets, reusing the existing
+/// inventory_properties_sale_* catalog keys (x11 since
+/// s1687, typed L10n.Shell.BuildStudio.sale*). English
+/// defaults reproduce ObjectBuySheetLogic.saleTypeLabel
+/// byte-for-byte (core English stays debug/fallback,
+/// as on Android); blank, raw-key, control-character,
+/// or placeholder catalog values degrade per-field to
+/// English. Unknown codes take the not-for-sale label,
+/// matching the core switch default. iOS parameters:
+/// buy-sheet subtitle and object-details sale row in
+/// the in-app locale, single window; VoiceOver reads
+/// the same rendered text.
+struct ObjectSaleTypeLabels: Equatable {
+    var notForSale = "Not for sale"
+    var original = "Original"
+    var copy = "Copy"
+    var contents = "Contents"
+
+    static let english = ObjectSaleTypeLabels()
+
+    static func localized(
+        in locale: Locale
+    ) -> ObjectSaleTypeLabels {
+        resolve { $0.localized(in: locale) }
+    }
+
+    func label(for saleType: Int) -> String {
+        switch saleType {
+        case 1: return original
+        case 2: return copy
+        case 3: return contents
+        default: return notForSale
+        }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> ObjectSaleTypeLabels {
+        typealias K = L10n.Shell.BuildStudio
+        return ObjectSaleTypeLabels(
+            notForSale: plain(
+                localized(K.saleNone), key: K.saleNone
+            ) ?? english.notForSale,
+            original: plain(
+                localized(K.saleOriginal),
+                key: K.saleOriginal
+            ) ?? english.original,
+            copy: plain(
+                localized(K.saleCopy), key: K.saleCopy
+            ) ?? english.copy,
+            contents: plain(
+                localized(K.saleContents),
+                key: K.saleContents
+            ) ?? english.contents
+        )
+    }
+
+    private static func plain(
+        _ value: String, key: L10nKey
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        guard !trimmed.isEmpty,
+              trimmed != key.rawValue,
+              !trimmed.contains("%"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters
+                      .contains($0)
+              })
+        else { return nil }
+        return trimmed
+    }
+}

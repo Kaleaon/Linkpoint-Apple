@@ -490,7 +490,7 @@ struct ObjectInteractionSheetView: View {
     }
 
     private var resolvedSaleTypeLabel: String {
-        ObjectBuySheetLogic.saleTypeLabel(for: resolvedSaleType)
+        ObjectSaleTypeLabels.localized(in: locale).label(for: resolvedSaleType)
     }
 
     private var resolvedSalePrice: Int {
@@ -643,18 +643,18 @@ struct ObjectInteractionSheetView: View {
                     LabeledContent(
                         L10n.Shell.Docked.sale.key,
                         value: saleMetadata.isForSale
-                            ? "\(saleMetadata.saleTypeLabel) · \(ObjectBuySheetLogic.priceFormatted(price: ObjectBuySheetLogic.clampedPrice(saleMetadata.salePrice)))"
-                            : saleMetadata.saleTypeLabel
+                            ? "\(ObjectSaleTypeLabels.localized(in: locale).label(for: saleMetadata.saleType)) · \(ObjectBuySheetLogic.priceFormatted(price: ObjectBuySheetLogic.clampedPrice(saleMetadata.salePrice)))"
+                            : ObjectSaleTypeLabels.localized(in: locale).label(for: saleMetadata.saleType)
                     )
                 } else if effectiveMetadata.isForSale {
                     LabeledContent(
                         L10n.Shell.Docked.forSale.key,
-                        value: "\(effectiveMetadata.saleTypeLabel) · \(ObjectBuySheetLogic.priceFormatted(price: effectiveMetadata.salePrice))"
+                        value: "\(ObjectSaleTypeLabels.localized(in: locale).label(for: effectiveMetadata.saleType)) · \(ObjectBuySheetLogic.priceFormatted(price: effectiveMetadata.salePrice))"
                     )
                 } else if let properties = objectProperties {
                     LabeledContent(
                         L10n.Shell.Docked.sale.key,
-                        value: "\(properties.saleTypeLabel) · \(ObjectBuySheetLogic.priceFormatted(price: properties.salePrice))"
+                        value: "\(ObjectSaleTypeLabels.localized(in: locale).label(for: properties.saleType)) · \(ObjectBuySheetLogic.priceFormatted(price: properties.salePrice))"
                     )
                 } else if loadingMetadata {
                     LabeledContent(
@@ -1928,7 +1928,7 @@ struct DockedAreaSearchPanelHost: View {
         return ObjectBuySheetView(
             objectName: title,
             saleType: saleType,
-            saleTypeLabel: ObjectBuySheetLogic.saleTypeLabel(for: saleType),
+            saleTypeLabel: ObjectSaleTypeLabels.localized(in: locale).label(for: saleType),
             salePrice: salePrice,
             balance: commerceInventoryStore.lindenBalance,
             contents: commerceInventoryStore.taskInventoryContents(localId: object.localId) ?? [],

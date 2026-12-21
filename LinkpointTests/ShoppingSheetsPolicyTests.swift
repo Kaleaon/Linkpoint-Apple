@@ -543,3 +543,74 @@ final class ObjectBuyDeliveryLabelsTests: XCTestCase {
             L10n.World.objectBuyDeliveryContentsNamed))
     }
 }
+
+
+final class ObjectSaleTypeLabelsTests: XCTestCase {
+    func testEnglishMatchesCoreLabel() {
+        for code in [-1, 0, 1, 2, 3, 4] {
+            XCTAssertEqual(
+                ObjectSaleTypeLabels.english
+                    .label(for: code),
+                ObjectBuySheetLogic.saleTypeLabel(
+                    for: code))
+        }
+    }
+
+    func testResolveUsesCatalogValues() {
+        let labels = ObjectSaleTypeLabels.resolve {
+            key in
+            switch key.rawValue {
+            case "inventory_properties_sale_none":
+                return "NONE"
+            case "inventory_properties_sale_original":
+                return "ORIG"
+            case "inventory_properties_sale_copy":
+                return "COPY"
+            case "inventory_properties_sale_contents":
+                return "CONT"
+            default:
+                return "?"
+            }
+        }
+        XCTAssertEqual(labels.label(for: 0), "NONE")
+        XCTAssertEqual(labels.label(for: 1), "ORIG")
+        XCTAssertEqual(labels.label(for: 2), "COPY")
+        XCTAssertEqual(labels.label(for: 3), "CONT")
+        XCTAssertEqual(labels.label(for: 99), "NONE")
+    }
+
+    func testMalformedDegradesPerField() {
+        let labels = ObjectSaleTypeLabels.resolve {
+            key in
+            switch key.rawValue {
+            case "inventory_properties_sale_none":
+                return "  "
+            case "inventory_properties_sale_original":
+                return "inventory_properties_sale_original"
+            case "inventory_properties_sale_copy":
+                return "%1$@"
+            default:
+                return "OK contents"
+            }
+        }
+        XCTAssertEqual(
+            labels.notForSale,
+            ObjectSaleTypeLabels.english.notForSale)
+        XCTAssertEqual(
+            labels.original,
+            ObjectSaleTypeLabels.english.original)
+        XCTAssertEqual(
+            labels.copy,
+            ObjectSaleTypeLabels.english.copy)
+        XCTAssertEqual(labels.contents, "OK contents")
+    }
+
+    func testSaleKeysAreTyped() {
+        XCTAssertEqual(
+            L10n.Shell.BuildStudio.saleOriginal.rawValue,
+            "inventory_properties_sale_original")
+        XCTAssertTrue(
+            L10n.Shell.BuildStudio.allKeys.contains(
+                L10n.Shell.BuildStudio.saleContents))
+    }
+}
