@@ -39,6 +39,8 @@ struct ChatScreenView: View {
     @State private var selectedSegment: ChatScreenSegment = .local
     @State private var showingPresenceSettings = false
     @State private var showingChatLogs = false
+    @State private var chatLogInitialChannel: String?
+    @State private var chatLogInitialQuery: String?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -57,7 +59,14 @@ struct ChatScreenView: View {
 
             switch selectedSegment {
             case .local:
-                LocalChatPaneView(hideResidentNames: hideResidentNames)
+                LocalChatPaneView(
+                    hideResidentNames: hideResidentNames,
+                    onSearchOlderLogs: { query in
+                        chatLogInitialChannel = TranscriptSearchEngine.localChatChannelKey
+                        chatLogInitialQuery = query
+                        showingChatLogs = true
+                    }
+                )
             case .messages:
                 MessagesView()
             case .groups:
@@ -83,8 +92,11 @@ struct ChatScreenView: View {
                 .environment(socialChatStore)
         }
         .sheet(isPresented: $showingChatLogs) {
-            ChatLogHistoryView()
-                .environment(socialChatStore)
+            ChatLogHistoryView(
+                initialChannelKey: chatLogInitialChannel,
+                initialQuery: chatLogInitialQuery
+            )
+            .environment(socialChatStore)
         }
     }
 
@@ -93,6 +105,8 @@ struct ChatScreenView: View {
             PresenceStatusChip { showingPresenceSettings = true }
             Spacer()
             Button {
+                chatLogInitialChannel = nil
+                chatLogInitialQuery = nil
                 showingChatLogs = true
             } label: {
                 Label(L10n.Shell.Chat.logsButton.key, systemImage: "doc.text.magnifyingglass")
@@ -114,8 +128,10 @@ struct ChatScreenView: View {
 
 private struct LocalChatPaneView: View {
     var hideResidentNames: Bool = false
+    var onSearchOlderLogs: ((String) -> Void)?
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(ContactSetsStore.self) private var contactSetsStore
     @Environment(ChatAutoReplaceStore.self) private var injectedAutoReplaceStore: ChatAutoReplaceStore?
     @Environment(\.locale) private var locale
     @State private var draft = ""
@@ -126,7 +142,52 @@ private struct LocalChatPaneView: View {
     @State private var showingChannelPopover = false
     @State private var lastOutcome: String?
     @State private var autoReplaceController = ChatAutoReplaceController()
+    @State private var searchState = TranscriptSearchState()
+    @State private var searchMatches: [TranscriptSearchMatch] = []
     @FocusState private var composerFocused: Bool
+
+    private func searchableSenderName(for line: LocalChatEntry) -> String {
+        guard line.kind != .system else { return "" }
+        let fallback = L10n.Shell.Chat.residentFallback.localized(in: locale)
+        let baseName = RlvaUiGateDecision.chatSenderDisplayName(
+            line.fromName,
+            outgoing: line.outgoing,
+            isObject: line.kind == .objectIm,
+            hideNames: hideResidentNames,
+            fallback: fallback
+        )
+        guard line.kind == .local, !line.outgoing, !hideResidentNames, let fromId = line.fromId else {
+            return baseName
+        }
+        return contactSetsStore.displayName(
+            for: fromId,
+            gridName: baseName,
+            hideResidentNames: hideResidentNames,
+            fallback: fallback
+        )
+    }
+
+    private func recomputeSearchMatches() {
+        guard searchState.hasActiveQuery else {
+            searchMatches = []
+            searchState.syncMatches([])
+            return
+        }
+        let items = socialChatStore.localChatEntries.enumerated().map { index, line in
+            SearchableTranscriptItem(
+                messageIndex: index,
+                messageId: line.id,
+                senderHeader: searchableSenderName(for: line),
+                displayBody: line.kind == .system ? line.text : line.displayText
+            )
+        }
+        let computed = TranscriptSearchEngine.computeTranscriptSearchMatches(
+            items: items,
+            query: searchState.query
+        )
+        searchMatches = computed
+        searchState.syncMatches(computed)
+    }
 
     private var autoReplaceStore: ChatAutoReplaceStore {
         injectedAutoReplaceStore ?? .shared
@@ -145,13 +206,75 @@ private struct LocalChatPaneView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Text(L10n.Shell.Chat.nearbyChat.key)
+                    .linkpointFont(.subheadline)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                TranscriptSearchHeaderButton(
+                    isOpen: searchState.isOpen,
+                    accessibilityIdentifierPrefix: "local_chat"
+                ) {
+                    searchState.toggle()
+                    recomputeSearchMatches()
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 2)
+
+            InlineTranscriptSearchBar(
+                isOpen: searchState.isOpen,
+                query: searchState.query,
+                activeMatchIndex: searchState.activeMatchIndex,
+                totalMatches: searchMatches.count,
+                accessibilityIdentifierPrefix: "local_chat",
+                onQueryChange: { newQuery in
+                    searchState.updateQuery(newQuery)
+                    recomputeSearchMatches()
+                },
+                onPrevious: {
+                    searchState.previousMatch(totalMatches: searchMatches.count)
+                },
+                onNext: {
+                    searchState.nextMatch(totalMatches: searchMatches.count)
+                },
+                onClose: {
+                    searchState.close()
+                    searchMatches = []
+                },
+                onSearchOlderLogs: onSearchOlderLogs.map { handoff in
+                    { handoff(searchState.trimmedQuery) }
+                }
+            )
+
             PendingOffersBannerView()
             LocalChatTranscriptView(
                 lines: socialChatStore.localChatEntries,
-                hideResidentNames: hideResidentNames
+                hideResidentNames: hideResidentNames,
+                searchQuery: searchState.query,
+                isSearchOpen: searchState.isOpen,
+                activeSearchMatch: searchState.activeMatch(in: searchMatches),
+                searchNavigationRevision: searchState.navigationRevision
             )
             Divider()
             composerArea
+        }
+        .onChange(of: socialChatStore.localChatEntries.count) { _, _ in
+            if searchState.isOpen {
+                recomputeSearchMatches()
+            }
+        }
+        .onChange(of: hideResidentNames) { _, _ in
+            if searchState.isOpen {
+                recomputeSearchMatches()
+            }
+        }
+        .onKeyPress(.escape) {
+            guard searchState.isOpen else { return .ignored }
+            searchState.close()
+            searchMatches = []
+            return .handled
         }
     }
 
@@ -592,6 +715,14 @@ private struct LocalChatTranscriptView: View {
     @Environment(\.linkpointReduceMotion) private var linkpointReduceMotion
     let lines: [LocalChatEntry]
     var hideResidentNames: Bool = false
+    var searchQuery: String = ""
+    var isSearchOpen: Bool = false
+    var activeSearchMatch: TranscriptSearchMatch?
+    var searchNavigationRevision: Int = 0
+
+    private var activeSearchQuery: String {
+        isSearchOpen ? searchQuery.trimmingCharacters(in: .whitespacesAndNewlines) : ""
+    }
 
     /// Chat-failure notices routed inline (G-689-1): rendered
     /// after the live lines, persisted until dismissed.
@@ -635,6 +766,8 @@ private struct LocalChatTranscriptView: View {
                             keywordHighlightStyle:
                             voiceStore.keywordAlertConfig
                                 .highlightStyle,
+                            searchQuery: activeSearchQuery,
+                            activeSearchMatch: activeSearchMatch,
                             links: socialChatStore.parseInlineChatLinks(in: line.displayText),
                             linkLabelProvider: linkWiring.linkLabelProvider,
                             isLinkLoadingProvider: linkWiring.isLinkLoadingProvider,
@@ -682,7 +815,7 @@ private struct LocalChatTranscriptView: View {
                     break
                 }
                 _ = coalescer.ingest(lines.map { announcedEntry(for: $0) })
-                if let last = lines.last {
+                if !isSearchOpen, let last = lines.last {
                     proxy.scrollTo(last.id, anchor: .bottom)
                 }
             }
@@ -703,12 +836,30 @@ private struct LocalChatTranscriptView: View {
             .onChange(of: lines.count) { _, _ in
                 socialChatStore.markLocalChatRead()
                 ingestAndScheduleAnnouncement()
-                guard let last = lines.last else { return }
+                guard !isSearchOpen, let last = lines.last else { return }
                 AccessibilityMotion.withMotionSafeAnimation(
                     inApp: linkpointReduceMotion,
                     system: systemReduceMotion
                 ) {
                     proxy.scrollTo(last.id, anchor: .bottom)
+                }
+            }
+            .onChange(of: isSearchOpen) { wasOpen, nowOpen in
+                guard wasOpen, !nowOpen, let last = lines.last else { return }
+                AccessibilityMotion.withMotionSafeAnimation(
+                    inApp: linkpointReduceMotion,
+                    system: systemReduceMotion
+                ) {
+                    proxy.scrollTo(last.id, anchor: .bottom)
+                }
+            }
+            .onChange(of: searchNavigationRevision) { _, _ in
+                guard isSearchOpen, let match = activeSearchMatch else { return }
+                AccessibilityMotion.withMotionSafeAnimation(
+                    inApp: linkpointReduceMotion,
+                    system: systemReduceMotion
+                ) {
+                    proxy.scrollTo(match.messageId, anchor: .center)
                 }
             }
         }
@@ -799,6 +950,8 @@ private struct LocalChatRowView: View {
     /// transcript. Nil matcher renders as before.
     var keywordMatcher: KeywordAlertMatcher?
     var keywordHighlightStyle: KeywordHighlightStyle = .amber
+    var searchQuery: String = ""
+    var activeSearchMatch: TranscriptSearchMatch?
     let links: [InlineChatLinkSpan]
     var linkLabelProvider: ((InlineChatLinkSpan) -> String?)?
     var isLinkLoadingProvider: ((InlineChatLinkSpan) -> Bool)?
@@ -894,14 +1047,29 @@ private struct LocalChatRowView: View {
         )
     }
 
+    private var searchHighlightColors: TranscriptSearchHighlightColors {
+        TranscriptSearchEngine.highlightColors(for: theme.scheme)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             if line.kind == .system {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(line.text)
-                        .linkpointFont(.footnote)
-                        .italic()
-                        .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                    Text(
+                        TranscriptSearchEngine.highlightedPlainText(
+                            line.text,
+                            query: searchQuery,
+                            activeOccurrenceIndex: TranscriptSearchEngine.activeOccurrenceIndex(
+                                activeMatch: activeSearchMatch,
+                                messageId: line.id,
+                                field: .body
+                            ),
+                            colors: searchHighlightColors
+                        )
+                    )
+                    .linkpointFont(.footnote)
+                    .italic()
+                    .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                     Spacer(minLength: 4)
                     timestampView
                 }
@@ -910,9 +1078,20 @@ private struct LocalChatRowView: View {
                     Button {
                         openProfile(for: line)
                     } label: {
-                        Text(senderDisplayName)
-                            .fontWeight(.bold)
-                            .foregroundStyle(senderColor)
+                        Text(
+                            TranscriptSearchEngine.highlightedPlainText(
+                                senderDisplayName,
+                                query: searchQuery,
+                                activeOccurrenceIndex: TranscriptSearchEngine.activeOccurrenceIndex(
+                                    activeMatch: activeSearchMatch,
+                                    messageId: line.id,
+                                    field: .sender
+                                ),
+                                colors: searchHighlightColors
+                            )
+                        )
+                        .fontWeight(.bold)
+                        .foregroundStyle(senderColor)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(L10n.Shell.Chat.openProfileForNameA11y.formatted(in: locale, values: ["name": senderDisplayName]))
@@ -937,29 +1116,39 @@ private struct LocalChatRowView: View {
                 }
 
                 Text(
-                    KeywordChatHighlightRendering.highlighted(
-                        ChatInlineLinkFormatting
-                            .attributedMessage(
-                                line.displayText,
-                                spans: links,
-                                resolveLabel: { span in
-                                    SharedLinkListView
-                                        .displayLabel(
-                                            for: span,
-                                            resolvedName:
-                                            linkLabelProvider?(
-                                                span
-                                            ),
-                                            isLoading:
-                                            isLinkLoadingProvider?(
-                                                span
-                                            ) ?? false
-                                        )
-                                }
-                            ),
-                        spans: keywordSpans,
+                    TranscriptSearchEngine.highlighted(
+                        KeywordChatHighlightRendering.highlighted(
+                            ChatInlineLinkFormatting
+                                .attributedMessage(
+                                    line.displayText,
+                                    spans: links,
+                                    resolveLabel: { span in
+                                        SharedLinkListView
+                                            .displayLabel(
+                                                for: span,
+                                                resolvedName:
+                                                linkLabelProvider?(
+                                                    span
+                                                ),
+                                                isLoading:
+                                                isLinkLoadingProvider?(
+                                                    span
+                                                ) ?? false
+                                            )
+                                    }
+                                ),
+                            spans: keywordSpans,
+                            rawText: line.displayText,
+                            color: keywordHighlightColor
+                        ),
                         rawText: line.displayText,
-                        color: keywordHighlightColor
+                        query: searchQuery,
+                        activeOccurrenceIndex: TranscriptSearchEngine.activeOccurrenceIndex(
+                            activeMatch: activeSearchMatch,
+                            messageId: line.id,
+                            field: .body
+                        ),
+                        colors: searchHighlightColors
                     )
                 )
                 .fontWeight(line.isMention ? .bold : .regular)
