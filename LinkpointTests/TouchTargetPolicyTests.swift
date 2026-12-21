@@ -54,16 +54,11 @@ final class TouchTargetPolicyTests: XCTestCase {
     ]
 
     /// Explicit allowlist for sub-44pt `.frame(minHeight:)` usages that are
-    /// either shared primitives whose call sites enforce >= 44pt (such as
-    /// `ThemedHudChip`) or decorative elements inside a larger button
+    /// decorative elements inside a larger button
     /// (such as `LayoutWireframePreview` in `AppearanceViews.swift`).
     static let sub44MinHeightAllowlist: [String: [String]] = [
         "AppearanceViews.swift": [
             "LayoutWireframePreview",
-        ],
-        "ThemedToolChrome.swift": [
-            "struct ThemedHudChip",
-            ".frame(minHeight: 36)",
         ],
     ]
 
@@ -97,10 +92,13 @@ final class TouchTargetPolicyTests: XCTestCase {
 
     /// Returns true if a single line establishes a >= 44pt touch-target floor.
     private static func lineEstablishesTouchTargetFloor(_ line: String) -> Bool {
-        if line.contains(".linkpointTouchTarget(")
-            || line.contains("AccessibleControlsDefaults.minControlRowHeight")
-            || line.contains("minimumTouchTarget")
-            || line.contains("minTouchTarget") {
+        let floorMarkers = [
+            ".linkpointTouchTarget(",
+            "AccessibleControlsDefaults.minControlRowHeight",
+            "minimumTouchTarget",
+            "minTouchTarget",
+        ]
+        if floorMarkers.contains(where: { line.contains($0) }) {
             return true
         }
         if let literal = extractMinHeightLiteral(from: line), literal >= minimumTouchTargetPoints {
@@ -436,5 +434,27 @@ final class TouchTargetPolicyTests: XCTestCase {
         ]
         XCTAssertEqual(Self.findCompactControlViolations(sources: compliantFixtures), [])
         XCTAssertEqual(Self.findSub44MinHeightViolations(sources: compliantFixtures), [])
+    }
+
+    // Session 1677: Android 1318afbb moved the chip floor into
+    // ThemedHudChip itself; iOS chip label must default both
+    // axes to the 44pt floor and resolve callers against it.
+    func testHudChipLabelEnforcesBothAxisFloor() throws {
+        let chrome = try readLinkpointFile("ThemedToolChrome.swift")
+        let controls = try readLinkpointFile("AccessibleControls.swift")
+        let expectations: [(file: String, source: String, needle: String, expected: Bool)] = [
+            ("ThemedToolChrome.swift", chrome, "var minHeight: CGFloat = AccessibleControlsDefaults.minControlRowHeight", true),
+            ("ThemedToolChrome.swift", chrome, "var minWidth: CGFloat = AccessibleControlsDefaults.minControlRowHeight", true),
+            ("ThemedToolChrome.swift", chrome, "AccessibleControlsDefaults.resolvedControlMinHeight(minWidth)", true),
+            ("ThemedToolChrome.swift", chrome, "var minHeight: CGFloat = 36", false),
+            ("AccessibleControls.swift", controls, "minWidth: AccessibleControlsDefaults.minControlRowHeight,", true),
+        ]
+        for check in expectations {
+            XCTAssertEqual(
+                check.source.contains(check.needle),
+                check.expected,
+                "\(check.file) expectation failed for \(check.needle)"
+            )
+        }
     }
 }

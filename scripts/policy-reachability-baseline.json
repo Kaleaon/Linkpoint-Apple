@@ -109,7 +109,7 @@
       }
     ]
   },
-  "max_unwired_policy_symbols": 1893,
+  "max_unwired_policy_symbols": 1894,
   "unwired_policy_symbols": {
     "Linkpoint/AgentWearablesCofSyncPolicy.swift": [
       "AgentWearablesCofSyncPolicy.decodedEntryCount",
@@ -868,9 +868,7 @@
       "LayeredTestStartupPolicy.probeSatisfiesSmoke"
     ],
     "Linkpoint/LindenSpendGuardrailPolicy.swift": [
-      "LindenSpendGuardrailConfig.fromJson",
       "LindenSpendGuardrailConfig.maxDuplicateWindowSeconds",
-      "LindenSpendGuardrailConfig.toJson",
       "LindenSpendGuardrailEvaluator.findRecentDuplicate",
       "SpendGuardrailMode.fromWireName"
     ],
@@ -2276,9 +2274,12 @@
       "QuickPrefsModel.retainedSections",
       "WorldHudBannerQueue.selectHighestPriority",
       "WorldHudSlotArchitecture.bannerMaxWidth",
+      "WorldHudSlotArchitecture.bannerMinClearSpan",
+      "WorldHudSlotArchitecture.bannerWideViewportMinWidth",
       "WorldHudSlotArchitecture.safeAreaInsetsUnconditional",
       "WorldHudSlotArchitecture.sheetPresentable",
       "WorldHudSlotArchitecture.toolsGridColumns",
+      "WorldHudSlotArchitecture.topBannerSlotLayout",
       "WorldHudSlotArchitecture.topStartPills",
       "WorldHudSlotLayout.defaultChromeCoverageFraction",
       "WorldHudSlotLayout.joystickDiameter",

@@ -39,6 +39,8 @@ struct OfflineCompanionHubView: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
 
     @State private var selectedScope: String
     @State private var selectedTab: OfflineCompanionHubTab = .outbox
@@ -85,7 +87,13 @@ struct OfflineCompanionHubView: View {
             if encryptionUnavailable {
                 Text(L10n.Shell.OfflineOutbox.encryptionUnavailable.key)
                     .linkpointFont(.caption)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(
+                        theme.statusColor(
+                            .error,
+                            colourblindPreset: colourblindPreset,
+                            highContrast: highContrast
+                        )
+                    )
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16)
             }
@@ -93,7 +101,13 @@ struct OfflineCompanionHubView: View {
             if let errorMessage {
                 Text(verbatim: errorMessage)
                     .linkpointFont(.caption)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(
+                        theme.statusColor(
+                            .error,
+                            colourblindPreset: colourblindPreset,
+                            highContrast: highContrast
+                        )
+                    )
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16)
             }
@@ -446,6 +460,9 @@ struct OfflineOutboxItemRowView: View {
     let onDelete: () -> Void
 
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -457,7 +474,13 @@ struct OfflineOutboxItemRowView: View {
                 if item.isStale() {
                     Text(L10n.Shell.OfflineOutbox.staleBadge.key)
                         .linkpointFont(.caption)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(
+                            theme.statusColor(
+                                .warning,
+                                colourblindPreset: colourblindPreset,
+                                highContrast: highContrast
+                            )
+                        )
                 }
                 Text(statusKey.key)
                     .linkpointFont(.caption)
@@ -474,7 +497,13 @@ struct OfflineOutboxItemRowView: View {
             if let error = item.lastError, !error.isEmpty {
                 Text(verbatim: error)
                     .linkpointFont(.caption)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(
+                        theme.statusColor(
+                            .error,
+                            colourblindPreset: colourblindPreset,
+                            highContrast: highContrast
+                        )
+                    )
             }
 
             HStack(spacing: 12) {
@@ -546,7 +575,11 @@ struct OfflineOutboxItemRowView: View {
         case .syncing:
             return .blue
         case .failed:
-            return .red
+            return theme.statusColor(
+                .error,
+                colourblindPreset: colourblindPreset,
+                highContrast: highContrast
+            )
         }
     }
 }
@@ -559,6 +592,9 @@ private struct OfflineOutboxComposerSheet: View {
     let onSaved: () -> Void
 
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
 
     @State private var selectedPeerId: String
     @State private var messageBody = ""
@@ -661,7 +697,13 @@ private struct OfflineOutboxComposerSheet: View {
             if let validationError {
                 Text(verbatim: validationError)
                     .linkpointFont(.caption)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(
+                        theme.statusColor(
+                            .error,
+                            colourblindPreset: colourblindPreset,
+                            highContrast: highContrast
+                        )
+                    )
             }
 
             Button(
@@ -748,6 +790,9 @@ struct OfflineOutboxEditSheet: View {
     let onSaved: () -> Void
 
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
 
     @State private var imBody: String
     @State private var notecardTitle: String
@@ -835,7 +880,13 @@ struct OfflineOutboxEditSheet: View {
             if let validationError {
                 Text(verbatim: validationError)
                     .linkpointFont(.caption)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(
+                        theme.statusColor(
+                            .error,
+                            colourblindPreset: colourblindPreset,
+                            highContrast: highContrast
+                        )
+                    )
             }
 
             Button(

@@ -61,6 +61,9 @@ struct ClientAoSettingsView: View {
     var onStopAllAnimations: (() -> Void)?
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
 
     @State private var selectedSlot: ClientAoSlot = .stand
     @State private var newSetName: String = ""
@@ -105,7 +108,7 @@ struct ClientAoSettingsView: View {
                     .accessibilityLabel(L10n.Shell.Ui.aoStatus.formatted(in: locale, ["v1": "\(liveSubtitle)"]))
                 if let error = store.lastError ?? adapter.lastError {
                     Text(error)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast))
                 }
             }
 
@@ -188,7 +191,7 @@ struct ClientAoSettingsView: View {
                 if let zhaoImportError {
                     Text(zhaoImportError)
                         .linkpointFont(.footnote)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast))
                 }
             }
 

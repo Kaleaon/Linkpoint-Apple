@@ -554,6 +554,7 @@ final class WorldViewportHostController {
         cockpit.outfitsAvailable = true
         cockpit.avatarHealthAvailable = true
         cockpit.animationExplorerAvailable = true
+        cockpit.soundExplorerAvailable = true
         cockpit.mcpAgentAvailable = true
         cockpit.rlvaEnabled = commerceStore.rlvaRestrictions.enabled
         cockpit.rlvaRestrictionCount = WorldViewportActionCoordinator
@@ -1109,6 +1110,7 @@ struct WorldViewportHostView: View {
     @State private var showingPoseStandSheet = false
     @State private var showingOutfitLookbookSheet = false
     @State private var showingAvatarHealthSheet = false
+    @State private var showingSoundExplorerSheet = false
     @State private var showingMcpControlCenterSheet = false
     @State private var buildStudioTarget: BuildStudioTarget?
     @State private var showingGridOptionsPopover = false
@@ -1905,6 +1907,10 @@ struct WorldViewportHostView: View {
                     controller.selectedPick = nil
                     controller.cockpit.activeTool = .animationExplorer
                 })
+            }
+            .sheet(isPresented: $showingSoundExplorerSheet) {
+                SoundExplorerView()
+                    .linkpointScreenSurface()
             }
             .sheet(isPresented: $showingPoseStandSheet) {
                 PoseStandSheetView()
@@ -3813,6 +3819,8 @@ struct WorldViewportHostView: View {
             showingAvatarHealthSheet = true
         case .openDockedAnimationExplorer:
             controller.cockpit.activeTool = .animationExplorer
+        case .presentSoundExplorerSheet:
+            showingSoundExplorerSheet = true
         case .presentMcpControlCenter:
             showingMcpControlCenterSheet = true
         case .triggerMcpKillSwitch:
@@ -5141,14 +5149,17 @@ private struct WorldPickBuyTarget: Identifiable {
 /// summary instead of per-blip elements.
 struct SoundRadarRingView: View {
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
+
     let blips: [SoundRadarBlip]
 
     var body: some View {
         ZStack {
             Circle()
-                .strokeBorder(theme.scheme.onSurface.color.opacity(0.35), lineWidth: 1)
+                .strokeBorder(theme.scheme.inverseOnSurface.color.opacity(0.35), lineWidth: 1)
             Circle()
-                .fill(theme.scheme.onSurface.color.opacity(0.8))
+                .fill(theme.scheme.inverseOnSurface.color.opacity(0.8))
                 .frame(width: 4, height: 4)
             ForEach(blips, id: \.id) { blip in
                 Circle()
@@ -5173,11 +5184,21 @@ struct SoundRadarRingView: View {
     private func color(for kind: SoundRadarBlipKind) -> Color {
         switch kind {
         case .voice:
-            return .green
+            return theme.statusChromeColor(
+                .positive,
+                colourblindPreset: colourblindPreset,
+                highContrast: highContrast,
+                on: theme.scheme.scrim
+            )
         case .avatarSound:
-            return .orange
+            return theme.statusChromeColor(
+                .warning,
+                colourblindPreset: colourblindPreset,
+                highContrast: highContrast,
+                on: theme.scheme.scrim
+            )
         case .objectSound:
-            return .cyan
+            return theme.extra.info.color
         }
     }
 

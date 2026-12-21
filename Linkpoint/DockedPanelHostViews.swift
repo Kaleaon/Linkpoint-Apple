@@ -389,6 +389,9 @@ struct ObjectInteractionSheetView: View {
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
 
     @State private var metadata: WorldObjectMetadata?
     @State private var taskItems: [ShoppingTaskItem]?
