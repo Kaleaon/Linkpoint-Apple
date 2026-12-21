@@ -819,3 +819,20 @@ final class WorldGesturesQuickPlayPolicyTests: XCTestCase {
             "A bow")
     }
 }
+
+
+final class GesturesManagerMuteGatingTests: XCTestCase {
+    func testManagerPlayAndBannerAreInverse() {
+        // GesturesView binds the same policy as the
+        // quick-play sheet: muted shows the banner and
+        // disables Play; enabled hides it and allows Play.
+        XCTAssertTrue(WorldGesturesQuickPlayPolicy
+            .showsDisabledBanner(gesturesEnabled: false))
+        XCTAssertFalse(WorldGesturesQuickPlayPolicy
+            .playEnabled(gesturesEnabled: false))
+        XCTAssertFalse(WorldGesturesQuickPlayPolicy
+            .showsDisabledBanner(gesturesEnabled: true))
+        XCTAssertTrue(WorldGesturesQuickPlayPolicy
+            .playEnabled(gesturesEnabled: true))
+    }
+}

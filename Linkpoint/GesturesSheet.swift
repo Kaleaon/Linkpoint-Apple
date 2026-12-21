@@ -30,6 +30,8 @@ struct GesturesView: View {
     @Environment(\.locale) private var locale
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(SocialChatStore.self) private var socialChatStore
+    @AppStorage("gestures_enabled")
+    private var gesturesEnabled = true
 
     @State private var gestures: [TextModeGesture] = []
     @State private var searchQuery = ""
@@ -112,6 +114,19 @@ struct GesturesView: View {
 
     @ViewBuilder
     private var noticesSection: some View {
+        if WorldGesturesQuickPlayPolicy
+            .showsDisabledBanner(
+                gesturesEnabled: gesturesEnabled) {
+            Section {
+                Text(WorldGesturesQuickPlayLabels
+                    .localized(in: locale)
+                    .disabledBanner)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier(
+                        "gestures_manager_disabled_banner")
+            }
+        }
         if socialChatStore.textModePreferences.noAssetFetch {
             Section {
                 Text(L10n.Shell.Gestures.gesturePlayNeedsTheAsset.key)
@@ -204,6 +219,9 @@ struct GesturesView: View {
             .buttonStyle(.bordered)
             .controlSize(.small)
             .linkpointTouchTarget()
+            .disabled(!WorldGesturesQuickPlayPolicy
+                .playEnabled(
+                    gesturesEnabled: gesturesEnabled))
             .accessibilityLabel(L10n.Shell.Ui.playGesture.formatted(in: locale, ["v1": "\(gesture.name)"]))
         }
         .padding(.vertical, 2)
@@ -593,8 +611,9 @@ enum WorldGesturesQuickPlayPolicy {
 /// gestures-enabled master toggle persisted under
 /// Android's `gestures_enabled` key (default on), the
 /// muted banner while off, and Open Gestures manager.
-/// Chat-trigger suppression on mute is not wired to
-/// SocialChatStore yet; sheet playback is gated.
+/// Chat-trigger suppression landed in mirror c856
+/// and manager Play gating in s1690; sheet playback
+/// is gated here.
 struct WorldGesturesQuickPlayView: View {
     @Environment(\.locale) private var locale
     @Environment(CommerceInventoryStore.self)
