@@ -137,6 +137,7 @@ struct LinkpointApp: App {
                 .environment(bridge.eventReminderStore)
                 .environment(bridge.eventReminderNotificationCoordinator)
                 .environment(bridge.mcpBridgeCoordinator)
+                .environment(bridge.chatIntelligenceController)
                 .environment(navigationCoordinator)
                 .environment(shellCommandRouter)
                 .environment(viewerUriRouter)

@@ -5041,6 +5041,50 @@ extension LocalizedStrings.Shell {
         public static let allKeys: [L10nKey] = [title, subtitle, categoriesHeader, displayHeader, physicalObjects, scriptedObjects, touchOnlyObjects, soundSources, particleSources, mediaSources, showBeaconLines, showHighlights, beamWidth, clearAllBeacons, highlightTransparent, highlightTransparentSummary, beaconsSummary]
     }
 
+    public enum ChatAi {
+        public static let capabilityAvailable = L10nKey(rawValue: "shell.chat_ai.capability_available")
+        public static let capabilityDisabled = L10nKey(rawValue: "shell.chat_ai.capability_disabled")
+        public static let capabilityModelNotReady = L10nKey(rawValue: "shell.chat_ai.capability_model_not_ready")
+        public static let capabilityUnavailable = L10nKey(rawValue: "shell.chat_ai.capability_unavailable")
+        public static let digestCollapseA11y = L10nKey(rawValue: "shell.chat_ai.digest_collapse_a11y")
+        public static let digestDismissA11y = L10nKey(rawValue: "shell.chat_ai.digest_dismiss_a11y")
+        public static let digestExpandA11y = L10nKey(rawValue: "shell.chat_ai.digest_expand_a11y")
+        public static let digestHeader = L10nKey(rawValue: "shell.chat_ai.digest_header")
+        public static let digestLoading = L10nKey(rawValue: "shell.chat_ai.digest_loading")
+        public static let digestMentionsBadge = L10nKey(rawValue: "shell.chat_ai.digest_mentions_badge")
+        public static let digestMentionsTitle = L10nKey(rawValue: "shell.chat_ai.digest_mentions_title")
+        public static let digestOpenSlurlA11y = L10nKey(rawValue: "shell.chat_ai.digest_open_slurl_a11y")
+        public static let digestRetainedHeader = L10nKey(rawValue: "shell.chat_ai.digest_retained_header")
+        public static let digestSlurlsBadge = L10nKey(rawValue: "shell.chat_ai.digest_slurls_badge")
+        public static let digestSlurlsTitle = L10nKey(rawValue: "shell.chat_ai.digest_slurls_title")
+        public static let settingsCapabilityTitle = L10nKey(rawValue: "shell.chat_ai.settings_capability_title")
+        public static let settingsClearCache = L10nKey(rawValue: "shell.chat_ai.settings_clear_cache")
+        public static let settingsClearCacheDone = L10nKey(rawValue: "shell.chat_ai.settings_clear_cache_done")
+        public static let settingsDigestsSummaryOff = L10nKey(rawValue: "shell.chat_ai.settings_digests_summary_off")
+        public static let settingsDigestsSummaryOn = L10nKey(rawValue: "shell.chat_ai.settings_digests_summary_on")
+        public static let settingsDigestsTitle = L10nKey(rawValue: "shell.chat_ai.settings_digests_title")
+        public static let settingsResetOptOuts = L10nKey(rawValue: "shell.chat_ai.settings_reset_opt_outs")
+        public static let settingsSectionFooter = L10nKey(rawValue: "shell.chat_ai.settings_section_footer")
+        public static let settingsSectionTitle = L10nKey(rawValue: "shell.chat_ai.settings_section_title")
+        public static let settingsSmartRepliesSummaryOff = L10nKey(rawValue: "shell.chat_ai.settings_smart_replies_summary_off")
+        public static let settingsSmartRepliesSummaryOn = L10nKey(rawValue: "shell.chat_ai.settings_smart_replies_summary_on")
+        public static let settingsSmartRepliesTitle = L10nKey(rawValue: "shell.chat_ai.settings_smart_replies_title")
+        public static let settingsThresholdSummary = L10nKey(rawValue: "shell.chat_ai.settings_threshold_summary")
+        public static let settingsThresholdTitle = L10nKey(rawValue: "shell.chat_ai.settings_threshold_title")
+        public static let settingsThresholdValue = L10nKey(rawValue: "shell.chat_ai.settings_threshold_value")
+        public static let settingsTier1SummaryOff = L10nKey(rawValue: "shell.chat_ai.settings_tier1_summary_off")
+        public static let settingsTier1SummaryOn = L10nKey(rawValue: "shell.chat_ai.settings_tier1_summary_on")
+        public static let settingsTier1Title = L10nKey(rawValue: "shell.chat_ai.settings_tier1_title")
+        public static let smartReplySendA11y = L10nKey(rawValue: "shell.chat_ai.smart_reply_send_a11y")
+        public static let smartReplyStripA11y = L10nKey(rawValue: "shell.chat_ai.smart_reply_strip_a11y")
+        public static let threadMenuA11y = L10nKey(rawValue: "shell.chat_ai.thread_menu_a11y")
+        public static let threadOptOutDisable = L10nKey(rawValue: "shell.chat_ai.thread_opt_out_disable")
+        public static let threadOptOutEnable = L10nKey(rawValue: "shell.chat_ai.thread_opt_out_enable")
+        public static let tierAppleIntelligence = L10nKey(rawValue: "shell.chat_ai.tier_apple_intelligence")
+        public static let tierExtractive = L10nKey(rawValue: "shell.chat_ai.tier_extractive")
+        public static let allKeys: [L10nKey] = [capabilityAvailable, capabilityDisabled, capabilityModelNotReady, capabilityUnavailable, digestCollapseA11y, digestDismissA11y, digestExpandA11y, digestHeader, digestLoading, digestMentionsBadge, digestMentionsTitle, digestOpenSlurlA11y, digestRetainedHeader, digestSlurlsBadge, digestSlurlsTitle, settingsCapabilityTitle, settingsClearCache, settingsClearCacheDone, settingsDigestsSummaryOff, settingsDigestsSummaryOn, settingsDigestsTitle, settingsResetOptOuts, settingsSectionFooter, settingsSectionTitle, settingsSmartRepliesSummaryOff, settingsSmartRepliesSummaryOn, settingsSmartRepliesTitle, settingsThresholdSummary, settingsThresholdTitle, settingsThresholdValue, settingsTier1SummaryOff, settingsTier1SummaryOn, settingsTier1Title, smartReplySendA11y, smartReplyStripA11y, threadMenuA11y, threadOptOutDisable, threadOptOutEnable, tierAppleIntelligence, tierExtractive]
+    }
+
     public enum MediaFilter {
         public static let addAllowed = L10nKey(rawValue: "shell.media_filter.add_allowed")
         public static let addBlocked = L10nKey(rawValue: "shell.media_filter.add_blocked")
@@ -5127,7 +5171,7 @@ extension LocalizedStrings.Shell {
         public static let allKeys: [L10nKey] = [accountLabel, addOutfitMode, bannerReviewAction, bannerTitle, composeImAction, composeNotecardAction, composeOutfitAction, deleteAction, editAction, emptyChat, emptyLookbook, emptyOutbox, encryptionUnavailable, errorEmptyContent, errorNotecardTooLarge, errorQueueFull, hubButton, hubButtonWithCount, hubTitle, imBodyLabel, imNoPeers, imPeerLabel, imReplyTitle, notecardBodyLabel, notecardDescriptionLabel, notecardTitleLabel, outfitFolderIdLabel, outfitModeAdd, outfitModeReplace, outfitPinnedBadge, outfitTitleLabel, queueAction, replaceOutfitMode, reviewApprovalNotice, reviewSendAction, reviewSendingStatus, reviewSummary, reviewTitle, saveAction, staleBadge, statusFailed, statusPending, statusSyncing, tabChat, tabLookbook, tabOutbox]
     }
 
-    public static var allKeys: [L10nKey] { [Accessibility.allKeys, AutoReplace.allKeys, Beacons.allKeys, Places.allKeys, LinkManager.allKeys, RegionRestart.allKeys, RegionEstate.allKeys, Mcp.allKeys, People.allKeys, AvatarHealth.allKeys, AbuseReport.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, BugReport.allKeys, BuildStudio.allKeys, BuyLandValidation.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, Groups.allKeys, Help.allKeys, Inventory.allKeys, InventoryExt.allKeys, Language.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Logo.allKeys, MediaFilter.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, Notifications.allKeys, OfflineOutbox.allKeys, Omnifilter.allKeys, Onboarding.allKeys, Outfits.allKeys, Payment.allKeys, Pip.allKeys, PrivacyShield.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDialog.allKeys, SidePane.allKeys, ShapeStudio.allKeys, SharedMedia.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Thumbnail.allKeys, Typed.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
+    public static var allKeys: [L10nKey] { [Accessibility.allKeys, AutoReplace.allKeys, Beacons.allKeys, Places.allKeys, LinkManager.allKeys, RegionRestart.allKeys, RegionEstate.allKeys, Mcp.allKeys, People.allKeys, AvatarHealth.allKeys, AbuseReport.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, BugReport.allKeys, BuildStudio.allKeys, BuyLandValidation.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, ChatAi.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, Groups.allKeys, Help.allKeys, Inventory.allKeys, InventoryExt.allKeys, Language.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Logo.allKeys, MediaFilter.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, Notifications.allKeys, OfflineOutbox.allKeys, Omnifilter.allKeys, Onboarding.allKeys, Outfits.allKeys, Payment.allKeys, Pip.allKeys, PrivacyShield.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDialog.allKeys, SidePane.allKeys, ShapeStudio.allKeys, SharedMedia.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Thumbnail.allKeys, Typed.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
 }
 
 public extension String {

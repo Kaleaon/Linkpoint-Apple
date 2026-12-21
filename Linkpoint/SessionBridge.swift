@@ -49,6 +49,7 @@ final class SessionBridge {
     let eventReminderStore = EventReminderStore()
     let eventReminderNotificationCoordinator = EventReminderNotificationCoordinator()
     let mcpBridgeCoordinator = McpBridgeCoordinator()
+    let chatIntelligenceController: ChatIntelligenceController
 
     /// App Store update controller (mirror cycle 76).
     var updates: AppUpdateController { lifecycleStore.updates }
@@ -1003,6 +1004,11 @@ final class SessionBridge {
         self.parcelAudioPlayer = ParcelAudioPlayerController(
             audioSessionCoordinator: audioSessionCoordinator,
             mediaFilterStore: mediaFilter
+        )
+        self.chatIntelligenceController = ChatIntelligenceController(
+            selfDisplayNameProvider: { [weak lifecycle] in
+                lifecycle?.signedInDisplayName
+            }
         )
 
         anchor.bridge = self
@@ -5799,6 +5805,7 @@ final class SessionBridge {
         commerceInventoryStore.resetForLogout()
         renderingSettingsStore.resetForLogout()
         lifecycleStore.resetForLogout()
+        chatIntelligenceController.resetSessionState()
     }
 
     private func clearCoreCaches() {
@@ -7262,6 +7269,21 @@ final class SessionBridge {
                     attempt: attempt
                 )
             },
+            quickRepliesProvider: { [weak self] threadKey, messages in
+                guard let self else { return [] }
+                return self.chatIntelligenceController.buildNotificationSmartReplies(
+                    threadKey: threadKey,
+                    recentMessages: messages
+                )
+            },
+            catchUpLineProvider: { [weak self] threadKey, messages, totalUnreadCount in
+                guard let self else { return nil }
+                return self.chatIntelligenceController.buildNotificationCatchUpLine(
+                    threadKey: threadKey,
+                    messages: messages,
+                    totalUnreadCount: totalUnreadCount
+                )
+            },
             onReloginGaveUp: { [weak self] in
                 guard let self else { return }
                 switch self.lifecycleStore.state {
@@ -7806,8 +7828,21 @@ final class SessionBridge {
         content.body = payload.body
         content.sound = .default
         content.threadIdentifier = payload.threadIdentifier
-        if let categoryIdentifier = payload.categoryIdentifier {
-            content.categoryIdentifier = categoryIdentifier
+        var resolvedCategory = payload.categoryIdentifier
+        if let baseCategory = payload.categoryIdentifier,
+           !payload.quickReplies.isEmpty {
+            let dynamicCategory = ChatDirectReplyPolicy.quickReplyCategoryIdentifier(
+                baseCategory: baseCategory,
+                replies: payload.quickReplies
+            )
+            registerQuickReplyNotificationCategory(
+                identifier: dynamicCategory,
+                quickReplies: payload.quickReplies
+            )
+            resolvedCategory = dynamicCategory
+        }
+        if let resolvedCategory {
+            content.categoryIdentifier = resolvedCategory
         }
         if !payload.userInfo.isEmpty {
             content.userInfo = payload.userInfo
@@ -7819,6 +7854,54 @@ final class SessionBridge {
         )
         UNUserNotificationCenter.current().add(request, withCompletionHandler: nil)
     }
+
+    #if canImport(UserNotifications)
+        private func registerQuickReplyNotificationCategory(
+            identifier: String,
+            quickReplies: [String]
+        ) {
+            let replyTitle = NSLocalizedString(
+                ChatDirectReplyPolicy.replyLabelKey,
+                value: "Reply",
+                comment: "Inline notification reply action title"
+            )
+            // Options intentionally exclude `.foreground` so quick replies and inline replies
+            // never launch the foreground UI shell.
+            let replyAction = UNTextInputNotificationAction(
+                identifier: ChatDirectReplyPolicy.actionReply,
+                title: replyTitle,
+                options: [],
+                textInputButtonTitle: replyTitle,
+                textInputPlaceholder: replyTitle
+            )
+            let decoded = ChatDirectReplyPolicy.decodeQuickReplies(
+                ChatDirectReplyPolicy.encodeQuickReplies(quickReplies)
+            )
+            var actions: [UNNotificationAction] = decoded
+                .prefix(ChatDirectReplyPolicy.maxQuickReplyActions)
+                .enumerated()
+                .map { index, title in
+                    UNNotificationAction(
+                        identifier: ChatDirectReplyPolicy.quickReplyActionIdentifier(index: index),
+                        title: title,
+                        options: []
+                    )
+                }
+            actions.append(replyAction)
+            let category = UNNotificationCategory(
+                identifier: identifier,
+                actions: actions,
+                intentIdentifiers: [],
+                options: []
+            )
+            let center = UNUserNotificationCenter.current()
+            center.getNotificationCategories { existing in
+                var updated = existing
+                updated.update(with: category)
+                center.setNotificationCategories(updated)
+            }
+        }
+    #endif
 
     // MARK: - ChatDirectReplyPolicy (Inline Notification Reply & Reconnect)
 
@@ -7915,8 +7998,12 @@ final class SessionBridge {
         ) -> Bool {
             let content = response.notification.request.content
             let category = content.categoryIdentifier
-            guard category == ChatDirectReplyPolicy.categoryPrivateIm
-                || category == ChatDirectReplyPolicy.categoryGroupChat
+            let isPrivateImCategory = category == ChatDirectReplyPolicy.categoryPrivateIm
+                || category.hasPrefix(ChatDirectReplyPolicy.categoryPrivateIm + ".qr.")
+            let isGroupChatCategory = category == ChatDirectReplyPolicy.categoryGroupChat
+                || category.hasPrefix(ChatDirectReplyPolicy.categoryGroupChat + ".qr.")
+            guard isPrivateImCategory
+                || isGroupChatCategory
                 || category == ChatDirectReplyPolicy.categoryDisconnected else {
                 return false
             }
@@ -7960,12 +8047,23 @@ final class SessionBridge {
                 return true
             }
 
-            guard let textResponse = response as? UNTextInputNotificationResponse,
-                  response.actionIdentifier == ChatDirectReplyPolicy.actionReply,
-                  let request = ChatDirectReplyPolicy.parse(
-                      userInfo: stringUserInfo,
-                      rawReplyText: textResponse.userText
-                  ) else {
+            let parsedRequest: ChatDirectReplyRequest?
+            if let textResponse = response as? UNTextInputNotificationResponse,
+               response.actionIdentifier == ChatDirectReplyPolicy.actionReply {
+                parsedRequest = ChatDirectReplyPolicy.parse(
+                    userInfo: stringUserInfo,
+                    rawReplyText: textResponse.userText
+                )
+            } else if response.actionIdentifier.hasPrefix(ChatDirectReplyPolicy.actionQuickReplyPrefix) {
+                parsedRequest = ChatDirectReplyPolicy.parseQuickReply(
+                    userInfo: stringUserInfo,
+                    actionIdentifier: response.actionIdentifier
+                )
+            } else {
+                parsedRequest = nil
+            }
+
+            guard let request = parsedRequest else {
                 completionHandler()
                 return true
             }

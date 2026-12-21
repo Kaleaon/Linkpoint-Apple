@@ -111,6 +111,7 @@ let package = Package(
                 "ChatAutoReplaceSettingsView.swift",
                 "ChatAutoReplaceUndoBanner.swift",
                 "ChatComposer.swift",
+                "ChatIntelligenceViews.swift",
                 "ChatScreenView.swift",
                 "ClientAoSettings.swift",
                 "CmdLinePreferences.swift",
