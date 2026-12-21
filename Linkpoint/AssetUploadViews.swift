@@ -1053,8 +1053,23 @@ struct AssetUploadView: View {
 
     private func requestMeshFeeQuote(for itemId: UUID) async {
         guard let item = queue.item(for: itemId),
-              item.kind == .mesh,
-              item.isReadyForGridUpload else { return }
+              item.kind == .mesh else { return }
+        guard item.isReadyForGridUpload else {
+            // Android 9db6023b: quoting a mesh whose
+            // inspection is not a packaged mesh surfaces
+            // this localized failure instead of silence.
+            // A packaged-but-not-ready mesh (stage/GLB)
+            // keeps the previous silent return.
+            if case .mesh = item.inspection {
+            } else {
+                let message = UploadDecodeAndTaskCopyLabels
+                    .localized(in: locale)
+                    .meshPackagingIncomplete
+                queue.markFailed(id: itemId, error: message)
+                meshConfigError = message
+            }
+            return
+        }
         quotingMeshItemId = itemId
         meshConfigError = nil
         errorText = nil

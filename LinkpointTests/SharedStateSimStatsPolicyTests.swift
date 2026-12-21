@@ -1270,6 +1270,46 @@ extension SharedStateSimStatsPolicyTests {
         )
     }
 
+
+    // MARK: - Mesh packaging quote error (session 1721)
+
+    func testMeshPackagingIncompleteLabel() {
+        XCTAssertEqual(
+            UploadDecodeAndTaskCopyLabels.english
+                .meshPackagingIncomplete,
+            "Mesh packaging incomplete"
+        )
+        let german = UploadDecodeAndTaskCopyLabels.resolve { key in
+            key == L10n.Shell.Upload.errorMeshPackagingIncomplete
+                ? "Mesh-Verpackung unvollständig"
+                : key.rawValue
+        }
+        XCTAssertEqual(
+            german.meshPackagingIncomplete,
+            "Mesh-Verpackung unvollständig"
+        )
+        // Other fields still degrade per field to English.
+        XCTAssertEqual(
+            german.selectedFileEmpty,
+            "Selected file is empty or unreadable."
+        )
+    }
+
+    func testMeshPackagingIncompleteDegradation() {
+        for broken in ["", "  ", "100% fertig",
+                       "shell.upload.error_mesh_packaging_incomplete",
+                       "commerce_upload_error_mesh_packaging_incomplete"] {
+            let labels = UploadDecodeAndTaskCopyLabels.resolve { _ in
+                broken
+            }
+            XCTAssertEqual(
+                labels.meshPackagingIncomplete,
+                "Mesh packaging incomplete",
+                "broken value: \(broken)"
+            )
+        }
+    }
+
     // MARK: - UploadDefaultAndThumbnailAssetLabels (session 1668)
 
     func testUploadDefaultAndThumbnailAssetLabels() {

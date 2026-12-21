@@ -1836,7 +1836,9 @@ func diagnosticsTelemetrySnapshotExportText(
 /// empty-file labels into AssetUploadViews'
 /// prepareImageInspection; the open-file and copy
 /// reasons still await live sites that emit them (no
-/// fake caller). Touch / single-window
+/// fake caller). Session 1721 added the mesh-packaging
+/// quote error (Android 9db6023b), wired at the
+/// single-item fee-quote guard in AssetUploadViews. Touch / single-window
 /// parameters: these are sheet/banner status strings,
 /// resolved at event time in the current locale, so a
 /// backgrounded-then-foregrounded app never shows a
@@ -1845,6 +1847,7 @@ struct UploadDecodeAndTaskCopyLabels: Equatable {
     var decodeImageFile = "Could not decode image file \"%1$@\"."
     var openImageFile = "Could not open image file \"%1$@\"."
     var selectedFileEmpty = "Selected file is empty or unreadable."
+    var meshPackagingIncomplete = "Mesh packaging incomplete"
     var copyDeliveryUnverified =
         "Could not verify delivery of \"%1$@\" in Inventory."
     var copyNoCopyPermission =
@@ -1879,6 +1882,13 @@ struct UploadDecodeAndTaskCopyLabels: Equatable {
                 key: L10n.Shell.Upload.errorSelectedFileEmpty,
                 androidKey: "commerce_upload_error_selected_file_empty"
             ) ?? english.selectedFileEmpty,
+            meshPackagingIncomplete: plain(
+                localized(
+                    L10n.Shell.Upload.errorMeshPackagingIncomplete
+                ),
+                key: L10n.Shell.Upload.errorMeshPackagingIncomplete,
+                androidKey: "commerce_upload_error_mesh_packaging_incomplete"
+            ) ?? english.meshPackagingIncomplete,
             copyDeliveryUnverified: template(
                 localized(L10n.Shell.World.unpackCopyDeliveryUnverified),
                 key: L10n.Shell.World.unpackCopyDeliveryUnverified,
