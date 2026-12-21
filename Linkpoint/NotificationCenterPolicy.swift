@@ -802,3 +802,141 @@ struct NotificationBellAndCalendarChooserLabels: Equatable {
         return trimmed
     }
 }
+
+// MARK: - ScriptCautionAndGroupNoticeLabels (session 1671)
+
+/// Android 190ba614: localized script-caution assertive
+/// announcement (title, object, owner, warning body) and
+/// the group-notice link source-label fallback for a
+/// blank notice title. English defaults reproduce the
+/// Android literals; blank, raw-key, control-character,
+/// or wrong-placeholder catalog values degrade per-field
+/// to English (cycle-822/830 shape). iOS parameters:
+/// VoiceOver label on the caution modal body (Android's
+/// assertive alert announcement); no iOS group-notice
+/// link site exists yet, so the fallback helper is
+/// policy-only until one lands.
+struct ScriptCautionAndGroupNoticeLabels: Equatable {
+    var announcementTemplate =
+        "%1$@ from %2$@, owner %3$@. %4$@"
+    var groupNoticeFallback = "Group Notice"
+
+    static let english =
+        ScriptCautionAndGroupNoticeLabels()
+
+    static func localized(
+        in locale: Locale
+    ) -> ScriptCautionAndGroupNoticeLabels {
+        resolve { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> ScriptCautionAndGroupNoticeLabels {
+        ScriptCautionAndGroupNoticeLabels(
+            announcementTemplate: template(
+                localized(
+                    L10n.Shell.Notifications
+                        .scriptCautionAnnouncement
+                ),
+                key: L10n.Shell.Notifications
+                    .scriptCautionAnnouncement,
+                androidKey:
+                    "social_script_caution_announcement"
+            ) ?? english.announcementTemplate,
+            groupNoticeFallback: plain(
+                localized(
+                    L10n.Shell.Notifications
+                        .groupNoticeFallback
+                ),
+                key: L10n.Shell.Notifications
+                    .groupNoticeFallback,
+                androidKey:
+                    "social_info_group_notice_fallback"
+            ) ?? english.groupNoticeFallback
+        )
+    }
+
+    /// Assertive announcement, single-pass positional
+    /// render: placeholder-looking text inside an
+    /// argument is never re-substituted.
+    func announcement(
+        title: String, object: String,
+        owner: String, body: String
+    ) -> String {
+        let args = [title, object, owner, body]
+        var out = ""
+        var rest = announcementTemplate[...]
+        while let pct = rest.firstIndex(of: "%") {
+            out += rest[..<pct]
+            let tail = rest[pct...]
+            var matched = false
+            for (index, arg) in args.enumerated() {
+                let token = "%\(index + 1)$@"
+                if tail.hasPrefix(token) {
+                    out += arg
+                    rest = tail.dropFirst(token.count)
+                    matched = true
+                    break
+                }
+            }
+            if !matched {
+                out += "%"
+                rest = tail.dropFirst()
+            }
+        }
+        out += rest
+        return out
+    }
+
+    /// Android `title.ifBlank { fallback }` for the
+    /// group-notice link source label.
+    func groupNoticeSourceLabel(title: String) -> String {
+        title.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        ).isEmpty ? groupNoticeFallback : title
+    }
+
+    private static func plain(
+        _ value: String, key: L10nKey, androidKey: String
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        guard !trimmed.isEmpty,
+              trimmed != key.rawValue,
+              trimmed != androidKey,
+              !trimmed.contains("%"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        return trimmed
+    }
+
+    private static func template(
+        _ value: String, key: L10nKey, androidKey: String
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        var stripped = trimmed
+        for n in 1...4 {
+            let token = "%\(n)$@"
+            guard trimmed.components(
+                separatedBy: token
+            ).count == 2 else { return nil }
+            stripped = stripped.replacingOccurrences(
+                of: token, with: ""
+            )
+        }
+        guard trimmed != key.rawValue,
+              trimmed != androidKey,
+              !stripped.contains("%"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        return trimmed
+    }
+}
