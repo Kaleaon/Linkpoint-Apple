@@ -215,6 +215,18 @@ struct InventoryMultiSelectState: Equatable {
         return next
     }
 
+    /// Prune ids that no longer exist in `snapshot` in O(K) for K selected IDs,
+    /// avoiding a full-inventory `Set<UUID>` allocation.
+    /// Mode is preserved even when nothing survives.
+    func retainingValid(in snapshot: InventorySnapshot) -> InventoryMultiSelectState {
+        guard !selectedIds.isEmpty else { return self }
+        var next = self
+        next.selectedIds = selectedIds.filter { id in
+            snapshot.folders[id] != nil || snapshot.findItem(id: id) != nil
+        }
+        return next
+    }
+
     /// After a bulk run: full success exits; partial
     /// failure keeps exactly the failed ids selected
     /// (still in the mode) so the user can retry.
@@ -334,12 +346,19 @@ enum InventoryMultiSelectBulkPolicy {
     static let assetBodyPart = 13
     static let assetMesh = 49
 
-    /// Protected system folder, root, Trash root or Lost &
-    /// Found root — never bulk-moved/deleted/shared.
+    /// Protected system folder, root, Trash root, Lost & Found root,
+    /// or Marketplace protected folder (listings root, stock, version,
+    /// active version) — never bulk-moved/deleted/shared.
     static func isProtectedForBulk(
-        snapshot: InventorySnapshot, folder: InventoryFolderInfo
+        snapshot: InventorySnapshot,
+        folder: InventoryFolderInfo,
+        activeMarketplaceVersionFolderIds: Set<UUID> = []
     ) -> Bool {
         snapshot.isProtectedFolder(folder.id)
+            || snapshot.isMarketplaceProtectedFolder(
+                folder.id,
+                activeVersionFolderIds: activeMarketplaceVersionFolderIds
+            )
             || folder.id == snapshot.rootId
             || folder.id == snapshot.trashFolderId()
             || folder.typeDefault == folderTypeTrash
@@ -376,13 +395,16 @@ enum InventoryMultiSelectBulkPolicy {
         attachedIds: Set<UUID> = [],
         mandatoryBodyPartIds: Set<UUID> = [],
         transferableItemIds: Set<UUID> = [],
-        noCopyItemIds: Set<UUID> = []
+        noCopyItemIds: Set<UUID> = [],
+        activeMarketplaceVersionFolderIds: Set<UUID> = []
     ) -> InventoryBulkTargetFacts {
         let trashId = snapshot.trashFolderId()
         switch target {
         case .folder(let folder):
             let protectedFolder = isProtectedForBulk(
-                snapshot: snapshot, folder: folder
+                snapshot: snapshot,
+                folder: folder,
+                activeMarketplaceVersionFolderIds: activeMarketplaceVersionFolderIds
             )
             let isTrashRoot = folder.typeDefault == folderTypeTrash
                 || (trashId != nil && folder.id == trashId)

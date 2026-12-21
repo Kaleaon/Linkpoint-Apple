@@ -228,7 +228,7 @@ enum SnapshotTemporaryFileIO {
                 return nil
             }
             let outData = NSMutableData()
-            let utType: UTType = (format == .png) ? .png : .jpeg
+            let utType: UTType = format.supportsJpegQuality ? .jpeg : .png
             guard let destination = CGImageDestinationCreateWithData(
                 outData as CFMutableData,
                 utType.identifier as CFString,
@@ -238,7 +238,7 @@ enum SnapshotTemporaryFileIO {
                 return nil
             }
             let compression = SnapshotCaptureLogic.jpegCompressionFactor(quality: jpegQuality)
-            let options: [CFString: Any] = (format == .jpeg)
+            let options: [CFString: Any] = format.supportsJpegQuality
                 ? [kCGImageDestinationLossyCompressionQuality: compression]
                 : [:]
             CGImageDestinationAddImage(destination, cgImage, options as CFDictionary)
@@ -450,7 +450,16 @@ enum SnapshotTemporaryFileIO {
                             let creationRequest = PHAssetCreationRequest.forAsset()
                             let options = PHAssetResourceCreationOptions()
                             options.originalFilename = "\(fileNamePrefix).\(format.fileExtension)"
-                            options.uniformTypeIdentifier = (format == .jpeg ? UTType.jpeg : UTType.png).identifier
+                            let utType: UTType
+                            switch format {
+                            case .jpeg, .livePhoto, .motionPhoto:
+                                utType = .jpeg
+                            case .png:
+                                utType = .png
+                            case .animatedLoop:
+                                utType = .webP
+                            }
+                            options.uniformTypeIdentifier = utType.identifier
                             creationRequest.addResource(with: .photo, data: data, options: options)
                         }
                         return .savedToPhotos
@@ -469,6 +478,46 @@ enum SnapshotTemporaryFileIO {
                     } catch {
                         return .failed("Photos access is disabled and temporary export failed: \(error.localizedDescription)")
                     }
+
+                @unknown default:
+                    return .failed("Unable to determine Photos library permission.")
+                }
+            }
+
+            /// Saves a native paired Apple Live Photo (`.photo` + `.pairedVideo` sharing a
+            /// `contentIdentifier` UUID) via `PHAssetCreationRequest`.
+            static func saveLivePhotoToPhotosOrPrepareShare(
+                payload: LivePhotoExportPayload,
+                fileNamePrefix: String
+            ) async -> SnapshotPhotoSaveOutcome {
+                let authStatus = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+                switch authStatus {
+                case .authorized, .limited:
+                    do {
+                        try await PHPhotoLibrary.shared().performChanges {
+                            let creationRequest = PHAssetCreationRequest.forAsset()
+                            let photoOptions = PHAssetResourceCreationOptions()
+                            photoOptions.originalFilename = "\(fileNamePrefix).jpg"
+                            photoOptions.uniformTypeIdentifier = UTType.jpeg.identifier
+                            creationRequest.addResource(with: .photo, data: payload.photoData, options: photoOptions)
+
+                            let videoOptions = PHAssetResourceCreationOptions()
+                            videoOptions.originalFilename = "\(fileNamePrefix).mov"
+                            videoOptions.uniformTypeIdentifier = UTType.quickTimeMovie.identifier
+                            videoOptions.shouldMoveFile = false
+                            creationRequest.addResource(
+                                with: .pairedVideo,
+                                fileURL: payload.pairedVideoURL,
+                                options: videoOptions
+                            )
+                        }
+                        return .savedToPhotos
+                    } catch {
+                        return .failed(error.localizedDescription)
+                    }
+
+                case .denied, .restricted, .notDetermined:
+                    return .needsShareFallback(payload.pairedVideoURL)
 
                 @unknown default:
                     return .failed("Unable to determine Photos library permission.")
@@ -500,6 +549,8 @@ enum SnapshotTemporaryFileIO {
         #if canImport(UIKit)
             @Environment(\.scenePhase) private var scenePhase
             @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+        #elseif canImport(AppKit)
+            @Environment(\.linkpointReduceTransparency) private var reduceTransparency
         #endif
 
         @Binding var capturedImage: PlatformImage?
@@ -516,6 +567,9 @@ enum SnapshotTemporaryFileIO {
         /// Keeps `WorldInputFocusController.textInputFocused` synchronized while
         /// editing text fields so hardware world keys never fire.
         var onTextInputFocusChanged: (Bool) -> Void = { _ in }
+        /// Extracts a trailing 1s–3s micro-video MP4 from the armed Instant Replay buffer
+        /// (or captures a short burst if replay is off) for Live Photo, Animated Loop, or Motion Photo export.
+        var onExtractMicroVideo: ((Int64) async -> URL?)?
 
         @State private var state: SnapshotPreviewState
         @State private var filteredPreviewImage: PlatformImage?
@@ -532,6 +586,8 @@ enum SnapshotTemporaryFileIO {
             @State private var showingShareSheet = false
         #endif
         @State private var quickLookExpanded = false
+        @State private var freezeFrameBeforeSnapshot: Bool?
+        @State private var userModifiedFreezeFrame = false
         @FocusState private var focusedField: FocusField?
 
         private enum FocusField: Hashable {
@@ -589,7 +645,8 @@ enum SnapshotTemporaryFileIO {
             onCaptureWithOptions: (
                 (SnapshotPreviewPolicy.CaptureVisibilityOptions, SnapshotPreviewPolicy.Dimensions) async -> PlatformImage?
             )? = nil,
-            onTextInputFocusChanged: @escaping (Bool) -> Void = { _ in }
+            onTextInputFocusChanged: @escaping (Bool) -> Void = { _ in },
+            onExtractMicroVideo: ((Int64) async -> URL?)? = nil
         ) {
             self._capturedImage = capturedImage
             self._hideHudBeforeCapture = hideHudBeforeCapture
@@ -597,6 +654,7 @@ enum SnapshotTemporaryFileIO {
             self.onRetake = onRetake
             self.onCaptureWithOptions = onCaptureWithOptions
             self.onTextInputFocusChanged = onTextInputFocusChanged
+            self.onExtractMicroVideo = onExtractMicroVideo
 
             let initialDims: SnapshotPreviewPolicy.Dimensions
             if let image = capturedImage.wrappedValue {
@@ -653,9 +711,17 @@ enum SnapshotTemporaryFileIO {
                 .interactiveDismissDisabled(!state.canDismiss)
                 .accessibilityIdentifier("snapshot_preview_sheet")
                 .onAppear {
+                    freezeFrameBeforeSnapshot = cameraDirectorStore.freezeFrameEnabled
+                    cameraDirectorStore.setFreezeFrameEnabled(state.freezeFrame)
                     scheduleFilteredPreviewUpdate()
                     scheduleFileSizeEstimation()
                     syncAutoRefreshTask()
+                }
+                .onChange(of: cameraDirectorStore.freezeFrameEnabled) { _, nextFrozen in
+                    if state.freezeFrame != nextFrozen {
+                        state.setFreezeFrame(nextFrozen)
+                        syncAutoRefreshTask()
+                    }
                 }
                 .onChange(of: focusedField) { _, next in
                     onTextInputFocusChanged(next != nil)
@@ -677,6 +743,9 @@ enum SnapshotTemporaryFileIO {
                     }
                 }
                 .onDisappear {
+                    if !userModifiedFreezeFrame, let prior = freezeFrameBeforeSnapshot {
+                        cameraDirectorStore.setFreezeFrameEnabled(prior)
+                    }
                     cancelAllBackgroundTasks()
                     pendingJ2kBytes = nil
                     onTextInputFocusChanged(false)
@@ -765,6 +834,7 @@ enum SnapshotTemporaryFileIO {
                     HStack {
                         Text(L10n.Shell.Ui.snapshotPreview.key)
                             .linkpointFont(.headline)
+                            .linkpointHeading(.h1)
                         Spacer()
                         Button {
                             Task { await handleRetakeTapped() }
@@ -894,7 +964,13 @@ enum SnapshotTemporaryFileIO {
         private func previewFrame(cornerRadius: CGFloat) -> some View {
             let content = ZStack(alignment: .bottomTrailing) {
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(theme.scheme.scrim.color.opacity(0.85))
+                    .fill(
+                        theme.scrimSurfaceColor(
+                            theme.scheme.scrim,
+                            opacity: 0.85,
+                            reduceTransparency: reduceTransparency
+                        )
+                    )
                     .overlay {
                         if let image = filteredPreviewImage ?? capturedImage {
                             Image(platformImage: image)
@@ -940,7 +1016,11 @@ enum SnapshotTemporaryFileIO {
                                     .background(
                                         state.framingMode == mode
                                             ? Color.accentColor
-                                            : theme.scheme.scrim.color.opacity(0.65),
+                                            : theme.scrimSurfaceColor(
+                                                theme.scheme.scrim,
+                                                opacity: 0.65,
+                                                reduceTransparency: reduceTransparency
+                                            ),
                                         in: Capsule()
                                     )
                                     .foregroundStyle(theme.scheme.onPrimary.color)
@@ -964,7 +1044,11 @@ enum SnapshotTemporaryFileIO {
                                     .background(
                                         state.framingMode == mode
                                             ? Color.accentColor
-                                            : theme.scheme.scrim.color.opacity(0.65),
+                                            : theme.scrimSurfaceColor(
+                                                theme.scheme.scrim,
+                                                opacity: 0.65,
+                                                reduceTransparency: reduceTransparency
+                                            ),
                                         in: Capsule()
                                     )
                                     .foregroundStyle(theme.scheme.onPrimary.color)
@@ -1087,24 +1171,25 @@ enum SnapshotTemporaryFileIO {
         private var formatSection: some View {
             VStack(alignment: .leading, spacing: 8) {
                 AccessibleSectionHeader("Local Format")
-                HStack(spacing: 8) {
-                    ForEach(SnapshotPreviewPolicy.LocalFormat.allCases, id: \.self) { fmt in
-                        AccessibleFilterChip(
-                            label: fmt.label,
-                            isSelected: state.localFormat == fmt
-                        ) {
-                            if state.selectLocalFormat(fmt) {
-                                invalidateCachedPayload()
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(SnapshotPreviewPolicy.LocalFormat.allCases, id: \.self) { fmt in
+                            AccessibleFilterChip(
+                                label: fmt.label,
+                                isSelected: state.localFormat == fmt
+                            ) {
+                                if state.selectLocalFormat(fmt) {
+                                    invalidateCachedPayload()
+                                }
+                                scheduleFileSizeEstimation()
                             }
-                            scheduleFileSizeEstimation()
+                            .disabled(state.isBusy)
+                            .accessibilityIdentifier("snapshot_format_\(fmt.rawValue)")
                         }
-                        .disabled(state.isBusy)
-                        .accessibilityIdentifier("snapshot_format_\(fmt.rawValue)")
                     }
-                    Spacer(minLength: 0)
                 }
 
-                if state.localFormat == .jpeg {
+                if state.localFormat.supportsJpegQuality {
                     AccessibleLabeledSlider(
                         label: SnapshotPreviewPolicy.jpegQualityLabel,
                         value: Binding(
@@ -1312,6 +1397,9 @@ enum SnapshotTemporaryFileIO {
                             identifiers: DepthOfFieldControlIdentifiers(
                                 toggle: "snapshot_dof_toggle",
                                 thermalNotice: "snapshot_dof_thermal_notice",
+                                focusModePrefix: "snapshot_dof_mode_",
+                                focusLockButton: "snapshot_dof_focus_lock_button",
+                                liveFocusReadout: "snapshot_dof_live_focus_readout",
                                 focusSlider: "snapshot_dof_focus_slider",
                                 fStopSlider: "snapshot_dof_fstop_slider"
                             ),
@@ -1344,6 +1432,9 @@ enum SnapshotTemporaryFileIO {
                         DepthOfFieldControlsContent(
                             identifiers: DepthOfFieldControlIdentifiers(
                                 toggle: "snapshot_dof_toggle",
+                                focusModePrefix: "snapshot_dof_mode_",
+                                focusLockButton: "snapshot_dof_focus_lock_button",
+                                liveFocusReadout: "snapshot_dof_live_focus_readout",
                                 focusSlider: "snapshot_dof_focus_slider",
                                 fStopSlider: "snapshot_dof_fstop_slider"
                             ),
@@ -1422,7 +1513,9 @@ enum SnapshotTemporaryFileIO {
                         isOn: Binding(
                             get: { state.freezeFrame },
                             set: { next in
+                                userModifiedFreezeFrame = true
                                 state.setFreezeFrame(next)
+                                cameraDirectorStore.setFreezeFrameEnabled(next)
                                 syncAutoRefreshTask()
                             }
                         ),
@@ -1702,7 +1795,7 @@ enum SnapshotTemporaryFileIO {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
-                .background(.bar)
+                .background(theme.translucentBarStyle(reduceTransparency: reduceTransparency))
             }
         #endif
 
@@ -1848,21 +1941,109 @@ enum SnapshotTemporaryFileIO {
                     return
                 }
 
+                if encoded.format.isMotionFormat {
+                    let microVideoURL = await onExtractMicroVideo?(MotionExportLogic.microVideoDefaultDurationMs)
+                    switch encoded.format {
+                    case .livePhoto:
+                        if let microVideoURL,
+                           let payload = await MotionSnapshotExporter.packageLivePhoto(
+                               jpegData: encoded.data,
+                               mp4URL: microVideoURL
+                           ) {
+                            defer { try? FileManager.default.removeItem(at: payload.pairedVideoURL) }
+                            let outcome = await SnapshotPhotoLibrarySaver.saveLivePhotoToPhotosOrPrepareShare(
+                                payload: payload,
+                                fileNamePrefix: encoded.prefix
+                            )
+                            applyLocalSaveOutcome(
+                                outcome,
+                                format: encoded.format,
+                                dimensions: encoded.dimensions,
+                                prefix: encoded.prefix
+                            )
+                            return
+                        }
+                        state.setLocalSaveStatus(.failed("Unable to package Live Photo micro-video."))
+                        return
+
+                    case .animatedLoop:
+                        if let microVideoURL,
+                           let animatedData = await MotionSnapshotExporter.exportBoundedAnimatedLoop(
+                               fromMp4URL: microVideoURL
+                           ) {
+                            let outcome = await SnapshotPhotoLibrarySaver.saveToPhotosOrPrepareShare(
+                                data: animatedData,
+                                fileNamePrefix: encoded.prefix,
+                                format: .animatedLoop
+                            )
+                            applyLocalSaveOutcome(
+                                outcome,
+                                format: encoded.format,
+                                dimensions: encoded.dimensions,
+                                prefix: encoded.prefix
+                            )
+                            return
+                        }
+                        state.setLocalSaveStatus(.failed("Unable to encode animated loop within 5 MiB limit."))
+                        return
+
+                    case .motionPhoto:
+                        if let microVideoURL,
+                           let mp4Bytes = try? Data(contentsOf: microVideoURL),
+                           let motionData = MotionExportLogic.packageMotionPhotoJpeg(
+                               jpegBytes: encoded.data,
+                               mp4Bytes: mp4Bytes
+                           ) {
+                            let outcome = await SnapshotPhotoLibrarySaver.saveToPhotosOrPrepareShare(
+                                data: motionData,
+                                fileNamePrefix: encoded.prefix,
+                                format: .motionPhoto
+                            )
+                            applyLocalSaveOutcome(
+                                outcome,
+                                format: encoded.format,
+                                dimensions: encoded.dimensions,
+                                prefix: encoded.prefix
+                            )
+                            return
+                        }
+                        state.setLocalSaveStatus(.failed("Unable to package Motion Photo JPEG."))
+                        return
+
+                    case .jpeg, .png:
+                        break
+                    }
+                }
+
                 let outcome = await SnapshotPhotoLibrarySaver.saveToPhotosOrPrepareShare(
                     data: encoded.data,
                     fileNamePrefix: encoded.prefix,
                     format: encoded.format
                 )
+                applyLocalSaveOutcome(
+                    outcome,
+                    format: encoded.format,
+                    dimensions: encoded.dimensions,
+                    prefix: encoded.prefix
+                )
+            }
+
+            private func applyLocalSaveOutcome(
+                _ outcome: SnapshotPhotoSaveOutcome,
+                format: SnapshotPreviewPolicy.LocalFormat,
+                dimensions: SnapshotPreviewPolicy.Dimensions,
+                prefix: String
+            ) {
                 switch outcome {
                 case .savedToPhotos:
                     state.setLocalSaveStatus(
-                        .saved("Saved \(encoded.format.label) (\(encoded.dimensions.width)×\(encoded.dimensions.height)) to Photos.")
+                        .saved("Saved \(format.label) (\(dimensions.width)×\(dimensions.height)) to Photos.")
                     )
                 case .needsShareFallback(let url):
                     shareFileURL = url
                     showingShareSheet = true
                     state.setLocalSaveStatus(
-                        .saved("Photos access denied — opened Share Sheet to save \(encoded.prefix).\(encoded.format.fileExtension).")
+                        .saved("Photos access denied — opened Share Sheet to save \(prefix).\(format.fileExtension).")
                     )
                 case .failed(let message):
                     state.setLocalSaveStatus(.failed(message))
@@ -1904,8 +2085,35 @@ enum SnapshotTemporaryFileIO {
                     return
                 }
 
+                var outputData = encoded.data
+                if encoded.format.isMotionFormat,
+                   let microVideoURL = await onExtractMicroVideo?(MotionExportLogic.microVideoDefaultDurationMs) {
+                    switch encoded.format {
+                    case .animatedLoop:
+                        if let animatedData = await MotionSnapshotExporter.exportBoundedAnimatedLoop(fromMp4URL: microVideoURL) {
+                            outputData = animatedData
+                        }
+                    case .motionPhoto:
+                        if let mp4Bytes = try? Data(contentsOf: microVideoURL),
+                           let packaged = MotionExportLogic.packageMotionPhotoJpeg(
+                               jpegBytes: encoded.data,
+                               mp4Bytes: mp4Bytes
+                           ) {
+                            outputData = packaged
+                        }
+                    case .livePhoto, .jpeg, .png:
+                        break
+                    }
+                }
+
                 let panel = NSSavePanel()
-                panel.allowedContentTypes = [encoded.format == .png ? .png : .jpeg]
+                let allowedType: UTType
+                switch encoded.format {
+                case .png: allowedType = .png
+                case .animatedLoop: allowedType = .webP
+                case .jpeg, .livePhoto, .motionPhoto: allowedType = .jpeg
+                }
+                panel.allowedContentTypes = [allowedType]
                 panel.nameFieldStringValue = "\(encoded.prefix).\(encoded.format.fileExtension)"
                 let response = await panel.begin()
                 guard response == .OK, let url = panel.url else {
@@ -1913,7 +2121,7 @@ enum SnapshotTemporaryFileIO {
                     return
                 }
                 do {
-                    try await SnapshotTemporaryFileIO.writeAtomically(data: encoded.data, to: url)
+                    try await SnapshotTemporaryFileIO.writeAtomically(data: outputData, to: url)
                     state.setLocalSaveStatus(
                         .saved(
                             L10n.Shell.Typed.Status.snapshotSavedDimensions.formatted(

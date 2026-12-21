@@ -57,10 +57,14 @@ struct GraphicsSettingsView: View {
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(NetworkDataSaverMonitor.self) private var dataSaverMonitor
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
     @State private var prefs: GraphicsRenderPreferences = .default
     @State private var showSavePresetDialog = false
     @State private var newPresetName = ""
     @State private var showLodDebugDisclosure = false
+    @State private var showBeaconsDisclosure = false
     @State private var showMotionSmoothingDisclosure = false
     // Slider drafts (the `LodSettingsView` pattern): the slider binds
     // to the draft so the thumb tracks the drag, and the draft
@@ -76,6 +80,8 @@ struct GraphicsSettingsView: View {
     @State private var skyAuroraIntensityDraft: Float = GraphicsRenderPreferences.default.auroraSkyIntensity
     @State private var fogDensityDraft: Float = GraphicsRenderPreferences.default.auroraFogDensityMultiplier
     @State private var bloomStrengthDraft: Float = GraphicsRenderPreferences.default.auroraBloomStrength
+    @State private var nameTagSettings: WorldBillboardLabelSettings = .defaultSettings
+    @State private var nameTagMaxDistanceDraft: Float = WorldBillboardLabelSettings.defaultMaxDistanceMeters
 
     private var snapshot: GraphicsQualitySnapshot {
         prefs.snapshot(shadowDetail: renderingSettingsStore.shadowDetail, glowOn: renderingSettingsStore.glowOn)
@@ -138,6 +144,37 @@ struct GraphicsSettingsView: View {
         bloomStrengthDraft = prefs.auroraBloomStrength
         qualityLevelDraft = Float(WorldRenderOptimization.nearestPresetLevel(snapshot))
         renderingSettingsStore.updateGraphicsRenderPreferences(prefs)
+    }
+
+    private func commitNameTags(_ next: WorldBillboardLabelSettings) {
+        let clamped = next.clamped()
+        nameTagSettings = clamped
+        nameTagMaxDistanceDraft = clamped.maxDistanceMeters
+        renderingSettingsStore.updateNameTagSettings(clamped)
+    }
+
+    private func nameTagModeTitle(_ mode: NameTagDisplayMode) -> L10nKey {
+        switch mode {
+        case .off:
+            return L10n.Shell.Graphics.nameTagsModeOff
+        case .othersOnly:
+            return L10n.Shell.Graphics.nameTagsModeOthers
+        case .all:
+            return L10n.Shell.Graphics.nameTagsModeAll
+        }
+    }
+
+    private func friendColorTitle(_ color: FriendNameTagColor) -> L10nKey {
+        switch color {
+        case .gold:
+            return L10n.Shell.Graphics.nameTagsFriendColorGold
+        case .green:
+            return L10n.Shell.Graphics.nameTagsFriendColorGreen
+        case .cyan:
+            return L10n.Shell.Graphics.nameTagsFriendColorCyan
+        case .lavender:
+            return L10n.Shell.Graphics.nameTagsFriendColorLavender
+        }
     }
 
     var body: some View {
@@ -439,7 +476,7 @@ struct GraphicsSettingsView: View {
                         )
                     )
                     .linkpointFont(.footnote)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(theme.statusColor(.warning, colourblindPreset: colourblindPreset, highContrast: highContrast))
                     .accessibilityIdentifier("settings_predictive_preload_data_saver_note")
                 }
             } header: {
@@ -702,6 +739,68 @@ struct GraphicsSettingsView: View {
             }
 
             Section {
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Beacons.highlightTransparent.localized(in: locale),
+                    isOn: Binding(
+                        get: { renderingSettingsStore.highlightTransparentEnabled },
+                        set: { renderingSettingsStore.setHighlightTransparentEnabled($0) }
+                    ),
+                    summary: L10n.Shell.Beacons.highlightTransparentSummary.localized(in: locale),
+                    accessibilityIdentifier: "settings_highlight_transparent_toggle"
+                )
+
+                DisclosureGroup(L10n.Shell.Beacons.title.key, isExpanded: $showBeaconsDisclosure) {
+                    Text(L10n.Shell.Beacons.beaconsSummary.key)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                    ForEach(BeaconCategory.allCases, id: \.self) { category in
+                        AccessibleSwitchRow(
+                            title: beaconCategoryLabel(for: category),
+                            isOn: Binding(
+                                get: { renderingSettingsStore.beaconSettings.isEnabled(category) },
+                                set: { renderingSettingsStore.setBeaconCategory(category, enabled: $0) }
+                            ),
+                            accessibilityIdentifier: "settings_beacon_\(category.rawValue)_toggle"
+                        )
+                    }
+                    AccessibleSwitchRow(
+                        title: L10n.Shell.Beacons.showBeaconLines.localized(in: locale),
+                        isOn: Binding(
+                            get: { renderingSettingsStore.beaconSettings.showBeaconLines },
+                            set: { renderingSettingsStore.setBeaconShowLines($0) }
+                        ),
+                        accessibilityIdentifier: "settings_beacon_lines_toggle"
+                    )
+                    AccessibleSwitchRow(
+                        title: L10n.Shell.Beacons.showHighlights.localized(in: locale),
+                        isOn: Binding(
+                            get: { renderingSettingsStore.beaconSettings.showHighlights },
+                            set: { renderingSettingsStore.setBeaconShowHighlights($0) }
+                        ),
+                        accessibilityIdentifier: "settings_beacon_highlights_toggle"
+                    )
+                    AccessibleLabeledSlider(
+                        label: L10n.Shell.Beacons.beamWidth.localized(in: locale),
+                        value: Binding<Double>(
+                            get: { Double(renderingSettingsStore.beaconSettings.lineWidth) },
+                            set: { renderingSettingsStore.setBeaconLineWidth(Int($0.rounded())) }
+                        ),
+                        range: Double(BeaconOverlaySettings.minLineWidth) ... Double(BeaconOverlaySettings.maxLineWidth),
+                        step: 1,
+                        unit: .integer,
+                        accessibilityIdentifier: "settings_beacon_width_slider"
+                    )
+                    if renderingSettingsStore.hasActiveBeacon {
+                        Button(role: .destructive) {
+                            renderingSettingsStore.clearAllBeacons()
+                        } label: {
+                            Text(L10n.Shell.Beacons.clearAllBeacons.key)
+                                .linkpointFont(.callout, weight: .semibold)
+                        }
+                        .accessibilityIdentifier("settings_beacon_clear_all_button")
+                    }
+                }
+                .accessibilityIdentifier("settings_beacons_disclosure")
                 DisclosureGroup(L10n.Shell.Ui.lodDebugOverlay.key, isExpanded: $showLodDebugDisclosure) {
                     AccessibleSwitchRow(
                         title: L10n.Shell.Lod.showLodDebug.localized(in: locale),
@@ -731,6 +830,117 @@ struct GraphicsSettingsView: View {
                     .accessibilityAddTraits(.isHeader)
             }
 
+            Section {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(L10n.Shell.Graphics.nameTagsMode.key)
+                        .linkpointFont(.headline)
+                        .linkpointHeading(.h3)
+                    Picker(L10n.Shell.Graphics.nameTagsMode.key, selection: Binding(
+                        get: { nameTagSettings.nameTagMode },
+                        set: { next in
+                            var updated = nameTagSettings
+                            updated.nameTagMode = next
+                            commitNameTags(updated)
+                        }
+                    )) {
+                        ForEach(NameTagDisplayMode.allCases) { mode in
+                            Text(nameTagModeTitle(mode).key)
+                                .tag(mode)
+                                .accessibilityIdentifier("settings_nametags_mode_\(mode.rawValue)")
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityLabel(L10n.Shell.Graphics.nameTagsMode.key)
+                }
+
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Graphics.nameTagsShowUsername.localized(in: locale),
+                    isOn: Binding(
+                        get: { nameTagSettings.showUsername },
+                        set: { next in
+                            var updated = nameTagSettings
+                            updated.showUsername = next
+                            commitNameTags(updated)
+                        }
+                    ),
+                    accessibilityIdentifier: "settings_nametags_show_username_toggle"
+                )
+                .disabled(nameTagSettings.nameTagMode == .off)
+
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Graphics.nameTagsShowDistance.localized(in: locale),
+                    isOn: Binding(
+                        get: { nameTagSettings.showDistance },
+                        set: { next in
+                            var updated = nameTagSettings
+                            updated.showDistance = next
+                            commitNameTags(updated)
+                        }
+                    ),
+                    accessibilityIdentifier: "settings_nametags_show_distance_toggle"
+                )
+                .disabled(nameTagSettings.nameTagMode == .off)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(L10n.Shell.Graphics.nameTagsFriendColor.key)
+                        .linkpointFont(.headline)
+                        .linkpointHeading(.h3)
+                    Picker(L10n.Shell.Graphics.nameTagsFriendColor.key, selection: Binding(
+                        get: { nameTagSettings.friendColor },
+                        set: { next in
+                            var updated = nameTagSettings
+                            updated.friendColor = next
+                            commitNameTags(updated)
+                        }
+                    )) {
+                        ForEach(FriendNameTagColor.allCases) { color in
+                            Text(friendColorTitle(color).key)
+                                .tag(color)
+                                .accessibilityIdentifier("settings_nametags_friend_color_\(color.rawValue)")
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityLabel(L10n.Shell.Graphics.nameTagsFriendColor.key)
+                }
+                .disabled(nameTagSettings.nameTagMode == .off)
+
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Graphics.nameTagsShowHoverText.localized(in: locale),
+                    isOn: Binding(
+                        get: { nameTagSettings.showHoverText },
+                        set: { next in
+                            var updated = nameTagSettings
+                            updated.showHoverText = next
+                            commitNameTags(updated)
+                        }
+                    ),
+                    accessibilityIdentifier: "settings_nametags_show_hover_text_toggle"
+                )
+
+                AccessibleLabeledSlider(
+                    label: L10n.Shell.Graphics.nameTagsMaxDistance.localized(in: locale),
+                    value: $nameTagMaxDistanceDraft,
+                    range: WorldBillboardLabelSettings.minMaxDistanceMeters ... WorldBillboardLabelSettings.maxMaxDistanceMeters,
+                    step: 4,
+                    enabled: nameTagSettings.isAnyLabelEnabled,
+                    accessibilityIdentifier: "settings_nametags_max_distance_slider",
+                    onEditingChanged: { editing in
+                        if !editing {
+                            var updated = nameTagSettings
+                            updated.maxDistanceMeters = nameTagMaxDistanceDraft
+                            commitNameTags(updated)
+                        }
+                    },
+                    formatValue: { "\(Int($0.rounded())) m" }
+                )
+            } header: {
+                Text(L10n.Shell.Graphics.nameTagsSection.key)
+                    .accessibilityAddTraits(.isHeader)
+            } footer: {
+                Text(L10n.Shell.Graphics.nameTagsFooter.key)
+                    .linkpointFont(.footnote)
+            }
+
             Button(L10n.Shell.Graphics.resetGraphicsToRecommendedMid.key) {
                 commit(prefs.resetToRecommended())
                 // A hand-picked preset re-pins the
@@ -754,6 +964,8 @@ struct GraphicsSettingsView: View {
             skyAuroraIntensityDraft = prefs.auroraSkyIntensity
             fogDensityDraft = prefs.auroraFogDensityMultiplier
             bloomStrengthDraft = prefs.auroraBloomStrength
+            nameTagSettings = renderingSettingsStore.nameTagSettings
+            nameTagMaxDistanceDraft = nameTagSettings.maxDistanceMeters
         }
         .onChange(of: renderingSettingsStore.shadowDetail) { _, _ in
             qualityLevelDraft = Float(sliderLevel)
@@ -789,11 +1001,11 @@ struct GraphicsSettingsView: View {
     private var appleThermalPowerBadgeColor: Color {
         switch dataSaverMonitor.thermalPowerGuidance.mode {
         case .ecoCap30Fps:
-            return .orange
+            return theme.statusColor(.warning, colourblindPreset: colourblindPreset, highContrast: highContrast)
         case .thermalFairBalanced:
-            return .yellow
+            return theme.statusColor(.warning, colourblindPreset: colourblindPreset, highContrast: highContrast)
         case .nativeUnconstrained:
-            return .green
+            return theme.statusColor(.positive, colourblindPreset: colourblindPreset, highContrast: highContrast)
         }
     }
 
@@ -848,6 +1060,23 @@ struct GraphicsSettingsView: View {
             Text(LocalizedStringKey("shell.motion.own_avatar_is_never_predicted"))
                 .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
+        }
+    }
+
+    private func beaconCategoryLabel(for category: BeaconCategory) -> String {
+        switch category {
+        case .physical:
+            return L10n.Shell.Beacons.physicalObjects.localized(in: locale)
+        case .scripted:
+            return L10n.Shell.Beacons.scriptedObjects.localized(in: locale)
+        case .touchOnly:
+            return L10n.Shell.Beacons.touchOnlyObjects.localized(in: locale)
+        case .sound:
+            return L10n.Shell.Beacons.soundSources.localized(in: locale)
+        case .particles:
+            return L10n.Shell.Beacons.particleSources.localized(in: locale)
+        case .media:
+            return L10n.Shell.Beacons.mediaSources.localized(in: locale)
         }
     }
 }

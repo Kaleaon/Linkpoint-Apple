@@ -18,30 +18,54 @@ protocol CapabilityHTTPTransport: Sendable {
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse)
 }
 
-/// Production `CapabilityHTTPTransport` backed by a dedicated ephemeral
-/// `URLSession` matching `NotecardFetchSession.makeConfiguration()`.
+/// Production `CapabilityHTTPTransport` backed by a lifecycle-managed
+/// `EndpointPolicySessionHolder` (ephemeral `URLSession` matching
+/// `NotecardFetchSession.makeConfiguration()` with pre-request
+/// `EndpointSecurityPolicy.validateUrl` and `EndpointPolicyRedirectDelegate`).
 final class EphemeralCapabilityHTTPTransport: CapabilityHTTPTransport, @unchecked Sendable {
-    let session: URLSession
+    private let sessionHolder: EndpointPolicySessionHolder
     let maxResponseBytes: Int
 
     init(
-        configuration: URLSessionConfiguration = NotecardFetchSession.makeConfiguration(),
+        policy: EndpointSecurityPolicy = .publicOnly,
+        timeoutIntervalForRequest: TimeInterval? = nil,
+        timeoutIntervalForResource: TimeInterval? = nil,
         maxResponseBytes: Int = HttpResponseCapPolicy.maxCapabilityResponseBytes
     ) {
-        self.session = URLSession(configuration: configuration)
+        self.sessionHolder = EndpointPolicySessionHolder(
+            policy: policy,
+            timeoutIntervalForRequest: timeoutIntervalForRequest,
+            timeoutIntervalForResource: timeoutIntervalForResource
+        )
         self.maxResponseBytes = maxResponseBytes
     }
 
-    deinit {
-        session.invalidateAndCancel()
+    var currentPolicy: EndpointSecurityPolicy {
+        sessionHolder.currentPolicy
+    }
+
+    var session: URLSession {
+        sessionHolder.currentSession
     }
 
     var configuration: URLSessionConfiguration {
-        session.configuration
+        sessionHolder.currentConfiguration
+    }
+
+    var sessionDelegate: URLSessionDelegate? {
+        sessionHolder.currentSession.delegate
+    }
+
+    func updatePolicy(_ policy: EndpointSecurityPolicy) {
+        sessionHolder.updatePolicy(policy)
+    }
+
+    func resetAndInvalidate(policy: EndpointSecurityPolicy = .publicOnly) {
+        sessionHolder.resetAndInvalidate(policy: policy)
     }
 
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        let (data, response) = try await session.boundedData(
+        let (data, response) = try await sessionHolder.boundedData(
             for: request,
             maxResponseBytes: maxResponseBytes
         )
@@ -76,19 +100,22 @@ final class HoverSyncCoordinator {
 
     private(set) var gate = HoverSyncGate()
     private(set) var lastOutcome: HoverSyncOutcome = .idle
+    private(set) var endpointSecurityPolicy: EndpointSecurityPolicy
 
     private var debounceTask: Task<Void, Never>?
     private var inFlightTask: Task<Void, Never>?
 
     init(
         transport: (any CapabilityHTTPTransport)? = nil,
+        endpointSecurityPolicy: EndpointSecurityPolicy = .publicOnly,
         debounceNanoseconds: UInt64 = HoverSyncCoordinator.defaultDebounceNanoseconds
     ) {
+        self.endpointSecurityPolicy = endpointSecurityPolicy
         if let transport {
             self.transport = transport
             self.ephemeralTransport = transport as? EphemeralCapabilityHTTPTransport
         } else {
-            let ephemeral = EphemeralCapabilityHTTPTransport()
+            let ephemeral = EphemeralCapabilityHTTPTransport(policy: endpointSecurityPolicy)
             self.transport = ephemeral
             self.ephemeralTransport = ephemeral
         }
@@ -98,6 +125,25 @@ final class HoverSyncCoordinator {
     /// Exposes the ephemeral `URLSessionConfiguration` for unit tests.
     var sessionConfiguration: URLSessionConfiguration? {
         ephemeralTransport?.configuration
+    }
+
+    /// Exposes the ephemeral `URLSessionDelegate` for unit tests.
+    var sessionDelegate: URLSessionDelegate? {
+        ephemeralTransport?.sessionDelegate
+    }
+
+    /// Updates the active grid `EndpointSecurityPolicy` and invalidates prior
+    /// sessions if the policy changed.
+    func updateEndpointSecurityPolicy(_ policy: EndpointSecurityPolicy) {
+        endpointSecurityPolicy = policy
+        ephemeralTransport?.updatePolicy(policy)
+    }
+
+    /// Invalidates the current session and resets the transport policy on grid
+    /// switch or logout so stale `.allowLocal` policies never persist.
+    func resetEndpointSecurityPolicy(to policy: EndpointSecurityPolicy = .publicOnly) {
+        endpointSecurityPolicy = policy
+        ephemeralTransport?.resetAndInvalidate(policy: policy)
     }
 
     /// Records a hover height change, updates `gate.localHover`, and
@@ -161,11 +207,13 @@ final class HoverSyncCoordinator {
         lastOutcome = .cancelled
     }
 
-    /// Cancels all tasks and clears `gate.localHover` to 0 on full logout.
+    /// Cancels all tasks, clears `gate.localHover` to 0, and resets the
+    /// transport policy back to `.publicOnly` on full logout.
     func teardown() {
         cancelTasks()
         gate.teardown()
         lastOutcome = .idle
+        resetEndpointSecurityPolicy(to: .publicOnly)
     }
 
     // MARK: - Private

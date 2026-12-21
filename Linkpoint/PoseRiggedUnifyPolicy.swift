@@ -80,6 +80,38 @@ struct PoserQuat: Equatable, Hashable, Sendable {
     }
 }
 
+/// Local-space joint position offset in meters (`+X` forward, `+Y` left, `+Z` up)
+/// for Bento facial and body poser tracks.
+struct PoserPositionOffset: Equatable, Hashable, Sendable, Codable {
+    private static let zeroThresholdMeters: Float = 1e-4
+    static let maxOffsetMeters: Float = 0.05
+    static let maxFaceOffsetMeters: Float = 0.012
+    static let zero = PoserPositionOffset()
+
+    var x: Float = 0
+    var y: Float = 0
+    var z: Float = 0
+
+    var isZero: Bool {
+        abs(x) < Self.zeroThresholdMeters
+            && abs(y) < Self.zeroThresholdMeters
+            && abs(z) < Self.zeroThresholdMeters
+    }
+
+    func clamped(maxMeters: Float = PoserPositionOffset.maxOffsetMeters) -> PoserPositionOffset {
+        let limit = max(maxMeters, 0)
+        func clampAxis(_ value: Float) -> Float {
+            guard value.isFinite else { return 0 }
+            return min(max(value, -limit), limit)
+        }
+        return PoserPositionOffset(
+            x: clampAxis(x),
+            y: clampAxis(y),
+            z: clampAxis(z)
+        )
+    }
+}
+
 /// Per-bone Euler rotation offsets in degrees for the live Avatar Poser.
 struct PoserEulerDegrees: Equatable, Hashable, Sendable {
     var pitch: Float = 0
@@ -243,12 +275,36 @@ enum PoseRiggedUnifyPolicy {
     /// `overridesDirty` without owning this store.
     struct SelfPoserOverrides: Equatable {
         private(set) var map: [String: PoserQuat] = [:]
+        private(set) var positionMap: [String: PoserPositionOffset] = [:]
         init() {}
+
+        var isEmpty: Bool {
+            map.isEmpty && positionMap.isEmpty
+        }
+
         @discardableResult
         mutating func set(_ value: [String: PoserQuat],
                           trackedAvatarIds: [Int64]) -> [Int64] {
             guard map != value else { return [] }
             map = value
+            return trackedAvatarIds
+        }
+
+        @discardableResult
+        mutating func setPositions(_ value: [String: PoserPositionOffset],
+                                   trackedAvatarIds: [Int64]) -> [Int64] {
+            guard positionMap != value else { return [] }
+            positionMap = value
+            return trackedAvatarIds
+        }
+
+        @discardableResult
+        mutating func set(rotations: [String: PoserQuat],
+                          positions: [String: PoserPositionOffset],
+                          trackedAvatarIds: [Int64]) -> [Int64] {
+            guard map != rotations || positionMap != positions else { return [] }
+            map = rotations
+            positionMap = positions
             return trackedAvatarIds
         }
 
@@ -260,6 +316,12 @@ enum PoseRiggedUnifyPolicy {
         /// immediately).
         func overrides(isSelf: Bool) -> [String: PoserQuat] {
             isSelf ? map : [:]
+        }
+
+        /// Position offsets apply to the SELF avatar only; remote
+        /// avatars and Animesh always receive an empty map.
+        func positionOverrides(isSelf: Bool) -> [String: PoserPositionOffset] {
+            isSelf ? positionMap : [:]
         }
     }
 
