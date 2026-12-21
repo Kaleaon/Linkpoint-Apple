@@ -150,6 +150,8 @@ struct ResidentProfileTarget: Identifiable, Equatable {
     let firstLifeImageId: UUID?
     let picks: [ResidentProfilePick]
     let classifieds: [ResidentProfileClassified]
+    let picksLoadState: AsyncLoadState<[ResidentProfilePick]>
+    let classifiedsLoadState: AsyncLoadState<[ResidentProfileClassified]>
     let groups: [ResidentProfileGroup]
     let fetchedGroups: [String]
     let allowPublish: Bool
@@ -176,6 +178,8 @@ struct ResidentProfileTarget: Identifiable, Equatable {
         firstLifeImageId: UUID? = nil,
         picks: [ResidentProfilePick] = [],
         classifieds: [ResidentProfileClassified] = [],
+        picksLoadState: AsyncLoadState<[ResidentProfilePick]>? = nil,
+        classifiedsLoadState: AsyncLoadState<[ResidentProfileClassified]>? = nil,
         groups: [ResidentProfileGroup] = [],
         fetchedGroups: [String] = [],
         allowPublish: Bool = false,
@@ -198,6 +202,8 @@ struct ResidentProfileTarget: Identifiable, Equatable {
         self.firstLifeImageId = firstLifeImageId
         self.picks = picks
         self.classifieds = classifieds
+        self.picksLoadState = picksLoadState ?? (picks.isEmpty ? .idle : .loaded(picks))
+        self.classifiedsLoadState = classifiedsLoadState ?? (classifieds.isEmpty ? .idle : .loaded(classifieds))
         self.groups = groups
         self.fetchedGroups = fetchedGroups
         self.allowPublish = allowPublish

@@ -982,6 +982,66 @@ final class ExtEnvironmentAndParcelAdminTests: XCTestCase {
         )
         XCTAssertEqual(session.errorMessage, "Simulator rejected the ExtEnvironment update.")
     }
+
+    // MARK: - Parcel Access Lists AsyncLoadState
+
+    private enum StubParcelAccessError: Error {
+        case timedOut
+    }
+
+    func testRefreshParcelAccessListsTransitionsThroughLoadingLoadedEmptyErrorAndCancellation() async {
+        let store = TeleportStore()
+        let ownerId = UUID()
+        let parcel = ParcelSnapshot(localId: 42, name: "Sandbox", descriptionText: "", ownerId: ownerId)
+        store.bindSession(gridKey: "sl", name: "Owner")
+        store.applyParcelInfo(parcel)
+
+        XCTAssertEqual(store.parcelAccessListsLoadState, .idle)
+
+        let allowedEntry = ParcelAccessEntry(id: UUID(), name: "Alice", flags: 0)
+        let bannedEntry = ParcelAccessEntry(id: UUID(), name: "Mallory", flags: 1)
+
+        // 1. Loading -> Loaded
+        var observedLoading = false
+        store.onRequestParcelAccessLists = { [weak store] _ in
+            if store?.parcelAccessListsLoadState.kind == .loading {
+                observedLoading = true
+            }
+            return .success(ParcelAccessListsPayload(allowed: [allowedEntry], banned: [bannedEntry]))
+        }
+        await store.refreshParcelAccessLists()
+        XCTAssertTrue(observedLoading)
+        XCTAssertEqual(
+            store.parcelAccessListsLoadState,
+            .loaded(ParcelAccessListsPayload(allowed: [allowedEntry], banned: [bannedEntry]))
+        )
+        XCTAssertEqual(store.parcelAccessList, [allowedEntry])
+        XCTAssertEqual(store.parcelBanList, [bannedEntry])
+
+        // 2. Empty when both lists are empty
+        store.onRequestParcelAccessLists = { _ in
+            .success(ParcelAccessListsPayload(allowed: [], banned: []))
+        }
+        await store.refreshParcelAccessLists()
+        XCTAssertEqual(store.parcelAccessListsLoadState, .empty(message: nil))
+
+        // 3. Error on non-cancellation failure
+        store.onRequestParcelAccessLists = { _ in
+            .failure(StubParcelAccessError.timedOut)
+        }
+        await store.refreshParcelAccessLists()
+        XCTAssertEqual(store.parcelAccessListsLoadState.kind, .error)
+        XCTAssertTrue(store.parcelAccessListsLoadState.isRetryable)
+
+        // 4. Cancellation restores prior non-loading state without error
+        store.applyParcelAccessLists(allowed: [allowedEntry], banned: [])
+        XCTAssertEqual(store.parcelAccessListsLoadState.kind, .loaded)
+        store.onRequestParcelAccessLists = { _ in
+            .failure(CancellationError())
+        }
+        await store.refreshParcelAccessLists()
+        XCTAssertEqual(store.parcelAccessListsLoadState.kind, .loaded)
+    }
 }
 
 private final class StubExtEnvironmentGateway: ExtEnvironmentGateway {

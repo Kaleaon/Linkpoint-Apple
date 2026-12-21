@@ -21,7 +21,7 @@ struct InventoryAssetPickerSheetView: View {
 
     @State private var currentFolderId: UUID?
     @State private var searchQuery = ""
-    @State private var loadingFolder = false
+    @State private var folderLoadState: AsyncLoadState<Void> = .idle
     @State private var refreshNonce = 0
 
     /// Build Studio initializer for single-asset-type selection (Texture `0` / PBR Material `57`).
@@ -130,16 +130,31 @@ struct InventoryAssetPickerSheetView: View {
 
             Divider()
 
-            if loadingFolder {
-                AccessibleLoadingRow(
-                    AppLocalization.string("inventory.picker.loading_folder", locale: locale),
-                    font: .footnote
-                )
+            if folderLoadState.kind == .loading {
+                AsyncLoadStateView(
+                    state: folderLoadState,
+                    loadingMessage: AppLocalization.string("inventory.picker.loading_folder", locale: locale),
+                    accessibilityIdentifierPrefix: "inventory_picker"
+                ) { _ in
+                    EmptyView()
+                }
                 .padding(.horizontal, 4)
+            } else if folderLoadState.isRetryable {
+                AsyncLoadStateView(
+                    state: folderLoadState,
+                    accessibilityIdentifierPrefix: "inventory_picker",
+                    onRetry: {
+                        refreshNonce += 1
+                    }
+                ) { _ in
+                    EmptyView()
+                }
             }
 
-            if visible.folders.isEmpty && visible.items.isEmpty && !loadingFolder {
-                emptyStateCard
+            if visible.folders.isEmpty && visible.items.isEmpty {
+                if !folderLoadState.isRetryable && folderLoadState.kind != .loading {
+                    emptyStateCard
+                }
                 Spacer(minLength: 0)
             } else {
                 assetList
@@ -162,6 +177,9 @@ struct InventoryAssetPickerSheetView: View {
                     filterMode: filterMode
                 )
             }
+        }
+        .onChange(of: currentFolderId) { _, _ in
+            folderLoadState = .idle
         }
         .task(id: "\(activeFolderId?.uuidString ?? "none")-\(refreshNonce)") {
             await fetchFolderIfNeeded()
@@ -450,17 +468,33 @@ struct InventoryAssetPickerSheetView: View {
     }
 
     private func fetchFolderIfNeeded() async {
-        guard let folderId = activeFolderId else { return }
+        guard let folderId = activeFolderId else {
+            folderLoadState = .idle
+            return
+        }
         let shouldFetch = refreshNonce > 0 || !snapshot.loaded.contains(folderId)
-        guard shouldFetch else { return }
-        loadingFolder = true
-        defer { loadingFolder = false }
+        guard shouldFetch else {
+            folderLoadState = .loaded(())
+            return
+        }
+        let previousState = folderLoadState
+        folderLoadState = .loading(
+            label: AppLocalization.string("inventory.picker.loading_folder", locale: locale)
+        )
         do {
             try await commerceInventoryStore.fetchInventoryFolder(id: folderId)
+            if Task.isCancelled {
+                folderLoadState = previousState.kind == .loading ? .idle : previousState
+                return
+            }
+            folderLoadState = .loaded(())
         } catch is CancellationError {
+            folderLoadState = previousState.kind == .loading ? .idle : previousState
             return
         } catch {
-            // Best-effort load; empty state remains actionable.
+            folderLoadState = .error(
+                message: "Could not load this inventory folder. Check your connection and try again."
+            )
         }
     }
 }
