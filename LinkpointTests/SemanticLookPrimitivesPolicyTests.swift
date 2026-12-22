@@ -976,4 +976,60 @@ final class SurfaceChromePreviewSurfaceTests: XCTestCase {
         XCTAssertNil(resolve(.u, ctrl: false))
         XCTAssertNil(resolve(.s, shift: true, alt: true))
     }
+
+    func testDesktopModeGateChrome() {
+        XCTAssertFalse(DesktopModeGate.isWide(widthPt: 719.9))
+        XCTAssertTrue(DesktopModeGate.isWide(widthPt: 720))
+        XCTAssertFalse(DesktopModeGate.isWide(widthPt: -100))
+        XCTAssertFalse(DesktopModeGate.isWide(widthPt: .nan))
+        XCTAssertFalse(DesktopModeGate.isWide(widthPt: .infinity))
+        XCTAssertTrue(DesktopModeGate.isDesktopMode(
+            widthPt: 1024, desktopFloatersEnabled: true))
+        XCTAssertFalse(DesktopModeGate.isDesktopMode(
+            widthPt: 1024, desktopFloatersEnabled: false))
+        XCTAssertFalse(DesktopModeGate.isDesktopMode(
+            widthPt: 390, desktopFloatersEnabled: true))
+        XCTAssertTrue(DesktopModeGate.isDesktopMode(
+            isWide: true, desktopFloatersEnabled: true))
+    }
+
+    func testDesktopModeGateFloatersWorkspace() {
+        // Chrome on at 720, workspace still off.
+        XCTAssertTrue(DesktopModeGate.isDesktopMode(
+            widthPt: 720, desktopFloatersEnabled: true))
+        XCTAssertFalse(DesktopModeGate
+            .floatersWorkspaceEligible(
+                widthPt: 1439.9, heightPt: 900,
+                desktopFloatersEnabled: true))
+        XCTAssertTrue(DesktopModeGate
+            .floatersWorkspaceEligible(
+                widthPt: 1440, heightPt: 480,
+                desktopFloatersEnabled: true))
+        XCTAssertFalse(DesktopModeGate
+            .floatersWorkspaceEligible(
+                widthPt: 1440, heightPt: 479.9,
+                desktopFloatersEnabled: true))
+        XCTAssertFalse(DesktopModeGate
+            .floatersWorkspaceEligible(
+                widthPt: 1440, heightPt: 900,
+                desktopFloatersEnabled: false))
+        XCTAssertFalse(DesktopModeGate
+            .floatersWorkspaceEligible(
+                widthPt: .nan, heightPt: 900,
+                desktopFloatersEnabled: true))
+    }
+
+    func testDesktopModeGateDefaultsAndClock() {
+        XCTAssertEqual(DesktopModeGate.preferenceKey,
+                       "desktop_floaters_enabled")
+        XCTAssertTrue(DesktopModeGate.defaultEnabled(
+            isDesktopClassEnvironment: true))
+        XCTAssertFalse(DesktopModeGate.defaultEnabled(
+            isDesktopClassEnvironment: false))
+        XCTAssertEqual(DesktopModeGate.clockRefreshSeconds, 30)
+        XCTAssertTrue(DesktopModeGate.shouldRunClock(
+            isDesktopMode: true))
+        XCTAssertFalse(DesktopModeGate.shouldRunClock(
+            isDesktopMode: false))
+    }
 }

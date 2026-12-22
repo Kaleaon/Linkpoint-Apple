@@ -1716,6 +1716,90 @@ struct DesktopChromeState: Equatable {
     var clockText: String = "—"
 }
 
+/// Desktop-mode gate (mirror c927). Android contract
+/// (@a968a26e): Root.kt:1291-1295 isWide =
+/// classifyLinkpointWindowClass(...).useWideRail;
+/// WindowPosture.kt:311,412-419 useWideRail =
+/// width >= 720dp (WIDE_RAIL_MIN_WIDTH_DP =
+/// LpLayoutModel.NARROW_BREAKPOINT_DP), book-posture
+/// foldables below 840dp deferred (no iOS fold
+/// posture, not ported). Root.kt:1330
+/// desktopModeEnabled = isWide &&
+/// desktopFloatersEnabled; ShellChromePrimitives.kt:
+/// 1169 isDesktopMode = isWide &&
+/// desktopChrome.enabled. Prefs.kt:183-191 pref
+/// desktop_floaters_enabled defaults to
+/// isDesktopFreeformEnvironment (ChromeOS/PC/
+/// freeform, WindowPosture.kt:130-138) and is
+/// opt-in otherwise; on iOS the caller supplies
+/// that environment verdict, no detection invented
+/// here. The floater WORKSPACE is stricter than
+/// the chrome gate: WindowPosture.kt:301-303
+/// DESKTOP_FLOATERS needs enabled && height >=
+/// 480dp (COMPACT_HEIGHT_MIN_DP) && width >=
+/// 1440dp, so menu-bar/taskbar chrome can be on
+/// at 720pt while floaters stay off -- flagged,
+/// Android behaviour kept, not harmonised.
+/// Root.kt:1334-1340 clock refreshes every 30s
+/// only while desktop mode is enabled. iOS
+/// parameters: single window, width/height in
+/// points from the scene, touch-first; this gate
+/// only decides chrome visibility, views owed.
+enum DesktopModeGate {
+    static let wideRailMinWidthPt: Double = 720
+    static let desktopFloatersMinWidthPt: Double = 1440
+    static let compactHeightMinPt: Double = 480
+    static let preferenceKey = "desktop_floaters_enabled"
+    static let clockRefreshSeconds: Double = 30
+
+    /// Android safeWidth = widthDp.coerceAtLeast(0);
+    /// non-finite iOS sizes fail closed.
+    static func isWide(widthPt: Double) -> Bool {
+        widthPt.isFinite && widthPt >= wideRailMinWidthPt
+    }
+
+    static func isDesktopMode(
+        isWide: Bool, desktopFloatersEnabled: Bool
+    ) -> Bool {
+        isWide && desktopFloatersEnabled
+    }
+
+    static func isDesktopMode(
+        widthPt: Double, desktopFloatersEnabled: Bool
+    ) -> Bool {
+        isDesktopMode(
+            isWide: isWide(widthPt: widthPt),
+            desktopFloatersEnabled: desktopFloatersEnabled)
+    }
+
+    /// Stricter floater-workspace eligibility
+    /// (DESKTOP_FLOATERS split mode), distinct
+    /// from the chrome gate above.
+    static func floatersWorkspaceEligible(
+        widthPt: Double, heightPt: Double,
+        desktopFloatersEnabled: Bool
+    ) -> Bool {
+        desktopFloatersEnabled
+            && widthPt.isFinite && heightPt.isFinite
+            && heightPt >= compactHeightMinPt
+            && widthPt >= desktopFloatersMinWidthPt
+    }
+
+    /// Pref default: on only in a desktop-class
+    /// environment, opt-in otherwise.
+    static func defaultEnabled(
+        isDesktopClassEnvironment: Bool
+    ) -> Bool {
+        isDesktopClassEnvironment
+    }
+
+    static func shouldRunClock(
+        isDesktopMode: Bool
+    ) -> Bool {
+        isDesktopMode
+    }
+}
+
 enum DesktopChromeModel {
     static let floaterShortcutLabels: [String: String] = [
         "chat": "Ctrl+H",
