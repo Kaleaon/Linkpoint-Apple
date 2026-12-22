@@ -36,9 +36,14 @@ enum HeadStyle: String, Equatable, CaseIterable {
     case stack, sweep, pivot, rule, editorial, titlebar
 }
 
-/// Android `CardStyle`, same eight cases.
+/// Android `CardStyle` (LayoutPacks.kt), same twelve
+/// cases in Android order. crt/bevel/gloss/frosted
+/// landed s1767 (c919 owed): pipboy/win95/skeuomorph/
+/// frutiger_aero/liquid_glass canonical cards were
+/// approximated as box/soft before this.
 enum CardStyle: String, Equatable, CaseIterable {
-    case box, flat, soft, rule, quiet, cap, tonal, chamfer
+    case box, crt, flat, soft, bevel, gloss, frosted
+    case rule, quiet, cap, tonal, chamfer
 }
 
 /// Android `SegStyle`, same three cases. The segmented bar
@@ -77,19 +82,19 @@ enum SemanticLookPrimitivesPolicy {
     /// plus the same 7 extension packs = 17.
     static let canonicalLooks: [(key: String, look: LayoutLook)] = [
         ("terminal", LayoutLook(head: .stack, card: .box, seg: .fill, chips: true, gap: 9)),
-        ("pipboy", LayoutLook(head: .stack, card: .box, seg: .fill, chips: true, gap: 10)),
+        ("pipboy", LayoutLook(head: .stack, card: .crt, seg: .fill, chips: true, gap: 10)),
         ("swiss", LayoutLook(head: .stack, card: .rule, seg: .text, chips: false, gap: 16)),
         ("brutalist", LayoutLook(head: .stack, card: .box, seg: .text, chips: false, gap: 4)),
-        ("skeuomorph", LayoutLook(head: .stack, card: .soft, seg: .fill, chips: true, gap: 12)),
+        ("skeuomorph", LayoutLook(head: .stack, card: .bevel, seg: .fill, chips: true, gap: 12)),
         ("lcars", LayoutLook(head: .sweep, card: .cap, seg: .fill, chips: true, gap: 6)),
         ("metro", LayoutLook(head: .pivot, card: .flat, seg: .pivot, chips: false, gap: 2)),
-        ("frutiger_aero", LayoutLook(head: .stack, card: .soft, seg: .fill, chips: true, gap: 11)),
+        ("frutiger_aero", LayoutLook(head: .stack, card: .gloss, seg: .fill, chips: true, gap: 11)),
         ("rule_rail", LayoutLook(head: .rule, card: .rule, seg: .text, chips: false, gap: 0)),
         ("press", LayoutLook(head: .editorial, card: .quiet, seg: .text, chips: false, gap: 0, measure: 520)),
-        ("liquid_glass", LayoutLook(head: .stack, card: .soft, seg: .fill, chips: true, gap: 12)),
+        ("liquid_glass", LayoutLook(head: .stack, card: .frosted, seg: .fill, chips: true, gap: 12)),
         ("m3_expressive", LayoutLook(head: .stack, card: .tonal, seg: .fill, chips: true, gap: 10)),
         ("cyberpunk", LayoutLook(head: .sweep, card: .chamfer, seg: .fill, chips: true, gap: 4)),
-        ("win95", LayoutLook(head: .titlebar, card: .box, seg: .fill, chips: false, gap: 8)),
+        ("win95", LayoutLook(head: .titlebar, card: .bevel, seg: .fill, chips: false, gap: 8)),
     ]
 
     /// Canonical packs iOS does not ship yet (G-544-1).
@@ -175,13 +180,20 @@ enum SemanticLookPrimitivesPolicy {
         }
     }
 
-    /// Android LookResolver.listSpacingFor, verbatim.
+    /// Android list spacing by card family. Android
+    /// now routes listSpacingFor through density
+    /// tokens; iOS keeps the card table, with the
+    /// s1767 cases folded into their Android shape
+    /// families: crt with box, gloss/frosted with
+    /// soft, bevel with the structured 12 group.
     static func listSpacing(for look: LayoutLook) -> Double {
         switch look.card {
-        case .box: return min(max(look.gap + 2, 10), 12)
-        case .chamfer, .cap, .rule: return 12
+        case .box, .crt:
+            return min(max(look.gap + 2, 10), 12)
+        case .chamfer, .cap, .rule, .bevel: return 12
         case .quiet, .flat, .tonal: return 14
-        case .soft: return look.gap >= 11 ? 14 : 12
+        case .soft, .gloss, .frosted:
+            return look.gap >= 11 ? 14 : 12
         }
     }
 
@@ -227,29 +239,45 @@ enum SemanticLookPrimitivesPolicy {
         default: accentWidth = 0
         }
         // Android cardBorder: FLAT/CAP/TONAL borderless,
-        // others bordered when width > 0 (BOX/CHAMFER
-        // floor the width at 1 in the resolver).
+        // sharp BEVEL borderless (isSharpBevel: a zero
+        // corner; iOS sees cornerMedium only, win95 is
+        // 0/0 so exact there), others bordered when
+        // width > 0 (BOX/CHAMFER floor width at 1).
         let flooredBorder = (look.card == .box
             || look.card == .chamfer)
             ? max(borderWidth, 1) : borderWidth
         let bordered: Bool
         switch look.card {
         case .flat, .cap, .tonal: bordered = false
+        case .bevel:
+            bordered = cornerMedium > 0
+                && flooredBorder > 0
         default: bordered = flooredBorder > 0
         }
         let radius: Double?
         switch look.card {
         case .flat: radius = nil
-        case .box: radius = cornerMedium == 0 ? nil : cornerMedium
+        case .box, .crt, .bevel:
+            radius = cornerMedium == 0
+                ? nil : cornerMedium
         case .chamfer: radius = max(cornerMedium, 6)
         default: radius = cornerMedium
+        }
+        // Android cardShadowElevation: FROSTED 6,
+        // GLOSS/SOFT/TONAL 4, non-sharp BEVEL 2.
+        let elevation: Double
+        switch look.card {
+        case .frosted: elevation = 6
+        case .gloss, .soft, .tonal: elevation = 4
+        case .bevel:
+            elevation = cornerMedium > 0 ? 2 : 0
+        default: elevation = 0
         }
         return CardChrome(
             cornerRadius: radius,
             leadingCornersSquare: look.card == .cap,
             hasBorder: useDefaultBorder && bordered,
-            elevation: (look.card == .soft
-                || look.card == .tonal) ? 4 : 0,
+            elevation: elevation,
             accentBarWidth: accentWidth,
             accentOnLeadingEdge: true,
             topRuleWidth: look.card == .rule ? 1 : 0,

@@ -49,7 +49,7 @@ final class SemanticLookPrimitivesPolicyTests: XCTestCase {
         XCTAssertTrue(P.metroUseVoidBackground)
         let win95 = P.canonicalLook(forKey: "win95")
         XCTAssertEqual(win95?.head, .titlebar)
-        XCTAssertEqual(win95?.card, .box)
+        XCTAssertEqual(win95?.card, .bevel)
         XCTAssertEqual(win95?.seg, .fill)
         XCTAssertEqual(win95?.chips, false)
         XCTAssertEqual(win95?.gap, 8)
@@ -134,6 +134,10 @@ final class SemanticLookPrimitivesPolicyTests: XCTestCase {
         XCTAssertEqual(spacing(.tonal, 10), 14)
         XCTAssertEqual(spacing(.soft, 11), 14)
         XCTAssertEqual(spacing(.soft, 10), 12)
+        XCTAssertEqual(spacing(.crt, 10), 12)
+        XCTAssertEqual(spacing(.bevel, 8), 12)
+        XCTAssertEqual(spacing(.gloss, 11), 14)
+        XCTAssertEqual(spacing(.frosted, 10), 12)
     }
 
     func testCardChromeAccentRulesElevation() {
@@ -176,21 +180,47 @@ final class SemanticLookPrimitivesPolicyTests: XCTestCase {
         XCTAssertEqual(quiet.bottomRuleWidth, 1)
         XCTAssertEqual(quiet.topRuleWidth, 0)
 
-        let soft = P.cardChrome(
+        // liquid_glass is FROSTED: elevation 6.
+        let frosted = P.cardChrome(
             look: P.canonicalLook(forKey: "liquid_glass")!,
             cornerMedium: 22, borderWidth: 1,
             clickable: false
         )
-        XCTAssertEqual(soft.elevation, 4)
-        let box = P.cardChrome(
+        XCTAssertEqual(frosted.elevation, 6)
+        XCTAssertTrue(frosted.hasBorder)
+        // win95 is sharp BEVEL: square, flat, and
+        // borderless even at the pack border width.
+        let bevel = P.cardChrome(
             look: P.canonicalLook(forKey: "win95")!,
-            cornerMedium: 0, borderWidth: 0,
+            cornerMedium: 0, borderWidth: 1.5,
             clickable: false
         )
-        XCTAssertEqual(box.elevation, 0)
-        // BOX border width floors at 1 in the resolver.
-        XCTAssertTrue(box.hasBorder)
-        XCTAssertNil(box.cornerRadius)
+        XCTAssertEqual(bevel.elevation, 0)
+        XCTAssertFalse(bevel.hasBorder)
+        XCTAssertNil(bevel.cornerRadius)
+        // Non-sharp bevel (skeuomorph family) keeps
+        // its border and 2 pt elevation; gloss 4.
+        let roundedBevel = P.cardChrome(
+            look: P.canonicalLook(forKey: "skeuomorph")!,
+            cornerMedium: 12, borderWidth: 1,
+            clickable: false
+        )
+        XCTAssertEqual(roundedBevel.elevation, 2)
+        XCTAssertTrue(roundedBevel.hasBorder)
+        let gloss = P.cardChrome(
+            look: P.canonicalLook(forKey: "frutiger_aero")!,
+            cornerMedium: 14, borderWidth: 1,
+            clickable: false
+        )
+        XCTAssertEqual(gloss.elevation, 4)
+        let crt = P.cardChrome(
+            look: P.canonicalLook(forKey: "pipboy")!,
+            cornerMedium: 3, borderWidth: 1.5,
+            clickable: false
+        )
+        XCTAssertEqual(crt.cornerRadius, 3)
+        XCTAssertTrue(crt.hasBorder)
+        XCTAssertEqual(crt.elevation, 0)
     }
 
     func testCardChromeHiddenAccentInsetsZero() {

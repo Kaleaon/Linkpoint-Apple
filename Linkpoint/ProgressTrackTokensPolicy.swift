@@ -55,7 +55,10 @@ enum ProgressTrackTokensPolicy {
     }
 
     /// Android trackShapeFor, exact table over the
-    /// cycle-544 CardStyle; cornerSmall in points.
+    /// twelve-case CardStyle (s1767); cornerSmall
+    /// in points. Sharp bevel reads as cornerSmall
+    /// 0 here (win95 0/0 exact; Android also checks
+    /// cornerMedium).
     static func progressTrackShape(
         card: CardStyle, cornerSmall: Double
     ) -> TrackShape {
@@ -67,10 +70,14 @@ enum ProgressTrackTokensPolicy {
             return .pill
         case .chamfer:
             return .chamfer(cut: max(corner, 4))
-        case .box, .rule, .quiet:
+        case .box, .crt, .rule, .quiet:
             return corner == 0
                 ? .rectangle : .rounded(radius: corner)
-        case .soft:
+        case .bevel:
+            if corner == 0 { return .rectangle }
+            return corner >= 10
+                ? .pill : .rounded(radius: max(corner, 6))
+        case .soft, .gloss, .frosted:
             return corner >= 10
                 ? .pill : .rounded(radius: max(corner, 6))
         }

@@ -66,6 +66,39 @@ final class ProgressTrackTokensPolicyTests: XCTestCase {
         )
     }
 
+    func testCrtBevelGlossFrostedTrackShapes() {
+        XCTAssertEqual(
+            Policy.progressTrackShape(card: .crt, cornerSmall: 0),
+            .rectangle
+        )
+        XCTAssertEqual(
+            Policy.progressTrackShape(card: .crt, cornerSmall: 2),
+            .rounded(radius: 2)
+        )
+        XCTAssertEqual(
+            Policy.progressTrackShape(card: .bevel, cornerSmall: 0),
+            .rectangle
+        )
+        XCTAssertEqual(
+            Policy.progressTrackShape(card: .bevel, cornerSmall: 10),
+            .pill
+        )
+        XCTAssertEqual(
+            Policy.progressTrackShape(card: .bevel, cornerSmall: 3),
+            .rounded(radius: 6)
+        )
+        for card in [CardStyle.gloss, .frosted] {
+            XCTAssertEqual(
+                Policy.progressTrackShape(card: card, cornerSmall: 10),
+                .pill
+            )
+            XCTAssertEqual(
+                Policy.progressTrackShape(card: card, cornerSmall: 1),
+                .rounded(radius: 6)
+            )
+        }
+    }
+
     func testNonFiniteCornerSanitised() {
         XCTAssertEqual(
             Policy.progressTrackShape(card: .box, cornerSmall: .nan),
