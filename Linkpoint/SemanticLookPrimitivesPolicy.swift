@@ -1445,3 +1445,53 @@ enum SurfaceChromePolicy {
         }
     }
 }
+
+// Mirror cycle 921: SurfaceChrome caller resolution for
+// the Appearance Studio live preview card. Android
+// f4e70f8a..1bbaa5f8 is extraction/test/compile churn
+// only (no new contract), so this advances the owed
+// s1768 caller wiring instead. Translucency is wanted
+// only where the s1768 tables say frosted/gloss/
+// aqua-porcelain surface or liquid-glass/frutiger/
+// psp-xmb/mac-aqua preview chrome; every other pack
+// (and unknown/nil keys) stays opaque — no guessed
+// material. Reduce Transparency always wins: the
+// caller passes the SwiftUI environment value and an
+// opaque themed surface is resolved instead. The
+// theme's glass-effects switch is applied by the
+// caller's translucentSurfaceStyle. UNVERIFIED-ON-APPLE.
+
+extension SurfaceChromePolicy {
+    /// Whether the preview card for `key` wants a
+    /// translucent material before accessibility and
+    /// glass-effects overrides are applied.
+    static func previewSurfaceWantsTranslucency(
+        forLayoutKey key: String?
+    ) -> Bool {
+        switch surfaceTreatment(forLayoutKey: key) {
+        case .frosted, .gloss, .aquaPorcelain:
+            return true
+        case .standard, .bevel, nil:
+            break
+        }
+        switch previewCardChrome(forLayoutKey: key) {
+        case .liquidGlass, .frutigerAeroGloss,
+             .pspXmbFrosted, .macAquaPinstripe:
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// Effective preview-card translucency: Reduce
+    /// Transparency forces the opaque themed surface
+    /// even for frosted/gloss packs (orbital included).
+    static func previewSurfaceIsTranslucent(
+        forLayoutKey key: String?,
+        reduceTransparency: Bool
+    ) -> Bool {
+        !reduceTransparency
+            && previewSurfaceWantsTranslucency(
+                forLayoutKey: key)
+    }
+}

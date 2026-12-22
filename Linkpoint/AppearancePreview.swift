@@ -72,6 +72,8 @@ struct LiveDesignPreviewCard: View {
 
     @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.accessibilityReduceTransparency)
+    private var reduceTransparency
 
     private var isPipBoy: Bool { layout.navChrome == .pipBoy }
 
@@ -131,6 +133,24 @@ struct LiveDesignPreviewCard: View {
                     .modeDark)
         }
         return labels
+    }
+
+    /// s1768 SurfaceTreatment/PreviewCardChrome caller
+    /// wiring (cycle 921): frosted/gloss packs render
+    /// the live preview over a translucent material;
+    /// Reduce Transparency (and the theme glass switch,
+    /// via translucentSurfaceStyle) resolves opaque.
+    private var previewSurfaceStyle: AnyShapeStyle {
+        if SurfaceChromePolicy.previewSurfaceIsTranslucent(
+            forLayoutKey: layout.key,
+            reduceTransparency: reduceTransparency
+        ) {
+            return theme.translucentSurfaceStyle(
+                .regularMaterial,
+                reduceTransparency: reduceTransparency)
+        }
+        return AnyShapeStyle(
+            theme.scheme.surfaceContainer.color)
     }
 
     var body: some View {
@@ -200,7 +220,7 @@ struct LiveDesignPreviewCard: View {
         }
         .padding(12)
         .background(
-            theme.scheme.surfaceContainer.color,
+            previewSurfaceStyle,
             in: RoundedRectangle(cornerRadius: layout.cornerMedium)
         )
         .overlay {

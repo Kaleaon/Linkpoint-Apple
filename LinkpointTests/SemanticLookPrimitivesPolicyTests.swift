@@ -739,3 +739,50 @@ final class DesktopAdaptationLayoutResolution1766Tests: XCTestCase {
             forLayoutKey: nil))
     }
 }
+
+// Mirror cycle 921: SurfaceChrome preview-surface
+// caller resolution (Reduce Transparency wins).
+final class SurfaceChromePreviewSurfaceTests: XCTestCase {
+    func testFrostedAndGlossPacksWantTranslucency() {
+        for key in ["liquid_glass", "polished", "orbital",
+                    "psp_xmb", "frutiger_aero", "mac_aqua"] {
+            XCTAssertTrue(
+                SurfaceChromePolicy
+                    .previewSurfaceWantsTranslucency(
+                        forLayoutKey: key), key)
+        }
+    }
+
+    func testOpaquePacksAndUnknownStayOpaque() {
+        for key in ["terminal", "pipboy", "metro", "win95",
+                    "skeuomorph", "compact", "m3_expressive"] {
+            XCTAssertFalse(
+                SurfaceChromePolicy
+                    .previewSurfaceWantsTranslucency(
+                        forLayoutKey: key), key)
+        }
+        XCTAssertFalse(
+            SurfaceChromePolicy
+                .previewSurfaceWantsTranslucency(
+                    forLayoutKey: "no_such_pack"))
+        XCTAssertFalse(
+            SurfaceChromePolicy
+                .previewSurfaceWantsTranslucency(
+                    forLayoutKey: nil))
+    }
+
+    func testReduceTransparencyForcesOpaque() {
+        XCTAssertTrue(
+            SurfaceChromePolicy.previewSurfaceIsTranslucent(
+                forLayoutKey: "orbital",
+                reduceTransparency: false))
+        XCTAssertFalse(
+            SurfaceChromePolicy.previewSurfaceIsTranslucent(
+                forLayoutKey: "orbital",
+                reduceTransparency: true))
+        XCTAssertFalse(
+            SurfaceChromePolicy.previewSurfaceIsTranslucent(
+                forLayoutKey: "terminal",
+                reduceTransparency: false))
+    }
+}
