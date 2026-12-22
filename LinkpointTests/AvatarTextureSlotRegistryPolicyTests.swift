@@ -183,6 +183,64 @@ final class AvatarTextureSlotRegistryPolicyTests: XCTestCase {
         XCTAssertFalse(P.shouldDispatch(decision: .bake,
                                         sceneActive: false))
         XCTAssertEqual(P.bakeHashVersionPrefix,
-                       "linkpoint-legacy-bake-v2")
+                       "linkpoint-legacy-bake-v3")
+    }
+}
+
+final class LegacyBakeHashScopePolicyTests: XCTestCase {
+    private let table: [TextureWearableKind: [Int]] = [
+        .skin: [2, 0, 2],
+        .shirt: [5],
+        .hair: [9],
+        .universal: [7, 0],
+    ]
+
+    func testPrefixIsV3() {
+        XCTAssertEqual(
+            LegacyBakeHashScopePolicy.hashVersionPrefix,
+            "linkpoint-legacy-bake-v3")
+    }
+
+    func testScopedIndicesDistinctSortedContributorsOnly() {
+        // Head contributes skin/hair/tattoo/universal/alpha:
+        // skin {2,0} + hair {9} + universal {7,0} -> 0,2,7,9.
+        // Shirt (5) is not a head contributor, never included.
+        XCTAssertEqual(
+            LegacyBakeHashScopePolicy.scopedWireIndices(
+                channel: .head, wireIndicesByKind: table),
+            [0, 2, 7, 9])
+        // BoM-only channels consult universal alone.
+        XCTAssertEqual(
+            LegacyBakeHashScopePolicy.scopedWireIndices(
+                channel: .aux1, wireIndicesByKind: table),
+            [0, 7])
+    }
+
+    func testScopedBytesFramingAndTruncation() {
+        let params: [UInt8] = [10, 11, 12]
+        // Head indices 0,2 in range; 7,9 truncated away.
+        XCTAssertEqual(
+            LegacyBakeHashScopePolicy.scopedParamBytes(
+                channel: .head, visualParams: params,
+                wireIndicesByKind: table),
+            [0, 0, 0, 0, 10, 0, 0, 0, 2, 12])
+        XCTAssertEqual(
+            LegacyBakeHashScopePolicy.scopedParamBytes(
+                channel: .head, visualParams: [],
+                wireIndicesByKind: table),
+            [])
+    }
+
+    func testAffectedChannelsMatchAndroidContract() {
+        XCTAssertEqual(
+            LegacyBakeHashScopePolicy.affectedChannels(kind: .shirt),
+            [.upper])
+        XCTAssertEqual(
+            LegacyBakeHashScopePolicy.affectedChannels(kind: .skin),
+            [.head, .upper, .lower])
+        XCTAssertEqual(
+            LegacyBakeHashScopePolicy.affectedChannels(
+                kind: .universal).count,
+            11)
     }
 }

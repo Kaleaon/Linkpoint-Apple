@@ -141,7 +141,7 @@ enum AvatarTextureSlotRegistryPolicy {
     /// Legacy bake cache-hash version. Bumped with the registry
     /// so hashes minted against the 6-channel/stale-slot tables
     /// can never alias an 11-channel bake.
-    static let bakeHashVersionPrefix = "linkpoint-legacy-bake-v2"
+    static let bakeHashVersionPrefix = "linkpoint-legacy-bake-v3"
 
     /// All 34 wearable slots. Together with bakedIndexToSlot this
     /// covers 0...44 exactly once (pinned by XCTest).
@@ -293,5 +293,68 @@ enum AvatarTextureSlotRegistryPolicy {
             return AvatarTextureSlots.imgInvisible
         }
         return nil
+    }
+}
+
+// Mirror cycle 902 (iOS): bake-hash scope (Android c69a200d).
+enum LegacyBakeHashScopePolicy {
+    /// Android c69a200d prefix; v2 hashes must never alias v3.
+    static let hashVersionPrefix = "linkpoint-legacy-bake-v3"
+
+    /// Distinct, sorted wire indices owned by the channel's
+    /// contributing kinds. Kinds absent from the injected table
+    /// contribute nothing; non-contributing kinds (shape,
+    /// physics, ...) are never consulted.
+    static func scopedWireIndices(
+        channel: BakedTextureChannel,
+        wireIndicesByKind: [TextureWearableKind: [Int]]
+    ) -> [Int] {
+        var seen = Set<Int>()
+        var indices: [Int] = []
+        for kind in channel.contributingKinds {
+            for index in wireIndicesByKind[kind] ?? [] {
+                if seen.insert(index).inserted {
+                    indices.append(index)
+                }
+            }
+        }
+        return indices.sorted()
+    }
+
+    /// Hash input bytes for one channel: for each scoped wire
+    /// index present in `visualParams`, big-endian Int32 index
+    /// followed by the param byte (Android paramBuf framing).
+    /// Empty/truncated arrays and negative indices hash cleanly
+    /// (skipped), never trap.
+    static func scopedParamBytes(
+        channel: BakedTextureChannel,
+        visualParams: [UInt8],
+        wireIndicesByKind: [TextureWearableKind: [Int]]
+    ) -> [UInt8] {
+        guard !visualParams.isEmpty else { return [] }
+        var bytes: [UInt8] = []
+        for index in scopedWireIndices(
+            channel: channel,
+            wireIndicesByKind: wireIndicesByKind
+        ) where index >= 0 && index < visualParams.count {
+            let value = UInt32(index)
+            bytes.append(UInt8((value >> 24) & 0xFF))
+            bytes.append(UInt8((value >> 16) & 0xFF))
+            bytes.append(UInt8((value >> 8) & 0xFF))
+            bytes.append(UInt8(value & 0xFF))
+            bytes.append(visualParams[index])
+        }
+        return bytes
+    }
+
+    /// Channels whose scoped bytes change when the given kind's
+    /// params change: exactly the channels listing it as a
+    /// contributor (shirt -> upper; skin -> head/upper/lower).
+    static func affectedChannels(
+        kind: TextureWearableKind
+    ) -> [BakedTextureChannel] {
+        BakedTextureChannel.allCases.filter {
+            $0.contributingKinds.contains(kind)
+        }
     }
 }
