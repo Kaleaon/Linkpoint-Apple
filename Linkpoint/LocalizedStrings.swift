@@ -7693,14 +7693,86 @@ struct StudioPlanPrimFlags: Equatable {
     var castShadows: Bool = false
 }
 
+
+/// Android `LightParams` defaults as used by
+/// `parsePrim` (StudioPlanRezzer.kt:238-248):
+/// white, intensity 1, radius 10, falloff 0.75,
+/// cutoff 0 — the plan codec's defaults, not the
+/// wire `LIGHT_DEFAULT_*` constants.
+struct StudioPlanLight: Equatable {
+    var colorR: Float = 1
+    var colorG: Float = 1
+    var colorB: Float = 1
+    var intensity: Float = 1
+    var radius: Float = 10
+    var falloff: Float = 0.75
+    var cutoff: Float = 0
+}
+
+/// Android `LightImageParams` (kt:249-257): a
+/// missing/blank/invalid texture UUID decodes to
+/// the nil UUID, represented here as `nil` so
+/// `isSpotlight` is exactly Android's non-nil
+/// check. FOV defaults to `DEFAULT.fov` (pi/2).
+struct StudioPlanLightImage: Equatable {
+    var texture: UUID?
+    var fov: Float = Float.pi / 2
+    var focus: Float = 0
+    var ambiance: Float = 0
+    var isSpotlight: Bool { texture != nil }
+}
+
+/// Android `FlexibleParams` (kt:258-267).
+struct StudioPlanFlexible: Equatable {
+    var softness: Int = 2
+    var gravity: Float = 0.3
+    var drag: Float = 2
+    var wind: Float = 0
+    var tension: Float = 1
+    var force: StudioPlanVec3 = .zero
+}
+
+/// Android `FaceAppearance` (kt:319-349).
+/// `textureId` falls back to `BLANK_ID`
+/// (5748decc-f629-461c-9a36-a35a221fe21f);
+/// `materialId` falls back to the nil UUID,
+/// represented as `nil`. `color` is RGBA, white
+/// unless the file carries at least 4 components.
+struct StudioPlanFaceAppearance: Equatable {
+    static let blankTextureId = UUID(uuid: (
+        0x57, 0x48, 0xDE, 0xCC, 0xF6, 0x29, 0x46, 0x1C,
+        0x9A, 0x36, 0xA3, 0x5A, 0x22, 0x1F, 0xE2, 0x1F))
+    var textureId: UUID = blankTextureId
+    var color: [Float] = [1, 1, 1, 1]
+    var repeatU: Float = 1
+    var repeatV: Float = 1
+    var glow: Float = 0
+    var offsetU: Float = 0
+    var offsetV: Float = 0
+    var rotation: Float = 0
+    var fullbright: Bool = false
+    var materialId: UUID?
+    var bumpiness: Int = 0
+    var shininess: Int = 0
+    var texGen: Int = 0
+    var hasMedia: Bool = false
+    var mediaReservedFlags: Int = 0
+}
+
+/// Android `TextureEntry` (kt:306-317): a default
+/// face plus per-face overrides keyed by
+/// non-negative face index; non-integer or
+/// negative keys are skipped, as on Android.
+struct StudioPlanTextureEntry: Equatable {
+    var defaultFace: StudioPlanFaceAppearance =
+        StudioPlanFaceAppearance()
+    var faces: [Int: StudioPlanFaceAppearance] = [:]
+}
+
 /// One decoded prim body — Android `parsePrim`
-/// (kt:219-283) minus the light / lightImage /
-/// flexible / textures sections, which are not
-/// decoded yet. Their presence is recorded in
-/// `undecodedSections` (Android field order) so the
-/// wizard/rez path can refuse to rez a body whose
-/// appearance sections iOS would silently drop;
-/// rez stays gated until those decode.
+/// (kt:219-283) in full, including the light /
+/// lightImage / flexible / textures appearance
+/// sections (absent section = nil, as on Android).
 struct StudioPlanPrimBody: Equatable {
     let name: String
     let description: String
@@ -7710,7 +7782,10 @@ struct StudioPlanPrimBody: Equatable {
     let rotation: StudioPlanQuat
     let scale: StudioPlanVec3
     let flags: StudioPlanPrimFlags
-    let undecodedSections: [String]
+    let light: StudioPlanLight?
+    let lightImage: StudioPlanLightImage?
+    let flexible: StudioPlanFlexible?
+    let textures: StudioPlanTextureEntry?
 }
 
 /// Prim-body half of Android `StudioPlanCodec.parse`:
@@ -7838,15 +7913,25 @@ enum StudioPlanPrimBodyCodec {
             flags.castShadows =
                 jsonBool(flagsObj["castShadows"]) ?? false
         }
-        var undecoded: [String] = []
-        for key in ["light", "lightImage",
-                    "flexible", "textures"] {
-            if let rawSection = obj[key] {
-                guard rawSection is [String: Any] else {
-                    return .failure(.invalidJson)
-                }
-                undecoded.append(key)
-            }
+        let light: StudioPlanLight?
+        switch parseLight(obj["light"]) {
+        case .success(let value): light = value
+        case .failure(let failure): return .failure(failure)
+        }
+        let lightImage: StudioPlanLightImage?
+        switch parseLightImage(obj["lightImage"]) {
+        case .success(let value): lightImage = value
+        case .failure(let failure): return .failure(failure)
+        }
+        let flexible: StudioPlanFlexible?
+        switch parseFlexible(obj["flexible"]) {
+        case .success(let value): flexible = value
+        case .failure(let failure): return .failure(failure)
+        }
+        let textures: StudioPlanTextureEntry?
+        switch parseTextureEntry(obj["textures"]) {
+        case .success(let value): textures = value
+        case .failure(let failure): return .failure(failure)
         }
         return .success(StudioPlanPrimBody(
             name: name,
@@ -7857,7 +7942,10 @@ enum StudioPlanPrimBodyCodec {
             rotation: rotation,
             scale: scale,
             flags: flags,
-            undecodedSections: undecoded))
+            light: light,
+            lightImage: lightImage,
+            flexible: flexible,
+            textures: textures))
     }
 
     private static func parsePrimParams(
@@ -7945,6 +8033,174 @@ enum StudioPlanPrimBodyCodec {
         return .success(StudioPlanQuat(
             x: quat.x / length, y: quat.y / length,
             z: quat.z / length, w: quat.w / length))
+    }
+
+    /// Android light section (kt:238-248): absent
+    /// key = nil; per-field float defaults.
+    private static func parseLight(
+        _ raw: Any?
+    ) -> Result<StudioPlanLight?, StudioPlanParseFailure> {
+        guard let raw else { return .success(nil) }
+        guard let obj = raw as? [String: Any] else {
+            return .failure(.invalidJson)
+        }
+        var light = StudioPlanLight()
+        light.colorR = jsonFloat(obj["colorR"]) ?? light.colorR
+        light.colorG = jsonFloat(obj["colorG"]) ?? light.colorG
+        light.colorB = jsonFloat(obj["colorB"]) ?? light.colorB
+        light.intensity =
+            jsonFloat(obj["intensity"]) ?? light.intensity
+        light.radius = jsonFloat(obj["radius"]) ?? light.radius
+        light.falloff =
+            jsonFloat(obj["falloff"]) ?? light.falloff
+        light.cutoff = jsonFloat(obj["cutoff"]) ?? light.cutoff
+        return .success(light)
+    }
+
+    /// Android lightImage section (kt:249-257).
+    private static func parseLightImage(
+        _ raw: Any?
+    ) -> Result<StudioPlanLightImage?, StudioPlanParseFailure> {
+        guard let raw else { return .success(nil) }
+        guard let obj = raw as? [String: Any] else {
+            return .failure(.invalidJson)
+        }
+        var image = StudioPlanLightImage(
+            texture: parseUuid(obj["texture"]))
+        image.fov = jsonFloat(obj["fov"]) ?? image.fov
+        image.focus = jsonFloat(obj["focus"]) ?? image.focus
+        image.ambiance =
+            jsonFloat(obj["ambiance"]) ?? image.ambiance
+        return .success(image)
+    }
+
+    /// Android flexible section (kt:258-267);
+    /// `force` follows `parseVec3` component rules.
+    private static func parseFlexible(
+        _ raw: Any?
+    ) -> Result<StudioPlanFlexible?, StudioPlanParseFailure> {
+        guard let raw else { return .success(nil) }
+        guard let obj = raw as? [String: Any] else {
+            return .failure(.invalidJson)
+        }
+        var flexible = StudioPlanFlexible()
+        flexible.softness =
+            jsonInt(obj["softness"]) ?? flexible.softness
+        flexible.gravity =
+            jsonFloat(obj["gravity"]) ?? flexible.gravity
+        flexible.drag = jsonFloat(obj["drag"]) ?? flexible.drag
+        flexible.wind = jsonFloat(obj["wind"]) ?? flexible.wind
+        flexible.tension =
+            jsonFloat(obj["tension"]) ?? flexible.tension
+        switch parseVec3(obj["force"], default: .zero) {
+        case .success(let value): flexible.force = value
+        case .failure(let failure): return .failure(failure)
+        }
+        return .success(flexible)
+    }
+
+    /// Android `parseTextureEntry` (kt:306-317).
+    /// A non-object default/faces section or face
+    /// value throws uncaught on Android; iOS fails
+    /// closed as `.invalidJson` (flagged).
+    private static func parseTextureEntry(
+        _ raw: Any?
+    ) -> Result<StudioPlanTextureEntry?, StudioPlanParseFailure> {
+        guard let raw else { return .success(nil) }
+        guard let obj = raw as? [String: Any] else {
+            return .failure(.invalidJson)
+        }
+        var entry = StudioPlanTextureEntry()
+        if let rawDefault = obj["default"] {
+            guard let defaultObj = rawDefault as? [String: Any]
+            else { return .failure(.invalidJson) }
+            switch parseFaceAppearance(defaultObj) {
+            case .success(let face): entry.defaultFace = face
+            case .failure(let failure):
+                return .failure(failure)
+            }
+        }
+        if let rawFaces = obj["faces"] {
+            guard let facesObj = rawFaces as? [String: Any]
+            else { return .failure(.invalidJson) }
+            for key in facesObj.keys.sorted() {
+                guard let index = Int(key), index >= 0
+                else { continue }
+                guard let faceObj =
+                    facesObj[key] as? [String: Any]
+                else { return .failure(.invalidJson) }
+                switch parseFaceAppearance(faceObj) {
+                case .success(let face):
+                    entry.faces[index] = face
+                case .failure(let failure):
+                    return .failure(failure)
+                }
+            }
+        }
+        return .success(entry)
+    }
+
+    /// Android `parseFaceAppearance` (kt:319-349).
+    /// `color` needs at least 4 components or the
+    /// whole colour is white; a non-array colour
+    /// throws uncaught on Android, fails closed
+    /// here (flagged).
+    private static func parseFaceAppearance(
+        _ obj: [String: Any]
+    ) -> Result<StudioPlanFaceAppearance, StudioPlanParseFailure> {
+        var face = StudioPlanFaceAppearance()
+        face.textureId = parseUuid(obj["textureId"])
+            ?? StudioPlanFaceAppearance.blankTextureId
+        if let rawColor = obj["color"] {
+            guard let colorArr = rawColor as? [Any] else {
+                return .failure(.invalidJson)
+            }
+            if colorArr.count >= 4 {
+                face.color = (0..<4).map {
+                    jsonFloat(colorArr[$0]) ?? 1
+                }
+            }
+        }
+        face.repeatU = jsonFloat(obj["repeatU"]) ?? face.repeatU
+        face.repeatV = jsonFloat(obj["repeatV"]) ?? face.repeatV
+        face.glow = jsonFloat(obj["glow"]) ?? face.glow
+        face.offsetU = jsonFloat(obj["offsetU"]) ?? face.offsetU
+        face.offsetV = jsonFloat(obj["offsetV"]) ?? face.offsetV
+        face.rotation =
+            jsonFloat(obj["rotation"]) ?? face.rotation
+        face.fullbright =
+            jsonBool(obj["fullbright"]) ?? face.fullbright
+        face.materialId = parseUuid(obj["materialId"])
+        face.bumpiness =
+            jsonInt(obj["bumpiness"]) ?? face.bumpiness
+        face.shininess =
+            jsonInt(obj["shininess"]) ?? face.shininess
+        face.texGen = jsonInt(obj["texGen"]) ?? face.texGen
+        face.hasMedia = jsonBool(obj["hasMedia"]) ?? face.hasMedia
+        face.mediaReservedFlags =
+            jsonInt(obj["mediaReservedFlags"])
+            ?? face.mediaReservedFlags
+        return .success(face)
+    }
+
+    /// Android `parseUuid` (kt:375-379): blank or
+    /// unparseable = nil, and the nil UUID itself
+    /// also reads as nil here (callers substitute
+    /// their Android fallback). Kotlin's
+    /// `UUID.fromString` is more lenient about
+    /// component widths than `UUID(uuidString:)`
+    /// (flagged).
+    private static func parseUuid(_ raw: Any?) -> UUID? {
+        guard let text = raw as? String else { return nil }
+        let trimmed = text.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              let uuid = UUID(uuidString: trimmed),
+              uuid != UUID(uuid: (
+                  0, 0, 0, 0, 0, 0, 0, 0,
+                  0, 0, 0, 0, 0, 0, 0, 0))
+        else { return nil }
+        return uuid
     }
 
     /// JSON integer or nil: booleans, fractions, and

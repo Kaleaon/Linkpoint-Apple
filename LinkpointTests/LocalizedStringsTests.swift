@@ -1542,7 +1542,10 @@ final class StudioPlanPluralLocaleTests: XCTestCase {
             body.scale,
             StudioPlanVec3(x: 0.5, y: 0.5, z: 0.5))
         XCTAssertEqual(body.flags, StudioPlanPrimFlags())
-        XCTAssertEqual(body.undecodedSections, [])
+        XCTAssertNil(body.light)
+        XCTAssertNil(body.lightImage)
+        XCTAssertNil(body.flexible)
+        XCTAssertNil(body.textures)
         // No prims key is an empty body list, not a failure.
         XCTAssertEqual(
             StudioPlanPrimBodyCodec.parse("{}"),
@@ -1581,11 +1584,13 @@ final class StudioPlanPluralLocaleTests: XCTestCase {
         XCTAssertTrue(bodies[0].flags.usePhysics)
         XCTAssertFalse(bodies[0].flags.isPhantom)
         XCTAssertFalse(bodies[0].flags.castShadows)
-        // Undecoded sections in Android field order,
-        // not file order.
+        // Present-but-empty sections decode to the
+        // Android per-field defaults.
+        XCTAssertEqual(bodies[0].light, StudioPlanLight())
         XCTAssertEqual(
-            bodies[0].undecodedSections,
-            ["light", "textures"])
+            bodies[0].textures, StudioPlanTextureEntry())
+        XCTAssertNil(bodies[0].lightImage)
+        XCTAssertNil(bodies[0].flexible)
         // Blank name falls back; unknown preset infers
         // from params with the hole nibble masked
         // (33 & 0x0F == 1, path 32 -> tube).
@@ -1632,5 +1637,73 @@ final class StudioPlanPluralLocaleTests: XCTestCase {
               bodies.count == 1
         else { return XCTFail("expected one prim body") }
         XCTAssertEqual(bodies[0].rotation, .identity)
+    }
+
+    func testStudioPlanPrimBodyAppearanceSections() {
+        let json = #"{"prims":[{"#
+            + #""light":{"colorR":0.5,"radius":"9","#
+            + #""falloff":0.25},"#
+            + #""lightImage":{"texture":"nope","#
+            + #""focus":0.5},"#
+            + #""flexible":{"softness":3,"gravity":0.1,"#
+            + #""force":[1,2]},"#
+            + #""textures":{"default":{"#
+            + #""textureId":"5748decc-f629-461c-9a36-"#
+            + #""a35a221fe21f","color":[1,0.5,0],"#
+            + #""repeatU":2,"fullbright":true,"#
+            + #""texGen":2},"faces":{"1":{"#
+            + #""color":[0,0,0,0.5],"glow":0.25},"#
+            + #""-1":{},"x":{}}}}]}"#
+        guard case .success(let bodies) =
+            StudioPlanPrimBodyCodec.parse(json),
+              bodies.count == 1
+        else { return XCTFail("expected one prim body") }
+        let body = bodies[0]
+        XCTAssertEqual(body.light?.colorR, 0.5)
+        XCTAssertEqual(body.light?.colorG, 1)
+        // A string radius falls back to 10.
+        XCTAssertEqual(body.light?.radius, 10)
+        XCTAssertEqual(body.light?.falloff, 0.25)
+        // Invalid spotlight texture = nil UUID =
+        // not a spotlight; FOV defaults to pi/2.
+        XCTAssertNil(body.lightImage?.texture)
+        XCTAssertEqual(body.lightImage?.isSpotlight, false)
+        XCTAssertEqual(
+            body.lightImage?.fov ?? 0, Float.pi / 2,
+            accuracy: 0.0001)
+        XCTAssertEqual(body.lightImage?.focus, 0.5)
+        XCTAssertEqual(body.flexible?.softness, 3)
+        XCTAssertEqual(body.flexible?.gravity, 0.1)
+        XCTAssertEqual(body.flexible?.drag, 2)
+        XCTAssertEqual(
+            body.flexible?.force,
+            StudioPlanVec3(x: 1, y: 2, z: 0))
+        // A 3-component colour is white, not partial.
+        XCTAssertEqual(
+            body.textures?.defaultFace.color, [1, 1, 1, 1])
+        XCTAssertEqual(
+            body.textures?.defaultFace.textureId,
+            StudioPlanFaceAppearance.blankTextureId)
+        XCTAssertEqual(body.textures?.defaultFace.repeatU, 2)
+        XCTAssertEqual(
+            body.textures?.defaultFace.fullbright, true)
+        XCTAssertEqual(body.textures?.defaultFace.texGen, 2)
+        XCTAssertNil(body.textures?.defaultFace.materialId)
+        // Negative/non-integer face keys are skipped.
+        XCTAssertEqual(body.textures?.faces.count, 1)
+        XCTAssertEqual(
+            body.textures?.faces[1]?.color, [0, 0, 0, 0.5])
+        XCTAssertEqual(body.textures?.faces[1]?.glow, 0.25)
+        // Non-object section shapes fail closed.
+        for bad in [
+            #"{"prims":[{"flexible":{"force":1}}]}"#,
+            #"{"prims":[{"textures":{"faces":{"1":2}}}]}"#,
+            #"{"prims":[{"textures":{"default":{"#
+                + #""color":"red"}}}]}"#,
+        ] {
+            XCTAssertEqual(
+                StudioPlanPrimBodyCodec.parse(bad),
+                .failure(.invalidJson), bad)
+        }
     }
 }
