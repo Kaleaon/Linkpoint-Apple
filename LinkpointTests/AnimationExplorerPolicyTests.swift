@@ -326,4 +326,66 @@ final class AnimationExplorerPolicyTests: XCTestCase {
         coordinator.clearLocalPreviewAnimation()
         XCTAssertNil(coordinator.selfLocalPreviewAnimationId)
     }
+
+    private actor FetchCounter {
+        private(set) var decoded = 0
+        private(set) var started: [UUID] = []
+        func noteDecoded() { decoded += 1 }
+        func noteStarted(_ id: UUID) { started.append(id) }
+    }
+
+    private struct FetchBoom: Error {}
+
+    func testFetchMissingEmptyAndNilRequestsDecodeNothing() async throws {
+        let counter = FetchCounter()
+        try await AnimationExplorerPolicy.fetchMissingAnimations(
+            missingIds: [],
+            request: { _ in true },
+            onDecoded: { Task { await counter.noteDecoded() } }
+        )
+        try await AnimationExplorerPolicy.fetchMissingAnimations(
+            missingIds: [animA, animB],
+            request: { _ in nil },
+            onDecoded: { Task { await counter.noteDecoded() } }
+        )
+        let decoded = await counter.decoded
+        XCTAssertEqual(decoded, 0)
+    }
+
+    func testFetchMissingCountsSuccessesAndIsolatesErrors() async throws {
+        let counter = FetchCounter()
+        let boomId = UUID(uuidString: "cccccccc-cccc-cccc-cccc-cccccccccccc")!
+        try await AnimationExplorerPolicy.fetchMissingAnimations(
+            missingIds: [animA, boomId, animB],
+            request: { id in
+                if id == boomId { throw FetchBoom() }
+                return id == animA
+            },
+            onDecoded: { Task { await counter.noteDecoded() } }
+        )
+        // animA succeeded, animB returned false, boom threw:
+        // exactly one incremental decode callback.
+        try await Task.sleep(nanoseconds: 50_000_000)
+        let decoded = await counter.decoded
+        XCTAssertEqual(decoded, 1)
+    }
+
+    func testFetchMissingFansOutBeforeAwaiting() async throws {
+        let counter = FetchCounter()
+        let ids = (0..<5).map { _ in UUID() }
+        try await AnimationExplorerPolicy.fetchMissingAnimations(
+            missingIds: ids,
+            request: { id in
+                await counter.noteStarted(id)
+                try await Task.sleep(nanoseconds: 20_000_000)
+                return true
+            },
+            onDecoded: { Task { await counter.noteDecoded() } }
+        )
+        let started = await counter.started
+        XCTAssertEqual(Set(started), Set(ids))
+        try await Task.sleep(nanoseconds: 50_000_000)
+        let decoded = await counter.decoded
+        XCTAssertEqual(decoded, ids.count)
+    }
 }

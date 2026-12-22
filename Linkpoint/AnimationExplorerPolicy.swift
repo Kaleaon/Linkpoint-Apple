@@ -459,6 +459,60 @@ public enum AnimationExplorerPolicy {
         }
     }
 
+    // Mirror cycle 898 / session 1740: parallel
+    // missing-animation fetch, Android
+    // AnimationExplorerLogic.fetchMissingAnimations
+    // (PR #2970, read live @7fc2aa68). Fan out every
+    // request before awaiting, await concurrently,
+    // onDecoded incrementally per success, per-item
+    // errors isolated, cancellation propagates
+    // (caller cancellation cancels the fan-out).
+    // Nil = Android null Deferred (no fetch issued),
+    // throw = failed Result, true = Result.isSuccess.
+    // Asset-fetch/drawer caller still owed, disclosed;
+    // seam only, no caller claimed.
+
+    /// Fans out `request` for every id in `missingIds` before
+    /// awaiting any result, then awaits them concurrently,
+    /// invoking `onDecoded` incrementally as each fetch
+    /// succeeds. Nil results are skipped, per-item errors are
+    /// isolated, and cancellation propagates to the caller.
+    public static func fetchMissingAnimations(
+        missingIds: [UUID],
+        request: @Sendable @escaping (UUID) async throws -> Bool?,
+        onDecoded: @Sendable @escaping () -> Void
+    ) async throws {
+        guard !missingIds.isEmpty else { return }
+        // Fan out first: every request is issued before any
+        // result is awaited, matching Android's mapNotNull
+        // over Deferreds ahead of coroutineScope.
+        let pending = missingIds.map { animId in
+            Task { try await request(animId) }
+        }
+        try await withTaskCancellationHandler {
+            try await withThrowingTaskGroup(of: Void.self) { group in
+                for task in pending {
+                    group.addTask {
+                        do {
+                            if try await task.value == true {
+                                onDecoded()
+                            }
+                        } catch is CancellationError {
+                            throw CancellationError()
+                        } catch {
+                            // Per-item failure isolated: one bad
+                            // animation never blocks the others.
+                        }
+                    }
+                }
+                try await group.waitForAll()
+            }
+        } onCancel: {
+            for task in pending { task.cancel() }
+        }
+        try Task.checkCancellation()
+    }
+
     /// Formats a compact relative age label such as `"Just now"`, `"2m ago"`,
     /// `"1h ago"`, `"3d ago"`, or `"—"`.
     public static func formatRelativeAge(startedAtMs: Int64, nowMs: Int64) -> String {
