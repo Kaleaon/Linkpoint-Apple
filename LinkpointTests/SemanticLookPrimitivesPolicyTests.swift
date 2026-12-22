@@ -1413,3 +1413,47 @@ final class DesktopFloaterHostPolicyTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(committed.yDp, 0)
     }
 }
+
+// Session 1780: desktop modal overlay gate + metrics.
+final class DesktopModalOverlayPolicyTests: XCTestCase {
+    func testModalOverlayGateNeedsAllThree() {
+        typealias P = DesktopFloaterCompositionPolicy
+        XCTAssertTrue(P.shouldShowModal(
+            hasTitle: true, hasDismissHandler: true,
+            hasContent: true))
+        XCTAssertFalse(P.shouldShowModal(
+            hasTitle: false, hasDismissHandler: true,
+            hasContent: true))
+        XCTAssertFalse(P.shouldShowModal(
+            hasTitle: true, hasDismissHandler: false,
+            hasContent: true))
+        XCTAssertFalse(P.shouldShowModal(
+            hasTitle: true, hasDismissHandler: true,
+            hasContent: false))
+    }
+
+    func testModalMetricsAndIdentifiersVerbatim() {
+        typealias P = DesktopFloaterCompositionPolicy
+        XCTAssertEqual(P.modalMaxWidthDp, 720)
+        XCTAssertEqual(P.modalContentMaxHeightDp, 680)
+        XCTAssertEqual(P.loginModalMinWidthDp, 420)
+        XCTAssertEqual(P.loginModalMaxWidthDp, 960)
+        XCTAssertEqual(P.loginModalMaxHeightDp, 760)
+        XCTAssertEqual(P.loginModalPaddingDp, 24)
+        XCTAssertEqual(
+            P.modalIdentifier,
+            "desktop_modal_overlay_dialog")
+        XCTAssertEqual(
+            P.modalContentIdentifier,
+            "desktop_modal_overlay_content")
+        XCTAssertEqual(
+            P.loginModalBackdropIdentifier,
+            "desktop_login_modal_backdrop")
+        XCTAssertEqual(
+            P.loginModalContainerIdentifier,
+            "desktop_login_modal_container")
+        XCTAssertEqual(
+            P.modalCloseAccessibilityLabelKey,
+            "desktop_floater_modal_close_cd")
+    }
+}

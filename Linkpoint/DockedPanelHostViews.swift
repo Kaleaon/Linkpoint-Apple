@@ -4379,3 +4379,123 @@ private struct DesktopFloaterWindowView<Content: View>:
                     })
     }
 }
+
+// MARK: - Desktop modal overlay (session 1780)
+//
+// SwiftUI modal surfaces consuming the s1778/s1779
+// composition policy metrics/identifiers (Android
+// DesktopFloatersHost.kt:280-354 @8618db36): the
+// overlay dialog renders only when title, dismiss
+// handler, and content are ALL present
+// (shouldShowModal); the login container is the
+// centred >=1440dp overlay surface. iOS parameters:
+// single window, touch-first -- 44pt close target,
+// scrim tap dismisses, card capped by the policy
+// metrics inside the caller's safe area. Close label
+// is caller-localised (policy key
+// desktop_floater_modal_close_cd). Root wiring +
+// menu-bar/taskbar views still owed.
+// UNVERIFIED-ON-APPLE (no Xcode here).
+
+struct DesktopModalOverlayView<Content: View>: View {
+    let title: String?
+    var onDismiss: (() -> Void)?
+    var closeLabel: String
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        if DesktopFloaterCompositionPolicy.shouldShowModal(
+            hasTitle: title != nil,
+            hasDismissHandler: onDismiss != nil,
+            hasContent: true
+        ), let title, let onDismiss {
+            ZStack {
+                Color.black.opacity(0.45)
+                    .ignoresSafeArea()
+                    .onTapGesture { onDismiss() }
+                    .accessibilityHidden(true)
+                VStack(spacing: 0) {
+                    HStack(spacing: 0) {
+                        Text(title)
+                            .fontWeight(.semibold)
+                            .lineLimit(1)
+                            .frame(
+                                maxWidth: .infinity,
+                                alignment: .leading)
+                        Button {
+                            onDismiss()
+                        } label: {
+                            Image(systemName: "xmark")
+                                .frame(
+                                    width: 44, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .accessibilityLabel(closeLabel)
+                    }
+                    .frame(height: 44)
+                    .padding(.leading, 12)
+                    content()
+                        .frame(
+                            maxWidth: .infinity,
+                            maxHeight: CGFloat(
+                                DesktopFloaterCompositionPolicy
+                                    .modalContentMaxHeightDp))
+                        .accessibilityIdentifier(
+                            DesktopFloaterCompositionPolicy
+                                .modalContentIdentifier)
+                }
+                .frame(
+                    maxWidth: CGFloat(
+                        DesktopFloaterCompositionPolicy
+                            .modalMaxWidthDp))
+                .background(.regularMaterial)
+                .clipShape(
+                    RoundedRectangle(cornerRadius: 12))
+                .padding(24)
+            }
+            .accessibilityIdentifier(
+                DesktopFloaterCompositionPolicy
+                    .modalIdentifier)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(title)
+        }
+    }
+}
+
+struct DesktopLoginModalContainerView<Content: View>:
+    View
+{
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.45)
+                .ignoresSafeArea()
+                .accessibilityHidden(true)
+            content()
+                .frame(
+                    minWidth: CGFloat(
+                        DesktopFloaterCompositionPolicy
+                            .loginModalMinWidthDp),
+                    maxWidth: CGFloat(
+                        DesktopFloaterCompositionPolicy
+                            .loginModalMaxWidthDp),
+                    maxHeight: CGFloat(
+                        DesktopFloaterCompositionPolicy
+                            .loginModalMaxHeightDp))
+                .background(.regularMaterial)
+                .clipShape(
+                    RoundedRectangle(cornerRadius: 12))
+                .accessibilityIdentifier(
+                    DesktopFloaterCompositionPolicy
+                        .loginModalContainerIdentifier)
+        }
+        .padding(
+            CGFloat(
+                DesktopFloaterCompositionPolicy
+                    .loginModalPaddingDp))
+        .accessibilityIdentifier(
+            DesktopFloaterCompositionPolicy
+                .loginModalBackdropIdentifier)
+    }
+}
