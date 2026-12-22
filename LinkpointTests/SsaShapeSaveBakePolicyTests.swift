@@ -246,3 +246,91 @@ final class ShapeSyncFallbackLabelsTests: XCTestCase {
                 L10n.Shell.Outfits.errorRebakeUnavailable))
     }
 }
+
+final class AppearanceXmlLabelsTests: XCTestCase {
+    private func raw(_ key: String) -> String { key }
+
+    func testErrorKindsStayDistinct() {
+        let texts = [
+            AppearanceXmlLabels.errorText(
+                .emptyInput, resolved: raw),
+            AppearanceXmlLabels.errorText(
+                .malformed, resolved: raw),
+            AppearanceXmlLabels.errorText(
+                .tooLarge, resolved: raw),
+            AppearanceXmlLabels.errorText(
+                .unsupportedVersion, resolved: raw),
+        ]
+        XCTAssertEqual(Set(texts).count, texts.count)
+        XCTAssertTrue(texts[2].contains("512 KB"))
+        XCTAssertTrue(texts[3].contains("1.0"))
+    }
+
+    func testReadErrorReasonVerbatim() {
+        let text = AppearanceXmlLabels.errorText(
+            .readFailed(reason: "50% {count}"),
+            resolved: raw)
+        XCTAssertEqual(
+            text, "Could not read shape XML: 50% {count}")
+    }
+
+    func testCountsClampNegative() {
+        let text = AppearanceXmlLabels.counts(
+            changed: -3, unchanged: 5,
+            locale: Locale(identifier: "en_US"),
+            resolved: raw)
+        XCTAssertEqual(text, "0 changed · 5 unchanged sliders")
+    }
+
+    func testApplyButtonCount() {
+        let text = AppearanceXmlLabels.applyButton(
+            changed: 12,
+            locale: Locale(identifier: "en_US"),
+            resolved: raw)
+        XCTAssertEqual(text, "Apply to Draft (12)")
+    }
+
+    func testCategoryHeaderAndBlankRefusal() {
+        XCTAssertEqual(
+            AppearanceXmlLabels.categoryHeader(
+                category: " Body ", changed: 2,
+                locale: Locale(identifier: "en_US"),
+                resolved: raw),
+            "Body (2 changed)")
+        XCTAssertNil(AppearanceXmlLabels.categoryHeader(
+            category: "  ", changed: 2,
+            locale: Locale(identifier: "en_US"),
+            resolved: raw))
+    }
+
+    func testDisclosureDirection() {
+        XCTAssertEqual(
+            AppearanceXmlLabels.disclosureLabel(
+                category: "Head", expanded: true,
+                resolved: raw),
+            "Collapse Head")
+        XCTAssertEqual(
+            AppearanceXmlLabels.disclosureLabel(
+                category: "Head", expanded: false,
+                resolved: raw),
+            "Expand Head")
+    }
+
+    func testUnpackNotOwnerAndBlankRefusal() {
+        XCTAssertEqual(
+            AppearanceXmlLabels.unpackNotOwner(
+                name: "Box %1$s", resolved: raw),
+            "You do not have permission to unpack "
+                + "\"Box %1$s\".")
+        XCTAssertNil(AppearanceXmlLabels.unpackNotOwner(
+            name: "", resolved: raw))
+    }
+
+    func testBadTemplateDegradesToEnglish() {
+        let text = AppearanceXmlLabels.counts(
+            changed: 1, unchanged: 2,
+            locale: Locale(identifier: "en_US"),
+            resolved: { _ in "{changed} %1$d" })
+        XCTAssertEqual(text, "1 changed · 2 unchanged sliders")
+    }
+}

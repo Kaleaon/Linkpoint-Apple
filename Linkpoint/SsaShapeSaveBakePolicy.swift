@@ -433,3 +433,224 @@ struct ShapeSyncFallbackLabels: Equatable {
         return trimmed
     }
 }
+
+// Session 1729 (iOS): appearance-XML import/export +
+// unpack-not-owner labels (Android 6566fcfa remainder,
+// c890 staged; cancel reuses generic iOS cancel, Sun/Moon
+// Metal wording still owed). Seam only, no caller yet:
+// single-window sheet + document picker parameters.
+enum AppearanceXmlImportError: Equatable {
+    case emptyInput
+    case emptyParams
+    case invalidSchema
+    case malformed
+    case tooLarge
+    case unsupportedVersion
+    case readFailed(reason: String)
+}
+
+enum AppearanceXmlLabels {
+    static let englishExportFailed =
+        "Could not export shape XML: {reason}"
+    static let englishApplied =
+        "Applied {count} imported shape sliders to draft"
+    static let englishApplyButton = "Apply to Draft ({count})"
+    static let englishCategoryHeader =
+        "{category} ({changed} changed)"
+    static let englishCounts =
+        "{changed} changed · {unchanged} unchanged sliders"
+    static let englishCollapse = "Collapse {category}"
+    static let englishExpand = "Expand {category}"
+    static let englishReadError =
+        "Could not read shape XML: {reason}"
+    static let englishUnpackNotOwner =
+        "You do not have permission to unpack \"{name}\"."
+
+    /// Plain (slot-free) label; blank/raw-key/placeholder
+    /// catalog values degrade to the English floor.
+    static func plain(
+        _ key: String,
+        english: String,
+        resolved: (String) -> String
+    ) -> String {
+        let value = resolved(key).trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !value.isEmpty, value != key,
+              !value.contains("{"), !value.contains("%"),
+              value.unicodeScalars.allSatisfy({
+                  !CharacterSet.controlCharacters.contains($0)
+              })
+        else { return english }
+        return value
+    }
+
+    static func errorText(
+        _ error: AppearanceXmlImportError,
+        resolved: (String) -> String
+    ) -> String {
+        switch error {
+        case .emptyInput:
+            return plain(
+                L10n.Shell.Outfits.appearanceXmlImportEmptyInput.rawValue,
+                english: "Selected XML file is empty.",
+                resolved: resolved)
+        case .emptyParams:
+            return plain(
+                L10n.Shell.Outfits.appearanceXmlImportEmptyParams.rawValue,
+                english: "Selected XML file contains no "
+                    + "recognized shape parameters.",
+                resolved: resolved)
+        case .invalidSchema:
+            return plain(
+                L10n.Shell.Outfits.appearanceXmlImportInvalidSchema.rawValue,
+                english: "Selected XML file is not a valid "
+                    + "Firestorm linden_genepool shape.",
+                resolved: resolved)
+        case .malformed:
+            return plain(
+                L10n.Shell.Outfits.appearanceXmlImportMalformed.rawValue,
+                english: "Selected file is not valid XML.",
+                resolved: resolved)
+        case .tooLarge:
+            return plain(
+                L10n.Shell.Outfits.appearanceXmlImportTooLarge.rawValue,
+                english: "Selected XML file exceeds the "
+                    + "512 KB safety limit.",
+                resolved: resolved)
+        case .unsupportedVersion:
+            return plain(
+                L10n.Shell.Outfits.appearanceXmlImportUnsupportedVersion.rawValue,
+                english: "Unsupported linden_genepool XML "
+                    + "version. Expected version 1.0.",
+                resolved: resolved)
+        case let .readFailed(reason):
+            return fill(
+                resolved(
+                    L10n.Shell.Outfits.appearanceXmlImportReadError.rawValue),
+                english: englishReadError,
+                slots: ["reason": clean(reason) ?? "unknown"])
+        }
+    }
+
+    static func counts(
+        changed: Int,
+        unchanged: Int,
+        locale: Locale,
+        resolved: (String) -> String
+    ) -> String {
+        fill(
+            resolved(L10n.Shell.Outfits.appearanceXmlImportCounts.rawValue),
+            english: englishCounts,
+            slots: [
+                "changed": grouped(max(0, changed), locale),
+                "unchanged": grouped(max(0, unchanged), locale),
+            ])
+    }
+
+    static func applyButton(
+        changed: Int,
+        locale: Locale,
+        resolved: (String) -> String
+    ) -> String {
+        fill(
+            resolved(
+                L10n.Shell.Outfits.appearanceXmlImportApplyButton.rawValue),
+            english: englishApplyButton,
+            slots: ["count": grouped(max(0, changed), locale)])
+    }
+
+    /// nil for a blank/control category: the caller omits
+    /// the header rather than announcing a dangling label.
+    static func categoryHeader(
+        category: String,
+        changed: Int,
+        locale: Locale,
+        resolved: (String) -> String
+    ) -> String? {
+        guard let name = clean(category) else { return nil }
+        return fill(
+            resolved(
+                L10n.Shell.Outfits.appearanceXmlImportCategoryHeader.rawValue),
+            english: englishCategoryHeader,
+            slots: [
+                "category": name,
+                "changed": grouped(max(0, changed), locale),
+            ])
+    }
+
+    static func disclosureLabel(
+        category: String,
+        expanded: Bool,
+        resolved: (String) -> String
+    ) -> String? {
+        guard let name = clean(category) else { return nil }
+        return fill(
+            resolved(expanded
+                ? L10n.Shell.Outfits.appearanceXmlImportCollapseCatCd.rawValue
+                : L10n.Shell.Outfits.appearanceXmlImportExpandCatCd.rawValue),
+            english: expanded ? englishCollapse : englishExpand,
+            slots: ["category": name])
+    }
+
+    /// nil for a blank/control item name: never announce
+    /// a dangling quoted placeholder.
+    static func unpackNotOwner(
+        name: String,
+        resolved: (String) -> String
+    ) -> String? {
+        guard let item = clean(name) else { return nil }
+        return fill(
+            resolved(L10n.Shell.Inventory.unpackNotOwner.rawValue),
+            english: englishUnpackNotOwner,
+            slots: ["name": item])
+    }
+
+    static func clean(_ raw: String) -> String? {
+        let value = raw.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !value.isEmpty, value.count <= 200,
+              value.unicodeScalars.allSatisfy({
+                  !CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        return value
+    }
+
+    static func grouped(_ value: Int, _ locale: Locale) -> String {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        formatter.locale = locale
+        return formatter.string(from: NSNumber(value: value))
+            ?? String(value)
+    }
+
+    /// Template must carry each slot exactly once and no
+    /// stray %/brace; otherwise the English floor is used.
+    /// Substitution is by range, so a %-bearing name is
+    /// rendered verbatim, never re-interpreted.
+    static func fill(
+        _ template: String,
+        english: String,
+        slots: [String: String]
+    ) -> String {
+        func valid(_ text: String) -> Bool {
+            guard !text.contains("%") else { return false }
+            var rest = text
+            for slot in slots.keys {
+                let token = "{\(slot)}"
+                guard rest.components(separatedBy: token).count == 2
+                else { return false }
+                rest = rest.replacingOccurrences(
+                    of: token, with: "")
+            }
+            return !rest.contains("{") && !rest.contains("}")
+        }
+        var result = valid(template) ? template : english
+        for (slot, value) in slots {
+            if let range = result.range(of: "{\(slot)}") {
+                result.replaceSubrange(range, with: value)
+            }
+        }
+        return result
+    }
+}
