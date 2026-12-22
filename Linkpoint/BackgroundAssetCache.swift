@@ -272,6 +272,10 @@ final class BackgroundAssetCacheEngine {
         let selfIdProvider: () -> UUID?
         let hooks: AvatarPrefetchHooks
         let pollIntervalMs: Int64
+        /// Live avatar cap, re-read every poll so a
+        /// tier change applies without restarting the
+        /// prefetcher (mirror cycle 901).
+        let maxAvatarsProvider: () -> Int
     }
 
     private let cacheManager: AssetCacheManager
@@ -355,13 +359,17 @@ final class BackgroundAssetCacheEngine {
         sceneProvider: @escaping () -> BackgroundAssetSceneSource?,
         selfIdProvider: @escaping () -> UUID?,
         hooks: AvatarPrefetchHooks,
-        pollIntervalMs: Int64 = defaultPrefetchPollMs
+        pollIntervalMs: Int64 = defaultPrefetchPollMs,
+        maxAvatarsProvider: @escaping () -> Int = {
+            BackgroundAssetCacheEngine.defaultPrefetchMaxAvatars
+        }
     ) {
         let config = PrefetchConfig(
             sceneProvider: sceneProvider,
             selfIdProvider: selfIdProvider,
             hooks: hooks,
-            pollIntervalMs: pollIntervalMs
+            pollIntervalMs: pollIntervalMs,
+            maxAvatarsProvider: maxAvatarsProvider
         )
         let shouldSchedule = stateLock.withLock { () -> Bool in
             prefetchConfig = config
@@ -412,7 +420,7 @@ final class BackgroundAssetCacheEngine {
             let da = $0.worldPosition - anchorPos
             let db = $1.worldPosition - anchorPos
             return simd_length_squared(da) < simd_length_squared(db)
-        }.prefix(maxAvatars)
+        }.prefix(max(0, maxAvatars))
 
         var seenMeshes = Set<UUID>()
         var seenMaterials = Set<UUID>()
@@ -613,7 +621,11 @@ final class BackgroundAssetCacheEngine {
                 return true
             }
             guard shouldPrefetch else { return }
-            _ = self.prefetchAvatarAssets(scene: scene, selfId: config.selfIdProvider(), hooks: config.hooks)
+            _ = self.prefetchAvatarAssets(
+                scene: scene,
+                selfId: config.selfIdProvider(),
+                hooks: config.hooks,
+                maxAvatars: config.maxAvatarsProvider())
         }
         timer.resume()
         prefetchTimer = timer

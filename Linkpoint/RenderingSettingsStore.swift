@@ -526,9 +526,11 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     }
 
     /// Avatar-prefetch cap for the current tier
-    /// (constrained 8, default 24). Exposed for the
-    /// background-cache prefetch caller, which does not
-    /// exist on iOS yet; no caller is claimed.
+    /// (constrained 8, default 24). The background-
+    /// cache prefetcher now takes this as its live
+    /// maxAvatarsProvider (mirror cycle 901, re-read
+    /// every poll); the live scene caller that starts
+    /// the prefetcher is still owed, none claimed.
     var avatarPrefetchMaxAvatars: Int {
         ReactivePreloadingPolicy.avatarPrefetchMaxAvatars(
             isConstrainedTier: isConstrainedDeviceTier)

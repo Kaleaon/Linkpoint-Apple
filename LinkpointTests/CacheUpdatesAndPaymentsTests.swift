@@ -2106,3 +2106,20 @@ final class CacheSwitchRootTargetLabelsTests: XCTestCase {
             "internal app cache")
     }
 }
+
+// Mirror cycle 901: avatar-prefetch reactive cap wiring.
+// The timer re-reads maxAvatarsProvider every poll; a
+// negative provider value must clamp, never trap.
+final class AvatarPrefetchCapTests: XCTestCase {
+    func testDefaultCapIs24() {
+        XCTAssertEqual(
+            BackgroundAssetCacheEngine.defaultPrefetchMaxAvatars,
+            24)
+        XCTAssertEqual(
+            ReactivePreloadingPolicy.avatarPrefetchMaxAvatars(
+                isConstrainedTier: false), 24)
+        XCTAssertEqual(
+            ReactivePreloadingPolicy.avatarPrefetchMaxAvatars(
+                isConstrainedTier: true), 8)
+    }
+}
