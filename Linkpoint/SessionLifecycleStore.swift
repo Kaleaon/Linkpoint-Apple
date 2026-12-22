@@ -589,6 +589,11 @@ final class SessionLifecycleStore {
     private(set) var gridSimulatorFeatureLists:
         [String: [String]] = [:]
     private(set) var gridLoginMaxAgentGroups: Int?
+    /// c914: monotonic generation for producer
+    /// inputs; advanced on every clear so a late
+    /// async completion from an earlier session
+    /// or grid is dropped, never repopulated.
+    private(set) var gridInputGeneration: Int = 0
 
     // MARK: - Wave 3: Endpoint Security, MFA Hardening, Redaction & Handover
 
@@ -1040,7 +1045,24 @@ final class SessionLifecycleStore {
     /// value clears it, so stages arriving in any order
     /// never clobber each other. Feature values must be
     /// genuine Booleans (s1753, no string coercion).
+    /// c914: token an async producer stage captures
+    /// at start and passes back on completion.
+    func gridCapabilityInputToken()
+        -> GridCapabilityInputToken914
+    {
+        GridCapabilityInputToken914(
+            generation: gridInputGeneration,
+            gridKey: lastGridKey)
+    }
+
+    /// c914: token nil is the synchronous same-stage
+    /// path (existing callers/tests); async producers
+    /// must pass the token captured at stage start.
+    /// Returns false when a stale completion is
+    /// dropped (logout / grid switch since capture).
+    @discardableResult
     func applyGridCapabilityInputs(
+        token: GridCapabilityInputToken914? = nil,
         seedCapabilityUrl: String?,
         openSimExtras: [String: String]?,
         simulatorFeatureBooleans: [String: Bool]?,
@@ -1048,7 +1070,15 @@ final class SessionLifecycleStore {
         simulatorFeatureNumbers: [String: Double]? = nil,
         simulatorFeatureLists: [String: [String]]? = nil,
         loginMaxAgentGroups: Int?? = nil
-    ) {
+    ) -> Bool {
+        if let token,
+            GridCapabilityInputGuard914.decide(
+                captured: token,
+                currentGeneration: gridInputGeneration,
+                currentGridKey: lastGridKey) != .accept
+        {
+            return false
+        }
         if let seedCapabilityUrl {
             gridSeedCapabilityUrl = seedCapabilityUrl
         }
@@ -1075,12 +1105,16 @@ final class SessionLifecycleStore {
         if let loginMaxAgentGroups {
             gridLoginMaxAgentGroups = loginMaxAgentGroups
         }
+        return true
     }
 
     /// c913: drop every grid input (logout / grid switch)
     /// so one grid's seed/extras/features never leak
     /// into the next login's profile.
     func clearGridCapabilityInputs() {
+        gridInputGeneration =
+            GridCapabilityInputGuard914
+            .generationAfterClear(gridInputGeneration)
         gridSeedCapabilityUrl = ""
         gridOpenSimExtras = [:]
         gridHasOpenSimExtras = false
