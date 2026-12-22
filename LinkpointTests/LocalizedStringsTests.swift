@@ -1415,4 +1415,111 @@ final class StudioPlanPluralLocaleTests: XCTestCase {
             preflightParcel(name: " Home ", ownerId: me),
             required: 1).parcelName, " Home ")
     }
+
+    func testStudioPlanEnvelopeDefaults() {
+        // Empty plan: name/root defaults, no textures.
+        XCTAssertEqual(
+            StudioPlanEnvelopeCodec.parse("{}"),
+            .success(StudioPlanEnvelope(
+                name: "Studio Plan", primCount: 0,
+                rootIndex: 0, localTextures: [])))
+        // Blank name defaults; padded name trims; an
+        // empty plan's claimed root is forced to 0.
+        XCTAssertEqual(
+            StudioPlanEnvelopeCodec.parse(
+                #"{"name":"  ","rootIndex":7,"prims":[]}"#),
+            .success(StudioPlanEnvelope(
+                name: "Studio Plan", primCount: 0,
+                rootIndex: 0, localTextures: [])))
+        XCTAssertEqual(
+            StudioPlanEnvelopeCodec.parse(
+                #"{"name":"  Cottage ","prims":[{},{}],"#
+                    + #""rootIndex":1}"#),
+            .success(StudioPlanEnvelope(
+                name: "Cottage", primCount: 2,
+                rootIndex: 1, localTextures: [])))
+    }
+
+    func testStudioPlanEnvelopeFailuresInAndroidOrder() {
+        XCTAssertEqual(
+            StudioPlanEnvelopeCodec.parse("  \n "),
+            .failure(.emptyFile))
+        XCTAssertEqual(
+            StudioPlanEnvelopeCodec.parse("{nope"),
+            .failure(.invalidJson))
+        // Root must be an object, prims an array.
+        XCTAssertEqual(
+            StudioPlanEnvelopeCodec.parse("[1,2]"),
+            .failure(.invalidJson))
+        XCTAssertEqual(
+            StudioPlanEnvelopeCodec.parse(#"{"prims":{}}"#),
+            .failure(.invalidJson))
+        XCTAssertEqual(
+            StudioPlanEnvelopeCodec.parse(#"{"version":2}"#),
+            .failure(.unsupportedSchemaVersion(
+                version: 2, expectedVersion: 1)))
+        // Non-integer versions default to current
+        // (Android intOrNull), never fail.
+        XCTAssertEqual(
+            StudioPlanEnvelopeCodec.parse(
+                #"{"version":"2"}"#),
+            .success(StudioPlanEnvelope(
+                name: "Studio Plan", primCount: 0,
+                rootIndex: 0, localTextures: [])))
+        XCTAssertEqual(
+            StudioPlanEnvelopeCodec.parse(
+                #"{"prims":[{}],"rootIndex":1}"#),
+            .failure(.rootIndexOutOfRange(
+                rootIndex: 1, primCount: 1)))
+        XCTAssertEqual(
+            StudioPlanEnvelopeCodec.parse(
+                #"{"prims":[{}],"rootIndex":-1}"#),
+            .failure(.rootIndexOutOfRange(
+                rootIndex: -1, primCount: 1)))
+        // Root beats a bad local texture (Android order).
+        XCTAssertEqual(
+            StudioPlanEnvelopeCodec.parse(
+                #"{"prims":[{}],"rootIndex":9,"#
+                    + #""localTextures":[{"localTextureId":"x"}]}"#),
+            .failure(.rootIndexOutOfRange(
+                rootIndex: 9, primCount: 1)))
+    }
+
+    func testStudioPlanEnvelopeLocalTextures() {
+        let id = "11111111-2222-3333-4444-555555555555"
+        let parsed = StudioPlanEnvelopeCodec.parse(
+            #"{"prims":[{}],"localTextures":[{"#
+                + #""localTextureId":" \#(id) ","#
+                + #""name":"  Sign ","#
+                + #""imageBytesBase64":"aGk="},{"#
+                + #""localTextureId":"\#(id)"}]}"#)
+        XCTAssertEqual(parsed, .success(StudioPlanEnvelope(
+            name: "Studio Plan", primCount: 1, rootIndex: 0,
+            localTextures: [
+                StudioPlanLocalTexture(
+                    localTextureId: UUID(uuidString: id)!,
+                    name: "Sign",
+                    imageBytes: Data("hi".utf8)),
+                StudioPlanLocalTexture(
+                    localTextureId: UUID(uuidString: id)!,
+                    name: "Studio Texture",
+                    imageBytes: Data()),
+            ])))
+        // Missing/blank/malformed ids are the typed
+        // failure, not a crash or a guessed UUID.
+        for bad in [#"{}"#, #"{"localTextureId":" "}"#,
+                    #"{"localTextureId":"nope"}"#] {
+            XCTAssertEqual(
+                StudioPlanEnvelopeCodec.parse(
+                    #"{"localTextures":[\#(bad)]}"#),
+                .failure(.invalidLocalTextureId))
+        }
+        // Malformed base64 fails closed typed (Android
+        // throws uncaught; flagged tightening).
+        XCTAssertEqual(
+            StudioPlanEnvelopeCodec.parse(
+                #"{"localTextures":[{"localTextureId":"\#(id)","#
+                    + #""imageBytesBase64":"!!"}]}"#),
+            .failure(.invalidJson))
+    }
 }

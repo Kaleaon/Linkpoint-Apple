@@ -7430,3 +7430,174 @@ enum StudioPlanPreflightPolicy {
         return false
     }
 }
+
+// MARK: - Studio plan envelope (session 1771)
+
+/// Typed `.pfs` parse failures — Android
+/// `StudioPlanParseFailure` (StudioPlanRezzer.kt:114-120
+/// @0c5697a4), case for case. The wizard renders these
+/// through the c916 failure labels; raw parser prose
+/// never reaches the sheet.
+enum StudioPlanParseFailure: Equatable, Error {
+    case emptyFile
+    case invalidJson
+    case unsupportedSchemaVersion(version: Int, expectedVersion: Int)
+    case rootIndexOutOfRange(rootIndex: Int, primCount: Int)
+    case invalidLocalTextureId
+}
+
+/// Embedded local texture payload inside a `.pfs` plan —
+/// Android `StudioPlanLocalTexture` (kt:47-63).
+struct StudioPlanLocalTexture: Equatable {
+    let localTextureId: UUID
+    let name: String
+    let imageBytes: Data
+}
+
+/// The validated envelope of a `.pfs` studio plan: name,
+/// prim count, root index, and embedded local textures.
+/// This is NOT a full plan decode — prim bodies
+/// (params/textures/light/flexible) are not parsed here
+/// and remain owed before any rez; the envelope is what
+/// the wizard needs to name the plan, feed
+/// `StudioPlanPreflightPolicy` its required prim count,
+/// and quote local-texture uploads. A plan whose prim
+/// entries are malformed passes the envelope and must
+/// still fail at prim decode, never rez on envelope
+/// success alone.
+struct StudioPlanEnvelope: Equatable {
+    let name: String
+    let primCount: Int
+    let rootIndex: Int
+    let localTextures: [StudioPlanLocalTexture]
+}
+
+/// Envelope half of Android `StudioPlanCodec.parse`
+/// (kt:141-183 + parseLocalTexture kt:351-358), same
+/// validation order: empty, invalid JSON, schema
+/// version, name default, root range, local textures —
+/// so a file failing both root and texture checks
+/// reports the root first, as Android does.
+enum StudioPlanEnvelopeCodec {
+    static let currentSchemaVersion = 1
+
+    static func parse(
+        _ rawJson: String
+    ) -> Result<StudioPlanEnvelope, StudioPlanParseFailure> {
+        let trimmed = rawJson.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return .failure(.emptyFile) }
+        guard let data = trimmed.data(using: .utf8),
+              let root = (try? JSONSerialization.jsonObject(
+                  with: data)) as? [String: Any]
+        else { return .failure(.invalidJson) }
+        // Android intOrNull: a missing or non-integer
+        // version (string, bool, fraction) defaults to
+        // the current schema instead of failing —
+        // preserved and flagged; a future schema bump
+        // must revisit string versions.
+        let version = jsonInt(root["version"])
+            ?? currentSchemaVersion
+        guard version == currentSchemaVersion else {
+            return .failure(.unsupportedSchemaVersion(
+                version: version,
+                expectedVersion: currentSchemaVersion))
+        }
+        let rawName = (root["name"] as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = (rawName?.isEmpty == false)
+            ? rawName! : "Studio Plan"
+        // Android `.jsonArray` on a non-array throws
+        // uncaught; iOS fails closed as invalidJson
+        // instead of crashing the wizard (flagged
+        // tightening, same for localTextures below).
+        let prims: [Any]
+        if let rawPrims = root["prims"] {
+            guard let array = rawPrims as? [Any] else {
+                return .failure(.invalidJson)
+            }
+            prims = array
+        } else {
+            prims = []
+        }
+        let rootIndex = jsonInt(root["rootIndex"]) ?? 0
+        if !prims.isEmpty,
+           !(0..<prims.count).contains(rootIndex) {
+            return .failure(.rootIndexOutOfRange(
+                rootIndex: rootIndex, primCount: prims.count))
+        }
+        var localTextures: [StudioPlanLocalTexture] = []
+        if let rawTextures = root["localTextures"] {
+            guard let array = rawTextures as? [Any] else {
+                return .failure(.invalidJson)
+            }
+            for entry in array {
+                guard let obj = entry as? [String: Any] else {
+                    return .failure(.invalidJson)
+                }
+                switch parseLocalTexture(obj) {
+                case .success(let texture):
+                    localTextures.append(texture)
+                case .failure(let failure):
+                    return .failure(failure)
+                }
+            }
+        }
+        return .success(StudioPlanEnvelope(
+            name: name,
+            primCount: prims.count,
+            // Android: an empty plan's root is 0
+            // whatever the file claimed.
+            rootIndex: prims.isEmpty ? 0 : rootIndex,
+            localTextures: localTextures))
+    }
+
+    private static func parseLocalTexture(
+        _ obj: [String: Any]
+    ) -> Result<StudioPlanLocalTexture, StudioPlanParseFailure> {
+        let rawId = (obj["localTextureId"] as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let rawId, !rawId.isEmpty,
+              let id = UUID(uuidString: rawId)
+        else { return .failure(.invalidLocalTextureId) }
+        let rawName = (obj["name"] as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = (rawName?.isEmpty == false)
+            ? rawName! : "Studio Texture"
+        let bytes: Data
+        if let rawEncoded = obj["imageBytesBase64"] {
+            guard let encoded = rawEncoded as? String else {
+                return .failure(.invalidJson)
+            }
+            if encoded.trimmingCharacters(
+                in: .whitespacesAndNewlines).isEmpty {
+                bytes = Data()
+            } else if let decoded = Data(
+                base64Encoded: encoded) {
+                bytes = decoded
+            } else {
+                // Android's Base64 decoder throws
+                // uncaught here; fail closed typed.
+                return .failure(.invalidJson)
+            }
+        } else {
+            bytes = Data()
+        }
+        return .success(StudioPlanLocalTexture(
+            localTextureId: id, name: name, imageBytes: bytes))
+    }
+
+    /// JSON integer or nil: booleans and fractions are
+    /// not integers (Android `intOrNull` parity).
+    private static func jsonInt(_ value: Any?) -> Int? {
+        guard let number = value as? NSNumber,
+              String(cString: number.objCType) != "c"
+        else { return nil }
+        let double = number.doubleValue
+        guard double == double.rounded(),
+              double >= Double(Int.min),
+              double <= Double(Int.max)
+        else { return nil }
+        return number.intValue
+    }
+}
