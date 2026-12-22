@@ -652,3 +652,70 @@ final class PoseStandSheetReconcile910Tests: XCTestCase {
         XCTAssertTrue(dispatcher.flushOnForeground().isEmpty)
     }
 }
+
+
+final class PoseStandDispatchMount1756Tests: XCTestCase {
+    func testActivateEffectsOrderThroughDispatcher() {
+        let controller = PoseStandController()
+        let transition = controller.activate(
+            stance: .armsUpward, currentAoEnabled: true)
+        var dispatcher = PoseStandDispatcher910()
+        let effects = dispatcher.submit(
+            PoseStandDispatchPlan910(
+                sequence: 1,
+                effects: PoseStandSheetReconcile910.effects(
+                    for: transition)),
+            sceneActive: true)
+        XCTAssertEqual(effects.first, .setAoEnabled(false))
+        XCTAssertEqual(effects.last, .persistPreferences)
+        XCTAssertTrue(effects.contains(
+            .animation(
+                id: PoseStandStance.armsUpward.animationId,
+                start: true)))
+    }
+
+    func testBackgroundDefersAndForegroundFlushesOnce() {
+        let controller = PoseStandController()
+        _ = controller.activate(
+            stance: .tPose, currentAoEnabled: false)
+        let transition = controller.selectStance(.neutralSit)
+        var dispatcher = PoseStandDispatcher910()
+        XCTAssertTrue(dispatcher.submit(
+            PoseStandDispatchPlan910(
+                sequence: 1,
+                effects: PoseStandSheetReconcile910.effects(
+                    for: transition)),
+            sceneActive: false).isEmpty)
+        XCTAssertEqual(
+            dispatcher.flushOnForeground().last,
+            .persistPreferences)
+        XCTAssertTrue(dispatcher.flushOnForeground().isEmpty)
+    }
+
+    func testDeactivateRestoresAoAfterStanceStop() {
+        let controller = PoseStandController()
+        _ = controller.activate(
+            stance: .tPose, currentAoEnabled: true)
+        let effects = PoseStandSheetReconcile910.effects(
+            for: controller.deactivate())
+        let stopIndex = effects.firstIndex(of: .animation(
+            id: PoseStandStance.tPose.animationId,
+            start: false))
+        let restoreIndex = effects.firstIndex(
+            of: .setAoEnabled(true))
+        XCTAssertNotNil(stopIndex)
+        XCTAssertNotNil(restoreIndex)
+        if let stopIndex, let restoreIndex {
+            XCTAssertLessThan(stopIndex, restoreIndex)
+        }
+    }
+
+    func testAutoStandTogglePersistsOnly() {
+        let controller = PoseStandController()
+        let effects = PoseStandSheetReconcile910.effects(
+            for: controller.setAutoStand(true))
+        XCTAssertEqual(effects, [.persistPreferences])
+        XCTAssertTrue(
+            controller.state.autoStandOnShapeStudio)
+    }
+}

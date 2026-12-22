@@ -683,8 +683,8 @@ struct PoseStandSheetView: View {
                         get: { autoStand },
                         set: { value in
                             autoStand = value
-                            PoseStandPreferencesStore()
-                                .saveAutoStand(value)
+                            clientAoAdapter
+                                .setPoseStandAutoStand(value)
                         }))
                     .accessibilityIdentifier(
                         "pose_stand_auto_stand_toggle")

@@ -1709,6 +1709,8 @@ struct WorldViewportHostView: View {
             }
             .onChange(of: scenePhase) { _, phase in
                 controller.handleScenePhase(phase)
+                clientAoAdapter.setPoseStandSceneActive(
+                    phase == .active)
                 syncGyroTracking(sceneActive: phase == .active)
                 if phase == .active {
                     _ = pipForegroundTracker.sceneBecameVisible()

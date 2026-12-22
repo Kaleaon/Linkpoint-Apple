@@ -120,6 +120,152 @@ final class ClientAoSessionAdapter {
     @ObservationIgnored private weak var inventoryStore: CommerceInventoryStore?
     @ObservationIgnored private let controller = ClientAoController()
 
+    // MARK: - Pose Stand dispatch mount (s1756)
+
+    /// Local-preview stance while offline/deferred, nil
+    /// when the stand is dispatched to the session.
+    private(set) var poseStandPreviewId: UUID?
+
+    /// The c910 dispatcher lives here, not in the sheet:
+    /// the adapter outlives sheet dismissal, so the
+    /// caller-monotonic sequence never resets on
+    /// re-present and a background-deferred plan can
+    /// flush on foreground with no sheet up. Mapped
+    /// presets (7 stances) route through
+    /// PoseStandController + PoseStandDispatcher910;
+    /// the 4 unmapped legacy presets keep the direct
+    /// adapter path and never write a stance.
+    @ObservationIgnored private var poseStandController =
+        PoseStandPreferencesStore().makeController()
+    @ObservationIgnored private var poseStandDispatcher =
+        PoseStandDispatcher910()
+    @ObservationIgnored private var poseStandSequence = 0
+    @ObservationIgnored private var poseStandSceneActive = true
+    @ObservationIgnored private var lastAoProfile: ClientAoProfile?
+    @ObservationIgnored private var pendingPoseStandPreset:
+        ClientAoPoseStandPreset?
+    @ObservationIgnored private var pendingPoseStandProfile:
+        ClientAoProfile?
+    @ObservationIgnored private var pendingPoseStandStopAll = false
+
+    /// Host scenePhase feed: background defers dispatch
+    /// (coalesced to latest), foreground flushes once.
+    func setPoseStandSceneActive(_ active: Bool) {
+        poseStandSceneActive = active
+        guard active else { return }
+        let effects = poseStandDispatcher.flushOnForeground()
+        guard !effects.isEmpty else { return }
+        applyPoseStandEffects(
+            effects,
+            preset: pendingPoseStandPreset,
+            profile: pendingPoseStandProfile,
+            stopAllBeforeStart: pendingPoseStandStopAll)
+        pendingPoseStandPreset = nil
+        pendingPoseStandProfile = nil
+        pendingPoseStandStopAll = false
+    }
+
+    /// Auto-Stand toggle through the controller so the
+    /// persisted value and controller state never split.
+    func setPoseStandAutoStand(_ enabled: Bool) {
+        let transition = poseStandController.setAutoStand(enabled)
+        _ = dispatchPoseStand(
+            transition, preset: runtime.poseStandPreset,
+            profile: lastAoProfile, stopAllBeforeStart: false)
+    }
+
+    @discardableResult
+    private func dispatchPoseStand(
+        _ transition: PoseStandTransition,
+        preset: ClientAoPoseStandPreset?,
+        profile: ClientAoProfile?,
+        stopAllBeforeStart: Bool
+    ) -> Bool {
+        poseStandSequence += 1
+        let plan = PoseStandDispatchPlan910(
+            sequence: poseStandSequence,
+            effects: PoseStandSheetReconcile910.effects(
+                for: transition))
+        let effects = poseStandDispatcher.submit(
+            plan, sceneActive: poseStandSceneActive)
+        guard !effects.isEmpty else {
+            pendingPoseStandPreset = preset
+            pendingPoseStandProfile = profile
+            pendingPoseStandStopAll = stopAllBeforeStart
+            return false
+        }
+        pendingPoseStandPreset = nil
+        pendingPoseStandProfile = nil
+        pendingPoseStandStopAll = false
+        applyPoseStandEffects(
+            effects, preset: preset, profile: profile,
+            stopAllBeforeStart: stopAllBeforeStart)
+        return true
+    }
+
+    private func applyPoseStandEffects(
+        _ effects: [PoseStandDispatchEffect910],
+        preset: ClientAoPoseStandPreset?,
+        profile: ClientAoProfile?,
+        stopAllBeforeStart: Bool
+    ) {
+        var stopAllPending = stopAllBeforeStart
+        var restoreAo = false
+        for effect in effects {
+            switch effect {
+            case .setAoEnabled(false):
+                if let preset {
+                    _ = controller.suspendForPoseStand(
+                        preset: preset)
+                }
+                runtime.playingAssetId = nil
+                runtime.playingName = nil
+            case .setAoEnabled(true):
+                restoreAo = true
+            case .animation(let id, let start):
+                if start, stopAllPending {
+                    inventoryStore?.stopAllAnimations()
+                    stopAllPending = false
+                }
+                if start {
+                    inventoryStore?.startAnimation(
+                        id: id.uuidString.lowercased())
+                } else {
+                    inventoryStore?.stopAnimation(
+                        id: id.uuidString.lowercased())
+                }
+            case .localPreview(let id):
+                poseStandPreviewId = id
+            case .clearLocalPreview:
+                poseStandPreviewId = nil
+            case .persistPreferences:
+                PoseStandPreferencesStore().save(
+                    state: poseStandController.state)
+            }
+        }
+        if poseStandController.state.active {
+            if let preset {
+                _ = controller.suspendForPoseStand(
+                    preset: preset)
+            }
+            runtime.poseStandActive = true
+            runtime.poseStandPreset =
+                preset ?? runtime.poseStandPreset
+            runtime.playingAssetId = nil
+            runtime.playingName = nil
+        } else {
+            // Clear suspension even when AO was off (no
+            // setAoEnabled(true) effect was emitted).
+            controller.resumeFromPoseStand()
+            runtime.poseStandActive = false
+            runtime.poseStandPreset = nil
+            if restoreAo || profile != nil,
+                let profile = profile ?? lastAoProfile {
+                reevaluate(profile: profile)
+            }
+        }
+    }
+
     // MARK: - Session cycle
 
     /// Attach the inventory/animation store once the login state becomes `.connected`.
@@ -127,6 +273,10 @@ final class ClientAoSessionAdapter {
         self.inventoryStore = store
         isConnected = true
         _ = controller.reset()
+        poseStandController =
+            PoseStandPreferencesStore().makeController()
+        poseStandDispatcher = PoseStandDispatcher910()
+        poseStandPreviewId = nil
         runtime = ClientAoRuntimeState()
         lastError = nil
     }
@@ -141,6 +291,12 @@ final class ClientAoSessionAdapter {
         }
         inventoryStore = nil
         isConnected = false
+        _ = poseStandController.onDisconnected()
+        poseStandDispatcher = PoseStandDispatcher910()
+        poseStandPreviewId = nil
+        pendingPoseStandPreset = nil
+        pendingPoseStandProfile = nil
+        pendingPoseStandStopAll = false
         _ = controller.reset()
         runtime = ClientAoRuntimeState()
         lastLocomotion = ClientAoLocomotionState()
@@ -228,6 +384,7 @@ final class ClientAoSessionAdapter {
         selectSlot: ClientAoSlot? = nil,
         selectAssetId: UUID? = nil
     ) -> [(UUID, Bool)] {
+        lastAoProfile = profile
         lastLocomotion = locomotion
         let (updates, newRuntime) = controller.evaluate(
             profile: profile,
@@ -277,6 +434,17 @@ final class ClientAoSessionAdapter {
             }
             return selectPoseStandPreset(preset)
         }
+        if let stance = preset.stance {
+            let transition = poseStandController.activate(
+                stance: stance,
+                currentAoEnabled:
+                    lastAoProfile?.enabled ?? runtime.enabled,
+                connected: true)
+            return dispatchPoseStand(
+                transition, preset: preset,
+                profile: lastAoProfile,
+                stopAllBeforeStart: true)
+        }
         _ = controller.suspendForPoseStand(preset: preset)
         inventoryStore.stopAllAnimations()
         inventoryStore.startAnimation(id: preset.assetId.uuidString.lowercased())
@@ -301,6 +469,29 @@ final class ClientAoSessionAdapter {
         if runtime.poseStandPreset == preset {
             return true
         }
+        if let stance = preset.stance,
+            poseStandController.state.active {
+            let transition =
+                poseStandController.selectStance(
+                    stance, connected: true)
+            return dispatchPoseStand(
+                transition, preset: preset,
+                profile: lastAoProfile,
+                stopAllBeforeStart: false)
+        }
+        if preset.stance == nil,
+            poseStandController.state.active {
+            // Mapped -> unmapped: release the controller
+            // stand first, then the legacy path below
+            // suspends AO again for the extra preset.
+            _ = dispatchPoseStand(
+                poseStandController.deactivate(
+                    connected: true),
+                preset: runtime.poseStandPreset,
+                profile: lastAoProfile,
+                stopAllBeforeStart: false)
+            return startPoseStand(preset: preset)
+        }
         if let previous = runtime.poseStandPreset ?? controller.poseStandPreset {
             inventoryStore.stopAnimation(id: previous.assetId.uuidString.lowercased())
         }
@@ -313,6 +504,18 @@ final class ClientAoSessionAdapter {
     /// Exit Pose Stand mode, stop the active fitting pose, and re-evaluate
     /// `profile` so an enabled Client AO resumes automatically.
     func stopPoseStand(profile: ClientAoProfile) {
+        lastAoProfile = profile
+        if poseStandController.state.active {
+            _ = dispatchPoseStand(
+                poseStandController.deactivate(
+                    connected: isConnected
+                        && (inventoryStore?.isConnected
+                            ?? false)),
+                preset: runtime.poseStandPreset,
+                profile: profile,
+                stopAllBeforeStart: false)
+            return
+        }
         guard runtime.poseStandActive || controller.isPoseStandSuspended else { return }
         let activePreset = runtime.poseStandPreset ?? controller.poseStandPreset
         controller.resumeFromPoseStand()
