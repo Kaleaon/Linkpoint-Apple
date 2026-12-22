@@ -65,6 +65,26 @@ struct WorldBillboardLabelSettings: Codable, Equatable, Hashable {
         )
         return copy
     }
+
+    /// Session 1788: Privacy Shield effective copy
+    /// (Android PrivacyShieldState.effectiveShowHoverText
+    /// / effectiveShowAvatarNameplates, with the saved
+    /// name-tag mode as the saved nameplate pref). While
+    /// the shield is active hover text and name tags are
+    /// suppressed; the saved settings are never mutated,
+    /// so turning the shield off restores them exactly.
+    /// RLVa @shownames is not yet fed to the billboard
+    /// projector (unchanged, still owed) -- this gate is
+    /// shield-only and does not claim RLVa precedence.
+    func effective(
+        privacyShieldActive: Bool
+    ) -> WorldBillboardLabelSettings {
+        guard privacyShieldActive else { return self }
+        var copy = self
+        copy.showHoverText = false
+        copy.nameTagMode = .off
+        return copy
+    }
 }
 
 /// Kind of 3D in-world billboard label.

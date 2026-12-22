@@ -1300,6 +1300,12 @@ protocol WorldRenderEngine: AnyObject {
     var hudOverlayRevision: UInt64 { get }
     var hasVisibleHuds: Bool { get }
     var nameTagSettings: WorldBillboardLabelSettings { get set }
+    /// Session 1788: live Privacy Shield effective state
+    /// fed by the host; gates billboard labels through
+    /// effectiveNameTagSettings without mutating the
+    /// saved nameTagSettings.
+    var privacyShieldActive: Bool { get set }
+    var effectiveNameTagSettings: WorldBillboardLabelSettings { get }
     var hasVisibleInWorldLabels: Bool { get }
     var resourcePool: SharedRenderResourcePool { get }
     var skyConfig: WorldSkyConfig { get set }
@@ -3770,10 +3776,23 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         }
     }
 
+    var privacyShieldActive: Bool = false {
+        didSet {
+            if privacyShieldActive != oldValue {
+                noteHudOverlayChanged()
+            }
+        }
+    }
+
+    var effectiveNameTagSettings: WorldBillboardLabelSettings {
+        nameTagSettings.effective(
+            privacyShieldActive: privacyShieldActive)
+    }
+
     var hasVisibleInWorldLabels: Bool {
         WorldBillboardLabelProjector.hasEligibleLabels(
             prims: scenePrims,
-            settings: nameTagSettings
+            settings: effectiveNameTagSettings
         )
     }
 

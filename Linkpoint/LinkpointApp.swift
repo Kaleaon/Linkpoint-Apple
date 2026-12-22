@@ -239,6 +239,12 @@ struct LinkpointApp: App {
                 // CRT host pref (mirror cycle 353, Root.kt:76,81):
                 // the shared pref feeds the environment value.
                 .environment(\.crtEffectsEnabled, crtEffects.isEnabled)
+                // Session 1788: effective Privacy Shield
+                // state for world consumers (billboard
+                // hover/nameplate gating in the host).
+                .environment(
+                    \.privacyShieldActive,
+                    privacyShieldState.isActive)
                 // Accessibility text scale (U-74, mirror cycle
                 // 43): the saved shell multiplier, published
                 // for scaled surfaces to read. System (1.0)

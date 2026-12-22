@@ -4082,6 +4082,61 @@ public struct PrivacyShieldState: Equatable, Sendable {
     public var isActive: Bool {
         manualEnabled || screenRecordingActive
     }
+
+    /// Android effectiveShowHoverText: saved pref AND
+    /// shield inactive; the saved pref is never mutated.
+    public func effectiveShowHoverText(
+        savedShowHoverText: Bool
+    ) -> Bool {
+        savedShowHoverText && !isActive
+    }
+
+    /// Android effectiveShowAvatarNameplates: saved pref
+    /// AND RLVa @shownames AND shield inactive.
+    public func effectiveShowAvatarNameplates(
+        savedShowAvatarNameplates: Bool,
+        rlvaAllowsNames: Bool
+    ) -> Bool {
+        savedShowAvatarNameplates && rlvaAllowsNames
+            && !isActive
+    }
+
+    /// Android effectiveShowChatBubbles: saved pref AND
+    /// RLVa @recvchat AND shield inactive.
+    public func effectiveShowChatBubbles(
+        savedShowChatBubbles: Bool,
+        rlvaCanReceiveChat: Bool
+    ) -> Bool {
+        savedShowChatBubbles && rlvaCanReceiveChat
+            && !isActive
+    }
+
+    /// Android effectiveHideLocation: RLVa @showloc OR
+    /// shield active; turning the shield off never
+    /// un-hides an RLVa-hidden location.
+    public func effectiveHideLocation(
+        rlvaHidesLocation: Bool
+    ) -> Bool {
+        rlvaHidesLocation || isActive
+    }
+}
+
+/// Session 1788: live effective Privacy Shield state
+/// carried down the view tree (manual pref OR screen
+/// capture, resolved once in LinkpointApp) so world
+/// consumers gate on it without re-reading prefs or
+/// the capture feed. Default false: surfaces outside
+/// the app root (previews, sheets) stay unshielded
+/// exactly as before this wiring.
+private struct PrivacyShieldActiveKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var privacyShieldActive: Bool {
+        get { self[PrivacyShieldActiveKey.self] }
+        set { self[PrivacyShieldActiveKey.self] = newValue }
+    }
 }
 
 /// Masked top-chrome balance (Android

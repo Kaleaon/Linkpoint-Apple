@@ -450,3 +450,63 @@ final class PrivacyShieldBanner1787Tests: XCTestCase {
     }
 }
 
+final class PrivacyShieldEffective1788Tests: XCTestCase {
+    func testHoverAndNameplateGates() {
+        let off = PrivacyShieldState()
+        let manual = PrivacyShieldState(manualEnabled: true)
+        let recording = PrivacyShieldState(
+            screenRecordingActive: true)
+        XCTAssertTrue(off.effectiveShowHoverText(
+            savedShowHoverText: true))
+        XCTAssertFalse(off.effectiveShowHoverText(
+            savedShowHoverText: false))
+        XCTAssertFalse(manual.effectiveShowHoverText(
+            savedShowHoverText: true))
+        XCTAssertFalse(recording.effectiveShowHoverText(
+            savedShowHoverText: true))
+        XCTAssertTrue(off.effectiveShowAvatarNameplates(
+            savedShowAvatarNameplates: true,
+            rlvaAllowsNames: true))
+        XCTAssertFalse(off.effectiveShowAvatarNameplates(
+            savedShowAvatarNameplates: true,
+            rlvaAllowsNames: false))
+        XCTAssertFalse(manual.effectiveShowAvatarNameplates(
+            savedShowAvatarNameplates: true,
+            rlvaAllowsNames: true))
+    }
+
+    func testBubbleAndLocationGates() {
+        let off = PrivacyShieldState()
+        let manual = PrivacyShieldState(manualEnabled: true)
+        XCTAssertTrue(off.effectiveShowChatBubbles(
+            savedShowChatBubbles: true,
+            rlvaCanReceiveChat: true))
+        XCTAssertFalse(off.effectiveShowChatBubbles(
+            savedShowChatBubbles: true,
+            rlvaCanReceiveChat: false))
+        XCTAssertFalse(manual.effectiveShowChatBubbles(
+            savedShowChatBubbles: true,
+            rlvaCanReceiveChat: true))
+        XCTAssertFalse(off.effectiveHideLocation(
+            rlvaHidesLocation: false))
+        XCTAssertTrue(off.effectiveHideLocation(
+            rlvaHidesLocation: true))
+        XCTAssertTrue(manual.effectiveHideLocation(
+            rlvaHidesLocation: false))
+    }
+
+    func testBillboardEffectiveCopyKeepsSaved() {
+        var saved = WorldBillboardLabelSettings.defaultSettings
+        saved.nameTagMode = .all
+        saved.showHoverText = true
+        let shielded = saved.effective(privacyShieldActive: true)
+        XCTAssertEqual(shielded.nameTagMode, .off)
+        XCTAssertFalse(shielded.showHoverText)
+        XCTAssertFalse(shielded.isAnyLabelEnabled)
+        XCTAssertEqual(saved.nameTagMode, .all)
+        XCTAssertTrue(saved.showHoverText)
+        XCTAssertEqual(
+            saved.effective(privacyShieldActive: false), saved)
+    }
+}
+

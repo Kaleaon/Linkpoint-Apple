@@ -753,7 +753,7 @@
                     prims: engine.scenePrims,
                     pose: engine.cameraPose,
                     viewportSize: SIMD2<Float>(vpW, vpH),
-                    settings: engine.nameTagSettings,
+                    settings: engine.effectiveNameTagSettings,
                     contentScale: Float(contentScale),
                     baseFontPointSize: Float(baseFontPointSize)
                 )

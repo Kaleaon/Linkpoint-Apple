@@ -1244,6 +1244,8 @@ struct WorldViewportHostView: View {
     @Environment(ViewerUriRouter.self) private var viewerUriRouter
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.locale) private var locale
+    @Environment(\.privacyShieldActive)
+    private var privacyShieldActive
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.openWorldAreaSearch) private var openWorldAreaSearch
@@ -1748,6 +1750,9 @@ struct WorldViewportHostView: View {
                 syncHostFromStores()
             }
             .onChange(of: renderingSettingsStore.nameTagSettings) { _, _ in
+                syncHostFromStores()
+            }
+            .onChange(of: privacyShieldActive) { _, _ in
                 syncHostFromStores()
             }
             .onChange(of: activeRegionName) { oldRegion, newRegion in
@@ -2512,6 +2517,8 @@ struct WorldViewportHostView: View {
         controller.engine?.updateStudioLight(
             cameraDirectorStore.studioLightState
         )
+        controller.engine?.privacyShieldActive =
+            privacyShieldActive
         controller.engine?.setHudSuppressedByUser(hideWornHudsLive)
         controller.bottomEnd.userHudHidden = hideWornHudsLive
         controller.engine?.updateSelfShapePreview(
