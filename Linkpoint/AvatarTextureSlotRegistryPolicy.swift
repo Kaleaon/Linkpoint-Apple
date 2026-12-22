@@ -31,6 +31,9 @@
 // UNVERIFIED-ON-APPLE (no Xcode); Appetize verdict owed (G-540-2).
 
 import Foundation
+#if canImport(CryptoKit)
+import CryptoKit
+#endif
 
 /// The 15 textured wearable kinds that own registry slots.
 /// Raw values are stable keys for the touch editor sheet grouping.
@@ -82,7 +85,9 @@ enum BakedTextureChannel: Int, CaseIterable, Equatable {
     /// within a kind. Alpha always last where present.
     var contributingKinds: [TextureWearableKind] {
         switch self {
-        case .head: return [.skin, .hair, .tattoo, .universal, .alpha]
+        // Android HEAD excludes hair (c903): hair bakes
+        // on the hair channel, never onto head.
+        case .head: return [.skin, .tattoo, .universal, .alpha]
         case .upper:
             return [.skin, .tattoo, .universal, .undershirt,
                     .gloves, .shirt, .jacket, .alpha]
@@ -355,6 +360,116 @@ enum LegacyBakeHashScopePolicy {
     ) -> [BakedTextureChannel] {
         BakedTextureChannel.allCases.filter {
             $0.contributingKinds.contains(kind)
+        }
+    }
+}
+
+
+// Mirror cycle 903 (iOS): MD5 bake-hash caller, the
+// caller half owed since c902. Byte-for-byte Android
+// LegacyBakeHasher.computeCacheHash @06182b08: v3
+// prefix, bake-index byte, then per contributing kind
+// in channel order each worn wearable's kind code +
+// effective id (assetId, or itemId when assetId is
+// the null UUID) as 16 big-endian bytes, then the
+// c902 scoped visual-param framing. MD5 digest bytes
+// become the UUID directly (Android ByteBuffer longs).
+// The host still supplies the wire-index table from
+// its shape-params source; no indices invented here.
+extension TextureWearableKind {
+    /// Android WearableType.code verbatim (Models.kt).
+    var wireCode: UInt8 {
+        switch self {
+        case .skin: return 1
+        case .hair: return 2
+        case .eyes: return 3
+        case .shirt: return 4
+        case .pants: return 5
+        case .shoes: return 6
+        case .socks: return 7
+        case .jacket: return 8
+        case .gloves: return 9
+        case .undershirt: return 10
+        case .underpants: return 11
+        case .skirt: return 12
+        case .alpha: return 13
+        case .tattoo: return 14
+        case .universal: return 16
+        }
+    }
+}
+
+/// One worn wearable as the bake hash sees it
+/// (Android WornWearable item/asset pair).
+struct LegacyBakeWornWearable: Equatable {
+    let itemId: UUID
+    let assetId: UUID
+
+    init(itemId: UUID,
+         assetId: UUID = AvatarTextureSlots.nullId) {
+        self.itemId = itemId
+        self.assetId = assetId
+    }
+}
+
+extension LegacyBakeHashScopePolicy {
+    static func uuidBytes(_ id: UUID) -> [UInt8] {
+        withUnsafeBytes(of: id.uuid) { Array($0) }
+    }
+
+    /// Deterministic cache hash for one channel.
+    /// Non-contributing kinds (hair for head, shirt
+    /// for head, shape/physics absent here) never
+    /// enter the digest, so editing them cannot
+    /// invalidate this channel's cached bake.
+    static func computeCacheHash(
+        channel: BakedTextureChannel,
+        wearables: [TextureWearableKind:
+            [LegacyBakeWornWearable]],
+        visualParams: [UInt8],
+        wireIndicesByKind: [TextureWearableKind: [Int]]
+    ) -> UUID {
+        var bytes = Array(hashVersionPrefix.utf8)
+        bytes.append(UInt8(channel.rawValue))
+        for kind in channel.contributingKinds {
+            for worn in wearables[kind] ?? [] {
+                bytes.append(kind.wireCode)
+                let effectiveId =
+                    worn.assetId != AvatarTextureSlots.nullId
+                    ? worn.assetId : worn.itemId
+                bytes.append(contentsOf: uuidBytes(effectiveId))
+            }
+        }
+        bytes.append(contentsOf: scopedParamBytes(
+            channel: channel,
+            visualParams: visualParams,
+            wireIndicesByKind: wireIndicesByKind))
+        #if canImport(CryptoKit)
+        let digest = Array(Insecure.MD5.hash(data: Data(bytes)))
+        return UUID(uuid: (
+            digest[0], digest[1], digest[2], digest[3],
+            digest[4], digest[5], digest[6], digest[7],
+            digest[8], digest[9], digest[10], digest[11],
+            digest[12], digest[13], digest[14], digest[15]))
+        #else
+        return AvatarTextureSlots.nullId
+        #endif
+    }
+
+    /// (bakeIndex, hash) for every channel, wire order
+    /// (Android computeAllHashes).
+    static func computeAllHashes(
+        wearables: [TextureWearableKind:
+            [LegacyBakeWornWearable]],
+        visualParams: [UInt8],
+        wireIndicesByKind: [TextureWearableKind: [Int]]
+    ) -> [(bakeIndex: Int, hash: UUID)] {
+        BakedTextureChannel.allCases.map { channel in
+            (bakeIndex: channel.rawValue,
+             hash: computeCacheHash(
+                channel: channel, wearables: wearables,
+                visualParams: visualParams,
+                wireIndicesByKind: wireIndicesByKind))
         }
     }
 }
