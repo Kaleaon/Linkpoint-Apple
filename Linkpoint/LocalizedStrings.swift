@@ -657,7 +657,20 @@ public enum LocalizedStrings {
         public static let timestampsChat = L10nKey(rawValue: "settings.timestamps_chat")
         public static let translateChat = L10nKey(rawValue: "settings.translate_chat")
         public static let voiceIndicator = L10nKey(rawValue: "settings.voice_indicator")
-        public static let allKeys: [L10nKey] = [chatPlayTypingAnimationSummaryOff, chatPlayTypingAnimationSummaryOn, chatPlayTypingAnimationTitle, chatSendImTypingIndicatorsSummaryOff, chatSendImTypingIndicatorsSummaryOn, chatSendImTypingIndicatorsTitle, chatSendLocalTypingIndicatorsSummaryOff, chatSendLocalTypingIndicatorsSummaryOn, chatSendLocalTypingIndicatorsTitle, advancedTechnical, audioMusicStream, autoplayMedia, autoresponseAway, autoresponseState, avatarComplexity, bandwidthLimit, batterySaver, browsePacks, cacheAndStorage, cacheCapacityMeter, cacheLocation, cacheSizeLimit, chatAndIm, chatChannelCommands, chatLogs, clearAll, clearCacheOnExit, clearHistory, colourPack, colourPalette, compactDensity, connectionDiagnostics, disconnect, diskCache, drawDistance, frameRateCap, graphicsAndPerformance, graphicsQuality, keepImLogs, keepLandmark, largeTypeContrast, layoutPack, mapTiles, markRead, masterVolume, maturityRating, meshCache, muteBlockList, navLayout, networkAndStorage, openCacheManager, openChat, openMedia, openMuteList, playStream, previewAll, privacyAndSafety, purgeDiskCache, rebuildNow, recent, reconnectGrid, releaseNotes, reportBug, restrainedLove, runProbe, savePreferences, scriptedPermissions, scripts, sendTyping, sessionInfo, shadowsLighting, sharedMedia, showAsOnline, simCircuit, simpleFriendly, soundAndVoice, soundCache, systemMatch, tcpTls, telemetryVerbosity, textureCache, timestampsChat, translateChat, voiceIndicator]
+        public static let estateTerrainErrorReadSelectedFile = L10nKey(rawValue: "settings_estate_admin_terrain_error_read_selected_file")
+        public static let estateTerrainErrorWriteSelectedFile = L10nKey(rawValue: "settings_estate_admin_terrain_error_write_selected_file")
+        public static let estateTerrainXferDownloadInitTimeout = L10nKey(rawValue: "settings_estate_admin_terrain_xfer_download_init_timeout")
+        public static let estateTerrainXferDownloadPacketTimeout = L10nKey(rawValue: "settings_estate_admin_terrain_xfer_download_packet_timeout")
+        public static let estateTerrainXferDownloadSizeExceeded = L10nKey(rawValue: "settings_estate_admin_terrain_xfer_download_size_exceeded")
+        public static let estateTerrainXferDownloadSizeExceededBytes = L10nKey(rawValue: "settings_estate_admin_terrain_xfer_download_size_exceeded_bytes")
+        public static let estateTerrainXferInvalidFileSize = L10nKey(rawValue: "settings_estate_admin_terrain_xfer_invalid_file_size")
+        public static let estateTerrainXferSessionDisconnected = L10nKey(rawValue: "settings_estate_admin_terrain_xfer_session_disconnected")
+        public static let estateTerrainXferSimulatorAbortedDownload = L10nKey(rawValue: "settings_estate_admin_terrain_xfer_simulator_aborted_download")
+        public static let estateTerrainXferSimulatorAbortedUpload = L10nKey(rawValue: "settings_estate_admin_terrain_xfer_simulator_aborted_upload")
+        public static let estateTerrainXferTruncatedHeaderPacket = L10nKey(rawValue: "settings_estate_admin_terrain_xfer_truncated_header_packet")
+        public static let estateTerrainXferUploadPacketStalled = L10nKey(rawValue: "settings_estate_admin_terrain_xfer_upload_packet_stalled")
+        public static let estateTerrainXferUploadTimeout = L10nKey(rawValue: "settings_estate_admin_terrain_xfer_upload_timeout")
+        public static let allKeys: [L10nKey] = [chatPlayTypingAnimationSummaryOff, chatPlayTypingAnimationSummaryOn, chatPlayTypingAnimationTitle, chatSendImTypingIndicatorsSummaryOff, chatSendImTypingIndicatorsSummaryOn, chatSendImTypingIndicatorsTitle, chatSendLocalTypingIndicatorsSummaryOff, chatSendLocalTypingIndicatorsSummaryOn, chatSendLocalTypingIndicatorsTitle, advancedTechnical, audioMusicStream, autoplayMedia, autoresponseAway, autoresponseState, avatarComplexity, bandwidthLimit, batterySaver, browsePacks, cacheAndStorage, cacheCapacityMeter, cacheLocation, cacheSizeLimit, chatAndIm, chatChannelCommands, chatLogs, clearAll, clearCacheOnExit, clearHistory, colourPack, colourPalette, compactDensity, connectionDiagnostics, disconnect, diskCache, drawDistance, frameRateCap, graphicsAndPerformance, graphicsQuality, keepImLogs, keepLandmark, largeTypeContrast, layoutPack, mapTiles, markRead, masterVolume, maturityRating, meshCache, muteBlockList, navLayout, networkAndStorage, openCacheManager, openChat, openMedia, openMuteList, playStream, previewAll, privacyAndSafety, purgeDiskCache, rebuildNow, recent, reconnectGrid, releaseNotes, reportBug, restrainedLove, runProbe, savePreferences, scriptedPermissions, scripts, sendTyping, sessionInfo, shadowsLighting, sharedMedia, showAsOnline, simCircuit, simpleFriendly, soundAndVoice, soundCache, systemMatch, tcpTls, telemetryVerbosity, textureCache, timestampsChat, translateChat, voiceIndicator, estateTerrainErrorReadSelectedFile, estateTerrainErrorWriteSelectedFile, estateTerrainXferDownloadInitTimeout, estateTerrainXferDownloadPacketTimeout, estateTerrainXferDownloadSizeExceeded, estateTerrainXferDownloadSizeExceededBytes, estateTerrainXferInvalidFileSize, estateTerrainXferSessionDisconnected, estateTerrainXferSimulatorAbortedDownload, estateTerrainXferSimulatorAbortedUpload, estateTerrainXferTruncatedHeaderPacket, estateTerrainXferUploadPacketStalled, estateTerrainXferUploadTimeout]
     }
 
     public enum Teleport {
@@ -6625,6 +6638,224 @@ struct DirectDeliveryErrorLabels: Equatable {
             in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed != rawKey,
               trimmed != androidKey,
+              !trimmed.contains("{"),
+              !trimmed.contains("\u{FFFD}"),
+              trimmed.unicodeScalars.allSatisfy({
+                  !CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        var rest = trimmed
+        for specifier in specifiers {
+            let parts = rest.components(separatedBy: specifier)
+            guard parts.count == 2 else { return nil }
+            rest = parts.joined()
+        }
+        guard !rest.contains("%") else { return nil }
+        return trimmed
+    }
+}
+
+
+// Session 1762 (iOS): typed terrain RAW xfer failures.
+// Android ddbbe67c split core failures into typed
+// objects with localized mappers (terrain Xfer half
+// here; studio-plan half still owed). iOS had no
+// TerrainRawXfer surface at all (code search 0), so
+// this lands the typed failure vocabulary verbatim
+// from core TerrainRawXferFailure plus the localized
+// labels seam over the 13 settings_estate_admin_
+// terrain_* catalog keys (x11, Android-localized).
+// Caller wiring (estate terrain tab RAW download /
+// upload over Xfer) is still owed -- no packet path
+// is invented here. Per-field English degradation:
+// plain fields refuse placeholders, templates must
+// carry exactly their specifiers.
+enum TerrainRawXferFailure: Equatable {
+    case downloadInitiateTimeout
+    case downloadPacketTimeout
+    case uploadTimeout
+    case invalidFileSize(actualBytes: Int, expectedBytes: Int)
+    case truncatedHeaderPacket
+    case downloadSizeExceeded(declaredBytes: Int?, maxBytes: Int)
+    case simulatorAbortedDownload(abortCode: Int)
+    case simulatorAbortedUpload(abortCode: Int)
+    case sessionDisconnected
+    case uploadPacketStalled(packetNumber: Int)
+}
+
+struct TerrainRawXferErrorLabels: Equatable {
+    var errorReadSelectedFile: String
+    var errorWriteSelectedFile: String
+    var downloadInitTimeout: String
+    var downloadPacketTimeout: String
+    var downloadSizeExceeded: String
+    var downloadSizeExceededBytes: String
+    var invalidFileSize: String
+    var sessionDisconnected: String
+    var simulatorAbortedDownload: String
+    var simulatorAbortedUpload: String
+    var truncatedHeaderPacket: String
+    var uploadPacketStalled: String
+    var uploadTimeout: String
+
+    static let english = TerrainRawXferErrorLabels(
+        errorReadSelectedFile:
+            "Unable to read the selected file.",
+        errorWriteSelectedFile:
+            "Unable to write to the selected file.",
+        downloadInitTimeout:
+            "Timed out waiting for the simulator to start "
+                + "the RAW terrain download.",
+        downloadPacketTimeout:
+            "Timed out receiving RAW terrain transfer "
+                + "packets from the simulator.",
+        downloadSizeExceeded:
+            "RAW terrain download exceeded the maximum "
+                + "allowed size.",
+        downloadSizeExceededBytes:
+            "RAW terrain download exceeded the maximum "
+                + "allowed size (%1$lld bytes).",
+        invalidFileSize:
+            "RAW terrain file must be exactly %1$lld "
+                + "bytes (got %2$lld bytes).",
+        sessionDisconnected:
+            "Session disconnected during the RAW terrain "
+                + "transfer.",
+        simulatorAbortedDownload:
+            "Simulator aborted the RAW terrain download "
+                + "(code %1$lld).",
+        simulatorAbortedUpload:
+            "Simulator aborted the RAW terrain upload "
+                + "(code %1$lld).",
+        truncatedHeaderPacket:
+            "RAW terrain transfer header packet was "
+                + "truncated.",
+        uploadPacketStalled:
+            "RAW terrain upload stalled waiting for "
+                + "confirmation of packet %1$lld.",
+        uploadTimeout:
+            "Timed out uploading the RAW terrain file "
+                + "to the simulator.")
+
+    func message(for failure: TerrainRawXferFailure) -> String {
+        switch failure {
+        case .downloadInitiateTimeout:
+            return downloadInitTimeout
+        case .downloadPacketTimeout:
+            return downloadPacketTimeout
+        case .uploadTimeout:
+            return uploadTimeout
+        case .invalidFileSize(let actualBytes, let expectedBytes):
+            // Android mapper passes (expected, actual):
+            // %1 is the required size, %2 what arrived.
+            return invalidFileSize
+                .replacingOccurrences(
+                    of: "%1$lld", with: String(expectedBytes))
+                .replacingOccurrences(
+                    of: "%2$lld", with: String(actualBytes))
+        case .truncatedHeaderPacket:
+            return truncatedHeaderPacket
+        case .downloadSizeExceeded(let declaredBytes, _):
+            // Android parity: byte count shown only when
+            // the simulator declared one; maxBytes is
+            // carried for callers, not rendered.
+            if let declaredBytes {
+                return downloadSizeExceededBytes
+                    .replacingOccurrences(
+                        of: "%1$lld",
+                        with: String(declaredBytes))
+            }
+            return downloadSizeExceeded
+        case .simulatorAbortedDownload(let abortCode):
+            return simulatorAbortedDownload
+                .replacingOccurrences(
+                    of: "%1$lld", with: String(abortCode))
+        case .simulatorAbortedUpload(let abortCode):
+            return simulatorAbortedUpload
+                .replacingOccurrences(
+                    of: "%1$lld", with: String(abortCode))
+        case .sessionDisconnected:
+            return sessionDisconnected
+        case .uploadPacketStalled(let packetNumber):
+            return uploadPacketStalled
+                .replacingOccurrences(
+                    of: "%1$lld", with: String(packetNumber))
+        }
+    }
+
+    static func localized(
+        in locale: Locale
+    ) -> TerrainRawXferErrorLabels {
+        resolve { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> TerrainRawXferErrorLabels {
+        func plain(
+            _ key: L10nKey, _ fallback: String
+        ) -> String {
+            clean(localized(key), rawKey: key.rawValue,
+                  specifiers: []) ?? fallback
+        }
+        func template(
+            _ key: L10nKey, _ specifiers: [String],
+            _ fallback: String
+        ) -> String {
+            clean(localized(key), rawKey: key.rawValue,
+                  specifiers: specifiers) ?? fallback
+        }
+        let e = english
+        let s = L10n.Settings.self
+        return TerrainRawXferErrorLabels(
+            errorReadSelectedFile: plain(
+                s.estateTerrainErrorReadSelectedFile,
+                e.errorReadSelectedFile),
+            errorWriteSelectedFile: plain(
+                s.estateTerrainErrorWriteSelectedFile,
+                e.errorWriteSelectedFile),
+            downloadInitTimeout: plain(
+                s.estateTerrainXferDownloadInitTimeout,
+                e.downloadInitTimeout),
+            downloadPacketTimeout: plain(
+                s.estateTerrainXferDownloadPacketTimeout,
+                e.downloadPacketTimeout),
+            downloadSizeExceeded: plain(
+                s.estateTerrainXferDownloadSizeExceeded,
+                e.downloadSizeExceeded),
+            downloadSizeExceededBytes: template(
+                s.estateTerrainXferDownloadSizeExceededBytes,
+                ["%1$lld"], e.downloadSizeExceededBytes),
+            invalidFileSize: template(
+                s.estateTerrainXferInvalidFileSize,
+                ["%1$lld", "%2$lld"], e.invalidFileSize),
+            sessionDisconnected: plain(
+                s.estateTerrainXferSessionDisconnected,
+                e.sessionDisconnected),
+            simulatorAbortedDownload: template(
+                s.estateTerrainXferSimulatorAbortedDownload,
+                ["%1$lld"], e.simulatorAbortedDownload),
+            simulatorAbortedUpload: template(
+                s.estateTerrainXferSimulatorAbortedUpload,
+                ["%1$lld"], e.simulatorAbortedUpload),
+            truncatedHeaderPacket: plain(
+                s.estateTerrainXferTruncatedHeaderPacket,
+                e.truncatedHeaderPacket),
+            uploadPacketStalled: template(
+                s.estateTerrainXferUploadPacketStalled,
+                ["%1$lld"], e.uploadPacketStalled),
+            uploadTimeout: plain(
+                s.estateTerrainXferUploadTimeout,
+                e.uploadTimeout))
+    }
+
+    private static func clean(
+        _ value: String, rawKey: String,
+        specifiers: [String]
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != rawKey,
               !trimmed.contains("{"),
               !trimmed.contains("\u{FFFD}"),
               trimmed.unicodeScalars.allSatisfy({

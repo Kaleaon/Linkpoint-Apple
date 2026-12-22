@@ -1014,3 +1014,112 @@ final class DirectDeliveryErrorLabelsTests: XCTestCase {
                        "Grid nicht unterstuetzt")
     }
 }
+
+
+final class TerrainRawXferErrorLabelsTests: XCTestCase {
+    func testEnglishMessagesForEveryFailure() {
+        let labels = TerrainRawXferErrorLabels.english
+        XCTAssertEqual(
+            labels.message(for: .downloadInitiateTimeout),
+            "Timed out waiting for the simulator to start "
+                + "the RAW terrain download.")
+        XCTAssertEqual(
+            labels.message(for: .uploadTimeout),
+            "Timed out uploading the RAW terrain file "
+                + "to the simulator.")
+        XCTAssertEqual(
+            labels.message(for: .invalidFileSize(
+                actualBytes: 12, expectedBytes: 100)),
+            "RAW terrain file must be exactly 100 bytes "
+                + "(got 12 bytes).")
+        XCTAssertEqual(
+            labels.message(for: .simulatorAbortedDownload(
+                abortCode: 7)),
+            "Simulator aborted the RAW terrain download "
+                + "(code 7).")
+        XCTAssertEqual(
+            labels.message(for: .uploadPacketStalled(
+                packetNumber: 42)),
+            "RAW terrain upload stalled waiting for "
+                + "confirmation of packet 42.")
+        XCTAssertEqual(
+            labels.message(for: .sessionDisconnected),
+            "Session disconnected during the RAW terrain "
+                + "transfer.")
+    }
+
+    func testSizeExceededShowsBytesOnlyWhenDeclared() {
+        let labels = TerrainRawXferErrorLabels.english
+        XCTAssertEqual(
+            labels.message(for: .downloadSizeExceeded(
+                declaredBytes: 999, maxBytes: 100)),
+            "RAW terrain download exceeded the maximum "
+                + "allowed size (999 bytes).")
+        XCTAssertEqual(
+            labels.message(for: .downloadSizeExceeded(
+                declaredBytes: nil, maxBytes: 100)),
+            "RAW terrain download exceeded the maximum "
+                + "allowed size.")
+    }
+
+    func testTypedKeysCoverCatalogVocabulary() {
+        let typed: [L10nKey] = [
+            L10n.Settings.estateTerrainErrorReadSelectedFile,
+            L10n.Settings.estateTerrainErrorWriteSelectedFile,
+            L10n.Settings.estateTerrainXferDownloadInitTimeout,
+            L10n.Settings.estateTerrainXferDownloadPacketTimeout,
+            L10n.Settings.estateTerrainXferDownloadSizeExceeded,
+            L10n.Settings.estateTerrainXferDownloadSizeExceededBytes,
+            L10n.Settings.estateTerrainXferInvalidFileSize,
+            L10n.Settings.estateTerrainXferSessionDisconnected,
+            L10n.Settings.estateTerrainXferSimulatorAbortedDownload,
+            L10n.Settings.estateTerrainXferSimulatorAbortedUpload,
+            L10n.Settings.estateTerrainXferTruncatedHeaderPacket,
+            L10n.Settings.estateTerrainXferUploadPacketStalled,
+            L10n.Settings.estateTerrainXferUploadTimeout,
+        ]
+        XCTAssertEqual(typed.count, 13)
+        XCTAssertEqual(Set(typed.map(\.rawValue)).count, 13)
+        for key in typed {
+            XCTAssertTrue(
+                key.rawValue.hasPrefix(
+                    "settings_estate_admin_terrain_"),
+                key.rawValue)
+            XCTAssertTrue(
+                L10n.Settings.allKeys.contains(key),
+                key.rawValue)
+        }
+    }
+
+    func testResolveDegradesPerFieldAndGuardsTemplates() {
+        let labels = TerrainRawXferErrorLabels.resolve {
+            key in
+            switch key {
+            case L10n.Settings.estateTerrainXferUploadTimeout:
+                return "Upload-Zeitueberschreitung."
+            case L10n.Settings.estateTerrainXferInvalidFileSize:
+                // Missing %2$lld: must degrade to English.
+                return "Genau %1$lld Bytes."
+            case L10n.Settings.estateTerrainXferSessionDisconnected:
+                return key.rawValue
+            default:
+                return ""
+            }
+        }
+        XCTAssertEqual(
+            labels.message(for: .uploadTimeout),
+            "Upload-Zeitueberschreitung.")
+        XCTAssertEqual(
+            labels.message(for: .invalidFileSize(
+                actualBytes: 1, expectedBytes: 2)),
+            "RAW terrain file must be exactly 2 bytes "
+                + "(got 1 bytes).")
+        XCTAssertEqual(
+            labels.message(for: .sessionDisconnected),
+            TerrainRawXferErrorLabels.english
+                .sessionDisconnected)
+        XCTAssertEqual(
+            labels.errorReadSelectedFile,
+            "Unable to read the selected file.")
+    }
+}

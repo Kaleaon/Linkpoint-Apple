@@ -449630,6 +449630,929 @@
           }
         }
       }
+    },
+    "settings_estate_admin_terrain_error_read_selected_file": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذرت قراءة الملف المحدد."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die ausgewählte Datei konnte nicht gelesen werden."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unable to read the selected file."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo leer el archivo seleccionado."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de lire le fichier sélectionné."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile leggere il file selezionato."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選択したファイルを読み込めませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "선택한 파일을 읽을 수 없습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível ler o arquivo selecionado."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось прочитать выбранный файл."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取所选文件。"
+          }
+        }
+      }
+    },
+    "settings_estate_admin_terrain_error_write_selected_file": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذرت الكتابة إلى الملف المحدد."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die ausgewählte Datei konnte nicht geschrieben werden."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unable to write to the selected file."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo escribir en el archivo seleccionado."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible d\\'écrire dans le fichier sélectionné."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile scrivere nel file selezionato."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選択したファイルに書き込めませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "선택한 파일에 쓸 수 없습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível gravar no arquivo selecionado."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось записать в выбранный файл."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法写入所选文件。"
+          }
+        }
+      }
+    },
+    "settings_estate_admin_terrain_xfer_download_init_timeout": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "انتهت مهلة انتظار بدء المحاكي لتنزيل ملف التضاريس RAW."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeitüberschreitung beim Warten auf den Start des RAW-Geländedownloads durch den Simulator."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Timed out waiting for the simulator to start the RAW terrain download."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se agotó el tiempo de espera para que el simulador iniciara la descarga de terreno RAW."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Délai dépassé en attendant que le simulateur démarre le téléchargement du terrain RAW."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Timeout in attesa che il simulatore avviasse il download del terreno RAW."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "シミュレーターが RAW 地形ダウンロードを開始するのを待機中にタイムアウトしました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시뮬레이터가 RAW 지형 다운로드를 시작하기를 기다리는 중 시간이 초과되었습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tempo esgotado aguardando o simulador iniciar o download do terreno RAW."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Превышено время ожидания запуска загрузки RAW-рельефа симулятором."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待模拟器启动 RAW 地形下载超时。"
+          }
+        }
+      }
+    },
+    "settings_estate_admin_terrain_xfer_download_packet_timeout": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "انتهت مهلة استلام حزم نقل التضاريس RAW من المحاكي."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeitüberschreitung beim Empfangen von RAW-Geländeübertragungspaketen vom Simulator."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Timed out receiving RAW terrain transfer packets from the simulator."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se agotó el tiempo de espera al recibir paquetes de transferencia de terreno RAW del simulador."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Délai dépassé lors de la réception des paquets de transfert de terrain RAW depuis le simulateur."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Timeout durante la ricezione dei pacchetti di trasferimento del terreno RAW dal simulatore."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "シミュレーターから RAW 地形転送パケットを受信中にタイムアウトしました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시뮬레이터에서 RAW 지형 전송 패킷을 받는 중 시간이 초과되었습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tempo esgotado ao receber pacotes de transferência de terreno RAW do simulador."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Превышено время ожидания пакетов передачи RAW-рельефа от симулятора."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接收来自模拟器的 RAW 地形传输数据包超时。"
+          }
+        }
+      }
+    },
+    "settings_estate_admin_terrain_xfer_download_size_exceeded": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تجاوز تنزيل ملف التضاريس RAW الحد الأقصى المسموح به للحجم."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der RAW-Geländedownload hat die maximal zulässige Größe überschritten."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RAW terrain download exceeded the maximum allowed size."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La descarga de terreno RAW superó el tamaño máximo permitido."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le téléchargement du terrain RAW a dépassé la taille maximale autorisée."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il download del terreno RAW ha superato la dimensione massima consentita."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RAW 地形ダウンロードが最大許容サイズを超えました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RAW 지형 다운로드가 최대 허용 크기를 초과했습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O download do terreno RAW excedeu o tamanho máximo permitido."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Размер загружаемого RAW-рельефа превысил максимально допустимый."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RAW 地形下载超出了允许的最大大小。"
+          }
+        }
+      }
+    },
+    "settings_estate_admin_terrain_xfer_download_size_exceeded_bytes": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تجاوز تنزيل ملف التضاريس RAW الحد الأقصى المسموح به للحجم (%1$lld بايت)."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der RAW-Geländedownload hat die maximal zulässige Größe überschritten (%1$lld Bytes)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RAW terrain download exceeded the maximum allowed size (%1$lld bytes)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La descarga de terreno RAW superó el tamaño máximo permitido (%1$lld bytes)."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le téléchargement du terrain RAW a dépassé la taille maximale autorisée (%1$lld octets)."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il download del terreno RAW ha superato la dimensione massima consentita (%1$lld byte)."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RAW 地形ダウンロードが最大許容サイズを超えました（%1$lld バイト）。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RAW 지형 다운로드가 최대 허용 크기를 초과했습니다(%1$lld바이트)."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O download do terreno RAW excedeu o tamanho máximo permitido (%1$lld bytes)."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Размер загружаемого RAW-рельефа превысил максимально допустимый (%1$lld байт)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RAW 地形下载超出了允许的最大大小（%1$lld 字节）。"
+          }
+        }
+      }
+    },
+    "settings_estate_admin_terrain_xfer_invalid_file_size": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يجب أن يكون حجم ملف التضاريس RAW بالضبط %1$lld بايت (تم استلام %2$lld بايت)."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die RAW-Geländedatei muss genau %1$lld Bytes groß sein (%2$lld Bytes erhalten)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RAW terrain file must be exactly %1$lld bytes (got %2$lld bytes)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El archivo de terreno RAW debe tener exactamente %1$lld bytes (se recibieron %2$lld bytes)."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le fichier de terrain RAW doit faire exactement %1$lld octets (%2$lld octets reçus)."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il file del terreno RAW deve essere esattamente di %1$lld byte (ricevuti %2$lld byte)."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RAW 地形ファイルは正確に %1$lld バイトである必要があります（現在 %2$lld バイト）。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RAW 지형 파일은 정확히 %1$lld바이트여야 합니다(현재 %2$lld바이트)."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O arquivo de terreno RAW deve ter exatamente %1$lld bytes (recebidos %2$lld bytes)."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Размер файла RAW-рельефа должен составлять ровно %1$lld байт (получено %2$lld байт)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RAW 地形文件大小必须正好为 %1$lld 字节（当前为 %2$lld 字节）。"
+          }
+        }
+      }
+    },
+    "settings_estate_admin_terrain_xfer_session_disconnected": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "انقطع اتصال الجلسة أثناء نقل ملف التضاريس RAW."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Sitzung wurde während der RAW-Geländeübertragung getrennt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session disconnected during the RAW terrain transfer."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La sesión se desconectó durante la transferencia de terreno RAW."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session déconnectée pendant le transfert du terrain RAW."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sessione disconnessa durante il trasferimento del terreno RAW."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RAW 地形の転送中にセッションが切断されました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RAW 지형 전송 중 세션 연결이 끊어졌습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sessão desconectada durante a transferência do terreno RAW."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сеанс был отключён во время передачи RAW-рельефа."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RAW 地形传输期间会话已断开连接。"
+          }
+        }
+      }
+    },
+    "settings_estate_admin_terrain_xfer_simulator_aborted_download": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ألغى المحاكي تنزيل ملف التضاريس RAW (الرمز %1$lld)."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Simulator hat den RAW-Geländedownload abgebrochen (Code %1$lld)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simulator aborted the RAW terrain download (code %1$lld)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El simulador canceló la descarga de terreno RAW (código %1$lld)."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le simulateur a annulé le téléchargement du terrain RAW (code %1$lld)."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il simulatore ha interrotto il download del terreno RAW (codice %1$lld)."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "シミュレーターが RAW 地形ダウンロードを中止しました（コード %1$lld）。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시뮬레이터가 RAW 지형 다운로드를 중단했습니다(코드 %1$lld)."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O simulador cancelou o download do terreno RAW (código %1$lld)."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Симулятор прервал загрузку RAW-рельефа (код %1$lld)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模拟器中止了 RAW 地形下载（代码 %1$lld）。"
+          }
+        }
+      }
+    },
+    "settings_estate_admin_terrain_xfer_simulator_aborted_upload": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ألغى المحاكي رفع ملف التضاريس RAW (الرمز %1$lld)."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Simulator hat den RAW-Geländeupload abgebrochen (Code %1$lld)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simulator aborted the RAW terrain upload (code %1$lld)."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El simulador canceló la subida de terreno RAW (código %1$lld)."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le simulateur a annulé l\\'envoi du terrain RAW (code %1$lld)."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il simulatore ha interrotto il caricamento del terreno RAW (codice %1$lld)."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "シミュレーターが RAW 地形アップロードを中止しました（コード %1$lld）。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시뮬레이터가 RAW 지형 업로드를 중단했습니다(코드 %1$lld)."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O simulador cancelou o envio do terreno RAW (código %1$lld)."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Симулятор прервал отправку RAW-рельефа (код %1$lld)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模拟器中止了 RAW 地形上传（代码 %1$lld）。"
+          }
+        }
+      }
+    },
+    "settings_estate_admin_terrain_xfer_truncated_header_packet": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تم اقتطاع حزمة الترويسة الأولى لنقل التضاريس RAW."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das erste Paket der RAW-Geländeübertragung war abgeschnitten."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RAW terrain transfer header packet was truncated."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El paquete de cabecera de la transferencia de terreno RAW estaba truncado."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le paquet d\\'en-tête du transfert de terrain RAW était tronqué."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il pacchetto di intestazione del trasferimento del terreno RAW è stato troncato."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RAW 地形転送のヘッダーパケットが途中で切れていました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RAW 지형 전송 헤더 패킷이 잘렸습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O pacote de cabeçalho da transferência de terreno RAW estava truncado."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заголовочный пакет передачи RAW-рельефа был усечён."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RAW 地形传输的首个数据包被截断。"
+          }
+        }
+      }
+    },
+    "settings_estate_admin_terrain_xfer_upload_packet_stalled": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "توقف رفع التضاريس RAW أثناء انتظار تأكيد الحزمة %1$lld."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der RAW-Geländeupload stockte beim Warten auf die Bestätigung von Paket %1$lld."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RAW terrain upload stalled waiting for confirmation of packet %1$lld."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La subida de terreno RAW se detuvo esperando la confirmación del paquete %1$lld."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L\\'envoi du terrain RAW s\\'est bloqué en attendant la confirmation du paquet %1$lld."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il caricamento del terreno RAW si è bloccato in attesa della conferma del pacchetto %1$lld."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パケット %1$lld の確認待ちで RAW 地形アップロードが停止しました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "패킷 %1$lld 확인을 기다리는 중 RAW 지형 업로드가 멈췄습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O envio do terreno RAW parou aguardando confirmação do pacote %1$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отправка RAW-рельефа остановилась в ожидании подтверждения пакета %1$lld."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待数据包 %1$lld 确认时，RAW 地形上传已停滞。"
+          }
+        }
+      }
+    },
+    "settings_estate_admin_terrain_xfer_upload_timeout": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "انتهت مهلة رفع ملف التضاريس RAW إلى المحاكي."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeitüberschreitung beim Hochladen der RAW-Geländedatei an den Simulator."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Timed out uploading the RAW terrain file to the simulator."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se agotó el tiempo de espera al subir el archivo de terreno RAW al simulador."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Délai dépassé lors de l\\'envoi du fichier de terrain RAW au simulateur."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Timeout durante il caricamento del file del terreno RAW sul simulatore."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "シミュレーターへの RAW 地形ファイルのアップロードがタイムアウトしました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "시뮬레이터로 RAW 지형 파일을 업로드하는 중 시간이 초과되었습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tempo esgotado ao enviar o arquivo de terreno RAW para o simulador."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Превышено время ожидания отправки файла RAW-рельефа симулятору."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "向模拟器上传 RAW 地形文件超时。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
