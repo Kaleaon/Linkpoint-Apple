@@ -713,3 +713,198 @@ enum SelfAttachmentLabelVisibilityPolicy {
         return hideSelfAttachments
     }
 }
+
+
+// Mirror cycle 938 (iOS): overhead chat-bubble
+// utterance buffer, the consumer seam owed since
+// c937 settings + s1792 @recvchat feed. Android
+// truth: core OverheadChatBuffer.kt @871a483d
+// (Firestorm LLVOAvatar::addChat bounded queue).
+// iOS parameters: single-window touch shell; the
+// projector/host feed utterances in and read the
+// snapshot beside name tags inside safe areas.
+// NSLock replaces the Android synchronized block;
+// no mac window/menu semantics. Defects flagged,
+// not copied: Android prunes only from the deque
+// head (an expired line behind a fresh one
+// survives) -- iOS prunes every expired line;
+// Android sanitize doc claims whitespace
+// collapsing it does not do (tabs/runs survive)
+// -- behaviour kept verbatim, doc corrected here;
+// the 128 cap counts Swift Characters, not
+// Android UTF-16 code units.
+struct OverheadChatUtterance: Equatable, Hashable {
+    let id: Int64
+    let speakerId: UUID
+    let speakerName: String
+    let ownerId: UUID?
+    let isObject: Bool
+    let text: String
+    let chatType: Int
+    let timestampMs: Int64
+}
+
+final class OverheadChatBuffer: @unchecked Sendable {
+    static let defaultMaxSpeakers = 64
+    static let maxUtterancesPerSpeaker = 2
+    static let maxLineChars = 128
+    static let defaultFadeDurationMs: Int64 = 12_000
+    // Android ChatType (ImDialog.kt): typing/debug
+    // lines never become bubbles.
+    static let excludedChatTypes: Set<Int> = [4, 5, 6]
+
+    private let maxSpeakers: Int
+    private let maxPerSpeaker: Int
+    private let lock = NSLock()
+    private var order: [UUID] = []
+    private var speakers: [UUID: [OverheadChatUtterance]] = [:]
+
+    init(
+        maxSpeakers: Int = OverheadChatBuffer.defaultMaxSpeakers,
+        maxUtterancesPerSpeaker: Int =
+            OverheadChatBuffer.maxUtterancesPerSpeaker
+    ) {
+        precondition(maxSpeakers > 0, "maxSpeakers must be positive")
+        precondition(
+            maxUtterancesPerSpeaker > 0,
+            "maxUtterancesPerSpeaker must be positive")
+        self.maxSpeakers = maxSpeakers
+        self.maxPerSpeaker = maxUtterancesPerSpeaker
+    }
+
+    func record(_ utterance: OverheadChatUtterance) {
+        if Self.excludedChatTypes.contains(utterance.chatType) {
+            return
+        }
+        guard let clean = Self.sanitizeLine(utterance.text) else {
+            return
+        }
+        let normalized = clean == utterance.text ? utterance
+            : OverheadChatUtterance(
+                id: utterance.id,
+                speakerId: utterance.speakerId,
+                speakerName: utterance.speakerName,
+                ownerId: utterance.ownerId,
+                isObject: utterance.isObject,
+                text: clean,
+                chatType: utterance.chatType,
+                timestampMs: utterance.timestampMs)
+        lock.lock()
+        defer { lock.unlock() }
+        var deque = speakers[normalized.speakerId] ?? []
+        while deque.count >= maxPerSpeaker {
+            deque.removeFirst()
+        }
+        deque.append(normalized)
+        speakers[normalized.speakerId] = deque
+        // Access-order LRU, as Android LinkedHashMap:
+        // recording touches the speaker; reads do not.
+        order.removeAll { $0 == normalized.speakerId }
+        order.append(normalized.speakerId)
+        while order.count > maxSpeakers {
+            let eldest = order.removeFirst()
+            speakers.removeValue(forKey: eldest)
+        }
+    }
+
+    func snapshotActive(
+        nowMs: Int64,
+        maxAgeMs: Int64 = OverheadChatBuffer.defaultFadeDurationMs,
+        includeObjects: Bool = false
+    ) -> [UUID: [OverheadChatUtterance]] {
+        if maxAgeMs <= 0 { return [:] }
+        lock.lock()
+        defer { lock.unlock() }
+        var result: [UUID: [OverheadChatUtterance]] = [:]
+        for speakerId in order {
+            guard var deque = speakers[speakerId] else { continue }
+            deque.removeAll {
+                Self.isExpired(
+                    timestampMs: $0.timestampMs,
+                    nowMs: nowMs,
+                    maxAgeMs: maxAgeMs)
+            }
+            if deque.isEmpty {
+                speakers.removeValue(forKey: speakerId)
+                continue
+            }
+            speakers[speakerId] = deque
+            let visible = includeObjects ? deque
+                : deque.filter { !$0.isObject }
+            if !visible.isEmpty {
+                result[speakerId] = visible
+            }
+        }
+        order.removeAll { speakers[$0] == nil }
+        return result
+    }
+
+    // c937/s1792 consumer seam: effective settings
+    // already fold saved pref, Privacy Shield, and
+    // @recvchat into showChatBubbles; object lines
+    // ride showObjectChatBubbles; fade seconds are
+    // the snapshot age cap. Gate off retains the
+    // buffer, so re-enabling inside the fade window
+    // still shows the line (Android coordinator
+    // gates at projection, not at record).
+    func snapshotActive(
+        settings: WorldBillboardLabelSettings,
+        nowMs: Int64
+    ) -> [UUID: [OverheadChatUtterance]] {
+        guard settings.showChatBubbles else { return [:] }
+        return snapshotActive(
+            nowMs: nowMs,
+            maxAgeMs: Int64(settings.chatBubbleFadeSeconds) * 1_000,
+            includeObjects: settings.showObjectChatBubbles)
+    }
+
+    func purgeMuted(
+        _ isMuted: (UUID, String, UUID?) -> Bool
+    ) {
+        lock.lock()
+        defer { lock.unlock() }
+        for speakerId in order {
+            guard var deque = speakers[speakerId] else { continue }
+            deque.removeAll {
+                isMuted($0.speakerId, $0.speakerName, $0.ownerId)
+            }
+            if deque.isEmpty {
+                speakers.removeValue(forKey: speakerId)
+            } else {
+                speakers[speakerId] = deque
+            }
+        }
+        order.removeAll { speakers[$0] == nil }
+    }
+
+    func clear() {
+        lock.lock()
+        defer { lock.unlock() }
+        speakers.removeAll()
+        order.removeAll()
+    }
+
+    static func isExpired(
+        timestampMs: Int64,
+        nowMs: Int64,
+        maxAgeMs: Int64
+    ) -> Bool {
+        maxAgeMs <= 0 || (nowMs - timestampMs) >= maxAgeMs
+    }
+
+    static func sanitizeLine(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        let collapsed = raw
+            .replacingOccurrences(of: "\r\n", with: " ")
+            .replacingOccurrences(of: "\r", with: " ")
+            .replacingOccurrences(of: "\n", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if collapsed.isEmpty { return nil }
+        if collapsed.count > maxLineChars {
+            let head = String(collapsed.prefix(maxLineChars - 1))
+                .trimmingCharacters(in: .whitespaces)
+            return head + "\u{2026}"
+        }
+        return collapsed
+    }
+}

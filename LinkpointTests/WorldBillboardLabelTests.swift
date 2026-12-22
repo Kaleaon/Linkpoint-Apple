@@ -423,4 +423,134 @@ final class BillboardChatBubble937Tests: XCTestCase {
         XCTAssertTrue(decoded.showChatBubbles)
         XCTAssertEqual(decoded.chatBubbleFadeSeconds, 12)
     }
+
+    // Mirror cycle 938: overhead chat-bubble buffer
+    // (Android OverheadChatBufferTest @871a483d).
+    private func utterance(
+        _ id: Int64,
+        _ speaker: UUID,
+        _ text: String,
+        chatType: Int = 1,
+        at timestampMs: Int64,
+        isObject: Bool = false,
+        ownerId: UUID? = nil
+    ) -> OverheadChatUtterance {
+        OverheadChatUtterance(
+            id: id,
+            speakerId: speaker,
+            speakerName: "Speaker",
+            ownerId: ownerId,
+            isObject: isObject,
+            text: text,
+            chatType: chatType,
+            timestampMs: timestampMs)
+    }
+
+    func testOverheadBufferRingAndTruncation() {
+        let buffer = OverheadChatBuffer()
+        let avatar = UUID()
+        buffer.record(utterance(1, avatar, "First", at: 1_000))
+        buffer.record(
+            utterance(2, avatar, "Second\nline", at: 2_000))
+        buffer.record(
+            utterance(
+                3, avatar,
+                String(repeating: "a", count: 160),
+                chatType: 2, at: 3_000))
+        let lines = buffer.snapshotActive(
+            nowMs: 4_000, maxAgeMs: 12_000)[avatar] ?? []
+        XCTAssertEqual(lines.count, 2)
+        XCTAssertEqual(lines.first?.text, "Second line")
+        XCTAssertEqual(
+            lines.last?.text.count,
+            OverheadChatBuffer.maxLineChars)
+        XCTAssertTrue(lines.last?.text.hasSuffix("\u{2026}") ?? false)
+    }
+
+    func testOverheadBufferExpiryAndObjects() {
+        let buffer = OverheadChatBuffer()
+        let avatar = UUID()
+        let object = UUID()
+        buffer.record(utterance(1, avatar, "Old", at: 1_000))
+        buffer.record(utterance(2, avatar, "Fresh", at: 8_000))
+        buffer.record(
+            utterance(
+                3, object, "Welcome", at: 9_000,
+                isObject: true, ownerId: UUID()))
+        let avatarOnly = buffer.snapshotActive(
+            nowMs: 13_500, maxAgeMs: 12_000)
+        XCTAssertEqual(Set(avatarOnly.keys), [avatar])
+        XCTAssertEqual(
+            avatarOnly[avatar]?.map(\.text), ["Fresh"])
+        let withObjects = buffer.snapshotActive(
+            nowMs: 13_500, maxAgeMs: 12_000,
+            includeObjects: true)
+        XCTAssertEqual(Set(withObjects.keys), [avatar, object])
+        XCTAssertTrue(
+            buffer.snapshotActive(
+                nowMs: 25_000, maxAgeMs: 12_000,
+                includeObjects: true).isEmpty)
+    }
+
+    func testOverheadBufferExclusionsPurgeAndSettings() {
+        let buffer = OverheadChatBuffer()
+        let avatar = UUID()
+        let object = UUID()
+        let mutedOwner = UUID()
+        for (id, type) in [(Int64(1), 4), (2, 5), (3, 6)] {
+            buffer.record(
+                utterance(
+                    id, avatar, "typing", chatType: type,
+                    at: 1_000))
+        }
+        XCTAssertTrue(
+            buffer.snapshotActive(
+                nowMs: 1_500, includeObjects: true).isEmpty)
+        buffer.record(utterance(4, avatar, "Hello", at: 2_000))
+        buffer.record(
+            utterance(
+                5, object, "Sale", chatType: 2, at: 2_000,
+                isObject: true, ownerId: mutedOwner))
+        var settings = WorldBillboardLabelSettings()
+        // Object bubbles default off in settings seam.
+        XCTAssertEqual(
+            Set(buffer.snapshotActive(
+                settings: settings, nowMs: 2_500).keys),
+            [avatar])
+        settings.showObjectChatBubbles = true
+        XCTAssertEqual(
+            Set(buffer.snapshotActive(
+                settings: settings, nowMs: 2_500).keys),
+            [avatar, object])
+        settings.showChatBubbles = false
+        XCTAssertTrue(
+            buffer.snapshotActive(
+                settings: settings, nowMs: 2_500).isEmpty)
+        buffer.purgeMuted { _, _, owner in owner == mutedOwner }
+        XCTAssertEqual(
+            Set(buffer.snapshotActive(
+                nowMs: 2_500, includeObjects: true).keys),
+            [avatar])
+        buffer.clear()
+        XCTAssertTrue(
+            buffer.snapshotActive(
+                nowMs: 2_500, includeObjects: true).isEmpty)
+        XCTAssertNil(
+            OverheadChatBuffer.sanitizeLine("   \n\r\t  "))
+    }
+
+    func testOverheadBufferSpeakerLruEviction() {
+        let buffer = OverheadChatBuffer(maxSpeakers: 2)
+        let a = UUID()
+        let b = UUID()
+        let c = UUID()
+        buffer.record(utterance(1, a, "a", at: 1_000))
+        buffer.record(utterance(2, b, "b", at: 1_000))
+        // Touching a makes b the eldest.
+        buffer.record(utterance(3, a, "a2", at: 1_100))
+        buffer.record(utterance(4, c, "c", at: 1_200))
+        XCTAssertEqual(
+            Set(buffer.snapshotActive(nowMs: 1_300).keys),
+            [a, c])
+    }
 }
