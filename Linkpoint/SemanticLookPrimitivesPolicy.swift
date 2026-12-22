@@ -470,6 +470,658 @@ struct DesktopAdaptation: Equatable {
             accentBand: .primary, showElbowBar: true))
 }
 
+
+extension DesktopAdaptation {
+    /// Per-palette desktopAdaptation table,
+    /// verbatim from Android
+    /// GeneratedCanonicalPalettes.kt at
+    /// c485a5b5: 64 canonical palettes
+    /// collapsing to 18 distinct variants.
+    /// Android resolves palette adaptation
+    /// before the layout pack's; unknown or
+    /// custom keys fall back to the schema
+    /// default (layout tables still owed).
+    static let paletteKeys: [String] = [
+        "ink", "pipboy_green", "pipboy_amber", "vaporwave",
+        "retro_os", "cassette", "bauhaus", "midcentury",
+        "vaulttec", "lcars", "lcars_blue", "metro",
+        "metro_zune", "metro_magenta", "aero", "navy",
+        "paper", "deco", "noir", "emerald",
+        "amber", "crimson", "nouveau", "aurora",
+        "burgundy", "calm", "charcoal", "deep",
+        "forest", "rose", "royalb", "royals",
+        "slatec", "slateg", "solarpunk", "cobalt",
+        "gold", "lcars_tng", "metro_cyan", "stargate_atlantis",
+        "stargate_sg1", "material_design", "material_design_dark", "liquid_glass",
+        "liquid_glass_dark", "cyberv", "phosphor", "obsidian_copper",
+        "celestial", "frost", "parchment", "pipboy_blue",
+        "pipboy_white", "synthwave", "cyber_ice", "lcars_picard",
+        "stargate_destiny", "pipboy_manual", "liquid_sky", "winamp_classic",
+        "aero_aurora", "xmb_wave", "win95_classic", "aqua_pinstripe",
+    ]
+
+    static func forPaletteKey(
+        _ key: String?
+    ) -> DesktopAdaptation {
+        switch key {
+        case "ink", "vaporwave", "vaulttec":
+            return .paletteVariant0
+        case "pipboy_green", "pipboy_amber":
+            return .paletteVariant1
+        case "retro_os":
+            return .paletteVariant2
+        case "cassette":
+            return .paletteVariant3
+        case "bauhaus":
+            return .paletteVariant4
+        case "midcentury":
+            return .paletteVariant5
+        case "lcars", "lcars_blue", "lcars_tng", "lcars_picard":
+            return .paletteVariant6
+        case "metro", "metro_zune", "metro_magenta", "metro_cyan":
+            return .paletteVariant7
+        case "aero":
+            return .paletteVariant8
+        case "navy", "noir", "emerald", "amber", "crimson", "aurora", "burgundy", "charcoal", "deep", "forest", "rose", "royalb", "royals", "slatec", "slateg", "cobalt", "gold", "stargate_sg1", "material_design_dark":
+            return .paletteVariant9
+        case "paper":
+            return .paletteVariant10
+        case "deco":
+            return .paletteVariant11
+        case "nouveau":
+            return .paletteVariant12
+        case "calm", "solarpunk", "material_design":
+            return .paletteVariant13
+        case "stargate_atlantis":
+            return .paletteVariant14
+        case "liquid_glass":
+            return .paletteVariant15
+        case "liquid_glass_dark":
+            return .paletteVariant16
+        case "cyberv", "phosphor", "obsidian_copper", "celestial", "frost", "parchment", "pipboy_blue", "pipboy_white", "synthwave", "cyber_ice", "stargate_destiny", "pipboy_manual", "liquid_sky", "winamp_classic", "aero_aurora", "xmb_wave", "win95_classic", "aqua_pinstripe":
+            return .paletteVariant17
+        default:
+            return .default
+        }
+    }
+
+    /// ink, vaporwave, vaulttec
+    static let paletteVariant0 = DesktopAdaptation(
+        windowChrome: DesktopWindowChromeTokens(
+            titleBarHeight: 26,
+            headerStyle: .terminalBar,
+            cornerStyle: .sharp,
+            panelRadius: 4,
+            controlRadius: 4,
+            borderWidth: 1,
+            shadow: DesktopShadowSpec(enabled: true, offsetX: 0, offsetY: 12, blurRadius: 32, colorAlpha: 153.0 / 255.0, color: .black)),
+        menuBar: DesktopMenuBarTokens(
+            height: 28,
+            fontSize: 11,
+            letterSpacingEm: 0.1,
+            textTransform: .uppercase,
+            dropdownRadius: 4,
+            dropdownShadow: DesktopShadowSpec(enabled: true, offsetX: 0, offsetY: 12, blurRadius: 30, colorAlpha: 153.0 / 255.0, color: .black)),
+        taskbar: DesktopTaskbarTokens(
+            height: 40,
+            buttonRadius: 4,
+            dockAlignment: .left,
+            quickChatBorderRadius: 4),
+        cameraHud: DesktopCameraHudTokens(
+            panelRadius: 4,
+            buttonRadius: 4,
+            shadow: DesktopShadowSpec(enabled: true, offsetX: 0, offsetY: 8, blurRadius: 20, colorAlpha: 128.0 / 255.0, color: .black)),
+        sweep: DesktopSweepTokens(
+            elbowWidth: 28,
+            titleCapRadius: 4,
+            accentBand: .primary,
+            showElbowBar: false))
+
+    /// pipboy_green, pipboy_amber
+    static let paletteVariant1 = DesktopAdaptation(
+        windowChrome: DesktopWindowChromeTokens(
+            titleBarHeight: 26,
+            headerStyle: .terminalBar,
+            cornerStyle: .sharp,
+            panelRadius: 2,
+            controlRadius: 2,
+            borderWidth: 2,
+            shadow: DesktopShadowSpec(enabled: true, offsetX: 0, offsetY: 12, blurRadius: 32, colorAlpha: 153.0 / 255.0, color: .black)),
+        menuBar: DesktopMenuBarTokens(
+            height: 28,
+            fontSize: 11,
+            letterSpacingEm: 0.1,
+            textTransform: .uppercase,
+            dropdownRadius: 2,
+            dropdownShadow: DesktopShadowSpec(enabled: true, offsetX: 0, offsetY: 12, blurRadius: 30, colorAlpha: 153.0 / 255.0, color: .black)),
+        taskbar: DesktopTaskbarTokens(
+            height: 40,
+            buttonRadius: 2,
+            dockAlignment: .left,
+            quickChatBorderRadius: 2),
+        cameraHud: DesktopCameraHudTokens(
+            panelRadius: 2,
+            buttonRadius: 2,
+            shadow: DesktopShadowSpec(enabled: true, offsetX: 0, offsetY: 8, blurRadius: 20, colorAlpha: 128.0 / 255.0, color: .black)),
+        sweep: DesktopSweepTokens(
+            elbowWidth: 28,
+            titleCapRadius: 2,
+            accentBand: .primary,
+            showElbowBar: false))
+
+    /// retro_os
+    static let paletteVariant2 = DesktopAdaptation(
+        windowChrome: DesktopWindowChromeTokens(
+            titleBarHeight: 32,
+            headerStyle: .standard,
+            cornerStyle: .sharp,
+            panelRadius: 0,
+            controlRadius: 0,
+            borderWidth: 2,
+            shadow: DesktopShadowSpec(enabled: true, offsetX: 2, offsetY: 2, blurRadius: 0, colorAlpha: 115.0 / 255.0, color: .black)),
+        menuBar: DesktopMenuBarTokens(
+            height: 28,
+            fontSize: 11,
+            letterSpacingEm: 0.02,
+            textTransform: DesktopTextTransform.none,
+            dropdownRadius: 0,
+            dropdownShadow: DesktopShadowSpec(enabled: true, offsetX: 2, offsetY: 2, blurRadius: 0, colorAlpha: 115.0 / 255.0, color: .black)),
+        taskbar: DesktopTaskbarTokens(
+            height: 40,
+            buttonRadius: 0,
+            dockAlignment: .left,
+            quickChatBorderRadius: 0),
+        cameraHud: DesktopCameraHudTokens(
+            panelRadius: 0,
+            buttonRadius: 0,
+            shadow: DesktopShadowSpec(enabled: true, offsetX: 2, offsetY: 2, blurRadius: 0, colorAlpha: 115.0 / 255.0, color: .black)),
+        sweep: DesktopSweepTokens(
+            elbowWidth: 28,
+            titleCapRadius: 0,
+            accentBand: .primary,
+            showElbowBar: false))
+
+    /// cassette
+    static let paletteVariant3 = DesktopAdaptation(
+        windowChrome: DesktopWindowChromeTokens(
+            titleBarHeight: 26,
+            headerStyle: .standard,
+            cornerStyle: .rounded,
+            panelRadius: 8,
+            controlRadius: 6,
+            borderWidth: 1,
+            shadow: DesktopShadowSpec(enabled: true, offsetX: 0, offsetY: 8, blurRadius: 20, colorAlpha: 46.0 / 255.0, color: LinkpointRGB(hex: 0x2B2118))),
+        menuBar: DesktopMenuBarTokens(
+            height: 28,
+            fontSize: 11,
+            letterSpacingEm: 0.06,
+            textTransform: .uppercase,
+            dropdownRadius: 8,
+            dropdownShadow: DesktopShadowSpec(enabled: true, offsetX: 0, offsetY: 8, blurRadius: 20, colorAlpha: 46.0 / 255.0, color: LinkpointRGB(hex: 0x2B2118))),
+        taskbar: DesktopTaskbarTokens(
+            height: 40,
+            buttonRadius: 6,
+            dockAlignment: .left,
+            quickChatBorderRadius: 6),
+        cameraHud: DesktopCameraHudTokens(
+            panelRadius: 8,
+            buttonRadius: 6,
+            shadow: DesktopShadowSpec(enabled: true, offsetX: 0, offsetY: 6, blurRadius: 16, colorAlpha: 41.0 / 255.0, color: LinkpointRGB(hex: 0x2B2118))),
+        sweep: DesktopSweepTokens(
+            elbowWidth: 28,
+            titleCapRadius: 8,
+            accentBand: .primary,
+            showElbowBar: false))
+
+    /// bauhaus
+    static let paletteVariant4 = DesktopAdaptation(
+        windowChrome: DesktopWindowChromeTokens(
+            titleBarHeight: 26,
+            headerStyle: .rule,
+            cornerStyle: .sharp,
+            panelRadius: 0,
+            controlRadius: 0,
+            borderWidth: 1,
+            shadow: DesktopShadowSpec(enabled: false, offsetX: 0, offsetY: 0, blurRadius: 0, colorAlpha: 0.0 / 255.0, color: .black)),
+        menuBar: DesktopMenuBarTokens(
+            height: 28,
+            fontSize: 11,
+            letterSpacingEm: 0.08,
+            textTransform: .uppercase,
+            dropdownRadius: 0,
+            dropdownShadow: DesktopShadowSpec(enabled: true, offsetX: 0, offsetY: 4, blurRadius: 12, colorAlpha: 36.0 / 255.0, color: LinkpointRGB(hex: 0x141414))),
+        taskbar: DesktopTaskbarTokens(
+            height: 40,
+            buttonRadius: 0,
+            dockAlignment: .left,
+            quickChatBorderRadius: 0),
+        cameraHud: DesktopCameraHudTokens(
+            panelRadius: 0,
+            buttonRadius: 0,
+            shadow: DesktopShadowSpec(enabled: false, offsetX: 0, offsetY: 0, blurRadius: 0, colorAlpha: 0.0 / 255.0, color: .black)),
+        sweep: DesktopSweepTokens(
+            elbowWidth: 26,
+            titleCapRadius: 0,
+            accentBand: .primary,
+            showElbowBar: false))
+
+    /// midcentury
+    static let paletteVariant5 = DesktopAdaptation(
+        windowChrome: DesktopWindowChromeTokens(
+            titleBarHeight: 26,
+            headerStyle: .standard,
+            cornerStyle: .rounded,
+            panelRadius: 10,
+            controlRadius: 8,
+            borderWidth: 1,
+            shadow: DesktopShadowSpec(enabled: true, offsetX: 0, offsetY: 8, blurRadius: 20, colorAlpha: 41.0 / 255.0, color: LinkpointRGB(hex: 0x2E2A24))),
+        menuBar: DesktopMenuBarTokens(
+            height: 28,
+            fontSize: 11,
+            letterSpacingEm: 0.06,
+            textTransform: DesktopTextTransform.none,
+            dropdownRadius: 10,
+            dropdownShadow: DesktopShadowSpec(enabled: true, offsetX: 0, offsetY: 8, blurRadius: 20, colorAlpha: 41.0 / 255.0, color: LinkpointRGB(hex: 0x2E2A24))),
+        taskbar: DesktopTaskbarTokens(
+            height: 40,
+            buttonRadius: 8,
+            dockAlignment: .left,
+            quickChatBorderRadius: 8),
+        cameraHud: DesktopCameraHudTokens(
+            panelRadius: 10,
+            buttonRadius: 8,
+            shadow: DesktopShadowSpec(enabled: true, offsetX: 0, offsetY: 6, blurRadius: 16, colorAlpha: 38.0 / 255.0, color: LinkpointRGB(hex: 0x2E2A24))),
+        sweep: DesktopSweepTokens(
+            elbowWidth: 28,
+            titleCapRadius: 10,
+            accentBand: .primary,
+            showElbowBar: false))
+
+    /// lcars, lcars_blue, lcars_tng, lcars_picard
+    static let paletteVariant6 = DesktopAdaptation(
+        windowChrome: DesktopWindowChromeTokens(
+            titleBarHeight: 28,
+            headerStyle: .lcarsElbow,
+            cornerStyle: .pill,
+            panelRadius: 22,
+            controlRadius: 999,
+            borderWidth: 1,
+            shadow: DesktopShadowSpec(enabled: false, offsetX: 0, offsetY: 0, blurRadius: 0, colorAlpha: 0.0 / 255.0, color: .black)),
+        menuBar: DesktopMenuBarTokens(
+            height: 28,
+            fontSize: 11,
+            letterSpacingEm: 0.12,
+            textTransform: .uppercase,
+            dropdownRadius: 12,
+            dropdownShadow: DesktopShadowSpec(enabled: false, offsetX: 0, offsetY: 0, blurRadius: 0, colorAlpha: 0.0 / 255.0, color: .black)),
+        taskbar: DesktopTaskbarTokens(
+            height: 40,
+            buttonRadius: 999,
+            dockAlignment: .left,
+            quickChatBorderRadius: 999),
+        cameraHud: DesktopCameraHudTokens(
+            panelRadius: 16,
+            buttonRadius: 999,
+            shadow: DesktopShadowSpec(enabled: false, offsetX: 0, offsetY: 0, blurRadius: 0, colorAlpha: 0.0 / 255.0, color: .black)),
+        sweep: DesktopSweepTokens(
+            elbowWidth: 36,
+            titleCapRadius: 999,
+            accentBand: .primary,
+            showElbowBar: true))
+
+    /// metro, metro_zune, metro_magenta, metro_cyan
+    static let paletteVariant7 = DesktopAdaptation(
+        windowChrome: DesktopWindowChromeTokens(
+            titleBarHeight: 26,
+            headerStyle: .flat,
+            cornerStyle: .sharp,
+            panelRadius: 0,
+            controlRadius: 0,
+            borderWidth: 1,
+            shadow: DesktopShadowSpec(enabled: false, offsetX: 0, offsetY: 0, blurRadius: 0, colorAlpha: 0.0 / 255.0, color: .black)),
+        menuBar: DesktopMenuBarTokens(
+            height: 28,
+            fontSize: 11,
+            letterSpacingEm: 0.02,
+            textTransform: .lowercase,
+            dropdownRadius: 0,
+            dropdownShadow: DesktopShadowSpec(enabled: false, offsetX: 0, offsetY: 0, blurRadius: 0, colorAlpha: 0.0 / 255.0, color: .black)),
+        taskbar: DesktopTaskbarTokens(
+            height: 40,
+            buttonRadius: 0,
+            dockAlignment: .left,
+            quickChatBorderRadius: 0),
+        cameraHud: DesktopCameraHudTokens(
+            panelRadius: 0,
+            buttonRadius: 0,
+            shadow: DesktopShadowSpec(enabled: false, offsetX: 0, offsetY: 0, blurRadius: 0, colorAlpha: 0.0 / 255.0, color: .black)),
+        sweep: DesktopSweepTokens(
+            elbowWidth: 26,
+            titleCapRadius: 0,
+            accentBand: .primary,
+            showElbowBar: false))
+
+    /// aero
+    static let paletteVariant8 = DesktopAdaptation(
+        windowChrome: DesktopWindowChromeTokens(
+            titleBarHeight: 26,
+            headerStyle: .glass,
+            cornerStyle: .rounded,
+            panelRadius: 16,
+            controlRadius: 12,
+            borderWidth: 1,
+            shadow: DesktopShadowSpec(enabled: true, offsetX: 0, offsetY: 12, blurRadius: 32, colorAlpha: 56.0 / 255.0, color: LinkpointRGB(hex: 0x00508C))),
+        menuBar: DesktopMenuBarTokens(
+            height: 28,
+            fontSize: 11,
+            letterSpacingEm: 0.06,
+            textTransform: DesktopTextTransform.none,
+            dropdownRadius: 12,
+            dropdownShadow: DesktopShadowSpec(enabled: true, offsetX: 0, offsetY: 10, blurRadius: 28, colorAlpha: 64.0 / 255.0, color: LinkpointRGB(hex: 0x003C78))),
+        taskbar: DesktopTaskbarTokens(
+            height: 40,
+            buttonRadius: 12,
+            dockAlignment: .left,
+            quickChatBorderRadius: 12),
+        cameraHud: DesktopCameraHudTokens(
+            panelRadius: 16,
+            buttonRadius: 10,
+            shadow: DesktopShadowSpec(enabled: true, offsetX: 0, offsetY: 8, blurRadius: 20, colorAlpha: 51.0 / 255.0, color: LinkpointRGB(hex: 0x003C78))),
+        sweep: DesktopSweepTokens(
+            elbowWidth: 28,
+            titleCapRadius: 18,
+            accentBand: .secondary,
+            showElbowBar: false))
+
+    /// navy, noir, emerald, amber, crimson, aurora, burgundy, charcoal, deep, forest, rose, royalb, royals, slatec, slateg, cobalt, gold, stargate_sg1, material_design_dark
+    static let paletteVariant9 = DesktopAdaptation(
+        windowChrome: DesktopWindowChromeTokens(
+            titleBarHeight: 26,
+            headerStyle: .standard,
+            cornerStyle: .rounded,
+            panelRadius: 10,
+            controlRadius: 8,
+            borderWidth: 1,
+            shadow: DesktopShadowSpec(enabled: true, offsetX: 0, offsetY: 14, blurRadius: 36, colorAlpha: 128.0 / 255.0, color: .black)),
+        menuBar: DesktopMenuBarTokens(
+            height: 28,
+            fontSize: 11,
+            letterSpacingEm: 0.06,
+            textTransform: .uppercase,
+            dropdownRadius: 10,
+            dropdownShadow: DesktopShadowSpec(enabled: true, offsetX: 0, offsetY: 12, blurRadius: 28, colorAlpha: 102.0 / 255.0, color: .black)),
+        taskbar: DesktopTaskbarTokens(
+            height: 40,
+            buttonRadius: 8,
+            dockAlignment: .left,
+            quickChatBorderRadius: 8),
+        cameraHud: DesktopCameraHudTokens(
+            panelRadius: 10,
+            buttonRadius: 8,
+            shadow: DesktopShadowSpec(enabled: true, offsetX: 0, offsetY: 8, blurRadius: 20, colorAlpha: 77.0 / 255.0, color: .black)),
+        sweep: DesktopSweepTokens(
+            elbowWidth: 30,
+            titleCapRadius: 10,
+            accentBand: .primary,
+            showElbowBar: false))
+
+    /// paper
+    static let paletteVariant10 = DesktopAdaptation(
+        windowChrome: DesktopWindowChromeTokens(
+            titleBarHeight: 26,
+            headerStyle: .editorial,
+            cornerStyle: .quiet,
+            panelRadius: 3,
+            controlRadius: 2,
+            borderWidth: 1,
+            shadow: DesktopShadowSpec(enabled: true, offsetX: 0, offsetY: 6, blurRadius: 16, colorAlpha: 38.0 / 255.0, color: .black)),
+        menuBar: DesktopMenuBarTokens(
+            height: 28,
+            fontSize: 11,
+            letterSpacingEm: 0.08,
+            textTransform: DesktopTextTransform.none,
+            dropdownRadius: 3,
+            dropdownShadow: DesktopShadowSpec(enabled: true, offsetX: 0, offsetY: 8, blurRadius: 20, colorAlpha: 38.0 / 255.0, color: .black)),
+        taskbar: DesktopTaskbarTokens(
+            height: 40,
+            buttonRadius: 2,
+            dockAlignment: .left,
+            quickChatBorderRadius: 2),
+        cameraHud: DesktopCameraHudTokens(
+            panelRadius: 3,
+            buttonRadius: 2,
+            shadow: DesktopShadowSpec(enabled: true, offsetX: 0, offsetY: 4, blurRadius: 12, colorAlpha: 31.0 / 255.0, color: .black)),
+        sweep: DesktopSweepTokens(
+            elbowWidth: 26,
+            titleCapRadius: 3,
+            accentBand: .primary,
+            showElbowBar: false))
+
+    /// deco
+    static let paletteVariant11 = DesktopAdaptation(
+        windowChrome: DesktopWindowChromeTokens(
+            titleBarHeight: 26,
+            headerStyle: .geometricStepped,
+            cornerStyle: .sharp,
+            panelRadius: 0,
+            controlRadius: 0,
+            borderWidth: 1,
+            shadow: DesktopShadowSpec(enabled: true, offsetX: 0, offsetY: 16, blurRadius: 40, colorAlpha: 191.0 / 255.0, color: .black)),
+        menuBar: DesktopMenuBarTokens(
+            height: 28,
+            fontSize: 11,
+            letterSpacingEm: 0.18,
+            textTransform: .uppercase,
+            dropdownRadius: 0,
+            dropdownShadow: DesktopShadowSpec(enabled: true, offsetX: 0, offsetY: 14, blurRadius: 30, colorAlpha: 179.0 / 255.0, color: .black)),
+        taskbar: DesktopTaskbarTokens(
+            height: 40,
+            buttonRadius: 0,
+            dockAlignment: .left,
+            quickChatBorderRadius: 0),
+        cameraHud: DesktopCameraHudTokens(
+            panelRadius: 0,
+            buttonRadius: 0,
+            shadow: DesktopShadowSpec(enabled: true, offsetX: 0, offsetY: 8, blurRadius: 24, colorAlpha: 153.0 / 255.0, color: .black)),
+        sweep: DesktopSweepTokens(
+            elbowWidth: 30,
+            titleCapRadius: 0,
+            accentBand: .primary,
+            showElbowBar: false))
+
+    /// nouveau
+    static let paletteVariant12 = DesktopAdaptation(
+        windowChrome: DesktopWindowChromeTokens(
+            titleBarHeight: 26,
+            headerStyle: .standard,
+            cornerStyle: .pill,
+            panelRadius: 18,
+            controlRadius: 999,
+            borderWidth: 1,
+            shadow: DesktopShadowSpec(enabled: true, offsetX: 0, offsetY: 10, blurRadius: 26, colorAlpha: 51.0 / 255.0, color: .black)),
+        menuBar: DesktopMenuBarTokens(
+            height: 28,
+            fontSize: 11,
+            letterSpacingEm: 0.06,
+            textTransform: DesktopTextTransform.none,
+            dropdownRadius: 18,
+            dropdownShadow: DesktopShadowSpec(enabled: true, offsetX: 0, offsetY: 8, blurRadius: 20, colorAlpha: 46.0 / 255.0, color: .black)),
+        taskbar: DesktopTaskbarTokens(
+            height: 40,
+            buttonRadius: 999,
+            dockAlignment: .left,
+            quickChatBorderRadius: 999),
+        cameraHud: DesktopCameraHudTokens(
+            panelRadius: 18,
+            buttonRadius: 999,
+            shadow: DesktopShadowSpec(enabled: true, offsetX: 0, offsetY: 8, blurRadius: 20, colorAlpha: 77.0 / 255.0, color: .black)),
+        sweep: DesktopSweepTokens(
+            elbowWidth: 30,
+            titleCapRadius: 999,
+            accentBand: .primary,
+            showElbowBar: false))
+
+    /// calm, solarpunk, material_design
+    static let paletteVariant13 = DesktopAdaptation(
+        windowChrome: DesktopWindowChromeTokens(
+            titleBarHeight: 26,
+            headerStyle: .standard,
+            cornerStyle: .rounded,
+            panelRadius: 10,
+            controlRadius: 8,
+            borderWidth: 1,
+            shadow: DesktopShadowSpec(enabled: true, offsetX: 0, offsetY: 10, blurRadius: 26, colorAlpha: 51.0 / 255.0, color: .black)),
+        menuBar: DesktopMenuBarTokens(
+            height: 28,
+            fontSize: 11,
+            letterSpacingEm: 0.06,
+            textTransform: DesktopTextTransform.none,
+            dropdownRadius: 10,
+            dropdownShadow: DesktopShadowSpec(enabled: true, offsetX: 0, offsetY: 8, blurRadius: 20, colorAlpha: 46.0 / 255.0, color: .black)),
+        taskbar: DesktopTaskbarTokens(
+            height: 40,
+            buttonRadius: 8,
+            dockAlignment: .left,
+            quickChatBorderRadius: 8),
+        cameraHud: DesktopCameraHudTokens(
+            panelRadius: 10,
+            buttonRadius: 8,
+            shadow: DesktopShadowSpec(enabled: true, offsetX: 0, offsetY: 8, blurRadius: 20, colorAlpha: 77.0 / 255.0, color: .black)),
+        sweep: DesktopSweepTokens(
+            elbowWidth: 30,
+            titleCapRadius: 10,
+            accentBand: .primary,
+            showElbowBar: false))
+
+    /// stargate_atlantis
+    static let paletteVariant14 = DesktopAdaptation(
+        windowChrome: DesktopWindowChromeTokens(
+            titleBarHeight: 26,
+            headerStyle: .glass,
+            cornerStyle: .rounded,
+            panelRadius: 16,
+            controlRadius: 14,
+            borderWidth: 1,
+            shadow: DesktopShadowSpec(enabled: true, offsetX: 0, offsetY: 14, blurRadius: 36, colorAlpha: 128.0 / 255.0, color: .black)),
+        menuBar: DesktopMenuBarTokens(
+            height: 28,
+            fontSize: 11,
+            letterSpacingEm: 0.06,
+            textTransform: .uppercase,
+            dropdownRadius: 14,
+            dropdownShadow: DesktopShadowSpec(enabled: true, offsetX: 0, offsetY: 12, blurRadius: 28, colorAlpha: 102.0 / 255.0, color: .black)),
+        taskbar: DesktopTaskbarTokens(
+            height: 40,
+            buttonRadius: 14,
+            dockAlignment: .left,
+            quickChatBorderRadius: 14),
+        cameraHud: DesktopCameraHudTokens(
+            panelRadius: 16,
+            buttonRadius: 14,
+            shadow: DesktopShadowSpec(enabled: true, offsetX: 0, offsetY: 8, blurRadius: 20, colorAlpha: 77.0 / 255.0, color: .black)),
+        sweep: DesktopSweepTokens(
+            elbowWidth: 30,
+            titleCapRadius: 16,
+            accentBand: .primary,
+            showElbowBar: false))
+
+    /// liquid_glass
+    static let paletteVariant15 = DesktopAdaptation(
+        windowChrome: DesktopWindowChromeTokens(
+            titleBarHeight: 26,
+            headerStyle: .glass,
+            cornerStyle: .rounded,
+            panelRadius: 18,
+            controlRadius: 14,
+            borderWidth: 1,
+            shadow: DesktopShadowSpec(enabled: true, offsetX: 0, offsetY: 10, blurRadius: 26, colorAlpha: 51.0 / 255.0, color: .black)),
+        menuBar: DesktopMenuBarTokens(
+            height: 28,
+            fontSize: 11,
+            letterSpacingEm: 0.06,
+            textTransform: DesktopTextTransform.none,
+            dropdownRadius: 14,
+            dropdownShadow: DesktopShadowSpec(enabled: true, offsetX: 0, offsetY: 8, blurRadius: 20, colorAlpha: 46.0 / 255.0, color: .black)),
+        taskbar: DesktopTaskbarTokens(
+            height: 40,
+            buttonRadius: 14,
+            dockAlignment: .left,
+            quickChatBorderRadius: 14),
+        cameraHud: DesktopCameraHudTokens(
+            panelRadius: 18,
+            buttonRadius: 14,
+            shadow: DesktopShadowSpec(enabled: true, offsetX: 0, offsetY: 8, blurRadius: 20, colorAlpha: 77.0 / 255.0, color: .black)),
+        sweep: DesktopSweepTokens(
+            elbowWidth: 30,
+            titleCapRadius: 18,
+            accentBand: .primary,
+            showElbowBar: false))
+
+    /// liquid_glass_dark
+    static let paletteVariant16 = DesktopAdaptation(
+        windowChrome: DesktopWindowChromeTokens(
+            titleBarHeight: 26,
+            headerStyle: .glass,
+            cornerStyle: .rounded,
+            panelRadius: 18,
+            controlRadius: 14,
+            borderWidth: 1,
+            shadow: DesktopShadowSpec(enabled: true, offsetX: 0, offsetY: 14, blurRadius: 36, colorAlpha: 128.0 / 255.0, color: .black)),
+        menuBar: DesktopMenuBarTokens(
+            height: 28,
+            fontSize: 11,
+            letterSpacingEm: 0.06,
+            textTransform: .uppercase,
+            dropdownRadius: 14,
+            dropdownShadow: DesktopShadowSpec(enabled: true, offsetX: 0, offsetY: 12, blurRadius: 28, colorAlpha: 102.0 / 255.0, color: .black)),
+        taskbar: DesktopTaskbarTokens(
+            height: 40,
+            buttonRadius: 14,
+            dockAlignment: .left,
+            quickChatBorderRadius: 14),
+        cameraHud: DesktopCameraHudTokens(
+            panelRadius: 18,
+            buttonRadius: 14,
+            shadow: DesktopShadowSpec(enabled: true, offsetX: 0, offsetY: 8, blurRadius: 20, colorAlpha: 77.0 / 255.0, color: .black)),
+        sweep: DesktopSweepTokens(
+            elbowWidth: 30,
+            titleCapRadius: 18,
+            accentBand: .primary,
+            showElbowBar: false))
+
+    /// cyberv, phosphor, obsidian_copper, celestial, frost, parchment, pipboy_blue, pipboy_white, synthwave, cyber_ice, stargate_destiny, pipboy_manual, liquid_sky, winamp_classic, aero_aurora, xmb_wave, win95_classic, aqua_pinstripe
+    static let paletteVariant17 = DesktopAdaptation(
+        windowChrome: DesktopWindowChromeTokens(
+            titleBarHeight: 28,
+            headerStyle: .standard,
+            cornerStyle: .rounded,
+            panelRadius: 10,
+            controlRadius: 8,
+            borderWidth: 1,
+            shadow: DesktopShadowSpec(enabled: true, offsetX: 0, offsetY: 12, blurRadius: 32, colorAlpha: 89.0 / 255.0, color: .black)),
+        menuBar: DesktopMenuBarTokens(
+            height: 28,
+            fontSize: 11,
+            letterSpacingEm: 0.06,
+            textTransform: .uppercase,
+            dropdownRadius: 10,
+            dropdownShadow: DesktopShadowSpec(enabled: true, offsetX: 0, offsetY: 10, blurRadius: 24, colorAlpha: 77.0 / 255.0, color: .black)),
+        taskbar: DesktopTaskbarTokens(
+            height: 40,
+            buttonRadius: 8,
+            dockAlignment: .left,
+            quickChatBorderRadius: 8),
+        cameraHud: DesktopCameraHudTokens(
+            panelRadius: 10,
+            buttonRadius: 8,
+            shadow: DesktopShadowSpec(enabled: true, offsetX: 0, offsetY: 8, blurRadius: 20, colorAlpha: 64.0 / 255.0, color: .black)),
+        sweep: DesktopSweepTokens(
+            elbowWidth: 30,
+            titleCapRadius: 10,
+            accentBand: .primary,
+            showElbowBar: false))
+}
+
 enum SheetActionButtonStyle: Equatable {
     case pill
     case outlined

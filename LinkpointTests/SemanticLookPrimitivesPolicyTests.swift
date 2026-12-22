@@ -449,3 +449,64 @@ final class SheetChromeAdaptationPolicyTests: XCTestCase {
         XCTAssertEqual(alpha, 1, accuracy: 0.0001)
     }
 }
+
+
+final class DesktopAdaptationPaletteTable1765Tests: XCTestCase {
+    func testPaletteTableCoverage() {
+        XCTAssertEqual(DesktopAdaptation.paletteKeys.count, 64)
+        XCTAssertEqual(
+            Set(DesktopAdaptation.paletteKeys).count, 64)
+        XCTAssertTrue(
+            DesktopAdaptation.paletteKeys.contains("lcars"))
+        XCTAssertTrue(
+            DesktopAdaptation.paletteKeys.contains("retro_os"))
+    }
+
+    func testLcarsVariant() {
+        let a = DesktopAdaptation.forPaletteKey("lcars")
+        XCTAssertEqual(a.windowChrome.headerStyle, .lcarsElbow)
+        XCTAssertEqual(a.windowChrome.cornerStyle, .pill)
+        XCTAssertEqual(a.windowChrome.titleBarHeight, 28)
+        XCTAssertEqual(a.windowChrome.panelRadius, 22)
+        XCTAssertEqual(a.windowChrome.controlRadius, 999)
+        XCTAssertTrue(a.sweep.showElbowBar)
+        XCTAssertEqual(a.sweep.elbowWidth, 36)
+        XCTAssertEqual(
+            DesktopAdaptation.forPaletteKey("lcars_blue"), a)
+        XCTAssertEqual(
+            DesktopAdaptation.forPaletteKey("lcars_picard"), a)
+    }
+
+    func testSpotVariants() {
+        let ink = DesktopAdaptation.forPaletteKey("ink")
+        XCTAssertEqual(ink.windowChrome.headerStyle, .terminalBar)
+        XCTAssertEqual(ink.windowChrome.panelRadius, 4)
+        XCTAssertFalse(ink.sweep.showElbowBar)
+        let pip = DesktopAdaptation.forPaletteKey("pipboy_green")
+        XCTAssertEqual(pip.windowChrome.panelRadius, 2)
+        XCTAssertEqual(pip.windowChrome.borderWidth, 2)
+        let metro = DesktopAdaptation.forPaletteKey("metro")
+        XCTAssertEqual(metro.windowChrome.headerStyle, .flat)
+        XCTAssertEqual(metro.windowChrome.panelRadius, 0)
+        XCTAssertEqual(
+            DesktopAdaptation.forPaletteKey("metro_cyan"), metro)
+        let retro = DesktopAdaptation.forPaletteKey("retro_os")
+        XCTAssertEqual(retro.windowChrome.titleBarHeight, 32)
+        XCTAssertEqual(retro.windowChrome.borderWidth, 2)
+        let glass = DesktopAdaptation.forPaletteKey("liquid_glass")
+        XCTAssertEqual(glass.windowChrome.headerStyle, .glass)
+        XCTAssertEqual(glass.windowChrome.panelRadius, 18)
+    }
+
+    func testUnknownFallsBackToDefault() {
+        XCTAssertEqual(
+            DesktopAdaptation.forPaletteKey(nil), .default)
+        XCTAssertEqual(
+            DesktopAdaptation.forPaletteKey("custom_user"), .default)
+        // The 19-palette navy group keeps the elbow
+        // bar off; only the lcars group turns it on.
+        let navy = DesktopAdaptation.forPaletteKey("navy")
+        XCTAssertFalse(navy.sweep.showElbowBar)
+        XCTAssertTrue(DesktopAdaptation.default.sweep.showElbowBar)
+    }
+}
