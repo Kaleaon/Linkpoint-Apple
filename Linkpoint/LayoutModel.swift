@@ -1266,3 +1266,162 @@ public enum LpLayoutModel {
         }
     }
 }
+
+// Session 1778: desktop floater host pure seam
+// (Android DesktopFloatersHost.kt:45-148 +
+// LayoutPackStateController.enforceFloaterRect,
+// read live @4b91a63d). Screen-mode classification,
+// nav-destination -> panel-id mapping, minimum-size
+// enforcement, and default floater placement. The
+// SwiftUI host (drag/resize, z-order, shade, modal
+// overlay) is still owed; no view invented here.
+// UNVERIFIED-ON-APPLE.
+
+/// Android `DesktopScreenMode`.
+enum DesktopScreenMode: Equatable {
+    case baseWorld
+    case floater
+    case modalOverlay
+}
+
+/// Android shell `NavDestination` cases that map to
+/// desktop floater panels (plus world/more -> nil).
+enum DesktopNavDestination: Equatable {
+    case chat, friends, radar, map, inventory
+    case outfits, objects, parcel, transactions
+    case muteList, world, more
+}
+
+enum DesktopFloaterHostPolicy {
+    static let modalOverlayIds: Set<String> = [
+        "login", "connecting", "appearance_sheet",
+        "settings_backup",
+    ]
+
+    /// Android `resolveDesktopScreenMode`: trimmed,
+    /// lowercased; world ids are the base layer, the
+    /// four modal ids overlay, everything else floats
+    /// (unknown ids included -- Android has no nil).
+    static func screenMode(
+        forScreenId screenId: String
+    ) -> DesktopScreenMode {
+        let id = screenId
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        switch id {
+        case "world_3d", "world":
+            return .baseWorld
+        case _ where modalOverlayIds.contains(id):
+            return .modalOverlay
+        default:
+            return .floater
+        }
+    }
+
+    /// Android `NavDestination.toDesktopFloaterPanelId`.
+    static func floaterPanelId(
+        for destination: DesktopNavDestination
+    ) -> String? {
+        switch destination {
+        case .chat: return "chat"
+        case .friends: return "friends"
+        case .radar: return "radar"
+        case .map: return "map"
+        case .inventory: return "inventory"
+        case .outfits: return "outfits"
+        case .objects: return "objects"
+        case .parcel: return "parcel"
+        case .transactions: return "transactions"
+        case .muteList: return "mute_list"
+        case .world, .more: return nil
+        }
+    }
+
+    /// Android MIN_FLOATER_WIDTH_DP / HEIGHT_DP.
+    static let minFloaterWidthDp = 216
+    static let minFloaterHeightDp = 96
+
+    /// Android `enforceFloaterRect`: floor the size at
+    /// 216x96 (capped by the viewport itself), then
+    /// clamp fully inside via LpLayoutModel.
+    static func enforceFloaterRect(
+        _ rect: LpRect, viewport: LpViewport
+    ) -> LpRect {
+        let minW = min(minFloaterWidthDp, viewport.width)
+        let minH = min(minFloaterHeightDp, viewport.height)
+        let sized = LpRect(
+            xDp: rect.xDp, yDp: rect.yDp,
+            widthDp: max(rect.widthDp, minW),
+            heightDp: max(rect.heightDp, minH))
+        return LpLayoutModel.clampFloatRect(sized, viewport)
+    }
+
+    /// Android `resolveDesktopFloaterRect`: persisted
+    /// rect wins (enforced); otherwise the panel's
+    /// deterministic default placement, enforced.
+    /// Inventory's y uses height-460 for a 440 height
+    /// on Android -- preserved, not harmonised.
+    static func resolveFloaterRect(
+        panelId: String,
+        persistedRect: LpRect?,
+        viewport: LpViewport,
+        packKey: String
+    ) -> LpRect {
+        if let persistedRect {
+            return enforceFloaterRect(
+                persistedRect, viewport: viewport)
+        }
+        let geometry = LpLayoutModel.geometryFor(packKey)
+        let defaultW = max(
+            geometry.floatingDefaultWidthDp,
+            minFloaterWidthDp)
+        let defaultH = max(
+            geometry.floatingDefaultHeightDp,
+            minFloaterHeightDp)
+        let margin = 16
+        let raw: LpRect
+        switch panelId {
+        case "chat":
+            raw = LpRect(
+                xDp: margin,
+                yDp: max(viewport.height - defaultH - margin,
+                         margin),
+                widthDp: max(defaultW, 440),
+                heightDp: max(min(defaultH, 320), 220))
+        case "friends":
+            raw = LpRect(
+                xDp: margin, yDp: margin,
+                widthDp: 340, heightDp: 420)
+        case "radar":
+            raw = LpRect(
+                xDp: max(viewport.width - 340 - margin,
+                         margin),
+                yDp: margin,
+                widthDp: 340, heightDp: 380)
+        case "inventory":
+            raw = LpRect(
+                xDp: max(viewport.width - 420 - margin,
+                         margin),
+                yDp: max(viewport.height - 460 - margin,
+                         margin),
+                widthDp: 420, heightDp: 440)
+        case "map":
+            raw = LpRect(
+                xDp: max((viewport.width - 460) / 2, margin),
+                yDp: margin + 24,
+                widthDp: 460, heightDp: 400)
+        default:
+            let idx = max(
+                LpLayoutModel.registry.firstIndex {
+                    $0.id == panelId
+                } ?? 0, 0)
+            let step = (idx % 8)
+                * LpLayoutModel.floatCascadeDp
+            raw = LpRect(
+                xDp: margin + 48 + step,
+                yDp: margin + 48 + step,
+                widthDp: defaultW, heightDp: defaultH)
+        }
+        return enforceFloaterRect(raw, viewport: viewport)
+    }
+}

@@ -1147,3 +1147,93 @@ final class SurfaceChromePreviewSurfaceTests: XCTestCase {
                 .showsNearbyChatPlaceholder(draft: " "))
     }
 }
+
+// Session 1778: desktop floater host pure seam.
+final class DesktopFloaterHostPolicyTests: XCTestCase {
+    private let viewport = LpViewport(
+        widthPx: 1440, heightPx: 900)
+
+    func testScreenModes() {
+        XCTAssertEqual(
+            DesktopFloaterHostPolicy.screenMode(
+                forScreenId: "world_3d"), .baseWorld)
+        XCTAssertEqual(
+            DesktopFloaterHostPolicy.screenMode(
+                forScreenId: " World "), .baseWorld)
+        for id in ["login", "connecting",
+                   "appearance_sheet", "settings_backup"] {
+            XCTAssertEqual(
+                DesktopFloaterHostPolicy.screenMode(
+                    forScreenId: id), .modalOverlay, id)
+        }
+        XCTAssertEqual(
+            DesktopFloaterHostPolicy.screenMode(
+                forScreenId: "inventory"), .floater)
+        XCTAssertEqual(
+            DesktopFloaterHostPolicy.screenMode(
+                forScreenId: "no_such_screen"), .floater)
+    }
+
+    func testNavDestinationPanelIds() {
+        XCTAssertEqual(
+            DesktopFloaterHostPolicy.floaterPanelId(
+                for: .chat), "chat")
+        XCTAssertEqual(
+            DesktopFloaterHostPolicy.floaterPanelId(
+                for: .muteList), "mute_list")
+        XCTAssertNil(DesktopFloaterHostPolicy
+            .floaterPanelId(for: .world))
+        XCTAssertNil(DesktopFloaterHostPolicy
+            .floaterPanelId(for: .more))
+    }
+
+    func testEnforceFloorsAndClamps() {
+        XCTAssertEqual(
+            DesktopFloaterHostPolicy.enforceFloaterRect(
+                LpRect(xDp: 0, yDp: 0,
+                       widthDp: 10, heightDp: 10),
+                viewport: viewport),
+            LpRect(xDp: 0, yDp: 0,
+                   widthDp: 216, heightDp: 96))
+        XCTAssertEqual(
+            DesktopFloaterHostPolicy.enforceFloaterRect(
+                LpRect(xDp: 1400, yDp: 880,
+                       widthDp: 340, heightDp: 380),
+                viewport: viewport),
+            LpRect(xDp: 1100, yDp: 520,
+                   widthDp: 340, heightDp: 380))
+    }
+
+    func testDefaultPlacements() {
+        // polished geometry 480x360: chat height caps
+        // at 320, y = 900-360-16.
+        XCTAssertEqual(
+            DesktopFloaterHostPolicy.resolveFloaterRect(
+                panelId: "chat", persistedRect: nil,
+                viewport: viewport, packKey: "polished"),
+            LpRect(xDp: 16, yDp: 524,
+                   widthDp: 480, heightDp: 320))
+        XCTAssertEqual(
+            DesktopFloaterHostPolicy.resolveFloaterRect(
+                panelId: "radar", persistedRect: nil,
+                viewport: viewport, packKey: "polished"),
+            LpRect(xDp: 1084, yDp: 16,
+                   widthDp: 340, heightDp: 380))
+        XCTAssertEqual(
+            DesktopFloaterHostPolicy.resolveFloaterRect(
+                panelId: "map", persistedRect: nil,
+                viewport: viewport, packKey: "polished"),
+            LpRect(xDp: 490, yDp: 40,
+                   widthDp: 460, heightDp: 400))
+        // Persisted rect wins, still enforced.
+        XCTAssertEqual(
+            DesktopFloaterHostPolicy.resolveFloaterRect(
+                panelId: "chat",
+                persistedRect: LpRect(
+                    xDp: 16, yDp: 520,
+                    widthDp: 440, heightDp: 300),
+                viewport: viewport, packKey: "polished"),
+            LpRect(xDp: 16, yDp: 520,
+                   widthDp: 440, heightDp: 300))
+    }
+}
