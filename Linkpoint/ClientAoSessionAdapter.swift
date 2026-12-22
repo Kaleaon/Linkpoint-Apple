@@ -201,6 +201,20 @@ final class ClientAoSessionAdapter {
         poseStandSheetArbitration.release(owner)
     }
 
+    /// Client-AO TYPING override for the local typing
+    /// producer (s1760, Android 546aec92): live runtime
+    /// HUD yield + controller selected TYPING index.
+    /// Nil keeps the built-in typing animation.
+    func typingAnimationId(
+        profile: ClientAoProfile
+    ) -> UUID? {
+        ClientAoTypingOverridePolicy.animationId(
+            profile: profile,
+            yieldedToHudAo: runtime.yieldedToHudAo,
+            selectedIndex: controller
+                .selectedIndexForSlot(.typing))
+    }
+
     /// Host scenePhase feed: background defers dispatch
     /// (coalesced to latest), foreground flushes once.
     func setPoseStandSceneActive(_ active: Bool) {

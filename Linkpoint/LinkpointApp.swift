@@ -588,6 +588,15 @@ struct LinkpointApp: App {
         let social = bridge.socialChatStore
         let lifecycle = bridge.lifecycleStore
         let aoStore = clientAoStore
+        let aoAdapter = clientAoAdapter
+        // s1760: bind the client-AO TYPING override owed
+        // since s1750 (Android 546aec92 ViewerHost).
+        // Re-read per composer typing edge; nil keeps
+        // the built-in ANIM_AGENT_TYPE animation.
+        social.typingAnimationIdProvider = {
+            aoAdapter.typingAnimationId(
+                profile: aoStore.profile)
+        }
 
         automationCoordinator.captureUndoSnapshot = {
             AutomationUndoSnapshot(

@@ -1347,3 +1347,76 @@ final class AoSubtitleLabelsTests: XCTestCase {
         }
     }
 }
+
+
+final class ClientAoTypingOverride1760Tests: XCTestCase {
+    private func entry(_ n: Int) -> ClientAoAnimEntry {
+        ClientAoAnimEntry(
+            itemId: UUID(uuidString:
+                "00000000-0000-0000-0000-00000000000\(n)")!,
+            assetId: UUID(uuidString:
+                "11111111-1111-1111-1111-11111111111\(n)")!,
+            name: "Typing \(n)")
+    }
+
+    private func profile(
+        enabled: Bool = true,
+        typing: [ClientAoAnimEntry]? = nil
+    ) -> ClientAoProfile {
+        ClientAoProfile(
+            enabled: enabled,
+            activeSetId: "s",
+            sets: [ClientAoSet(
+                id: "s", name: "S",
+                slots: [.typing: typing
+                    ?? [entry(1), entry(2)]])])
+    }
+
+    func testSelectedIndexWins() {
+        XCTAssertEqual(
+            ClientAoTypingOverridePolicy.animationId(
+                profile: profile(),
+                yieldedToHudAo: false,
+                selectedIndex: 1),
+            entry(2).assetId)
+    }
+
+    func testOutOfRangeIndexFallsBackToFirst() {
+        for index in [-1, 2, 99] {
+            XCTAssertEqual(
+                ClientAoTypingOverridePolicy.animationId(
+                    profile: profile(),
+                    yieldedToHudAo: false,
+                    selectedIndex: index),
+                entry(1).assetId)
+        }
+    }
+
+    func testDisabledOrYieldedOrEmptyIsNil() {
+        XCTAssertNil(
+            ClientAoTypingOverridePolicy.animationId(
+                profile: profile(enabled: false),
+                yieldedToHudAo: false,
+                selectedIndex: 0))
+        XCTAssertNil(
+            ClientAoTypingOverridePolicy.animationId(
+                profile: profile(),
+                yieldedToHudAo: true,
+                selectedIndex: 0))
+        XCTAssertNil(
+            ClientAoTypingOverridePolicy.animationId(
+                profile: profile(typing: []),
+                yieldedToHudAo: false,
+                selectedIndex: 0))
+    }
+
+    @MainActor
+    func testAdapterAccessorUsesRuntimeYield() {
+        let adapter = ClientAoSessionAdapter()
+        XCTAssertEqual(
+            adapter.typingAnimationId(profile: profile()),
+            entry(1).assetId)
+        XCTAssertNil(adapter.typingAnimationId(
+            profile: profile(enabled: false)))
+    }
+}

@@ -1390,3 +1390,30 @@ enum ClientAoCodec {
         return ClientAoProfile(enabled: enabled, activeSetId: resolvedActive, sets: sets)
     }
 }
+
+// MARK: - Typing override (s1760)
+
+/// Client-AO TYPING slot override for the local typing
+/// producer (Android 546aec92 ViewerHost bind of
+/// `typingAnimationOverrideProvider`): enabled AO and
+/// not yielded to a HUD AO -> the active set's TYPING
+/// animation at the selected index, else the first
+/// entry; nil keeps the built-in ANIM_AGENT_TYPE
+/// (LocalTypingWire.defaultAnimationId, s1750).
+enum ClientAoTypingOverridePolicy {
+    static func animationId(
+        profile: ClientAoProfile,
+        yieldedToHudAo: Bool,
+        selectedIndex: Int
+    ) -> UUID? {
+        guard profile.enabled, !yieldedToHudAo else {
+            return nil
+        }
+        let animations = profile.activeSet()
+            .animationsFor(.typing)
+        if animations.indices.contains(selectedIndex) {
+            return animations[selectedIndex].assetId
+        }
+        return animations.first?.assetId
+    }
+}
