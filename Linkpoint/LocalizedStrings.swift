@@ -3801,11 +3801,12 @@ extension LocalizedStrings.Shell {
     }
 
     public enum PrivacyShield {
+        public static let maskedBalance = L10nKey(rawValue: "shell.privacy_shield.masked_balance")
         public static let redactedSpokenGroupChat = L10nKey(rawValue: "shell.privacy_shield.redacted_spoken_group_chat")
         public static let redactedSpokenLocalChat = L10nKey(rawValue: "shell.privacy_shield.redacted_spoken_local_chat")
         public static let redactedSpokenRadarAlert = L10nKey(rawValue: "shell.privacy_shield.redacted_spoken_radar_alert")
         public static let redactedSpokenScriptDialog = L10nKey(rawValue: "shell.privacy_shield.redacted_spoken_script_dialog")
-        public static let allKeys: [L10nKey] = [redactedSpokenGroupChat, redactedSpokenLocalChat, redactedSpokenRadarAlert, redactedSpokenScriptDialog]
+        public static let allKeys: [L10nKey] = [maskedBalance, redactedSpokenGroupChat, redactedSpokenLocalChat, redactedSpokenRadarAlert, redactedSpokenScriptDialog]
     }
 
     public enum Presence {

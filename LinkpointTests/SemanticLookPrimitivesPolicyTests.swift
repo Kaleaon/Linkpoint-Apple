@@ -1831,3 +1831,42 @@ final class DesktopChromeHostViewTests: XCTestCase {
             fpsText(58, connected: false), "\u{2014} FPS")
     }
 }
+
+// Session 1785: Privacy Shield state + masked balance.
+final class PrivacyShieldState1785Tests: XCTestCase {
+    func testIsActiveIsManualOrRecording() {
+        XCTAssertFalse(PrivacyShieldState().isActive)
+        XCTAssertTrue(
+            PrivacyShieldState(manualEnabled: true).isActive)
+        XCTAssertTrue(
+            PrivacyShieldState(
+                screenRecordingActive: true).isActive)
+        XCTAssertTrue(
+            PrivacyShieldState(
+                manualEnabled: true,
+                screenRecordingActive: true).isActive)
+        XCTAssertEqual(
+            PrivacyShieldState.manualDefaultsKey,
+            "privacy_shield_manual_enabled")
+    }
+
+    func testMaskedBalanceLabelDegrades() {
+        typealias Labels = PrivacyShieldMaskedBalanceLabels
+        XCTAssertEqual(
+            Labels.english,
+            "L$ \u{2022}\u{2022}\u{2022}\u{2022}")
+        XCTAssertEqual(
+            Labels.label { _ in "" }, Labels.english)
+        XCTAssertEqual(
+            Labels.label { $0.rawValue }, Labels.english)
+        XCTAssertEqual(
+            Labels.label { _ in "privacy_shield_masked_balance" },
+            Labels.english)
+        XCTAssertEqual(
+            Labels.label { _ in "  L$ \u{2022}\u{2022}  " },
+            "L$ \u{2022}\u{2022}")
+        XCTAssertTrue(
+            L10n.Shell.PrivacyShield.allKeys
+                .contains(Labels.key))
+    }
+}

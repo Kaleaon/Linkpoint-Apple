@@ -4047,6 +4047,67 @@ public enum PrivacyShieldRedactedSpokenLabels {
     }
 }
 
+/// Session 1785: unified Privacy Shield state, mirroring
+/// Android `PrivacyShieldState` (PrivacyShield.kt):
+/// `manualEnabled` is the persisted user toggle (Prefs
+/// `privacy_shield_manual_enabled`, default false),
+/// `screenRecordingActive` is live capture state and is
+/// never persisted, and `isActive` is their OR. Android's
+/// screenshot-notice banner and effective-visibility
+/// gates (hover text, nameplates, chat bubbles, location)
+/// have no iOS consumers yet -- owed, not faked here.
+public struct PrivacyShieldState: Equatable, Sendable {
+    /// Android Prefs KEY_PRIVACY_SHIELD_MANUAL_ENABLED.
+    public static let manualDefaultsKey =
+        "privacy_shield_manual_enabled"
+
+    public var manualEnabled: Bool
+    public var screenRecordingActive: Bool
+
+    public init(
+        manualEnabled: Bool = false,
+        screenRecordingActive: Bool = false
+    ) {
+        self.manualEnabled = manualEnabled
+        self.screenRecordingActive = screenRecordingActive
+    }
+
+    public var isActive: Bool {
+        manualEnabled || screenRecordingActive
+    }
+}
+
+/// Masked top-chrome balance (Android
+/// `privacy_shield_masked_balance`, translatable=false,
+/// so every locale carries the same bullet form).
+public enum PrivacyShieldMaskedBalanceLabels {
+    public static let english =
+        "L$ \u{2022}\u{2022}\u{2022}\u{2022}"
+
+    public static let key =
+        L10n.Shell.PrivacyShield.maskedBalance
+
+    /// Masked label in `locale`; a blank or raw-key
+    /// catalog result degrades to the bullet form --
+    /// the shield must never show a key or a figure.
+    public static func label(in locale: Locale) -> String {
+        label { $0.localized(in: locale) }
+    }
+
+    static func label(
+        localized: (L10nKey) -> String
+    ) -> String {
+        let value = localized(key)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if value.isEmpty
+            || value == key.rawValue
+            || value.hasPrefix("privacy_shield_") {
+            return english
+        }
+        return value
+    }
+}
+
 /// Mirror cycle 820 (iOS): Traveller fallback display name.
 ///
 /// Android origin ae0ffcbd ("localize web-link chat title and

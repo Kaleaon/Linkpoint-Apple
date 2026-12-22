@@ -5753,10 +5753,10 @@ struct DesktopChromeRootView<Content: View>: View {
     /// nil until the first frame publishes.
     var fps: Int? = nil
     /// Privacy Shield masking (Android
-    /// PrivacyShield.formatBalance): no live iOS
-    /// shield-active source is bound at the app
-    /// root yet, so this stays false there --
-    /// disclosed, and the mask path is ready.
+    /// PrivacyShield.formatBalance): fed live at
+    /// the app root (s1785) from PrivacyShieldState
+    /// -- persisted manual toggle OR live screen
+    /// capture.
     var isPrivacyShieldActive: Bool = false
     var onSendNearbyChat: (String) -> Void = { _ in }
     @ViewBuilder var content: () -> Content
@@ -5779,10 +5779,9 @@ struct DesktopChromeRootView<Content: View>: View {
     }
 
     /// Android PrivacyShield.formatBalance shape:
-    /// masked "L$ \u{2022}\u{2022}\u{2022}\u{2022}"
-    /// (MASKED_BALANCE_FALLBACK; the localized
-    /// privacy_shield_masked_balance string has no
-    /// iOS catalog entry yet), else grouped
+    /// masked label from the catalog
+    /// (privacy_shield_masked_balance, bullet form
+    /// in every locale), else grouped
     /// "L$ 4,250", nil "L$ \u{2014}". Bidi-isolated
     /// like ObjectBuySheetLogic.balanceFormatted,
     /// whose no-space shape is the buy-sheet form,
@@ -5794,7 +5793,8 @@ struct DesktopChromeRootView<Content: View>: View {
     ) -> String {
         if isPrivacyShieldActive {
             return BidiIsolationPolicy.isolateLtr(
-                "L$ \u{2022}\u{2022}\u{2022}\u{2022}",
+                PrivacyShieldMaskedBalanceLabels.label(
+                    in: locale),
                 locale: locale)
         }
         guard let balanceLinden else {

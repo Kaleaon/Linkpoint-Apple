@@ -91,6 +91,36 @@ private struct LinkpointAccessibilityEnvironmentBridge<Content: View>: View {
     }
 }
 
+/// Session 1785: live screen-capture feed for Privacy
+/// Shield auto-activation (Android screenRecordingActive;
+/// iOS UIScreen.isCaptured + capturedDidChangeNotification,
+/// the same source SpokenReadoutCoordinator reads).
+/// Capture state is never persisted. Non-iOS shells in
+/// this repo report no capture -- disclosed.
+private struct PrivacyShieldScreenCaptureObserver: ViewModifier {
+    @Binding var isScreenCaptured: Bool
+
+    func body(content: Content) -> some View {
+        #if os(iOS) && canImport(UIKit)
+            content
+                .onAppear { refresh() }
+                .onReceive(
+                    NotificationCenter.default.publisher(
+                        for: UIScreen
+                            .capturedDidChangeNotification)
+                ) { _ in refresh() }
+        #else
+            content
+        #endif
+    }
+
+    #if os(iOS) && canImport(UIKit)
+        private func refresh() {
+            isScreenCaptured = UIScreen.main.isCaptured
+        }
+    #endif
+}
+
 @main
 struct LinkpointApp: App {
     @State private var bridge = SessionBridge()
@@ -110,6 +140,19 @@ struct LinkpointApp: App {
     @State private var chatAutoReplaceStore = ChatAutoReplaceStore.shared
     private var crtEffects = CrtEffectsPreference.shared
     @Environment(\.scenePhase) private var scenePhase
+    /// Privacy Shield manual toggle (Android Prefs
+    /// privacy_shield_manual_enabled, default false).
+    /// The toggle surface itself is still owed; the
+    /// persisted value is honoured from here.
+    @AppStorage(PrivacyShieldState.manualDefaultsKey)
+    private var privacyShieldManualEnabled = false
+    @State private var isScreenCaptured = false
+
+    private var privacyShieldState: PrivacyShieldState {
+        PrivacyShieldState(
+            manualEnabled: privacyShieldManualEnabled,
+            screenRecordingActive: isScreenCaptured)
+    }
 
     static func loginHeaderAccessibilityIdentifier(forPack pack: String) -> String? {
         LayeredTestStartupPolicy.loginHeaderIdentifier(pack: pack)
@@ -226,6 +269,8 @@ struct LinkpointApp: App {
                         .commerceInventoryStore
                         .lindenBalance,
                     fps: bridge.sceneDiagnostics?.fps,
+                    isPrivacyShieldActive:
+                        privacyShieldState.isActive,
                     onSendNearbyChat: { line in
                         bridge.socialChatStore
                             .sendChatLine(line) { _ in }
@@ -233,6 +278,10 @@ struct LinkpointApp: App {
                 ) {
                     ContentView()
                 }
+                    .modifier(
+                        PrivacyShieldScreenCaptureObserver(
+                            isScreenCaptured:
+                                $isScreenCaptured))
                     .overlay(alignment: .bottom) {
                         VStack(spacing: 8) {
                             VoiceLiveCaptionOverlayView()
