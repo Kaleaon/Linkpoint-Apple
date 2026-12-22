@@ -510,3 +510,63 @@ final class DesktopAdaptationPaletteTable1765Tests: XCTestCase {
         XCTAssertTrue(DesktopAdaptation.default.sweep.showElbowBar)
     }
 }
+
+
+final class DesktopAdaptationLayoutResolution1766Tests: XCTestCase {
+    func testLayoutKeysPinCanonicalSet() {
+        XCTAssertEqual(DesktopAdaptation.layoutKeys.count, 21)
+        XCTAssertEqual(
+            Set(DesktopAdaptation.layoutKeys).count, 21)
+        XCTAssertEqual(
+            DesktopAdaptation.layoutKeys.first, "terminal")
+        XCTAssertEqual(
+            DesktopAdaptation.layoutKeys.last, "mac_aqua")
+        // Packs iOS does not ship yet are tabled anyway.
+        for key in ["swiss", "brutalist", "skeuomorph",
+                    "cyberpunk"] {
+            XCTAssertTrue(
+                DesktopAdaptation.layoutKeys.contains(key))
+        }
+    }
+
+    func testEveryLayoutResolvesToSharedDefault() {
+        // Android: all 21 packs carry
+        // DEFAULT_DESKTOP_ADAPTATION == .default.
+        for key in DesktopAdaptation.layoutKeys {
+            XCTAssertEqual(
+                DesktopAdaptation.forLayoutKey(key), .default)
+        }
+        XCTAssertEqual(
+            DesktopAdaptation.forLayoutKey(nil), .default)
+        XCTAssertEqual(
+            DesktopAdaptation.forLayoutKey("nope"), .default)
+    }
+
+    func testPaletteWinsOverLayout() {
+        // Navy palette keeps the elbow bar off even
+        // though the layout default turns it on:
+        // palette adaptation wins outright.
+        let navy = DesktopAdaptation.resolved(
+            paletteKey: "navy", layoutKey: "lcars")
+        XCTAssertEqual(
+            navy, DesktopAdaptation.forPaletteKey("navy"))
+        XCTAssertFalse(navy.sweep.showElbowBar)
+        let lcars = DesktopAdaptation.resolved(
+            paletteKey: "lcars", layoutKey: "terminal")
+        XCTAssertEqual(
+            lcars, DesktopAdaptation.forPaletteKey("lcars"))
+        XCTAssertTrue(lcars.sweep.showElbowBar)
+    }
+
+    func testUnknownPaletteFallsThroughToLayout() {
+        XCTAssertEqual(
+            DesktopAdaptation.resolved(
+                paletteKey: "custom_user",
+                layoutKey: "terminal"),
+            DesktopAdaptation.forLayoutKey("terminal"))
+        XCTAssertEqual(
+            DesktopAdaptation.resolved(
+                paletteKey: nil, layoutKey: nil),
+            .default)
+    }
+}

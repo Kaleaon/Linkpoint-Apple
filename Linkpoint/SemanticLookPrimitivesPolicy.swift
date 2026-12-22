@@ -478,9 +478,8 @@ extension DesktopAdaptation {
     /// c485a5b5: 64 canonical palettes
     /// collapsing to 18 distinct variants.
     /// Android resolves palette adaptation
-    /// before the layout pack's; unknown or
-    /// custom keys fall back to the schema
-    /// default (layout tables still owed).
+    /// before the layout pack's (see
+    /// resolved(paletteKey:layoutKey:) below).
     static let paletteKeys: [String] = [
         "ink", "pipboy_green", "pipboy_amber", "vaporwave",
         "retro_os", "cassette", "bauhaus", "midcentury",
@@ -543,6 +542,61 @@ extension DesktopAdaptation {
         default:
             return .default
         }
+    }
+
+
+    /// Layout-pack desktopAdaptation resolution,
+    /// verified against Android
+    /// GeneratedCanonicalLayoutPacks.kt at
+    /// c485a5b5: all 21 canonical packs
+    /// carry DEFAULT_DESKTOP_ADAPTATION, which
+    /// is DesktopAdaptation.default field for
+    /// field (shadow alphas 0x80/0x66/0x4D).
+    /// There is no per-layout variant table to
+    /// port yet; layoutKeys pins the canonical
+    /// set (iOS ships 17 of the 21 packs; swiss,
+    /// brutalist, skeuomorph and cyberpunk are
+    /// still catch-up) so a future per-layout
+    /// variant slots into forLayoutKey without
+    /// touching callers.
+    static let layoutKeys: [String] = [
+        "terminal", "pipboy", "win95",
+        "swiss", "brutalist", "skeuomorph",
+        "lcars", "metro", "frutiger_aero",
+        "rule_rail", "press", "liquid_glass",
+        "m3_expressive", "cyberpunk", "polished",
+        "orbital", "compact", "stargate",
+        "winamp", "psp_xmb", "mac_aqua",
+    ]
+
+    static func forLayoutKey(
+        _ key: String?
+    ) -> DesktopAdaptation {
+        // Every canonical pack resolves to the
+        // shared default today; unknown keys
+        // take Android LayoutPacks.byKey's
+        // default-pack fallback, whose
+        // adaptation is the same value.
+        _ = key
+        return .default
+    }
+
+    /// Android LookResolver.resolve precedence:
+    /// paletteDesktopAdaptation ?: the layout
+    /// pack's. A canonical palette key wins
+    /// outright; an unknown/custom palette
+    /// (Android null adaptation) falls through
+    /// to the layout pack instead of the
+    /// schema default.
+    static func resolved(
+        paletteKey: String?,
+        layoutKey: String?
+    ) -> DesktopAdaptation {
+        if let paletteKey,
+           paletteKeys.contains(paletteKey) {
+            return forPaletteKey(paletteKey)
+        }
+        return forLayoutKey(layoutKey)
     }
 
     /// ink, vaporwave, vaulttec

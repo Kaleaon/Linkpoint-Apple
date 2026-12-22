@@ -151,7 +151,9 @@ struct SheetChromeModifier: ViewModifier {
                 environment: environmentPresentationContext,
                 embeddedInNavigationStack:
                     embeddedInNavigationStack),
-            adaptation: .forPaletteKey(theme.palette.key))
+            adaptation: .resolved(
+                paletteKey: theme.palette.key,
+                layoutKey: theme.layout.key))
     }
 
     /// Sweep-desk elbow badge bar (c917 plan); empty
