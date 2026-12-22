@@ -223,6 +223,9 @@ struct WorldInputSettingsView: View {
     /// Android keys verbatim; selector below is the
     /// writer, pick filter already loads the store.
     @State private var mouselookSelfVisibility: MouselookSelfVisibility = MouselookSelfVisibilityStore.load()
+    /// Show HUDs in mouselook (s1747): Android
+    /// show_huds_in_mouselook, default off.
+    @State private var showHudsInMouselook: Bool = ShowHudsInMouselookStore.load()
 
     private enum WorldCaptureButton: Hashable {
         case bindEsc, bindTab, clearBinding, cancel
@@ -264,6 +267,7 @@ struct WorldInputSettingsView: View {
             horizontalMode = MovementPreferences.horizontalMode()
             doubleTapMovementMode = MovementPreferences.doubleTapMovementMode()
             mouselookSelfVisibility = MouselookSelfVisibilityStore.load()
+            showHudsInMouselook = ShowHudsInMouselookStore.load()
         }
         .onChange(of: controlStyle) { _, next in
             applyControlStyleChange(next)
@@ -276,6 +280,9 @@ struct WorldInputSettingsView: View {
         }
         .onChange(of: mouselookSelfVisibility) { _, next in
             MouselookSelfVisibilityStore.save(next)
+        }
+        .onChange(of: showHudsInMouselook) { _, next in
+            ShowHudsInMouselookStore.save(next)
         }
         .sheet(isPresented: $showingCapture) {
             captureSheet
@@ -675,6 +682,15 @@ struct WorldInputSettingsView: View {
                 labels.summary(for: mouselookSelfVisibility))
             .accessibilityIdentifier(
                 "controls_mouselook_visibility_picker")
+            AccessibleSwitchRow(
+                title: ShowHudsInMouselookLabels
+                    .localized(in: locale).title,
+                isOn: $showHudsInMouselook,
+                summary: ShowHudsInMouselookLabels
+                    .localized(in: locale).summary)
+            .frame(minHeight: 48)
+            .accessibilityIdentifier(
+                "controls_show_huds_in_mouselook_toggle")
         } header: {
             Text(labels.title)
         } footer: {

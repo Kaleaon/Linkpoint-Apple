@@ -448494,6 +448494,219 @@
           }
         }
       }
+    },
+    "shell.controls.show_huds_in_mouselook_hidden_notice": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "شاشات HUD المرتداة مخفية في منظور الشخص الأول. اخرج من منظور الشخص الأول أو فعّل إظهار شاشات HUD في إعدادات التحكم."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Getragene HUDs sind im Mouselook ausgeblendet. Beende Mouselook oder aktiviere HUDs im Mouselook anzeigen in den Steuerungseinstellungen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Worn HUDs are hidden in Mouselook. Exit Mouselook or enable Show HUDs in mouselook in Controls settings."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los HUD puestos están ocultos en vista subjetiva. Sal de la vista subjetiva o activa Mostrar HUD en vista subjetiva en los ajustes de controles."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les HUD portés sont masqués en vue subjective. Quittez la vue subjective ou activez Afficher les HUD en vue subjective dans les paramètres de commandes."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gli HUD indossati sono nascosti in mouselook. Esci da mouselook o attiva Mostra HUD in mouselook nelle impostazioni dei controlli."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "マウスルック中は装着中のHUDが非表示になります。マウスルックを終了するか、操作設定で「マウスルック時にHUDを表示」を有効にしてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "마우스룩에서는 착용 중인 HUD가 숨겨집니다. 마우스룩을 종료하거나 제어 설정에서 마우스룩에서 HUD 표시를 켜세요."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Os HUDs vestidos ficam ocultos em primeira pessoa. Saia da primeira pessoa ou ative Mostrar HUDs em primeira pessoa nas configurações de controles."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Надетые HUD скрыты в режиме от первого лица. Выйдите из этого режима или включите показ HUD от первого лица в настройках управления."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第一人称视角下已隐藏穿戴的 HUD。请退出第一人称视角，或在控制设置中开启“第一人称下显示 HUD”。"
+          }
+        }
+      }
+    },
+    "shell.controls.show_huds_in_mouselook_summary": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إبقاء شاشات HUD المرتداة مرئية وتفاعلية أثناء منظور الشخص الأول ما لم يمنعها RLVa."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Getragene HUD-Anhänge im Mouselook sichtbar und interaktiv halten, sofern RLVa sie nicht blockiert."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep worn HUD attachments visible and interactive during first-person Mouselook unless blocked by RLVa."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mantén visibles e interactivos los HUD puestos en vista subjetiva, salvo bloqueo de RLVa."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Garder les HUD portés visibles et interactifs en vue subjective, sauf blocage par RLVa."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mantieni visibili e interattivi gli HUD indossati in prima persona, salvo blocco RLVa."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RLVaで制限されていない限り、マウスルック中も装着中のHUDを表示・操作可能にします。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RLVa가 차단하지 않는 한 1인칭 마우스룩에서도 착용 중인 HUD를 표시하고 조작할 수 있습니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manter os HUDs vestidos visíveis e interativos em primeira pessoa, exceto quando bloqueados pelo RLVa."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оставлять надетые HUD видимыми и интерактивными в режиме обзора от первого лица, если это не запрещено RLVa."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在第一人称视角下保持已穿戴的 HUD 可见且可交互（除非被 RLVa 限制）。"
+          }
+        }
+      }
+    },
+    "shell.controls.show_huds_in_mouselook_title": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إظهار شاشات HUD في منظور الشخص الأول"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HUDs im Mouselook anzeigen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show HUDs in mouselook"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar HUD en vista subjetiva"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afficher les HUD en vue subjective"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostra HUD in mouselook"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "マウスルック時にHUDを表示"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "마우스룩에서 HUD 표시"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar HUDs em primeira pessoa"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показывать HUD от первого лица"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第一人称下显示 HUD"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -3375,3 +3375,58 @@ final class MouselookSelfVisibilityLabelsTests:
         }
     }
 }
+
+
+final class ShowHudsInMouselookTests: XCTestCase {
+    func testCanShowHudsTruthTable() {
+        // Android canShowHuds: RLVa wins; mouselook
+        // hides unless the toggle is on.
+        for mask in 0..<8 {
+            let rlva = mask & 1 != 0
+            let mouselook = mask & 2 != 0
+            let show = mask & 4 != 0
+            XCTAssertEqual(
+                ShowHudsInMouselookPolicy.canShowHuds(
+                    rlvaCanShowHud: rlva,
+                    isMouselook: mouselook,
+                    showHudsInMouselook: show),
+                rlva && (!mouselook || show),
+                "mask \(mask)")
+        }
+    }
+
+    func testStoreDefaultsFalseAndRoundTrips() {
+        let suite = "ShowHudsInMouselookTests."
+            + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer {
+            defaults.removePersistentDomain(
+                forName: suite)
+        }
+        XCTAssertFalse(
+            ShowHudsInMouselookStore.load(from: defaults))
+        ShowHudsInMouselookStore.save(
+            true, to: defaults)
+        XCTAssertTrue(
+            ShowHudsInMouselookStore.load(from: defaults))
+        XCTAssertEqual(
+            ShowHudsInMouselookStore.key,
+            "show_huds_in_mouselook")
+    }
+
+    func testLabelsDegradePerField() {
+        let labels = ShowHudsInMouselookLabels.resolve {
+            key in
+            key.rawValue.hasSuffix("_title")
+                ? "HUDs anzeigen" : key.rawValue
+        }
+        XCTAssertEqual(labels.title, "HUDs anzeigen")
+        XCTAssertEqual(
+            labels.summary,
+            ShowHudsInMouselookLabels.english.summary)
+        XCTAssertEqual(
+            labels.hiddenNotice,
+            ShowHudsInMouselookLabels.english
+                .hiddenNotice)
+    }
+}

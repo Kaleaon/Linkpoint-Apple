@@ -7312,3 +7312,110 @@ struct MouselookSelfVisibilityLabels: Equatable {
         return trimmed
     }
 }
+
+
+// MARK: - ShowHudsInMouselook (s1747)
+
+/// Android PR #3003 (277d7070): worn HUDs hide in
+/// Mouselook by default; the Controls toggle
+/// `show_huds_in_mouselook` (Prefs, default false)
+/// keeps them visible/interactive, and RLVa
+/// `@showhud=n` always wins over the toggle
+/// (SharedHudControlCoordinator.canShowHuds).
+enum ShowHudsInMouselookPolicy {
+    static func canShowHuds(
+        rlvaCanShowHud: Bool,
+        isMouselook: Bool,
+        showHudsInMouselook: Bool
+    ) -> Bool {
+        rlvaCanShowHud
+            && (!isMouselook || showHudsInMouselook)
+    }
+}
+
+enum ShowHudsInMouselookStore {
+    static let key = "show_huds_in_mouselook"
+
+    static func load(
+        from defaults: UserDefaults = .standard
+    ) -> Bool {
+        defaults.object(forKey: key) as? Bool ?? false
+    }
+
+    static func save(
+        _ value: Bool,
+        to defaults: UserDefaults = .standard
+    ) {
+        defaults.set(value, forKey: key)
+    }
+}
+
+/// Android settings_show_huds_in_mouselook_* +
+/// world_hud_mouselook_hidden_notice copy x11.
+/// Per-field English degradation on blank / raw-key /
+/// Android-key / placeholder / control / U+FFFD.
+struct ShowHudsInMouselookLabels: Equatable {
+    var title = "Show HUDs in mouselook"
+    var summary =
+        "Keep worn HUD attachments visible and "
+        + "interactive during first-person Mouselook "
+        + "unless blocked by RLVa."
+    var hiddenNotice =
+        "Worn HUDs are hidden in Mouselook. Exit "
+        + "Mouselook or enable Show HUDs in mouselook "
+        + "in Controls settings."
+
+    static let english = ShowHudsInMouselookLabels()
+
+    static func localized(
+        in locale: Locale
+    ) -> ShowHudsInMouselookLabels {
+        resolve { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> ShowHudsInMouselookLabels {
+        func field(
+            _ key: L10nKey, _ androidKey: String,
+            _ fallback: String
+        ) -> String {
+            plain(localized(key), rawKey: key.rawValue,
+                  androidKey: androidKey) ?? fallback
+        }
+        let e = english
+        let c = L10n.Shell.Controls.self
+        return ShowHudsInMouselookLabels(
+            title: field(
+                c.showHudsInMouselookTitle,
+                "settings_show_huds_in_mouselook_title",
+                e.title),
+            summary: field(
+                c.showHudsInMouselookSummary,
+                "settings_show_huds_in_mouselook_summary",
+                e.summary),
+            hiddenNotice: field(
+                c.showHudsInMouselookHiddenNotice,
+                "world_hud_mouselook_hidden_notice",
+                e.hiddenNotice))
+    }
+
+    private static func plain(
+        _ value: String, rawKey: String,
+        androidKey: String
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != rawKey,
+              trimmed != androidKey,
+              !trimmed.contains("%"),
+              !trimmed.contains("{"),
+              !trimmed.contains("\u{FFFD}"),
+              trimmed.unicodeScalars.allSatisfy({
+                  !CharacterSet.controlCharacters
+                      .contains($0)
+              })
+        else { return nil }
+        return trimmed
+    }
+}
