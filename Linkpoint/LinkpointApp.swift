@@ -222,6 +222,10 @@ struct LinkpointApp: App {
                     }(),
                     regionName: bridge.teleportStore
                         .minimapSnapshot?.regionName,
+                    balanceLinden: bridge
+                        .commerceInventoryStore
+                        .lindenBalance,
+                    fps: bridge.sceneDiagnostics?.fps,
                     onSendNearbyChat: { line in
                         bridge.socialChatStore
                             .sendChatLine(line) { _ in }

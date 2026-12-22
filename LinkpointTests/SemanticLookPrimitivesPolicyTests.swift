@@ -1773,4 +1773,61 @@ final class DesktopChromeHostViewTests: XCTestCase {
                     secondsFromGMT: 0)!),
             "00:00")
     }
+
+    func testDesktopChromeBalanceText1784() {
+        typealias Root = DesktopChromeRootView<EmptyView>
+        let us = Locale(identifier: "en_US")
+        XCTAssertEqual(
+            Root.balanceText(
+                balanceLinden: 4250,
+                isPrivacyShieldActive: false,
+                locale: us),
+            "L$ 4,250")
+        XCTAssertEqual(
+            Root.balanceText(
+                balanceLinden: 0,
+                isPrivacyShieldActive: false,
+                locale: us),
+            "L$ 0")
+        XCTAssertEqual(
+            Root.balanceText(
+                balanceLinden: nil,
+                isPrivacyShieldActive: false,
+                locale: us),
+            "L$ \u{2014}")
+        XCTAssertEqual(
+            Root.balanceText(
+                balanceLinden: 4250,
+                isPrivacyShieldActive: true,
+                locale: us),
+            "L$ \u{2022}\u{2022}\u{2022}\u{2022}")
+        XCTAssertEqual(
+            Root.balanceText(
+                balanceLinden: nil,
+                isPrivacyShieldActive: true,
+                locale: us),
+            "L$ \u{2022}\u{2022}\u{2022}\u{2022}")
+    }
+
+    func testDesktopChromeFpsTelemetry1784() {
+        func fpsText(
+            _ fps: Int?, connected: Bool
+        ) -> String {
+            DesktopTelemetryPresentation(
+                balance: "L$ 1",
+                isConnected: connected,
+                regionName: "Ahern",
+                regionMaturity: nil,
+                fps: fps,
+                clockText: "12:00",
+                labels: .english).fpsText
+        }
+        XCTAssertEqual(fpsText(58, connected: true), "58 FPS")
+        XCTAssertEqual(
+            fpsText(nil, connected: true), "\u{2014} FPS")
+        XCTAssertEqual(
+            fpsText(0, connected: true), "\u{2014} FPS")
+        XCTAssertEqual(
+            fpsText(58, connected: false), "\u{2014} FPS")
+    }
 }

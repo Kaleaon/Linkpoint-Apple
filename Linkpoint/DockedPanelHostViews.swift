@@ -5736,14 +5736,28 @@ private struct DesktopChromeWidthPreferenceKey:
 /// ShellCommandRouter via
 /// DesktopMenuActionRoutingPolicy. Nearby chat
 /// forwards only while connected (Root.kt:
-/// 1371-1376). Balance/fps telemetry, sitting
-/// state for toggleSit, balance/cam-HUD taps and
-/// unmapped menu actions stay unrouted until a
-/// live source exists -- disclosed, not faked.
+/// 1371-1376). Balance/fps telemetry is fed live
+/// (s1784). Sitting state for toggleSit,
+/// balance/cam-HUD taps and unmapped menu actions
+/// stay unrouted until a live source exists --
+/// disclosed, not faked.
 /// UNVERIFIED-ON-APPLE.
 struct DesktopChromeRootView<Content: View>: View {
     var isConnected: Bool = false
     var regionName: String? = nil
+    /// Live L$ balance (CommerceInventoryStore.
+    /// lindenBalance); nil until first fetch.
+    var balanceLinden: Int? = nil
+    /// Live client fps (SceneDiagnosticsSnapshot.fps
+    /// via RenderingSettingsStore.sceneDiagnostics);
+    /// nil until the first frame publishes.
+    var fps: Int? = nil
+    /// Privacy Shield masking (Android
+    /// PrivacyShield.formatBalance): no live iOS
+    /// shield-active source is bound at the app
+    /// root yet, so this stays false there --
+    /// disclosed, and the mask path is ready.
+    var isPrivacyShieldActive: Bool = false
     var onSendNearbyChat: (String) -> Void = { _ in }
     @ViewBuilder var content: () -> Content
 
@@ -5762,6 +5776,34 @@ struct DesktopChromeRootView<Content: View>: View {
             widthPt: widthPt,
             desktopFloatersEnabled:
                 desktopFloatersEnabled)
+    }
+
+    /// Android PrivacyShield.formatBalance shape:
+    /// masked "L$ \u{2022}\u{2022}\u{2022}\u{2022}"
+    /// (MASKED_BALANCE_FALLBACK; the localized
+    /// privacy_shield_masked_balance string has no
+    /// iOS catalog entry yet), else grouped
+    /// "L$ 4,250", nil "L$ \u{2014}". Bidi-isolated
+    /// like ObjectBuySheetLogic.balanceFormatted,
+    /// whose no-space shape is the buy-sheet form,
+    /// not top chrome.
+    static func balanceText(
+        balanceLinden: Int?,
+        isPrivacyShieldActive: Bool,
+        locale: Locale = .current
+    ) -> String {
+        if isPrivacyShieldActive {
+            return BidiIsolationPolicy.isolateLtr(
+                "L$ \u{2022}\u{2022}\u{2022}\u{2022}",
+                locale: locale)
+        }
+        guard let balanceLinden else {
+            return BidiIsolationPolicy.isolateLtr(
+                "L$ \u{2014}", locale: locale)
+        }
+        return BidiIsolationPolicy.isolateLtr(
+            "L$ \(ObjectBuySheetLogic.formatLinden(balanceLinden))",
+            locale: locale)
     }
 
     static func shouldForwardNearbyChat(
@@ -5803,11 +5845,14 @@ struct DesktopChromeRootView<Content: View>: View {
                 enabled: enabled,
                 clockText: clockText),
             telemetry: DesktopTelemetryPresentation(
-                balance: "",
+                balance: Self.balanceText(
+                    balanceLinden: balanceLinden,
+                    isPrivacyShieldActive:
+                        isPrivacyShieldActive),
                 isConnected: isConnected,
                 regionName: regionName,
                 regionMaturity: nil,
-                fps: nil,
+                fps: fps,
                 clockText: clockText,
                 labels: .english),
             onMenuAction: route,
