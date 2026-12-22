@@ -4717,3 +4717,305 @@ struct DesktopMenuBarView: View {
             DesktopChromePresentation.statusStripIdentifier)
     }
 }
+
+
+// MARK: - Desktop taskbar (mirror cycle 930)
+//
+// SwiftUI DesktopTaskbar consuming the s1777
+// DesktopChromePresentation + DesktopFloaterPill-
+// Presentation seams and s1776 DesktopChromeLabels,
+// translated from Android DesktopChrome.kt
+// @b49dea25 (DesktopTaskbar :430-692). The host
+// renders this iff DesktopChromeState.enabled
+// (DesktopModeGate, wide iPad-class width only);
+// the view does not re-gate. iOS parameters:
+// single window, touch-first -- the 26pt visual
+// pill/button height is the desktop contract, but
+// every control's hit frame expands to the full
+// 40pt bar height; the host owns safe-area /
+// keyboard avoidance (Root safeAreaInset, owed),
+// this view only reports chat focus so world
+// input can stand down (Android :448-452,
+// :518-520). Caller owns state and every dispatch
+// target; no navigation or protocol invented here.
+// Root wiring still owed. UNVERIFIED-ON-APPLE.
+struct DesktopTaskbarView: View {
+    let state: DesktopChromeState
+    var labels: DesktopChromeLabels = .english
+    var onSendNearbyChat: (String) -> Void = { _ in }
+    var onFloaterPillClick: (String) -> Void = { _ in }
+    var onToggleCamHud: () -> Void = {}
+    var onDockButtonClick:
+        (DesktopDockButtonId) -> Void = { _ in }
+    var onTextInputFocusChanged: (Bool) -> Void = { _ in }
+
+    @State private var chatDraft: String = ""
+    @FocusState private var chatFocused: Bool
+
+    /// Android submitNearbyChat (:454-460): trims,
+    /// sends only non-empty, clears the draft only
+    /// on a send. Returns the sent text, if any.
+    @discardableResult
+    static func submitNearbyChat(
+        draft: inout String,
+        onSendNearbyChat: (String) -> Void
+    ) -> String? {
+        guard let submission = DesktopChromePresentation
+            .nearbyChatSubmission(draft: draft)
+        else { return nil }
+        onSendNearbyChat(submission)
+        draft = ""
+        return submission
+    }
+
+    var body: some View {
+        HStack(
+            spacing: CGFloat(
+                DesktopChromePresentation.chromeSpacingPt)
+        ) {
+            chatForm
+            floaterPills
+            camHudToggle
+            dockButtons
+        }
+        .padding(
+            .horizontal,
+            CGFloat(
+                DesktopChromePresentation
+                    .taskbarHorizontalPaddingPt))
+        .frame(
+            maxWidth: .infinity,
+            minHeight: CGFloat(
+                DesktopChromePresentation.taskbarHeightPt),
+            maxHeight: CGFloat(
+                DesktopChromePresentation.taskbarHeightPt))
+        .background(.regularMaterial)
+        .accessibilityIdentifier(
+            DesktopChromePresentation.taskbarIdentifier)
+        .onChange(of: chatFocused) { _, focused in
+            onTextInputFocusChanged(focused)
+        }
+        .onDisappear {
+            // Android DisposableEffect (:448-452):
+            // leaving the tree clears text focus.
+            onTextInputFocusChanged(false)
+        }
+    }
+
+    private var chatForm: some View {
+        HStack(spacing: 0) {
+            ZStack(alignment: .leading) {
+                if DesktopChromePresentation
+                    .showsNearbyChatPlaceholder(
+                        draft: chatDraft)
+                {
+                    Text(labels.nearbyChatPlaceholder)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+                TextField("", text: $chatDraft)
+                    .font(.system(size: 11))
+                    .textFieldStyle(.plain)
+                    .submitLabel(.send)
+                    .focused($chatFocused)
+                    .onSubmit { submitChat() }
+                    .accessibilityLabel(
+                        labels.nearbyChatPlaceholder)
+                    .accessibilityIdentifier(
+                        DesktopChromePresentation
+                            .chatInputIdentifier)
+            }
+            .padding(.horizontal, 8)
+            Button(action: submitChat) {
+                Text(labels.sayButton)
+                    .font(
+                        .system(size: 11, weight: .bold))
+                    .lineLimit(1)
+                    .padding(.horizontal, 10)
+                    .frame(
+                        maxHeight: .infinity)
+                    .background(Color.accentColor)
+                    .foregroundStyle(.white)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier(
+                DesktopChromePresentation.chatSayIdentifier)
+        }
+        .frame(
+            minWidth: CGFloat(
+                DesktopChromePresentation
+                    .chatInputMinWidthPt),
+            maxWidth: CGFloat(
+                DesktopChromePresentation
+                    .chatInputMaxWidthPt),
+            minHeight: CGFloat(
+                DesktopChromePresentation
+                    .chatInputHeightPt),
+            maxHeight: CGFloat(
+                DesktopChromePresentation
+                    .chatInputHeightPt))
+        .background(
+            Color.secondary.opacity(0.12),
+            in: RoundedRectangle(cornerRadius: 4))
+        .accessibilityIdentifier(
+            DesktopChromePresentation.chatFormIdentifier)
+    }
+
+    private func submitChat() {
+        Self.submitNearbyChat(
+            draft: &chatDraft,
+            onSendNearbyChat: onSendNearbyChat)
+    }
+
+    private var floaterPills: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(
+                spacing: CGFloat(
+                    DesktopChromePresentation.pillSpacingPt)
+            ) {
+                ForEach(
+                    DesktopFloaterPillPresentation.pills(
+                        from: state.floaters),
+                    id: \.identifier
+                ) { pill in
+                    Button {
+                        onFloaterPillClick(pill.floaterId)
+                    } label: {
+                        Text(pill.title)
+                            .font(
+                                .system(
+                                    size: 11,
+                                    weight: pill.isSemibold
+                                        ? .semibold
+                                        : .regular))
+                            .italic(pill.isItalic)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .padding(.horizontal, 8)
+                            .frame(
+                                minHeight: CGFloat(
+                                    DesktopChromePresentation
+                                        .floaterPillHeightPt))
+                            .background(
+                                pillBackground(pill),
+                                in: RoundedRectangle(
+                                    cornerRadius: 4))
+                    }
+                    .buttonStyle(.plain)
+                    .frame(
+                        minHeight: CGFloat(
+                            DesktopChromePresentation
+                                .taskbarHeightPt))
+                    .contentShape(Rectangle())
+                    .accessibilityIdentifier(pill.identifier)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityIdentifier(
+            DesktopChromePresentation.floaterPillsIdentifier)
+    }
+
+    private func pillBackground(
+        _ pill: DesktopFloaterPillPresentation
+    ) -> Color {
+        switch pill.stateKey {
+        case "active":
+            return Color.accentColor.opacity(0.35)
+        case "minimized":
+            return Color.secondary.opacity(0.08)
+        default:
+            return Color.secondary.opacity(0.18)
+        }
+    }
+
+    private var camHudToggle: some View {
+        Button(action: onToggleCamHud) {
+            HStack(
+                spacing: CGFloat(
+                    DesktopChromePresentation.pillSpacingPt)
+            ) {
+                Image(systemName: "video.fill")
+                    .font(.system(size: 14))
+                    .accessibilityHidden(true)
+                Text(labels.camHud)
+                    .font(
+                        .system(size: 11, weight: .semibold))
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 8)
+            .frame(
+                minHeight: CGFloat(
+                    DesktopChromePresentation.camHudHeightPt))
+            .background(
+                state.camHudActive
+                    ? Color.accentColor.opacity(0.35)
+                    : Color.secondary.opacity(0.18),
+                in: RoundedRectangle(cornerRadius: 4))
+        }
+        .buttonStyle(.plain)
+        .frame(
+            minHeight: CGFloat(
+                DesktopChromePresentation.taskbarHeightPt))
+        .contentShape(Rectangle())
+        .accessibilityIdentifier(
+            DesktopChromePresentation.camHudIdentifier)
+        .accessibilityAddTraits(
+            state.camHudActive ? [.isSelected] : [])
+    }
+
+    private var dockButtons: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(
+                spacing: CGFloat(
+                    DesktopChromePresentation.pillSpacingPt)
+            ) {
+                ForEach(state.dockButtons, id: \.id) { btn in
+                    Button {
+                        onDockButtonClick(btn.id)
+                    } label: {
+                        Text(btn.id.label)
+                            .font(
+                                .system(
+                                    size: 10,
+                                    weight: btn.active
+                                        ? .bold : .medium,
+                                    design: .monospaced))
+                            .lineLimit(1)
+                            .padding(.horizontal, 7)
+                            .frame(
+                                minHeight: CGFloat(
+                                    DesktopChromePresentation
+                                        .dockButtonHeightPt))
+                            .background(
+                                btn.active
+                                    ? Color.accentColor
+                                        .opacity(0.35)
+                                    : Color.secondary
+                                        .opacity(0.18),
+                                in: RoundedRectangle(
+                                    cornerRadius: 4))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!btn.enabled)
+                    .frame(
+                        minHeight: CGFloat(
+                            DesktopChromePresentation
+                                .taskbarHeightPt))
+                    .contentShape(Rectangle())
+                    .accessibilityLabel(
+                        btn.id.contentDescription)
+                    .accessibilityIdentifier(
+                        DesktopChromePresentation
+                            .dockButtonIdentifier(btn))
+                    .accessibilityAddTraits(
+                        btn.active ? [.isSelected] : [])
+                }
+            }
+        }
+        .accessibilityIdentifier(
+            DesktopChromePresentation.dockButtonsIdentifier)
+    }
+}

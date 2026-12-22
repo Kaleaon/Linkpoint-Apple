@@ -1497,3 +1497,99 @@ final class DesktopMenuBarViewTests: XCTestCase {
             "desktop_menu_header_view")
     }
 }
+
+
+// Mirror cycle 930: desktop taskbar view contract.
+final class DesktopTaskbarViewTests: XCTestCase {
+    func testDesktopTaskbarSubmitNearbyChat() {
+        var sent: [String] = []
+        var draft = "  hello nearby  "
+        let submission = DesktopTaskbarView
+            .submitNearbyChat(draft: &draft) {
+                sent.append($0)
+            }
+        XCTAssertEqual(submission, "hello nearby")
+        XCTAssertEqual(sent, ["hello nearby"])
+        XCTAssertEqual(draft, "")
+        // Whitespace-only: no send, draft kept
+        // (Android :454-460), placeholder hidden
+        // because draft is not exactly empty.
+        draft = "   "
+        XCTAssertNil(
+            DesktopTaskbarView.submitNearbyChat(
+                draft: &draft) { sent.append($0) })
+        XCTAssertEqual(draft, "   ")
+        XCTAssertEqual(sent, ["hello nearby"])
+        XCTAssertFalse(
+            DesktopChromePresentation
+                .showsNearbyChatPlaceholder(draft: draft))
+        XCTAssertTrue(
+            DesktopChromePresentation
+                .showsNearbyChatPlaceholder(draft: ""))
+    }
+
+    func testDesktopTaskbarMetricsAndIdentifiers() {
+        typealias P = DesktopChromePresentation
+        XCTAssertEqual(P.taskbarHeightPt, 40)
+        XCTAssertEqual(P.totalChromeHeightPt, 72)
+        XCTAssertEqual(P.taskbarHorizontalPaddingPt, 8)
+        XCTAssertEqual(P.chatInputMinWidthPt, 260)
+        XCTAssertEqual(P.chatInputMaxWidthPt, 340)
+        XCTAssertEqual(P.chatInputHeightPt, 26)
+        XCTAssertEqual(P.floaterPillHeightPt, 26)
+        XCTAssertEqual(P.camHudHeightPt, 26)
+        XCTAssertEqual(P.dockButtonHeightPt, 26)
+        XCTAssertEqual(P.taskbarIdentifier, "desktop_taskbar")
+        XCTAssertEqual(
+            P.chatFormIdentifier,
+            "desktop_taskbar_chat_form")
+        XCTAssertEqual(
+            P.chatInputIdentifier,
+            "desktop_taskbar_chat_input")
+        XCTAssertEqual(
+            P.chatSayIdentifier, "desktop_taskbar_chat_say")
+        XCTAssertEqual(
+            P.floaterPillsIdentifier,
+            "desktop_taskbar_floater_pills")
+        XCTAssertEqual(
+            P.camHudIdentifier,
+            "desktop_taskbar_cam_hud_toggle")
+        XCTAssertEqual(
+            P.dockButtonsIdentifier,
+            "desktop_taskbar_dock_buttons")
+        XCTAssertEqual(
+            P.dockButtonIdentifier(
+                DesktopDockButtonState(id: .fly)),
+            "desktop_dock_btn_fly")
+        XCTAssertEqual(
+            DesktopDockButtonId.defaultDockIds
+                .map(\.label),
+            ["FLY", "SIT", "SNAP", "MINI",
+             "INV", "HOME", "AO", "SUN"])
+    }
+
+    func testDesktopTaskbarPillStates() {
+        let pills = DesktopFloaterPillPresentation.pills(
+            from: [
+                DesktopFloaterEntry(
+                    id: "chat", title: "Chat",
+                    isOpen: true, isFocused: true),
+                DesktopFloaterEntry(
+                    id: "radar", title: "Radar",
+                    isOpen: true, isMinimized: true),
+                DesktopFloaterEntry(
+                    id: "map", title: "Map",
+                    isOpen: true),
+                DesktopFloaterEntry(
+                    id: "inv", title: "Inventory"),
+            ])
+        XCTAssertEqual(
+            pills.map(\.identifier),
+            ["desktop_floater_pill_chat_active",
+             "desktop_floater_pill_radar_minimized",
+             "desktop_floater_pill_map_unfocused"])
+        XCTAssertTrue(pills[0].isSemibold)
+        XCTAssertTrue(pills[1].isItalic)
+        XCTAssertTrue(pills[1].title.hasPrefix("\u{25AA} "))
+    }
+}
