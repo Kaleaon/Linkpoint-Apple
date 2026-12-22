@@ -2178,3 +2178,99 @@ final class SharedMediaExternalGuardPolicyTests: XCTestCase {
                 to: "http://public4.example/page"))
     }
 }
+
+
+final class GridPlatformTests: XCTestCase {
+    func testKeyPrecedenceWinsOverHostAndFeatures() {
+        XCTAssertEqual(GridPlatform.detect(
+            gridKey: " Agni ",
+            loginUrl: "https://evil.example/login",
+            simulatorFeatures: ["OpenSimExtras": nil]),
+            .secondLife)
+        XCTAssertEqual(GridPlatform.detect(
+            gridKey: "local",
+            loginUrl: "https://login.agni.secondlife.com/",
+            simulatorFeatures: nil), .local)
+        XCTAssertEqual(GridPlatform.detect(
+            gridKey: "osgrid", loginUrl: nil,
+            simulatorFeatures: nil), .opensim)
+    }
+
+    func testIosOnlyKeys() {
+        XCTAssertEqual(GridPlatform.detect(
+            gridKey: "mock", loginUrl: nil,
+            simulatorFeatures: nil), .local)
+        XCTAssertEqual(GridPlatform.detect(
+            gridKey: "legacy-mock", loginUrl: nil,
+            simulatorFeatures: nil), .local)
+        XCTAssertEqual(GridPlatform.detect(
+            gridKey: "opensim-local",
+            loginUrl: "http://127.0.0.1:9000/",
+            simulatorFeatures: nil), .opensim)
+    }
+
+    func testCustomFallsThrough() {
+        XCTAssertEqual(GridPlatform.detect(
+            gridKey: "custom",
+            loginUrl: "https://login.agni.secondlife.com/",
+            simulatorFeatures: nil), .secondLife)
+        XCTAssertEqual(GridPlatform.detect(
+            gridKey: "custom",
+            loginUrl: "https://grid.example.org/",
+            simulatorFeatures: nil,
+            isCustomGrid: true), .opensim)
+    }
+
+    func testLoopbackNeedsExtrasForOpensim() {
+        for url in ["http://127.0.0.1:9000/",
+                    "http://localhost:9000/",
+                    "http://[::1]:9000/"] {
+            XCTAssertEqual(GridPlatform.detect(
+                gridKey: nil, loginUrl: url,
+                simulatorFeatures: nil), .local, url)
+            XCTAssertEqual(GridPlatform.detect(
+                gridKey: nil, loginUrl: url,
+                simulatorFeatures: ["OpenSimExtras": nil]),
+                .opensim, url)
+        }
+    }
+
+    func testTrustedBeatsExtrasAndSpoofFallsToCatchAll() {
+        XCTAssertEqual(GridPlatform.detect(
+            gridKey: nil,
+            loginUrl: "https://login.secondlife.io/",
+            simulatorFeatures: ["OpenSimExtras": "x"]),
+            .secondLife)
+        XCTAssertEqual(GridPlatform.detect(
+            gridKey: nil,
+            loginUrl: "https://secondlife.com.evil.example/",
+            simulatorFeatures: nil), .opensim)
+    }
+
+    func testExtrasGridInfoAndCatchAll() {
+        XCTAssertEqual(GridPlatform.detect(
+            gridKey: nil, loginUrl: nil,
+            simulatorFeatures: ["OpenSimExtras": nil]),
+            .opensim)
+        XCTAssertEqual(GridPlatform.detect(
+            gridKey: nil, loginUrl: nil,
+            simulatorFeatures: nil,
+            hasGridInfoUrl: true), .opensim)
+        XCTAssertEqual(GridPlatform.detect(
+            gridKey: nil,
+            loginUrl: "https://unknown.example.net/",
+            simulatorFeatures: nil), .opensim)
+    }
+
+    func testUnknownAndSecondLifeKey() {
+        XCTAssertEqual(GridPlatform.detect(
+            gridKey: nil, loginUrl: nil,
+            simulatorFeatures: nil), .unknown)
+        XCTAssertEqual(GridPlatform.detect(
+            gridKey: "", loginUrl: "not a url",
+            simulatorFeatures: [:]), .unknown)
+        XCTAssertTrue(GridPlatform.isSecondLifeKey("ADITI"))
+        XCTAssertFalse(GridPlatform.isSecondLifeKey("osgrid"))
+        XCTAssertFalse(GridPlatform.isSecondLifeKey(nil))
+    }
+}

@@ -1183,6 +1183,102 @@ enum TrustedGridDomains {
     }
 }
 
+// Session 1752 (iOS), landing the c908 stage:
+// GridPlatform detection (Android GridCapabilities.kt
+// enum + detect(), read live @744e7981 c908; iOS had
+// only the c882 comment naming it). Pure classification
+// for later capability gates -- consumers (seed cap,
+// STUN defaults, DirectDelivery, UDP inventory
+// fallback, PBR, export) land one at a time, none
+// invented here. iOS parameters: the shell's own grid
+// key (agni/aditi/osgrid/kitely/custom/local, DEBUG
+// opensim-local, legacy mock), Foundation URL host
+// parsing, the SimulatorFeatures dictionary the
+// session already holds (null value still counts as
+// present, Android parity). Guarded divergences:
+// mock -> local and opensim-local -> opensim (iOS-only
+// keys, key-first so the DEBUG grid is OPENSIM before
+// features load); custom falls through to host/
+// features (Android isCustom only at step 5, so a
+// custom grid on a trusted host is still SECOND_LIFE);
+// ASCII-only case fold, never locale; trusted check
+// routes through TrustedGridDomains.isTrustedHost
+// (fail-closed), never re-implemented; URL host for
+// [::1] arrives unbracketed and is compared exactly,
+// brackets never stripped off a typed host.
+// Preserved-and-disclosed (parity, not defects to
+// silently fix): key-first precedence (agni key +
+// foreign host still SECOND_LIFE -- detect() is NOT
+// host authentication, EndpointSecurity trust stays
+// authoritative); catch-all unknown public host ->
+// OPENSIM; UNKNOWN only with no key/host/features/grid.
+enum GridPlatform: Equatable {
+    case secondLife
+    case opensim
+    case local
+    case unknown
+
+    private static func asciiFoldedKey(
+        _ key: String?
+    ) -> String {
+        guard let key else { return "" }
+        let trimmed = key.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        return String(trimmed.unicodeScalars.map { s in
+            if s.value >= 65, s.value <= 90 {
+                return Character(
+                    UnicodeScalar(s.value + 32)!)
+            }
+            return Character(s)
+        })
+    }
+
+    static func isSecondLifeKey(_ key: String?) -> Bool {
+        let folded = asciiFoldedKey(key)
+        return folded == "agni" || folded == "aditi"
+    }
+
+    static func detect(
+        gridKey: String?,
+        loginUrl: String?,
+        simulatorFeatures: [String: String?]?,
+        hasGridInfoUrl: Bool = false,
+        isCustomGrid: Bool = false
+    ) -> GridPlatform {
+        switch asciiFoldedKey(gridKey) {
+        case "local", "legacy-mock", "mock":
+            return .local
+        case "agni", "aditi":
+            return .secondLife
+        case "osgrid", "kitely", "opensim-local":
+            return .opensim
+        default:
+            break
+        }
+        let hasExtras = simulatorFeatures?
+            .keys.contains("OpenSimExtras") ?? false
+        let host = loginUrl.flatMap {
+            URL(string: $0.trimmingCharacters(
+                in: .whitespacesAndNewlines))?.host
+        } ?? ""
+        let foldedHost = asciiFoldedKey(host)
+        if foldedHost == "127.0.0.1"
+            || foldedHost == "localhost"
+            || foldedHost == "::1" {
+            return hasExtras ? .opensim : .local
+        }
+        if TrustedGridDomains.isTrustedHost(host) {
+            return .secondLife
+        }
+        if hasExtras { return .opensim }
+        if hasGridInfoUrl || isCustomGrid {
+            return .opensim
+        }
+        if !foldedHost.isEmpty { return .opensim }
+        return .unknown
+    }
+}
+
 // Session 1735 (iOS), landing the s1733 stage:
 // Shared Media external-open guard + HTTPS-to-
 // HTTP downgrade detection (Android c7a4bbf1,
