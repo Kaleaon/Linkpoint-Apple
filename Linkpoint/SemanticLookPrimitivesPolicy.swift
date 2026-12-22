@@ -1339,3 +1339,109 @@ enum SheetChromeAdaptationPolicy {
         return hi
     }
 }
+
+// Session 1768: SurfaceTreatment + PreviewCardChrome
+// tables (c919/c920 owed; Android 0b0edddd orbital
+// frosted chrome, verified live at bad41f07).
+// Android resolves both from layout.navChrome
+// (LookResolver.surfaceTreatmentFor /
+// previewCardChromeFor); iOS is key-keyed over the 21
+// canonical pack keys (GeneratedCanonicalLayoutPacks
+// navChrome mapping), unknown/nil -> nil so callers
+// never render a guessed material. Rendering (blur,
+// Reduce Transparency, safe area) is the caller's.
+// UNVERIFIED-ON-APPLE.
+
+/// Android `SurfaceTreatment`, same five cases.
+enum SurfaceTreatment: String, Equatable, CaseIterable {
+    case standard, frosted, gloss, aquaPorcelain, bevel
+}
+
+/// Android `PreviewCardChrome`, same fifteen cases.
+enum PreviewCardChrome: String, Equatable, CaseIterable {
+    case standard
+    case liquidGlass
+    case bevel3D
+    case frutigerAeroGloss
+    case swissHairline
+    case artDecoStepped
+    case brutalistFrame
+    case skeuomorphTactile
+    case cyberpunkChamfer
+    case stargateCommand
+    case lcarsCap
+    case macAquaPinstripe
+    case crtTerminal
+    case metroFlat
+    case pspXmbFrosted
+}
+
+enum SurfaceChromePolicy {
+    /// Android `surfaceTreatmentFor`, keyed by layout
+    /// pack key. `orbital` is `.frosted` (ORBITAL_HUD
+    /// was in the frosted group before 0b0edddd too).
+    static func surfaceTreatment(
+        forLayoutKey key: String?
+    ) -> SurfaceTreatment? {
+        switch key {
+        case "polished", "liquid_glass", "orbital",
+             "psp_xmb":
+            return .frosted
+        case "frutiger_aero":
+            return .gloss
+        case "mac_aqua":
+            return .aquaPorcelain
+        case "skeuomorph", "win95", "winamp":
+            return .bevel
+        case "press", "terminal", "brutalist",
+             "compact", "cyberpunk", "lcars",
+             "rule_rail", "m3_expressive", "pipboy",
+             "stargate", "swiss", "metro":
+            return .standard
+        default:
+            return nil
+        }
+    }
+
+    /// Android `previewCardChromeFor`, keyed by layout
+    /// pack key. `orbital` is `.liquidGlass` since
+    /// Android 0b0edddd; it was `.standard` before.
+    static func previewCardChrome(
+        forLayoutKey key: String?
+    ) -> PreviewCardChrome? {
+        switch key {
+        case "liquid_glass", "polished", "orbital":
+            return .liquidGlass
+        case "winamp", "win95":
+            return .bevel3D
+        case "frutiger_aero":
+            return .frutigerAeroGloss
+        case "swiss", "press", "terminal":
+            return .swissHairline
+        case "rule_rail":
+            return .artDecoStepped
+        case "brutalist":
+            return .brutalistFrame
+        case "skeuomorph":
+            return .skeuomorphTactile
+        case "cyberpunk":
+            return .cyberpunkChamfer
+        case "stargate":
+            return .stargateCommand
+        case "lcars":
+            return .lcarsCap
+        case "mac_aqua":
+            return .macAquaPinstripe
+        case "pipboy":
+            return .crtTerminal
+        case "metro":
+            return .metroFlat
+        case "psp_xmb":
+            return .pspXmbFrosted
+        case "compact", "m3_expressive":
+            return .standard
+        default:
+            return nil
+        }
+    }
+}

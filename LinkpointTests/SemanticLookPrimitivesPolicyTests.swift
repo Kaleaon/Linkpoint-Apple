@@ -671,4 +671,71 @@ final class DesktopAdaptationLayoutResolution1766Tests: XCTestCase {
                 paletteKey: nil, layoutKey: nil),
             .default)
     }
+
+    // Session 1768: SurfaceTreatment + PreviewCardChrome.
+    func testOrbitalFrostedAndLiquidGlass() {
+        XCTAssertEqual(
+            SurfaceChromePolicy.surfaceTreatment(
+                forLayoutKey: "orbital"), .frosted)
+        XCTAssertEqual(
+            SurfaceChromePolicy.previewCardChrome(
+                forLayoutKey: "orbital"), .liquidGlass)
+    }
+
+    func testSurfaceTreatmentGroups() {
+        for key in ["polished", "liquid_glass", "psp_xmb"] {
+            XCTAssertEqual(
+                SurfaceChromePolicy.surfaceTreatment(
+                    forLayoutKey: key), .frosted, key)
+        }
+        XCTAssertEqual(
+            SurfaceChromePolicy.surfaceTreatment(
+                forLayoutKey: "frutiger_aero"), .gloss)
+        XCTAssertEqual(
+            SurfaceChromePolicy.surfaceTreatment(
+                forLayoutKey: "mac_aqua"), .aquaPorcelain)
+        for key in ["skeuomorph", "win95", "winamp"] {
+            XCTAssertEqual(
+                SurfaceChromePolicy.surfaceTreatment(
+                    forLayoutKey: key), .bevel, key)
+        }
+        for key in ["press", "terminal", "brutalist",
+                    "compact", "cyberpunk", "lcars",
+                    "rule_rail", "m3_expressive",
+                    "pipboy", "stargate", "swiss",
+                    "metro"] {
+            XCTAssertEqual(
+                SurfaceChromePolicy.surfaceTreatment(
+                    forLayoutKey: key), .standard, key)
+        }
+    }
+
+    func testPreviewCardChromeGroups() {
+        XCTAssertEqual(
+            SurfaceChromePolicy.previewCardChrome(
+                forLayoutKey: "compact"), .standard)
+        XCTAssertEqual(
+            SurfaceChromePolicy.previewCardChrome(
+                forLayoutKey: "m3_expressive"), .standard)
+        XCTAssertEqual(
+            SurfaceChromePolicy.previewCardChrome(
+                forLayoutKey: "psp_xmb"), .pspXmbFrosted)
+        XCTAssertEqual(
+            SurfaceChromePolicy.previewCardChrome(
+                forLayoutKey: "pipboy"), .crtTerminal)
+        XCTAssertEqual(
+            SurfaceChromePolicy.previewCardChrome(
+                forLayoutKey: "lcars"), .lcarsCap)
+    }
+
+    func testSurfaceChromeUnknownAndNilAreNil() {
+        XCTAssertNil(SurfaceChromePolicy.surfaceTreatment(
+            forLayoutKey: "nope"))
+        XCTAssertNil(SurfaceChromePolicy.surfaceTreatment(
+            forLayoutKey: nil))
+        XCTAssertNil(SurfaceChromePolicy.previewCardChrome(
+            forLayoutKey: "nope"))
+        XCTAssertNil(SurfaceChromePolicy.previewCardChrome(
+            forLayoutKey: nil))
+    }
 }
