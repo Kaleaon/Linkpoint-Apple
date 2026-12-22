@@ -676,7 +676,7 @@ final class WorldViewportHostController {
     func syncHudMouselookSuppression(
         engine: WorldRenderEngine
     ) {
-        engine.setHudSuppressedByMouselook(
+        let suppressed =
             ShowHudsInMouselookPolicy
                 .suppressedByMouselook(
                     isMouselook:
@@ -684,7 +684,15 @@ final class WorldViewportHostController {
                         == .mouselook,
                     showHudsInMouselook:
                         ShowHudsInMouselookStore
-                        .load()))
+                        .load())
+        engine.setHudSuppressedByMouselook(suppressed)
+        // Session 1749: feed the HUD chip menu's
+        // hidden-notice/selection gate from the same
+        // decision, equality-guarded so store syncs
+        // do not invalidate the cluster every pass.
+        if bottomEnd.mouselookHudHidden != suppressed {
+            bottomEnd.mouselookHudHidden = suppressed
+        }
     }
 
     func syncBottomEndHudState(

@@ -3483,3 +3483,61 @@ final class ShowHudsInMouselookGateTests: XCTestCase {
         XCTAssertEqual(layout.visibleHudRootIds, Set([10]))
     }
 }
+
+
+final class ShowHudsInMouselookNoticeTests: XCTestCase {
+    private func state(
+        mouselook: Bool, rlva: Bool, worn: Bool
+    ) -> WorldBottomEndState {
+        var state = WorldBottomEndState()
+        state.mouselookHudHidden = mouselook
+        state.rlvaHudHidden = rlva
+        if worn {
+            state.wornHuds = [
+                WorldHudRef(
+                    localId: 10, label: "AO HUD",
+                    attachmentPoint: 34)
+            ]
+        }
+        return state
+    }
+
+    func testNoticeVisibleOnlyWhenMouselookHidesWornHuds() {
+        for mask in 0..<8 {
+            let mouselook = mask & 1 != 0
+            let rlva = mask & 2 != 0
+            let worn = mask & 4 != 0
+            let state = state(
+                mouselook: mouselook, rlva: rlva, worn: worn)
+            XCTAssertEqual(
+                state.mouselookHiddenNoticeVisible,
+                mouselook && !rlva && worn,
+                "mask \(mask)")
+            XCTAssertEqual(
+                state.hudSelectionEnabled,
+                !(mouselook && !rlva && worn),
+                "mask \(mask)")
+        }
+    }
+
+    func testScaleRowHidesWhileMouselookSuppressesHuds() {
+        var state = state(mouselook: false, rlva: false, worn: true)
+        state.displayedHudId = 10
+        XCTAssertTrue(state.hudScaleRowVisible)
+        state.mouselookHudHidden = true
+        XCTAssertFalse(state.hudScaleRowVisible)
+        // Exiting mouselook restores the row; the durable
+        // displayed selection was never mutated.
+        state.mouselookHudHidden = false
+        XCTAssertTrue(state.hudScaleRowVisible)
+        XCTAssertEqual(state.displayedHudId, 10)
+    }
+
+    func testNoticeCopyIsTheLocalizedHiddenNotice() {
+        let labels = ShowHudsInMouselookLabels.localized(
+            in: Locale(identifier: "en"))
+        XCTAssertFalse(labels.hiddenNotice.isEmpty)
+        XCTAssertTrue(
+            labels.hiddenNotice.contains("Mouselook"))
+    }
+}

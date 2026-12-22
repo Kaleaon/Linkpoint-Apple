@@ -145,6 +145,13 @@ struct WorldBottomEndState: Equatable {
     /// hides the scale row and dims the HUD chip without hiding the chip itself
     /// so the resident can restore HUDs in one tap.
     var userHudHidden: Bool = false
+    /// Mouselook suppression held (session 1749,
+    /// Android PR #3003 hiddenByMouselook): worn
+    /// HUDs are hidden by first-person mouselook
+    /// because show_huds_in_mouselook is off. Fed
+    /// by the host alongside the c905 render gate;
+    /// durable displayed/showAll state is untouched.
+    var mouselookHudHidden: Bool = false
 
     /// The Cam chip selected rule, verbatim: expanded, OR a
     /// non-zero hover height (|hover| > 0.004).
@@ -173,10 +180,29 @@ struct WorldBottomEndState: Equatable {
     var hudScaleRowVisible: Bool {
         !rlvaHudHidden
             && !userHudHidden
+            && !mouselookHudHidden
             && (displayedHudId != nil || (showAllHuds && !wornHuds.isEmpty))
     }
 
     var hudChipVisible: Bool { !rlvaHudHidden && !wornHuds.isEmpty }
+
+    /// Android world_hud_mouselook_hidden_notice
+    /// surface condition: mouselook is the reason
+    /// worn HUDs are hidden. RLVa hiding wins its
+    /// own notice (and hides the chip), so the two
+    /// explanations never stack.
+    var mouselookHiddenNoticeVisible: Bool {
+        mouselookHudHidden && !rlvaHudHidden
+            && !wornHuds.isEmpty
+    }
+
+    /// Android canShowHuds selection gating: while
+    /// mouselook hides the HUDs, Show All / per-HUD /
+    /// bring-to-front / None cannot mutate the
+    /// durable selection sight-unseen.
+    var hudSelectionEnabled: Bool {
+        !mouselookHiddenNoticeVisible
+    }
     /// s1695 policy driving the live cluster (c861).
     var posturePlan: HudPostureDisclosurePlan {
         HudPostureDisclosurePolicy.plan(
@@ -672,6 +698,16 @@ struct WorldBottomEndCluster: View {
 
     private var hudChip: some View {
         Menu {
+            if state.mouselookHiddenNoticeVisible {
+                Text(
+                    ShowHudsInMouselookLabels
+                        .localized(in: locale)
+                        .hiddenNotice)
+                    .accessibilityIdentifier(
+                        "world_hud_mouselook"
+                            + "_hidden_notice")
+                Divider()
+            }
             Button(action: { actions.onSetUserHudHidden(!state.userHudHidden) }, label: {
                 Text(state.userHudHidden ? L10n.Shell.World.showHuds.key : L10n.Shell.World.hideHuds.key)
             })
@@ -679,11 +715,13 @@ struct WorldBottomEndCluster: View {
             Button(action: { actions.onSetShowAllHuds(!state.showAllHuds) }, label: {
                 Text(state.showAllHuds ? "Show All HUDs · shown" : "Show All HUDs")
             })
+            .disabled(!state.hudSelectionEnabled)
             Divider()
             ForEach(state.wornHuds) { hud in
                 Button(action: { actions.onSelectHud(hud.localId) }, label: {
                     Text(hudMenuItemLabel(for: hud))
                 })
+                .disabled(!state.hudSelectionEnabled)
             }
             if state.hasMultipleVisibleHuds {
                 let backgroundHuds = state.wornHuds.filter { state.canBringHudToFront($0.localId) }
@@ -697,6 +735,7 @@ struct WorldBottomEndCluster: View {
                                     ["name": hud.label]
                                 ))
                             })
+                            .disabled(!state.hudSelectionEnabled)
                         }
                     }
                 }
@@ -705,6 +744,7 @@ struct WorldBottomEndCluster: View {
             Button(action: { actions.onSelectHud(nil) }, label: {
                 Text(L10n.Shell.Common.none.key)
             })
+            .disabled(!state.hudSelectionEnabled)
         } label: {
             ThemedHudChipLabel(
                 label: "HUD",
