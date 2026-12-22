@@ -729,7 +729,7 @@ final class InventoryCapabilityUploadTests: XCTestCase {
     func testQuoteStudioPlanLocalTexturesEmptyPlan() async throws {
         let store = CommerceInventoryStore()
         guard case .success(let plan) = StudioPlanCodec.parse(
-            #"{\"prims\":[{}]}"#) else {
+            #"{"prims":[{}]}"#) else {
             XCTFail("decode failed")
             return
         }
