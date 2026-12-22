@@ -569,6 +569,16 @@ final class SessionLifecycleStore {
     private(set) var pendingAccountCreationRequest: Bool = false
     private(set) var worldControlsOverlayReplayToken: Int = 0
     private(set) var sessionCapabilities: [String: String] = [:]
+    /// c913: GridCapabilityProfile inputs the session
+    /// stages feed separately (seed fetch, OpenSimExtras,
+    /// SimulatorFeatures booleans). Held here so the
+    /// live profile can light export/BakesOnMesh/PBR-off;
+    /// cleared on logout with the capabilities.
+    private(set) var gridSeedCapabilityUrl: String = ""
+    private(set) var gridOpenSimExtras: [String: String] = [:]
+    private(set) var gridHasOpenSimExtras: Bool = false
+    private(set) var gridSimulatorFeatureBooleans:
+        [String: Bool] = [:]
 
     // MARK: - Wave 3: Endpoint Security, MFA Hardening, Redaction & Handover
 
@@ -983,24 +993,62 @@ final class SessionLifecycleStore {
         return experienceCapabilities[key] != nil ? .available : .unavailable
     }
 
-    /// s1758: live GridCapabilityProfile (s1753) derived
-    /// from state this store already holds -- grid key,
-    /// custom login URL, and the endpoint-filtered
-    /// session capabilities. Computed, never stored, so
-    /// applyCapabilities / forgetGoneCapability /
-    /// resetForLogout reflect immediately. Seed URL,
-    /// OpenSimExtras, and SimulatorFeatures are not held
-    /// here yet and stay at their empty defaults.
+    /// s1758/c913: live GridCapabilityProfile (s1753)
+    /// derived from state this store holds -- grid key,
+    /// custom login URL, endpoint-filtered session
+    /// capabilities, and the c913 seed/extras/feature
+    /// inputs. Computed, never stored, so apply/forget/
+    /// logout reflect immediately with no stale copy.
     var gridCapabilityProfile: GridCapabilityProfile {
         GridCapabilityProfile(
             platform: GridPlatform.detect(
                 gridKey: lastGridKey,
                 loginUrl: lastCustomGridUrl.isEmpty
                     ? nil : lastCustomGridUrl,
-                simulatorFeatures: nil,
+                simulatorFeatures: gridHasOpenSimExtras
+                    ? ["OpenSimExtras": nil] : nil,
                 isCustomGrid:
                     CustomGridStore.isCustomKey(lastGridKey)),
-            capabilities: sessionCapabilities)
+            seedCapabilityUrl: gridSeedCapabilityUrl,
+            capabilities: sessionCapabilities,
+            openSimExtras: gridOpenSimExtras,
+            simulatorFeatureBooleans:
+                gridSimulatorFeatureBooleans)
+    }
+
+    /// c913: feed GridCapabilityProfile inputs from the
+    /// session stages that learn them (seed fetch,
+    /// OpenSimExtras, SimulatorFeatures parse). Partial:
+    /// nil leaves a field untouched, an explicit empty
+    /// value clears it, so stages arriving in any order
+    /// never clobber each other. Feature values must be
+    /// genuine Booleans (s1753, no string coercion).
+    func applyGridCapabilityInputs(
+        seedCapabilityUrl: String?,
+        openSimExtras: [String: String]?,
+        simulatorFeatureBooleans: [String: Bool]?
+    ) {
+        if let seedCapabilityUrl {
+            gridSeedCapabilityUrl = seedCapabilityUrl
+        }
+        if let openSimExtras {
+            gridOpenSimExtras = openSimExtras
+            gridHasOpenSimExtras = true
+        }
+        if let simulatorFeatureBooleans {
+            gridSimulatorFeatureBooleans =
+                simulatorFeatureBooleans
+        }
+    }
+
+    /// c913: drop every grid input (logout / grid switch)
+    /// so one grid's seed/extras/features never leak
+    /// into the next login's profile.
+    func clearGridCapabilityInputs() {
+        gridSeedCapabilityUrl = ""
+        gridOpenSimExtras = [:]
+        gridHasOpenSimExtras = false
+        gridSimulatorFeatureBooleans = [:]
     }
 
     func applyCapabilities(_ capabilities: [String: String]) {
@@ -2250,6 +2298,7 @@ final class SessionLifecycleStore {
         clearNotificationsForSessionEnd(summary: "Expired (logged out)")
         clearViewerNotices()
         sessionCapabilities = [:]
+        clearGridCapabilityInputs()
         endpointSecurityPolicy = .publicOnly
         lastNetworkHandoverAction = nil
         // C.42: busy state is reset on logout, never stale past it.

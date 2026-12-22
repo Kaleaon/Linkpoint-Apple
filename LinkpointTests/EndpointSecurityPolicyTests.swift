@@ -2522,3 +2522,130 @@ final class GridCapabilityProfileSessionWiring1758Tests:
             store.gridCapabilityProfile.capabilities.isEmpty)
     }
 }
+
+
+final class GridCapabilityInputsFeed913Tests: XCTestCase {
+    private func makeStore() -> (SessionLifecycleStore, String) {
+        let suiteName =
+            "linkpoint.test.grid-inputs.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        return (SessionLifecycleStore(defaults: defaults),
+                suiteName)
+    }
+
+    func testOpenSimExtrasFeedExportFlag() {
+        let (store, suite) = makeStore()
+        defer {
+            UserDefaults.standard
+                .removePersistentDomain(forName: suite)
+        }
+        store.persistLoginSuccessPrefs(
+            gridKey: "osgrid", name: "", start: "")
+        XCTAssertFalse(
+            store.gridCapabilityProfile.supportsOpenSimExport)
+        store.applyGridCapabilityInputs(
+            seedCapabilityUrl:
+                " https://sim.example.com/cap/seed ",
+            openSimExtras: ["export-supported": "TRUE"],
+            simulatorFeatureBooleans: nil)
+        let profile = store.gridCapabilityProfile
+        XCTAssertTrue(profile.supportsOpenSimExport)
+        XCTAssertEqual(
+            profile.seedCapabilityUrl,
+            "https://sim.example.com/cap/seed")
+    }
+
+    func testFeatureBooleansFeedPbrAndBakesOnMesh() {
+        let (store, suite) = makeStore()
+        defer {
+            UserDefaults.standard
+                .removePersistentDomain(forName: suite)
+        }
+        store.persistLoginSuccessPrefs(
+            gridKey: "agni", name: "", start: "")
+        store.applyCapabilities([
+            "ViewerAsset":
+                "https://sim.example.com/cap/viewer-asset",
+        ])
+        XCTAssertTrue(
+            store.gridCapabilityProfile.supportsPbrMaterials)
+        XCTAssertFalse(
+            store.gridCapabilityProfile.supportsBakesOnMesh)
+        store.applyGridCapabilityInputs(
+            seedCapabilityUrl: nil,
+            openSimExtras: ["export-supported": "true"],
+            simulatorFeatureBooleans: [
+                "PBRTerrainEnabled": false,
+                "BakesOnMeshEnabled": true,
+            ])
+        let profile = store.gridCapabilityProfile
+        XCTAssertFalse(profile.supportsPbrMaterials)
+        XCTAssertTrue(profile.supportsBakesOnMesh)
+        // Extras stay isolated to OpenSim (s1753).
+        XCTAssertTrue(profile.openSimExtras.isEmpty)
+        XCTAssertFalse(profile.supportsOpenSimExport)
+    }
+
+    func testPartialApplyPreservesOtherInputs() {
+        let (store, suite) = makeStore()
+        defer {
+            UserDefaults.standard
+                .removePersistentDomain(forName: suite)
+        }
+        store.persistLoginSuccessPrefs(
+            gridKey: "osgrid", name: "", start: "")
+        store.applyGridCapabilityInputs(
+            seedCapabilityUrl: "https://sim.example.com/seed",
+            openSimExtras: ["export-supported": "true"],
+            simulatorFeatureBooleans: [
+                "BakesOnMeshEnabled": true,
+            ])
+        store.applyGridCapabilityInputs(
+            seedCapabilityUrl: nil,
+            openSimExtras: nil,
+            simulatorFeatureBooleans: [
+                "BakesOnMeshEnabled": false,
+            ])
+        let profile = store.gridCapabilityProfile
+        XCTAssertEqual(
+            profile.seedCapabilityUrl,
+            "https://sim.example.com/seed")
+        XCTAssertTrue(profile.supportsOpenSimExport)
+        XCTAssertFalse(profile.supportsBakesOnMesh)
+        // Explicit empty clears, nil does not.
+        store.applyGridCapabilityInputs(
+            seedCapabilityUrl: "",
+            openSimExtras: [:],
+            simulatorFeatureBooleans: nil)
+        XCTAssertEqual(
+            store.gridCapabilityProfile.seedCapabilityUrl, "")
+        XCTAssertFalse(
+            store.gridCapabilityProfile.supportsOpenSimExport)
+    }
+
+    func testLogoutClearsGridInputs() {
+        let (store, suite) = makeStore()
+        defer {
+            UserDefaults.standard
+                .removePersistentDomain(forName: suite)
+        }
+        store.persistLoginSuccessPrefs(
+            gridKey: "osgrid", name: "", start: "")
+        store.applyGridCapabilityInputs(
+            seedCapabilityUrl: "https://sim.example.com/seed",
+            openSimExtras: ["export-supported": "true"],
+            simulatorFeatureBooleans: [
+                "BakesOnMeshEnabled": true,
+            ])
+        XCTAssertTrue(
+            store.gridCapabilityProfile.supportsOpenSimExport)
+        store.resetForLogout()
+        let profile = store.gridCapabilityProfile
+        XCTAssertEqual(profile.seedCapabilityUrl, "")
+        XCTAssertTrue(profile.openSimExtras.isEmpty)
+        XCTAssertTrue(
+            profile.simulatorFeatureBooleans.isEmpty)
+        XCTAssertFalse(profile.supportsOpenSimExport)
+        XCTAssertFalse(profile.supportsBakesOnMesh)
+    }
+}
