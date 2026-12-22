@@ -478,6 +478,40 @@ final class SheetChromeAdaptationPolicyTests: XCTestCase {
                 foreground: .white, background: .white)
         XCTAssertEqual(alpha, 1, accuracy: 0.0001)
     }
+
+    func testTitlebarBevelActionGrammar1770() {
+        // Android LookResolver L1670-1704 verbatim:
+        // titlebar bevel 28 visual / 0 radius / 0
+        // border / window-surface fill / opaque;
+        // sweep pill and plain outlined stay 24 / 1.
+        let win95 = SheetChromeAdaptationPolicy.plan(
+            look: look(.titlebar, .bevel), isActive: true,
+            shadowPolicy: .bevel)
+        XCTAssertEqual(win95.actionButtonStyle, .bevel)
+        XCTAssertEqual(win95.actionButtonVisualSize, 28)
+        XCTAssertEqual(win95.actionButtonSize, 44)
+        XCTAssertEqual(win95.actionButtonCornerRadius, 0)
+        XCTAssertEqual(win95.actionButtonBorderWidth, 0)
+        XCTAssertTrue(win95.actionButtonUseBevel)
+        XCTAssertTrue(
+            win95.actionButtonBackgroundIsWindowSurface)
+        XCTAssertTrue(win95.actionButtonAlphaIsOpaque)
+        let lcars = SheetChromeAdaptationPolicy.plan(
+            look: look(.sweep, .cap), isActive: true)
+        XCTAssertEqual(lcars.actionButtonStyle, .pill)
+        XCTAssertEqual(lcars.actionButtonVisualSize, 24)
+        XCTAssertEqual(lcars.actionButtonBorderWidth, 1)
+        XCTAssertFalse(lcars.actionButtonUseBevel)
+        XCTAssertFalse(
+            lcars.actionButtonBackgroundIsWindowSurface)
+        XCTAssertFalse(lcars.actionButtonAlphaIsOpaque)
+        let plain = SheetChromeAdaptationPolicy.plan(
+            look: look(.stack, .soft), isActive: true)
+        XCTAssertEqual(plain.actionButtonStyle, .outlined)
+        XCTAssertEqual(plain.actionButtonVisualSize, 24)
+        XCTAssertEqual(plain.actionButtonBorderWidth, 1)
+        XCTAssertFalse(plain.actionButtonUseBevel)
+    }
 }
 
 
@@ -605,7 +639,7 @@ final class DesktopAdaptationLayoutResolution1766Tests: XCTestCase {
                        0.04, accuracy: 0.0001)
         XCTAssertEqual(win95.headerLeadingPadding, 8)
         XCTAssertEqual(win95.actionButtonStyle,
-                       .outlined)
+                       .bevel)
         // Winamp: stack head, bevel shadow -- the
         // border the sweep-only form missed.
         let winamp = SheetChromeAdaptationPolicy.plan(

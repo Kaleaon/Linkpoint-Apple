@@ -195,20 +195,31 @@ struct SheetChromeModifier: ViewModifier {
     }
 
     /// Dismiss label in plan chrome: 44 pt touch
-    /// floor, pill on sweep-desk, outlined otherwise,
-    /// foreground alpha resolved for WCAG AA over
-    /// the sheet surface (c917 actionButtonAlpha).
+    /// floor; raised bevel on titlebar (win95, s1770),
+    /// pill on sweep-desk, outlined otherwise.
+    /// Titlebar foreground is bestOnColor over the
+    /// window surface at alpha 1 (Android
+    /// L1682-1704); other packs keep the c917
+    /// 0.85-preferred AA alpha search.
     @ViewBuilder
     private var styledDismissLabel: some View {
         let plan = chromePlan
-        let alpha = SheetChromeAdaptationPolicy
-            .actionButtonAlpha(
-                foreground: theme.scheme.primary,
-                background: theme.scheme.surface)
+        let isBevel = plan.actionButtonStyle == .bevel
+        let foreground = isBevel
+            ? ColorContrast.bestOnColor(
+                container: theme.scheme.surface,
+                preferred: theme.scheme.onSurface,
+                alternate: theme.scheme.onBackground)
+            : theme.scheme.primary
+        let alpha = plan.actionButtonAlphaIsOpaque
+            ? 1
+            : SheetChromeAdaptationPolicy
+                .actionButtonAlpha(
+                    foreground: theme.scheme.primary,
+                    background: theme.scheme.surface)
         dismissButtonLabel
             .foregroundStyle(
-                theme.scheme.primary.color
-                    .opacity(alpha))
+                foreground.color.opacity(alpha))
             .padding(.horizontal, 12)
             .frame(
                 minWidth: plan.actionButtonSize,
@@ -218,6 +229,9 @@ struct SheetChromeModifier: ViewModifier {
                     Capsule().fill(
                         theme.scheme
                             .primaryContainer.color)
+                } else if isBevel {
+                    Rectangle().fill(
+                        theme.scheme.surface.color)
                 } else {
                     RoundedRectangle(
                         cornerRadius:
@@ -230,13 +244,43 @@ struct SheetChromeModifier: ViewModifier {
                     Capsule().strokeBorder(
                         theme.scheme.primary.color,
                         lineWidth: plan.borderWidth)
+                } else if isBevel {
+                    // Raised bevel: light top/leading,
+                    // dark bottom/trailing, 2 pt edges;
+                    // no border stroke (Android
+                    // actionButtonBorderWidth 0).
+                    ZStack {
+                        VStack(spacing: 0) {
+                            Rectangle().fill(
+                                theme.scheme
+                                    .surfaceContainerHighest
+                                    .color)
+                                .frame(height: 2)
+                            Spacer(minLength: 0)
+                            Rectangle().fill(
+                                theme.scheme.outline.color)
+                                .frame(height: 2)
+                        }
+                        HStack(spacing: 0) {
+                            Rectangle().fill(
+                                theme.scheme
+                                    .surfaceContainerHighest
+                                    .color)
+                                .frame(width: 2)
+                            Spacer(minLength: 0)
+                            Rectangle().fill(
+                                theme.scheme.outline.color)
+                                .frame(width: 2)
+                        }
+                    }
                 } else {
                     RoundedRectangle(
                         cornerRadius:
                             plan.actionButtonCornerRadius
                     ).strokeBorder(
                         theme.scheme.outlineVariant.color,
-                        lineWidth: plan.borderWidth)
+                        lineWidth:
+                            plan.actionButtonBorderWidth)
                 }
             }
     }

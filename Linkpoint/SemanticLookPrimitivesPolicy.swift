@@ -1237,7 +1237,12 @@ enum ShadowPolicy: String, Equatable, CaseIterable {
     case none, bevel, elevated
 }
 
+/// Android `FloaterActionButtonStyle`
+/// (LookResolver.kt:349-358), same three cases in
+/// Android order. bevel landed s1770: titlebar
+/// (win95) sheets rendered outlined before this.
 enum SheetActionButtonStyle: Equatable {
+    case bevel
     case pill
     case outlined
 }
@@ -1255,6 +1260,19 @@ struct SheetChromePlan: Equatable {
     var actionButtonStyle: SheetActionButtonStyle
     var actionButtonSize: Double
     var actionButtonCornerRadius: Double
+    /// Android visual size (28 titlebar, else 24);
+    /// actionButtonSize stays the 44 pt touch floor.
+    var actionButtonVisualSize: Double
+    /// Android actionButtonBorderWidth: 0 titlebar
+    /// (the bevel is the border), else 1.
+    var actionButtonBorderWidth: Double
+    var actionButtonUseBevel: Bool
+    /// Titlebar buttons fill with the window surface;
+    /// others are transparent (Android L1682).
+    var actionButtonBackgroundIsWindowSurface: Bool
+    /// Titlebar foreground alpha is 1; others resolve
+    /// the 0.85-preferred AA search (Android L1695).
+    var actionButtonAlphaIsOpaque: Bool
     var titleLetterSpacingEm: Double
 }
 
@@ -1293,11 +1311,23 @@ enum SheetChromeAdaptationPolicy {
             // sweep-desk 2, else 1 (L1542). The c917
             // sweep-only form under-bordered winamp.
             borderWidth: (bevel || sweepDesk) ? 2 : 1,
-            actionButtonStyle: sweepDesk
-                ? .pill : .outlined,
+            // Android precedence (L1670-1704): titlebar
+            // bevel first, then sweep pill, else
+            // outlined; square 0 radius on titlebar.
+            actionButtonStyle: titlebar
+                ? .bevel
+                : (sweepDesk ? .pill : .outlined),
             actionButtonSize: touchFloor,
-            actionButtonCornerRadius: sweepDesk
-                ? 999 : chrome.controlRadius,
+            actionButtonCornerRadius: titlebar
+                ? 0
+                : (sweepDesk
+                    ? 999 : chrome.controlRadius),
+            actionButtonVisualSize: titlebar ? 28 : 24,
+            actionButtonBorderWidth: titlebar ? 0 : 1,
+            actionButtonUseBevel: titlebar,
+            actionButtonBackgroundIsWindowSurface:
+                titlebar,
+            actionButtonAlphaIsOpaque: titlebar,
             // Android titleLetterSpacingEm: titlebar
             // chrome 0.04, else 0.14 (L1636).
             titleLetterSpacingEm: titlebar ? 0.04 : 0.14)
