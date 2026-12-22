@@ -597,7 +597,19 @@ struct PoseStandSheetView: View {
     @Environment(ClientAoSessionAdapter.self) private var clientAoAdapter
     @Environment(ClientAoStore.self) private var clientAoStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
+
+    // s1755: Android pose_stand_* preferences (c909
+    // store) + localized labels (s1754 catalog).
+    @State private var autoStand =
+        PoseStandPreferencesStore().load().autoStand
+    @State private var selectedStance =
+        PoseStandPreferencesStore().load().selectedStance
+
+    private var labels: PoseStandLabels {
+        PoseStandLabels.localized(in: locale)
+    }
 
     private let minTouchTarget: CGFloat = 44
 
@@ -640,8 +652,16 @@ struct PoseStandSheetView: View {
                             .foregroundStyle(isActive ? theme.accent.color : .primary)
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(isActive ? "Stop Pose Stand" : "Start Pose Stand")
-                                .linkpointFont(.body)
+                            HStack(spacing: 8) {
+                                Text(isActive ? labels.on : labels.off)
+                                    .linkpointFont(.body)
+                                if isActive {
+                                    Text(labels.aoPaused)
+                                        .linkpointFont(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .accessibilityIdentifier("pose_stand_ao_paused")
+                                }
+                            }
                             Text(
                                 isActive
                                     ? "Holding \(selectedPreset.name). Client AO is paused."
@@ -657,16 +677,36 @@ struct PoseStandSheetView: View {
                 }
                 .disabled(!isConnected)
                 .accessibilityIdentifier("pose_stand_toggle_button")
+                AccessibleSwitchRow(
+                    title: labels.autoStand,
+                    isOn: Binding(
+                        get: { autoStand },
+                        set: { value in
+                            autoStand = value
+                            PoseStandPreferencesStore()
+                                .saveAutoStand(value)
+                        }))
+                    .accessibilityIdentifier(
+                        "pose_stand_auto_stand_toggle")
             }
 
             Section {
                 ForEach(ClientAoPoseStandPreset.catalog) { preset in
-                    let isSelected = isActive && clientAoAdapter.runtime.poseStandPreset == preset
+                    let isSelected = isActive
+                        ? clientAoAdapter.runtime.poseStandPreset == preset
+                        : preset.stance == selectedStance
                     Button {
+                        if let stance = preset.stance {
+                            selectedStance = stance
+                            PoseStandPreferencesStore()
+                                .saveSelectedStance(stance)
+                        }
                         clientAoAdapter.selectPoseStandPreset(preset)
                     } label: {
                         HStack(spacing: 12) {
-                            Text(preset.name)
+                            Text(preset.stance.map {
+                                labels.stanceLabel($0)
+                            } ?? preset.name)
                                 .linkpointFont(.body)
                                 .foregroundStyle(.primary)
                             Spacer(minLength: 0)
@@ -679,7 +719,6 @@ struct PoseStandSheetView: View {
                         .frame(minHeight: minTouchTarget)
                         .contentShape(Rectangle())
                     }
-                    .disabled(!isConnected)
                     .accessibilityIdentifier("pose_stand_preset_\(preset.firestormKey)")
                 }
             } header: {
@@ -700,7 +739,7 @@ struct PoseStandSheetView: View {
             }
         }
         .linkpointSheetChrome(
-            verbatimTitle: "Pose Stand",
+            verbatimTitle: labels.title,
             showsDismissButton: false
         )
         .accessibilityIdentifier("pose_stand_sheet")

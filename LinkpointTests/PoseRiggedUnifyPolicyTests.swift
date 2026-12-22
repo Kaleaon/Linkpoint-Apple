@@ -505,3 +505,32 @@ final class PoseStandCatalogLabelsTests: XCTestCase {
                 + "Pose Stand until paused.")
     }
 }
+
+
+final class PoseStandPresetBridgeTests: XCTestCase {
+    func testEveryStanceMapsToExactPreset() {
+        for stance in PoseStandStance.allCases {
+            let preset = stance.preset
+            XCTAssertNotNil(preset, stance.rawValue)
+            XCTAssertEqual(preset?.assetId,
+                           stance.animationId)
+            XCTAssertEqual(preset?.firestormKey,
+                           stance.firestormKey)
+            XCTAssertEqual(preset?.stance, stance)
+        }
+    }
+
+    func testFourPresetsHaveNoAndroidStance() {
+        let unmapped = ClientAoPoseStandPreset.catalog
+            .filter { $0.stance == nil }
+            .map(\.firestormKey)
+        XCTAssertEqual(unmapped, [
+            "PS_Arms_downward_Legs_together",
+            "PS_Arms_forward_Legs_together",
+            "PS_Arms_straight_sitting",
+            "PS_Arms_upward_Legs_together",
+        ])
+        XCTAssertEqual(
+            ClientAoPoseStandPreset.catalog.count, 11)
+    }
+}

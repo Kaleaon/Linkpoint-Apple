@@ -461,9 +461,9 @@ enum PoseRiggedUnifyPolicy {
 // zero parcel rez permissions, never rezzing in-world
 // prim objects. Pure state machine: transitions
 // describe side effects, callers dispatch them.
-// Caller/UI/prefs wiring (pose_stand_auto_stand,
-// pose_stand_selected_stance, world_pose_stand_*
-// keys) is owed next; UNVERIFIED-ON-APPLE.
+// Caller/UI/prefs wiring landed c909/s1754/s1755
+// (sheet reconciliation at the end of this file);
+// UNVERIFIED-ON-APPLE.
 enum PoseStandStance: String, CaseIterable, Equatable {
     case tPose = "t_pose"
     case armsDownward = "arms_downward"
@@ -788,10 +788,9 @@ final class PoseStandController {
 // Caller-side seam owed by session 1751: persistence and
 // user-facing labels for PoseStandController, translated
 // to iOS parameters (touch, single-window sheet; the
-// sheet mount itself and reconciliation with the older
-// ClientAoPoseStandPreset sheet in AvatarHealthSheetView
-// stay owed -- two pose-stand surfaces must not both
-// drive AgentAnimation). Android contract read live
+// sheet reconciliation landed in s1755 -- the existing
+// ClientAoPoseStandPreset sheet stays the ONE surface
+// driving AgentAnimation, bridged below). Android contract read live
 // 2026-12-22: pref keys pose_stand_auto_stand /
 // pose_stand_selected_stance in viewer/data/Prefs.kt +
 // PrefsKeyRegistry.kt; 13 world_pose_stand_* strings in
@@ -995,5 +994,38 @@ struct PoseStandLabels: Equatable {
 
     func hudAoHint(hudName: String) -> String {
         String(format: hudAoHintTemplate, hudName)
+    }
+}
+
+
+// MARK: - Pose Stand sheet reconciliation (s1755)
+
+// The Android PoseStandController stances (s1751) and
+// the older iOS ClientAoPoseStandPreset catalog are
+// the same Firestorm posestand.xml poses: 7 of the 11
+// presets match a stance exactly on animation UUID
+// AND firestormKey. This bridge is the single mapping
+// so the existing PoseStandSheetView stays the ONE
+// surface driving AgentAnimation (via
+// ClientAoSessionAdapter) while binding the Android
+// stance vocabulary, labels (s1754), and persisted
+// preferences (c909). The 4 legs-together/sitting
+// presets have no Android stance and stay iOS-only
+// extras; they never write a selected stance.
+extension PoseStandStance {
+    var preset: ClientAoPoseStandPreset? {
+        ClientAoPoseStandPreset.catalog.first {
+            $0.assetId == animationId
+                && $0.firestormKey == firestormKey
+        }
+    }
+}
+
+extension ClientAoPoseStandPreset {
+    var stance: PoseStandStance? {
+        PoseStandStance.allCases.first {
+            $0.animationId == assetId
+                && $0.firestormKey == firestormKey
+        }
     }
 }
