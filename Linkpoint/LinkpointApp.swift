@@ -3712,6 +3712,7 @@ struct UnifiedSettingsHubView: View {
         case .presence:
             PresenceSettingsView(
                 config: socialChatStore.presenceConfig,
+                chatTypingPreferences: socialChatStore.chatTypingPreferences,
                 embeddedInNavigationStack: true
             )
         case .cache:
@@ -4178,7 +4179,9 @@ private struct SessionToolSheetDestinationView: View {
         case .assetUpload:
             AssetUploadView()
         case .presenceSettings:
-            PresenceSettingsView(config: socialChatStore.presenceConfig)
+            PresenceSettingsView(
+                config: socialChatStore.presenceConfig,
+                chatTypingPreferences: socialChatStore.chatTypingPreferences)
         case .backgroundSession:
             BackgroundSessionSettingsView()
         case .developerSettings:

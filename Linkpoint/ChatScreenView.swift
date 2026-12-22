@@ -88,7 +88,9 @@ struct ChatScreenView: View {
             }
         }
         .sheet(isPresented: $showingPresenceSettings) {
-            PresenceSettingsView(config: socialChatStore.presenceConfig)
+            PresenceSettingsView(
+                config: socialChatStore.presenceConfig,
+                chatTypingPreferences: socialChatStore.chatTypingPreferences)
                 .environment(socialChatStore)
         }
         .sheet(isPresented: $showingChatLogs) {

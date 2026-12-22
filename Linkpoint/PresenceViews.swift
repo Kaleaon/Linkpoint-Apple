@@ -389,10 +389,17 @@ struct PresenceSettingsView: View {
     @State private var autoDeclineGroupInvite: Bool
     @State private var autoAwayTimeout: PresenceAutoAwayTimeoutPreset
     @State private var sendTyping: Bool
+    @State private var playTypingAnimation: Bool
+    @State private var sendLocalTyping: Bool
+    @State private var sendImTyping: Bool
     @State private var orderingState = OfflinePresenceOrderingPolicy.State()
     @State private var widgetThrottler = PresenceWidgetPolicy.Throttler()
 
-    init(config: PresenceConfig, embeddedInNavigationStack: Bool = false) {
+    init(
+        config: PresenceConfig,
+        chatTypingPreferences: ChatTypingPreferences = ChatTypingPreferences(),
+        embeddedInNavigationStack: Bool = false
+    ) {
         self.embeddedInNavigationStack = embeddedInNavigationStack
         _awayDraft = State(initialValue: config.awayMessage)
         _busyDraft = State(initialValue: config.busyMessage)
@@ -404,6 +411,12 @@ struct PresenceSettingsView: View {
             initialValue: PresenceAutoAwayTimeoutPreset.nearest(to: config.autoAwayTimeoutSeconds)
         )
         _sendTyping = State(initialValue: config.sendTyping)
+        _playTypingAnimation = State(
+            initialValue: chatTypingPreferences.playAnimation)
+        _sendLocalTyping = State(
+            initialValue: chatTypingPreferences.sendLocal)
+        _sendImTyping = State(
+            initialValue: chatTypingPreferences.sendIm)
     }
 
     private func autoAwayLabel(for preset: PresenceAutoAwayTimeoutPreset) -> L10nKey {
@@ -478,6 +491,22 @@ struct PresenceSettingsView: View {
                 )
         }
         .accessibilityIdentifier("presence_settings_dialog")
+    }
+
+    private var typingLabels: ChatTypingToggleLabels {
+        ChatTypingToggleLabels.localized(in: locale)
+    }
+
+    /// Android 546aec92 toggles (c891 labels, c892 policy,
+    /// s1732 store): each flip persists through the store,
+    /// which flushes IM_TYPING_STOP if sendIm goes off
+    /// mid-typing. Local/animation producers still owed.
+    private func applyChatTypingPreferences() {
+        var preferences = socialChatStore.chatTypingPreferences
+        preferences.playAnimation = playTypingAnimation
+        preferences.sendLocal = sendLocalTyping
+        preferences.sendIm = sendImTyping
+        socialChatStore.setChatTypingPreferences(preferences)
     }
 
     private var formContent: some View {
@@ -564,10 +593,43 @@ struct PresenceSettingsView: View {
                     isOn: $sendTyping,
                     accessibilityIdentifier: "presence_send_typing_switch"
                 )
+                AccessibleSwitchRow(
+                    title: typingLabels.playAnimationTitle,
+                    isOn: $playTypingAnimation,
+                    summary: typingLabels.playAnimationSummary(
+                        on: playTypingAnimation),
+                    accessibilityIdentifier:
+                        "presence_chat_play_typing_animation_switch"
+                )
+                AccessibleSwitchRow(
+                    title: typingLabels.sendLocalTitle,
+                    isOn: $sendLocalTyping,
+                    summary: typingLabels.sendLocalSummary(
+                        on: sendLocalTyping),
+                    accessibilityIdentifier:
+                        "presence_chat_send_local_typing_switch"
+                )
+                AccessibleSwitchRow(
+                    title: typingLabels.sendImTitle,
+                    isOn: $sendImTyping,
+                    summary: typingLabels.sendImSummary(
+                        on: sendImTyping),
+                    accessibilityIdentifier:
+                        "presence_chat_send_im_typing_switch"
+                )
             }
         }
         .onChange(of: sendTyping) { _, enabled in
             socialChatStore.setSendTypingEnabled(enabled)
+        }
+        .onChange(of: playTypingAnimation) { _, _ in
+            applyChatTypingPreferences()
+        }
+        .onChange(of: sendLocalTyping) { _, _ in
+            applyChatTypingPreferences()
+        }
+        .onChange(of: sendImTyping) { _, _ in
+            applyChatTypingPreferences()
         }
         .linkpointFormSurface()
         .navigationTitle(L10n.Shell.Ui.presenceAutoResponse.key)

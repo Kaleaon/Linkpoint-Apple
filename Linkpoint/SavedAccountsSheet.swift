@@ -118,7 +118,9 @@ struct SavedAccountsSheet: View {
             }
         }
         .sheet(isPresented: $showingPresenceSettings) {
-            PresenceSettingsView(config: socialChatStore.presenceConfig)
+            PresenceSettingsView(
+                config: socialChatStore.presenceConfig,
+                chatTypingPreferences: socialChatStore.chatTypingPreferences)
         }
         .destructiveConfirmation($pendingDestructiveAction)
     }
