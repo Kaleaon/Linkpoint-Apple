@@ -1897,3 +1897,64 @@ final class RezStudioPlanWizardRootPolicy933Tests:
                 isWizardPresented: false))
     }
 }
+
+// Session 1790: desktop chrome hideLocation gate.
+final class DesktopChromeHideLocation1790Tests:
+    XCTestCase {
+    private typealias Root =
+        DesktopChromeRootView<EmptyView>
+
+    func testHideLocationSuppressesNameAndMaturity() {
+        let gated = Root.regionTelemetry(
+            regionName: "Ahern",
+            regionMaturity: "M",
+            hideLocation: true)
+        XCTAssertNil(gated.name)
+        XCTAssertNil(gated.maturity)
+    }
+
+    func testVisibleLocationPassesThrough() {
+        let shown = Root.regionTelemetry(
+            regionName: "Ahern",
+            regionMaturity: "M",
+            hideLocation: false)
+        XCTAssertEqual(shown.name, "Ahern")
+        XCTAssertEqual(shown.maturity, "M")
+        let unknown = Root.regionTelemetry(
+            regionName: nil,
+            regionMaturity: nil,
+            hideLocation: false)
+        XCTAssertNil(unknown.name)
+        XCTAssertNil(unknown.maturity)
+    }
+
+    func testGatedTelemetryRendersNoRegion() {
+        let gated = Root.regionTelemetry(
+            regionName: "Ahern",
+            regionMaturity: "A",
+            hideLocation: true)
+        let presentation = DesktopTelemetryPresentation(
+            balance: "L$ 1",
+            isConnected: true,
+            regionName: gated.name,
+            regionMaturity: gated.maturity,
+            fps: 58,
+            clockText: "12:00",
+            labels: .english)
+        XCTAssertEqual(presentation.regionText, "\u{2014}")
+        let shown = Root.regionTelemetry(
+            regionName: "Ahern",
+            regionMaturity: "A",
+            hideLocation: false)
+        XCTAssertEqual(
+            DesktopTelemetryPresentation(
+                balance: "L$ 1",
+                isConnected: true,
+                regionName: shown.name,
+                regionMaturity: shown.maturity,
+                fps: 58,
+                clockText: "12:00",
+                labels: .english).regionText,
+            "Ahern [A]")
+    }
+}

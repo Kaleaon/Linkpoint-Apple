@@ -293,6 +293,15 @@ struct LinkpointApp: App {
                     fps: bridge.sceneDiagnostics?.fps,
                     isPrivacyShieldActive:
                         privacyShieldState.isActive,
+                    hideLocation: RlvaUiGateDecision
+                        .decide(
+                            store: bridge
+                                .commerceInventoryStore
+                                .rlvaRestrictions)
+                        .applyingPrivacyShield(
+                            active: privacyShieldState
+                                .isActive)
+                        .hideLocation,
                     onSendNearbyChat: { line in
                         bridge.socialChatStore
                             .sendChatLine(line) { _ in }

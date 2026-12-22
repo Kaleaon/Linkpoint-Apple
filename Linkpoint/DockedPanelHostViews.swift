@@ -5758,6 +5758,23 @@ struct DesktopChromeRootView<Content: View>: View {
     /// -- persisted manual toggle OR live screen
     /// capture.
     var isPrivacyShieldActive: Bool = false
+    /// Session 1790: effective hide-location gate
+    /// (Android rememberShellTelemetrySummary
+    /// hideLocation: RLVa @showloc OR Privacy Shield,
+    /// resolved at the app root via
+    /// RlvaUiGateDecision.applyingPrivacyShield).
+    /// While true the telemetry strip shows neither
+    /// the region name nor its maturity letter;
+    /// session/minimap state keeps the real values.
+    var hideLocation: Bool = false
+    /// Region maturity letter (Android G/M/A from
+    /// region access 13/21/42). No honest iOS feed
+    /// yet: the seeded current-region map block
+    /// defaults access to 13 when unknown, so
+    /// deriving G from it would fabricate a rating.
+    /// Stays nil until region access carries
+    /// provenance; the gate below already covers it.
+    var regionMaturity: String? = nil
     var onSendNearbyChat: (String) -> Void = { _ in }
     @ViewBuilder var content: () -> Content
 
@@ -5806,6 +5823,20 @@ struct DesktopChromeRootView<Content: View>: View {
             locale: locale)
     }
 
+    /// Android ShellChromePrimitives region pair:
+    /// hideLocation -> (null, null), else the name
+    /// and maturity pass through (blank-trimming is
+    /// DesktopTelemetryPresentation's job, as on
+    /// Android the strip trims at render).
+    static func regionTelemetry(
+        regionName: String?,
+        regionMaturity: String?,
+        hideLocation: Bool
+    ) -> (name: String?, maturity: String?) {
+        guard !hideLocation else { return (nil, nil) }
+        return (regionName, regionMaturity)
+    }
+
     static func shouldForwardNearbyChat(
         isConnected: Bool
     ) -> Bool {
@@ -5850,8 +5881,14 @@ struct DesktopChromeRootView<Content: View>: View {
                     isPrivacyShieldActive:
                         isPrivacyShieldActive),
                 isConnected: isConnected,
-                regionName: regionName,
-                regionMaturity: nil,
+                regionName: Self.regionTelemetry(
+                    regionName: regionName,
+                    regionMaturity: regionMaturity,
+                    hideLocation: hideLocation).name,
+                regionMaturity: Self.regionTelemetry(
+                    regionName: regionName,
+                    regionMaturity: regionMaturity,
+                    hideLocation: hideLocation).maturity,
                 fps: fps,
                 clockText: clockText,
                 labels: .english),
