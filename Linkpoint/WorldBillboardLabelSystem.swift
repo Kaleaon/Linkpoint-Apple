@@ -73,15 +73,23 @@ struct WorldBillboardLabelSettings: Codable, Equatable, Hashable {
     /// the shield is active hover text and name tags are
     /// suppressed; the saved settings are never mutated,
     /// so turning the shield off restores them exactly.
-    /// RLVa @shownames is not yet fed to the billboard
-    /// projector (unchanged, still owed) -- this gate is
-    /// shield-only and does not claim RLVa precedence.
+    /// Session 1789: RLVa @shownames/@shownametags now
+    /// feeds the same copy (Android nameplates = saved
+    /// AND rlvaAllowsNames AND shield inactive; hover
+    /// text has no RLVa term, so @shownames alone never
+    /// hides hover text). Neither gate mutates the
+    /// saved settings, and lifting one never un-hides
+    /// what the other still hides.
     func effective(
-        privacyShieldActive: Bool
+        privacyShieldActive: Bool,
+        rlvaHideNames: Bool = false
     ) -> WorldBillboardLabelSettings {
-        guard privacyShieldActive else { return self }
+        guard privacyShieldActive || rlvaHideNames
+        else { return self }
         var copy = self
-        copy.showHoverText = false
+        if privacyShieldActive {
+            copy.showHoverText = false
+        }
         copy.nameTagMode = .off
         return copy
     }

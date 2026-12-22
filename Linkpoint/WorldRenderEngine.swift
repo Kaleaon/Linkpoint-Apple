@@ -1305,6 +1305,11 @@ protocol WorldRenderEngine: AnyObject {
     /// effectiveNameTagSettings without mutating the
     /// saved nameTagSettings.
     var privacyShieldActive: Bool { get set }
+    /// Session 1789: live RLVa @shownames/@shownametags
+    /// gate fed by the host; suppresses billboard name
+    /// tags through effectiveNameTagSettings without
+    /// mutating the saved nameTagSettings.
+    var rlvaHideNames: Bool { get set }
     var effectiveNameTagSettings: WorldBillboardLabelSettings { get }
     var hasVisibleInWorldLabels: Bool { get }
     var resourcePool: SharedRenderResourcePool { get }
@@ -3784,9 +3789,18 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         }
     }
 
+    var rlvaHideNames: Bool = false {
+        didSet {
+            if rlvaHideNames != oldValue {
+                noteHudOverlayChanged()
+            }
+        }
+    }
+
     var effectiveNameTagSettings: WorldBillboardLabelSettings {
         nameTagSettings.effective(
-            privacyShieldActive: privacyShieldActive)
+            privacyShieldActive: privacyShieldActive,
+            rlvaHideNames: rlvaHideNames)
     }
 
     var hasVisibleInWorldLabels: Bool {

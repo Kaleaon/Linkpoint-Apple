@@ -290,3 +290,52 @@ final class SelfAttachmentLabelVisibilityPolicyTests: XCTestCase {
             hideSelfAttachments: true, hideSelfHeadOnly: true))
     }
 }
+
+/// Session 1789: RLVa @shownames billboard feed.
+final class BillboardRlvaShownames1789Tests: XCTestCase {
+    private var saved: WorldBillboardLabelSettings {
+        var settings = WorldBillboardLabelSettings()
+        settings.nameTagMode = .all
+        settings.showHoverText = true
+        return settings
+    }
+
+    func testRlvaHideNamesSuppressesNameTagsOnly() {
+        let gated = saved.effective(
+            privacyShieldActive: false,
+            rlvaHideNames: true)
+        XCTAssertEqual(gated.nameTagMode, .off)
+        // Hover text has no RLVa term on Android.
+        XCTAssertTrue(gated.showHoverText)
+        XCTAssertEqual(saved.nameTagMode, .all)
+    }
+
+    func testShieldAndRlvaComposeAndRestore() {
+        let both = saved.effective(
+            privacyShieldActive: true,
+            rlvaHideNames: true)
+        XCTAssertEqual(both.nameTagMode, .off)
+        XCTAssertFalse(both.showHoverText)
+        // Lifting the shield never un-hides RLVa names.
+        let rlvaOnly = saved.effective(
+            privacyShieldActive: false,
+            rlvaHideNames: true)
+        XCTAssertEqual(rlvaOnly.nameTagMode, .off)
+        // Both lifted: saved settings restore exactly.
+        XCTAssertEqual(
+            saved.effective(
+                privacyShieldActive: false,
+                rlvaHideNames: false),
+            saved)
+    }
+
+    func testDefaultRlvaTermKeepsShieldOnlyGate() {
+        XCTAssertEqual(
+            saved.effective(privacyShieldActive: false),
+            saved)
+        let shielded = saved.effective(
+            privacyShieldActive: true)
+        XCTAssertEqual(shielded.nameTagMode, .off)
+        XCTAssertFalse(shielded.showHoverText)
+    }
+}

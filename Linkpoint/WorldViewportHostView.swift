@@ -2519,6 +2519,11 @@ struct WorldViewportHostView: View {
         )
         controller.engine?.privacyShieldActive =
             privacyShieldActive
+        controller.engine?.rlvaHideNames =
+            RlvaUiGateDecision.decide(
+                store: commerceInventoryStore
+                    .rlvaRestrictions
+            ).hideNames
         controller.engine?.setHudSuppressedByUser(hideWornHudsLive)
         controller.bottomEnd.userHudHidden = hideWornHudsLive
         controller.engine?.updateSelfShapePreview(
