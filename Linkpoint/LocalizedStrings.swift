@@ -6896,9 +6896,10 @@ struct TerrainRawXferErrorLabels: Equatable {
 // x11 (%1$d -> %1$lld, %1$s -> %1$@). Plural quantity
 // args match Android: root-index primCount, after-
 // prims totalPrims, before-linking rezzedCount.
-// Count-aware plural variation selection in resolve()
-// is owed with the wizard caller; resolve guards the
-// template and falls back per-field to English.
+// Count-aware plural selection lives in the
+// message(for:locale:) overloads (s1763); resolve()
+// one/other fields are the fallback and guard the
+// template per-field to English.
 // Caller wiring (Rez Studio Plan wizard outcomes) is
 // still owed -- no rez packet path invented here.
 enum StudioPlanParseFailure: Equatable {
@@ -7068,6 +7069,89 @@ struct StudioPlanFailureLabels: Equatable {
         case .unexpectedError:
             return failedUnexpected
         }
+    }
+
+    /// Locale-aware rendering: the three plural cases
+    /// select their CLDR category from the quantity
+    /// argument (primCount / totalPrims / rezzedCount,
+    /// matching Android) instead of the one/other fields
+    /// above, which resolve() can only fill from a single
+    /// localized() read. Pass the same locale the labels
+    /// resolved in. Any catalog miss or malformed render
+    /// falls back to the one/other message(for:).
+    func message(
+        for failure: StudioPlanParseFailure,
+        locale: Locale
+    ) -> String {
+        switch failure {
+        case .rootIndexOutOfRange(
+            let rootIndex, let primCount):
+            return pluralMessage(
+                key: L10n.World
+                    .buildRezStudioPlanParseRootIndexOutOfRange,
+                quantity: primCount,
+                leading: rootIndex,
+                locale: locale,
+                fallback: message(for: failure))
+        default:
+            return message(for: failure)
+        }
+    }
+
+    func message(
+        for interruption: StudioPlanRezInterruption,
+        locale: Locale
+    ) -> String {
+        switch interruption {
+        case .disconnectedAfterRezzingPrims(
+            let rezzedCount, let totalPrims):
+            return pluralMessage(
+                key: L10n.World
+                    .buildRezStudioPlanInterruptedAfterPrims,
+                quantity: totalPrims,
+                leading: rezzedCount,
+                locale: locale,
+                fallback: message(for: interruption))
+        case .disconnectedBeforeLinking(let rezzedCount):
+            return pluralMessage(
+                key: L10n.World
+                    .buildRezStudioPlanInterruptedBeforeLinking,
+                quantity: rezzedCount,
+                leading: nil,
+                locale: locale,
+                fallback: message(for: interruption))
+        default:
+            return message(for: interruption)
+        }
+    }
+
+    private func pluralMessage(
+        key: L10nKey, quantity: Int, leading: Int?,
+        locale: Locale, fallback: String
+    ) -> String {
+        // Template order is leading %1$lld, quantity
+        // %2$lld (before-linking: quantity %1$lld alone),
+        // so the quantity selects the category from
+        // position 2, never by swapping the numbers.
+        let rendered = AppLocalization.plural(
+            key.rawValue, count: quantity, locale: locale,
+            additionalArguments: leading.map {
+                [Int64($0)]
+            } ?? [],
+            countPosition: leading == nil ? 1 : 2)
+        let trimmed = rendered.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              trimmed != key.rawValue,
+              !trimmed.contains("%"),
+              !trimmed.contains("{"),
+              !trimmed.contains("\u{FFFD}"),
+              trimmed.unicodeScalars.allSatisfy({
+                  !CharacterSet.controlCharacters
+                      .contains($0)
+              })
+        else { return fallback }
+        return trimmed
     }
 
     static func localized(

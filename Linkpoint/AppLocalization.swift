@@ -766,7 +766,8 @@ enum AppLocalization {
         bundle: Bundle = .main,
         placeholders: [String: String] = [:],
         additionalArguments: [Int64] = [],
-        stringArguments: [String] = []
+        stringArguments: [String] = [],
+        countPosition: Int = 1
     ) -> String {
         let template: String
         if let raw = rawCatalogPluralString(
@@ -799,9 +800,18 @@ enum AppLocalization {
         // `stringArguments` feeds the `%@` specifiers after
         // those (e.g. chat announcement sender/body:
         // `%1$lld` count, `%2$@` sender, `%3$@` body).
-        // Positional order: count, numeric extras, strings.
-        var formatArguments: [CVarArg] = [Int64(count)]
-        formatArguments += additionalArguments.map { $0 as CVarArg }
+        // Positional order: count, numeric extras, strings
+        // by default. countPosition > 1 keeps template
+        // order when the quantity is not %1$lld (studio-
+        // plan plurals: leading %1$lld, quantity %2$lld);
+        // the count still selects the plural category.
+        var numericArguments = additionalArguments
+        numericArguments.insert(
+            Int64(count),
+            at: min(max(countPosition - 1, 0),
+                    numericArguments.count))
+        var formatArguments: [CVarArg] =
+            numericArguments.map { $0 as CVarArg }
         formatArguments += stringArguments.map { $0 as CVarArg }
         let formatted = String(
             format: template,

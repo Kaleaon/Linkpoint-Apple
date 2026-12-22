@@ -1191,3 +1191,84 @@ final class StudioPlanFailureLabelsTests: XCTestCase {
         XCTAssertEqual(labels, StudioPlanFailureLabels.english)
     }
 }
+
+final class StudioPlanPluralLocaleTests: XCTestCase {
+    func testRootIndexPluralSelectsByPrimCount() {
+        let labels = StudioPlanFailureLabels.english
+        let one = labels.message(
+            for: .rootIndexOutOfRange(
+                rootIndex: 5, primCount: 1),
+            locale: Locale(identifier: "en"))
+        XCTAssertEqual(
+            one,
+            "Root prim index 5 is out of range "
+                + "for 1 prim.")
+        let other = labels.message(
+            for: .rootIndexOutOfRange(
+                rootIndex: 5, primCount: 2),
+            locale: Locale(identifier: "en"))
+        XCTAssertEqual(
+            other,
+            "Root prim index 5 is out of range "
+                + "for 2 prims.")
+    }
+
+    func testAfterPrimsAndBeforeLinkingPlurals() {
+        let labels = StudioPlanFailureLabels.english
+        XCTAssertEqual(
+            labels.message(
+                for: .disconnectedAfterRezzingPrims(
+                    rezzedCount: 1, totalPrims: 1),
+                locale: Locale(identifier: "en")),
+            "Disconnected after rezzing 1 of 1 prim.")
+        XCTAssertEqual(
+            labels.message(
+                for: .disconnectedBeforeLinking(
+                    rezzedCount: 1),
+                locale: Locale(identifier: "en")),
+            "Disconnected before linking 1 rezzed prim.")
+        XCTAssertEqual(
+            labels.message(
+                for: .disconnectedBeforeLinking(
+                    rezzedCount: 3),
+                locale: Locale(identifier: "en")),
+            "Disconnected before linking 3 rezzed prims.")
+    }
+
+    func testRussianFewManyCategoriesKeepArgOrder() {
+        let labels = StudioPlanFailureLabels.english
+        let few = labels.message(
+            for: .rootIndexOutOfRange(
+                rootIndex: 7, primCount: 2),
+            locale: Locale(identifier: "ru"))
+        let many = labels.message(
+            for: .rootIndexOutOfRange(
+                rootIndex: 7, primCount: 5),
+            locale: Locale(identifier: "ru"))
+        XCTAssertNotEqual(few, many)
+        XCTAssertTrue(few.contains("7"))
+        XCTAssertTrue(few.contains("2"))
+        XCTAssertTrue(many.contains("7"))
+        XCTAssertTrue(many.contains("5"))
+        XCTAssertFalse(few.contains("%"))
+        XCTAssertFalse(many.contains("%"))
+    }
+
+    func testNonPluralCasesDelegateToMessage() {
+        let labels = StudioPlanFailureLabels.english
+        XCTAssertEqual(
+            labels.message(
+                for: StudioPlanParseFailure.emptyFile,
+                locale: Locale(identifier: "ru")),
+            labels.message(
+                for: StudioPlanParseFailure.emptyFile))
+        XCTAssertEqual(
+            labels.message(
+                for: StudioPlanRezInterruption
+                    .connectionLost,
+                locale: Locale(identifier: "ru")),
+            labels.message(
+                for: StudioPlanRezInterruption
+                    .connectionLost))
+    }
+}
