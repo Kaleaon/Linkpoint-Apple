@@ -446474,6 +446474,148 @@
           }
         }
       }
+    },
+    "shell.graphics.backend_projectors_summary_filament": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CSM اتجاهي + ظلال التلامس + كشافات البقع"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gerichtetes CSM + Kontaktschatten + Spot-Projektoren"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Directional CSM + contact shadows + spot projectors"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CSM direccional + sombras de contacto + proyectores puntuales"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CSM directionnel + ombres de contact + projecteurs spot"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CSM direzionale + ombre di contatto + proiettori spot"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "指向性 CSM + コンタクトシャドウ + スポットプロジェクター"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "방향성 CSM + 접촉 그림자 + 스폿 프로젝터"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CSM direcional + sombras de contato + projetores spot"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Направленный CSM + контактные тени + точечные проекторы"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "方向 CSM + 接触阴影 + 聚光投影"
+          }
+        }
+      }
+    },
+    "shell.graphics.backend_sun_moon_summary_filament": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "خرائط ظلال الشمس/القمر الاتجاهية PCF بأربع طبقات"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gerichtete Sun/Moon-Schattenkarten mit 4-Kaskaden-PCF"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4-cascade PCF directional Sun/Moon shadow maps"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mapas de sombras direccionales Sol/Luna PCF de 4 cascadas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cartes d’ombres directionnelles Soleil/Lune PCF à 4 cascades"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shadow map direzionali Sole/Luna PCF a 4 cascate"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4 カスケード PCF 指向性太陽/月シャドウマップ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4단 캐스케이드 PCF 방향성 태양/달 그림자 맵"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mapas de sombra direcionais Sol/Lua PCF de 4 cascatas"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Направленные карты теней Солнца/Луны PCF с 4 каскадами"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4 级联 PCF 方向太阳/月亮阴影贴图"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -121,3 +121,50 @@ final class GltfPbrShadowPolicyTests: XCTestCase {
         XCTAssertGreaterThan(snapped, 10.0 - 96.0 / 1024.0)
     }
 }
+
+
+final class SunMoonProjectorSummaryLabelsTests:
+    XCTestCase {
+    func testEnglishMatchesPolicyConstants() {
+        let e = SunMoonProjectorSummaryLabels.english
+        XCTAssertEqual(
+            e.sunMoonSummary,
+            GltfPbrShadowPolicy.sunMoonSummary)
+        XCTAssertEqual(
+            e.projectorsSummary,
+            GltfPbrShadowPolicy.projectorsSummary)
+    }
+
+    func testResolveUsesLocalizedValues() {
+        let labels = SunMoonProjectorSummaryLabels
+            .resolve {
+                $0 == L10n.Graphics
+                    .backendSunMoonSummaryFilament
+                    ? "Gerichtete Schattenkarten" : "x"
+            }
+        XCTAssertEqual(labels.sunMoonSummary,
+                       "Gerichtete Schattenkarten")
+        XCTAssertEqual(labels.projectorsSummary, "x")
+    }
+
+    func testResolveDegradesPerFieldToEnglish() {
+        for bad in ["", "  ",
+                    "shell.graphics.backend_sun_moon_"
+                        + "summary_filament",
+                    "settings_graphics_backend_sun_moon_"
+                        + "summary_filament",
+                    "Maps %1$@", "Maps {name}",
+                    "Maps\u{0007}"] {
+            let labels = SunMoonProjectorSummaryLabels
+                .resolve { _ in bad }
+            XCTAssertEqual(
+                labels.sunMoonSummary,
+                SunMoonProjectorSummaryLabels.english
+                    .sunMoonSummary)
+            XCTAssertEqual(
+                labels.projectorsSummary,
+                SunMoonProjectorSummaryLabels.english
+                    .projectorsSummary)
+        }
+    }
+}
