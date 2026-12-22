@@ -938,3 +938,79 @@ final class TextureRefreshLabelsTests: XCTestCase {
                 L10n.Shell.AvatarHealth.refreshTextures))
     }
 }
+
+// Mirror cycle 900: typed DirectDelivery error labels
+// (Android 8a6b2179) -- banner text never raw exception
+// prose, HTTP detail trimmed and capped at 200 chars.
+final class DirectDeliveryErrorLabelsTests: XCTestCase {
+    func testEnglishMessages() {
+        let labels = DirectDeliveryErrorLabels.english
+        XCTAssertEqual(
+            labels.message(for: .unsupportedGrid),
+            "Direct Delivery Marketplace is not supported on this grid.")
+        XCTAssertEqual(
+            labels.message(for: .missingCapability),
+            "Direct Delivery is not available on this region.")
+        XCTAssertEqual(
+            labels.message(
+                for: .httpFailure(statusCode: 503, serverDetail: nil)),
+            "Marketplace request failed (HTTP 503).")
+        XCTAssertEqual(
+            labels.message(for: .invalidResponse),
+            "Received an invalid response from Marketplace.")
+        XCTAssertEqual(
+            labels.message(for: .loadFailed),
+            "Failed to load Marketplace listings.")
+        XCTAssertEqual(labels.fallbackTitle(listingId: 42),
+                       "Listing #42")
+    }
+
+    func testHttpDetailTrimmedCappedAndBlankFallsBack() {
+        let labels = DirectDeliveryErrorLabels.english
+        XCTAssertEqual(
+            labels.message(for: .httpFailure(
+                statusCode: 422,
+                serverDetail: "  Version folder is empty  ")),
+            "Marketplace request failed (HTTP 422): "
+                + "Version folder is empty")
+        let long = String(repeating: "A", count: 250)
+        let capped = labels.message(for: .httpFailure(
+            statusCode: 500, serverDetail: long))
+        XCTAssertTrue(capped.contains(
+            String(repeating: "A", count: 200)))
+        XCTAssertFalse(capped.contains(
+            String(repeating: "A", count: 201)))
+        XCTAssertEqual(
+            labels.message(for: .httpFailure(
+                statusCode: 500, serverDetail: "   ")),
+            "Marketplace request failed (HTTP 500).")
+    }
+
+    func testResolveDegradesBadFieldsToEnglish() {
+        let values = [
+            "shell.marketplace_listings.error_http":
+                "HTTP kaputt",
+            "shell.marketplace_listings.error_http_detail":
+                "HTTP %1$lld: %2$@ %2$@",
+            "shell.marketplace_listings.error_load_failed":
+                "shell.marketplace_listings.error_load_failed",
+            "shell.marketplace_listings.error_unsupported_grid":
+                "Grid nicht unterstuetzt",
+        ]
+        let labels = DirectDeliveryErrorLabels.resolve {
+            values[$0.rawValue] ?? $0.rawValue
+        }
+        XCTAssertEqual(
+            labels.message(
+                for: .httpFailure(statusCode: 503, serverDetail: nil)),
+            "Marketplace request failed (HTTP 503).")
+        XCTAssertEqual(
+            labels.message(for: .httpFailure(
+                statusCode: 422, serverDetail: "leer")),
+            "Marketplace request failed (HTTP 422): leer")
+        XCTAssertEqual(labels.message(for: .loadFailed),
+                       "Failed to load Marketplace listings.")
+        XCTAssertEqual(labels.message(for: .unsupportedGrid),
+                       "Grid nicht unterstuetzt")
+    }
+}

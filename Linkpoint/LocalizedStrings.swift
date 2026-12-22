@@ -5600,6 +5600,13 @@ extension LocalizedStrings.Shell {
         public static let emptyAll = L10nKey(rawValue: "shell.marketplace_listings.empty_all")
         public static let emptyInactive = L10nKey(rawValue: "shell.marketplace_listings.empty_inactive")
         public static let emptyUnassociated = L10nKey(rawValue: "shell.marketplace_listings.empty_unassociated")
+        public static let errorHttp = L10nKey(rawValue: "shell.marketplace_listings.error_http")
+        public static let errorHttpDetail = L10nKey(rawValue: "shell.marketplace_listings.error_http_detail")
+        public static let errorInvalidResponse = L10nKey(rawValue: "shell.marketplace_listings.error_invalid_response")
+        public static let errorLoadFailed = L10nKey(rawValue: "shell.marketplace_listings.error_load_failed")
+        public static let errorMissingCapability = L10nKey(rawValue: "shell.marketplace_listings.error_missing_capability")
+        public static let errorUnsupportedGrid = L10nKey(rawValue: "shell.marketplace_listings.error_unsupported_grid")
+        public static let fallbackListingTitle = L10nKey(rawValue: "shell.marketplace_listings.fallback_listing_title")
         public static let filterTabsLabel = L10nKey(rawValue: "shell.marketplace_listings.filter_tabs_label")
         public static let listingIdLabel = L10nKey(rawValue: "shell.marketplace_listings.listing_id_label")
         public static let missingRootFolderNotice = L10nKey(rawValue: "shell.marketplace_listings.missing_root_folder_notice")
@@ -5632,7 +5639,7 @@ extension LocalizedStrings.Shell {
         public static let validationPassed = L10nKey(rawValue: "shell.marketplace_listings.validation_passed")
         public static let validationTitle = L10nKey(rawValue: "shell.marketplace_listings.validation_title")
         public static let versionFolderLabel = L10nKey(rawValue: "shell.marketplace_listings.version_folder_label")
-        public static let allKeys: [L10nKey] = [activateAction, associateConfirm, associateFieldLabel, associateListingAction, associateTitle, createFolderConfirm, createFolderNameLabel, createFolderTitle, createListingAction, deactivateAction, deleteListingAction, deleteListingConfirmMessage, deleteListingConfirmTitle, editOnWebAction, emptyActive, emptyAll, emptyInactive, emptyUnassociated, filterTabsLabel, listingIdLabel, missingRootFolderNotice, newListingFolderAction, noSubfoldersForVersion, noVersionFolderLabel, openWorkspaceA11y, openWorkspaceAction, refreshAction, setVersionAction, setVersionTitle, statusActiveBadge, statusInactiveBadge, statusInitializing, statusNotMerchantBody, statusNotMerchantTitle, statusSyncing, statusUnassociatedBadge, statusUnavailableBody, statusUnavailableTitle, stockCount, stockUnlimited, syncStockAction, tabActive, tabAll, tabInactive, tabUnassociated, title, validateAction, validationPassed, validationTitle, versionFolderLabel]
+        public static let allKeys: [L10nKey] = [activateAction, associateConfirm, associateFieldLabel, associateListingAction, associateTitle, createFolderConfirm, createFolderNameLabel, createFolderTitle, createListingAction, deactivateAction, deleteListingAction, deleteListingConfirmMessage, deleteListingConfirmTitle, editOnWebAction, emptyActive, emptyAll, emptyInactive, emptyUnassociated, errorHttp, errorHttpDetail, errorInvalidResponse, errorLoadFailed, errorMissingCapability, errorUnsupportedGrid, fallbackListingTitle, filterTabsLabel, listingIdLabel, missingRootFolderNotice, newListingFolderAction, noSubfoldersForVersion, noVersionFolderLabel, openWorkspaceA11y, openWorkspaceAction, refreshAction, setVersionAction, setVersionTitle, statusActiveBadge, statusInactiveBadge, statusInitializing, statusNotMerchantBody, statusNotMerchantTitle, statusSyncing, statusUnassociatedBadge, statusUnavailableBody, statusUnavailableTitle, stockCount, stockUnlimited, syncStockAction, tabActive, tabAll, tabInactive, tabUnassociated, title, validateAction, validationPassed, validationTitle, versionFolderLabel]
     }
 
     public enum Beacons {
@@ -6450,6 +6457,170 @@ struct TextureRefreshLabels: Equatable {
                       .contains($0)
               })
         else { return nil }
+        return trimmed
+    }
+}
+
+// MARK: - DirectDeliveryErrorLabels (c900)
+
+// Mirror cycle 900 (iOS): typed DirectDelivery errors,
+// Android 8a6b2179. Android replaced raw exception prose
+// in the Marketplace banner with a typed error
+// (unsupported grid / missing capability / HTTP failure
+// with optional trimmed 200-char server detail / invalid
+// response / load failed) plus a localized fallback
+// listing title. iOS MarketplaceSlmError still carries
+// hardcoded English descriptions and networkError(String)
+// raw prose; this seam is the localized presentation
+// layer for the sheet banner (single-window sheet,
+// VoiceOver reads the banner text) -- wiring
+// MarketplaceSlmError cases onto it is the owed caller,
+// not claimed here. Per-field English degradation:
+// plain fields refuse placeholders, templates must carry
+// exactly their specifiers.
+enum DirectDeliveryFailure: Equatable {
+    case unsupportedGrid
+    case missingCapability
+    case httpFailure(statusCode: Int, serverDetail: String?)
+    case invalidResponse
+    case loadFailed
+}
+
+struct DirectDeliveryErrorLabels: Equatable {
+    var unsupportedGrid: String
+    var missingCapability: String
+    var http: String
+    var httpDetail: String
+    var invalidResponse: String
+    var loadFailed: String
+    var fallbackListingTitle: String
+
+    static let maxErrorSnippetChars = 200
+
+    static let english = DirectDeliveryErrorLabels(
+        unsupportedGrid:
+            "Direct Delivery Marketplace is not supported on this grid.",
+        missingCapability:
+            "Direct Delivery is not available on this region.",
+        http: "Marketplace request failed (HTTP %1$lld).",
+        httpDetail:
+            "Marketplace request failed (HTTP %1$lld): %2$@",
+        invalidResponse:
+            "Received an invalid response from Marketplace.",
+        loadFailed: "Failed to load Marketplace listings.",
+        fallbackListingTitle: "Listing #%1$lld")
+
+    func message(for failure: DirectDeliveryFailure) -> String {
+        switch failure {
+        case .unsupportedGrid:
+            return unsupportedGrid
+        case .missingCapability:
+            return missingCapability
+        case .httpFailure(let statusCode, let serverDetail):
+            let detail = serverDetail?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if let detail, !detail.isEmpty {
+                let snippet = String(
+                    detail.prefix(Self.maxErrorSnippetChars))
+                return httpDetail
+                    .replacingOccurrences(
+                        of: "%1$lld", with: String(statusCode))
+                    .replacingOccurrences(
+                        of: "%2$@", with: snippet)
+            }
+            return http.replacingOccurrences(
+                of: "%1$lld", with: String(statusCode))
+        case .invalidResponse:
+            return invalidResponse
+        case .loadFailed:
+            return loadFailed
+        }
+    }
+
+    func fallbackTitle(listingId: Int) -> String {
+        fallbackListingTitle.replacingOccurrences(
+            of: "%1$lld", with: String(listingId))
+    }
+
+    static func localized(
+        in locale: Locale
+    ) -> DirectDeliveryErrorLabels {
+        resolve { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> DirectDeliveryErrorLabels {
+        func plain(
+            _ key: L10nKey, _ androidKey: String,
+            _ fallback: String
+        ) -> String {
+            clean(localized(key), rawKey: key.rawValue,
+                  androidKey: androidKey, specifiers: [])
+                ?? fallback
+        }
+        func template(
+            _ key: L10nKey, _ androidKey: String,
+            _ specifiers: [String], _ fallback: String
+        ) -> String {
+            clean(localized(key), rawKey: key.rawValue,
+                  androidKey: androidKey,
+                  specifiers: specifiers) ?? fallback
+        }
+        let e = english
+        let m = L10n.Shell.MarketplaceListings.self
+        return DirectDeliveryErrorLabels(
+            unsupportedGrid: plain(
+                m.errorUnsupportedGrid,
+                "inventory_marketplace_error_unsupported_grid",
+                e.unsupportedGrid),
+            missingCapability: plain(
+                m.errorMissingCapability,
+                "inventory_marketplace_error_missing_capability",
+                e.missingCapability),
+            http: template(
+                m.errorHttp,
+                "inventory_marketplace_error_http",
+                ["%1$lld"], e.http),
+            httpDetail: template(
+                m.errorHttpDetail,
+                "inventory_marketplace_error_http_detail",
+                ["%1$lld", "%2$@"], e.httpDetail),
+            invalidResponse: plain(
+                m.errorInvalidResponse,
+                "inventory_marketplace_error_invalid_response",
+                e.invalidResponse),
+            loadFailed: plain(
+                m.errorLoadFailed,
+                "inventory_marketplace_error_load_failed",
+                e.loadFailed),
+            fallbackListingTitle: template(
+                m.fallbackListingTitle,
+                "inventory_marketplace_fallback_listing_title",
+                ["%1$lld"], e.fallbackListingTitle))
+    }
+
+    private static func clean(
+        _ value: String, rawKey: String,
+        androidKey: String, specifiers: [String]
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != rawKey,
+              trimmed != androidKey,
+              !trimmed.contains("{"),
+              !trimmed.contains("\u{FFFD}"),
+              trimmed.unicodeScalars.allSatisfy({
+                  !CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        var rest = trimmed
+        for specifier in specifiers {
+            let parts = rest.components(separatedBy: specifier)
+            guard parts.count == 2 else { return nil }
+            rest = parts.joined()
+        }
+        guard !rest.contains("%") else { return nil }
         return trimmed
     }
 }
