@@ -3430,3 +3430,56 @@ final class ShowHudsInMouselookTests: XCTestCase {
                 .hiddenNotice)
     }
 }
+
+
+final class ShowHudsInMouselookGateTests: XCTestCase {
+    func testMouselookSuppressionHidesAndRestores() {
+        var layout = WorldHudLayoutState()
+        layout.wornHuds = [
+            WorldHudRef(localId: 10, label: "AO HUD",
+                        attachmentPoint: 34),
+            WorldHudRef(localId: 20, label: "Dance HUD",
+                        attachmentPoint: 32),
+        ]
+        layout.setShowAllHuds(true)
+        XCTAssertEqual(layout.visibleHudRootIds, Set([10, 20]))
+        layout.suppressedByMouselook = true
+        XCTAssertTrue(layout.visibleHudRootIds.isEmpty)
+        XCTAssertFalse(layout.hasVisibleHuds)
+        // Durable display state is untouched, so exiting
+        // mouselook restores exactly what was shown.
+        XCTAssertTrue(layout.showAllHuds)
+        layout.suppressedByMouselook = false
+        XCTAssertEqual(layout.visibleHudRootIds, Set([10, 20]))
+    }
+
+    func testSuppressedByMouselookTruthTable() {
+        for mask in 0..<4 {
+            let mouselook = mask & 1 != 0
+            let show = mask & 2 != 0
+            XCTAssertEqual(
+                ShowHudsInMouselookPolicy
+                    .suppressedByMouselook(
+                        isMouselook: mouselook,
+                        showHudsInMouselook: show),
+                mouselook && !show,
+                "mask \(mask)")
+        }
+    }
+
+    func testMouselookSuppressionIndependentOfRlva() {
+        var layout = WorldHudLayoutState()
+        layout.wornHuds = [
+            WorldHudRef(localId: 10, label: "AO HUD",
+                        attachmentPoint: 34),
+        ]
+        layout.setShowAllHuds(true)
+        layout.suppressedByRlva = true
+        layout.suppressedByMouselook = true
+        layout.suppressedByMouselook = false
+        // RLVa @showhud=n still wins after mouselook ends.
+        XCTAssertTrue(layout.visibleHudRootIds.isEmpty)
+        layout.suppressedByRlva = false
+        XCTAssertEqual(layout.visibleHudRootIds, Set([10]))
+    }
+}

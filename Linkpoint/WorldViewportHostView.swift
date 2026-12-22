@@ -399,6 +399,7 @@ final class WorldViewportHostController {
         createdEngine.setHudSuppressedByRlva(
             RlvaUiGateDecision.decide(store: commerceStore.rlvaRestrictions).hudHidden
         )
+        syncHudMouselookSuppression(engine: createdEngine)
         if let baseEngine = createdEngine as? BaseWorldRenderEngine {
             baseEngine.locomotionProvider = { [weak renderingStore] in
                 renderingStore?.movementLocomotion ?? .neutral
@@ -535,6 +536,7 @@ final class WorldViewportHostController {
             engine.setHudSuppressedByRlva(
                 RlvaUiGateDecision.decide(store: commerceStore.rlvaRestrictions).hudHidden
             )
+            syncHudMouselookSuppression(engine: engine)
             engine.setRlvaCameraDistanceLimits(
                 minMeters: commerceStore.rlvaRestrictions.minCameraDistanceMeters(),
                 maxMeters: commerceStore.rlvaRestrictions.maxCameraDistanceMeters()
@@ -611,6 +613,7 @@ final class WorldViewportHostController {
         lifecycleStore: SessionLifecycleStore
     ) {
         guard let engine else { return }
+        syncHudMouselookSuppression(engine: engine)
         let heights = teleportStore.currentRegionTerrainHeights
         if lifecycleStore.hasLiveSession {
             switch renderingStore.fetchLiveSceneSnapshotResult(
@@ -661,6 +664,27 @@ final class WorldViewportHostController {
             renderingStore.refreshLodDebugSnapshot()
         }
         syncGizmoState()
+    }
+
+    /// Mirror cycle 905: worn HUDs hide in touch
+    /// mouselook unless show_huds_in_mouselook is
+    /// on (Android PR #3003, s1747 policy/store).
+    /// Re-evaluated on every store/live-scene sync
+    /// so camera-mode and toggle changes apply
+    /// without recreating the engine; RLVa stays
+    /// its own independent suppression flag.
+    func syncHudMouselookSuppression(
+        engine: WorldRenderEngine
+    ) {
+        engine.setHudSuppressedByMouselook(
+            ShowHudsInMouselookPolicy
+                .suppressedByMouselook(
+                    isMouselook:
+                        engine.cameraState.mode
+                        == .mouselook,
+                    showHudsInMouselook:
+                        ShowHudsInMouselookStore
+                        .load()))
     }
 
     func syncBottomEndHudState(

@@ -939,6 +939,12 @@ struct WorldHudLayoutState: Equatable {
     /// hides worn HUDs non-destructively without mutating `displayedHudId`,
     /// `showAllHuds`, or layout scale/pan, independent of snapshot and RLVa suppression.
     var suppressedByUser: Bool = false
+    /// Mouselook suppression (mirror cycle 905,
+    /// Android PR #3003): worn HUDs hide in
+    /// first-person mouselook unless the Controls
+    /// show_huds_in_mouselook toggle is on, without
+    /// mutating displayed/show-all/layout state.
+    var suppressedByMouselook: Bool = false
     var scale: Float = 1.0
     var offsetX: Float = 0.0
     var offsetY: Float = 0.0
@@ -952,7 +958,7 @@ struct WorldHudLayoutState: Equatable {
     /// Firestorm-style Show All HUDs mode, snapshot capture suppression,
     /// RLVa `@showhud=n` suppression, and user live hide toggle.
     var visibleHudRootIds: Set<Int64> {
-        guard !suppressedForSnapshot, !suppressedByRlva, !suppressedByUser else { return [] }
+        guard !suppressedForSnapshot, !suppressedByRlva, !suppressedByUser, !suppressedByMouselook else { return [] }
         if let displayedHudId, wornHuds.contains(where: { $0.localId == displayedHudId }) {
             return [displayedHudId]
         }
@@ -1404,6 +1410,11 @@ protocol WorldRenderEngine: AnyObject {
     /// live Hide HUDs toggle is active, without mutating durable HUD
     /// visibility/layout state.
     func setHudSuppressedByUser(_ suppressed: Bool)
+    /// Suppress worn-HUD rendering and picking in
+    /// mouselook while show_huds_in_mouselook is
+    /// off (mirror cycle 905), without mutating
+    /// durable HUD visibility/layout state.
+    func setHudSuppressedByMouselook(_ suppressed: Bool)
 
     /// Advance avatar position/heading from the movement locomotion snapshot.
     func updateMovementStep(locomotion: MovementLocomotionState, dt: Float)
@@ -1501,6 +1512,10 @@ extension WorldRenderEngine {
     ) async -> SnapshotOffscreenFrame? {
         _ = request
         return nil
+    }
+
+    func setHudSuppressedByMouselook(_ suppressed: Bool) {
+        _ = suppressed
     }
 }
 
@@ -3743,6 +3758,7 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         !hudLayout.suppressedForSnapshot
             && !hudLayout.suppressedByRlva
             && !hudLayout.suppressedByUser
+            && !hudLayout.suppressedByMouselook
             && !visibleHudLinksets().isEmpty
     }
 
@@ -4184,7 +4200,8 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     ) -> [WorldHudRenderLinksetPlan] {
         guard !hudLayout.suppressedForSnapshot,
               !hudLayout.suppressedByRlva,
-              !hudLayout.suppressedByUser else { return [] }
+              !hudLayout.suppressedByUser,
+              !hudLayout.suppressedByMouselook else { return [] }
         let vpW = Double(max(viewportSize.x, 1))
         let vpH = Double(max(viewportSize.y, 1))
         let aspect = max(vpW / vpH, 0.1)
@@ -5118,6 +5135,13 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     func setHudSuppressedByUser(_ suppressed: Bool) {
         guard hudLayout.suppressedByUser != suppressed else { return }
         hudLayout.suppressedByUser = suppressed
+        noteHudOverlayChanged()
+        notifyVirtualNodesInvalidated(reason: .hudGesture)
+    }
+
+    func setHudSuppressedByMouselook(_ suppressed: Bool) {
+        guard hudLayout.suppressedByMouselook != suppressed else { return }
+        hudLayout.suppressedByMouselook = suppressed
         noteHudOverlayChanged()
         notifyVirtualNodesInvalidated(reason: .hudGesture)
     }
@@ -7329,7 +7353,19 @@ enum ShowHudsInMouselookPolicy {
         showHudsInMouselook: Bool
     ) -> Bool {
         rlvaCanShowHud
-            && (!isMouselook || showHudsInMouselook)
+            && !suppressedByMouselook(
+                isMouselook: isMouselook,
+                showHudsInMouselook:
+                    showHudsInMouselook)
+    }
+
+    /// Mouselook-only suppression, independent of
+    /// the RLVa flag so each gate lifts on its own.
+    static func suppressedByMouselook(
+        isMouselook: Bool,
+        showHudsInMouselook: Bool
+    ) -> Bool {
+        isMouselook && !showHudsInMouselook
     }
 }
 
