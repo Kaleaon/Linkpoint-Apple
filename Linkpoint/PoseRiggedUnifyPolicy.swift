@@ -1187,3 +1187,39 @@ struct PoseStandDispatcher910: Equatable {
         return plan.effects
     }
 }
+
+
+// Mirror cycle 912 (iOS): legacy Pose sheet owner
+// arbitration at presentation. c910/c911 landed the
+// reconcile policy, s1756 mounted the dispatcher in
+// the adapter, s1757 wired Shape Studio auto-stand;
+// the mountPlan arbitration itself still had no
+// caller -- AvatarHealthSheetView (legacy preset
+// toggle) and PoseStandSheetView could both believe
+// they owned pose-stand presentation. This pure
+// arbitration state is the single owner record the
+// adapter holds (it outlives either sheet): claiming
+// replaces, never stacks (single window, touch,
+// safe-area sheet); a stale release from a replaced
+// sheet never clears the new owner; dismissal never
+// deactivates an active stand.
+struct PoseStandSheetArbitration912: Equatable {
+    private(set) var owner: PoseStandSheetOwner910 = .none
+
+    @discardableResult
+    mutating func claim(
+        _ requested: PoseStandSheetOwner910
+    ) -> PoseStandSheetMountPlan910 {
+        let plan = PoseStandSheetReconcile910.mountPlan(
+            current: owner, requested: requested)
+        owner = plan.owner
+        return plan
+    }
+
+    /// Sheet dismissed: only the current owner can
+    /// release; never touches stand/AO state.
+    mutating func release(_ sheet: PoseStandSheetOwner910) {
+        guard owner == sheet else { return }
+        owner = .none
+    }
+}

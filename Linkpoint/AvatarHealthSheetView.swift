@@ -262,6 +262,14 @@ struct AvatarHealthSheetView: View {
             showsDismissButton: false
         )
         .accessibilityIdentifier("avatar_health_sheet")
+        .onAppear {
+            clientAoAdapter.claimPoseStandSheet(
+                .legacyClientAoPreset)
+        }
+        .onDisappear {
+            clientAoAdapter.releasePoseStandSheet(
+                .legacyClientAoPreset)
+        }
     }
 
     private var selfComplexityReport: AvatarComplexityReport? {
@@ -743,5 +751,11 @@ struct PoseStandSheetView: View {
             showsDismissButton: false
         )
         .accessibilityIdentifier("pose_stand_sheet")
+        .onAppear {
+            clientAoAdapter.claimPoseStandSheet(.poseStand)
+        }
+        .onDisappear {
+            clientAoAdapter.releasePoseStandSheet(.poseStand)
+        }
     }
 }

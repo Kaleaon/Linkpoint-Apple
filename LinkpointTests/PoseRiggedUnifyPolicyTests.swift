@@ -775,3 +775,47 @@ final class ShapeStudioAutoStandMount1757Tests: XCTestCase {
         XCTAssertTrue(closed.animationUpdates.isEmpty)
     }
 }
+
+
+final class PoseStandSheetArbitration912Tests: XCTestCase {
+    func testClaimFromNoneDoesNotReplace() {
+        var arb = PoseStandSheetArbitration912()
+        let plan = arb.claim(.poseStand)
+        XCTAssertEqual(plan.owner, .poseStand)
+        XCTAssertFalse(plan.replacesExisting)
+        XCTAssertTrue(plan.routesThroughController)
+        XCTAssertFalse(plan.dismissalDeactivatesStand)
+        XCTAssertEqual(arb.owner, .poseStand)
+    }
+
+    func testSecondClaimReplacesNeverStacks() {
+        var arb = PoseStandSheetArbitration912()
+        _ = arb.claim(.legacyClientAoPreset)
+        let plan = arb.claim(.poseStand)
+        XCTAssertTrue(plan.replacesExisting)
+        XCTAssertEqual(arb.owner, .poseStand)
+        let back = arb.claim(.legacyClientAoPreset)
+        XCTAssertTrue(back.replacesExisting)
+        XCTAssertEqual(arb.owner, .legacyClientAoPreset)
+    }
+
+    func testReclaimSameOwnerIsNotReplace() {
+        var arb = PoseStandSheetArbitration912()
+        _ = arb.claim(.poseStand)
+        let plan = arb.claim(.poseStand)
+        XCTAssertFalse(plan.replacesExisting)
+        XCTAssertEqual(arb.owner, .poseStand)
+    }
+
+    func testStaleReleaseNeverClearsNewOwner() {
+        var arb = PoseStandSheetArbitration912()
+        _ = arb.claim(.legacyClientAoPreset)
+        _ = arb.claim(.poseStand)
+        arb.release(.legacyClientAoPreset)
+        XCTAssertEqual(arb.owner, .poseStand)
+        arb.release(.poseStand)
+        XCTAssertEqual(arb.owner, .none)
+        arb.release(.poseStand)
+        XCTAssertEqual(arb.owner, .none)
+    }
+}

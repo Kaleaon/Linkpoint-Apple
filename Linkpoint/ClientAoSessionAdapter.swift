@@ -180,6 +180,27 @@ final class ClientAoSessionAdapter {
         ClientAoProfile?
     @ObservationIgnored private var pendingPoseStandStopAll = false
 
+    /// c912: single pose-stand sheet owner record.
+    /// The adapter outlives either sheet, so claim
+    /// replaces (never stacks) and a stale release
+    /// from a replaced sheet cannot clear the new
+    /// owner. Dismissal never deactivates a stand.
+    private(set) var poseStandSheetArbitration =
+        PoseStandSheetArbitration912()
+
+    @discardableResult
+    func claimPoseStandSheet(
+        _ owner: PoseStandSheetOwner910
+    ) -> PoseStandSheetMountPlan910 {
+        poseStandSheetArbitration.claim(owner)
+    }
+
+    func releasePoseStandSheet(
+        _ owner: PoseStandSheetOwner910
+    ) {
+        poseStandSheetArbitration.release(owner)
+    }
+
     /// Host scenePhase feed: background defers dispatch
     /// (coalesced to latest), foreground flushes once.
     func setPoseStandSceneActive(_ active: Bool) {
