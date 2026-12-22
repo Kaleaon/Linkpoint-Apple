@@ -307,3 +307,40 @@ final class SemanticLookPrimitivesPolicyTests: XCTestCase {
         )
     }
 }
+
+// Session 1744: Press reading-measure caller inputs
+// (Android b604bd00). The chat modifier resolves
+// theme.layout.semanticLook through contentColumn, so
+// pin that exact path: Press caps at 520, other packs
+// stay full width.
+final class PressChatReadingMeasureTests: XCTestCase {
+    private typealias P = SemanticLookPrimitivesPolicy
+
+    func testPressPackResolves520Measure() {
+        let column = P.contentColumn(
+            look: LayoutPacks.press.semanticLook)
+        XCTAssertEqual(column.maximumWidth, 520)
+        XCTAssertTrue(column.centered)
+    }
+
+    func testNonPressPacksStayFullWidth() {
+        for pack in [LayoutPacks.polished,
+                     LayoutPacks.terminal,
+                     LayoutPacks.lcars,
+                     LayoutPacks.metro] {
+            XCTAssertNil(
+                P.contentColumn(
+                    look: pack.semanticLook).maximumWidth,
+                pack.key)
+        }
+    }
+
+    func testMeasureIsInertAtPhoneWidth() {
+        let measure = P.contentColumn(
+            look: LayoutPacks.press.semanticLook)
+            .maximumWidth ?? 0
+        XCTAssertEqual(min(390, measure), 390)
+        XCTAssertEqual(min(1024, measure), 520)
+        XCTAssertEqual((1024 - measure) / 2, 252)
+    }
+}

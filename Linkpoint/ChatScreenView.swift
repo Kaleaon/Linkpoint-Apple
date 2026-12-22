@@ -541,6 +541,7 @@ private struct LocalChatPaneView: View {
             }
         }
         .padding(.vertical, 8)
+        .chatReadingMeasure()
     }
 
     private var placeholderText: String {
@@ -843,6 +844,7 @@ private struct LocalChatTranscriptView: View {
                 }
                 .padding(.vertical, 8)
             }
+            .chatReadingMeasure()
             .accessibilityIdentifier("local_chat_transcript")
             .onAppear {
                 socialChatStore.markLocalChatRead()

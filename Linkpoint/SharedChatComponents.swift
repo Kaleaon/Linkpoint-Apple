@@ -12,6 +12,38 @@ import SwiftUI
     import Translation
 #endif
 
+// Session 1744: Press reading measure caller (Android
+// b604bd00). SemanticLookPrimitivesPolicy.contentColumn
+// carried the 520 pt Press measure since cycle 544, but
+// no chat surface consumed it, so Press transcripts and
+// composers ran full width on iPad. This modifier is
+// the single caller: packs without a measure stay
+// full width, Press caps and centres at 520 pt (inert
+// on iPhone widths, where 520 exceeds the screen).
+struct ChatReadingMeasureModifier: ViewModifier {
+    @Environment(\.linkpointTheme) private var theme
+
+    func body(content: Content) -> some View {
+        let column = SemanticLookPrimitivesPolicy
+            .contentColumn(
+                look: theme.layout.semanticLook)
+        if let maximumWidth = column.maximumWidth {
+            content
+                .frame(maxWidth: CGFloat(maximumWidth))
+                .frame(maxWidth: .infinity,
+                       alignment: .center)
+        } else {
+            content.frame(maxWidth: .infinity)
+        }
+    }
+}
+
+extension View {
+    func chatReadingMeasure() -> some View {
+        modifier(ChatReadingMeasureModifier())
+    }
+}
+
 // MARK: - Shared chat transcript
 
 /// Reusable chat transcript view for both 1-on-1 IM (`ImChatEntry`) and
@@ -491,9 +523,10 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
         }
 
         if let transcriptAccessibilityIdentifier {
-            scrollView.accessibilityIdentifier(transcriptAccessibilityIdentifier)
+            scrollView.chatReadingMeasure()
+                .accessibilityIdentifier(transcriptAccessibilityIdentifier)
         } else {
-            scrollView
+            scrollView.chatReadingMeasure()
         }
     }
 
@@ -842,6 +875,7 @@ struct ChatMessageComposerView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
+        .chatReadingMeasure()
         .onChange(of: text) { oldValue, newValue in
             let effectiveText: String
             if let replaced = autoReplaceController.handleTextChange(
