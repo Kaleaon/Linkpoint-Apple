@@ -819,4 +819,161 @@ final class SurfaceChromePreviewSurfaceTests: XCTestCase {
                 forLayoutKey: "terminal",
                 reduceTransparency: false))
     }
+
+    // Session 1775: desktop chrome model (Android
+    // b9340ec0 DesktopChromeModel.kt @2e1429ec).
+    func testDesktopMenuCatalog() {
+        XCTAssertEqual(
+            DesktopMenuId.allCases.map(\.label),
+            ["File", "Edit", "View", "World", "Build",
+             "Help"])
+        let counts = DesktopMenuId.allCases.map {
+            DesktopChromeModel.menuItems(
+                for: $0, floaters: []).count
+        }
+        XCTAssertEqual(counts, [7, 7, 0, 10, 9, 6])
+        let file = DesktopChromeModel.menuItems(
+            for: .file, floaters: [])
+        XCTAssertEqual(file[0].id, "file_upload")
+        XCTAssertEqual(file[0].shortcutLabel, "Ctrl+U")
+        XCTAssertEqual(file[0].action, .uploadAsset)
+        XCTAssertTrue(file[2].isSeparator)
+        XCTAssertFalse(file[2].isInteractive)
+        XCTAssertEqual(file[6].action, .logout)
+        let help = DesktopChromeModel.menuItems(
+            for: .help, floaters: [])
+        XCTAssertEqual(help[0].shortcutLabel, "Meta+/")
+        XCTAssertNil(help[2].shortcutLabel)
+    }
+
+    func testDesktopViewMenuAndFloaters() {
+        let floaters = DesktopChromeModel.buildFloaters(
+            definitions: [
+                DesktopFloaterDefinition(
+                    id: "world_3d", title: "WORLD"),
+                DesktopFloaterDefinition(
+                    id: "chat", title: "NEARBY CHAT",
+                    defaultOpen: true),
+                DesktopFloaterDefinition(
+                    id: "radar", title: "RADAR"),
+                DesktopFloaterDefinition(
+                    id: "bridge", title: "BRIDGE",
+                    bridgeExtra: true),
+            ],
+            panelStates: [
+                "radar": DesktopFloaterPanelState(
+                    open: true, minimised: true),
+            ],
+            focusedFloaterId: "chat")
+        XCTAssertEqual(floaters.map(\.id),
+                       ["chat", "radar"])
+        XCTAssertEqual(floaters[0].title, "Nearby Chat")
+        XCTAssertEqual(floaters[0].shortcutLabel, "Ctrl+H")
+        XCTAssertTrue(floaters[0].isFocused)
+        XCTAssertTrue(floaters[0].isVisibleInViewMenu)
+        XCTAssertFalse(floaters[1].isVisibleInViewMenu)
+        let view = DesktopChromeModel.menuItems(
+            for: .view, floaters: floaters)
+        XCTAssertEqual(view[0].id, "view_floater_chat")
+        XCTAssertEqual(view[0].checked, true)
+        XCTAssertEqual(view[1].checked, false)
+        XCTAssertEqual(view[1].action,
+                       .toggleFloater("radar"))
+    }
+
+    func testDesktopDockDefaults() {
+        XCTAssertEqual(DesktopDockButtonId.allCases.count,
+                       12)
+        let dock = DesktopChromeModel.defaultDockButtons(
+            activeIds: [.fly])
+        XCTAssertEqual(dock.map(\.id),
+                       [.fly, .sit, .snap, .mini, .inv,
+                        .home, .ao, .sun])
+        XCTAssertTrue(dock[0].active)
+        XCTAssertFalse(dock[1].active)
+        XCTAssertEqual(DesktopDockButtonId.voice.label,
+                       "VOICE")
+        XCTAssertEqual(
+            DesktopDockButtonId.sit.contentDescription,
+            "Toggle sit or stand")
+        let state = DesktopChromeState()
+        XCTAssertFalse(state.enabled)
+        XCTAssertEqual(state.dockButtons.count, 8)
+        XCTAssertEqual(state.clockText, "—")
+    }
+
+    func testDesktopMenuNavigation() {
+        var state = DesktopMenuNavigationState()
+        var result = DesktopMenuNavigationReducer
+            .onKeyDown(state: state, key: .directionLeft,
+                       floaters: [])
+        XCTAssertTrue(result.consumed)
+        XCTAssertEqual(result.state.focusedMenuIndex, 5)
+        result = DesktopMenuNavigationReducer.onKeyDown(
+            state: result.state, key: .directionUp,
+            floaters: [])
+        XCTAssertEqual(result.state.openMenu, .help)
+        XCTAssertEqual(result.state.activeItemIndex, 5)
+        result = DesktopMenuNavigationReducer.onKeyDown(
+            state: result.state, key: .directionDown,
+            floaters: [])
+        XCTAssertEqual(result.state.activeItemIndex, 0)
+        result = DesktopMenuNavigationReducer.onKeyDown(
+            state: result.state, key: .enter,
+            floaters: [])
+        XCTAssertEqual(result.invokedAction,
+                       .showKeyboardShortcuts)
+        XCTAssertNil(result.state.openMenu)
+        XCTAssertEqual(
+            result.state.restoreFocusToMenuIndex, 5)
+        state = DesktopMenuNavigationReducer.openMenu(
+            menuIndex: 0, floaters: [])
+        XCTAssertEqual(state.activeItemIndex, 0)
+        result = DesktopMenuNavigationReducer.onKeyDown(
+            state: state, key: .directionDown,
+            floaters: [])
+        XCTAssertEqual(result.state.activeItemIndex, 1)
+        result = DesktopMenuNavigationReducer.onKeyDown(
+            state: result.state, key: .directionDown,
+            floaters: [])
+        XCTAssertEqual(result.state.activeItemIndex, 3)
+        result = DesktopMenuNavigationReducer.onKeyDown(
+            state: state, key: .other, floaters: [])
+        XCTAssertFalse(result.consumed)
+    }
+
+    func testDesktopShortcutResolver() {
+        func resolve(
+            _ key: DesktopShortcutKey,
+            ctrl: Bool = true, shift: Bool = false,
+            alt: Bool = false, down: Bool = true,
+            text: Bool = false, modal: Bool = false
+        ) -> DesktopMenuAction? {
+            resolveDesktopShortcutAction(
+                key: key, isKeyDown: down,
+                isCtrlPressed: ctrl,
+                isShiftPressed: shift,
+                isAltPressed: alt,
+                textInputFocused: text,
+                hasOpenModal: modal)
+        }
+        XCTAssertEqual(resolve(.u), .uploadAsset)
+        XCTAssertEqual(resolve(.s, shift: true),
+                       .takeSnapshot)
+        XCTAssertEqual(resolve(.p, alt: true),
+                       .openParcel)
+        XCTAssertEqual(
+            resolve(.s, ctrl: false, shift: true,
+                    alt: true),
+            .toggleSit)
+        XCTAssertEqual(resolve(.h),
+                       .toggleFloater("chat"))
+        XCTAssertEqual(resolve(.one, shift: true),
+                       .openDiagnostics)
+        XCTAssertNil(resolve(.u, text: true))
+        XCTAssertNil(resolve(.u, modal: true))
+        XCTAssertNil(resolve(.u, down: false))
+        XCTAssertNil(resolve(.u, ctrl: false))
+        XCTAssertNil(resolve(.s, shift: true, alt: true))
+    }
 }

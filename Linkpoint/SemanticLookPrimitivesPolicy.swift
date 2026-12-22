@@ -1525,3 +1525,675 @@ extension SurfaceChromePolicy {
                 forLayoutKey: key)
     }
 }
+
+// MARK: - Desktop chrome model (session 1775)
+//
+// Android b9340ec0 "feat(ui): add desktop menu bar, 40dp
+// taskbar dock, and keyboard shortcut groups" (merged
+// 7ae8fbd2 PR #3080, l10n/gate fix 1cd1e08b) at
+// 2e1429ec, DesktopChromeModel.kt:1-723, translated to
+// iOS parameters: pure value model only, no menu bar /
+// taskbar view yet (DesktopAdaptation tokens above are
+// the styling contract), hardware-keyboard keys as a
+// value enum instead of Compose Key, shortcut labels
+// verbatim Android ("Ctrl+...") until the iPad shell
+// decides its modifier presentation, floater registry
+// as caller-supplied definitions (Android reads
+// LpLayoutModel.REGISTRY; no iOS registry equivalent
+// is wired here, so DesktopChromeState.floaters
+// defaults empty rather than inventing 20 panels).
+// shell_desktop_* strings x11 locales (1cd1e08b) and
+// the menu-bar/taskbar views + Root desktop-mode gate
+// remain owed; no wire path invented.
+
+/// Top-level desktop menu identifiers matching `FMENU`
+/// in linkpoint-design (Android DesktopMenuId).
+enum DesktopMenuId: String, CaseIterable, Equatable {
+    case file, edit, view, world, build, help
+
+    var label: String {
+        switch self {
+        case .file: return "File"
+        case .edit: return "Edit"
+        case .view: return "View"
+        case .world: return "World"
+        case .build: return "Build"
+        case .help: return "Help"
+        }
+    }
+
+    var testTagKey: String { rawValue }
+}
+
+/// Actions dispatched by desktop menu items and desktop
+/// keyboard shortcuts (Android DesktopMenuAction).
+enum DesktopMenuAction: Equatable {
+    case uploadAsset
+    case takeSnapshot
+    case openPreferences
+    case openAppearance
+    case logout
+    case undo
+    case redo
+    case openMyProfile
+    case openOutfits
+    case openAo
+    case openGestures
+    case toggleFloater(String)
+    case teleportHome
+    case toggleWorldMap
+    case toggleMiniMap
+    case openPlaces
+    case toggleFly
+    case toggleSit
+    case openEnvironment
+    case openParcel
+    case toggleBuildTools
+    case buildModeFocus
+    case buildModeMove
+    case buildModeRotate
+    case buildModeStretch
+    case openScriptDebug
+    case openAreaSearch
+    case showKeyboardShortcuts
+    case openDiagnostics
+    case openAvatarHealth
+    case openCache
+    case openAbout
+}
+
+/// Single entry inside a desktop dropdown menu.
+struct DesktopMenuItemSpec: Equatable {
+    let id: String
+    let label: String
+    var shortcutLabel: String? = nil
+    var checked: Bool? = nil
+    var isSeparator: Bool = false
+    var enabled: Bool = true
+    var action: DesktopMenuAction? = nil
+
+    var isInteractive: Bool {
+        !isSeparator && enabled && action != nil
+    }
+}
+
+/// State of one desktop floater entry in the View menu
+/// and taskbar pill strip.
+struct DesktopFloaterEntry: Equatable {
+    let id: String
+    let title: String
+    var shortcutLabel: String? = nil
+    var isOpen: Bool = false
+    var isMinimized: Bool = false
+    var isFocused: Bool = false
+
+    /// Per linkpoint-design MenuBar.jsx, View checkmarks
+    /// appear for floaters open and not minimized.
+    var isVisibleInViewMenu: Bool {
+        isOpen && !isMinimized
+    }
+}
+
+/// Caller-supplied floater definition (Android reads
+/// these from LpLayoutModel.REGISTRY).
+struct DesktopFloaterDefinition: Equatable {
+    let id: String
+    let title: String
+    var defaultOpen: Bool = false
+    var bridgeExtra: Bool = false
+}
+
+/// Live panel flags merged over a definition (Android
+/// LpLayoutState panel open/minimised).
+struct DesktopFloaterPanelState: Equatable {
+    var open: Bool
+    var minimised: Bool = false
+}
+
+/// Full 12-item `CBTN` desktop dock button palette.
+enum DesktopDockButtonId: String, CaseIterable, Equatable {
+    case fly, sit, snap, mini, inv, home
+    case ao, sun, build, map, radar, voice
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .fly: return "FLY"
+        case .sit: return "SIT"
+        case .snap: return "SNAP"
+        case .mini: return "MINI"
+        case .inv: return "INV"
+        case .home: return "HOME"
+        case .ao: return "AO"
+        case .sun: return "SUN"
+        case .build: return "BUILD"
+        case .map: return "MAP"
+        case .radar: return "RADAR"
+        case .voice: return "VOICE"
+        }
+    }
+
+    var contentDescription: String {
+        switch self {
+        case .fly: return "Toggle fly"
+        case .sit: return "Toggle sit or stand"
+        case .snap: return "Take snapshot"
+        case .mini: return "Toggle mini-map"
+        case .inv: return "Toggle inventory"
+        case .home: return "Teleport home"
+        case .ao: return "Toggle animation override"
+        case .sun: return "Open environment settings"
+        case .build: return "Open build tools"
+        case .map: return "Toggle world map"
+        case .radar: return "Toggle radar"
+        case .voice: return "Toggle voice controls"
+        }
+    }
+
+    /// 8 default `cDock` buttons.
+    static let defaultDockIds: [DesktopDockButtonId] = [
+        .fly, .sit, .snap, .mini, .inv, .home, .ao, .sun,
+    ]
+}
+
+/// Visual state for one taskbar dock button.
+struct DesktopDockButtonState: Equatable {
+    let id: DesktopDockButtonId
+    var active: Bool = false
+    var enabled: Bool = true
+}
+
+/// Desktop chrome value state. Android also carries the
+/// dispatch callbacks; those belong to the iOS view
+/// wiring chunk, not this pure model.
+struct DesktopChromeState: Equatable {
+    var enabled: Bool = false
+    var floaters: [DesktopFloaterEntry] = []
+    var dockButtons: [DesktopDockButtonState] =
+        DesktopChromeModel.defaultDockButtons()
+    var camHudActive: Bool = false
+    var clockText: String = "—"
+}
+
+enum DesktopChromeModel {
+    static let floaterShortcutLabels: [String: String] = [
+        "chat": "Ctrl+H",
+        "radar": "Ctrl+Shift+R",
+        "map": "Ctrl+M",
+        "teleport": "Ctrl+T",
+        "parcel": "Ctrl+Alt+P",
+        "objects": "Ctrl+Shift+O",
+        "friends": "Ctrl+Shift+F",
+        "groups": "Ctrl+Shift+G",
+        "inventory": "Ctrl+I",
+        "outfits": "Ctrl+O",
+        "profile": "Ctrl+Shift+P",
+        "search": "Ctrl+F",
+        "settings": "Ctrl+P",
+        "diagnostics": "Ctrl+Shift+1",
+    ]
+
+    static func formatFloaterTitle(_ rawTitle: String) -> String {
+        rawTitle.lowercased()
+            .split(separator: " ",
+                   omittingEmptySubsequences: false)
+            .map { word in
+                word.prefix(1).uppercased()
+                    + word.dropFirst()
+            }
+            .joined(separator: " ")
+    }
+
+    /// Builds floater entries from definitions (all
+    /// non-`world_3d`, non-bridge-extra panels) merged
+    /// with live open/minimised flags.
+    static func buildFloaters(
+        definitions: [DesktopFloaterDefinition],
+        panelStates: [String: DesktopFloaterPanelState] = [:],
+        focusedFloaterId: String? = nil
+    ) -> [DesktopFloaterEntry] {
+        definitions
+            .filter { !$0.bridgeExtra && $0.id != "world_3d" }
+            .map { def in
+                let panel = panelStates[def.id]
+                let isOpen = panel?.open ?? def.defaultOpen
+                let isMinimized = panel?.minimised ?? false
+                return DesktopFloaterEntry(
+                    id: def.id,
+                    title: formatFloaterTitle(def.title),
+                    shortcutLabel:
+                        floaterShortcutLabels[def.id],
+                    isOpen: isOpen,
+                    isMinimized: isMinimized,
+                    isFocused: isOpen && !isMinimized
+                        && focusedFloaterId == def.id)
+            }
+    }
+
+    static func defaultDockButtons(
+        activeIds: Set<DesktopDockButtonId> = []
+    ) -> [DesktopDockButtonState] {
+        DesktopDockButtonId.defaultDockIds.map { id in
+            DesktopDockButtonState(
+                id: id, active: activeIds.contains(id))
+        }
+    }
+
+    private static func item(
+        _ id: String, _ label: String,
+        _ shortcutLabel: String? = nil,
+        _ action: DesktopMenuAction
+    ) -> DesktopMenuItemSpec {
+        DesktopMenuItemSpec(
+            id: id, label: label,
+            shortcutLabel: shortcutLabel, action: action)
+    }
+
+    private static func separator(
+        _ id: String
+    ) -> DesktopMenuItemSpec {
+        DesktopMenuItemSpec(
+            id: id, label: "", isSeparator: true)
+    }
+
+    /// The 6 `FMENU` dropdown item lists, View populated
+    /// dynamically from the floater entries.
+    static func menuItems(
+        for menuId: DesktopMenuId,
+        floaters: [DesktopFloaterEntry]
+    ) -> [DesktopMenuItemSpec] {
+        switch menuId {
+        case .file:
+            return [
+                item("file_upload", "Upload Asset...",
+                     "Ctrl+U", .uploadAsset),
+                item("file_snapshot", "Take Snapshot",
+                     "Ctrl+Shift+S", .takeSnapshot),
+                separator("file_sep_1"),
+                item("file_preferences", "Preferences...",
+                     "Ctrl+P", .openPreferences),
+                item("file_appearance", "Theme Studio...",
+                     "Ctrl+Shift+T", .openAppearance),
+                separator("file_sep_2"),
+                item("file_logout", "Log Out",
+                     "Ctrl+Q", .logout),
+            ]
+        case .edit:
+            return [
+                item("edit_undo", "Undo",
+                     "Ctrl+Z", .undo),
+                item("edit_redo", "Redo",
+                     "Ctrl+Y", .redo),
+                separator("edit_sep_1"),
+                item("edit_profile", "My Profile",
+                     "Ctrl+Shift+P", .openMyProfile),
+                item("edit_outfits", "Outfits & Appearance",
+                     "Ctrl+O", .openOutfits),
+                item("edit_ao", "Animation Override (AO)",
+                     nil, .openAo),
+                item("edit_gestures", "Gestures",
+                     "Ctrl+G", .openGestures),
+            ]
+        case .view:
+            return floaters.map { floater in
+                DesktopMenuItemSpec(
+                    id: "view_floater_\(floater.id)",
+                    label: floater.title,
+                    shortcutLabel: floater.shortcutLabel,
+                    checked: floater.isVisibleInViewMenu,
+                    action: .toggleFloater(floater.id))
+            }
+        case .world:
+            return [
+                item("world_teleport_home", "Teleport Home",
+                     "Ctrl+Shift+H", .teleportHome),
+                item("world_map", "World Map",
+                     "Ctrl+M", .toggleWorldMap),
+                item("world_minimap", "Mini-Map",
+                     "Ctrl+Shift+M", .toggleMiniMap),
+                item("world_places", "Places & Landmarks",
+                     "Ctrl+L", .openPlaces),
+                separator("world_sep_1"),
+                item("world_fly", "Fly / Stop Flying",
+                     "Home", .toggleFly),
+                item("world_sit", "Sit / Stand",
+                     "Alt+Shift+S", .toggleSit),
+                separator("world_sep_2"),
+                item("world_environment",
+                     "Environment (EEP)", nil,
+                     .openEnvironment),
+                item("world_parcel", "About Land / Parcel",
+                     "Ctrl+Alt+P", .openParcel),
+            ]
+        case .build:
+            return [
+                item("build_tools", "Build Tools",
+                     "Ctrl+B", .toggleBuildTools),
+                separator("build_sep_1"),
+                item("build_focus", "Focus / Select",
+                     "Ctrl+1", .buildModeFocus),
+                item("build_move", "Move",
+                     "Ctrl+2", .buildModeMove),
+                item("build_rotate", "Rotate",
+                     "Ctrl+3", .buildModeRotate),
+                item("build_stretch", "Stretch",
+                     "Ctrl+4", .buildModeStretch),
+                separator("build_sep_2"),
+                item("build_script_debug",
+                     "Script Debug Console", nil,
+                     .openScriptDebug),
+                item("build_area_search", "Area Search",
+                     nil, .openAreaSearch),
+            ]
+        case .help:
+            return [
+                item("help_shortcuts", "Keyboard Shortcuts",
+                     "Meta+/", .showKeyboardShortcuts),
+                item("help_diagnostics",
+                     "Diagnostics & Stats",
+                     "Ctrl+Shift+1", .openDiagnostics),
+                item("help_avatar_health", "Avatar Health",
+                     nil, .openAvatarHealth),
+                item("help_cache", "Cache & Storage",
+                     nil, .openCache),
+                separator("help_sep_1"),
+                item("help_about", "About Linkpoint",
+                     nil, .openAbout),
+            ]
+        }
+    }
+}
+
+/// Hardware keys the desktop menubar/shortcut model
+/// distinguishes (Android Compose Key subset).
+enum DesktopMenuKey: Equatable {
+    case directionRight, directionLeft
+    case directionDown, directionUp
+    case moveHome, moveEnd
+    case enter, numPadEnter, spacebar, escape
+    case other
+}
+
+/// WAI-ARIA menubar navigation state.
+struct DesktopMenuNavigationState: Equatable {
+    var focusedMenuIndex: Int = 0
+    var openMenu: DesktopMenuId? = nil
+    var activeItemIndex: Int = -1
+    var restoreFocusToMenuIndex: Int? = nil
+}
+
+struct DesktopMenuKeyResult: Equatable {
+    let state: DesktopMenuNavigationState
+    let consumed: Bool
+    var invokedAction: DesktopMenuAction? = nil
+}
+
+/// Pure reducer for WAI-ARIA desktop menubar keyboard
+/// navigation (arrows, Home, End, Enter, Space,
+/// Escape, focus restoration).
+enum DesktopMenuNavigationReducer {
+    private static var menus: [DesktopMenuId] {
+        DesktopMenuId.allCases
+    }
+
+    private static func floorMod(
+        _ value: Int, _ modulus: Int
+    ) -> Int {
+        let rem = value % modulus
+        return rem < 0 ? rem + modulus : rem
+    }
+
+    static func openMenu(
+        menuIndex: Int,
+        floaters: [DesktopFloaterEntry],
+        focusLast: Bool = false
+    ) -> DesktopMenuNavigationState {
+        let safeIndex = floorMod(menuIndex, menus.count)
+        let menuId = menus[safeIndex]
+        let items = DesktopChromeModel.menuItems(
+            for: menuId, floaters: floaters)
+        return DesktopMenuNavigationState(
+            focusedMenuIndex: safeIndex,
+            openMenu: menuId,
+            activeItemIndex: focusLast
+                ? lastInteractiveIndex(items)
+                : firstInteractiveIndex(items),
+            restoreFocusToMenuIndex: nil)
+    }
+
+    static func closeMenu(
+        _ state: DesktopMenuNavigationState,
+        restoreFocus: Bool = true
+    ) -> DesktopMenuNavigationState {
+        var next = state
+        next.openMenu = nil
+        next.activeItemIndex = -1
+        next.restoreFocusToMenuIndex =
+            restoreFocus ? state.focusedMenuIndex : nil
+        return next
+    }
+
+    static func clearFocusRestoration(
+        _ state: DesktopMenuNavigationState
+    ) -> DesktopMenuNavigationState {
+        guard state.restoreFocusToMenuIndex != nil
+        else { return state }
+        var next = state
+        next.restoreFocusToMenuIndex = nil
+        return next
+    }
+
+    static func onKeyDown(
+        state: DesktopMenuNavigationState,
+        key: DesktopMenuKey,
+        floaters: [DesktopFloaterEntry]
+    ) -> DesktopMenuKeyResult {
+        if let open = state.openMenu {
+            return handleDropdownKeyDown(
+                state: state, openMenu: open,
+                key: key, floaters: floaters)
+        }
+        return handleHeaderKeyDown(
+            state: state, key: key, floaters: floaters)
+    }
+
+    private static func handleHeaderKeyDown(
+        state: DesktopMenuNavigationState,
+        key: DesktopMenuKey,
+        floaters: [DesktopFloaterEntry]
+    ) -> DesktopMenuKeyResult {
+        switch key {
+        case .directionRight, .directionLeft:
+            var next = state
+            next.focusedMenuIndex = floorMod(
+                state.focusedMenuIndex
+                    + (key == .directionRight ? 1 : -1),
+                menus.count)
+            next.restoreFocusToMenuIndex = nil
+            return DesktopMenuKeyResult(
+                state: next, consumed: true)
+        case .moveHome, .moveEnd:
+            var next = state
+            next.focusedMenuIndex =
+                key == .moveHome ? 0 : menus.count - 1
+            next.restoreFocusToMenuIndex = nil
+            return DesktopMenuKeyResult(
+                state: next, consumed: true)
+        case .directionDown, .enter, .numPadEnter,
+             .spacebar:
+            return DesktopMenuKeyResult(
+                state: openMenu(
+                    menuIndex: state.focusedMenuIndex,
+                    floaters: floaters, focusLast: false),
+                consumed: true)
+        case .directionUp:
+            return DesktopMenuKeyResult(
+                state: openMenu(
+                    menuIndex: state.focusedMenuIndex,
+                    floaters: floaters, focusLast: true),
+                consumed: true)
+        case .escape:
+            return DesktopMenuKeyResult(
+                state: closeMenu(state, restoreFocus: true),
+                consumed: true)
+        case .other:
+            return DesktopMenuKeyResult(
+                state: state, consumed: false)
+        }
+    }
+
+    private static func handleDropdownKeyDown(
+        state: DesktopMenuNavigationState,
+        openMenu: DesktopMenuId,
+        key: DesktopMenuKey,
+        floaters: [DesktopFloaterEntry]
+    ) -> DesktopMenuKeyResult {
+        let items = DesktopChromeModel.menuItems(
+            for: openMenu, floaters: floaters)
+        switch key {
+        case .directionRight, .directionLeft:
+            return DesktopMenuKeyResult(
+                state: self.openMenu(
+                    menuIndex: state.focusedMenuIndex
+                        + (key == .directionRight ? 1 : -1),
+                    floaters: floaters, focusLast: false),
+                consumed: true)
+        case .directionDown, .directionUp:
+            var next = state
+            next.activeItemIndex = nextInteractiveIndex(
+                items, currentIndex: state.activeItemIndex,
+                step: key == .directionDown ? 1 : -1)
+            return DesktopMenuKeyResult(
+                state: next, consumed: true)
+        case .moveHome, .moveEnd:
+            var next = state
+            next.activeItemIndex = key == .moveHome
+                ? firstInteractiveIndex(items)
+                : lastInteractiveIndex(items)
+            return DesktopMenuKeyResult(
+                state: next, consumed: true)
+        case .enter, .numPadEnter, .spacebar:
+            if items.indices.contains(state.activeItemIndex),
+               items[state.activeItemIndex].isInteractive {
+                return DesktopMenuKeyResult(
+                    state: closeMenu(
+                        state, restoreFocus: true),
+                    consumed: true,
+                    invokedAction:
+                        items[state.activeItemIndex].action)
+            }
+            return DesktopMenuKeyResult(
+                state: state, consumed: true)
+        case .escape:
+            return DesktopMenuKeyResult(
+                state: closeMenu(state, restoreFocus: true),
+                consumed: true)
+        case .other:
+            return DesktopMenuKeyResult(
+                state: state, consumed: false)
+        }
+    }
+
+    private static func firstInteractiveIndex(
+        _ items: [DesktopMenuItemSpec]
+    ) -> Int {
+        items.firstIndex { $0.isInteractive } ?? -1
+    }
+
+    private static func lastInteractiveIndex(
+        _ items: [DesktopMenuItemSpec]
+    ) -> Int {
+        items.lastIndex { $0.isInteractive } ?? -1
+    }
+
+    private static func nextInteractiveIndex(
+        _ items: [DesktopMenuItemSpec],
+        currentIndex: Int, step: Int
+    ) -> Int {
+        guard items.contains(where: { $0.isInteractive })
+        else { return -1 }
+        let size = items.count
+        var probe: Int
+        if items.indices.contains(currentIndex) {
+            probe = floorMod(currentIndex + step, size)
+        } else {
+            probe = step > 0 ? 0 : size - 1
+        }
+        for _ in 0..<size {
+            if items[probe].isInteractive { return probe }
+            probe = floorMod(probe + step, size)
+        }
+        return -1
+    }
+}
+
+/// Keys the desktop shortcut resolver distinguishes.
+enum DesktopShortcutKey: Equatable {
+    case s, p, h, m, t, f, g, r, o
+    case u, q, b, i, l
+    case one, two, three, four
+    case other
+}
+
+/// Maps hardware keyboard shortcuts to menu actions.
+/// Returns nil while text input is focused or a modal
+/// is open, so typing is never intercepted.
+func resolveDesktopShortcutAction(
+    key: DesktopShortcutKey,
+    isKeyDown: Bool,
+    isCtrlPressed: Bool,
+    isShiftPressed: Bool,
+    isAltPressed: Bool,
+    textInputFocused: Bool,
+    hasOpenModal: Bool
+) -> DesktopMenuAction? {
+    if !isKeyDown || textInputFocused || hasOpenModal {
+        return nil
+    }
+    if isAltPressed && isShiftPressed && !isCtrlPressed
+        && key == .s {
+        return .toggleSit
+    }
+    if !isCtrlPressed { return nil }
+    if isAltPressed && !isShiftPressed {
+        return key == .p ? .openParcel : nil
+    }
+    if isShiftPressed && !isAltPressed {
+        switch key {
+        case .s: return .takeSnapshot
+        case .h: return .teleportHome
+        case .m: return .toggleMiniMap
+        case .t: return .openAppearance
+        case .p: return .openMyProfile
+        case .f: return .toggleFloater("friends")
+        case .g: return .toggleFloater("groups")
+        case .r: return .toggleFloater("radar")
+        case .o: return .toggleFloater("objects")
+        case .one: return .openDiagnostics
+        default: return nil
+        }
+    }
+    if !isShiftPressed && !isAltPressed {
+        switch key {
+        case .u: return .uploadAsset
+        case .p: return .openPreferences
+        case .q: return .logout
+        case .b: return .toggleBuildTools
+        case .one: return .buildModeFocus
+        case .two: return .buildModeMove
+        case .three: return .buildModeRotate
+        case .four: return .buildModeStretch
+        case .h: return .toggleFloater("chat")
+        case .i: return .toggleFloater("inventory")
+        case .f: return .toggleFloater("search")
+        case .m: return .toggleWorldMap
+        case .o: return .openOutfits
+        case .t: return .toggleFloater("teleport")
+        case .l: return .openPlaces
+        case .g: return .openGestures
+        default: return nil
+        }
+    }
+    return nil
+}
