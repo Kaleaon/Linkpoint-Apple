@@ -371,7 +371,7 @@ final class PredictiveTexturePreloader {
 
     var enabled: Bool = true {
         didSet {
-            let active = enabled && !suspendedByDataSaver
+            let active = effectiveEnabled
             stateGate.enabled = active
             if !active {
                 workerQueue.invalidate()
@@ -386,7 +386,26 @@ final class PredictiveTexturePreloader {
     /// user's saved predictive preloading preference immediately.
     var suspendedByDataSaver: Bool = false {
         didSet {
-            let active = enabled && !suspendedByDataSaver
+            let active = effectiveEnabled
+            stateGate.enabled = active
+            if !active {
+                workerQueue.invalidate()
+            }
+            telemetry.enabled = active
+            telemetryDidChange?(telemetry)
+        }
+    }
+
+    /// Non-destructive runtime suspension driven by the
+    /// reactive preloading policy (mirror cycle 899 /
+    /// session 1741): constrained device tier, effective
+    /// battery saver (app or Low Power Mode), or thermal
+    /// protection. Like the Data Saver flag it never
+    /// mutates `enabled`, so the saved preference restores
+    /// the moment every gate clears.
+    var suspendedByReactivePolicy: Bool = false {
+        didSet {
+            let active = effectiveEnabled
             stateGate.enabled = active
             if !active {
                 workerQueue.invalidate()
@@ -398,6 +417,7 @@ final class PredictiveTexturePreloader {
 
     var effectiveEnabled: Bool {
         enabled && !suspendedByDataSaver
+            && !suspendedByReactivePolicy
     }
 
     private var prevEye: SIMD3<Float>?

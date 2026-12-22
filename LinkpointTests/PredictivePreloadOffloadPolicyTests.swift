@@ -302,4 +302,26 @@ final class PredictivePreloadOffloadPolicyTests: XCTestCase {
         XCTAssertEqual(
             BackgroundAssetCacheEngine.defaultPrefetchMaxAvatars, 24)
     }
+
+
+    // Session 1741: reactive-policy suspension wiring.
+    func testReactivePolicySuspensionKeepsSavedEnabled() {
+        let preloader = PredictiveTexturePreloader()
+        preloader.enabled = true
+        XCTAssertTrue(preloader.effectiveEnabled)
+        preloader.suspendedByReactivePolicy = true
+        XCTAssertTrue(preloader.enabled)
+        XCTAssertFalse(preloader.effectiveEnabled)
+        preloader.suspendedByReactivePolicy = false
+        XCTAssertTrue(preloader.effectiveEnabled)
+        // Data Saver suspension stays independent.
+        preloader.suspendedByDataSaver = true
+        XCTAssertTrue(preloader.enabled)
+        XCTAssertFalse(preloader.effectiveEnabled)
+        preloader.suspendedByDataSaver = false
+        XCTAssertTrue(preloader.effectiveEnabled)
+        // Saved-off stays off whatever the flags do.
+        preloader.enabled = false
+        XCTAssertFalse(preloader.effectiveEnabled)
+    }
 }

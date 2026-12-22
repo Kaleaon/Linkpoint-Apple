@@ -482,19 +482,82 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         dataSaverCaps.effectiveMaxTextureDimension
     }
 
-    /// Non-destructive effective predictive texture preloading state (suspended
-    /// while Data Saver is active; restores `graphicsRenderPreferences` on Wi-Fi).
+    /// Constrained hardware tier (Android
+    /// `DeviceTier.CONSTRAINED`); RAM-only classification,
+    /// power signals never change the tier.
+    var isConstrainedDeviceTier: Bool {
+        DeviceTierPolicy.classify(.current()) == .constrained
+    }
+
+    /// App battery saver or OS Low Power Mode (Android
+    /// `isEffectiveBatterySaver`).
+    var effectiveBatterySaverEnabled: Bool {
+        graphicsRenderPreferences.batterySaverEnabled
+            || ProcessInfo.processInfo.isLowPowerModeEnabled
+    }
+
+    /// Serious/critical thermal state (Android
+    /// `isThermalProtectionActive`; fair is pre-throttle
+    /// only, matching `ThermalPowerSnapshot`).
+    var thermalProtectionActive: Bool {
+        ThermalHeadroomPolicy.tier(
+            thermalState: ProcessInfo.processInfo.thermalState
+        ) == .throttled
+    }
+
+    /// Non-destructive effective predictive texture
+    /// preloading state: saved preference AND not
+    /// constrained tier AND not effective battery saver
+    /// AND not thermal protection AND not Data Saver
+    /// (mirror cycle 899 `ReactivePreloadingPolicy`,
+    /// Android 48767410). The saved preference in
+    /// `graphicsRenderPreferences` is never mutated, so
+    /// clearing every gate restores it immediately.
     var effectivePredictivePreloadingEnabled: Bool {
-        graphicsRenderPreferences.predictiveTexturePreloading
-            && !dataSaverCaps.suspendPredictivePreloading
+        ReactivePreloadingPolicy.effectivePredictivePreloading(
+            savedEnabled:
+                graphicsRenderPreferences
+                    .predictiveTexturePreloading,
+            isConstrainedTier: isConstrainedDeviceTier,
+            effectiveBatterySaver: effectiveBatterySaverEnabled,
+            thermalProtectionActive: thermalProtectionActive,
+            dataSaverSuspends:
+                dataSaverCaps.suspendPredictivePreloading)
+    }
+
+    /// Avatar-prefetch cap for the current tier
+    /// (constrained 8, default 24). Exposed for the
+    /// background-cache prefetch caller, which does not
+    /// exist on iOS yet; no caller is claimed.
+    var avatarPrefetchMaxAvatars: Int {
+        ReactivePreloadingPolicy.avatarPrefetchMaxAvatars(
+            isConstrainedTier: isConstrainedDeviceTier)
+    }
+
+    /// Pushes the reactive gate into the preloader
+    /// without mutating the saved preference: `enabled`
+    /// stays the saved value while Data Saver and
+    /// reactive (tier/battery/thermal) suspensions ride
+    /// their own flags. Callers that observe thermal or
+    /// Low Power Mode changes should call this to
+    /// re-sync; session bind, preference updates, and
+    /// Data Saver cap changes already do.
+    func syncPredictivePreloaderGate() {
+        predictivePreloader.enabled =
+            graphicsRenderPreferences.predictiveTexturePreloading
+        predictivePreloader.suspendedByDataSaver =
+            dataSaverCaps.suspendPredictivePreloading
+        predictivePreloader.suspendedByReactivePolicy =
+            isConstrainedDeviceTier
+            || effectiveBatterySaverEnabled
+            || thermalProtectionActive
     }
 
     /// Applies non-destructive Data Saver runtime caps without mutating
     /// `graphicsRenderPreferences`.
     func applyDataSaverCaps(_ caps: CellularDataSaverRuntimeCaps) {
         dataSaverCaps = caps
-        predictivePreloader.enabled = graphicsRenderPreferences.predictiveTexturePreloading
-        predictivePreloader.suspendedByDataSaver = caps.suspendPredictivePreloading
+        syncPredictivePreloaderGate()
         onEffectiveMaxTextureDimensionChanged?(effectiveMaxTextureDimension)
     }
 
@@ -918,8 +981,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         movementWireState = (onDispatchCoreMovement != nil || onSetCoreMovement != nil || onDispatchMovement != nil) ? .ready : .pendingBaseGapB346_1
         graphicsRenderAccount = (gridKey: gridKey, name: name)
         graphicsRenderPreferences = GraphicsRenderPreferences.load(gridKey: gridKey, name: name)
-        predictivePreloader.enabled = graphicsRenderPreferences.predictiveTexturePreloading
-        predictivePreloader.suspendedByDataSaver = dataSaverCaps.suspendPredictivePreloading
+        syncPredictivePreloaderGate()
         renderBackend = RenderBackend.byKey(graphicsRenderPreferences.renderBackendKey)
         let capability = RenderBackendProbe.detectMetalCapability()
         if !renderAttemptRecoveryChecked {
@@ -1041,8 +1103,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     func updateGraphicsRenderPreferences(_ preferences: GraphicsRenderPreferences) {
         let clamped = preferences.clamped()
         graphicsRenderPreferences = clamped
-        predictivePreloader.enabled = clamped.predictiveTexturePreloading
-        predictivePreloader.suspendedByDataSaver = dataSaverCaps.suspendPredictivePreloading
+        syncPredictivePreloaderGate()
         renderBackend = RenderBackend.byKey(clamped.renderBackendKey)
         if let account = graphicsRenderAccount {
             clamped.save(gridKey: account.gridKey, name: account.name)
@@ -3330,7 +3391,7 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             savedPredictivePreloadingEnabled: graphicsRenderPreferences.predictiveTexturePreloading,
             savedParcelAudioEnabled: true
         )
-        predictivePreloader.suspendedByDataSaver = false
+        syncPredictivePreloaderGate()
         streamingSnapshot = nil
         worldInputAccount = nil
         worldInputController.clearHeld()
