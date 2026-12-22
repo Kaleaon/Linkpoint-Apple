@@ -1223,3 +1223,47 @@ struct PoseStandSheetArbitration912: Equatable {
         owner = .none
     }
 }
+
+// Session 1761: Pose Stand offline local preview.
+// Android PoseStandController activates/selects with
+// connected=false offline: zero AgentAnimation
+// updates, stance animationId as local preview. iOS
+// had the controller + dispatcher effects and the
+// adapter recorded poseStandPreviewId, but every
+// caller guarded offline out and activated with
+// connected=true, so the preview was unreachable and
+// had no surface. This policy is the single decision:
+// preview id reverse-maps to its stance, the sheet
+// row shows only while disconnected (a stale id
+// after reconnect never claims a preview), and the
+// toggle stays enabled offline only for a mapped
+// stance (preview) or to stop an active stand; the
+// 4 unmapped legacy presets stay fail-closed
+// offline. Renderer consumption of the preview id
+// stays owed; the sheet row does not claim it.
+enum PoseStandLocalPreviewPolicy {
+    static func stance(
+        forPreviewId id: UUID?
+    ) -> PoseStandStance? {
+        guard let id else { return nil }
+        return PoseStandStance.allCases.first {
+            $0.animationId == id
+        }
+    }
+
+    static func visibleStance(
+        previewId: UUID?,
+        isConnected: Bool
+    ) -> PoseStandStance? {
+        guard !isConnected else { return nil }
+        return stance(forPreviewId: previewId)
+    }
+
+    static func toggleEnabled(
+        isConnected: Bool,
+        hasMappedStance: Bool,
+        isActive: Bool
+    ) -> Bool {
+        isConnected || isActive || hasMappedStance
+    }
+}

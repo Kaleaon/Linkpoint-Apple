@@ -158,6 +158,14 @@ final class ClientAoSessionAdapter {
     /// when the stand is dispatched to the session.
     private(set) var poseStandPreviewId: UUID?
 
+    /// s1761: stance the sheet preview row shows;
+    /// nil connected or when no preview is set.
+    var poseStandPreviewStance: PoseStandStance? {
+        PoseStandLocalPreviewPolicy.visibleStance(
+            previewId: poseStandPreviewId,
+            isConnected: isConnected)
+    }
+
     /// The c910 dispatcher lives here, not in the sheet:
     /// the adapter outlives sheet dismissal, so the
     /// caller-monotonic sequence never resets on
@@ -549,13 +557,13 @@ final class ClientAoSessionAdapter {
 
     /// Enter built-in Pose Stand mode: pause the Client AO without mutating
     /// the persisted `ClientAoProfile.enabled` flag, stop active avatar
-    /// animations, and start the selected fitting pose. Fails closed offline
-    /// so no animation packets are queued while disconnected.
+    /// animations, and start the selected fitting pose. Offline, a mapped
+    /// stance previews locally (s1761, Android connected=false: no
+    /// AgentAnimation packets); unmapped legacy presets fail closed.
     @discardableResult
     func startPoseStand(preset: ClientAoPoseStandPreset = .defaultPreset) -> Bool {
-        guard isConnected, let inventoryStore, inventoryStore.isConnected else {
-            return false
-        }
+        let connected = isConnected
+            && (inventoryStore?.isConnected ?? false)
         if runtime.poseStandActive {
             if runtime.poseStandPreset == preset {
                 return true
@@ -567,11 +575,14 @@ final class ClientAoSessionAdapter {
                 stance: stance,
                 currentAoEnabled:
                     lastAoProfile?.enabled ?? runtime.enabled,
-                connected: true)
+                connected: connected)
             return dispatchPoseStand(
                 transition, preset: preset,
                 profile: lastAoProfile,
                 stopAllBeforeStart: true)
+        }
+        guard connected, let inventoryStore else {
+            return false
         }
         _ = controller.suspendForPoseStand(preset: preset)
         inventoryStore.stopAllAnimations()
@@ -588,9 +599,8 @@ final class ClientAoSessionAdapter {
     /// starts Pose Stand with `preset`.
     @discardableResult
     func selectPoseStandPreset(_ preset: ClientAoPoseStandPreset) -> Bool {
-        guard isConnected, let inventoryStore, inventoryStore.isConnected else {
-            return false
-        }
+        let connected = isConnected
+            && (inventoryStore?.isConnected ?? false)
         if !runtime.poseStandActive {
             return startPoseStand(preset: preset)
         }
@@ -601,11 +611,17 @@ final class ClientAoSessionAdapter {
             poseStandController.state.active {
             let transition =
                 poseStandController.selectStance(
-                    stance, connected: true)
+                    stance, connected: connected)
             return dispatchPoseStand(
                 transition, preset: preset,
                 profile: lastAoProfile,
                 stopAllBeforeStart: false)
+        }
+        // s1761: mapped->unmapped offline keeps the
+        // local preview; releasing it into a
+        // fail-closed unmapped start would lose it.
+        guard connected, let inventoryStore else {
+            return false
         }
         if preset.stance == nil,
             poseStandController.state.active {

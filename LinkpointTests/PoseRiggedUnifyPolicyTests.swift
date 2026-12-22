@@ -819,3 +819,48 @@ final class PoseStandSheetArbitration912Tests: XCTestCase {
         XCTAssertEqual(arb.owner, .none)
     }
 }
+
+final class PoseStandLocalPreviewPolicyTests: XCTestCase {
+    func testPreviewIdReverseMapsEveryStance() {
+        for stance in PoseStandStance.allCases {
+            XCTAssertEqual(
+                PoseStandLocalPreviewPolicy.stance(
+                    forPreviewId: stance.animationId),
+                stance)
+        }
+    }
+
+    func testUnknownAndNilPreviewIdsMapToNil() {
+        XCTAssertNil(PoseStandLocalPreviewPolicy.stance(
+            forPreviewId: nil))
+        XCTAssertNil(PoseStandLocalPreviewPolicy.stance(
+            forPreviewId: UUID(
+                uuidString:
+                    "00000000-0000-0000-0000-000000000000")!))
+    }
+
+    func testPreviewRowVisibleOnlyWhileOffline() {
+        let id = PoseStandStance.armsUpward.animationId
+        XCTAssertEqual(
+            PoseStandLocalPreviewPolicy.visibleStance(
+                previewId: id, isConnected: false),
+            .armsUpward)
+        XCTAssertNil(
+            PoseStandLocalPreviewPolicy.visibleStance(
+                previewId: id, isConnected: true))
+    }
+
+    func testToggleEnabledTruthTable() {
+        for mask in 0..<8 {
+            let connected = mask & 1 != 0
+            let mapped = mask & 2 != 0
+            let active = mask & 4 != 0
+            XCTAssertEqual(
+                PoseStandLocalPreviewPolicy.toggleEnabled(
+                    isConnected: connected,
+                    hasMappedStance: mapped,
+                    isActive: active),
+                mask != 0, "mask \(mask)")
+        }
+    }
+}

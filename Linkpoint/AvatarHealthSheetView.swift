@@ -647,6 +647,22 @@ struct PoseStandSheetView: View {
                 }
             }
 
+            if let previewStance =
+                clientAoAdapter.poseStandPreviewStance {
+                Section {
+                    Label {
+                        Text(verbatim:
+                            "\(L10n.Docked.poserLocalPreviewBadge.localized(in: locale)) · \(labels.stanceLabel(previewStance))")
+                    } icon: {
+                        Image(systemName: "eye")
+                    }
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier(
+                        "pose_stand_local_preview")
+                }
+            }
+
             Section {
                 Button {
                     if isActive {
@@ -683,7 +699,13 @@ struct PoseStandSheetView: View {
                     .frame(minHeight: minTouchTarget)
                     .contentShape(Rectangle())
                 }
-                .disabled(!isConnected)
+                .disabled(
+                    !PoseStandLocalPreviewPolicy
+                        .toggleEnabled(
+                            isConnected: isConnected,
+                            hasMappedStance:
+                                selectedPreset.stance != nil,
+                            isActive: isActive))
                 .accessibilityIdentifier("pose_stand_toggle_button")
                 AccessibleSwitchRow(
                     title: labels.autoStand,
