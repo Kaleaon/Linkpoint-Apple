@@ -1522,4 +1522,115 @@ final class StudioPlanPluralLocaleTests: XCTestCase {
                     + #""imageBytesBase64":"!!"}]}"#),
             .failure(.invalidJson))
     }
+
+    func testStudioPlanPrimBodyDefaults() {
+        guard case .success(let bodies) =
+            StudioPlanPrimBodyCodec.parse(
+                #"{"prims":[{}]}"#),
+              bodies.count == 1
+        else { return XCTFail("expected one prim body") }
+        let body = bodies[0]
+        XCTAssertEqual(body.name, "Prim 1")
+        XCTAssertEqual(body.description, "")
+        XCTAssertEqual(body.preset, .box)
+        XCTAssertEqual(body.params, StudioPlanPrimParams())
+        XCTAssertEqual(body.params.pathCurve, 0x10)
+        XCTAssertEqual(body.params.profileCurve, 1)
+        XCTAssertEqual(body.positionOffset, .zero)
+        XCTAssertEqual(body.rotation, .identity)
+        XCTAssertEqual(
+            body.scale,
+            StudioPlanVec3(x: 0.5, y: 0.5, z: 0.5))
+        XCTAssertEqual(body.flags, StudioPlanPrimFlags())
+        XCTAssertEqual(body.undecodedSections, [])
+        // No prims key is an empty body list, not a failure.
+        XCTAssertEqual(
+            StudioPlanPrimBodyCodec.parse("{}"),
+            .success([]))
+    }
+
+    func testStudioPlanPrimBodyFieldsAndPreset() {
+        let json = #"{"prims":[{"name":"  Wall  ","#
+            + #""description":"d","preset":"tOrUs","#
+            + #""params":{"pathCurve":32,"profileCurve":0,"#
+            + #""twist":0.25,"pathEnd":"0.5"},"#
+            + #""positionOffset":[1,2],"#
+            + #""rotation":[0,0,0,2],"scale":[1],"#
+            + #""flags":{"usePhysics":true,"#
+            + #""isPhantom":"yes","castShadows":1},"#
+            + #""textures":{},"light":{}},{"name":"   ","#
+            + #""preset":"nope","params":{"pathCurve":32,"#
+            + #""profileCurve":33},"rotation":[2,0,0,0]}]}"#
+        guard case .success(let bodies) =
+            StudioPlanPrimBodyCodec.parse(json),
+              bodies.count == 2
+        else { return XCTFail("expected two prim bodies") }
+        // Name is not trimmed; string/number flags and
+        // a string float fall back to defaults.
+        XCTAssertEqual(bodies[0].name, "  Wall  ")
+        XCTAssertEqual(bodies[0].preset, .torus)
+        XCTAssertEqual(bodies[0].params.twist, 0.25)
+        XCTAssertEqual(bodies[0].params.pathEnd, 1)
+        XCTAssertEqual(
+            bodies[0].positionOffset,
+            StudioPlanVec3(x: 1, y: 2, z: 0))
+        XCTAssertEqual(bodies[0].rotation, .identity)
+        XCTAssertEqual(
+            bodies[0].scale,
+            StudioPlanVec3(x: 1, y: 0, z: 0))
+        XCTAssertTrue(bodies[0].flags.usePhysics)
+        XCTAssertFalse(bodies[0].flags.isPhantom)
+        XCTAssertFalse(bodies[0].flags.castShadows)
+        // Undecoded sections in Android field order,
+        // not file order.
+        XCTAssertEqual(
+            bodies[0].undecodedSections,
+            ["light", "textures"])
+        // Blank name falls back; unknown preset infers
+        // from params with the hole nibble masked
+        // (33 & 0x0F == 1, path 32 -> tube).
+        XCTAssertEqual(bodies[1].name, "Prim 2")
+        XCTAssertEqual(bodies[1].preset, .tube)
+        XCTAssertEqual(
+            bodies[1].rotation,
+            StudioPlanQuat(x: 1, y: 0, z: 0, w: 0))
+    }
+
+    func testStudioPlanPrimBodyFailures() {
+        XCTAssertEqual(
+            StudioPlanPrimBodyCodec.parse("  "),
+            .failure(.emptyFile))
+        XCTAssertEqual(
+            StudioPlanPrimBodyCodec.parse("{nope"),
+            .failure(.invalidJson))
+        XCTAssertEqual(
+            StudioPlanPrimBodyCodec.parse(
+                #"{"version":2,"prims":[]}"#),
+            .failure(.unsupportedSchemaVersion(
+                version: 2, expectedVersion: 1)))
+        // Android throws uncaught on these shapes; iOS
+        // fails closed typed.
+        for bad in [
+            #"{"prims":{}}"#,
+            #"{"prims":[1]}"#,
+            #"{"prims":[{"params":1}]}"#,
+            #"{"prims":[{"flags":[]}]}"#,
+            #"{"prims":[{"positionOffset":1}]}"#,
+            #"{"prims":[{"rotation":"x"}]}"#,
+            #"{"prims":[{"light":1}]}"#,
+            #"{"prims":[{"textures":null}]}"#,
+        ] {
+            XCTAssertEqual(
+                StudioPlanPrimBodyCodec.parse(bad),
+                .failure(.invalidJson), bad)
+        }
+        // A zero quaternion normalizes to identity,
+        // never NaN components.
+        guard case .success(let bodies) =
+            StudioPlanPrimBodyCodec.parse(
+                #"{"prims":[{"rotation":[0,0,0,0]}]}"#),
+              bodies.count == 1
+        else { return XCTFail("expected one prim body") }
+        XCTAssertEqual(bodies[0].rotation, .identity)
+    }
 }

@@ -7601,3 +7601,381 @@ enum StudioPlanEnvelopeCodec {
         return number.intValue
     }
 }
+
+// MARK: - Studio plan prim bodies (mirror cycle 923)
+
+/// Android `PrimPreset` (Models.kt @cf4a328b), in
+/// Android declaration order — inference scans this
+/// order, so the order is load-bearing.
+enum StudioPlanPrimPreset: CaseIterable, Equatable {
+    case box
+    case cylinder
+    case prism
+    case sphere
+    case torus
+    case tube
+    case ring
+
+    var androidName: String {
+        switch self {
+        case .box: return "BOX"
+        case .cylinder: return "CYLINDER"
+        case .prism: return "PRISM"
+        case .sphere: return "SPHERE"
+        case .torus: return "TORUS"
+        case .tube: return "TUBE"
+        case .ring: return "RING"
+        }
+    }
+
+    var pathCurve: Int {
+        switch self {
+        case .box, .cylinder, .prism: return 16
+        case .sphere, .torus, .tube, .ring: return 32
+        }
+    }
+
+    var profileCurve: Int {
+        switch self {
+        case .box, .tube: return 1
+        case .cylinder, .torus: return 0
+        case .prism, .ring: return 2
+        case .sphere: return 5
+        }
+    }
+}
+
+/// Android `PrimParams` (Objects.kt) with its defaults;
+/// `parsePrimParams` (StudioPlanRezzer.kt:285-304)
+/// fills each field independently, so a partial
+/// `params` object keeps defaults elsewhere.
+struct StudioPlanPrimParams: Equatable {
+    var pathCurve: Int = 0x10
+    var profileCurve: Int = 1
+    var pathBegin: Float = 0
+    var pathEnd: Float = 1
+    var pathScaleX: Float = 1
+    var pathScaleY: Float = 1
+    var shearX: Float = 0
+    var shearY: Float = 0
+    var twist: Float = 0
+    var twistBegin: Float = 0
+    var radiusOffset: Float = 0
+    var taperX: Float = 0
+    var taperY: Float = 0
+    var revolutions: Float = 1
+    var skew: Float = 0
+    var profileBegin: Float = 0
+    var profileEnd: Float = 1
+    var profileHollow: Float = 0
+}
+
+struct StudioPlanVec3: Equatable {
+    var x: Float = 0
+    var y: Float = 0
+    var z: Float = 0
+    static let zero = StudioPlanVec3()
+}
+
+struct StudioPlanQuat: Equatable {
+    var x: Float = 0
+    var y: Float = 0
+    var z: Float = 0
+    var w: Float = 1
+    static let identity = StudioPlanQuat()
+}
+
+/// Android `StudioPlanFlags` (kt:39-44).
+struct StudioPlanPrimFlags: Equatable {
+    var usePhysics: Bool = false
+    var isTemporary: Bool = false
+    var isPhantom: Bool = false
+    var castShadows: Bool = false
+}
+
+/// One decoded prim body — Android `parsePrim`
+/// (kt:219-283) minus the light / lightImage /
+/// flexible / textures sections, which are not
+/// decoded yet. Their presence is recorded in
+/// `undecodedSections` (Android field order) so the
+/// wizard/rez path can refuse to rez a body whose
+/// appearance sections iOS would silently drop;
+/// rez stays gated until those decode.
+struct StudioPlanPrimBody: Equatable {
+    let name: String
+    let description: String
+    let preset: StudioPlanPrimPreset
+    let params: StudioPlanPrimParams
+    let positionOffset: StudioPlanVec3
+    let rotation: StudioPlanQuat
+    let scale: StudioPlanVec3
+    let flags: StudioPlanPrimFlags
+    let undecodedSections: [String]
+}
+
+/// Prim-body half of Android `StudioPlanCodec.parse`:
+/// same empty/invalid/version gate as the envelope
+/// codec, then `parsePrim` per entry in file order.
+/// Root-index and local-texture validation stay with
+/// `StudioPlanEnvelopeCodec`; both must pass before
+/// any rez. Android throws uncaught on a non-object
+/// prim/params/flags/section or non-array vector;
+/// iOS fails closed as `.invalidJson` (flagged
+/// tightening, same as the envelope codec).
+enum StudioPlanPrimBodyCodec {
+    static func parse(
+        _ rawJson: String
+    ) -> Result<[StudioPlanPrimBody], StudioPlanParseFailure> {
+        let trimmed = rawJson.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return .failure(.emptyFile) }
+        guard let data = trimmed.data(using: .utf8),
+              let root = (try? JSONSerialization.jsonObject(
+                  with: data)) as? [String: Any]
+        else { return .failure(.invalidJson) }
+        let version = jsonInt(root["version"])
+            ?? StudioPlanEnvelopeCodec.currentSchemaVersion
+        guard version
+            == StudioPlanEnvelopeCodec.currentSchemaVersion
+        else {
+            return .failure(.unsupportedSchemaVersion(
+                version: version,
+                expectedVersion: StudioPlanEnvelopeCodec
+                    .currentSchemaVersion))
+        }
+        let prims: [Any]
+        if let rawPrims = root["prims"] {
+            guard let array = rawPrims as? [Any] else {
+                return .failure(.invalidJson)
+            }
+            prims = array
+        } else {
+            prims = []
+        }
+        var bodies: [StudioPlanPrimBody] = []
+        for (index, entry) in prims.enumerated() {
+            guard let obj = entry as? [String: Any] else {
+                return .failure(.invalidJson)
+            }
+            switch parsePrim(obj, index: index) {
+            case .success(let body): bodies.append(body)
+            case .failure(let failure): return .failure(failure)
+            }
+        }
+        return .success(bodies)
+    }
+
+    private static func parsePrim(
+        _ obj: [String: Any], index: Int
+    ) -> Result<StudioPlanPrimBody, StudioPlanParseFailure> {
+        // Android: name truncated to 63, blank/missing
+        // falls back to "Prim <index+1>", never trimmed
+        // otherwise. Swift counts graphemes where
+        // Kotlin counts UTF-16 units (flagged); a
+        // non-string name defaults here where Android
+        // reads the primitive's raw content.
+        let rawName = (obj["name"] as? String)
+            .map { String($0.prefix(63)) }
+        let name: String
+        if let rawName,
+           !rawName.trimmingCharacters(
+               in: .whitespacesAndNewlines).isEmpty {
+            name = rawName
+        } else {
+            name = "Prim \(index + 1)"
+        }
+        let description = (obj["description"] as? String)
+            .map { String($0.prefix(127)) } ?? ""
+        let params: StudioPlanPrimParams
+        if let rawParams = obj["params"] {
+            guard let paramsObj = rawParams as? [String: Any]
+            else { return .failure(.invalidJson) }
+            params = parsePrimParams(paramsObj)
+        } else {
+            params = StudioPlanPrimParams()
+        }
+        // Preset: case-insensitive name match, else
+        // inferred from params (kt:224-226, 381-386) —
+        // profile hole nibble masked off, first preset
+        // in Android order wins, box is the floor.
+        let presetName = obj["preset"] as? String
+        let preset = StudioPlanPrimPreset.allCases.first {
+            $0.androidName.lowercased()
+                == presetName?.lowercased()
+        } ?? StudioPlanPrimPreset.allCases.first {
+            $0.pathCurve == params.pathCurve
+                && $0.profileCurve
+                    == (params.profileCurve & 0x0F)
+        } ?? .box
+        let positionOffset: StudioPlanVec3
+        switch parseVec3(obj["positionOffset"],
+                         default: .zero) {
+        case .success(let value): positionOffset = value
+        case .failure(let failure): return .failure(failure)
+        }
+        let rotation: StudioPlanQuat
+        switch parseQuat(obj["rotation"]) {
+        case .success(let value): rotation = value
+        case .failure(let failure): return .failure(failure)
+        }
+        let scale: StudioPlanVec3
+        switch parseVec3(
+            obj["scale"],
+            default: StudioPlanVec3(x: 0.5, y: 0.5, z: 0.5)) {
+        case .success(let value): scale = value
+        case .failure(let failure): return .failure(failure)
+        }
+        var flags = StudioPlanPrimFlags()
+        if let rawFlags = obj["flags"] {
+            guard let flagsObj = rawFlags as? [String: Any]
+            else { return .failure(.invalidJson) }
+            flags.usePhysics =
+                jsonBool(flagsObj["usePhysics"]) ?? false
+            flags.isTemporary =
+                jsonBool(flagsObj["isTemporary"]) ?? false
+            flags.isPhantom =
+                jsonBool(flagsObj["isPhantom"]) ?? false
+            flags.castShadows =
+                jsonBool(flagsObj["castShadows"]) ?? false
+        }
+        var undecoded: [String] = []
+        for key in ["light", "lightImage",
+                    "flexible", "textures"] {
+            if let rawSection = obj[key] {
+                guard rawSection is [String: Any] else {
+                    return .failure(.invalidJson)
+                }
+                undecoded.append(key)
+            }
+        }
+        return .success(StudioPlanPrimBody(
+            name: name,
+            description: description,
+            preset: preset,
+            params: params,
+            positionOffset: positionOffset,
+            rotation: rotation,
+            scale: scale,
+            flags: flags,
+            undecodedSections: undecoded))
+    }
+
+    private static func parsePrimParams(
+        _ obj: [String: Any]
+    ) -> StudioPlanPrimParams {
+        var params = StudioPlanPrimParams()
+        params.pathCurve =
+            jsonInt(obj["pathCurve"]) ?? params.pathCurve
+        params.profileCurve =
+            jsonInt(obj["profileCurve"]) ?? params.profileCurve
+        params.pathBegin =
+            jsonFloat(obj["pathBegin"]) ?? params.pathBegin
+        params.pathEnd =
+            jsonFloat(obj["pathEnd"]) ?? params.pathEnd
+        params.pathScaleX =
+            jsonFloat(obj["pathScaleX"]) ?? params.pathScaleX
+        params.pathScaleY =
+            jsonFloat(obj["pathScaleY"]) ?? params.pathScaleY
+        params.shearX =
+            jsonFloat(obj["shearX"]) ?? params.shearX
+        params.shearY =
+            jsonFloat(obj["shearY"]) ?? params.shearY
+        params.twist =
+            jsonFloat(obj["twist"]) ?? params.twist
+        params.twistBegin =
+            jsonFloat(obj["twistBegin"]) ?? params.twistBegin
+        params.radiusOffset = jsonFloat(obj["radiusOffset"])
+            ?? params.radiusOffset
+        params.taperX =
+            jsonFloat(obj["taperX"]) ?? params.taperX
+        params.taperY =
+            jsonFloat(obj["taperY"]) ?? params.taperY
+        params.revolutions =
+            jsonFloat(obj["revolutions"]) ?? params.revolutions
+        params.skew = jsonFloat(obj["skew"]) ?? params.skew
+        params.profileBegin = jsonFloat(obj["profileBegin"])
+            ?? params.profileBegin
+        params.profileEnd =
+            jsonFloat(obj["profileEnd"]) ?? params.profileEnd
+        params.profileHollow = jsonFloat(obj["profileHollow"])
+            ?? params.profileHollow
+        return params
+    }
+
+    /// Android `parseVec3` (kt:360-365): a present
+    /// array's missing/non-numeric components are 0 —
+    /// the caller's default applies only when the
+    /// whole key is absent.
+    private static func parseVec3(
+        _ raw: Any?, default fallback: StudioPlanVec3
+    ) -> Result<StudioPlanVec3, StudioPlanParseFailure> {
+        guard let raw else { return .success(fallback) }
+        guard let array = raw as? [Any] else {
+            return .failure(.invalidJson)
+        }
+        func component(_ index: Int) -> Float {
+            index < array.count
+                ? (jsonFloat(array[index]) ?? 0) : 0
+        }
+        return .success(StudioPlanVec3(
+            x: component(0), y: component(1), z: component(2)))
+    }
+
+    /// Android `parseQuat` (kt:367-373): w defaults to
+    /// 1, then normalized with a 1e-6 length floor
+    /// falling back to identity (Math.kt `normalized`).
+    private static func parseQuat(
+        _ raw: Any?
+    ) -> Result<StudioPlanQuat, StudioPlanParseFailure> {
+        guard let raw else { return .success(.identity) }
+        guard let array = raw as? [Any] else {
+            return .failure(.invalidJson)
+        }
+        func component(_ index: Int, _ fallback: Float) -> Float {
+            index < array.count
+                ? (jsonFloat(array[index]) ?? fallback)
+                : fallback
+        }
+        let quat = StudioPlanQuat(
+            x: component(0, 0), y: component(1, 0),
+            z: component(2, 0), w: component(3, 1))
+        let length = (quat.x * quat.x + quat.y * quat.y
+            + quat.z * quat.z + quat.w * quat.w).squareRoot()
+        guard length > 1e-6 else { return .success(.identity) }
+        return .success(StudioPlanQuat(
+            x: quat.x / length, y: quat.y / length,
+            z: quat.z / length, w: quat.w / length))
+    }
+
+    /// JSON integer or nil: booleans, fractions, and
+    /// strings are not integers (`intOrNull` parity).
+    private static func jsonInt(_ value: Any?) -> Int? {
+        guard let number = value as? NSNumber,
+              String(cString: number.objCType) != "c"
+        else { return nil }
+        let double = number.doubleValue
+        guard double == double.rounded(),
+              double >= Double(Int.min),
+              double <= Double(Int.max)
+        else { return nil }
+        return number.intValue
+    }
+
+    /// JSON float or nil: booleans and strings are not
+    /// floats (`floatOrNull` parity).
+    private static func jsonFloat(_ value: Any?) -> Float? {
+        guard let number = value as? NSNumber,
+              String(cString: number.objCType) != "c"
+        else { return nil }
+        return Float(number.doubleValue)
+    }
+
+    /// JSON boolean or nil: numbers and strings are
+    /// not booleans (`booleanOrNull` parity).
+    private static func jsonBool(_ value: Any?) -> Bool? {
+        guard let number = value as? NSNumber,
+              String(cString: number.objCType) == "c"
+        else { return nil }
+        return number.boolValue
+    }
+}
