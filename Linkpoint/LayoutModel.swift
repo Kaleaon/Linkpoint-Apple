@@ -1436,10 +1436,15 @@ enum DesktopFloaterHostPolicy {
 // callbacks, and content builders; this policy owns the
 // selection/ordering/routing decisions only.
 
-/// One open panel as the desktop host renders it. `rect`
+/// One open panel as the desktop host renders it (c929:
+/// renamed from DesktopFloaterEntry -- that name is the
+/// s1775 View-menu/taskbar pill entry in
+/// SemanticLookPrimitivesPolicy.swift; two top-level
+/// types with one name is an invalid redeclaration).
+/// `rect`
 /// is nil for minimised entries (Android resolves a rect
 /// only for visible floaters).
-struct DesktopFloaterEntry: Equatable {
+struct DesktopFloaterHostEntry: Equatable {
     var panelDef: LpPanelDef
     var panelState: LpPanelState
     var rect: LpRect?
@@ -1449,8 +1454,8 @@ struct DesktopFloaterEntry: Equatable {
 
 /// The host's panel composition for one layout state.
 struct DesktopFloaterComposition: Equatable {
-    var visible: [DesktopFloaterEntry]
-    var minimised: [DesktopFloaterEntry]
+    var visible: [DesktopFloaterHostEntry]
+    var minimised: [DesktopFloaterHostEntry]
     var topStackIndex: Int
 
     var showsMinimisedTray: Bool { !minimised.isEmpty }
@@ -1626,7 +1631,7 @@ enum DesktopFloaterCompositionPolicy {
             .map { $0.1.stackIndex }.max() ?? 0
         let visible = visibleStates.map {
             panelDef, panelState in
-            DesktopFloaterEntry(
+            DesktopFloaterHostEntry(
                 panelDef: panelDef,
                 panelState: panelState,
                 rect: DesktopFloaterHostPolicy
@@ -1645,7 +1650,7 @@ enum DesktopFloaterCompositionPolicy {
         let minimised = openEntries
             .filter { $0.1.minimised }
             .map { panelDef, panelState in
-                DesktopFloaterEntry(
+                DesktopFloaterHostEntry(
                     panelDef: panelDef,
                     panelState: panelState,
                     rect: nil,

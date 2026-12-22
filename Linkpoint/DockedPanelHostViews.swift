@@ -4110,3 +4110,272 @@ struct DockedGridConsolePanelHost: View {
         }
     }
 }
+
+
+// MARK: - Desktop floaters host (mirror cycle 929)
+//
+// SwiftUI host consuming DesktopFloaterCompositionPolicy
+// (s1778/s1779 seams, Android DesktopFloatersHost.kt
+// @79ed6e15): visible floaters at their resolved rects in
+// composition (z) order, minimised restore tray, and
+// focus/minimise/close/shade/drag/resize callbacks to the
+// caller, which owns layout state. Content is a builder
+// keyed by entry; routing/title localisation stay with
+// the caller via DesktopFloaterCompositionPolicy
+// .contentRoute/.titleLabelKey. iOS parameters: single
+// window, touch-first -- 44pt title-bar targets, drag on
+// the title bar, resize from the bottom-trailing handle,
+// rects committed through enforceFloaterRect against the
+// post-safe-area viewport the caller passes. Modal
+// overlay + menu-bar/taskbar views still owed.
+// UNVERIFIED-ON-APPLE (no Xcode here).
+
+struct DesktopFloatersHostView<Content: View>: View {
+    let composition: DesktopFloaterComposition
+    let viewport: LpViewport
+    var titleForPanel:
+        (DesktopFloaterHostEntry) -> String = {
+            $0.panelDef.title
+        }
+    var onFocus: (String) -> Void = { _ in }
+    var onMinimise: (String) -> Void = { _ in }
+    var onClose: (String) -> Void = { _ in }
+    var onToggleShade: (String) -> Void = { _ in }
+    var onRestore: (String) -> Void = { _ in }
+    var onRectChange: (String, LpRect) -> Void = { _, _ in }
+    @ViewBuilder var content:
+        (DesktopFloaterHostEntry) -> Content
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            ForEach(
+                composition.visible, id: \.panelDef.id
+            ) { entry in
+                if let rect = entry.rect {
+                    DesktopFloaterWindowView(
+                        entry: entry,
+                        rect: rect,
+                        viewport: viewport,
+                        title: titleForPanel(entry),
+                        onFocus: onFocus,
+                        onMinimise: onMinimise,
+                        onClose: onClose,
+                        onToggleShade: onToggleShade,
+                        onRectChange: onRectChange,
+                        content: content)
+                }
+            }
+            if composition.showsMinimisedTray {
+                minimisedTray
+                    .frame(
+                        maxWidth: .infinity,
+                        maxHeight: .infinity,
+                        alignment: .bottom)
+            }
+        }
+        .accessibilityIdentifier(
+            DesktopFloaterCompositionPolicy
+                .hostIdentifier)
+    }
+
+    private var minimisedTray: some View {
+        HStack(spacing: 8) {
+            ForEach(
+                composition.minimised, id: \.panelDef.id
+            ) { entry in
+                Button {
+                    onRestore(entry.panelDef.id)
+                } label: {
+                    Text(titleForPanel(entry))
+                        .lineLimit(1)
+                        .frame(
+                            minWidth: CGFloat(
+                                DesktopFloaterCompositionPolicy
+                                    .restoreChipMinSizeDp),
+                            minHeight: CGFloat(
+                                DesktopFloaterCompositionPolicy
+                                    .restoreChipMinSizeDp))
+                }
+                .accessibilityIdentifier(
+                    DesktopFloaterCompositionPolicy
+                        .restoreIdentifier(
+                            panelId: entry.panelDef.id))
+            }
+        }
+        .padding(
+            .horizontal,
+            CGFloat(
+                DesktopFloaterCompositionPolicy
+                    .trayHorizontalPaddingDp))
+        .padding(
+            .vertical,
+            CGFloat(
+                DesktopFloaterCompositionPolicy
+                    .trayVerticalPaddingDp))
+        .background(.regularMaterial)
+        .accessibilityIdentifier(
+            DesktopFloaterCompositionPolicy
+                .minimisedTrayIdentifier)
+    }
+}
+
+private struct DesktopFloaterWindowView<Content: View>:
+    View
+{
+    let entry: DesktopFloaterHostEntry
+    let rect: LpRect
+    let viewport: LpViewport
+    let title: String
+    var onFocus: (String) -> Void
+    var onMinimise: (String) -> Void
+    var onClose: (String) -> Void
+    var onToggleShade: (String) -> Void
+    var onRectChange: (String, LpRect) -> Void
+    @ViewBuilder var content:
+        (DesktopFloaterHostEntry) -> Content
+
+    @State private var dragOffset: CGSize = .zero
+    @State private var resizeDelta: CGSize = .zero
+
+    private var panelId: String { entry.panelDef.id }
+    private var width: CGFloat {
+        max(CGFloat(rect.widthDp) + resizeDelta.width, 1)
+    }
+    private var height: CGFloat {
+        entry.shaded
+            ? 44
+            : max(
+                CGFloat(rect.heightDp)
+                    + resizeDelta.height, 44)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            titleBar
+            if !entry.shaded {
+                content(entry)
+                    .frame(
+                        maxWidth: .infinity,
+                        maxHeight: .infinity)
+                    .clipped()
+            }
+        }
+        .frame(width: width, height: height)
+        .background(.regularMaterial)
+        .overlay(
+            RoundedRectangle(cornerRadius: 8)
+                .stroke(
+                    Color.primary.opacity(
+                        entry.isFocused ? 0.45 : 0.18),
+                    lineWidth: entry.isFocused ? 2 : 1))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .overlay(alignment: .bottomTrailing) {
+            if !entry.shaded {
+                resizeHandle
+            }
+        }
+        .offset(
+            x: CGFloat(rect.xDp) + dragOffset.width,
+            y: CGFloat(rect.yDp) + dragOffset.height)
+        .simultaneousGesture(
+            TapGesture().onEnded { onFocus(panelId) })
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(title)
+    }
+
+    private var titleBar: some View {
+        HStack(spacing: 0) {
+            Text(title)
+                .fontWeight(
+                    entry.isFocused ? .semibold : .regular)
+                .lineLimit(1)
+                .frame(
+                    maxWidth: .infinity,
+                    alignment: .leading)
+                .contentShape(Rectangle())
+                .gesture(dragGesture)
+            titleButton(
+                systemName: entry.shaded
+                    ? "chevron.down" : "chevron.up",
+                label: entry.shaded
+                    ? "Unshade \(title)" : "Shade \(title)"
+            ) { onToggleShade(panelId) }
+            titleButton(
+                systemName: "minus",
+                label: "Minimise \(title)"
+            ) { onMinimise(panelId) }
+            titleButton(
+                systemName: "xmark",
+                label: "Close \(title)"
+            ) { onClose(panelId) }
+        }
+        .frame(height: 44)
+        .padding(.leading, 12)
+    }
+
+    private func titleButton(
+        systemName: String, label: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel(label)
+    }
+
+    private var dragGesture: some Gesture {
+        DragGesture(minimumDistance: 4)
+            .onChanged { value in
+                dragOffset = value.translation
+            }
+            .onEnded { value in
+                let moved = LpRect(
+                    xDp: rect.xDp
+                        + Int(value.translation.width
+                            .rounded()),
+                    yDp: rect.yDp
+                        + Int(value.translation.height
+                            .rounded()),
+                    widthDp: rect.widthDp,
+                    heightDp: rect.heightDp)
+                dragOffset = .zero
+                onRectChange(
+                    panelId,
+                    DesktopFloaterHostPolicy
+                        .enforceFloaterRect(
+                            moved, viewport: viewport))
+            }
+    }
+
+    private var resizeHandle: some View {
+        Image(systemName: "arrow.up.left.and.arrow.down.right")
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+            .accessibilityLabel("Resize \(title)")
+            .gesture(
+                DragGesture(minimumDistance: 4)
+                    .onChanged { value in
+                        resizeDelta = value.translation
+                    }
+                    .onEnded { value in
+                        let resized = LpRect(
+                            xDp: rect.xDp,
+                            yDp: rect.yDp,
+                            widthDp: rect.widthDp
+                                + Int(value.translation
+                                    .width.rounded()),
+                            heightDp: rect.heightDp
+                                + Int(value.translation
+                                    .height.rounded()))
+                        resizeDelta = .zero
+                        onRectChange(
+                            panelId,
+                            DesktopFloaterHostPolicy
+                                .enforceFloaterRect(
+                                    resized,
+                                    viewport: viewport))
+                    })
+    }
+}

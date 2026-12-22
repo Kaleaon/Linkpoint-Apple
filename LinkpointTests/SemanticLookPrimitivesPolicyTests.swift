@@ -1377,4 +1377,39 @@ final class DesktopFloaterHostPolicyTests: XCTestCase {
         XCTAssertEqual(policy.modalMaxWidthDp, 720)
         XCTAssertEqual(policy.restoreChipMinSizeDp, 48)
     }
+
+    func testFloaterHostEntryIsDistinctFromPillEntry() {
+        // c929: the composition entry and the s1775
+        // View-menu/taskbar pill entry are different
+        // types; sharing one name was an invalid
+        // redeclaration across the two files.
+        let host = DesktopFloaterHostEntry(
+            panelDef: floaterDef("chat"),
+            panelState: floaterState(),
+            rect: nil, isFocused: true, shaded: false)
+        XCTAssertEqual(host.panelDef.id, "chat")
+        XCTAssertTrue(host.isFocused)
+        let pill = DesktopFloaterEntry(
+            id: "chat", title: "Chat", isOpen: true)
+        XCTAssertTrue(pill.isVisibleInViewMenu)
+    }
+
+    func testFloaterHostRectCommitEnforcesFloor() {
+        // The host view commits drag/resize through
+        // enforceFloaterRect: a shrunk/moved-off rect
+        // floors at 216x96 and clamps inside.
+        let viewport = LpViewport(
+            widthPx: 1440, heightPx: 900)
+        let committed = DesktopFloaterHostPolicy
+            .enforceFloaterRect(
+                LpRect(
+                    xDp: 5000, yDp: -50,
+                    widthDp: 10, heightDp: 10),
+                viewport: viewport)
+        XCTAssertEqual(committed.widthDp, 216)
+        XCTAssertEqual(committed.heightDp, 96)
+        XCTAssertLessThanOrEqual(
+            committed.xDp + committed.widthDp, 1440)
+        XCTAssertGreaterThanOrEqual(committed.yDp, 0)
+    }
 }
