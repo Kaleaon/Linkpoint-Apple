@@ -5333,7 +5333,7 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         }
         // c880: mouselook self-pick filter (Android
         // 0c33d354). No iOS visibility setting yet, so
-        // Android's provider default (.hideAll) applies;
+        // stored visibility (c895 store) applies;
         // outside mouselook self + worn stay pickable.
         let selfPickExcluded = SelfPickFilterPolicy
             .excludedLocalIds(
@@ -5342,7 +5342,7 @@ class BaseWorldRenderEngine: WorldRenderEngine {
                     .effectiveIgnoreLocalId(
                         isMouselook:
                             cameraState.mode == .mouselook,
-                        visibility: .hideAll,
+                        visibility: MouselookSelfVisibilityStore.load(),
                         ownLocalId: selfAvatarLocalId
                             ?? scenePrims.first(
                                 where: \.isSelfAvatar)?
@@ -7105,5 +7105,87 @@ extension BaseWorldRenderEngine {
             terrainHeights: terrainHeights,
             fallbackPosition: fallback
         )
+    }
+}
+
+// Mirror cycle 895 (iOS): mouselook self-visibility
+// persistence (s1734 stage, Android @02c81807
+// Prefs.mouselookSelfVisibility + core fromKey).
+// Canonical key wins even if unknown (-> hideAll);
+// else legacy hide_self_in_mouselook true->hideAll
+// false->showAll; neither -> hideAll. Save writes
+// both keys (legacy = mode != showAll). Pick filter
+// below now loads this instead of hardcoded .hideAll.
+// Controls selector + 7 catalog keys x11 still owed,
+// disclosed. iOS: touch mouselook, single window.
+extension MouselookSelfVisibility {
+    /// Android `storageKey`, verbatim.
+    var storageKey: String {
+        switch self {
+        case .hideAll: return "hide_all"
+        case .hideHeadOnly: return "hide_head_only"
+        case .showAll: return "show_all"
+        }
+    }
+
+    /// Android `fromKey`: storageKey or enum name,
+    /// case-insensitive; anything else is hideAll.
+    static func fromKey(_ key: String?) -> MouselookSelfVisibility {
+        guard let key else { return .hideAll }
+        for mode in [MouselookSelfVisibility.hideAll,
+                     .hideHeadOnly, .showAll] {
+            if mode.storageKey.caseInsensitiveCompare(key)
+                == .orderedSame
+                || mode.androidName
+                    .caseInsensitiveCompare(key)
+                    == .orderedSame {
+                return mode
+            }
+        }
+        return .hideAll
+    }
+
+    private var androidName: String {
+        switch self {
+        case .hideAll: return "HIDE_ALL"
+        case .hideHeadOnly: return "HIDE_HEAD_ONLY"
+        case .showAll: return "SHOW_ALL"
+        }
+    }
+}
+
+enum MouselookSelfVisibilityStore {
+    static let canonicalKey = "mouselook_self_visibility"
+    static let legacyKey = "hide_self_in_mouselook"
+
+    /// Pure Android load order, for tests and for
+    /// backup-import mapping.
+    static func resolve(
+        stored: String?, legacyHide: Bool?
+    ) -> MouselookSelfVisibility {
+        if let stored {
+            return MouselookSelfVisibility.fromKey(stored)
+        }
+        if let legacyHide {
+            return legacyHide ? .hideAll : .showAll
+        }
+        return .hideAll
+    }
+
+    static func load(
+        from defaults: UserDefaults = .standard
+    ) -> MouselookSelfVisibility {
+        resolve(
+            stored: defaults.string(forKey: canonicalKey),
+            legacyHide: defaults.object(forKey: legacyKey)
+                as? Bool)
+    }
+
+    static func save(
+        _ mode: MouselookSelfVisibility,
+        to defaults: UserDefaults = .standard
+    ) {
+        defaults.set(mode.storageKey, forKey: canonicalKey)
+        defaults.set(mode != .showAll, forKey: legacyKey)
     }
 }

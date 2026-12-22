@@ -3225,3 +3225,99 @@ final class SelfPickFilterPolicyTests: XCTestCase {
         XCTAssertEqual(pick(isMouselook: true), 200)
     }
 }
+
+// Mirror cycle 895 (iOS): visibility store tests.
+final class MouselookSelfVisibilityStoreTests: XCTestCase {
+    func testStorageKeysVerbatim() {
+        XCTAssertEqual(
+            MouselookSelfVisibility.hideAll.storageKey,
+            "hide_all")
+        XCTAssertEqual(
+            MouselookSelfVisibility.hideHeadOnly.storageKey,
+            "hide_head_only")
+        XCTAssertEqual(
+            MouselookSelfVisibility.showAll.storageKey,
+            "show_all")
+    }
+
+    func testFromKeyMatchesAndroid() {
+        XCTAssertEqual(
+            MouselookSelfVisibility.fromKey("hide_all"),
+            .hideAll)
+        XCTAssertEqual(
+            MouselookSelfVisibility.fromKey("HIDE_HEAD_ONLY"),
+            .hideHeadOnly)
+        XCTAssertEqual(
+            MouselookSelfVisibility.fromKey("Show_All"),
+            .showAll)
+        XCTAssertEqual(
+            MouselookSelfVisibility.fromKey("showAll"),
+            .hideAll)
+        XCTAssertEqual(
+            MouselookSelfVisibility.fromKey(""), .hideAll)
+        XCTAssertEqual(
+            MouselookSelfVisibility.fromKey(nil), .hideAll)
+    }
+
+    func testResolveLoadOrderMatchesAndroid() {
+        // Canonical present wins over legacy, even
+        // when unknown (resolves to hideAll).
+        XCTAssertEqual(
+            MouselookSelfVisibilityStore.resolve(
+                stored: "show_all", legacyHide: true),
+            .showAll)
+        XCTAssertEqual(
+            MouselookSelfVisibilityStore.resolve(
+                stored: "bogus", legacyHide: false),
+            .hideAll)
+        // Legacy only.
+        XCTAssertEqual(
+            MouselookSelfVisibilityStore.resolve(
+                stored: nil, legacyHide: true),
+            .hideAll)
+        XCTAssertEqual(
+            MouselookSelfVisibilityStore.resolve(
+                stored: nil, legacyHide: false),
+            .showAll)
+        // Neither: Android default.
+        XCTAssertEqual(
+            MouselookSelfVisibilityStore.resolve(
+                stored: nil, legacyHide: nil),
+            .hideAll)
+    }
+
+    func testSaveWritesBothKeysAndRoundTrips() throws {
+        let suite = "s1734-mouselook-visibility"
+        let defaults = try XCTUnwrap(
+            UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+        }
+        XCTAssertEqual(
+            MouselookSelfVisibilityStore.load(from: defaults),
+            .hideAll)
+        MouselookSelfVisibilityStore.save(
+            .hideHeadOnly, to: defaults)
+        XCTAssertEqual(
+            defaults.string(
+                forKey: "mouselook_self_visibility"),
+            "hide_head_only")
+        XCTAssertEqual(
+            defaults.object(
+                forKey: "hide_self_in_mouselook") as? Bool,
+            true)
+        XCTAssertEqual(
+            MouselookSelfVisibilityStore.load(from: defaults),
+            .hideHeadOnly)
+        MouselookSelfVisibilityStore.save(
+            .showAll, to: defaults)
+        XCTAssertEqual(
+            defaults.object(
+                forKey: "hide_self_in_mouselook") as? Bool,
+            false)
+        XCTAssertEqual(
+            MouselookSelfVisibilityStore.load(from: defaults),
+            .showAll)
+    }
+}
