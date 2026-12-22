@@ -1425,3 +1425,237 @@ enum DesktopFloaterHostPolicy {
         return enforceFloaterRect(raw, viewport: viewport)
     }
 }
+
+// MARK: - Desktop floater host composition (session 1779)
+//
+// Pure composition seam for the SwiftUI DesktopFloatersHost
+// still owed: which panels render as floaters, in what
+// z-order, which sit in the minimised tray, and where each
+// visible floater sits. Android DesktopFloatersHost.kt
+// :170-415 @7a1827ee. The host view owns drag/resize,
+// callbacks, and content builders; this policy owns the
+// selection/ordering/routing decisions only.
+
+/// One open panel as the desktop host renders it. `rect`
+/// is nil for minimised entries (Android resolves a rect
+/// only for visible floaters).
+struct DesktopFloaterEntry: Equatable {
+    var panelDef: LpPanelDef
+    var panelState: LpPanelState
+    var rect: LpRect?
+    var isFocused: Bool
+    var shaded: Bool
+}
+
+/// The host's panel composition for one layout state.
+struct DesktopFloaterComposition: Equatable {
+    var visible: [DesktopFloaterEntry]
+    var minimised: [DesktopFloaterEntry]
+    var topStackIndex: Int
+
+    var showsMinimisedTray: Bool { !minimised.isEmpty }
+}
+
+/// Android `DesktopFloaterPanelContent` routing: which
+/// screen a floater body hosts. Unknown ids fall through
+/// to More, exactly as Android's else branch does.
+enum DesktopFloaterContentRoute: Equatable {
+    case chat
+    case peopleHub
+    case radar
+    case map
+    case inventory
+    case outfits
+    case areaSearch
+    case parcel
+    case gridSearch
+    case transactions
+    case blockedList
+    case voice
+    case more
+}
+
+enum DesktopFloaterCompositionPolicy {
+    static let hostIdentifier = "desktop_floaters_host"
+    static let worldBaseIdentifier =
+        "desktop_world_base_layer"
+    static let minimisedTrayIdentifier =
+        "desktop_minimised_tray"
+    static let modalIdentifier =
+        "desktop_modal_overlay_dialog"
+    static let modalContentIdentifier =
+        "desktop_modal_overlay_content"
+    static let loginModalBackdropIdentifier =
+        "desktop_login_modal_backdrop"
+    static let loginModalContainerIdentifier =
+        "desktop_login_modal_container"
+    static let restoreAccessibilityLabelKey =
+        "desktop_floater_restore_cd"
+    static let modalCloseAccessibilityLabelKey =
+        "desktop_floater_modal_close_cd"
+
+    // Minimised tray metrics (Android :248-276): bottom-
+    // centre row, 16x12 padding, restore chips at least
+    // 48x48.
+    static let trayHorizontalPaddingDp = 16
+    static let trayVerticalPaddingDp = 12
+    static let restoreChipMinSizeDp = 48
+
+    // Modal metrics (Android :305-351): overlay dialog
+    // caps at 720 wide / 680 tall; the login container
+    // is 420...960 wide, at most 760 tall, 24 padding.
+    static let modalMaxWidthDp = 720
+    static let modalContentMaxHeightDp = 680
+    static let loginModalMinWidthDp = 420
+    static let loginModalMaxWidthDp = 960
+    static let loginModalMaxHeightDp = 760
+    static let loginModalPaddingDp = 24
+
+    static func restoreIdentifier(
+        panelId: String
+    ) -> String {
+        "desktop_restore_\(panelId)"
+    }
+
+    /// Android clamps the measured host size to at
+    /// least 1dp per axis before it becomes the live
+    /// viewport (:183-186).
+    static func liveViewport(
+        widthDp: Int, heightDp: Int
+    ) -> LpViewport {
+        LpViewport(
+            widthPx: max(widthDp, 1),
+            heightPx: max(heightDp, 1))
+    }
+
+    /// Android shows the modal overlay only when title,
+    /// dismiss handler, and content are ALL present
+    /// (:301); any one missing renders nothing.
+    static func shouldShowModal(
+        hasTitle: Bool,
+        hasDismissHandler: Bool,
+        hasContent: Bool
+    ) -> Bool {
+        hasTitle && hasDismissHandler && hasContent
+    }
+
+    /// Android `desktopFloaterTitle`: the localised
+    /// label key for known panels, nil for the rest
+    /// (the host then uses the registry title verbatim).
+    static func titleLabelKey(
+        panelId: String
+    ) -> String? {
+        switch panelId {
+        case "chat": return "tab_chat"
+        case "friends": return "tab_people"
+        case "radar": return "tab_radar"
+        case "map": return "tab_map"
+        case "inventory": return "tab_inventory"
+        case "outfits": return "tab_outfits"
+        case "objects": return "tab_objects"
+        case "parcel": return "tab_parcel"
+        case "search":
+            return "shell_split_cockpit_pane_search"
+        case "voice":
+            return "shell_split_cockpit_pane_voice"
+        case "transactions": return "tab_transactions"
+        case "mute_list": return "tab_mute_list"
+        default: return nil
+        }
+    }
+
+    static func contentRoute(
+        panelId: String
+    ) -> DesktopFloaterContentRoute {
+        switch panelId {
+        case "chat": return .chat
+        case "friends", "groups", "notices":
+            return .peopleHub
+        case "radar": return .radar
+        case "map": return .map
+        case "inventory": return .inventory
+        case "outfits": return .outfits
+        case "objects", "area_search":
+            return .areaSearch
+        case "parcel": return .parcel
+        case "search": return .gridSearch
+        case "transactions": return .transactions
+        case "mute_list", "blacklist":
+            return .blockedList
+        case "voice": return .voice
+        default: return .more
+        }
+    }
+
+    /// Android host composition (:205-246): zen hides
+    /// every floater and the tray (the world base and
+    /// modal still render -- the host's concern, not
+    /// this policy's). Open entries follow registry
+    /// order, skipping world_3d, missing states, and
+    /// closed panels. Visible floaters sort by
+    /// stackIndex ascending (stable, so equal indices
+    /// keep registry order); every floater at the top
+    /// index counts as focused, ties included.
+    /// Minimised entries keep registry order for the
+    /// tray. Visible rects resolve through
+    /// DesktopFloaterHostPolicy against the live
+    /// viewport and the state's pack.
+    static func compose(
+        state: LpLayoutState,
+        registry: [LpPanelDef] = LpLayoutModel.registry,
+        shadedPanelIds: Set<String> = []
+    ) -> DesktopFloaterComposition {
+        guard !state.zen else {
+            return DesktopFloaterComposition(
+                visible: [], minimised: [],
+                topStackIndex: 0)
+        }
+        let openEntries: [(LpPanelDef, LpPanelState)] =
+            registry.compactMap { panelDef in
+                if panelDef.id == "world_3d" { return nil }
+                guard let panelState =
+                    state.panels[panelDef.id],
+                    panelState.open
+                else { return nil }
+                return (panelDef, panelState)
+            }
+        let visibleStates = openEntries
+            .filter { !$0.1.minimised }
+            .sorted { $0.1.stackIndex < $1.1.stackIndex }
+        let topStackIndex = visibleStates
+            .map { $0.1.stackIndex }.max() ?? 0
+        let visible = visibleStates.map {
+            panelDef, panelState in
+            DesktopFloaterEntry(
+                panelDef: panelDef,
+                panelState: panelState,
+                rect: DesktopFloaterHostPolicy
+                    .resolveFloaterRect(
+                        panelId: panelDef.id,
+                        persistedRect:
+                            panelState.floatRectDp,
+                        viewport: state.viewport,
+                        packKey: state.packKey),
+                isFocused:
+                    panelState.stackIndex
+                        == topStackIndex,
+                shaded: shadedPanelIds
+                    .contains(panelDef.id))
+        }
+        let minimised = openEntries
+            .filter { $0.1.minimised }
+            .map { panelDef, panelState in
+                DesktopFloaterEntry(
+                    panelDef: panelDef,
+                    panelState: panelState,
+                    rect: nil,
+                    isFocused: false,
+                    shaded: shadedPanelIds
+                        .contains(panelDef.id))
+            }
+        return DesktopFloaterComposition(
+            visible: visible,
+            minimised: minimised,
+            topStackIndex: topStackIndex)
+    }
+}

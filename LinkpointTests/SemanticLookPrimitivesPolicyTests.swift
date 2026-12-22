@@ -1236,4 +1236,145 @@ final class DesktopFloaterHostPolicyTests: XCTestCase {
             LpRect(xDp: 16, yDp: 520,
                    widthDp: 440, heightDp: 300))
     }
+
+    // Session 1779: desktop floater composition seam.
+    private func floaterDef(_ id: String) -> LpPanelDef {
+        LpPanelDef(
+            id: id, code: nil, title: id,
+            defaultSlot: .floating,
+            allowedSlots: [.floating],
+            defaultOpen: false,
+            minWidthDp: 0, minHeightDp: 0,
+            canFloat: true, canClose: true,
+            canMinimise: true, bridgeExtra: false)
+    }
+
+    private func floaterState(
+        open: Bool = true, stackIndex: Int = 0,
+        minimised: Bool = false,
+        rect: LpRect? = nil
+    ) -> LpPanelState {
+        LpPanelState(
+            open: open, slot: .floating,
+            widthDp: 340, heightDp: 380,
+            floatRectDp: rect,
+            stackIndex: stackIndex,
+            minimised: minimised)
+    }
+
+    private func floaterLayout(
+        zen: Bool = false,
+        panels: [String: LpPanelState]
+    ) -> LpLayoutState {
+        LpLayoutState(
+            packKey: "polished", paletteKey: "ink",
+            zen: zen, panels: panels,
+            viewport: LpViewport(
+                widthPx: 1440, heightPx: 900))
+    }
+
+    func testFloaterCompositionOrdersAndFocuses() {
+        let registry = [
+            floaterDef("world_3d"), floaterDef("chat"),
+            floaterDef("friends"), floaterDef("radar"),
+            floaterDef("map"), floaterDef("inventory"),
+        ]
+        let state = floaterLayout(panels: [
+            "world_3d": floaterState(stackIndex: 99),
+            "chat": floaterState(stackIndex: 2),
+            "friends": floaterState(stackIndex: 5),
+            "radar": floaterState(
+                stackIndex: 5, minimised: true),
+            "map": floaterState(open: false),
+        ])
+        let composition =
+            DesktopFloaterCompositionPolicy.compose(
+                state: state, registry: registry,
+                shadedPanelIds: ["friends"])
+        XCTAssertEqual(
+            composition.visible.map { $0.panelDef.id },
+            ["chat", "friends"])
+        XCTAssertEqual(composition.topStackIndex, 5)
+        XCTAssertFalse(composition.visible[0].isFocused)
+        XCTAssertTrue(composition.visible[1].isFocused)
+        XCTAssertTrue(composition.visible[1].shaded)
+        XCTAssertFalse(composition.visible[0].shaded)
+        XCTAssertNotNil(composition.visible[0].rect)
+        XCTAssertEqual(
+            composition.minimised.map { $0.panelDef.id },
+            ["radar"])
+        XCTAssertNil(composition.minimised[0].rect)
+        XCTAssertTrue(composition.showsMinimisedTray)
+    }
+
+    func testFloaterCompositionZenAndEmpty() {
+        let registry = [floaterDef("chat")]
+        let zen = DesktopFloaterCompositionPolicy
+            .compose(
+                state: floaterLayout(
+                    zen: true,
+                    panels: ["chat": floaterState()]),
+                registry: registry)
+        XCTAssertTrue(zen.visible.isEmpty)
+        XCTAssertTrue(zen.minimised.isEmpty)
+        XCTAssertEqual(zen.topStackIndex, 0)
+        XCTAssertFalse(zen.showsMinimisedTray)
+        let empty = DesktopFloaterCompositionPolicy
+            .compose(
+                state: floaterLayout(panels: [:]),
+                registry: registry)
+        XCTAssertTrue(empty.visible.isEmpty)
+        XCTAssertEqual(empty.topStackIndex, 0)
+    }
+
+    func testFloaterTitleKeysAndContentRoutes() {
+        let policy = DesktopFloaterCompositionPolicy.self
+        XCTAssertEqual(
+            policy.titleLabelKey(panelId: "chat"),
+            "tab_chat")
+        XCTAssertEqual(
+            policy.titleLabelKey(panelId: "friends"),
+            "tab_people")
+        XCTAssertEqual(
+            policy.titleLabelKey(panelId: "search"),
+            "shell_split_cockpit_pane_search")
+        XCTAssertNil(
+            policy.titleLabelKey(panelId: "groups"))
+        XCTAssertEqual(
+            policy.contentRoute(panelId: "notices"),
+            .peopleHub)
+        XCTAssertEqual(
+            policy.contentRoute(panelId: "area_search"),
+            .areaSearch)
+        XCTAssertEqual(
+            policy.contentRoute(panelId: "blacklist"),
+            .blockedList)
+        XCTAssertEqual(
+            policy.contentRoute(panelId: "settings"),
+            .more)
+        XCTAssertEqual(
+            policy.contentRoute(panelId: "whatever"),
+            .more)
+    }
+
+    func testFloaterModalGateAndIdentifiers() {
+        let policy = DesktopFloaterCompositionPolicy.self
+        XCTAssertTrue(policy.shouldShowModal(
+            hasTitle: true, hasDismissHandler: true,
+            hasContent: true))
+        XCTAssertFalse(policy.shouldShowModal(
+            hasTitle: true, hasDismissHandler: true,
+            hasContent: false))
+        XCTAssertFalse(policy.shouldShowModal(
+            hasTitle: false, hasDismissHandler: true,
+            hasContent: true))
+        XCTAssertEqual(
+            policy.restoreIdentifier(panelId: "radar"),
+            "desktop_restore_radar")
+        XCTAssertEqual(
+            policy.liveViewport(widthDp: 0, heightDp: -3),
+            LpViewport(widthPx: 1, heightPx: 1))
+        XCTAssertEqual(policy.modalMaxWidthDp, 720)
+        XCTAssertEqual(policy.restoreChipMinSizeDp, 48)
+    }
 }
