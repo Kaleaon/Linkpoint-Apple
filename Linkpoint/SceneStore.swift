@@ -523,3 +523,144 @@ final class SceneStore: SceneCullIndex {
         return nil
     }
 }
+
+// Session 1737 (iOS): per-entity Texture Refresh
+// collection policy landed (s1736 stage; Android
+// fd64e022 contract via c894 mac leg live read of
+// SceneStoreEntityTexturesTest + strings_world at
+// ae88ff91; iOS gap re-verified live this session:
+// code search TextureRefresh = 0 hits). Linkset
+// root+descendants; avatar = baked slots + worn
+// attachments; attachment-only otherwise; skip
+// null/blank/local/invisible; BoM sentinel -> baked;
+// mesh sculpt type 5 excluded; projector/media
+// counted; cycle-safe; duplicates collapse. Avatar
+// adds every bakedBySlot value explicitly. English
+// labels verbatim; catalog x11, cache eviction/
+// refetch caller, selection-menu + avatar-health
+// call sites still owed, disclosed; no caller
+// fabricated. iOS: selection context menu +
+// avatar-health sheet, 44 pt floor, VoiceOver.
+// UNVERIFIED-ON-APPLE.
+enum TextureRefreshPolicy {
+
+    // English labels verbatim Android
+    // strings_world.xml at ae88ff91 (fd64e022).
+    enum Label {
+        static let action = "Texture Refresh"
+        static let noTextures =
+            "No textures to refresh"
+        static let refreshedOne =
+            "Refreshed %1$d texture"
+        static let refreshedOther =
+            "Refreshed %1$d textures"
+        static let avatarTitle = "Refresh Textures"
+        static let avatarSubtitle =
+            "Reload your avatar and "
+            + "worn attachment textures"
+
+        static func refreshed(count: Int) -> String {
+            if count <= 0 { return noTextures }
+            let template = count == 1
+                ? refreshedOne : refreshedOther
+            return template.replacingOccurrences(
+                of: "%1$d", with: String(count))
+        }
+    }
+
+    struct Prim: Equatable {
+        var localId: Int64
+        var parentId: Int64 = 0
+        var isAvatar = false
+        var defaultTexture: UUID?
+        var faceTextures: [Int: UUID] = [:]
+        var sculptAsset: UUID?
+        var sculptType: Int?
+        var projectorTexture: UUID?
+        var mediaTextureIds: [UUID] = []
+    }
+
+    struct Sentinels {
+        var nullId: UUID
+        var blankId: UUID
+        var invisibleId: UUID
+        var localIds: Set<UUID> = []
+        // BoM sentinel -> baked slot
+        // -> avatar baked texture.
+        var bomSentinelToSlot: [UUID: Int] = [:]
+        var bakedBySlot: [Int: UUID] = [:]
+    }
+
+    // Highest non-avatar ancestor (attachment root
+    // stops below the avatar); avatar itself is
+    // its own root. Cycle-safe.
+    static func linksetRoot(
+        of prim: Prim, in prims: [Int64: Prim]
+    ) -> Prim {
+        var current = prim
+        var visited: Set<Int64> = [prim.localId]
+        while current.parentId != 0,
+              let parent = prims[current.parentId],
+              !visited.contains(parent.localId) {
+            if parent.isAvatar && !current.isAvatar {
+                break
+            }
+            visited.insert(parent.localId)
+            current = parent
+            if current.isAvatar { break }
+        }
+        return current
+    }
+
+    static func collect(
+        selected: Prim,
+        prims: [Int64: Prim],
+        sentinels: Sentinels
+    ) -> Set<UUID> {
+        let root = linksetRoot(of: selected, in: prims)
+        var members: [Prim] = []
+        var frontier = [root]
+        var seen: Set<Int64> = []
+        while let next = frontier.popLast() {
+            guard seen.insert(next.localId).inserted
+            else { continue }
+            members.append(next)
+            for prim in prims.values
+            where prim.parentId == next.localId {
+                frontier.append(prim)
+            }
+        }
+        var result: Set<UUID> = []
+        func add(_ id: UUID?) {
+            guard let id else { return }
+            if let slot = sentinels.bomSentinelToSlot[id] {
+                if let baked = sentinels.bakedBySlot[slot] {
+                    add(baked)
+                }
+                return
+            }
+            guard id != sentinels.nullId,
+                  id != sentinels.blankId,
+                  id != sentinels.invisibleId,
+                  !sentinels.localIds.contains(id)
+            else { return }
+            result.insert(id)
+        }
+        // Avatar selection includes every baked slot,
+        // even one no worn face currently references.
+        if root.isAvatar {
+            for baked in sentinels.bakedBySlot.values {
+                add(baked)
+            }
+        }
+        for prim in members {
+            add(prim.defaultTexture)
+            for id in prim.faceTextures.values { add(id) }
+            // Mesh (type 5) sculpt asset is not a texture.
+            if prim.sculptType != 5 { add(prim.sculptAsset) }
+            add(prim.projectorTexture)
+            for id in prim.mediaTextureIds { add(id) }
+        }
+        return result
+    }
+}

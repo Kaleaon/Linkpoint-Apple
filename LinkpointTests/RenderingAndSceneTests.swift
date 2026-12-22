@@ -1745,3 +1745,140 @@ final class RenderingAndSceneTests: XCTestCase {
         #endif
     }
 }
+
+// Session 1737 (iOS): Texture Refresh policy tests.
+final class TextureRefreshPolicyTests: XCTestCase {
+    typealias P = TextureRefreshPolicy
+
+    private func sentinels(
+        nullId: UUID, blankId: UUID,
+        invisibleId: UUID, localId: UUID,
+        bomSentinel: UUID, bakedHead: UUID,
+        bakedUpper: UUID
+    ) -> P.Sentinels {
+        var s = P.Sentinels(
+            nullId: nullId, blankId: blankId,
+            invisibleId: invisibleId)
+        s.localIds = [localId]
+        s.bomSentinelToSlot = [bomSentinel: 8]
+        s.bakedBySlot = [8: bakedHead, 9: bakedUpper]
+        return s
+    }
+
+    func testLinksetCollectionMatchesAndroid() {
+        let nullId = UUID(), blankId = UUID()
+        let invisibleId = UUID(), localId = UUID()
+        let s = sentinels(
+            nullId: nullId, blankId: blankId,
+            invisibleId: invisibleId, localId: localId,
+            bomSentinel: UUID(), bakedHead: UUID(),
+            bakedUpper: UUID())
+        let texRoot = UUID(), texFace = UUID()
+        let texChild = UUID(), texSculpt = UUID()
+        let texMesh = UUID(), texProjector = UUID()
+        let texMedia = UUID()
+        let root = P.Prim(
+            localId: 100, defaultTexture: texRoot,
+            faceTextures: [1: texFace, 2: nullId,
+                           3: blankId, 4: localId],
+            sculptAsset: texSculpt, sculptType: 1,
+            projectorTexture: texProjector)
+        let child = P.Prim(
+            localId: 101, parentId: 100,
+            defaultTexture: texChild,
+            sculptAsset: texMesh, sculptType: 5,
+            mediaTextureIds: [texMedia, nullId, localId])
+        let unrelated = P.Prim(
+            localId: 200, defaultTexture: UUID())
+        let collected = P.collect(
+            selected: child,
+            prims: [100: root, 101: child, 200: unrelated],
+            sentinels: s)
+        XCTAssertEqual(collected, [
+            texRoot, texFace, texChild,
+            texSculpt, texProjector, texMedia])
+        XCTAssertFalse(collected.contains(texMesh))
+        XCTAssertFalse(collected.contains(localId))
+    }
+
+    func testAvatarAndAttachmentCollection() {
+        let nullId = UUID(), blankId = UUID()
+        let invisibleId = UUID(), localId = UUID()
+        let bomSentinel = UUID()
+        let bakedHead = UUID(), bakedUpper = UUID()
+        let s = sentinels(
+            nullId: nullId, blankId: blankId,
+            invisibleId: invisibleId, localId: localId,
+            bomSentinel: bomSentinel,
+            bakedHead: bakedHead, bakedUpper: bakedUpper)
+        let texAttach = UUID(), texAttachChild = UUID()
+        let avatar = P.Prim(
+            localId: 1, isAvatar: true,
+            defaultTexture: nullId,
+            faceTextures: [8: bakedHead, 9: bakedUpper])
+        let attachRoot = P.Prim(
+            localId: 20, parentId: 1,
+            defaultTexture: texAttach,
+            faceTextures: [1: bomSentinel,
+                           2: invisibleId])
+        let attachChild = P.Prim(
+            localId: 21, parentId: 20,
+            defaultTexture: texAttachChild)
+        let worn: [Int64: P.Prim] = [
+            1: avatar, 20: attachRoot, 21: attachChild]
+        XCTAssertEqual(
+            P.collect(selected: avatar, prims: worn,
+                      sentinels: s),
+            [bakedHead, bakedUpper,
+             texAttach, texAttachChild])
+        XCTAssertEqual(
+            P.collect(selected: attachChild, prims: worn,
+                      sentinels: s),
+            [texAttach, bakedHead, texAttachChild])
+    }
+
+    func testEmptyAndCycleGuards() {
+        let nullId = UUID()
+        let s = sentinels(
+            nullId: nullId, blankId: UUID(),
+            invisibleId: UUID(), localId: UUID(),
+            bomSentinel: UUID(), bakedHead: UUID(),
+            bakedUpper: UUID())
+        let empty = P.Prim(
+            localId: 50, defaultTexture: nullId)
+        XCTAssertTrue(P.collect(
+            selected: empty, prims: [50: empty],
+            sentinels: s).isEmpty)
+        let texRoot = UUID(), texChild = UUID()
+        let cycleA = P.Prim(
+            localId: 60, parentId: 61,
+            defaultTexture: texRoot)
+        let cycleB = P.Prim(
+            localId: 61, parentId: 60,
+            defaultTexture: texChild)
+        XCTAssertEqual(
+            P.collect(selected: cycleA,
+                      prims: [60: cycleA, 61: cycleB],
+                      sentinels: s),
+            [texRoot, texChild])
+    }
+
+    func testLabelsVerbatim() {
+        XCTAssertEqual(P.Label.action, "Texture Refresh")
+        XCTAssertEqual(
+            P.Label.refreshed(count: 0),
+            "No textures to refresh")
+        XCTAssertEqual(
+            P.Label.refreshed(count: 1),
+            "Refreshed 1 texture")
+        XCTAssertEqual(
+            P.Label.refreshed(count: 3),
+            "Refreshed 3 textures")
+        XCTAssertEqual(
+            P.Label.avatarTitle, "Refresh Textures")
+        XCTAssertEqual(
+            P.Label.avatarSubtitle,
+            "Reload your avatar and "
+                + "worn attachment textures")
+    }
+}
