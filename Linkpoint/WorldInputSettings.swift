@@ -219,6 +219,10 @@ struct WorldInputSettingsView: View {
     @State private var controlStyle: MovementControlStyle = MovementPreferences.controlStyle()
     @State private var horizontalMode: JoystickHorizontalMode = MovementPreferences.horizontalMode()
     @State private var doubleTapMovementMode: DoubleTapMovementMode = MovementPreferences.doubleTapMovementMode()
+    /// Mouselook self-visibility (s1738): c895 store,
+    /// Android keys verbatim; selector below is the
+    /// writer, pick filter already loads the store.
+    @State private var mouselookSelfVisibility: MouselookSelfVisibility = MouselookSelfVisibilityStore.load()
 
     private enum WorldCaptureButton: Hashable {
         case bindEsc, bindTab, clearBinding, cancel
@@ -248,6 +252,7 @@ struct WorldInputSettingsView: View {
             sensitivitySection
             touchJoystickSection
             doubleTapMovementSection
+            mouselookVisibilitySection
             keyBindingsSection
             resetControlsSection
         }
@@ -258,6 +263,7 @@ struct WorldInputSettingsView: View {
             controlStyle = MovementPreferences.controlStyle()
             horizontalMode = MovementPreferences.horizontalMode()
             doubleTapMovementMode = MovementPreferences.doubleTapMovementMode()
+            mouselookSelfVisibility = MouselookSelfVisibilityStore.load()
         }
         .onChange(of: controlStyle) { _, next in
             applyControlStyleChange(next)
@@ -267,6 +273,9 @@ struct WorldInputSettingsView: View {
         }
         .onChange(of: doubleTapMovementMode) { _, next in
             MovementPreferences.setDoubleTapMovementMode(next)
+        }
+        .onChange(of: mouselookSelfVisibility) { _, next in
+            MouselookSelfVisibilityStore.save(next)
         }
         .sheet(isPresented: $showingCapture) {
             captureSheet
@@ -632,6 +641,44 @@ struct WorldInputSettingsView: View {
             Text(L10n.Shell.Controls.doubleTapMovement.key)
         } footer: {
             Text(L10n.Shell.Controls.doubleTapMovementFooter.key)
+                .linkpointFont(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    /// Android MouselookVisibilitySelector (s1738):
+    /// title header, three segmented options in Android
+    /// order, selected mode's summary as footer. Touch
+    /// parameters: single-window Form, 48 pt floor.
+    @ViewBuilder private var mouselookVisibilitySection: some View {
+        let labels = MouselookSelfVisibilityLabels
+            .localized(in: locale)
+        Section {
+            Picker(
+                L10n.Shell.Controls
+                    .mouselookSelfVisibilityTitle.key,
+                selection: $mouselookSelfVisibility
+            ) {
+                ForEach(
+                    MouselookSelfVisibilityLabels
+                        .orderedModes,
+                    id: \.self
+                ) { mode in
+                    Text(labels.label(for: mode))
+                        .tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
+            .frame(minHeight: 48)
+            .accessibilityLabel(labels.title)
+            .accessibilityHint(
+                labels.summary(for: mouselookSelfVisibility))
+            .accessibilityIdentifier(
+                "controls_mouselook_visibility_picker")
+        } header: {
+            Text(labels.title)
+        } footer: {
+            Text(labels.summary(for: mouselookSelfVisibility))
                 .linkpointFont(.caption)
                 .foregroundStyle(.secondary)
         }

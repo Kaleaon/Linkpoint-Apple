@@ -1898,7 +1898,14 @@ extension LocalizedStrings.Shell {
         public static let theTouchJoystickIsThe = L10nKey(rawValue: "shell.controls.the_touch_joystick_is_the")
         public static let touchJoystick = L10nKey(rawValue: "shell.controls.touch_joystick")
         public static let visualControllerMapping = L10nKey(rawValue: "shell.controls.visual_controller_mapping")
-        public static let allKeys: [L10nKey] = [bindEsc, bindTab, bindingAlreadyInUse, clearBinding, controlStyle, controllerMapping, doubleTapMovement, doubleTapMovementFooter, doubleTapMovementHint, gamepadCaptureHasNoEsc, joystickDirection, keyBindings, keyBindingsAreCapturedOn, keyboardController, overwrite, pressEscToCancelOr, resetControlsToViewerDefaults, sensitivityAxes, theTouchJoystickIsThe, touchJoystick, visualControllerMapping]
+        public static let mouselookSelfVisibilityTitle = L10nKey(rawValue: "shell.controls.mouselook_self_visibility_title")
+        public static let mouselookSelfVisibilityHideAll = L10nKey(rawValue: "shell.controls.mouselook_self_visibility_hide_all")
+        public static let mouselookSelfVisibilityHideHeadOnly = L10nKey(rawValue: "shell.controls.mouselook_self_visibility_hide_head_only")
+        public static let mouselookSelfVisibilityShowAll = L10nKey(rawValue: "shell.controls.mouselook_self_visibility_show_all")
+        public static let mouselookSelfVisibilitySummaryHideAll = L10nKey(rawValue: "shell.controls.mouselook_self_visibility_summary_hide_all")
+        public static let mouselookSelfVisibilitySummaryHideHeadOnly = L10nKey(rawValue: "shell.controls.mouselook_self_visibility_summary_hide_head_only")
+        public static let mouselookSelfVisibilitySummaryShowAll = L10nKey(rawValue: "shell.controls.mouselook_self_visibility_summary_show_all")
+        public static let allKeys: [L10nKey] = [bindEsc, bindTab, bindingAlreadyInUse, clearBinding, controlStyle, controllerMapping, doubleTapMovement, doubleTapMovementFooter, doubleTapMovementHint, gamepadCaptureHasNoEsc, joystickDirection, keyBindings, keyBindingsAreCapturedOn, keyboardController, overwrite, pressEscToCancelOr, resetControlsToViewerDefaults, sensitivityAxes, theTouchJoystickIsThe, touchJoystick, visualControllerMapping, mouselookSelfVisibilityTitle, mouselookSelfVisibilityHideAll, mouselookSelfVisibilityHideHeadOnly, mouselookSelfVisibilityShowAll, mouselookSelfVisibilitySummaryHideAll, mouselookSelfVisibilitySummaryHideHeadOnly, mouselookSelfVisibilitySummaryShowAll]
     }
 
     public enum Crash {

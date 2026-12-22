@@ -2917,7 +2917,7 @@ enum WorldAvatarRigBuilder {
 /// is the seam that setting will bind. HUD picks and
 /// terrain / double-tap landing picks are separate paths
 /// and are not filtered here.
-enum MouselookSelfVisibility: Equatable, Sendable {
+enum MouselookSelfVisibility: Equatable, Hashable, Sendable {
     case showAll
     case hideAll
     case hideHeadOnly
@@ -7187,5 +7187,128 @@ enum MouselookSelfVisibilityStore {
     ) {
         defaults.set(mode.storageKey, forKey: canonicalKey)
         defaults.set(mode != .showAll, forKey: legacyKey)
+    }
+}
+
+// MARK: - MouselookSelfVisibilityLabels (s1738)
+
+/// Android MouselookVisibilitySelector copy
+/// (settings_mouselook_self_visibility_* x11): title,
+/// three option labels, three per-mode summaries.
+/// Per-field English degradation on blank / raw-key /
+/// Android-key / placeholder / control / U+FFFD
+/// values.
+struct MouselookSelfVisibilityLabels: Equatable {
+    var title = "Mouselook Self Visibility"
+    var hideAll = "Hide All"
+    var hideHeadOnly = "Hide Head Only"
+    var showAll = "Show All"
+    var summaryHideAll =
+        "Hides your avatar body and all body "
+        + "attachments while in first-person Mouselook."
+    var summaryHideHeadOnly =
+        "Hides your classic head, eyes, and "
+        + "head-region attachments while keeping body "
+        + "and held attachments visible in Mouselook."
+    var summaryShowAll =
+        "Renders your full avatar body and all body "
+        + "attachments during Mouselook."
+
+    static let english = MouselookSelfVisibilityLabels()
+
+    /// Android selector order (enum entries).
+    static let orderedModes: [MouselookSelfVisibility] =
+        [.hideAll, .hideHeadOnly, .showAll]
+
+    func label(for mode: MouselookSelfVisibility) -> String {
+        switch mode {
+        case .hideAll: return hideAll
+        case .hideHeadOnly: return hideHeadOnly
+        case .showAll: return showAll
+        }
+    }
+
+    func summary(
+        for mode: MouselookSelfVisibility
+    ) -> String {
+        switch mode {
+        case .hideAll: return summaryHideAll
+        case .hideHeadOnly: return summaryHideHeadOnly
+        case .showAll: return summaryShowAll
+        }
+    }
+
+    static func localized(
+        in locale: Locale
+    ) -> MouselookSelfVisibilityLabels {
+        resolve { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> MouselookSelfVisibilityLabels {
+        func field(
+            _ key: L10nKey, _ androidKey: String,
+            _ fallback: String
+        ) -> String {
+            plain(localized(key), rawKey: key.rawValue,
+                  androidKey: androidKey) ?? fallback
+        }
+        let e = english
+        let c = L10n.Shell.Controls.self
+        return MouselookSelfVisibilityLabels(
+            title: field(
+                c.mouselookSelfVisibilityTitle,
+                "settings_mouselook_self_visibility_title",
+                e.title),
+            hideAll: field(
+                c.mouselookSelfVisibilityHideAll,
+                "settings_mouselook_self_visibility"
+                    + "_hide_all",
+                e.hideAll),
+            hideHeadOnly: field(
+                c.mouselookSelfVisibilityHideHeadOnly,
+                "settings_mouselook_self_visibility"
+                    + "_hide_head_only",
+                e.hideHeadOnly),
+            showAll: field(
+                c.mouselookSelfVisibilityShowAll,
+                "settings_mouselook_self_visibility"
+                    + "_show_all",
+                e.showAll),
+            summaryHideAll: field(
+                c.mouselookSelfVisibilitySummaryHideAll,
+                "settings_mouselook_self_visibility"
+                    + "_summary_hide_all",
+                e.summaryHideAll),
+            summaryHideHeadOnly: field(
+                c.mouselookSelfVisibilitySummaryHideHeadOnly,
+                "settings_mouselook_self_visibility"
+                    + "_summary_hide_head_only",
+                e.summaryHideHeadOnly),
+            summaryShowAll: field(
+                c.mouselookSelfVisibilitySummaryShowAll,
+                "settings_mouselook_self_visibility"
+                    + "_summary_show_all",
+                e.summaryShowAll))
+    }
+
+    private static func plain(
+        _ value: String, rawKey: String,
+        androidKey: String
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != rawKey,
+              trimmed != androidKey,
+              !trimmed.contains("%"),
+              !trimmed.contains("{"),
+              !trimmed.contains("\u{FFFD}"),
+              trimmed.unicodeScalars.allSatisfy({
+                  !CharacterSet.controlCharacters
+                      .contains($0)
+              })
+        else { return nil }
+        return trimmed
     }
 }

@@ -3321,3 +3321,57 @@ final class MouselookSelfVisibilityStoreTests: XCTestCase {
             .showAll)
     }
 }
+
+
+final class MouselookSelfVisibilityLabelsTests:
+    XCTestCase {
+    func testEnglishVerbatimAndroid() {
+        let e = MouselookSelfVisibilityLabels.english
+        XCTAssertEqual(e.title,
+                       "Mouselook Self Visibility")
+        XCTAssertEqual(e.label(for: .hideAll), "Hide All")
+        XCTAssertEqual(e.label(for: .hideHeadOnly),
+                       "Hide Head Only")
+        XCTAssertEqual(e.label(for: .showAll), "Show All")
+        XCTAssertTrue(e.summary(for: .hideAll)
+            .hasPrefix("Hides your avatar body"))
+        XCTAssertTrue(e.summary(for: .hideHeadOnly)
+            .hasPrefix("Hides your classic head"))
+        XCTAssertTrue(e.summary(for: .showAll)
+            .hasPrefix("Renders your full avatar body"))
+    }
+
+    func testOrderedModesAndroidSelectorOrder() {
+        XCTAssertEqual(
+            MouselookSelfVisibilityLabels.orderedModes
+                .map(\.storageKey),
+            ["hide_all", "hide_head_only", "show_all"])
+    }
+
+    func testResolveUsesLocalizedValues() {
+        let labels = MouselookSelfVisibilityLabels
+            .resolve {
+                $0 == L10n.Shell.Controls
+                    .mouselookSelfVisibilityTitle
+                    ? "Eigene Sichtbarkeit" : "x"
+            }
+        XCTAssertEqual(labels.title, "Eigene Sichtbarkeit")
+        XCTAssertEqual(labels.hideAll, "x")
+    }
+
+    func testResolveDegradesPerFieldToEnglish() {
+        for bad in ["", "  ",
+                    "shell.controls.mouselook_self_"
+                        + "visibility_title",
+                    "settings_mouselook_self_"
+                        + "visibility_title",
+                    "Hide %1$@", "Hide {name}",
+                    "Hide\u{0007}", "Hide\u{FFFD}"] {
+            let labels = MouselookSelfVisibilityLabels
+                .resolve { _ in bad }
+            XCTAssertEqual(
+                labels,
+                MouselookSelfVisibilityLabels.english)
+        }
+    }
+}
