@@ -983,3 +983,144 @@ extension MentionCompletion {
         }
     }
 #endif
+
+// MARK: - ChatTypingToggleLabels (mirror cycle 891)
+
+/// Android 546aec92: three outgoing-typing toggles
+/// (play typing animation, send local-chat typing
+/// status, send IM typing notifications), all
+/// default on. iOS parameters: single-window
+/// Settings form, 44 pt touch toggles, safe areas,
+/// VoiceOver title + on/off summary. Seam only:
+/// the preference store and session wiring (stop
+/// packet when disabled mid-typing) are owed.
+struct ChatTypingToggleLabels: Equatable {
+    var playAnimationTitle = "Play typing animation"
+    var playAnimationSummaryOn =
+        "Enabled \u{2014} play avatar typing animation "
+        + "while typing in local chat"
+    var playAnimationSummaryOff =
+        "Off \u{2014} avatar keeps its current pose "
+        + "while typing in local chat"
+    var sendLocalTitle = "Send local chat typing status"
+    var sendLocalSummaryOn =
+        "Enabled \u{2014} broadcast typing status to "
+        + "nearby residents in local chat"
+    var sendLocalSummaryOff =
+        "Off \u{2014} do not broadcast typing status "
+        + "to nearby residents in local chat"
+    var sendImTitle = "Send IM typing notifications"
+    var sendImSummaryOn =
+        "Enabled \u{2014} notify the other resident "
+        + "when you are typing in 1-to-1 instant messages"
+    var sendImSummaryOff =
+        "Off \u{2014} hide your typing indicator "
+        + "during 1-to-1 instant messages"
+
+    static let english = ChatTypingToggleLabels()
+    /// Android/official-viewer defaults: all on.
+    static let defaultPlayAnimation = true
+    static let defaultSendLocal = true
+    static let defaultSendIm = true
+
+    func playAnimationSummary(on: Bool) -> String {
+        on ? playAnimationSummaryOn
+            : playAnimationSummaryOff
+    }
+    func sendLocalSummary(on: Bool) -> String {
+        on ? sendLocalSummaryOn : sendLocalSummaryOff
+    }
+    func sendImSummary(on: Bool) -> String {
+        on ? sendImSummaryOn : sendImSummaryOff
+    }
+
+    static func localized(
+        in locale: Locale
+    ) -> ChatTypingToggleLabels {
+        resolve { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> ChatTypingToggleLabels {
+        func field(
+            _ key: L10nKey, _ androidKey: String,
+            _ fallback: String
+        ) -> String {
+            plain(localized(key), rawKey: key.rawValue,
+                  androidKey: androidKey) ?? fallback
+        }
+        let e = english
+        return ChatTypingToggleLabels(
+            playAnimationTitle: field(
+                L10n.Settings.chatPlayTypingAnimationTitle,
+                "settings_chat_play_typing_animation_title",
+                e.playAnimationTitle),
+            playAnimationSummaryOn: field(
+                L10n.Settings
+                    .chatPlayTypingAnimationSummaryOn,
+                "settings_chat_play_typing_animation_"
+                    + "summary_on",
+                e.playAnimationSummaryOn),
+            playAnimationSummaryOff: field(
+                L10n.Settings
+                    .chatPlayTypingAnimationSummaryOff,
+                "settings_chat_play_typing_animation_"
+                    + "summary_off",
+                e.playAnimationSummaryOff),
+            sendLocalTitle: field(
+                L10n.Settings
+                    .chatSendLocalTypingIndicatorsTitle,
+                "settings_chat_send_local_typing_"
+                    + "indicators_title",
+                e.sendLocalTitle),
+            sendLocalSummaryOn: field(
+                L10n.Settings
+                    .chatSendLocalTypingIndicatorsSummaryOn,
+                "settings_chat_send_local_typing_"
+                    + "indicators_summary_on",
+                e.sendLocalSummaryOn),
+            sendLocalSummaryOff: field(
+                L10n.Settings
+                    .chatSendLocalTypingIndicatorsSummaryOff,
+                "settings_chat_send_local_typing_"
+                    + "indicators_summary_off",
+                e.sendLocalSummaryOff),
+            sendImTitle: field(
+                L10n.Settings
+                    .chatSendImTypingIndicatorsTitle,
+                "settings_chat_send_im_typing_"
+                    + "indicators_title",
+                e.sendImTitle),
+            sendImSummaryOn: field(
+                L10n.Settings
+                    .chatSendImTypingIndicatorsSummaryOn,
+                "settings_chat_send_im_typing_"
+                    + "indicators_summary_on",
+                e.sendImSummaryOn),
+            sendImSummaryOff: field(
+                L10n.Settings
+                    .chatSendImTypingIndicatorsSummaryOff,
+                "settings_chat_send_im_typing_"
+                    + "indicators_summary_off",
+                e.sendImSummaryOff))
+    }
+
+    private static func plain(
+        _ value: String, rawKey: String,
+        androidKey: String
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != rawKey,
+              trimmed != androidKey,
+              !trimmed.contains("%"),
+              !trimmed.contains("{"),
+              trimmed.unicodeScalars.allSatisfy({
+                  !CharacterSet.controlCharacters
+                      .contains($0)
+              })
+        else { return nil }
+        return trimmed
+    }
+}

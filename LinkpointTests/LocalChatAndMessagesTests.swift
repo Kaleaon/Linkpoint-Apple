@@ -1033,3 +1033,60 @@ final class CalcExpressionErrorKindTests: XCTestCase {
             L10n.World.chatErrorCalcUnexpectedEnd))
     }
 }
+
+
+final class ChatTypingToggleLabelsTests: XCTestCase {
+    func testEnglishTitlesAndDefaults() {
+        let e = ChatTypingToggleLabels.english
+        XCTAssertEqual(e.playAnimationTitle,
+                       "Play typing animation")
+        XCTAssertEqual(e.sendLocalTitle,
+                       "Send local chat typing status")
+        XCTAssertEqual(e.sendImTitle,
+                       "Send IM typing notifications")
+        XCTAssertTrue(
+            ChatTypingToggleLabels.defaultPlayAnimation)
+        XCTAssertTrue(
+            ChatTypingToggleLabels.defaultSendLocal)
+        XCTAssertTrue(ChatTypingToggleLabels.defaultSendIm)
+    }
+
+    func testSummarySelection() {
+        let e = ChatTypingToggleLabels.english
+        XCTAssertEqual(e.playAnimationSummary(on: true),
+                       e.playAnimationSummaryOn)
+        XCTAssertEqual(e.playAnimationSummary(on: false),
+                       e.playAnimationSummaryOff)
+        XCTAssertNotEqual(e.sendLocalSummary(on: true),
+                          e.sendLocalSummary(on: false))
+        XCTAssertNotEqual(e.sendImSummary(on: true),
+                          e.sendImSummary(on: false))
+    }
+
+    func testResolveUsesLocalizedValues() {
+        let labels = ChatTypingToggleLabels.resolve {
+            $0 == L10n.Settings
+                .chatPlayTypingAnimationTitle
+                ? "Tipp-Animation abspielen" : "x"
+        }
+        XCTAssertEqual(labels.playAnimationTitle,
+                       "Tipp-Animation abspielen")
+        XCTAssertEqual(labels.sendLocalTitle, "x")
+    }
+
+    func testResolveDegradesPerFieldToEnglish() {
+        for bad in ["", "  ",
+                    "settings.chat_play_typing_animation_title",
+                    "settings_chat_play_typing_animation_title",
+                    "Play %1$@ animation",
+                    "Play {name} animation",
+                    "Play animation\u{0007}"] {
+            let labels = ChatTypingToggleLabels
+                .resolve { _ in bad }
+            XCTAssertEqual(
+                labels.playAnimationTitle,
+                ChatTypingToggleLabels.english
+                    .playAnimationTitle)
+        }
+    }
+}

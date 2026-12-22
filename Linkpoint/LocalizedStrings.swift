@@ -628,6 +628,15 @@ public enum LocalizedStrings {
         public static let scriptedPermissions = L10nKey(rawValue: "settings.scripted_permissions")
         public static let scripts = L10nKey(rawValue: "settings.scripts")
         public static let sendTyping = L10nKey(rawValue: "settings.send_typing")
+        public static let chatPlayTypingAnimationSummaryOff = L10nKey(rawValue: "settings.chat_play_typing_animation_summary_off")
+        public static let chatPlayTypingAnimationSummaryOn = L10nKey(rawValue: "settings.chat_play_typing_animation_summary_on")
+        public static let chatPlayTypingAnimationTitle = L10nKey(rawValue: "settings.chat_play_typing_animation_title")
+        public static let chatSendImTypingIndicatorsSummaryOff = L10nKey(rawValue: "settings.chat_send_im_typing_indicators_summary_off")
+        public static let chatSendImTypingIndicatorsSummaryOn = L10nKey(rawValue: "settings.chat_send_im_typing_indicators_summary_on")
+        public static let chatSendImTypingIndicatorsTitle = L10nKey(rawValue: "settings.chat_send_im_typing_indicators_title")
+        public static let chatSendLocalTypingIndicatorsSummaryOff = L10nKey(rawValue: "settings.chat_send_local_typing_indicators_summary_off")
+        public static let chatSendLocalTypingIndicatorsSummaryOn = L10nKey(rawValue: "settings.chat_send_local_typing_indicators_summary_on")
+        public static let chatSendLocalTypingIndicatorsTitle = L10nKey(rawValue: "settings.chat_send_local_typing_indicators_title")
         public static let sessionInfo = L10nKey(rawValue: "settings.session_info")
         public static let shadowsLighting = L10nKey(rawValue: "settings.shadows_lighting")
         public static let sharedMedia = L10nKey(rawValue: "settings.shared_media")
@@ -643,7 +652,7 @@ public enum LocalizedStrings {
         public static let timestampsChat = L10nKey(rawValue: "settings.timestamps_chat")
         public static let translateChat = L10nKey(rawValue: "settings.translate_chat")
         public static let voiceIndicator = L10nKey(rawValue: "settings.voice_indicator")
-        public static let allKeys: [L10nKey] = [advancedTechnical, audioMusicStream, autoplayMedia, autoresponseAway, autoresponseState, avatarComplexity, bandwidthLimit, batterySaver, browsePacks, cacheAndStorage, cacheCapacityMeter, cacheLocation, cacheSizeLimit, chatAndIm, chatChannelCommands, chatLogs, clearAll, clearCacheOnExit, clearHistory, colourPack, colourPalette, compactDensity, connectionDiagnostics, disconnect, diskCache, drawDistance, frameRateCap, graphicsAndPerformance, graphicsQuality, keepImLogs, keepLandmark, largeTypeContrast, layoutPack, mapTiles, markRead, masterVolume, maturityRating, meshCache, muteBlockList, navLayout, networkAndStorage, openCacheManager, openChat, openMedia, openMuteList, playStream, previewAll, privacyAndSafety, purgeDiskCache, rebuildNow, recent, reconnectGrid, releaseNotes, reportBug, restrainedLove, runProbe, savePreferences, scriptedPermissions, scripts, sendTyping, sessionInfo, shadowsLighting, sharedMedia, showAsOnline, simCircuit, simpleFriendly, soundAndVoice, soundCache, systemMatch, tcpTls, telemetryVerbosity, textureCache, timestampsChat, translateChat, voiceIndicator]
+        public static let allKeys: [L10nKey] = [chatPlayTypingAnimationSummaryOff, chatPlayTypingAnimationSummaryOn, chatPlayTypingAnimationTitle, chatSendImTypingIndicatorsSummaryOff, chatSendImTypingIndicatorsSummaryOn, chatSendImTypingIndicatorsTitle, chatSendLocalTypingIndicatorsSummaryOff, chatSendLocalTypingIndicatorsSummaryOn, chatSendLocalTypingIndicatorsTitle, advancedTechnical, audioMusicStream, autoplayMedia, autoresponseAway, autoresponseState, avatarComplexity, bandwidthLimit, batterySaver, browsePacks, cacheAndStorage, cacheCapacityMeter, cacheLocation, cacheSizeLimit, chatAndIm, chatChannelCommands, chatLogs, clearAll, clearCacheOnExit, clearHistory, colourPack, colourPalette, compactDensity, connectionDiagnostics, disconnect, diskCache, drawDistance, frameRateCap, graphicsAndPerformance, graphicsQuality, keepImLogs, keepLandmark, largeTypeContrast, layoutPack, mapTiles, markRead, masterVolume, maturityRating, meshCache, muteBlockList, navLayout, networkAndStorage, openCacheManager, openChat, openMedia, openMuteList, playStream, previewAll, privacyAndSafety, purgeDiskCache, rebuildNow, recent, reconnectGrid, releaseNotes, reportBug, restrainedLove, runProbe, savePreferences, scriptedPermissions, scripts, sendTyping, sessionInfo, shadowsLighting, sharedMedia, showAsOnline, simCircuit, simpleFriendly, soundAndVoice, soundCache, systemMatch, tcpTls, telemetryVerbosity, textureCache, timestampsChat, translateChat, voiceIndicator]
     }
 
     public enum Teleport {
