@@ -1029,3 +1029,161 @@ extension ClientAoPoseStandPreset {
         }
     }
 }
+
+// Mirror cycle 910 (iOS), landed cycle 911: Pose Stand sheet
+// mount + AO dispatch reconciliation. s1751 landed
+// PoseStandController, c909 prefs/labels, s1754 the xcstrings x11, s1755 the sheet
+// bridge/labels/prefs; still owed: the arbitration
+// + dispatch seam and reconciliation
+// with the older ClientAoPoseStandPreset sheet in
+// AvatarHealthSheetView -- two pose-stand surfaces
+// must not both drive AgentAnimation. This policy is
+// that single arbitration + dispatch seam, pure so
+// the sheet view stays a renderer of its output.
+// iOS parameters: touch, single window (one sheet
+// owner at a time, replace never stack), safe-area
+// sheet, 44 pt touch floor, strict lifecycle (no
+// dispatch while backgrounded; coalesce to latest).
+// No new strings: announcements reuse PoseStandLabels.
+
+/// Which surface currently owns pose-stand presentation.
+/// The legacy ClientAo preset sheet may still present,
+/// but its selections route through PoseStandController
+/// like the new sheet -- it never dispatches directly.
+enum PoseStandSheetOwner910: Equatable {
+    case none
+    case poseStand
+    case legacyClientAoPreset
+}
+
+struct PoseStandSheetMountPlan910: Equatable {
+    var owner: PoseStandSheetOwner910
+    /// True when presenting replaces the other sheet
+    /// instead of stacking a second sheet on it.
+    var replacesExisting: Bool
+    /// Always true: whichever sheet is up, stance/AO
+    /// effects come only from PoseStandController
+    /// transitions through the dispatcher below.
+    var routesThroughController: Bool
+    /// Swipe-down / backdrop dismissal never stops an
+    /// active stand; only the explicit stop control,
+    /// region change, disconnect, or Body Shape Studio
+    /// close (auto-stand only) deactivate. Reopening
+    /// the sheet reflects live state, no re-activate.
+    var dismissalDeactivatesStand: Bool
+}
+
+enum PoseStandSheetReconcile910 {
+    static let minimumTouchTargetPoints: Double = 44
+
+    static func mountPlan(
+        current: PoseStandSheetOwner910,
+        requested: PoseStandSheetOwner910
+    ) -> PoseStandSheetMountPlan910 {
+        PoseStandSheetMountPlan910(
+            owner: requested,
+            replacesExisting: current != .none
+                && requested != .none
+                && current != requested,
+            routesThroughController: true,
+            dismissalDeactivatesStand: false)
+    }
+
+    /// Ordered side effects for one controller
+    /// transition. Ordering is the reconciliation
+    /// contract: pausing AO precedes animation stops/
+    /// starts (AO must not re-assert a stance the
+    /// stand just stopped), restoring AO follows the
+    /// stance stop (AO resumes only once the stand
+    /// released the avatar), local-preview swap next,
+    /// persistence last so a crash mid-dispatch never
+    /// records a stance that was not dispatched.
+    static func effects(
+        for transition: PoseStandTransition
+    ) -> [PoseStandDispatchEffect910] {
+        var effects: [PoseStandDispatchEffect910] = []
+        if transition.aoEnabledChange == false {
+            effects.append(.setAoEnabled(false))
+        }
+        for update in transition.animationUpdates {
+            effects.append(.animation(
+                id: update.animationId,
+                start: update.start))
+        }
+        if transition.aoEnabledChange == true {
+            effects.append(.setAoEnabled(true))
+        }
+        if transition.clearLocalPreview {
+            effects.append(.clearLocalPreview)
+        }
+        if let preview = transition.localPreviewAnimationId {
+            effects.append(.localPreview(id: preview))
+        }
+        effects.append(.persistPreferences)
+        return effects
+    }
+}
+
+enum PoseStandDispatchEffect910: Equatable {
+    case setAoEnabled(Bool)
+    case animation(id: UUID, start: Bool)
+    case localPreview(id: UUID)
+    case clearLocalPreview
+    case persistPreferences
+}
+
+struct PoseStandDispatchPlan910: Equatable {
+    /// Caller-monotonic sequence, starting at 1. The
+    /// dispatcher drops stale/duplicate plans, so a
+    /// SwiftUI onAppear double-fire or a sheet
+    /// re-present can never dispatch a transition
+    /// twice.
+    var sequence: Int
+    var effects: [PoseStandDispatchEffect910]
+}
+
+/// Stateful gate between controller transitions and
+/// the session/AO/preview callers. While the scene is
+/// not active (background/inactive) plans are deferred
+/// and coalesced to the latest only -- iOS may suspend
+/// the process, and replaying every queued stance on
+/// foreground would flap AgentAnimation; only the
+/// newest state matters. Flush on becoming active.
+struct PoseStandDispatcher910: Equatable {
+    private(set) var lastAppliedSequence = 0
+    private(set) var pending: PoseStandDispatchPlan910?
+
+    /// Returns effects to dispatch now (empty when the
+    /// plan is stale/duplicate or deferred).
+    mutating func submit(
+        _ plan: PoseStandDispatchPlan910,
+        sceneActive: Bool
+    ) -> [PoseStandDispatchEffect910] {
+        guard plan.sequence > lastAppliedSequence,
+            plan.sequence > (pending?.sequence ?? 0)
+        else { return [] }
+        guard sceneActive else {
+            pending = plan
+            return []
+        }
+        pending = nil
+        lastAppliedSequence = plan.sequence
+        return plan.effects
+    }
+
+    /// Scene became active: dispatch the coalesced
+    /// latest deferred plan, if any, exactly once.
+    mutating func flushOnForeground()
+        -> [PoseStandDispatchEffect910]
+    {
+        guard let plan = pending,
+            plan.sequence > lastAppliedSequence
+        else {
+            pending = nil
+            return []
+        }
+        pending = nil
+        lastAppliedSequence = plan.sequence
+        return plan.effects
+    }
+}

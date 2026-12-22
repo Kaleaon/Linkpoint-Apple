@@ -534,3 +534,121 @@ final class PoseStandPresetBridgeTests: XCTestCase {
             ClientAoPoseStandPreset.catalog.count, 11)
     }
 }
+
+final class PoseStandSheetReconcile910Tests: XCTestCase {
+    func testSheetOwnersReplaceNeverStack() {
+        let swap = PoseStandSheetReconcile910.mountPlan(
+            current: .legacyClientAoPreset,
+            requested: .poseStand)
+        XCTAssertEqual(swap.owner, .poseStand)
+        XCTAssertTrue(swap.replacesExisting)
+        let same = PoseStandSheetReconcile910.mountPlan(
+            current: .poseStand, requested: .poseStand)
+        XCTAssertFalse(same.replacesExisting)
+        let dismiss = PoseStandSheetReconcile910.mountPlan(
+            current: .poseStand, requested: .none)
+        XCTAssertFalse(dismiss.replacesExisting)
+    }
+
+    func testBothSheetsRouteThroughControllerAndDismissalKeepsStand() {
+        for owner in [PoseStandSheetOwner910.poseStand,
+                      .legacyClientAoPreset] {
+            let plan = PoseStandSheetReconcile910.mountPlan(
+                current: .none, requested: owner)
+            XCTAssertTrue(plan.routesThroughController)
+            XCTAssertFalse(plan.dismissalDeactivatesStand)
+        }
+        XCTAssertEqual(
+            PoseStandSheetReconcile910
+                .minimumTouchTargetPoints, 44)
+    }
+
+    func testActivatePausesAoBeforeAnimations() {
+        let controller = PoseStandController()
+        let other = UUID()
+        let transition = controller.activate(
+            currentAoEnabled: true,
+            activeAvatarAnimations: [other, other],
+            connected: true)
+        XCTAssertEqual(
+            PoseStandSheetReconcile910.effects(for: transition),
+            [.setAoEnabled(false),
+             .animation(id: other, start: false),
+             .animation(
+                id: PoseStandStance.tPose.animationId,
+                start: true),
+             .clearLocalPreview,
+             .persistPreferences])
+    }
+
+    func testDeactivateStopsStanceBeforeRestoringAo() {
+        let controller = PoseStandController()
+        _ = controller.activate(
+            currentAoEnabled: true, connected: true)
+        let transition = controller.deactivate(connected: true)
+        XCTAssertEqual(
+            PoseStandSheetReconcile910.effects(for: transition),
+            [.animation(
+                id: PoseStandStance.tPose.animationId,
+                start: false),
+             .setAoEnabled(true),
+             .clearLocalPreview,
+             .persistPreferences])
+    }
+
+    func testOfflineActivatePreviewsWithoutPackets() {
+        let controller = PoseStandController()
+        let transition = controller.activate(
+            stance: .neutralSit,
+            currentAoEnabled: false,
+            connected: false)
+        XCTAssertEqual(
+            PoseStandSheetReconcile910.effects(for: transition),
+            [.localPreview(
+                id: PoseStandStance.neutralSit.animationId),
+             .persistPreferences])
+    }
+
+    func testDispatcherDropsStaleAndDuplicatePlans() {
+        var dispatcher = PoseStandDispatcher910()
+        let plan = PoseStandDispatchPlan910(
+            sequence: 2, effects: [.persistPreferences])
+        XCTAssertEqual(
+            dispatcher.submit(plan, sceneActive: true),
+            [.persistPreferences])
+        XCTAssertTrue(
+            dispatcher.submit(plan, sceneActive: true).isEmpty)
+        XCTAssertTrue(dispatcher.submit(
+            PoseStandDispatchPlan910(
+                sequence: 1, effects: [.clearLocalPreview]),
+            sceneActive: true).isEmpty)
+    }
+
+    func testBackgroundDefersAndCoalescesToLatest() {
+        var dispatcher = PoseStandDispatcher910()
+        XCTAssertTrue(dispatcher.submit(
+            PoseStandDispatchPlan910(
+                sequence: 1, effects: [.clearLocalPreview]),
+            sceneActive: false).isEmpty)
+        XCTAssertTrue(dispatcher.submit(
+            PoseStandDispatchPlan910(
+                sequence: 2, effects: [.persistPreferences]),
+            sceneActive: false).isEmpty)
+        XCTAssertEqual(dispatcher.flushOnForeground(),
+                       [.persistPreferences])
+        XCTAssertTrue(dispatcher.flushOnForeground().isEmpty)
+    }
+
+    func testForegroundSubmitSupersedesPending() {
+        var dispatcher = PoseStandDispatcher910()
+        _ = dispatcher.submit(
+            PoseStandDispatchPlan910(
+                sequence: 1, effects: [.clearLocalPreview]),
+            sceneActive: false)
+        XCTAssertEqual(dispatcher.submit(
+            PoseStandDispatchPlan910(
+                sequence: 2, effects: [.persistPreferences]),
+            sceneActive: true), [.persistPreferences])
+        XCTAssertTrue(dispatcher.flushOnForeground().isEmpty)
+    }
+}
