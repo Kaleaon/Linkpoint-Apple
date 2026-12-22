@@ -1090,3 +1090,115 @@ final class ChatTypingToggleLabelsTests: XCTestCase {
         }
     }
 }
+
+
+final class ChatTypingPreferencePolicyTests: XCTestCase {
+    func testDefaultsAllOnAndKeysVerbatim() {
+        let prefs = ChatTypingPreferences()
+        XCTAssertTrue(prefs.playAnimation)
+        XCTAssertTrue(prefs.sendLocal)
+        XCTAssertTrue(prefs.sendIm)
+        XCTAssertEqual(
+            ChatTypingPreferences.Key.playAnimation,
+            "play_typing_animation"
+        )
+        XCTAssertEqual(
+            ChatTypingPreferences.Key.sendLocal,
+            "send_local_typing_indicators"
+        )
+        XCTAssertEqual(
+            ChatTypingPreferences.Key.sendIm,
+            "send_im_typing_indicators"
+        )
+    }
+
+    func testStoredRoundTripAndMissingKeysDefaultOn() {
+        let stored = ChatTypingPreferences(
+            stored: ["send_im_typing_indicators": false]
+        )
+        XCTAssertTrue(stored.playAnimation)
+        XCTAssertTrue(stored.sendLocal)
+        XCTAssertFalse(stored.sendIm)
+        XCTAssertEqual(
+            ChatTypingPreferences(stored: stored.storedValues),
+            stored
+        )
+        XCTAssertEqual(
+            ChatTypingPreferences(stored: ["unrelated": false]),
+            ChatTypingPreferences()
+        )
+    }
+
+    func testStartGatedPerChannelStopNeverGated() {
+        var prefs = ChatTypingPreferences()
+        prefs.sendLocal = false
+        XCTAssertFalse(ChatTypingPreferencePolicy.shouldSendTyping(
+            channel: .localChat, isTyping: true, preferences: prefs
+        ))
+        XCTAssertTrue(ChatTypingPreferencePolicy.shouldSendTyping(
+            channel: .localChat, isTyping: false, preferences: prefs
+        ))
+        XCTAssertTrue(ChatTypingPreferencePolicy.shouldSendTyping(
+            channel: .instantMessage, isTyping: true, preferences: prefs
+        ))
+        prefs.sendIm = false
+        XCTAssertFalse(ChatTypingPreferencePolicy.shouldSendTyping(
+            channel: .instantMessage, isTyping: true, preferences: prefs
+        ))
+        XCTAssertTrue(ChatTypingPreferencePolicy.shouldSendTyping(
+            channel: .instantMessage, isTyping: false, preferences: prefs
+        ))
+    }
+
+    func testAnimationGatedByToggleAndLocalTyping() {
+        var prefs = ChatTypingPreferences()
+        XCTAssertTrue(ChatTypingPreferencePolicy.shouldPlayAnimation(
+            isTypingLocally: true, preferences: prefs
+        ))
+        XCTAssertFalse(ChatTypingPreferencePolicy.shouldPlayAnimation(
+            isTypingLocally: false, preferences: prefs
+        ))
+        prefs.playAnimation = false
+        XCTAssertFalse(ChatTypingPreferencePolicy.shouldPlayAnimation(
+            isTypingLocally: true, preferences: prefs
+        ))
+    }
+
+    func testDisableMidTypingOwesStopsEnableOwesNothing() {
+        let on = ChatTypingPreferences()
+        var off = on
+        off.sendLocal = false
+        off.sendIm = false
+        off.playAnimation = false
+        XCTAssertEqual(
+            ChatTypingPreferencePolicy.transitionActions(
+                from: on, to: off,
+                activeChannels: [.localChat, .instantMessage],
+                animationPlaying: true
+            ),
+            [.sendStop(.localChat), .sendStop(.instantMessage),
+             .stopAnimation]
+        )
+        XCTAssertEqual(
+            ChatTypingPreferencePolicy.transitionActions(
+                from: on, to: off,
+                activeChannels: [], animationPlaying: false
+            ),
+            []
+        )
+        XCTAssertEqual(
+            ChatTypingPreferencePolicy.transitionActions(
+                from: off, to: on,
+                activeChannels: [.localChat], animationPlaying: true
+            ),
+            []
+        )
+        XCTAssertEqual(
+            ChatTypingPreferencePolicy.transitionActions(
+                from: on, to: on,
+                activeChannels: [.localChat], animationPlaying: true
+            ),
+            []
+        )
+    }
+}

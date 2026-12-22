@@ -1124,3 +1124,129 @@ struct ChatTypingToggleLabels: Equatable {
         return trimmed
     }
 }
+
+// MARK: - ChatTypingPreferencePolicy (mirror cycle 892)
+//
+// Android 546aec92 added three outgoing-typing preference toggles
+// (play typing animation, send local-chat typing status, send IM
+// typing notifications; all default on, matching official viewer
+// PlayTypingAnim / Firestorm FSSendTypingState). Cycle 891 landed
+// the iOS label seam (ChatTypingToggleLabels, 9 keys x11); the
+// preference store and session wiring were owed. This is that
+// owed piece as a pure policy: stored values, gating decisions,
+// and the stop-on-disable transition. No packet is sent here and
+// no protocol behaviour is invented — callers map `.sendStop`
+// onto the existing typing-stop send they already own.
+//
+// iOS parameters: single-window Settings form, 44 pt touch
+// toggles with safe areas, VoiceOver title + on/off summary from
+// ChatTypingToggleLabels; persistence via the app preference
+// store (UserDefaults) at landing. iOS lifecycle: backgrounding
+// must always be able to send a stop, so a stop is never gated
+// by these preferences — only a start is.
+
+/// The three outgoing-typing preferences, all default on.
+struct ChatTypingPreferences: Equatable {
+    var playAnimation = true
+    var sendLocal = true
+    var sendIm = true
+
+    /// Android Prefs keys, verbatim, so a shared/exported
+    /// preference set means the same thing on both shells.
+    enum Key {
+        static let playAnimation = "play_typing_animation"
+        static let sendLocal = "send_local_typing_indicators"
+        static let sendIm = "send_im_typing_indicators"
+    }
+
+    /// Missing keys keep the default (on); only an explicitly
+    /// stored value overrides it. Unknown keys are ignored.
+    init(stored: [String: Bool] = [:]) {
+        if let value = stored[Key.playAnimation] {
+            playAnimation = value
+        }
+        if let value = stored[Key.sendLocal] {
+            sendLocal = value
+        }
+        if let value = stored[Key.sendIm] {
+            sendIm = value
+        }
+    }
+
+    var storedValues: [String: Bool] {
+        [
+            Key.playAnimation: playAnimation,
+            Key.sendLocal: sendLocal,
+            Key.sendIm: sendIm,
+        ]
+    }
+}
+
+enum ChatTypingChannel: Equatable, Hashable {
+    case localChat
+    case instantMessage
+}
+
+/// What a preference change obliges the session layer to do for
+/// typing state that is already on the wire / on screen.
+enum ChatTypingTransitionAction: Equatable, Hashable {
+    case sendStop(ChatTypingChannel)
+    case stopAnimation
+}
+
+enum ChatTypingPreferencePolicy {
+    /// A typing *start* is gated by the channel preference; a
+    /// *stop* is always allowed, so disabling a toggle (or
+    /// backgrounding the app) can never trap a stale indicator
+    /// on the other resident's screen.
+    static func shouldSendTyping(
+        channel: ChatTypingChannel,
+        isTyping: Bool,
+        preferences: ChatTypingPreferences
+    ) -> Bool {
+        guard isTyping else { return true }
+        switch channel {
+        case .localChat:
+            return preferences.sendLocal
+        case .instantMessage:
+            return preferences.sendIm
+        }
+    }
+
+    /// The avatar typing animation plays only while composing
+    /// in local chat and only when its toggle is on; stopping
+    /// the animation is likewise never gated.
+    static func shouldPlayAnimation(
+        isTypingLocally: Bool,
+        preferences: ChatTypingPreferences
+    ) -> Bool {
+        isTypingLocally && preferences.playAnimation
+    }
+
+    /// Actions owed when preferences change mid-typing: every
+    /// channel that was just disabled while its indicator is
+    /// active gets exactly one stop, and disabling the
+    /// animation while it is playing stops it. Enabling a
+    /// toggle mid-composition sends nothing by itself — the
+    /// next keystroke's start decision picks it up.
+    static func transitionActions(
+        from old: ChatTypingPreferences,
+        to new: ChatTypingPreferences,
+        activeChannels: Set<ChatTypingChannel>,
+        animationPlaying: Bool
+    ) -> [ChatTypingTransitionAction] {
+        var actions: [ChatTypingTransitionAction] = []
+        if old.sendLocal, !new.sendLocal,
+           activeChannels.contains(.localChat) {
+            actions.append(.sendStop(.localChat))
+        }
+        if old.sendIm, !new.sendIm,
+           activeChannels.contains(.instantMessage) {
+            actions.append(.sendStop(.instantMessage))
+        }
+        if old.playAnimation, !new.playAnimation, animationPlaying {
+            actions.append(.stopAnimation)
+        }
+        return actions
+    }
+}
