@@ -2122,4 +2122,15 @@ final class AvatarPrefetchCapTests: XCTestCase {
             ReactivePreloadingPolicy.avatarPrefetchMaxAvatars(
                 isConstrainedTier: true), 8)
     }
+
+    @MainActor
+    func testStoreStarterReturnsFalseWithoutEngine() {
+        let store = RenderingSettingsStore()
+        XCTAssertNil(store.backgroundCacheEngine)
+        XCTAssertFalse(
+            store.startAvatarPrefetcher(
+                sceneProvider: { nil },
+                selfIdProvider: { nil },
+                hooks: AvatarPrefetchHooks()))
+    }
 }

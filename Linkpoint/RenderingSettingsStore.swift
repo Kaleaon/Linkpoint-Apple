@@ -527,13 +527,47 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
 
     /// Avatar-prefetch cap for the current tier
     /// (constrained 8, default 24). The background-
-    /// cache prefetcher now takes this as its live
+    /// cache prefetcher takes this as its live
     /// maxAvatarsProvider (mirror cycle 901, re-read
-    /// every poll); the live scene caller that starts
-    /// the prefetcher is still owed, none claimed.
+    /// every poll); startAvatarPrefetcher below is
+    /// the store starter that hands it over (s1745).
     var avatarPrefetchMaxAvatars: Int {
         ReactivePreloadingPolicy.avatarPrefetchMaxAvatars(
             isConstrainedTier: isConstrainedDeviceTier)
+    }
+
+    /// Starts the background-cache avatar prefetcher
+    /// with the reactive cap as its live provider.
+    /// Returns false when no background cache engine
+    /// is live yet, so the scene caller can retry
+    /// after cache setup instead of assuming a
+    /// start. The provider recomputes the tier cap
+    /// directly (no self capture): the poll timer
+    /// runs on a utility queue, off this store's
+    /// main actor. The live scene adapter + hooks
+    /// caller is still owed, none claimed.
+    @discardableResult
+    func startAvatarPrefetcher(
+        sceneProvider: @escaping () -> BackgroundAssetSceneSource?,
+        selfIdProvider: @escaping () -> UUID?,
+        hooks: AvatarPrefetchHooks,
+        pollIntervalMs: Int64 =
+            BackgroundAssetCacheEngine.defaultPrefetchPollMs
+    ) -> Bool {
+        guard let backgroundCacheEngine else { return false }
+        backgroundCacheEngine.startAvatarPrefetcher(
+            sceneProvider: sceneProvider,
+            selfIdProvider: selfIdProvider,
+            hooks: hooks,
+            pollIntervalMs: pollIntervalMs,
+            maxAvatarsProvider: {
+                ReactivePreloadingPolicy
+                    .avatarPrefetchMaxAvatars(
+                        isConstrainedTier:
+                            DeviceTierPolicy.classify(.current())
+                            == .constrained)
+            })
+        return true
     }
 
     /// Pushes the reactive gate into the preloader
