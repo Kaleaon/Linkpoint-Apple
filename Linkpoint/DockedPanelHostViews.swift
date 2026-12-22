@@ -4499,3 +4499,221 @@ struct DesktopLoginModalContainerView<Content: View>:
                 .loginModalBackdropIdentifier)
     }
 }
+
+// MARK: - Desktop menu bar (session 1781)
+//
+// SwiftUI DesktopMenuBar consuming the s1777
+// DesktopChromePresentation seam + s1776
+// DesktopChromeLabels + s1775 chrome model,
+// translated from Android DesktopChrome.kt
+// @b49dea25 (DesktopMenuBar :109-138, menu buttons
+// row :146-347, telemetry strip :350-427). The host
+// renders this iff DesktopChromeState.enabled
+// (DesktopModeGate, Android Root.kt:1330); the view
+// does not re-gate. Bar height/padding/spacing and
+// identifiers are the seam's verbatim Android
+// dp-as-points / testTags -- 32pt chrome height is
+// the desktop contract, not a touch-target claim.
+// Caller owns state, telemetry, labels, and every
+// dispatch target; no navigation invented here.
+// Taskbar view + Root wiring still owed.
+// UNVERIFIED-ON-APPLE.
+struct DesktopMenuBarView: View {
+    let state: DesktopChromeState
+    let telemetry: DesktopTelemetryPresentation
+    var labels: DesktopChromeLabels = .english
+    var onMenuAction: (DesktopMenuAction) -> Void = { _ in }
+    var onToggleFloater: (String) -> Void = { _ in }
+    var onOpenBalance: () -> Void = {}
+    var onOpenAppearance: () -> Void = {}
+
+    /// Android dispatchAction (:163-168):
+    /// ToggleFloater routes to the floater toggle,
+    /// every other action to the menu handler.
+    static func dispatch(
+        _ action: DesktopMenuAction,
+        onMenuAction: (DesktopMenuAction) -> Void,
+        onToggleFloater: (String) -> Void
+    ) {
+        if case .toggleFloater(let floaterId) = action {
+            onToggleFloater(floaterId)
+        } else {
+            onMenuAction(action)
+        }
+    }
+
+    var body: some View {
+        HStack(
+            spacing: CGFloat(
+                DesktopChromePresentation.chromeSpacingPt)
+        ) {
+            menuButtonsRow
+            telemetryStrip
+        }
+        .padding(
+            .horizontal,
+            CGFloat(
+                DesktopChromePresentation
+                    .menuBarHorizontalPaddingPt))
+        .frame(
+            maxWidth: .infinity,
+            minHeight: CGFloat(
+                DesktopChromePresentation.menuBarHeightPt),
+            maxHeight: CGFloat(
+                DesktopChromePresentation.menuBarHeightPt))
+        .background(.regularMaterial)
+        .accessibilityIdentifier(
+            DesktopChromePresentation.menuBarIdentifier)
+    }
+
+    private var menuButtonsRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 2) {
+                ForEach(
+                    DesktopMenuId.allCases, id: \.self
+                ) { menu in
+                    Menu {
+                        ForEach(
+                            DesktopChromeModel.menuItems(
+                                for: menu,
+                                floaters: state.floaters),
+                            id: \.id
+                        ) { item in
+                            menuItem(item)
+                        }
+                    } label: {
+                        Text(menu.label)
+                            .lineLimit(1)
+                            .padding(.horizontal, 8)
+                            .frame(
+                                minHeight: CGFloat(
+                                    DesktopChromePresentation
+                                        .menuBarHeightPt))
+                    }
+                    .accessibilityIdentifier(
+                        DesktopChromePresentation
+                            .menuHeaderIdentifier(menu))
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityIdentifier(
+            DesktopChromePresentation
+                .menuButtonsRowIdentifier)
+    }
+
+    @ViewBuilder
+    private func menuItem(
+        _ item: DesktopMenuItemSpec
+    ) -> some View {
+        if item.isSeparator {
+            Divider()
+        } else {
+            Button {
+                if let action = item.action {
+                    Self.dispatch(
+                        action,
+                        onMenuAction: onMenuAction,
+                        onToggleFloater: onToggleFloater)
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    if item.checked != nil {
+                        if item.checked == true {
+                            Image(systemName: "checkmark")
+                                .accessibilityLabel(
+                                    labels.floaterOpen)
+                        } else {
+                            Image(systemName: "checkmark")
+                                .opacity(0)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                    Text(item.label)
+                        .lineLimit(1)
+                    if let shortcut = item.shortcutLabel,
+                       !shortcut.trimmingCharacters(
+                           in: .whitespacesAndNewlines)
+                           .isEmpty {
+                        Spacer()
+                        Text(shortcut)
+                            .font(
+                                .system(
+                                    size: 10,
+                                    design: .monospaced))
+                            .lineLimit(1)
+                    }
+                }
+                .frame(
+                    minWidth: CGFloat(
+                        DesktopChromePresentation
+                            .dropdownMinWidthPt),
+                    minHeight: CGFloat(
+                        DesktopChromePresentation
+                            .dropdownItemMinHeightPt),
+                    alignment: .leading)
+            }
+            .disabled(!item.isInteractive)
+            .accessibilityIdentifier(
+                DesktopChromePresentation
+                    .menuItemIdentifier(item))
+        }
+    }
+
+    private var telemetryStrip: some View {
+        HStack(
+            spacing: CGFloat(
+                DesktopChromePresentation.chromeSpacingPt)
+        ) {
+            Button(action: onOpenBalance) {
+                Text(telemetry.balanceText)
+                    .font(
+                        .system(
+                            size: 11, weight: .semibold,
+                            design: .monospaced))
+                    .lineLimit(1)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 2)
+            }
+            .accessibilityIdentifier(
+                DesktopChromePresentation.balanceIdentifier)
+            Text(telemetry.regionText)
+                .font(.system(size: 11))
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(
+                    maxWidth: CGFloat(
+                        DesktopChromePresentation
+                            .regionMaxWidthPt),
+                    alignment: .leading)
+                .accessibilityIdentifier(
+                    DesktopChromePresentation.regionIdentifier)
+            Text(telemetry.fpsText)
+                .font(
+                    .system(
+                        size: 11, design: .monospaced))
+                .lineLimit(1)
+                .accessibilityIdentifier(
+                    DesktopChromePresentation.fpsIdentifier)
+            Text(telemetry.clockText)
+                .font(
+                    .system(
+                        size: 11, design: .monospaced))
+                .lineLimit(1)
+                .accessibilityIdentifier(
+                    DesktopChromePresentation.clockIdentifier)
+            Button(action: onOpenAppearance) {
+                Image(systemName: "paintpalette")
+                    .accessibilityLabel(
+                        telemetry.themeStudioLabel)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 2)
+            }
+            .accessibilityIdentifier(
+                DesktopChromePresentation
+                    .themeTriggerIdentifier)
+        }
+        .accessibilityIdentifier(
+            DesktopChromePresentation.statusStripIdentifier)
+    }
+}

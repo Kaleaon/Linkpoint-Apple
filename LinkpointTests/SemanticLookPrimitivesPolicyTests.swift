@@ -1457,3 +1457,43 @@ final class DesktopModalOverlayPolicyTests: XCTestCase {
             "desktop_floater_modal_close_cd")
     }
 }
+
+// Session 1781: desktop menu bar view contract.
+final class DesktopMenuBarViewTests: XCTestCase {
+    func testDesktopMenuBarDispatchRouting() {
+        var menuActions: [DesktopMenuAction] = []
+        var toggled: [String] = []
+        DesktopMenuBarView.dispatch(
+            .toggleFloater("inventory"),
+            onMenuAction: { menuActions.append($0) },
+            onToggleFloater: { toggled.append($0) })
+        DesktopMenuBarView.dispatch(
+            .openPreferences,
+            onMenuAction: { menuActions.append($0) },
+            onToggleFloater: { toggled.append($0) })
+        XCTAssertEqual(toggled, ["inventory"])
+        XCTAssertEqual(menuActions, [.openPreferences])
+    }
+
+    func testDesktopMenuBarMetricsAndIdentifiers() {
+        typealias P = DesktopChromePresentation
+        XCTAssertEqual(P.menuBarHeightPt, 32)
+        XCTAssertEqual(P.menuBarHorizontalPaddingPt, 6)
+        XCTAssertEqual(P.dropdownMinWidthPt, 216)
+        XCTAssertEqual(P.dropdownItemMinHeightPt, 32)
+        XCTAssertEqual(P.regionMaxWidthPt, 180)
+        XCTAssertEqual(P.menuBarIdentifier, "desktop_menu_bar")
+        XCTAssertEqual(
+            P.menuButtonsRowIdentifier,
+            "desktop_menu_buttons_row")
+        XCTAssertEqual(
+            P.statusStripIdentifier,
+            "desktop_menu_status_strip")
+        XCTAssertEqual(
+            DesktopMenuId.allCases.map(\.label),
+            ["File", "Edit", "View", "World", "Build", "Help"])
+        XCTAssertEqual(
+            P.menuHeaderIdentifier(.view),
+            "desktop_menu_header_view")
+    }
+}
