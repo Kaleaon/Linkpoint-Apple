@@ -4576,6 +4576,46 @@ final class SessionBridge {
             }
             session.sendTyping(toId: id, typing: typing)
         }
+        // Session 1750: local typing producer caller.
+        socialChatStore.localTypingGateProvider = {
+            [weak self] in
+            guard let self else {
+                return (connected: false,
+                        canSendChat: false)
+            }
+            return (
+                connected: self.lifecycleStore
+                    .hasLiveSession && self.session != nil,
+                canSendChat: !self.commerceInventoryStore
+                    .rlvaRestrictions
+                    .isRestricted("sendchat"))
+        }
+        socialChatStore.onSendLocalTyping = {
+            [weak self] typing in
+            guard let self,
+                  self.lifecycleStore.hasLiveSession,
+                  let session = self.session
+            else { return }
+            session.sendChatLine(
+                text: "",
+                chatType: typing
+                    ? LocalTypingWire.startChatType
+                    : LocalTypingWire.stopChatType,
+                channel: 0
+            ) { _, _ in }
+        }
+        socialChatStore.onTypingAnimation = {
+            [weak self] id, start in
+            guard let session = self?.session,
+                  let uuid = Uuid.companion.parse(
+                      text: id.uuidString.lowercased())
+            else { return }
+            if start {
+                session.startAnimation(animId: uuid)
+            } else {
+                session.stopAnimation(animId: uuid)
+            }
+        }
         socialChatStore.socialActionsGateway = LiveSocialActionsGateway(sessionProvider: { [weak self] in
             self?.session
         })

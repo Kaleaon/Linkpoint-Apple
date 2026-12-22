@@ -1308,3 +1308,76 @@ final class LocalTypingProducerPolicyTests: XCTestCase {
         XCTAssertEqual(typing(&state, false), [])
     }
 }
+
+
+final class LocalTypingProducerCallerTests: XCTestCase {
+    @MainActor
+    func testComposerEdgesDispatchStartAndStopOnce() {
+        let suiteName = "linkpoint.tests.typing.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let store = SocialChatStore(
+            chatLogStore: nil, muteDefaults: defaults)
+        var local: [Bool] = []
+        var anim: [(UUID, Bool)] = []
+        store.onSendLocalTyping = { local.append($0) }
+        store.onTypingAnimation = { anim.append(($0, $1)) }
+        store.localTypingGateProvider = {
+            (connected: true, canSendChat: true)
+        }
+        store.setLocalChatTyping(true)
+        store.setLocalChatTyping(true)
+        XCTAssertEqual(local, [true])
+        XCTAssertEqual(anim.count, 1)
+        XCTAssertEqual(
+            anim.first?.0, LocalTypingWire.defaultAnimationId)
+        XCTAssertEqual(anim.first?.1, true)
+        store.setLocalChatTyping(false)
+        store.setLocalChatTyping(false)
+        XCTAssertEqual(local, [true, false])
+        XCTAssertEqual(anim.count, 2)
+        XCTAssertEqual(anim.last?.1, false)
+    }
+
+    @MainActor
+    func testOfflineStartRetriesAndDisableMidTypingStops() {
+        let suiteName = "linkpoint.tests.typing.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let store = SocialChatStore(
+            chatLogStore: nil, muteDefaults: defaults)
+        var local: [Bool] = []
+        var anim: [Bool] = []
+        var connected = false
+        store.onSendLocalTyping = { local.append($0) }
+        store.onTypingAnimation = { anim.append($1) }
+        store.localTypingGateProvider = {
+            (connected: connected, canSendChat: true)
+        }
+        store.setLocalChatTyping(true)
+        XCTAssertTrue(local.isEmpty)
+        XCTAssertTrue(anim.isEmpty)
+        connected = true
+        store.setLocalChatTyping(true)
+        XCTAssertEqual(local, [true])
+        XCTAssertEqual(anim, [true])
+        var prefs = store.chatTypingPreferences
+        prefs.sendLocal = false
+        prefs.playAnimation = false
+        store.setChatTypingPreferences(prefs)
+        XCTAssertEqual(local, [true, false])
+        XCTAssertEqual(anim, [true, false])
+        store.setLocalChatTyping(false)
+        XCTAssertEqual(local.count, 2)
+        XCTAssertEqual(anim.count, 2)
+    }
+
+    func testWireConstantsMatchAndroid() {
+        XCTAssertEqual(LocalTypingWire.startChatType, 4)
+        XCTAssertEqual(LocalTypingWire.stopChatType, 5)
+        XCTAssertEqual(
+            LocalTypingWire.defaultAnimationId.uuidString
+                .lowercased(),
+            "c541c47f-e0c0-058b-ad1a-d6ae3a4584d9")
+    }
+}

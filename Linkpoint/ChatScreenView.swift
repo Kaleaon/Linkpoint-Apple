@@ -505,6 +505,7 @@ private struct LocalChatPaneView: View {
                     .onKeyPress(.upArrow) { historyKey(previous: true) }
                     .onKeyPress(.downArrow) { historyKey(previous: false) }
                     .onChange(of: draft) { oldValue, newValue in
+                        let effectiveText: String
                         if let replaced = autoReplaceController.handleTextChange(
                             from: oldValue,
                             to: newValue,
@@ -514,9 +515,23 @@ private struct LocalChatPaneView: View {
                             isViewerCommandInput: { isViewerCommandInput($0) }
                         ) {
                             draft = replaced
-                            cancelHistoryRecallIfEdited(replaced)
+                            effectiveText = replaced
                         } else {
-                            cancelHistoryRecallIfEdited(newValue)
+                            effectiveText = newValue
+                        }
+                        cancelHistoryRecallIfEdited(effectiveText)
+                        socialChatStore.setLocalChatTyping(
+                            channel == 0
+                                && !effectiveText
+                                    .trimmingCharacters(
+                                        in: .whitespacesAndNewlines)
+                                    .isEmpty)
+                    }
+                    .onChange(of: composerFocused) {
+                        _, focused in
+                        if !focused {
+                            socialChatStore
+                                .setLocalChatTyping(false)
                         }
                     }
                     .accessibilityIdentifier("local_chat_input_field")

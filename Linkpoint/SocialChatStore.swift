@@ -479,6 +479,20 @@ final class SocialChatStore {
     @ObservationIgnored var onDismissGroupChatInvite: ((GroupChatInviteRow) -> Void)?
     @ObservationIgnored var onSendInstantMessage: ((UUID, String) -> Bool)?
     @ObservationIgnored var onSendImTyping: ((UUID, Bool) -> Void)?
+    /// Session 1750 local typing producer caller:
+    /// SessionBridge binds these to ChatFromViewer
+    /// START/STOP_TYPING ch0 and the AgentAnimation
+    /// start/stop pair; the gate provider reports
+    /// live-session + RLVa sendchat state so offline
+    /// starts stay unmarked and retry (c904).
+    @ObservationIgnored var onSendLocalTyping: ((Bool) -> Void)?
+    @ObservationIgnored var onTypingAnimation: ((UUID, Bool) -> Void)?
+    @ObservationIgnored var localTypingGateProvider:
+        (() -> (connected: Bool, canSendChat: Bool))?
+    /// Client-AO TYPING slot override; nil uses
+    /// LocalTypingWire.defaultAnimationId.
+    @ObservationIgnored var typingAnimationIdProvider:
+        (() -> UUID?)?
     @ObservationIgnored var onLiveDirectMessageToast: (
         (_ id: String, _ partnerId: UUID, _ partnerName: String, _ body: String, _ timestampMs: Int64, _ isMuted: Bool) -> Void
     )?
@@ -486,6 +500,8 @@ final class SocialChatStore {
         (_ id: String, _ groupId: UUID, _ groupName: String, _ senderName: String, _ body: String, _ timestampMs: Int64, _ isMuted: Bool, _ isSnoozed: Bool) -> Void
     )?
     @ObservationIgnored private var activeOutgoingTypingPartners: Set<UUID> = []
+    @ObservationIgnored private var localTypingProducer =
+        LocalTypingProducerState()
     @ObservationIgnored private var visibleImPartnerIds: Set<UUID> = []
     @ObservationIgnored private var visibleGroupIds: Set<UUID> = []
     @ObservationIgnored private var sendTypingAccountKey: String?
@@ -1103,11 +1119,10 @@ final class SocialChatStore {
     }
 
     /// Applies the Android 546aec92 typing preferences:
-    /// persists them and, when sendIm is disabled while
-    /// an IM typing indicator is active, flushes its
-    /// stop immediately (c892 transition policy). Local
-    /// chat and animation have no iOS producer yet, so
-    /// their channels are never active here.
+    /// persists them and flushes matching stops
+    /// immediately when a channel is disabled
+    /// mid-typing (c892 IM transition; c904 local/
+    /// animation producer, wired s1750).
     func setChatTypingPreferences(
         _ preferences: ChatTypingPreferences
     ) {
@@ -1124,6 +1139,46 @@ final class SocialChatStore {
             animationPlaying: false)
         if actions.contains(.sendStop(.instantMessage)) {
             flushActiveOutgoingTypingStops()
+        }
+        let gate = localTypingGateProvider?()
+            ?? (connected: false, canSendChat: false)
+        dispatchLocalTypingActions(
+            localTypingProducer.preferencesChanged(
+                from: old, to: preferences,
+                connected: gate.connected,
+                canSendChat: gate.canSendChat))
+    }
+
+    /// Composer typing edge for local chat (s1750):
+    /// drives the c904 producer with the live gate
+    /// and dispatches its actions to SessionBridge.
+    func setLocalChatTyping(_ typing: Bool) {
+        let gate = localTypingGateProvider?()
+            ?? (connected: false, canSendChat: false)
+        dispatchLocalTypingActions(
+            localTypingProducer.setTyping(
+                typing,
+                preferences: chatTypingPreferences,
+                connected: gate.connected,
+                canSendChat: gate.canSendChat,
+                animationId: typingAnimationIdProvider?()
+                    ?? LocalTypingWire.defaultAnimationId))
+    }
+
+    private func dispatchLocalTypingActions(
+        _ actions: [LocalTypingProducerAction]
+    ) {
+        for action in actions {
+            switch action {
+            case .sendLocalStart:
+                onSendLocalTyping?(true)
+            case .sendLocalStop:
+                onSendLocalTyping?(false)
+            case .startAnimation(let id):
+                onTypingAnimation?(id, true)
+            case .stopAnimation(let id):
+                onTypingAnimation?(id, false)
+            }
         }
     }
 
@@ -1500,6 +1555,7 @@ final class SocialChatStore {
         typingPeers = []
         clearTypingPeerExpiry()
         activeOutgoingTypingPartners.removeAll()
+        localTypingProducer.disconnect()
         visibleImPartnerIds.removeAll()
         visibleGroupIds.removeAll()
         imTargetPartner = nil

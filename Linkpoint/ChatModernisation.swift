@@ -1315,6 +1315,19 @@ enum ChatTypingPreferencesStore {
 // stop is never trapped; no new i18n keys (c891 labels
 // already cover the toggles x11).
 
+/// Wire constants for the local typing producer,
+/// verbatim Android: ChatType.START_TYPING /
+/// STOP_TYPING (core ImDialog.kt) and
+/// AvatarAnimations.TYPE_ANIM_ID (ANIM_AGENT_TYPE,
+/// core AvatarAppearance.kt).
+enum LocalTypingWire {
+    static let startChatType: Int32 = 4
+    static let stopChatType: Int32 = 5
+    static let defaultAnimationId = UUID(
+        uuidString:
+            "c541c47f-e0c0-058b-ad1a-d6ae3a4584d9")!
+}
+
 enum LocalTypingProducerAction: Equatable {
     case sendLocalStart
     case sendLocalStop

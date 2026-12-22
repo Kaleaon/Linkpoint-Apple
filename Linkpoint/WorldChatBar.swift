@@ -184,11 +184,19 @@
                     effectiveText = newValue
                 }
                 cancelHistoryRecallIfEdited(effectiveText)
+                socialChatStore.setLocalChatTyping(
+                    !effectiveText.trimmingCharacters(
+                        in: .whitespacesAndNewlines)
+                        .isEmpty)
             }
             .onChange(of: isInputFocused) { _, focused in
                 onTextInputFocusChanged(focused)
+                if !focused {
+                    socialChatStore.setLocalChatTyping(false)
+                }
             }
             .onDisappear {
+                socialChatStore.setLocalChatTyping(false)
                 if isInputFocused {
                     onTextInputFocusChanged(false)
                 }
