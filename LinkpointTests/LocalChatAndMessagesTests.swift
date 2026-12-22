@@ -1202,3 +1202,109 @@ final class ChatTypingPreferencePolicyTests: XCTestCase {
         )
     }
 }
+
+final class LocalTypingProducerPolicyTests: XCTestCase {
+    private let anim = UUID(
+        uuidString: "11111111-2222-3333-4444-555555555555")!
+
+    private func typing(
+        _ state: inout LocalTypingProducerState,
+        _ on: Bool,
+        prefs: ChatTypingPreferences = ChatTypingPreferences(),
+        connected: Bool = true,
+        canSendChat: Bool = true
+    ) -> [LocalTypingProducerAction] {
+        state.setTyping(
+            on, preferences: prefs, connected: connected,
+            canSendChat: canSendChat, animationId: anim)
+    }
+
+    func testStartFiresBothGatesOnceAndDedupes() {
+        var state = LocalTypingProducerState()
+        XCTAssertEqual(
+            typing(&state, true),
+            [.sendLocalStart, .startAnimation(anim)])
+        XCTAssertEqual(typing(&state, true), [])
+        XCTAssertTrue(state.isActive)
+    }
+
+    func testGatesAreIndependent() {
+        var noLocal = LocalTypingProducerState()
+        var prefs = ChatTypingPreferences()
+        prefs.sendLocal = false
+        XCTAssertEqual(
+            typing(&noLocal, true, prefs: prefs),
+            [.startAnimation(anim)])
+        var noAnim = LocalTypingProducerState()
+        prefs = ChatTypingPreferences()
+        prefs.playAnimation = false
+        XCTAssertEqual(
+            typing(&noAnim, true, prefs: prefs),
+            [.sendLocalStart])
+    }
+
+    func testStopOnlyForStartedState() {
+        var state = LocalTypingProducerState()
+        XCTAssertEqual(typing(&state, false), [])
+        _ = typing(&state, true)
+        XCTAssertEqual(
+            typing(&state, false),
+            [.sendLocalStop, .stopAnimation(anim)])
+        XCTAssertEqual(typing(&state, false), [])
+        XCTAssertFalse(state.isActive)
+    }
+
+    func testOfflineStartNotMarkedSentAndRetries() {
+        var state = LocalTypingProducerState()
+        XCTAssertEqual(
+            typing(&state, true, connected: false), [])
+        XCTAssertFalse(state.localIndicatorSent)
+        XCTAssertEqual(
+            typing(&state, true),
+            [.sendLocalStart, .startAnimation(anim)])
+    }
+
+    func testBlockedStopStaysOwedAndFlushes() {
+        var state = LocalTypingProducerState()
+        _ = typing(&state, true)
+        XCTAssertEqual(
+            typing(&state, false, canSendChat: false),
+            [.stopAnimation(anim)])
+        XCTAssertTrue(state.localStopOwed)
+        XCTAssertEqual(
+            typing(&state, true),
+            [.sendLocalStop, .sendLocalStart,
+             .startAnimation(anim)])
+        XCTAssertFalse(state.localStopOwed)
+    }
+
+    func testDisableMidTypingOwesMatchingStopsOnly() {
+        var state = LocalTypingProducerState()
+        _ = typing(&state, true)
+        var off = ChatTypingPreferences()
+        off.sendLocal = false
+        XCTAssertEqual(
+            state.preferencesChanged(
+                from: ChatTypingPreferences(), to: off,
+                connected: true, canSendChat: true),
+            [.sendLocalStop])
+        XCTAssertEqual(state.activeAnimationId, anim)
+        var bothOff = off
+        bothOff.playAnimation = false
+        XCTAssertEqual(
+            state.preferencesChanged(
+                from: off, to: bothOff,
+                connected: true, canSendChat: true),
+            [.stopAnimation(anim)])
+    }
+
+    func testDisconnectDropsStateWithoutActions() {
+        var state = LocalTypingProducerState()
+        _ = typing(&state, true)
+        _ = typing(&state, false, canSendChat: false)
+        state.disconnect()
+        XCTAssertFalse(state.isActive)
+        XCTAssertFalse(state.localStopOwed)
+        XCTAssertEqual(typing(&state, false), [])
+    }
+}

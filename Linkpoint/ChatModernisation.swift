@@ -1281,3 +1281,139 @@ enum ChatTypingPreferencesStore {
         }
     }
 }
+
+// MARK: - LocalTypingProducerPolicy (mirror cycle 904)
+//
+// Android 546aec92 ViewerSession local-typing producer,
+// owed on iOS since s1732: the sendLocal and
+// playAnimation preferences persisted and gated nothing
+// because no iOS producer existed. This is that producer
+// as a pure state machine; the session caller maps each
+// action onto the sends it already owns (ChatFromViewer
+// START_TYPING/STOP_TYPING on channel 0, AgentAnimation
+// start/stop) and supplies the animation id (client-AO
+// TYPING override or the default typing animation), so
+// no protocol behaviour or UUID is invented here.
+//
+// Contract mirrored from Android: the two gates are
+// independent (either may fire alone), starts dedupe
+// (no repeat start while already sent/playing), a stop
+// fires only for state actually started, and disabling
+// a preference mid-typing owes exactly its stop.
+// Flagged, not copied: Android updateTypingSettings
+// clears localTypingIndicatorSent before checking the
+// circuit/RLVA gate, so a blocked stop is silently
+// lost; here a stop that cannot be sent stays owed
+// (localStopOwed) and flushes on the next opportunity.
+// Android also gates the animation on RLVA canSendChat;
+// iOS gates it on connection only, since a chat
+// restriction is not an animation restriction.
+//
+// iOS parameters: single-window local-chat composer,
+// touch keyboard focus drives setTyping, backgrounding
+// calls setTyping(false) while transport is up so the
+// stop is never trapped; no new i18n keys (c891 labels
+// already cover the toggles x11).
+
+enum LocalTypingProducerAction: Equatable {
+    case sendLocalStart
+    case sendLocalStop
+    case startAnimation(UUID)
+    case stopAnimation(UUID)
+}
+
+struct LocalTypingProducerState: Equatable {
+    private(set) var localIndicatorSent = false
+    private(set) var localStopOwed = false
+    private(set) var activeAnimationId: UUID?
+
+    var isActive: Bool {
+        localIndicatorSent || activeAnimationId != nil
+    }
+
+    /// Composer typing edge. `connected`/`canSendChat`
+    /// describe transport at this instant; a start that
+    /// cannot go out is not marked sent, so the next
+    /// keystroke retries it (Android parity).
+    mutating func setTyping(
+        _ typing: Bool,
+        preferences: ChatTypingPreferences,
+        connected: Bool,
+        canSendChat: Bool,
+        animationId: UUID
+    ) -> [LocalTypingProducerAction] {
+        var actions: [LocalTypingProducerAction] = []
+        if typing {
+            if localStopOwed, connected, canSendChat {
+                localStopOwed = false
+                localIndicatorSent = false
+                actions.append(.sendLocalStop)
+            }
+            if preferences.sendLocal, !localIndicatorSent,
+               connected, canSendChat {
+                localIndicatorSent = true
+                actions.append(.sendLocalStart)
+            }
+            if preferences.playAnimation,
+               activeAnimationId == nil, connected {
+                activeAnimationId = animationId
+                actions.append(.startAnimation(animationId))
+            }
+        } else {
+            actions += stopLocal(
+                connected: connected, canSendChat: canSendChat)
+            if let active = activeAnimationId, connected {
+                activeAnimationId = nil
+                actions.append(.stopAnimation(active))
+            }
+        }
+        return actions
+    }
+
+    /// Preference change mid-typing (c892 transition
+    /// actions, local/animation arms): disabling owes
+    /// exactly the matching stop; enabling sends nothing
+    /// by itself, the next keystroke picks it up.
+    mutating func preferencesChanged(
+        from old: ChatTypingPreferences,
+        to new: ChatTypingPreferences,
+        connected: Bool,
+        canSendChat: Bool
+    ) -> [LocalTypingProducerAction] {
+        var actions: [LocalTypingProducerAction] = []
+        if old.sendLocal, !new.sendLocal {
+            actions += stopLocal(
+                connected: connected, canSendChat: canSendChat)
+        }
+        if old.playAnimation, !new.playAnimation,
+           let active = activeAnimationId, connected {
+            activeAnimationId = nil
+            actions.append(.stopAnimation(active))
+        }
+        return actions
+    }
+
+    /// Session teardown: no packet can be sent, so all
+    /// producer state (including an owed stop) drops
+    /// with the session, matching Android
+    /// resetOutgoingTypingState.
+    mutating func disconnect() {
+        localIndicatorSent = false
+        localStopOwed = false
+        activeAnimationId = nil
+    }
+
+    private mutating func stopLocal(
+        connected: Bool,
+        canSendChat: Bool
+    ) -> [LocalTypingProducerAction] {
+        guard localIndicatorSent else { return [] }
+        guard connected, canSendChat else {
+            localStopOwed = true
+            return []
+        }
+        localIndicatorSent = false
+        localStopOwed = false
+        return [.sendLocalStop]
+    }
+}
