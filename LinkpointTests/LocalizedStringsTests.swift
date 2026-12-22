@@ -773,3 +773,81 @@ final class ChatAnnouncementPluralLabelsTests: XCTestCase {
         )
     }
 }
+
+
+final class GridConsoleSeverityLabelsTests: XCTestCase {
+    func testEnglishVerbatimAndroid() {
+        let e = GridConsoleSeverityLabels.english
+        XCTAssertEqual(e.label(for: .info), "INFO")
+        XCTAssertEqual(e.label(for: .warn), "WARN")
+        XCTAssertEqual(e.label(for: .error), "ERROR")
+    }
+
+    func testResolveUsesLocalizedValues() {
+        let labels = GridConsoleSeverityLabels.resolve {
+            $0 == L10n.GridConsole.severityWarn
+                ? "WARNUNG" : "x"
+        }
+        XCTAssertEqual(labels.warn, "WARNUNG")
+        XCTAssertEqual(labels.info, "x")
+    }
+
+    func testResolveDegradesPerFieldToEnglish() {
+        for bad in ["", "  ",
+                    "gridconsole.severity_info",
+                    "dest_grid_console_severity_info",
+                    "INFO %1$@", "INFO {level}",
+                    "INFO\u{0007}", "INFO\u{FFFD}"] {
+            let labels = GridConsoleSeverityLabels
+                .resolve { _ in bad }
+            XCTAssertEqual(
+                labels,
+                GridConsoleSeverityLabels.english)
+        }
+    }
+}
+
+final class ParcelFallbackLabelsTests: XCTestCase {
+    func testEnglishFallbacksAndroid() {
+        let e = ParcelFallbackLabels.english
+        XCTAssertEqual(e.title(parcelName: ""), "Parcel")
+        XCTAssertEqual(
+            e.title(parcelName: "  \n "), "Parcel")
+        XCTAssertEqual(
+            e.title(parcelName: "Ahern"), "Ahern")
+        XCTAssertEqual(
+            e.name(parcelName: "", localId: 42),
+            "Parcel #42")
+        XCTAssertEqual(
+            e.name(parcelName: " ", localId: 7),
+            "Parcel #7")
+        XCTAssertEqual(
+            e.name(parcelName: "Ahern", localId: 42),
+            "Ahern")
+    }
+
+    func testResolveUsesLocalizedTemplate() {
+        let labels = ParcelFallbackLabels.resolve {
+            $0 == L10n.Parcel.parcelFallbackWithId
+                ? "Parzelle #%1$lld" : "Parzelle"
+        }
+        XCTAssertEqual(labels.fallback, "Parzelle")
+        XCTAssertEqual(
+            labels.name(parcelName: "", localId: 3),
+            "Parzelle #3")
+    }
+
+    func testResolveDegradesBadTemplateToEnglish() {
+        for bad in ["", "parcel.fallback_with_id",
+                    "settings_parcel_admin_parcel"
+                        + "_fallback_with_id",
+                    "Parcel", "Parcel %1$@",
+                    "Parcel %1$lld %1$lld",
+                    "Parcel #%1$lld\u{FFFD}"] {
+            let labels = ParcelFallbackLabels
+                .resolve { _ in bad }
+            XCTAssertEqual(
+                labels.fallbackWithId, "Parcel #%1$lld")
+        }
+    }
+}

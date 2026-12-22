@@ -225,7 +225,10 @@ public enum LocalizedStrings {
         public static let downloadLogs = L10nKey(rawValue: "gridconsole.download_logs")
         public static let filterLogs = L10nKey(rawValue: "gridconsole.filter_logs")
         public static let filterPlaceholder = L10nKey(rawValue: "gridconsole.filter_placeholder")
-        public static let allKeys: [L10nKey] = [clearLogs, copyLogs, downloadLogs, filterLogs, filterPlaceholder]
+        public static let severityInfo = L10nKey(rawValue: "gridconsole.severity_info")
+        public static let severityWarn = L10nKey(rawValue: "gridconsole.severity_warn")
+        public static let severityError = L10nKey(rawValue: "gridconsole.severity_error")
+        public static let allKeys: [L10nKey] = [clearLogs, copyLogs, downloadLogs, filterLogs, filterPlaceholder, severityInfo, severityWarn, severityError]
     }
 
     public enum Group {
@@ -381,6 +384,8 @@ public enum LocalizedStrings {
         public static let editReloadServerValues = L10nKey(rawValue: "parcel.edit.reload_server_values")
         public static let editServerChanged = L10nKey(rawValue: "parcel.edit.server_changed")
         public static let editUnsavedEdits = L10nKey(rawValue: "parcel.edit.unsaved_edits")
+        public static let parcelFallback = L10nKey(rawValue: "parcel.fallback")
+        public static let parcelFallbackWithId = L10nKey(rawValue: "parcel.fallback_with_id")
         public static let parcelCapacity = L10nKey(rawValue: "parcel.parcel_capacity")
         public static let parcelFlags = L10nKey(rawValue: "parcel.parcel_flags")
         public static let parcelOwner = L10nKey(rawValue: "parcel.parcel_owner")
@@ -449,7 +454,7 @@ public enum LocalizedStrings {
         public static let adminBanRequested = L10nKey(rawValue: "settings_parcel_admin_ban_requested")
         public static let adminBanRequestedNamed = L10nKey(rawValue: "settings_parcel_admin_ban_requested_named")
         public static let adminAllowedRequestedNamed = L10nKey(rawValue: "settings_parcel_admin_allowed_requested_named")
-        public static let allKeys: [L10nKey] = [accessGatesDenyAgeSummary, accessGatesDenyAgeTitle, accessGatesDenyAnonymousSummary, accessGatesDenyAnonymousTitle, accessGatesSectionTitle, addEntry, cancelSale, cancelSaleUnavailable, createLandmark, description, editDiscardAndLoadNewParcel, editKeepEditing, editKeepMyEdits, editLandSale, editReloadServerValues, editServerChanged, editUnsavedEdits, parcelCapacity, parcelFlags, parcelOwner, permissions, primCapacity, privacyObscureCapUnsupported, privacyObscureMediaSummary, privacyObscureMediaTitle, privacyObscureMusicSummary, privacyObscureMusicTitle, privacySectionTitle, privacySoundLocalSummary, privacySoundLocalTitle, privacyVoiceRequiresAllow, privacyVoiceRestrictSummary, privacyVoiceRestrictTitle, regionInfo, reloadMedia, returnPrims, sectionFlags, sellLand, sellLandBackToEdit, sellLandBuyerAnyone, sellLandBuyerLabel, sellLandBuyerPlaceholder, sellLandCancelConfirmed, sellLandCancelTitle, sellLandCancelWarning, sellLandConfirmButton, sellLandConfirmCancelButton, sellLandConfirmWarning, sellLandConfirmed, sellLandDismissBlocked, sellLandIncludeObjects, sellLandInvalidBuyer, sellLandInvalidPrice, sellLandObjectsNo, sellLandObjectsYes, sellLandPriceLabel, sellLandReviewButton, sellLandSubmitting, sellLandTitle, sellLandUnavailable, teleportHere, experiencesAlreadyInList, experiencesChipAllowed, experiencesChipBlocked, experiencesChipKey, experiencesEmptyAllowed, experiencesEmptyBlocked, experiencesEmptyKey, experiencesEstateHelperAllowed, experiencesEstateHelperBlocked, experiencesEstateHelperKey, experiencesInvalidUuid, experiencesLoading, experiencesParcelHelperAllowed, experiencesParcelHelperBlocked, experiencesReadOnlyNotice, experiencesTab, experiencesUnsupportedBody, experiencesUnsupportedTitle, adminBanRequested, adminBanRequestedNamed, adminAllowedRequestedNamed]
+        public static let allKeys: [L10nKey] = [accessGatesDenyAgeSummary, accessGatesDenyAgeTitle, accessGatesDenyAnonymousSummary, accessGatesDenyAnonymousTitle, accessGatesSectionTitle, addEntry, cancelSale, cancelSaleUnavailable, createLandmark, description, editDiscardAndLoadNewParcel, editKeepEditing, editKeepMyEdits, editLandSale, editReloadServerValues, editServerChanged, editUnsavedEdits, parcelCapacity, parcelFlags, parcelOwner, permissions, primCapacity, privacyObscureCapUnsupported, privacyObscureMediaSummary, privacyObscureMediaTitle, privacyObscureMusicSummary, privacyObscureMusicTitle, privacySectionTitle, privacySoundLocalSummary, privacySoundLocalTitle, privacyVoiceRequiresAllow, privacyVoiceRestrictSummary, privacyVoiceRestrictTitle, regionInfo, reloadMedia, returnPrims, sectionFlags, sellLand, sellLandBackToEdit, sellLandBuyerAnyone, sellLandBuyerLabel, sellLandBuyerPlaceholder, sellLandCancelConfirmed, sellLandCancelTitle, sellLandCancelWarning, sellLandConfirmButton, sellLandConfirmCancelButton, sellLandConfirmWarning, sellLandConfirmed, sellLandDismissBlocked, sellLandIncludeObjects, sellLandInvalidBuyer, sellLandInvalidPrice, sellLandObjectsNo, sellLandObjectsYes, sellLandPriceLabel, sellLandReviewButton, sellLandSubmitting, sellLandTitle, sellLandUnavailable, teleportHere, experiencesAlreadyInList, experiencesChipAllowed, experiencesChipBlocked, experiencesChipKey, experiencesEmptyAllowed, experiencesEmptyBlocked, experiencesEmptyKey, experiencesEstateHelperAllowed, experiencesEstateHelperBlocked, experiencesEstateHelperKey, experiencesInvalidUuid, experiencesLoading, experiencesParcelHelperAllowed, experiencesParcelHelperBlocked, experiencesReadOnlyNotice, experiencesTab, experiencesUnsupportedBody, experiencesUnsupportedTitle, adminBanRequested, adminBanRequestedNamed, adminAllowedRequestedNamed, parcelFallback, parcelFallbackWithId]
     }
 
     public enum Profile {
@@ -6150,5 +6155,181 @@ public extension String {
             index = self.index(after: index)
         }
         return result
+    }
+}
+
+// MARK: - GridConsoleSeverityLabels (c897)
+
+/// Android d936b623 GridConsoleSeverity copy
+/// (dest_grid_console_severity_* x11): the console row
+/// badge / VoiceOver severity word. Export format keeps
+/// the raw enum name on Android; only the on-screen
+/// label localizes, and so here. Per-field English
+/// degradation on blank / raw-key / Android-key /
+/// placeholder / control / U+FFFD values.
+enum GridConsoleSeverity: Equatable, Sendable {
+    case info
+    case warn
+    case error
+}
+
+struct GridConsoleSeverityLabels: Equatable {
+    var info = "INFO"
+    var warn = "WARN"
+    var error = "ERROR"
+
+    static let english = GridConsoleSeverityLabels()
+
+    func label(
+        for severity: GridConsoleSeverity
+    ) -> String {
+        switch severity {
+        case .info: return info
+        case .warn: return warn
+        case .error: return error
+        }
+    }
+
+    static func localized(
+        in locale: Locale
+    ) -> GridConsoleSeverityLabels {
+        resolve { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> GridConsoleSeverityLabels {
+        func field(
+            _ key: L10nKey, _ androidKey: String,
+            _ fallback: String
+        ) -> String {
+            plain(localized(key), rawKey: key.rawValue,
+                  androidKey: androidKey) ?? fallback
+        }
+        let e = english
+        let c = L10n.GridConsole.self
+        return GridConsoleSeverityLabels(
+            info: field(
+                c.severityInfo,
+                "dest_grid_console_severity_info",
+                e.info),
+            warn: field(
+                c.severityWarn,
+                "dest_grid_console_severity_warn",
+                e.warn),
+            error: field(
+                c.severityError,
+                "dest_grid_console_severity_error",
+                e.error))
+    }
+
+    private static func plain(
+        _ value: String, rawKey: String,
+        androidKey: String
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != rawKey,
+              trimmed != androidKey,
+              !trimmed.contains("%"),
+              !trimmed.contains("{"),
+              !trimmed.contains("\u{FFFD}"),
+              trimmed.unicodeScalars.allSatisfy({
+                  !CharacterSet.controlCharacters
+                      .contains($0)
+              })
+        else { return nil }
+        return trimmed
+    }
+}
+
+// MARK: - ParcelFallbackLabels (c897)
+
+/// Android d936b623 parcel fallbacks x11: blank parcel
+/// name in Buy Land / estate tools reads the plain
+/// fallback; blank name in Parcel Admin reads the
+/// fallback with the parcel local id. Whitespace-only
+/// counts as blank (Android ifBlank). The with-id
+/// template must carry exactly one %1$lld; anything
+/// else degrades to the English template.
+struct ParcelFallbackLabels: Equatable {
+    var fallback = "Parcel"
+    var fallbackWithId = "Parcel #%1$lld"
+
+    static let english = ParcelFallbackLabels()
+
+    /// Buy Land / estate-tools title for a parcel name.
+    func title(parcelName: String) -> String {
+        let name = parcelName.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        return name.isEmpty ? fallback : parcelName
+    }
+
+    /// Parcel Admin display name for a parcel.
+    func name(
+        parcelName: String, localId: Int64
+    ) -> String {
+        let name = parcelName.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard name.isEmpty else { return parcelName }
+        return String(
+            format: fallbackWithId, localId)
+    }
+
+    static func localized(
+        in locale: Locale
+    ) -> ParcelFallbackLabels {
+        resolve { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> ParcelFallbackLabels {
+        let e = english
+        let fallback = plain(
+            localized(L10n.Parcel.parcelFallback),
+            rawKey: L10n.Parcel.parcelFallback.rawValue,
+            androidKey:
+                "settings_estate_tools_parcel_fallback")
+            ?? e.fallback
+        let template = plain(
+            localized(L10n.Parcel.parcelFallbackWithId),
+            rawKey:
+                L10n.Parcel.parcelFallbackWithId.rawValue,
+            androidKey: "settings_parcel_admin_parcel"
+                + "_fallback_with_id",
+            allowPlaceholder: true)
+        let withId = template.flatMap { value -> String? in
+            let parts = value.components(
+                separatedBy: "%1$lld")
+            guard parts.count == 2,
+                  !parts[0].contains("%"),
+                  !parts[1].contains("%"),
+                  !value.contains("{")
+            else { return nil }
+            return value
+        } ?? e.fallbackWithId
+        return ParcelFallbackLabels(
+            fallback: fallback, fallbackWithId: withId)
+    }
+
+    private static func plain(
+        _ value: String, rawKey: String,
+        androidKey: String,
+        allowPlaceholder: Bool = false
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != rawKey,
+              trimmed != androidKey,
+              allowPlaceholder
+                  || !trimmed.contains("%"),
+              !trimmed.contains("\u{FFFD}"),
+              trimmed.unicodeScalars.allSatisfy({
+                  !CharacterSet.controlCharacters
+                      .contains($0)
+              })
+        else { return nil }
+        return trimmed
     }
 }
