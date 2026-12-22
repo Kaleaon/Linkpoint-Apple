@@ -3785,6 +3785,15 @@ extension LocalizedStrings.Shell {
         public static let allKeys: [L10nKey] = [biometricConfirmSummary, biometricConfirmTitle, biometricLaunchFailed, biometricThresholdAmount, biometricThresholdEvery, biometricThresholdTitle, biometricUnavailableNote, currentBalance, customLAmount, ledgerAmount, loadingPayPrices, noPaymentsYetThisSession, objectLoadFailed, owner, paymentNoteOptional, pleaseConfirmExactPaymentDetails, projectedBalance, spendGuardrailAcknowledge, thisObjectHasHiddenAll, transferDisabled, yourBalance, dailyCapA11y, dailyCapDisabledLabel, duplicateWindowA11y, duplicateWindowDisabledLabel, enforcementModeHeader, limitsSavedPerAccount, noDailyCapSet, remainingDailyAllowance, resetToDefaults, reviewSpendGuardrails, saveSpendGuardrails, singlePaymentLimitA11y, singlePaymentLimitDisabledLabel, spendGuardrails, spendLimitsFooter, spendLimitsHeader, todaysActivityHeader, todaysOutgoingSpend, historyClearFilters, historyCopyCsv, historyCsvCopied, historyExportCsv, historyFilterAll, historyFilterFailedOnly, historyFilterIncoming, historyFilterOutgoing, historyFilterSystem, historyNoMatchingTransactions, historySearchLabel, historySearchPlaceholder, historyTotalNet, historyTotalPaid, historyTotalReceived]
     }
 
+    public enum Desktop {
+        public static let camHud = L10nKey(rawValue: "shell.desktop.cam_hud")
+        public static let floaterOpen = L10nKey(rawValue: "shell.desktop.floater_open")
+        public static let nearbyChatPlaceholder = L10nKey(rawValue: "shell.desktop.nearby_chat_placeholder")
+        public static let sayButton = L10nKey(rawValue: "shell.desktop.say_button")
+        public static let themeStudio = L10nKey(rawValue: "shell.desktop.theme_studio")
+        public static let allKeys: [L10nKey] = [camHud, floaterOpen, nearbyChatPlaceholder, sayButton, themeStudio]
+    }
+
     public enum Pip {
         public static let announcementEntered = L10nKey(rawValue: "shell.pip.announcement_entered")
         public static let announcementExited = L10nKey(rawValue: "shell.pip.announcement_exited")
@@ -5970,7 +5979,7 @@ extension LocalizedStrings.Shell {
         ]
     }
 
-    public static var allKeys: [L10nKey] { [Accessibility.allKeys, AnimationExplorer.allKeys, AutoReplace.allKeys, Backup.allKeys, Beacons.allKeys, Places.allKeys, LinkManager.allKeys, RegionRestart.allKeys, RegionEstate.allKeys, Mcp.allKeys, People.allKeys, AvatarHealth.allKeys, AbuseReport.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, BugReport.allKeys, BuildStudio.allKeys, BuyLandValidation.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, ChatAi.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Experiences.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, GridSplash.allKeys, Groups.allKeys, Help.allKeys, Inventory.allKeys, InventoryAssetType.allKeys, InventoryExt.allKeys, Language.allKeys, LocalCapture.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Logo.allKeys, MarketplaceListings.allKeys, MediaFilter.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, NotecardAssetType.allKeys, Notifications.allKeys, OfflineOutbox.allKeys, Omnifilter.allKeys, Onboarding.allKeys, Outfits.allKeys, Payment.allKeys, Pip.allKeys, PrivacyShield.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDebug.allKeys, ScriptDialog.allKeys, SidePane.allKeys, ShapeStudio.allKeys, SharedMedia.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Thumbnail.allKeys, Typed.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, VisualLens.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
+    public static var allKeys: [L10nKey] { [Accessibility.allKeys, AnimationExplorer.allKeys, AutoReplace.allKeys, Backup.allKeys, Beacons.allKeys, Places.allKeys, LinkManager.allKeys, RegionRestart.allKeys, RegionEstate.allKeys, Mcp.allKeys, People.allKeys, AvatarHealth.allKeys, AbuseReport.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, BugReport.allKeys, BuildStudio.allKeys, BuyLandValidation.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, ChatAi.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Desktop.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Experiences.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, GridSplash.allKeys, Groups.allKeys, Help.allKeys, Inventory.allKeys, InventoryAssetType.allKeys, InventoryExt.allKeys, Language.allKeys, LocalCapture.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Logo.allKeys, MarketplaceListings.allKeys, MediaFilter.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, NotecardAssetType.allKeys, Notifications.allKeys, OfflineOutbox.allKeys, Omnifilter.allKeys, Onboarding.allKeys, Outfits.allKeys, Payment.allKeys, Pip.allKeys, PrivacyShield.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDebug.allKeys, ScriptDialog.allKeys, SidePane.allKeys, ShapeStudio.allKeys, SharedMedia.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Thumbnail.allKeys, Typed.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, VisualLens.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
 }
 
 extension LocalizedStrings.Shell.Typed {
@@ -8683,5 +8692,80 @@ enum StudioPlanQuotePolicy {
             quotesByLocalId: quotes,
             totalUploadPrice: totalPrice,
             missingPayloadIds: missing)
+    }
+}
+
+// MARK: - DesktopChromeLabels (s1776)
+//
+// Android shell_desktop_* (1cd1e08b: translated x11,
+// ellipsis placeholder, desktop mode gated). The
+// s1775 desktop chrome model carries English labels
+// verbatim; this seam is what menu-bar/taskbar views
+// will read. Per-field English degradation: a blank,
+// raw-key, placeholder-bearing, or control-character
+// catalog value falls back for that field only.
+// UNVERIFIED-ON-APPLE.
+
+struct DesktopChromeLabels: Equatable {
+    var camHud: String
+    var floaterOpen: String
+    var nearbyChatPlaceholder: String
+    var sayButton: String
+    var themeStudio: String
+
+    static let english = DesktopChromeLabels(
+        camHud: "CAM HUD",
+        floaterOpen: "Open",
+        nearbyChatPlaceholder: "Nearby Chat\u{2026}",
+        sayButton: "SAY",
+        themeStudio: "Theme Studio")
+
+    static func localized(
+        in locale: Locale
+    ) -> DesktopChromeLabels {
+        resolve { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> DesktopChromeLabels {
+        func plain(
+            _ key: L10nKey, _ androidKey: String,
+            _ fallback: String
+        ) -> String {
+            let trimmed = localized(key)
+                .trimmingCharacters(
+                    in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty,
+                  trimmed != key.rawValue,
+                  trimmed != androidKey,
+                  !trimmed.contains("{"),
+                  !trimmed.contains("%"),
+                  !trimmed.contains("\u{FFFD}"),
+                  trimmed.unicodeScalars.allSatisfy({
+                      !CharacterSet.controlCharacters
+                          .contains($0)
+                  })
+            else { return fallback }
+            return trimmed
+        }
+        let m = L10n.Shell.Desktop.self
+        let e = english
+        return DesktopChromeLabels(
+            camHud: plain(
+                m.camHud, "shell_desktop_cam_hud", e.camHud),
+            floaterOpen: plain(
+                m.floaterOpen, "shell_desktop_floater_open",
+                e.floaterOpen),
+            nearbyChatPlaceholder: plain(
+                m.nearbyChatPlaceholder,
+                "shell_desktop_nearby_chat_placeholder",
+                e.nearbyChatPlaceholder),
+            sayButton: plain(
+                m.sayButton, "shell_desktop_say_button",
+                e.sayButton),
+            themeStudio: plain(
+                m.themeStudio, "shell_desktop_theme_studio",
+                e.themeStudio))
     }
 }

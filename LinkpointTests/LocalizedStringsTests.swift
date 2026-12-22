@@ -2051,3 +2051,48 @@ final class StudioPlanPluralLocaleTests: XCTestCase {
         }
     }
 }
+
+// Session 1776: shell_desktop labels seam.
+final class DesktopChromeLabelsTests: XCTestCase {
+    func testEnglishVerbatimAndroid() {
+        let labels = DesktopChromeLabels.english
+        XCTAssertEqual(labels.camHud, "CAM HUD")
+        XCTAssertEqual(labels.floaterOpen, "Open")
+        XCTAssertEqual(
+            labels.nearbyChatPlaceholder, "Nearby Chat\u{2026}")
+        XCTAssertEqual(labels.sayButton, "SAY")
+        XCTAssertEqual(labels.themeStudio, "Theme Studio")
+    }
+
+    func testDesktopKeysInAllKeys() {
+        for key in L10n.Shell.Desktop.allKeys {
+            XCTAssertTrue(
+                LocalizedStrings.allKeys.contains(key),
+                key.rawValue)
+        }
+        XCTAssertEqual(L10n.Shell.Desktop.allKeys.count, 5)
+    }
+
+    func testResolveDegradesPerField() {
+        let labels = DesktopChromeLabels.resolve { key in
+            switch key {
+            case L10n.Shell.Desktop.camHud:
+                return "  KAM-HUD  "
+            case L10n.Shell.Desktop.floaterOpen:
+                return key.rawValue
+            case L10n.Shell.Desktop.nearbyChatPlaceholder:
+                return "Chat {name}"
+            case L10n.Shell.Desktop.sayButton:
+                return ""
+            default:
+                return "shell_desktop_theme_studio"
+            }
+        }
+        XCTAssertEqual(labels.camHud, "KAM-HUD")
+        XCTAssertEqual(labels.floaterOpen, "Open")
+        XCTAssertEqual(
+            labels.nearbyChatPlaceholder, "Nearby Chat\u{2026}")
+        XCTAssertEqual(labels.sayButton, "SAY")
+        XCTAssertEqual(labels.themeStudio, "Theme Studio")
+    }
+}
