@@ -700,6 +700,51 @@ final class InventoryCapabilityUploadTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testRequestTextureUploadQuoteNoSession() async {
+        let store = CommerceInventoryStore()
+        do {
+            _ = try await store.requestTextureUploadQuote(
+                name: "Studio Texture")
+            XCTFail("Expected noSession")
+        } catch let error as AssetUploadBridgeError {
+            XCTAssertEqual(error, .noSession)
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+        // Default description matches Android's session
+        // seam; the wizard passes "Uploaded from <plan>".
+        do {
+            _ = try await store.requestTextureUploadQuote(
+                name: "A", description: "Uploaded from Forge")
+            XCTFail("Expected noSession")
+        } catch let error as AssetUploadBridgeError {
+            XCTAssertEqual(error, .noSession)
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+    }
+
+    @MainActor
+    func testQuoteStudioPlanLocalTexturesEmptyPlan() async throws {
+        let store = CommerceInventoryStore()
+        guard case .success(let plan) = StudioPlanCodec.parse(
+            #"{\"prims\":[{}]}"#) else {
+            XCTFail("decode failed")
+            return
+        }
+        // No referenced local textures: no quote call, so
+        // no session is needed and the summary is empty.
+        let summary = try await store
+            .quoteStudioPlanLocalTextures(plan: plan)
+        XCTAssertEqual(summary, StudioPlanTextureQuoteSummary(
+            quotesByLocalId: [:], totalUploadPrice: 0,
+            missingPayloadIds: []))
+        XCTAssertEqual(
+            UploadAssetKind.image.expectedUploadCostLinden, 10)
+        XCTAssertEqual(UploadAssetKind.image.defaultFolderType, 0)
+    }
+
     func testUploadClientAttachesRedirectDelegateAndMapsEndpointBlockedError() async {
         let client = InventoryCapabilityUploadClient()
         XCTAssertEqual((client.sessionDelegate as? EndpointPolicyRedirectDelegate)?.policy, .publicOnly)

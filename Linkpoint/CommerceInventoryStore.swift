@@ -7934,6 +7934,63 @@ extension CommerceInventoryStore: WearablesTransport {
         )
     }
 
+    /// Session texture-upload quote seam for the studio-plan
+    /// wizard — Android `StudioPlanRezSession
+    /// .requestTextureUploadQuote(name:description:)`
+    /// (StudioPlanRezzer.kt:735-738,779-782 @98296cc4),
+    /// whose default description is "Uploaded from
+    /// Linkpoint" and which the wizard overrides with
+    /// "Uploaded from <plan name>". Step 1 only: requests
+    /// the fee quote and one-time uploader URL for a
+    /// texture/texture upload at the image kind's expected
+    /// cost, targeting the Textures folder
+    /// (`typeDefault == 0`, as `requestThumbnailUploadQuote`
+    /// does); no bytes move and no L$ is charged until a
+    /// later step-2 confirm. Session/capability failures
+    /// surface as the existing `AssetUploadBridgeError`
+    /// cases from `requestNewFileAgentInventoryQuote`.
+    func requestTextureUploadQuote(
+        name: String,
+        description: String = "Uploaded from Linkpoint",
+        urlSession: URLSession? = nil
+    ) async throws -> NewFileAgentInventoryQuote {
+        try await requestNewFileAgentInventoryQuote(
+            name: name,
+            description: description,
+            assetType: "texture",
+            inventoryType: "texture",
+            expectedUploadCost:
+                UploadAssetKind.image.expectedUploadCostLinden,
+            targetFolderId: uploadFolderId(forTypeDefault: 0),
+            nextOwnerMask: AssetUploadLogic.fullPermissionsMask,
+            urlSession: urlSession
+        )
+    }
+
+    /// Quote a studio plan's referenced local textures
+    /// through this session — supplies the injected
+    /// `requestQuote` seam `StudioPlanQuotePolicy` (s1774)
+    /// left owed, so the wizard/coordinator no longer
+    /// needs a hand-rolled quoter. Sequential referenced
+    /// order, missing payloads collected, and a throwing
+    /// quote aborting with no partial summary all stay
+    /// the policy's rules; an empty referenced set quotes
+    /// nothing and needs no session.
+    func quoteStudioPlanLocalTextures(
+        plan: StudioPlan,
+        sessionEntries: [UUID: StudioPlanSessionTextureEntry] = [:],
+        urlSession: URLSession? = nil
+    ) async throws -> StudioPlanTextureQuoteSummary {
+        try await StudioPlanQuotePolicy
+            .quoteLocalTextureUploads(
+                plan: plan, sessionEntries: sessionEntries
+            ) { name, description in
+                try await self.requestTextureUploadQuote(
+                    name: name, description: description,
+                    urlSession: urlSession)
+            }
+    }
+
     /// Step 2 of uploading a new thumbnail image: uploads validated `.j2c` bytes
     /// to the confirmed one-time uploader URL and returns the created `assetId`.
     func completeThumbnailUpload(
