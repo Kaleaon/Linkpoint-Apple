@@ -930,6 +930,65 @@ final class NotificationPresentationCoordinatorTests: XCTestCase {
         XCTAssertFalse(store.presenceConfig.sendTyping)
     }
 
+
+    func testChatTypingPreferencesGateImTypingAndPersist() {
+        let suiteName = "NotificationPresentationCoordinatorTests.chatTyping.\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: suiteName) else {
+            XCTFail("Could not create isolated UserDefaults suite")
+            return
+        }
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let store = SocialChatStore(chatLogStore: nil, muteDefaults: defaults)
+        var sentPackets: [(UUID, Bool)] = []
+        store.onSendImTyping = { partnerId, typing in
+            sentPackets.append((partnerId, typing))
+        }
+        let partnerId = UUID()
+        store.bindSession(gridKey: "agni", name: "Alice Resident", agentId: "agent-alice")
+        XCTAssertEqual(store.chatTypingPreferences, ChatTypingPreferences())
+
+        store.sendImTyping(partnerId: partnerId, typing: true)
+        XCTAssertEqual(sentPackets.count, 1)
+        XCTAssertEqual(sentPackets.last?.1, true)
+
+        // Disabling sendIm mid-typing flushes the stop at once
+        // and suppresses later starts; other toggles untouched.
+        var prefs = store.chatTypingPreferences
+        prefs.sendIm = false
+        store.setChatTypingPreferences(prefs)
+        XCTAssertEqual(sentPackets.count, 2)
+        XCTAssertEqual(sentPackets.last?.1, false)
+        store.sendImTyping(partnerId: partnerId, typing: true)
+        store.sendImTyping(partnerId: partnerId, typing: false)
+        XCTAssertEqual(sentPackets.count, 2)
+
+        // Persisted under the Android keys; a fresh store on
+        // the same defaults loads sendIm off, the rest on.
+        XCTAssertEqual(
+            defaults.object(forKey: ChatTypingPreferences.Key.sendIm) as? Bool,
+            false)
+        let reloaded = SocialChatStore(chatLogStore: nil, muteDefaults: defaults)
+        XCTAssertFalse(reloaded.chatTypingPreferences.sendIm)
+        XCTAssertTrue(reloaded.chatTypingPreferences.sendLocal)
+        XCTAssertTrue(reloaded.chatTypingPreferences.playAnimation)
+
+        // Both IM gates must allow: re-enabling sendIm while
+        // the presence toggle is off still sends nothing.
+        prefs.sendIm = true
+        store.setChatTypingPreferences(prefs)
+        store.setSendTypingEnabled(false)
+        store.sendImTyping(partnerId: partnerId, typing: true)
+        XCTAssertEqual(sentPackets.count, 2)
+        store.setSendTypingEnabled(true)
+        store.sendImTyping(partnerId: partnerId, typing: true)
+        XCTAssertEqual(sentPackets.count, 3)
+        XCTAssertEqual(sentPackets.last?.1, true)
+        store.sendImTyping(partnerId: partnerId, typing: false)
+        XCTAssertEqual(sentPackets.count, 4)
+        XCTAssertEqual(sentPackets.last?.1, false)
+    }
+
     // MARK: - Region Restart Countdown Banner & Actions
 
     func testRegionRestartAlertParsesCountdownBypassesDndAndSupportsTeleportHomeStayDismiss() {

@@ -47,6 +47,10 @@ final class SocialChatStore {
     // MARK: - Presence (mirror cycle 343)
 
     private(set) var presenceConfig: PresenceConfig
+    /// Android 546aec92 outgoing-typing preferences
+    /// (c891 labels, c892 policy); loaded at init,
+    /// persisted by setChatTypingPreferences.
+    private(set) var chatTypingPreferences: ChatTypingPreferences
 
     // MARK: - Group Chat / Notices / Invites / Offers (mirror cycle 82)
 
@@ -539,6 +543,8 @@ final class SocialChatStore {
         var initialPresence = PresenceStore.load(from: muteDefaults)
         initialPresence.status = .online
         self.presenceConfig = initialPresence
+        self.chatTypingPreferences =
+            ChatTypingPreferencesStore.load(from: muteDefaults)
     }
 
     // MARK: - Session Binding
@@ -1092,6 +1098,31 @@ final class SocialChatStore {
             to: preferencesDefaults
         )
         if !enabled {
+            flushActiveOutgoingTypingStops()
+        }
+    }
+
+    /// Applies the Android 546aec92 typing preferences:
+    /// persists them and, when sendIm is disabled while
+    /// an IM typing indicator is active, flushes its
+    /// stop immediately (c892 transition policy). Local
+    /// chat and animation have no iOS producer yet, so
+    /// their channels are never active here.
+    func setChatTypingPreferences(
+        _ preferences: ChatTypingPreferences
+    ) {
+        guard chatTypingPreferences != preferences else { return }
+        let old = chatTypingPreferences
+        chatTypingPreferences = preferences
+        ChatTypingPreferencesStore.save(
+            preferences, to: preferencesDefaults)
+        let actions = ChatTypingPreferencePolicy.transitionActions(
+            from: old,
+            to: preferences,
+            activeChannels: activeOutgoingTypingPartners.isEmpty
+                ? [] : [.instantMessage],
+            animationPlaying: false)
+        if actions.contains(.sendStop(.instantMessage)) {
             flushActiveOutgoingTypingStops()
         }
     }
@@ -3346,11 +3377,18 @@ final class SocialChatStore {
     }
 
     /// Transmits `IM_TYPING_START` (41) or `IM_TYPING_STOP` (42) for a 1-on-1
-    /// IM partner when `presenceConfig.sendTyping` is enabled. Never used for
+    /// IM partner when both `presenceConfig.sendTyping` and the
+    /// `chatTypingPreferences.sendIm` preference allow it. A stop
+    /// for an active partner is never gated. Never used for
     /// group chat or local chat.
     func sendImTyping(partnerId: UUID, typing: Bool) {
         if typing {
-            guard presenceConfig.sendTyping else { return }
+            guard presenceConfig.sendTyping,
+                  ChatTypingPreferencePolicy.shouldSendTyping(
+                      channel: .instantMessage,
+                      isTyping: true,
+                      preferences: chatTypingPreferences)
+            else { return }
             activeOutgoingTypingPartners.insert(partnerId)
             onSendImTyping?(partnerId, true)
         } else {

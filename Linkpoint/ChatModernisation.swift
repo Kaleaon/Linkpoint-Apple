@@ -1250,3 +1250,34 @@ enum ChatTypingPreferencePolicy {
         return actions
     }
 }
+
+
+/// UserDefaults persistence for ChatTypingPreferences
+/// (session 1732): Android Prefs keys verbatim, missing
+/// key keeps the default (on), explicit false honoured.
+enum ChatTypingPreferencesStore {
+    static func load(
+        from defaults: UserDefaults
+    ) -> ChatTypingPreferences {
+        var stored: [String: Bool] = [:]
+        for key in [
+            ChatTypingPreferences.Key.playAnimation,
+            ChatTypingPreferences.Key.sendLocal,
+            ChatTypingPreferences.Key.sendIm,
+        ] {
+            if let value = defaults.object(forKey: key) as? Bool {
+                stored[key] = value
+            }
+        }
+        return ChatTypingPreferences(stored: stored)
+    }
+
+    static func save(
+        _ preferences: ChatTypingPreferences,
+        to defaults: UserDefaults
+    ) {
+        for (key, value) in preferences.storedValues {
+            defaults.set(value, forKey: key)
+        }
+    }
+}
