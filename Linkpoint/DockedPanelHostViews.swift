@@ -5901,3 +5901,109 @@ struct DesktopChromeRootView<Content: View>: View {
             }
     }
 }
+
+// Mirror cycle 933 (iOS): studio-plan wizard app-root
+// adoption seam, staged in c932 under the s1784 lock and
+// landed here appended to this file (pbxproj-registered)
+// rather than as a new file. UNVERIFIED-ON-APPLE.
+
+/// Presentation gate for the studio-plan wizard at the
+/// app root, in iOS parameters: single-window sheet,
+/// touch entry point, safe areas left to the sheet's
+/// own NavigationStack. The wizard may be presented
+/// only from the Build surface while connected — the
+/// same connected-only rule the c931 sheet's preflight
+/// assumes. Disconnected or off-Build presentation is
+/// refused, never approximated.
+enum RezStudioPlanWizardRootPolicy {
+    static func canPresent(
+        isConnected: Bool,
+        isBuildSurfaceActive: Bool
+    ) -> Bool {
+        isConnected && isBuildSurfaceActive
+    }
+
+    /// iOS lifecycle: backgrounding mid-rez must not
+    /// silently cancel or fake completion. The root
+    /// surfaces a status line and leaves the rez task
+    /// to the coordinator closure that owns it; the
+    /// sheet already blocks interactive dismissal
+    /// while running.
+    static func shouldWarnOnBackground(
+        isWizardPresented: Bool
+    ) -> Bool {
+        isWizardPresented
+    }
+}
+
+/// App-root adoption seam for `RezStudioPlanWizardSheetView`
+/// (c931). Caller (Build surface / app root) supplies the
+/// live closures the sheet already requires — preflight
+/// snapshot, texture quote, rez, cancel — so this wrapper
+/// invents no coordinator and no protocol behaviour.
+/// Entry is a >=44pt touch target; presentation is a
+/// sheet (single-window iOS), not a macOS window/panel.
+struct RezStudioPlanWizardRootView: View {
+    var labels: StudioPlanWizardLabels = .english
+    var failureLabels: StudioPlanFailureLabels = .english
+    let isConnected: Bool
+    let isBuildSurfaceActive: Bool
+    var preflightForPlan:
+        (StudioPlan) -> StudioPlanPreflightResult?
+    var onQuote: (StudioPlan) async throws
+        -> StudioPlanTextureQuoteSummary
+    var onRez: (
+        StudioPlan, Bool, StudioPlanTextureQuoteSummary?,
+        @escaping (StudioPlanRezProgress) -> Void
+    ) async -> StudioPlanRezOutcome
+    var onCancelRez: () -> Void = {}
+    var onStatus: (String, Bool) -> Void = { _, _ in }
+
+    @State private var isPresented = false
+    @Environment(\.scenePhase) private var scenePhase
+
+    private var canPresent: Bool {
+        RezStudioPlanWizardRootPolicy.canPresent(
+            isConnected: isConnected,
+            isBuildSurfaceActive: isBuildSurfaceActive)
+    }
+
+    var body: some View {
+        Button {
+            if canPresent {
+                isPresented = true
+            }
+        } label: {
+            Label(labels.title, systemImage: "hammer")
+                .frame(minHeight: 44)
+        }
+        .disabled(!canPresent)
+        .accessibilityIdentifier(
+            "rez-studio-plan-wizard-entry")
+        .sheet(isPresented: $isPresented) {
+            RezStudioPlanWizardSheetView(
+                labels: labels,
+                failureLabels: failureLabels,
+                isConnected: isConnected,
+                preflightForPlan: preflightForPlan,
+                onQuote: onQuote,
+                onRez: onRez,
+                onCancelRez: onCancelRez,
+                onDismiss: { isPresented = false },
+                onStatus: onStatus)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background,
+               RezStudioPlanWizardRootPolicy
+                   .shouldWarnOnBackground(
+                       isWizardPresented: isPresented) {
+                onStatus(
+                    "Studio plan wizard backgrounded; "
+                        + "rez state is owned by the "
+                        + "coordinator and was not "
+                        + "cancelled.",
+                    false)
+            }
+        }
+    }
+}

@@ -1870,3 +1870,30 @@ final class PrivacyShieldState1785Tests: XCTestCase {
                 .contains(Labels.key))
     }
 }
+
+final class RezStudioPlanWizardRootPolicy933Tests:
+    XCTestCase {
+    func testCanPresentTruthTable() {
+        XCTAssertTrue(RezStudioPlanWizardRootPolicy
+            .canPresent(isConnected: true,
+                        isBuildSurfaceActive: true))
+        XCTAssertFalse(RezStudioPlanWizardRootPolicy
+            .canPresent(isConnected: false,
+                        isBuildSurfaceActive: true))
+        XCTAssertFalse(RezStudioPlanWizardRootPolicy
+            .canPresent(isConnected: true,
+                        isBuildSurfaceActive: false))
+        XCTAssertFalse(RezStudioPlanWizardRootPolicy
+            .canPresent(isConnected: false,
+                        isBuildSurfaceActive: false))
+    }
+
+    func testBackgroundWarningOnlyWhenPresented() {
+        XCTAssertTrue(RezStudioPlanWizardRootPolicy
+            .shouldWarnOnBackground(
+                isWizardPresented: true))
+        XCTAssertFalse(RezStudioPlanWizardRootPolicy
+            .shouldWarnOnBackground(
+                isWizardPresented: false))
+    }
+}
