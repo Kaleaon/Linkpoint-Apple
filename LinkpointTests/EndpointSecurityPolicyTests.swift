@@ -2274,3 +2274,144 @@ final class GridPlatformTests: XCTestCase {
         XCTAssertFalse(GridPlatform.isSecondLifeKey(nil))
     }
 }
+
+
+final class GridCapabilityProfileTests: XCTestCase {
+    private func profile(
+        _ platform: GridPlatform,
+        caps: [String: String] = [:],
+        extras: [String: String] = [:],
+        booleans: [String: Bool] = [:]
+    ) -> GridCapabilityProfile {
+        GridCapabilityProfile(
+            platform: platform,
+            capabilities: caps,
+            openSimExtras: extras,
+            simulatorFeatureBooleans: booleans)
+    }
+
+    func testSecondLifeOnlyFlags() {
+        for platform in [GridPlatform.secondLife,
+                         .opensim, .local, .unknown] {
+            let p = profile(platform)
+            XCTAssertEqual(p.singleUseSeedCapability,
+                           platform == .secondLife)
+            XCTAssertEqual(p.supportsSlStunDefaults,
+                           platform == .secondLife)
+            XCTAssertEqual(
+                p.supportsUdpInventoryFolderFetch,
+                platform != .secondLife)
+        }
+    }
+
+    func testDirectDeliveryPlatformGate() {
+        let caps = ["DirectDelivery": "https://x/dd"]
+        XCTAssertTrue(profile(.secondLife, caps: caps)
+            .supportsDirectDelivery)
+        XCTAssertTrue(profile(.unknown, caps: caps)
+            .supportsDirectDelivery)
+        XCTAssertFalse(profile(.opensim, caps: caps)
+            .supportsDirectDelivery)
+        XCTAssertFalse(profile(.local, caps: caps)
+            .supportsDirectDelivery)
+        XCTAssertFalse(profile(.secondLife)
+            .supportsDirectDelivery)
+    }
+
+    func testCapabilityLookupAndCleaning() {
+        let p = GridCapabilityProfile(
+            platform: .secondLife,
+            seedCapabilityUrl: "  https://x/seed  ",
+            capabilities: [
+                "ViewerAsset": " https://x/va ",
+                "Blank": "   ",
+                "  ": "https://x/no-key",
+            ])
+        XCTAssertEqual(p.seedCapabilityUrl,
+                       "https://x/seed")
+        XCTAssertEqual(p.capability("ViewerAsset"),
+                       " https://x/va ")
+        XCTAssertNil(p.capability("Blank"))
+        XCTAssertNil(p.capability("Missing"))
+        XCTAssertEqual(p.capabilities.count, 1)
+    }
+
+    func testExtrasIsolatedToOpenSim() {
+        let extras = ["export-supported": "TRUE"]
+        XCTAssertTrue(profile(.opensim, extras: extras)
+            .supportsOpenSimExport)
+        XCTAssertTrue(profile(.secondLife, extras: extras)
+            .openSimExtras.isEmpty)
+        XCTAssertFalse(profile(.secondLife, extras: extras)
+            .supportsOpenSimExport)
+        XCTAssertFalse(profile(.opensim, extras: [
+            "export-supported": " true ",
+        ]).supportsOpenSimExport)
+    }
+
+    func testPbrAndBakesBooleanSemantics() {
+        let caps = ["ViewerAsset": "https://x/va"]
+        XCTAssertTrue(profile(.secondLife, caps: caps)
+            .supportsPbrMaterials)
+        XCTAssertFalse(profile(
+            .secondLife, caps: caps,
+            booleans: ["PBRTerrainEnabled": false])
+            .supportsPbrMaterials)
+        XCTAssertFalse(profile(.local, caps: caps)
+            .supportsPbrMaterials)
+        XCTAssertFalse(profile(.secondLife)
+            .supportsPbrMaterials)
+        XCTAssertTrue(profile(
+            .opensim,
+            booleans: ["BakesOnMeshEnabled": true])
+            .supportsBakesOnMesh)
+        XCTAssertFalse(profile(
+            .opensim,
+            booleans: ["BakesOnMeshEnabled": false])
+            .supportsBakesOnMesh)
+        XCTAssertTrue(profile(.secondLife, caps: [
+            "UpdateAvatarAppearance": "https://x/ua",
+        ]).supportsBakesOnMesh)
+    }
+
+    func testNamedCapabilityFlags() {
+        let p = profile(.secondLife, caps: [
+            "InventoryAPIv3": "https://x/ais",
+            "FetchInventory2": "https://x/fi",
+            "ProvisionVoiceAccountRequest": "https://x/v",
+            "NewFileAgentInventory": "https://x/up",
+            "ExtEnvironment": "https://x/env",
+            "ReadOfflineMsgs": "https://x/off",
+            "MapLayer": "https://x/map",
+            "ServerReleaseNotes": "https://x/notes",
+            "UploadBakedTexture": "https://x/bake",
+            "PersistentChatConversationsRequest":
+                "https://x/pcc",
+        ])
+        XCTAssertTrue(p.supportsAis3)
+        XCTAssertTrue(p.supportsFetchInventory2)
+        XCTAssertTrue(p.supportsWebRtcVoice)
+        XCTAssertTrue(p.supportsNewFileUpload)
+        XCTAssertTrue(p.supportsEnvironmentCap)
+        XCTAssertTrue(p.supportsOfflineMsgsCap)
+        XCTAssertTrue(p.supportsMapLayerCap)
+        XCTAssertTrue(p.supportsServerReleaseNotes)
+        XCTAssertTrue(p.supportsUploadBakedTexture)
+        XCTAssertFalse(p.supportsServerChatHistoryCap)
+        let both = profile(.secondLife, caps: [
+            "PersistentChatConversationsRequest":
+                "https://x/pcc",
+            "PersistentChatHistoryRequest":
+                "https://x/pch",
+        ])
+        XCTAssertTrue(both.supportsServerChatHistoryCap)
+    }
+
+    func testFetchInventoryDescendentsVariant() {
+        XCTAssertTrue(profile(.opensim, caps: [
+            "FetchInventoryDescendents2": "https://x/fid",
+        ]).supportsFetchInventory2)
+        XCTAssertFalse(profile(.opensim)
+            .supportsFetchInventory2)
+    }
+}

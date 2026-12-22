@@ -1279,6 +1279,155 @@ enum GridPlatform: Equatable {
     }
 }
 
+// Session 1753 (iOS): GridCapabilityProfile derived
+// flags -- the first GridPlatform capability consumer
+// (Android GridCapabilities.kt GridCapabilityProfile
+// getters + Caps.kt constants, read live @903dfe2c;
+// code search: no iOS profile/flag names existed).
+// Pure value type beside GridPlatform; session wiring
+// (seed fetch, separator/generation guard, limits,
+// SLua targets) lands separately, none invented here.
+// iOS parameters: capabilities/extras dictionaries
+// the session already holds, plus
+// simulatorFeatureBooleans carrying ONLY genuine
+// Boolean-typed SimulatorFeatures values -- Android
+// casts `as? Boolean`, so a string "false" never
+// disables PBR and a string "true" never enables
+// BakesOnMesh; the caller must not string-coerce.
+// Construction always cleans like Android
+// fromSessionData (blank key/value caps dropped, seed
+// trimmed, OpenSimExtras isolated to .opensim), so no
+// raw uncleaned profile can exist. Preserved parity,
+// disclosed: DirectDelivery and UDP inventory fallback
+// admit .unknown (Android excludes only LOCAL/OPENSIM
+// resp. SECOND_LIFE); export-supported compares
+// case-insensitively with NO trim (" true " is false).
+struct GridCapabilityProfile: Equatable {
+    let platform: GridPlatform
+    let seedCapabilityUrl: String
+    let capabilities: [String: String]
+    let openSimExtras: [String: String]
+    let simulatorFeatureBooleans: [String: Bool]
+
+    init(
+        platform: GridPlatform = .unknown,
+        seedCapabilityUrl: String = "",
+        capabilities: [String: String] = [:],
+        openSimExtras: [String: String] = [:],
+        simulatorFeatureBooleans: [String: Bool] = [:]
+    ) {
+        self.platform = platform
+        self.seedCapabilityUrl = seedCapabilityUrl
+            .trimmingCharacters(
+                in: .whitespacesAndNewlines)
+        self.capabilities = capabilities.filter { entry in
+            !entry.key.trimmingCharacters(
+                in: .whitespacesAndNewlines).isEmpty
+                && !entry.value.trimmingCharacters(
+                    in: .whitespacesAndNewlines).isEmpty
+        }
+        self.openSimExtras = platform == .opensim
+            ? openSimExtras : [:]
+        self.simulatorFeatureBooleans =
+            simulatorFeatureBooleans
+    }
+
+    func capability(_ name: String) -> String? {
+        guard let value = capabilities[name],
+              !value.trimmingCharacters(
+                in: .whitespacesAndNewlines).isEmpty
+        else { return nil }
+        return value
+    }
+
+    func hasCapability(_ name: String) -> Bool {
+        capability(name) != nil
+    }
+
+    var singleUseSeedCapability: Bool {
+        platform == .secondLife
+    }
+
+    var supportsSlStunDefaults: Bool {
+        platform == .secondLife
+    }
+
+    var supportsAis3: Bool {
+        hasCapability("InventoryAPIv3")
+    }
+
+    var supportsDirectDelivery: Bool {
+        platform != .local && platform != .opensim
+            && hasCapability("DirectDelivery")
+    }
+
+    var supportsFetchInventory2: Bool {
+        hasCapability("FetchInventoryDescendents2")
+            || hasCapability("FetchInventory2")
+    }
+
+    var supportsUdpInventoryFolderFetch: Bool {
+        platform != .secondLife
+    }
+
+    var supportsViewerAsset: Bool {
+        hasCapability("ViewerAsset")
+    }
+
+    var supportsPbrMaterials: Bool {
+        supportsViewerAsset && platform != .local
+            && simulatorFeatureBooleans[
+                "PBRTerrainEnabled"] != false
+    }
+
+    var supportsBakesOnMesh: Bool {
+        hasCapability("UpdateAvatarAppearance")
+            || simulatorFeatureBooleans[
+                "BakesOnMeshEnabled"] == true
+    }
+
+    var supportsWebRtcVoice: Bool {
+        hasCapability("ProvisionVoiceAccountRequest")
+    }
+
+    var supportsNewFileUpload: Bool {
+        hasCapability("NewFileAgentInventory")
+    }
+
+    var supportsEnvironmentCap: Bool {
+        hasCapability("ExtEnvironment")
+    }
+
+    var supportsOfflineMsgsCap: Bool {
+        hasCapability("ReadOfflineMsgs")
+    }
+
+    var supportsServerChatHistoryCap: Bool {
+        hasCapability(
+            "PersistentChatConversationsRequest")
+            && hasCapability(
+                "PersistentChatHistoryRequest")
+    }
+
+    var supportsMapLayerCap: Bool {
+        hasCapability("MapLayer")
+    }
+
+    var supportsServerReleaseNotes: Bool {
+        hasCapability("ServerReleaseNotes")
+    }
+
+    var supportsUploadBakedTexture: Bool {
+        hasCapability("UploadBakedTexture")
+    }
+
+    var supportsOpenSimExport: Bool {
+        platform == .opensim
+            && openSimExtras["export-supported"]?
+                .lowercased() == "true"
+    }
+}
+
 // Session 1735 (iOS), landing the s1733 stage:
 // Shared Media external-open guard + HTTPS-to-
 // HTTP downgrade detection (Android c7a4bbf1,
