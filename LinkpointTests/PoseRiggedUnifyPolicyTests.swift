@@ -719,3 +719,59 @@ final class PoseStandDispatchMount1756Tests: XCTestCase {
             controller.state.autoStandOnShapeStudio)
     }
 }
+
+
+final class ShapeStudioAutoStandMount1757Tests: XCTestCase {
+    func testAutoActivateTruthTable() {
+        for mask in 0..<32 {
+            let result = ShapeStudioAutoStandMountPolicy
+                .shouldAutoActivate(
+                    autoStand: mask & 1 != 0,
+                    controllerActive: mask & 2 != 0,
+                    runtimeActive: mask & 4 != 0,
+                    connected: mask & 8 != 0,
+                    hasMappedPreset: mask & 16 != 0)
+            XCTAssertEqual(result, mask == 0b11001)
+        }
+    }
+
+    func testReleaseOnlyAutoActivated() {
+        XCTAssertTrue(ShapeStudioAutoStandMountPolicy
+            .shouldRelease(
+                controllerActive: true,
+                autoActivated: true))
+        XCTAssertFalse(ShapeStudioAutoStandMountPolicy
+            .shouldRelease(
+                controllerActive: true,
+                autoActivated: false))
+        XCTAssertFalse(ShapeStudioAutoStandMountPolicy
+            .shouldRelease(
+                controllerActive: false,
+                autoActivated: true))
+    }
+
+    func testOpenedClosedLifecycleThroughController() {
+        let controller = PoseStandController(
+            initialStance: .armsUpward,
+            initialAutoStand: true)
+        let opened = controller.onBodyShapeStudioOpened(
+            currentAoEnabled: true)
+        XCTAssertTrue(opened.state.active)
+        XCTAssertTrue(opened.state.autoStandActivated)
+        XCTAssertEqual(opened.animationUpdates.last?.animationId,
+                       PoseStandStance.armsUpward.animationId)
+        let closed = controller.onBodyShapeStudioClosed()
+        XCTAssertFalse(closed.state.active)
+        XCTAssertEqual(closed.aoEnabledChange, true)
+    }
+
+    func testManualStandSurvivesStudioClose() {
+        let controller = PoseStandController(
+            initialAutoStand: true)
+        _ = controller.activate(
+            stance: .tPose, currentAoEnabled: false)
+        let closed = controller.onBodyShapeStudioClosed()
+        XCTAssertTrue(closed.state.active)
+        XCTAssertTrue(closed.animationUpdates.isEmpty)
+    }
+}

@@ -89,6 +89,38 @@ import SwiftUI
 // different folder, different send path. Do not merge
 // them.
 
+
+/// Shape Studio Auto-Stand mount decisions (s1757).
+/// Android BodyShapeStudio DisposableEffect calls
+/// host.onBodyShapeStudioOpened/Closed; iOS Shape Studio
+/// only had a manual toggle, so the persisted
+/// pose_stand_auto_stand preference was never consumed
+/// on open. Auto-activation additionally refuses to
+/// stack on a legacy unmapped-preset stand (runtime
+/// active while the controller is inactive) and fails
+/// closed offline like startPoseStand; release only
+/// ever releases an auto-activated stand, so a manual
+/// stand that predates the studio survives closing it.
+enum ShapeStudioAutoStandMountPolicy {
+    static func shouldAutoActivate(
+        autoStand: Bool,
+        controllerActive: Bool,
+        runtimeActive: Bool,
+        connected: Bool,
+        hasMappedPreset: Bool
+    ) -> Bool {
+        autoStand && !controllerActive && !runtimeActive
+            && connected && hasMappedPreset
+    }
+
+    static func shouldRelease(
+        controllerActive: Bool,
+        autoActivated: Bool
+    ) -> Bool {
+        controllerActive && autoActivated
+    }
+}
+
 /// The live half of the D261 client-side AO. The sheet
 /// reads `runtime` for the "Playing now" feedback; the
 /// world view calls `evaluate` on its locomotion tick.
@@ -172,6 +204,67 @@ final class ClientAoSessionAdapter {
         _ = dispatchPoseStand(
             transition, preset: runtime.poseStandPreset,
             profile: lastAoProfile, stopAllBeforeStart: false)
+    }
+
+
+    /// Shape Studio opened (Android DisposableEffect
+    /// host.onBodyShapeStudioOpened): auto-activate the
+    /// persisted selected stance through the s1756
+    /// dispatcher when Auto-Stand is on. No-op when
+    /// Auto-Stand is off, a stand is already up (mapped
+    /// or legacy), or offline.
+    func onBodyShapeStudioOpened(
+        profile: ClientAoProfile
+    ) {
+        lastAoProfile = profile
+        let preset = poseStandController.state
+            .selectedStance.preset
+        guard ShapeStudioAutoStandMountPolicy
+            .shouldAutoActivate(
+                autoStand: poseStandController.state
+                    .autoStandOnShapeStudio,
+                controllerActive:
+                    poseStandController.state.active,
+                runtimeActive: runtime.poseStandActive,
+                connected: isConnected
+                    && (inventoryStore?.isConnected
+                        ?? false),
+                hasMappedPreset: preset != nil),
+            let preset
+        else { return }
+        let transition = poseStandController
+            .onBodyShapeStudioOpened(
+                currentAoEnabled: profile.enabled,
+                connected: true)
+        guard transition.state.active else { return }
+        _ = dispatchPoseStand(
+            transition, preset: preset, profile: profile,
+            stopAllBeforeStart: true)
+    }
+
+    /// Shape Studio closed (Android onDispose
+    /// host.onBodyShapeStudioClosed): release only an
+    /// auto-activated stand; manual stands stay (the
+    /// sheet's own started-in-studio cleanup still runs
+    /// after this for stands toggled on inside).
+    func onBodyShapeStudioClosed(
+        profile: ClientAoProfile
+    ) {
+        lastAoProfile = profile
+        guard ShapeStudioAutoStandMountPolicy
+            .shouldRelease(
+                controllerActive:
+                    poseStandController.state.active,
+                autoActivated: poseStandController.state
+                    .autoStandActivated)
+        else { return }
+        _ = dispatchPoseStand(
+            poseStandController.onBodyShapeStudioClosed(
+                connected: isConnected
+                    && (inventoryStore?.isConnected
+                        ?? false)),
+            preset: runtime.poseStandPreset,
+            profile: profile, stopAllBeforeStart: false)
     }
 
     @discardableResult

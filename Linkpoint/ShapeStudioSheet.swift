@@ -478,8 +478,14 @@ struct ShapeStudioSheet: View {
         .task(id: activeSlot) {
             await loadWornWearableAsset(slot: activeSlot, forceReload: false)
         }
+        .onAppear {
+            clientAoAdapter.onBodyShapeStudioOpened(
+                profile: clientAoStore.profile)
+        }
         .onDisappear {
             commerceInventoryStore.clearLiveShapePreview()
+            clientAoAdapter.onBodyShapeStudioClosed(
+                profile: clientAoStore.profile)
             if startedPoseStandInShapeStudio, clientAoAdapter.runtime.poseStandActive {
                 clientAoAdapter.stopPoseStand(profile: clientAoStore.profile)
             }
