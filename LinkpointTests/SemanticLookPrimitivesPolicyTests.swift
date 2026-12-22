@@ -1593,3 +1593,65 @@ final class DesktopTaskbarViewTests: XCTestCase {
         XCTAssertTrue(pills[1].title.hasPrefix("\u{25AA} "))
     }
 }
+
+// Session 1782: desktop chrome host wiring.
+final class DesktopChromeHostViewTests: XCTestCase {
+    func testDockMenuActionTableVerbatim() {
+        typealias H = DesktopChromeHostView<
+            EmptyView, EmptyView>
+        XCTAssertEqual(H.dockMenuAction(for: .fly), .toggleFly)
+        XCTAssertEqual(H.dockMenuAction(for: .sit), .toggleSit)
+        XCTAssertEqual(
+            H.dockMenuAction(for: .snap), .takeSnapshot)
+        XCTAssertEqual(
+            H.dockMenuAction(for: .mini), .toggleMiniMap)
+        XCTAssertEqual(
+            H.dockMenuAction(for: .inv),
+            .toggleFloater("inventory"))
+        XCTAssertEqual(
+            H.dockMenuAction(for: .home), .teleportHome)
+        XCTAssertEqual(H.dockMenuAction(for: .ao), .openAo)
+        XCTAssertEqual(
+            H.dockMenuAction(for: .sun), .openEnvironment)
+        XCTAssertEqual(
+            H.dockMenuAction(for: .build), .toggleBuildTools)
+        XCTAssertEqual(
+            H.dockMenuAction(for: .map), .toggleWorldMap)
+        XCTAssertEqual(
+            H.dockMenuAction(for: .radar),
+            .toggleFloater("radar"))
+        XCTAssertEqual(
+            H.dockMenuAction(for: .voice), .openPreferences)
+        XCTAssertEqual(
+            DesktopDockButtonId.allCases.count, 12)
+    }
+
+    func testChromeInsetsOnlyWhileEnabled() {
+        typealias H = DesktopChromeHostView<
+            EmptyView, EmptyView>
+        let on = H.chromeInsets(enabled: true)
+        XCTAssertEqual(on.top, 32)
+        XCTAssertEqual(on.bottom, 40)
+        XCTAssertEqual(on.top + on.bottom, 72)
+        let off = H.chromeInsets(enabled: false)
+        XCTAssertEqual(off.top, 0)
+        XCTAssertEqual(off.bottom, 0)
+    }
+
+    func testModalNeedsChromeTitleAndDismiss() {
+        typealias H = DesktopChromeHostView<
+            EmptyView, EmptyView>
+        XCTAssertTrue(H.showsModal(
+            enabled: true, hasTitle: true,
+            hasDismissHandler: true))
+        XCTAssertFalse(H.showsModal(
+            enabled: false, hasTitle: true,
+            hasDismissHandler: true))
+        XCTAssertFalse(H.showsModal(
+            enabled: true, hasTitle: false,
+            hasDismissHandler: true))
+        XCTAssertFalse(H.showsModal(
+            enabled: true, hasTitle: true,
+            hasDismissHandler: false))
+    }
+}

@@ -5019,3 +5019,193 @@ struct DesktopTaskbarView: View {
             DesktopChromePresentation.dockButtonsIdentifier)
     }
 }
+
+// MARK: - Desktop chrome host (session 1782)
+//
+// Root wiring seam for the s1781 menu bar + c930
+// taskbar + s1780 modal overlay, translated from
+// Android Root.kt @ca0d54d3: desktopModeEnabled =
+// isWide && desktopFloatersEnabled (:1330, iOS gate
+// is DesktopModeGate, caller sets state.enabled);
+// the shell renders menu bar above and taskbar
+// below the destination body only while enabled,
+// content keeps the remaining space. iOS form:
+// safeAreaInset top/bottom so the single-window
+// content (world viewport included) shrinks
+// instead of being covered, keyboard avoidance
+// stays with SwiftUI, and disabled chrome adds no
+// inset at all. Dock clicks route through the
+// verbatim Root.kt:1385-1398 dock-to-menu-action
+// table into the same dispatch as menu items
+// (ToggleFloater to the floater toggle) unless
+// the caller overrides onDockButtonClick. Nearby
+// chat is passed through; the caller enforces
+// the connected-only send (Root.kt:1371-1376).
+// Caller owns state/telemetry/labels and every
+// dispatch target; no navigation invented here.
+// UNVERIFIED-ON-APPLE.
+struct DesktopChromeHostView<
+    Content: View, ModalContent: View
+>: View {
+    let state: DesktopChromeState
+    let telemetry: DesktopTelemetryPresentation
+    var labels: DesktopChromeLabels = .english
+    var modalTitle: String? = nil
+    var modalCloseLabel: String = "Close"
+    var onModalDismiss: (() -> Void)? = nil
+    var onMenuAction: (DesktopMenuAction) -> Void = { _ in }
+    var onToggleFloater: (String) -> Void = { _ in }
+    var onOpenBalance: () -> Void = {}
+    var onOpenAppearance: () -> Void = {}
+    var onSendNearbyChat: (String) -> Void = { _ in }
+    var onFloaterPillClick: (String) -> Void = { _ in }
+    var onToggleCamHud: () -> Void = {}
+    var onDockButtonClick:
+        ((DesktopDockButtonId) -> Void)? = nil
+    var onTextInputFocusChanged: (Bool) -> Void = { _ in }
+    @ViewBuilder var content: () -> Content
+    @ViewBuilder var modalContent: () -> ModalContent
+
+    /// Android Root.kt:1385-1398 dock table, verbatim.
+    static func dockMenuAction(
+        for id: DesktopDockButtonId
+    ) -> DesktopMenuAction {
+        switch id {
+        case .fly: return .toggleFly
+        case .sit: return .toggleSit
+        case .snap: return .takeSnapshot
+        case .mini: return .toggleMiniMap
+        case .inv: return .toggleFloater("inventory")
+        case .home: return .teleportHome
+        case .ao: return .openAo
+        case .sun: return .openEnvironment
+        case .build: return .toggleBuildTools
+        case .map: return .toggleWorldMap
+        case .radar: return .toggleFloater("radar")
+        case .voice: return .openPreferences
+        }
+    }
+
+    /// Chrome insets: 32pt menu + 40pt taskbar while
+    /// enabled, zero (no inset) while disabled.
+    static func chromeInsets(
+        enabled: Bool
+    ) -> (top: Double, bottom: Double) {
+        enabled
+            ? (DesktopChromePresentation.menuBarHeightPt,
+               DesktopChromePresentation.taskbarHeightPt)
+            : (0, 0)
+    }
+
+    /// Modal shows only with chrome enabled and a
+    /// title + dismiss handler (s1780 policy).
+    static func showsModal(
+        enabled: Bool, hasTitle: Bool,
+        hasDismissHandler: Bool
+    ) -> Bool {
+        enabled && DesktopFloaterCompositionPolicy
+            .shouldShowModal(
+                hasTitle: hasTitle,
+                hasDismissHandler: hasDismissHandler,
+                hasContent: true)
+    }
+
+    private func handleDockButtonClick(
+        _ id: DesktopDockButtonId
+    ) {
+        if let onDockButtonClick {
+            onDockButtonClick(id)
+            return
+        }
+        DesktopMenuBarView.dispatch(
+            Self.dockMenuAction(for: id),
+            onMenuAction: onMenuAction,
+            onToggleFloater: onToggleFloater)
+    }
+
+    var body: some View {
+        content()
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if state.enabled {
+                    DesktopMenuBarView(
+                        state: state,
+                        telemetry: telemetry,
+                        labels: labels,
+                        onMenuAction: onMenuAction,
+                        onToggleFloater: onToggleFloater,
+                        onOpenBalance: onOpenBalance,
+                        onOpenAppearance: onOpenAppearance)
+                }
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if state.enabled {
+                    DesktopTaskbarView(
+                        state: state,
+                        labels: labels,
+                        onSendNearbyChat: onSendNearbyChat,
+                        onFloaterPillClick: onFloaterPillClick,
+                        onToggleCamHud: onToggleCamHud,
+                        onDockButtonClick:
+                            handleDockButtonClick,
+                        onTextInputFocusChanged:
+                            onTextInputFocusChanged)
+                }
+            }
+            .overlay {
+                if Self.showsModal(
+                    enabled: state.enabled,
+                    hasTitle: modalTitle != nil,
+                    hasDismissHandler:
+                        onModalDismiss != nil
+                ) {
+                    DesktopModalOverlayView(
+                        title: modalTitle,
+                        onDismiss: onModalDismiss,
+                        closeLabel: modalCloseLabel,
+                        content: modalContent)
+                }
+            }
+            .accessibilityIdentifier("desktop_chrome_host")
+    }
+}
+
+extension DesktopChromeHostView
+where ModalContent == EmptyView {
+    init(
+        state: DesktopChromeState,
+        telemetry: DesktopTelemetryPresentation,
+        labels: DesktopChromeLabels = .english,
+        onMenuAction:
+            @escaping (DesktopMenuAction) -> Void = { _ in },
+        onToggleFloater:
+            @escaping (String) -> Void = { _ in },
+        onOpenBalance: @escaping () -> Void = {},
+        onOpenAppearance: @escaping () -> Void = {},
+        onSendNearbyChat:
+            @escaping (String) -> Void = { _ in },
+        onFloaterPillClick:
+            @escaping (String) -> Void = { _ in },
+        onToggleCamHud: @escaping () -> Void = {},
+        onDockButtonClick:
+            ((DesktopDockButtonId) -> Void)? = nil,
+        onTextInputFocusChanged:
+            @escaping (Bool) -> Void = { _ in },
+        @ViewBuilder content: @escaping () -> Content
+    ) {
+        self.init(
+            state: state, telemetry: telemetry,
+            labels: labels,
+            onMenuAction: onMenuAction,
+            onToggleFloater: onToggleFloater,
+            onOpenBalance: onOpenBalance,
+            onOpenAppearance: onOpenAppearance,
+            onSendNearbyChat: onSendNearbyChat,
+            onFloaterPillClick: onFloaterPillClick,
+            onToggleCamHud: onToggleCamHud,
+            onDockButtonClick: onDockButtonClick,
+            onTextInputFocusChanged:
+                onTextInputFocusChanged,
+            content: content,
+            modalContent: { EmptyView() })
+    }
+}
