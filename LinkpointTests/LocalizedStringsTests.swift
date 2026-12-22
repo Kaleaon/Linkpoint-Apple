@@ -1271,4 +1271,148 @@ final class StudioPlanPluralLocaleTests: XCTestCase {
                 for: StudioPlanRezInterruption
                     .connectionLost))
     }
+
+    // MARK: - Studio plan preflight (mirror cycle 922)
+
+    private func preflightParcel(
+        localId: Int = 7, name: String = "Home",
+        ownerId: UUID? = nil, groupId: UUID? = nil,
+        isGroupOwned: Bool = false, parcelFlags: Int64 = 0,
+        maxPrims: Int? = 100, totalPrims: Int? = 10
+    ) -> StudioPlanPreflightParcel {
+        StudioPlanPreflightParcel(
+            localId: localId, name: name, ownerId: ownerId,
+            groupId: groupId, isGroupOwned: isGroupOwned,
+            parcelFlags: parcelFlags, maxPrims: maxPrims,
+            totalPrims: totalPrims)
+    }
+
+    func testStudioPlanPreflightBlockerOrderAndEarlyReturn() {
+        let result = StudioPlanPreflightPolicy.evaluate(
+            isConnected: false, parcel: nil, selfId: nil,
+            activeGroupId: nil, groups: [],
+            rlvaAllowsRez: false, requiredPrims: 0)
+        XCTAssertEqual(result.blockers, [
+            .notConnected, .rlvaRezRestricted, .emptyPlan,
+            .parcelUnavailable,
+        ])
+        XCTAssertFalse(result.canRez)
+        XCTAssertNil(result.parcelName)
+        XCTAssertNil(result.remainingPrims)
+        XCTAssertFalse(result.canCreateObjects)
+        // Negative local id is unavailable too, and the early
+        // return fabricates no create/capacity blockers.
+        let negative = StudioPlanPreflightPolicy.evaluate(
+            isConnected: true,
+            parcel: preflightParcel(localId: -1),
+            selfId: nil, activeGroupId: nil, groups: [],
+            rlvaAllowsRez: true, requiredPrims: 5)
+        XCTAssertEqual(negative.blockers, [.parcelUnavailable])
+    }
+
+    func testStudioPlanPreflightCreatePaths() {
+        let me = UUID()
+        let group = UUID()
+        let nullUuid = UUID(
+            uuidString: "00000000-0000-0000-0000-000000000000")!
+        func canCreate(
+            _ parcel: StudioPlanPreflightParcel,
+            selfId: UUID? = nil, active: UUID? = nil,
+            groups: [StudioPlanPreflightGroup] = [],
+            godlike: Bool = false
+        ) -> Bool {
+            StudioPlanPreflightPolicy.canCreateObjects(
+                parcel: parcel, selfId: selfId,
+                activeGroupId: active, groups: groups,
+                isGodlike: godlike)
+        }
+        // Owner, but never via a null self id or group-owned.
+        XCTAssertTrue(canCreate(
+            preflightParcel(ownerId: me), selfId: me))
+        XCTAssertFalse(canCreate(
+            preflightParcel(ownerId: nullUuid),
+            selfId: nullUuid))
+        XCTAssertFalse(canCreate(
+            preflightParcel(ownerId: me, isGroupOwned: true),
+            selfId: me))
+        // Public create flag; group flag needs membership or
+        // the active group, via groupId or group owner.
+        XCTAssertTrue(canCreate(preflightParcel(
+            parcelFlags: StudioPlanPreflightPolicy
+                .createObjectsFlag)))
+        let groupFlag = StudioPlanPreflightPolicy
+            .createGroupObjectsFlag
+        XCTAssertFalse(canCreate(preflightParcel(
+            groupId: group, parcelFlags: groupFlag)))
+        XCTAssertTrue(canCreate(
+            preflightParcel(
+                groupId: group, parcelFlags: groupFlag),
+            active: group))
+        XCTAssertTrue(canCreate(
+            preflightParcel(
+                ownerId: group, isGroupOwned: true,
+                parcelFlags: groupFlag),
+            groups: [StudioPlanPreflightGroup(
+                id: group, powers: 0)]))
+        // Owning-group LAND_ALLOW_CREATE power, and godlike.
+        XCTAssertTrue(canCreate(
+            preflightParcel(ownerId: group, isGroupOwned: true),
+            groups: [StudioPlanPreflightGroup(
+                id: group,
+                powers: StudioPlanPreflightPolicy
+                    .landAllowCreatePower)]))
+        XCTAssertFalse(canCreate(
+            preflightParcel(ownerId: group, isGroupOwned: true),
+            groups: [StudioPlanPreflightGroup(
+                id: group, powers: 0)]))
+        XCTAssertTrue(canCreate(
+            preflightParcel(), godlike: true))
+    }
+
+    func testStudioPlanPreflightCapacityAndName() {
+        let me = UUID()
+        func evaluate(
+            _ parcel: StudioPlanPreflightParcel,
+            required: Int
+        ) -> StudioPlanPreflightResult {
+            StudioPlanPreflightPolicy.evaluate(
+                isConnected: true, parcel: parcel, selfId: me,
+                activeGroupId: nil, groups: [],
+                rlvaAllowsRez: true, requiredPrims: required)
+        }
+        let ok = evaluate(
+            preflightParcel(ownerId: me), required: 90)
+        XCTAssertTrue(ok.canRez)
+        XCTAssertEqual(ok.remainingPrims, 90)
+        XCTAssertEqual(ok.parcelName, "Home")
+        let over = evaluate(
+            preflightParcel(ownerId: me), required: 91)
+        XCTAssertEqual(over.blockers, [
+            .insufficientPrimCapacity(
+                required: 91, available: 90),
+        ])
+        // Over-full parcel clamps remaining at zero; unknown
+        // capacity (either count nil) never blocks.
+        let full = evaluate(
+            preflightParcel(
+                ownerId: me, maxPrims: 10, totalPrims: 25),
+            required: 1)
+        XCTAssertEqual(full.remainingPrims, 0)
+        XCTAssertEqual(full.blockers, [
+            .insufficientPrimCapacity(required: 1, available: 0),
+        ])
+        XCTAssertTrue(evaluate(
+            preflightParcel(ownerId: me, maxPrims: nil),
+            required: 10_000).canRez)
+        XCTAssertTrue(evaluate(
+            preflightParcel(ownerId: me, totalPrims: nil),
+            required: 10_000).canRez)
+        // Blank name is nil; padded name kept verbatim.
+        XCTAssertNil(evaluate(
+            preflightParcel(name: "  ", ownerId: me),
+            required: 1).parcelName)
+        XCTAssertEqual(evaluate(
+            preflightParcel(name: " Home ", ownerId: me),
+            required: 1).parcelName, " Home ")
+    }
 }

@@ -7261,3 +7261,172 @@ struct StudioPlanFailureLabels: Equatable {
         return trimmed
     }
 }
+
+// MARK: - Studio plan preflight (mirror cycle 922)
+
+/// Why a `.pfs` studio plan cannot be rezzed on the current
+/// parcel right now — Android `StudioPlanPreflightBlocker`
+/// (StudioPlanRezzer.kt:523-530 @04e4f759), case for case.
+/// Blockers accumulate in Android's order; the sheet renders
+/// them top-down, so order is part of the contract.
+enum StudioPlanPreflightBlocker: Equatable {
+    case notConnected
+    case rlvaRezRestricted
+    case emptyPlan
+    case parcelUnavailable
+    case parcelCreateDenied
+    case insufficientPrimCapacity(required: Int, available: Int)
+}
+
+/// The parcel as preflight sees it: a value snapshot the
+/// wizard sheet can build on the main actor from whatever
+/// parcel state it already holds. No wire type is invented;
+/// `parcelFlags` is the raw SL bitmask, `maxPrims` /
+/// `totalPrims` are nil when the grid has not reported them.
+struct StudioPlanPreflightParcel: Equatable {
+    let localId: Int
+    let name: String
+    let ownerId: UUID?
+    let groupId: UUID?
+    let isGroupOwned: Bool
+    let parcelFlags: Int64
+    let maxPrims: Int?
+    let totalPrims: Int?
+}
+
+/// One group the agent belongs to, with its raw powers
+/// bitmask (`AgentGroupDataUpdate` powers, as Android's
+/// `GroupInfo.powers`).
+struct StudioPlanPreflightGroup: Equatable {
+    let id: UUID
+    let powers: Int64
+}
+
+/// Android `StudioPlanPreflightResult` (:533-541):
+/// `canRez` is exactly "no blockers", never a separate
+/// judgement the sheet could disagree with.
+struct StudioPlanPreflightResult: Equatable {
+    let parcelName: String?
+    let canCreateObjects: Bool
+    let remainingPrims: Int?
+    let requiredPrims: Int
+    let blockers: [StudioPlanPreflightBlocker]
+
+    var canRez: Bool { blockers.isEmpty }
+}
+
+/// Pure preflight gate for the Rez Studio Plan wizard,
+/// translated from Android `evaluateStudioPlanPreflight` +
+/// `canCreateObjectsOnParcel` (:549-641 @04e4f759). The
+/// wizard surface, `.pfs` file picker, and rez coordinator
+/// do not exist on iOS yet and are not invented here; this
+/// is the gating seam they will call, in iOS parameters
+/// (value snapshots in, typed blockers out, no session or
+/// view dependency).
+enum StudioPlanPreflightPolicy {
+    /// `ParcelFlags.CREATE_OBJECTS` (Models.kt:3376).
+    static let createObjectsFlag: Int64 = 0x0000_0080
+    /// `ParcelFlags.CREATE_GROUP_OBJECTS` (Models.kt:3387).
+    static let createGroupObjectsFlag: Int64 = 0x0400_0000
+    /// `ParcelGroupPowers.LAND_ALLOW_CREATE` (Models.kt:3075).
+    static let landAllowCreatePower: Int64 = 1 << 25
+
+    private static let nullUuid = UUID(
+        uuidString: "00000000-0000-0000-0000-000000000000")!
+
+    static func evaluate(
+        isConnected: Bool,
+        parcel: StudioPlanPreflightParcel?,
+        selfId: UUID?,
+        activeGroupId: UUID?,
+        groups: [StudioPlanPreflightGroup],
+        rlvaAllowsRez: Bool,
+        requiredPrims: Int,
+        isGodlike: Bool = false
+    ) -> StudioPlanPreflightResult {
+        var blockers: [StudioPlanPreflightBlocker] = []
+        if !isConnected {
+            blockers.append(.notConnected)
+        }
+        if !rlvaAllowsRez {
+            blockers.append(.rlvaRezRestricted)
+        }
+        if requiredPrims <= 0 {
+            blockers.append(.emptyPlan)
+        }
+        guard let parcel, parcel.localId >= 0 else {
+            // Android returns early here: no create/capacity
+            // verdict is fabricated for an unknown parcel.
+            blockers.append(.parcelUnavailable)
+            return StudioPlanPreflightResult(
+                parcelName: nil,
+                canCreateObjects: false,
+                remainingPrims: nil,
+                requiredPrims: requiredPrims,
+                blockers: blockers)
+        }
+        let canCreate = canCreateObjects(
+            parcel: parcel, selfId: selfId,
+            activeGroupId: activeGroupId, groups: groups,
+            isGodlike: isGodlike)
+        if !canCreate {
+            blockers.append(.parcelCreateDenied)
+        }
+        let remainingPrims: Int?
+        if let maxPrims = parcel.maxPrims,
+           let totalPrims = parcel.totalPrims {
+            remainingPrims = max(maxPrims - totalPrims, 0)
+        } else {
+            remainingPrims = nil
+        }
+        if let remainingPrims, requiredPrims > remainingPrims {
+            blockers.append(.insufficientPrimCapacity(
+                required: requiredPrims,
+                available: remainingPrims))
+        }
+        let trimmedName = parcel.name.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        return StudioPlanPreflightResult(
+            // Android `takeIf { isNotBlank }`: a blank name
+            // is nil, a padded name is kept verbatim.
+            parcelName: trimmedName.isEmpty ? nil : parcel.name,
+            canCreateObjects: canCreate,
+            remainingPrims: remainingPrims,
+            requiredPrims: requiredPrims,
+            blockers: blockers)
+    }
+
+    static func canCreateObjects(
+        parcel: StudioPlanPreflightParcel,
+        selfId: UUID?,
+        activeGroupId: UUID?,
+        groups: [StudioPlanPreflightGroup],
+        isGodlike: Bool
+    ) -> Bool {
+        if isGodlike { return true }
+        let validSelf = selfId != nil && selfId != nullUuid
+        if validSelf, !parcel.isGroupOwned,
+           parcel.ownerId == selfId {
+            return true
+        }
+        if parcel.parcelFlags & createObjectsFlag != 0 {
+            return true
+        }
+        if parcel.parcelFlags & createGroupObjectsFlag != 0 {
+            let parcelGroup = parcel.groupId
+                ?? (parcel.isGroupOwned ? parcel.ownerId : nil)
+            if let parcelGroup, parcelGroup != nullUuid,
+               parcelGroup == activeGroupId
+                || groups.contains(where: { $0.id == parcelGroup }) {
+                return true
+            }
+        }
+        if parcel.isGroupOwned, let ownerId = parcel.ownerId,
+           let owningGroup = groups.first(
+               where: { $0.id == ownerId }),
+           owningGroup.powers & landAllowCreatePower != 0 {
+            return true
+        }
+        return false
+    }
+}
