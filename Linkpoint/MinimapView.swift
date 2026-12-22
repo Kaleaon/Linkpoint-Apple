@@ -71,6 +71,11 @@ struct MinimapView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.locale) private var locale
+    /// Mirror cycle 935: live Privacy Shield state
+    /// (session 1788 environment feed) for the
+    /// minimap location/name gates below.
+    @Environment(\.privacyShieldActive)
+    private var privacyShieldActive
 
     /// When true, show the standalone NavigationStack + Done toolbar
     /// (sheet presentation). When false, embed cleanly inside `MapTabView`.
@@ -91,9 +96,15 @@ struct MinimapView: View {
     /// 1485); MapTabView (the minimap's host) already reads
     /// the commerce store, so the env is present here.
     private var gateDecision: RlvaUiGateDecision {
+        // Mirror cycle 935: shield-active hides the
+        // region label, location readouts, and
+        // resident names on this surface (Android
+        // WorldMinimapHud effective gates); the
+        // underlying RLVa decision is untouched.
         RlvaUiGateDecision.decide(
             store: commerceInventoryStore.rlvaRestrictions
         )
+        .applyingPrivacyShield(active: privacyShieldActive)
     }
 
     private var hideResidentNames: Bool { gateDecision.hideNames }

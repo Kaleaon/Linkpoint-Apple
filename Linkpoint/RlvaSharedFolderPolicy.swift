@@ -903,6 +903,29 @@ struct RlvaUiGateDecision: Equatable {
         )
     }
 
+    /// Mirror cycle 935: Privacy Shield effective
+    /// minimap gates (Android WorldMinimapHud:
+    /// rlvaCanShowLocation = !effectiveHideLocation(
+    /// rlvaHidesLocation:) and rlvaCanShowNames =
+    /// canShowNames && !shield.isActive). While the
+    /// shield is active the minimap hides the region
+    /// label / location readouts and resident names
+    /// exactly as @showloc=n / @shownames=n do; the
+    /// RLVa decision itself is never mutated, so
+    /// turning the shield off restores precisely the
+    /// RLVa-only gates (an RLVa-hidden location or
+    /// name stays hidden). Display only: snapshot,
+    /// waypoint, and session state keep real values.
+    func applyingPrivacyShield(
+        active: Bool
+    ) -> RlvaUiGateDecision {
+        guard active else { return self }
+        var copy = self
+        copy.hideNames = true
+        copy.hideLocation = true
+        return copy
+    }
+
     /// Localized key for the blocked-touch notice for a
     /// worn HUD prim, or nil when the touch may proceed
     /// (cycle 723 contract, session 1473 host consumption;

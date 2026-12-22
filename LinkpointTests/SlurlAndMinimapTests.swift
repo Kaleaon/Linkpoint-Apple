@@ -1548,3 +1548,54 @@ final class SlurlAndMinimapTests: XCTestCase {
         XCTAssertNil(store.minimapSnapshot?.parcelOverlay)
     }
 }
+
+/// Mirror cycle 935: minimap Privacy Shield gates.
+final class MinimapPrivacyShield935Tests: XCTestCase {
+    private func decision(
+        hideNames: Bool, hideLocation: Bool
+    ) -> RlvaUiGateDecision {
+        RlvaUiGateDecision(
+            inventoryLocked: false,
+            worldMapLocked: false,
+            hideNames: hideNames,
+            hideLocation: hideLocation,
+            environmentLocked: false,
+            lureAcceptBlocked: false,
+            imReceiveBlocked: false,
+            imSendBlocked: false
+        )
+    }
+
+    func testShieldActiveHidesNamesAndLocation() {
+        let gated = decision(hideNames: false,
+                             hideLocation: false)
+            .applyingPrivacyShield(active: true)
+        XCTAssertTrue(gated.hideNames)
+        XCTAssertTrue(gated.hideLocation)
+    }
+
+    func testShieldInactiveRestoresRlvaOnlyGates() {
+        let open = decision(hideNames: false,
+                            hideLocation: false)
+        XCTAssertEqual(
+            open.applyingPrivacyShield(active: false), open)
+        // Shield off never un-hides an RLVa-hidden
+        // location or name (Android effectiveHideLocation).
+        let rlva = decision(hideNames: true,
+                            hideLocation: true)
+        XCTAssertEqual(
+            rlva.applyingPrivacyShield(active: false), rlva)
+        XCTAssertEqual(
+            rlva.applyingPrivacyShield(active: true), rlva)
+    }
+
+    func testShieldGateTouchesOnlyNamesAndLocation() {
+        let gated = decision(hideNames: false,
+                             hideLocation: true)
+            .applyingPrivacyShield(active: true)
+        XCTAssertFalse(gated.inventoryLocked)
+        XCTAssertFalse(gated.worldMapLocked)
+        XCTAssertFalse(gated.environmentLocked)
+        XCTAssertTrue(gated.emergencyControlsAvailable)
+    }
+}
