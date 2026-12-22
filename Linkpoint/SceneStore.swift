@@ -536,7 +536,8 @@ final class SceneStore: SceneCullIndex {
 // mesh sculpt type 5 excluded; projector/media
 // counted; cycle-safe; duplicates collapse. Avatar
 // adds every bakedBySlot value explicitly. English
-// labels verbatim; catalog x11, cache eviction/
+// labels verbatim; catalog x11 landed s1739
+// (TextureRefreshLabels); cache eviction/
 // refetch caller, selection-menu + avatar-health
 // call sites still owed, disclosed; no caller
 // fabricated. iOS: selection context menu +

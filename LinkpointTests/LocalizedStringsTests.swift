@@ -851,3 +851,90 @@ final class ParcelFallbackLabelsTests: XCTestCase {
         }
     }
 }
+
+
+final class TextureRefreshLabelsTests: XCTestCase {
+    func testEnglishDefaultsMatchAndroid() {
+        let labels = TextureRefreshLabels.english
+        XCTAssertEqual(labels.action, "Texture Refresh")
+        XCTAssertEqual(
+            labels.noTextures, "No textures to refresh")
+        XCTAssertEqual(labels.avatarTitle, "Refresh Textures")
+        XCTAssertEqual(
+            labels.avatarSubtitle,
+            "Reload your avatar and worn attachment textures")
+    }
+
+    func testStatusZeroAndNegativeReadNoTextures() {
+        let labels = TextureRefreshLabels.english
+        let en = Locale(identifier: "en")
+        XCTAssertEqual(
+            labels.status(count: 0, locale: en),
+            "No textures to refresh")
+        XCTAssertEqual(
+            labels.status(count: -3, locale: en),
+            "No textures to refresh")
+    }
+
+    func testStatusPluralEnglish() {
+        let labels = TextureRefreshLabels.english
+        let en = Locale(identifier: "en")
+        XCTAssertEqual(
+            labels.status(count: 1, locale: en),
+            "Refreshed 1 texture")
+        XCTAssertEqual(
+            labels.status(count: 3, locale: en),
+            "Refreshed 3 textures")
+    }
+
+    func testResolveUsesLocalizedValues() {
+        let values: [String: String] = [
+            "world_action_texture_refresh":
+                "Texturen aktualisieren",
+            "world_action_status_no_textures_to_refresh":
+                "Keine Texturen zum Aktualisieren",
+            "shell.avatar_health.refresh_textures":
+                "Texturen aktualisieren",
+            "shell.avatar_health.refresh_textures_subtitle":
+                "Avatar-Texturen neu laden",
+        ]
+        let labels = TextureRefreshLabels.resolve {
+            values[$0.rawValue] ?? $0.rawValue
+        }
+        XCTAssertEqual(labels.action, "Texturen aktualisieren")
+        XCTAssertEqual(
+            labels.noTextures,
+            "Keine Texturen zum Aktualisieren")
+        XCTAssertEqual(
+            labels.avatarTitle, "Texturen aktualisieren")
+        XCTAssertEqual(
+            labels.avatarSubtitle, "Avatar-Texturen neu laden")
+    }
+
+    func testResolveDegradesBadValuesToEnglish() {
+        for bad in ["", "  ", "world_action_texture_refresh",
+                    "Texture %1$@",
+                    "Texture\u{FFFD}"] {
+            let labels = TextureRefreshLabels.resolve { _ in bad }
+            XCTAssertEqual(labels, TextureRefreshLabels.english)
+        }
+    }
+
+    func testTypedKeys() {
+        XCTAssertEqual(
+            L10n.World.actionTextureRefresh.rawValue,
+            "world_action_texture_refresh")
+        XCTAssertEqual(
+            L10n.World.actionStatusTexturesRefreshed.rawValue,
+            "world_action_status_textures_refreshed")
+        XCTAssertEqual(
+            L10n.Shell.AvatarHealth.refreshTextures.rawValue,
+            "shell.avatar_health.refresh_textures")
+        XCTAssertTrue(
+            L10n.World.allKeys.contains(
+                L10n.World.actionTextureRefresh))
+        XCTAssertTrue(
+            L10n.Shell.AvatarHealth.allKeys.contains(
+                L10n.Shell.AvatarHealth.refreshTextures))
+    }
+}

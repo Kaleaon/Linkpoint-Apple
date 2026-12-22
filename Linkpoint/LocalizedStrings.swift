@@ -712,6 +712,9 @@ public enum LocalizedStrings {
         public static let actionSitBlockedRlva = L10nKey(rawValue: "world_action_sit_blocked_rlva")
         public static let actionSitBlockedRlvaMax = L10nKey(rawValue: "world_action_sit_blocked_rlva_max")
         public static let actionStandBlockedRlva = L10nKey(rawValue: "world_action_stand_blocked_rlva")
+        public static let actionTextureRefresh = L10nKey(rawValue: "world_action_texture_refresh")
+        public static let actionStatusNoTexturesToRefresh = L10nKey(rawValue: "world_action_status_no_textures_to_refresh")
+        public static let actionStatusTexturesRefreshed = L10nKey(rawValue: "world_action_status_textures_refreshed")
         public static let actionArcLabel = L10nKey(rawValue: "world_action_arc_label")
         public static let actionArcLabelJellydoll = L10nKey(rawValue: "world_action_arc_label_jellydoll")
         public static let griefGuardDetailAttachmentBurst = L10nKey(rawValue: "world_grief_guard_detail_attachment_burst")
@@ -888,7 +891,7 @@ public enum LocalizedStrings {
         public static let toggleRun = L10nKey(rawValue: "world.toggle_run")
         public static let viewportIosOnly = L10nKey(rawValue: "world.viewport_ios_only")
         public static let viewportUnavailable = L10nKey(rawValue: "world.viewport.unavailable")
-        public static let allKeys: [L10nKey] = [griefGuardDetailAttachmentBurst, griefGuardDetailCrasherArc, griefGuardDetailParticleFlood, griefGuardDetailParticleFloodBudget, griefGuardDetailSoundSpam, griefGuardDetailWindowSeconds, mapSimFlagAllowLandmark, mapSimFlagAllowSetHome, mapSimFlagDamage, mapSimFlagDirectTp, mapSimFlagFixedSun, mapSimFlagNoCollisions, mapSimFlagNoFly, mapSimFlagNoPhysics, mapSimFlagNoPush, mapSimFlagNoScripts, mapSimFlagSandbox, mapSimFlagVoice, mapSimRatingAdult, mapSimRatingGeneral, mapSimRatingModerate, mapSimRatingUnknown, mapSimStatusOffline, mapSimStatusWater, quickPrefsSkyPresetGoldenHour, quickPrefsSkyPresetMidday, quickPrefsSkyPresetMidnight, quickPrefsSkyPresetPortrait, quickPrefsSkyPresetRegion, quickPrefsSkyPresetSunrise, quickPrefsSkyPresetSunset, objectBuyDeliveryContentsDefault, objectBuyDeliveryContentsNamed, objectBuyDeliveryOriginal, objectBuyDeliveryReceivedItems, actionArcLabel, actionArcLabelJellydoll, actionRenderOverrideAlwaysRender, actionRenderOverrideAuto, actionRenderOverrideJellydoll, actionSitBlockedRlva, actionSitBlockedRlvaMax, actionStandBlockedRlva, screenBannerSittingOn, screenBannerTouchBlockedRlva, screenBannerTouchBlockedRlvaSimple, screenBannerTouchedFace, screenBannerUnableToSitOn, screenBannerUnableToTouch, chatChannelLabel, chatInputDescriptionCd, chatErrorInvalidExpression, chatErrorCalcDivisionByZero, chatErrorCalcExpectedNumber, chatErrorCalcExpressionTooDeeplyNested, chatErrorCalcInvalidNumber, chatErrorCalcMissingClosingParenthesis, chatErrorCalcResultNotFinite, chatErrorCalcUnexpectedCharacter, chatErrorCalcUnexpectedEnd, chatErrorInvalidSlashCommand, chatErrorUsageCalc, chatErrorUsageCao, chatErrorUsageClrchat, chatErrorUsageDd, chatErrorUsageFlr, chatErrorUsageFollow, chatErrorUsageGth, chatErrorUsageGtp, chatErrorUsageLookat, chatErrorUsageMapto, chatErrorUsageMessageAfterChannel, chatErrorUsageMessageCommand, chatErrorUsageTp, chatErrorUsageTp2, chatErrorUsageTp2cam, chatErrorUsageTph, gesturesActivateCd, gesturesActiveSection, gesturesBulkActivate, gesturesBulkDeactivate, gesturesBulkDeselectAll, gesturesBulkSelectAll, gesturesClearSearchCd, gesturesDeactivateCd, gesturesDisabledBanner, gesturesDoneSelecting, gesturesEnabledLabel, gesturesFallbackName, gesturesFilterActiveOnly, gesturesFilterAll, gesturesHotkeyBadgeCd, gesturesInactiveGesture, gesturesInventorySection, gesturesLoadingAsset, gesturesNoActiveGesturesYetActivate, gesturesNoSearchMatches, gesturesOpenManager, gesturesOpenYourGesturesFolderIn, gesturesPlayCd, gesturesSearchPlaceholder, gesturesSelectAction, gesturesSelectItemCd, gesturesSortActiveFirst, gesturesSortAz, gesturesSortChip, gesturesTitle, gesturesTriggerPrefix, clearTarget, closeHud, closeNavMenu, closePanel, closeTargetPicker, donePickingHuds, flyDown, flyUp, hideTouchControls, hudBringToFront, hudBringToFrontNamed, hudFrontBadge, moveBackward, moveForward, moveLeft, moveRight, openHudPicker, openNavMenu, openTargetPicker, orbitDown, orbitLeft, orbitRight, orbitUp, payAmount, pieMenuHint, resetView, showTouchControls, takeSnapshot, toggleCameraHud, toggleMode, toggleRun, viewportIosOnly, viewportUnavailable, parcelFlagAllowFly, parcelFlagAllowTerraform, parcelFlagCreateObjects, parcelFlagCreateGroupObjects, parcelFlagAllowAllObjectEntry, parcelFlagAllowGroupObjectEntry, parcelFlagAllowOtherScripts, parcelFlagAllowGroupScripts, parcelFlagAllowLandmark, parcelFlagAllowVoiceChat, parcelFlagRestrictPushobject, parcelFlagAllowDamage, parcelFlagUseAccessList, parcelFlagUseBanList, parcelMediaNoMediaOn, parcelMediaNoneAvailable, parcelMediaOpening, parcelMediaPlaying, parcelMediaStopped, parcelMediaUnableOpen, mapItemTypeTelehub, mapItemTypeGeneralEvent, mapItemTypeModerateEvent, mapItemTypeAdultEvent, mapItemTypePopularPlace, mapItemTypeInfohub, mapItemTypeLandForSale, mapItemTypeAdultLandForSale, mapItemTypeResidents, mapItemTypeClassified, mapItemTypeUnknown, mapCenterBadgeYou, aoSubtitleNoOverride, mapGridDescription, mapTileCurrentRegion, mapTileNamed, mapTileOfflineWater, mapTileUnnamed]
+        public static let allKeys: [L10nKey] = [griefGuardDetailAttachmentBurst, griefGuardDetailCrasherArc, griefGuardDetailParticleFlood, griefGuardDetailParticleFloodBudget, griefGuardDetailSoundSpam, griefGuardDetailWindowSeconds, mapSimFlagAllowLandmark, mapSimFlagAllowSetHome, mapSimFlagDamage, mapSimFlagDirectTp, mapSimFlagFixedSun, mapSimFlagNoCollisions, mapSimFlagNoFly, mapSimFlagNoPhysics, mapSimFlagNoPush, mapSimFlagNoScripts, mapSimFlagSandbox, mapSimFlagVoice, mapSimRatingAdult, mapSimRatingGeneral, mapSimRatingModerate, mapSimRatingUnknown, mapSimStatusOffline, mapSimStatusWater, quickPrefsSkyPresetGoldenHour, quickPrefsSkyPresetMidday, quickPrefsSkyPresetMidnight, quickPrefsSkyPresetPortrait, quickPrefsSkyPresetRegion, quickPrefsSkyPresetSunrise, quickPrefsSkyPresetSunset, objectBuyDeliveryContentsDefault, objectBuyDeliveryContentsNamed, objectBuyDeliveryOriginal, objectBuyDeliveryReceivedItems, actionArcLabel, actionArcLabelJellydoll, actionRenderOverrideAlwaysRender, actionRenderOverrideAuto, actionRenderOverrideJellydoll, actionSitBlockedRlva, actionSitBlockedRlvaMax, actionStandBlockedRlva, screenBannerSittingOn, screenBannerTouchBlockedRlva, screenBannerTouchBlockedRlvaSimple, screenBannerTouchedFace, screenBannerUnableToSitOn, screenBannerUnableToTouch, chatChannelLabel, chatInputDescriptionCd, chatErrorInvalidExpression, chatErrorCalcDivisionByZero, chatErrorCalcExpectedNumber, chatErrorCalcExpressionTooDeeplyNested, chatErrorCalcInvalidNumber, chatErrorCalcMissingClosingParenthesis, chatErrorCalcResultNotFinite, chatErrorCalcUnexpectedCharacter, chatErrorCalcUnexpectedEnd, chatErrorInvalidSlashCommand, chatErrorUsageCalc, chatErrorUsageCao, chatErrorUsageClrchat, chatErrorUsageDd, chatErrorUsageFlr, chatErrorUsageFollow, chatErrorUsageGth, chatErrorUsageGtp, chatErrorUsageLookat, chatErrorUsageMapto, chatErrorUsageMessageAfterChannel, chatErrorUsageMessageCommand, chatErrorUsageTp, chatErrorUsageTp2, chatErrorUsageTp2cam, chatErrorUsageTph, gesturesActivateCd, gesturesActiveSection, gesturesBulkActivate, gesturesBulkDeactivate, gesturesBulkDeselectAll, gesturesBulkSelectAll, gesturesClearSearchCd, gesturesDeactivateCd, gesturesDisabledBanner, gesturesDoneSelecting, gesturesEnabledLabel, gesturesFallbackName, gesturesFilterActiveOnly, gesturesFilterAll, gesturesHotkeyBadgeCd, gesturesInactiveGesture, gesturesInventorySection, gesturesLoadingAsset, gesturesNoActiveGesturesYetActivate, gesturesNoSearchMatches, gesturesOpenManager, gesturesOpenYourGesturesFolderIn, gesturesPlayCd, gesturesSearchPlaceholder, gesturesSelectAction, gesturesSelectItemCd, gesturesSortActiveFirst, gesturesSortAz, gesturesSortChip, gesturesTitle, gesturesTriggerPrefix, clearTarget, closeHud, closeNavMenu, closePanel, closeTargetPicker, donePickingHuds, flyDown, flyUp, hideTouchControls, hudBringToFront, hudBringToFrontNamed, hudFrontBadge, moveBackward, moveForward, moveLeft, moveRight, openHudPicker, openNavMenu, openTargetPicker, orbitDown, orbitLeft, orbitRight, orbitUp, payAmount, pieMenuHint, resetView, showTouchControls, takeSnapshot, toggleCameraHud, toggleMode, toggleRun, viewportIosOnly, viewportUnavailable, parcelFlagAllowFly, parcelFlagAllowTerraform, parcelFlagCreateObjects, parcelFlagCreateGroupObjects, parcelFlagAllowAllObjectEntry, parcelFlagAllowGroupObjectEntry, parcelFlagAllowOtherScripts, parcelFlagAllowGroupScripts, parcelFlagAllowLandmark, parcelFlagAllowVoiceChat, parcelFlagRestrictPushobject, parcelFlagAllowDamage, parcelFlagUseAccessList, parcelFlagUseBanList, parcelMediaNoMediaOn, parcelMediaNoneAvailable, parcelMediaOpening, parcelMediaPlaying, parcelMediaStopped, parcelMediaUnableOpen, mapItemTypeTelehub, mapItemTypeGeneralEvent, mapItemTypeModerateEvent, mapItemTypeAdultEvent, mapItemTypePopularPlace, mapItemTypeInfohub, mapItemTypeLandForSale, mapItemTypeAdultLandForSale, mapItemTypeResidents, mapItemTypeClassified, mapItemTypeUnknown, mapCenterBadgeYou, aoSubtitleNoOverride, mapGridDescription, mapTileCurrentRegion, mapTileNamed, mapTileOfflineWater, mapTileUnnamed, actionTextureRefresh, actionStatusNoTexturesToRefresh, actionStatusTexturesRefreshed]
     }
 
     public enum Shell {}
@@ -5043,11 +5046,13 @@ extension LocalizedStrings.Shell {
         public static let preferencesHeader = L10nKey(rawValue: "shell.avatar_health.preferences_header")
         public static let refreshAttachments = L10nKey(rawValue: "shell.avatar_health.refresh_attachments")
         public static let refreshAttachmentsSubtitle = L10nKey(rawValue: "shell.avatar_health.refresh_attachments_subtitle")
+        public static let refreshTextures = L10nKey(rawValue: "shell.avatar_health.refresh_textures")
+        public static let refreshTexturesSubtitle = L10nKey(rawValue: "shell.avatar_health.refresh_textures_subtitle")
         public static let resetSkeletonAfterStandUp = L10nKey(rawValue: "shell.avatar_health.reset_skeleton_after_stand_up")
         public static let skeletonAndUndeformHeader = L10nKey(rawValue: "shell.avatar_health.skeleton_and_undeform_header")
         public static let skeletonResetSummary = L10nKey(rawValue: "shell.avatar_health.skeleton_reset_summary")
         public static let title = L10nKey(rawValue: "shell.avatar_health.title")
-        public static let allKeys: [L10nKey] = [animationsAndScriptsHeader, appearanceAndAttachmentsHeader, complexityDetach, complexityDetachA11y, complexityDetachFailed, complexityEmpty, complexityEntryMetrics, complexityEntryPointMetrics, complexityShowAll, complexityShowLess, complexityTitle, complexityUnavailable, fittingPoses, forceAppearanceRebake, offlineBanner, poseStand, preferencesHeader, refreshAttachments, refreshAttachmentsSubtitle, resetSkeletonAfterStandUp, skeletonAndUndeformHeader, skeletonResetSummary, title]
+        public static let allKeys: [L10nKey] = [animationsAndScriptsHeader, appearanceAndAttachmentsHeader, complexityDetach, complexityDetachA11y, complexityDetachFailed, complexityEmpty, complexityEntryMetrics, complexityEntryPointMetrics, complexityShowAll, complexityShowLess, complexityTitle, complexityUnavailable, fittingPoses, forceAppearanceRebake, offlineBanner, poseStand, preferencesHeader, refreshAttachments, refreshAttachmentsSubtitle, refreshTextures, refreshTexturesSubtitle, resetSkeletonAfterStandUp, skeletonAndUndeformHeader, skeletonResetSummary, title]
     }
 
     public enum Mcp {
@@ -6324,6 +6329,121 @@ struct ParcelFallbackLabels: Equatable {
               trimmed != androidKey,
               allowPlaceholder
                   || !trimmed.contains("%"),
+              !trimmed.contains("\u{FFFD}"),
+              trimmed.unicodeScalars.allSatisfy({
+                  !CharacterSet.controlCharacters
+                      .contains($0)
+              })
+        else { return nil }
+        return trimmed
+    }
+}
+
+
+// MARK: - TextureRefreshLabels (session 1739)
+
+/// Android fd64e022 Texture Refresh copy x11: the
+/// selection action, the no-textures / refreshed-count
+/// status (plural), and the avatar-health title +
+/// subtitle. TextureRefreshPolicy (s1737) collects the
+/// texture set; this seam is the copy its selection-menu
+/// and avatar-health call sites bind. Cache eviction /
+/// refetch caller and those call sites are still owed,
+/// disclosed; no caller claimed. Per-field English
+/// degradation on blank / raw-key / Android-key /
+/// placeholder / control / U+FFFD values; the refreshed
+/// plural degrades to grouped-English one/other when
+/// the catalog render is unusable.
+struct TextureRefreshLabels: Equatable {
+    var action = "Texture Refresh"
+    var noTextures = "No textures to refresh"
+    var avatarTitle = "Refresh Textures"
+    var avatarSubtitle =
+        "Reload your avatar and "
+        + "worn attachment textures"
+
+    static let english = TextureRefreshLabels()
+
+    /// Status line after a refresh attempt: zero (or
+    /// negative, clamped) reads the no-textures copy,
+    /// otherwise the localized plural for `count`.
+    /// Pass the same locale the labels resolved in.
+    func status(count: Int, locale: Locale) -> String {
+        guard count > 0 else { return noTextures }
+        let rendered = AppLocalization.plural(
+            L10n.World.actionStatusTexturesRefreshed
+                .rawValue,
+            count: count, locale: locale)
+        let trimmed = rendered.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              trimmed != L10n.World
+                .actionStatusTexturesRefreshed.rawValue,
+              trimmed
+                != "world_action_status_textures_refreshed",
+              !trimmed.contains("%"),
+              !trimmed.contains("{"),
+              !trimmed.contains("\u{FFFD}"),
+              trimmed.unicodeScalars.allSatisfy({
+                  !CharacterSet.controlCharacters
+                      .contains($0)
+              })
+        else {
+            return count == 1
+                ? "Refreshed 1 texture"
+                : "Refreshed \(count) textures"
+        }
+        return trimmed
+    }
+
+    static func localized(
+        in locale: Locale
+    ) -> TextureRefreshLabels {
+        resolve { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> TextureRefreshLabels {
+        func field(
+            _ key: L10nKey, _ androidKey: String,
+            _ fallback: String
+        ) -> String {
+            plain(localized(key), rawKey: key.rawValue,
+                  androidKey: androidKey) ?? fallback
+        }
+        let e = english
+        return TextureRefreshLabels(
+            action: field(
+                L10n.World.actionTextureRefresh,
+                "world_action_texture_refresh",
+                e.action),
+            noTextures: field(
+                L10n.World.actionStatusNoTexturesToRefresh,
+                "world_action_status_no_textures_to_refresh",
+                e.noTextures),
+            avatarTitle: field(
+                L10n.Shell.AvatarHealth.refreshTextures,
+                "world_avatar_health_refresh_textures_title",
+                e.avatarTitle),
+            avatarSubtitle: field(
+                L10n.Shell.AvatarHealth
+                    .refreshTexturesSubtitle,
+                "world_avatar_health_refresh_textures"
+                    + "_subtitle",
+                e.avatarSubtitle))
+    }
+
+    private static func plain(
+        _ value: String, rawKey: String,
+        androidKey: String
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != rawKey,
+              trimmed != androidKey,
+              !trimmed.contains("%"),
+              !trimmed.contains("{"),
               !trimmed.contains("\u{FFFD}"),
               trimmed.unicodeScalars.allSatisfy({
                   !CharacterSet.controlCharacters
