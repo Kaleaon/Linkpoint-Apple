@@ -1800,6 +1800,207 @@ enum DesktopModeGate {
     }
 }
 
+/// Desktop chrome presentation seam (s1777): the
+/// menu-bar / taskbar view contract the SwiftUI
+/// host consumes, translated from Android
+/// DesktopChrome.kt @a968a26e (DesktopWorkspaceShell
+/// :85-101, DesktopMenuBar :109-138, telemetry
+/// strip :350-427, DesktopTaskbar :440-692).
+/// Metrics are Android dp read as iOS points;
+/// testTags become accessibility identifiers
+/// verbatim. Visibility is NOT re-gated here:
+/// the host sets DesktopChromeState.enabled from
+/// DesktopModeGate.isDesktopMode(widthPt:
+/// desktopFloatersEnabled:) (Android Root.kt:1330)
+/// and renders chrome iff enabled -- double-gating
+/// would diverge when the pref flips mid-session.
+/// SwiftUI views + host wiring still owed; this
+/// seam carries every derivation the views need
+/// so no view re-invents Android fallbacks.
+enum DesktopChromePresentation {
+    static let menuBarHeightPt: Double = 32
+    static let taskbarHeightPt: Double = 40
+    /// 72pt total vertical chrome (DesktopChrome.kt:81).
+    static var totalChromeHeightPt: Double {
+        menuBarHeightPt + taskbarHeightPt
+    }
+    static let dropdownMinWidthPt: Double = 216
+    static let dropdownItemMinHeightPt: Double = 32
+    static let chatInputMinWidthPt: Double = 260
+    static let chatInputMaxWidthPt: Double = 340
+    static let chatInputHeightPt: Double = 26
+    static let floaterPillHeightPt: Double = 26
+    static let camHudHeightPt: Double = 26
+    static let dockButtonHeightPt: Double = 26
+    static let regionMaxWidthPt: Double = 180
+    static let menuBarHorizontalPaddingPt: Double = 6
+    static let taskbarHorizontalPaddingPt: Double = 8
+    static let chromeSpacingPt: Double = 8
+    static let pillSpacingPt: Double = 4
+    static let borderWidthPt: Double = 1
+
+    static let menuBarIdentifier = "desktop_menu_bar"
+    static let menuButtonsRowIdentifier =
+        "desktop_menu_buttons_row"
+    static let statusStripIdentifier =
+        "desktop_menu_status_strip"
+    static let balanceIdentifier = "desktop_status_balance"
+    static let regionIdentifier = "desktop_status_region"
+    static let fpsIdentifier = "desktop_status_fps"
+    static let clockIdentifier = "desktop_status_clock"
+    static let themeTriggerIdentifier =
+        "desktop_status_theme_trigger"
+    static let taskbarIdentifier = "desktop_taskbar"
+    static let chatFormIdentifier =
+        "desktop_taskbar_chat_form"
+    static let chatInputIdentifier =
+        "desktop_taskbar_chat_input"
+    static let chatSayIdentifier = "desktop_taskbar_chat_say"
+    static let floaterPillsIdentifier =
+        "desktop_taskbar_floater_pills"
+    static let camHudIdentifier =
+        "desktop_taskbar_cam_hud_toggle"
+    static let dockButtonsIdentifier =
+        "desktop_taskbar_dock_buttons"
+
+    static func menuHeaderIdentifier(
+        _ menu: DesktopMenuId
+    ) -> String {
+        "desktop_menu_header_\(menu.testTagKey)"
+    }
+
+    static func menuDropdownIdentifier(
+        _ menu: DesktopMenuId
+    ) -> String {
+        "desktop_menu_dropdown_\(menu.testTagKey)"
+    }
+
+    static func menuItemIdentifier(
+        _ item: DesktopMenuItemSpec
+    ) -> String {
+        "desktop_menu_item_\(item.id)"
+    }
+
+    static func dockButtonIdentifier(
+        _ button: DesktopDockButtonState
+    ) -> String {
+        "desktop_dock_btn_\(button.id.id)"
+    }
+
+    /// Android submitNearbyChat (:454-460): trims,
+    /// sends only non-empty, caller clears the
+    /// draft only on a send.
+    static func nearbyChatSubmission(
+        draft: String
+    ) -> String? {
+        let trimmed = draft.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    /// Android placeholder shows iff the draft is
+    /// exactly empty (:499); a whitespace-only
+    /// draft hides it -- preserved, not harmonised.
+    static func showsNearbyChatPlaceholder(
+        draft: String
+    ) -> Bool {
+        draft.isEmpty
+    }
+}
+
+/// Telemetry strip text (Android :354-362).
+/// Fallbacks verbatim: disconnected or blank
+/// region/fps collapse to em-dash forms, blank
+/// balance to "L$ \u{2014}", blank clock to
+/// "\u{2014}". Android quirk preserved: maturity
+/// appends even when the region itself fell back
+/// ("\u{2014} [M]"), and a non-blank balance/clock
+/// is shown untrimmed (ifBlank, not trim).
+struct DesktopTelemetryPresentation: Equatable {
+    var balanceText: String
+    var regionText: String
+    var fpsText: String
+    var clockText: String
+    var themeStudioLabel: String
+
+    init(
+        balance: String,
+        isConnected: Bool,
+        regionName: String?,
+        regionMaturity: String?,
+        fps: Int?,
+        clockText: String,
+        labels: DesktopChromeLabels
+    ) {
+        func trimmedNonEmpty(
+            _ value: String?
+        ) -> String? {
+            guard let value else { return nil }
+            let trimmed = value.trimmingCharacters(
+                in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : trimmed
+        }
+        let region = isConnected
+            ? trimmedNonEmpty(regionName) : nil
+        let maturity = isConnected
+            ? trimmedNonEmpty(regionMaturity) : nil
+        let regionBase = region ?? "\u{2014}"
+        regionText = maturity.map {
+            "\(regionBase) [\($0)]"
+        } ?? regionBase
+        if isConnected, let fps, fps > 0 {
+            fpsText = "\(fps) FPS"
+        } else {
+            fpsText = "\u{2014} FPS"
+        }
+        balanceText = balance.trimmingCharacters(
+            in: .whitespacesAndNewlines).isEmpty
+            ? "L$ \u{2014}" : balance
+        self.clockText = clockText.trimmingCharacters(
+            in: .whitespacesAndNewlines).isEmpty
+            ? "\u{2014}" : clockText
+        themeStudioLabel = labels.themeStudio
+    }
+}
+
+/// One taskbar floater pill (Android :555-613).
+/// Only open floaters pill; state key precedence
+/// focused > minimized > unfocused (a focused
+/// minimized floater reads "active" -- Android
+/// when-order, preserved). Minimized titles get
+/// the "\u{25AA} " prefix and italic; focused
+/// titles semibold.
+struct DesktopFloaterPillPresentation: Equatable {
+    var floaterId: String
+    var title: String
+    var stateKey: String
+    var isItalic: Bool
+    var isSemibold: Bool
+    var identifier: String
+
+    static func pills(
+        from floaters: [DesktopFloaterEntry]
+    ) -> [DesktopFloaterPillPresentation] {
+        floaters.filter(\.isOpen).map { floater in
+            let stateKey = floater.isFocused
+                ? "active"
+                : (floater.isMinimized
+                    ? "minimized" : "unfocused")
+            return DesktopFloaterPillPresentation(
+                floaterId: floater.id,
+                title: floater.isMinimized
+                    ? "\u{25AA} \(floater.title)"
+                    : floater.title,
+                stateKey: stateKey,
+                isItalic: floater.isMinimized,
+                isSemibold: floater.isFocused,
+                identifier:
+                    "desktop_floater_pill_\(floater.id)"
+                    + "_\(stateKey)")
+        }
+    }
+}
+
 enum DesktopChromeModel {
     static let floaterShortcutLabels: [String: String] = [
         "chat": "Ctrl+H",

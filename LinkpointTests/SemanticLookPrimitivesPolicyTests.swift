@@ -1032,4 +1032,118 @@ final class SurfaceChromePreviewSurfaceTests: XCTestCase {
         XCTAssertFalse(DesktopModeGate.shouldRunClock(
             isDesktopMode: false))
     }
+
+    func testDesktopChromePresentationMetrics() {
+        XCTAssertEqual(
+            DesktopChromePresentation.menuBarHeightPt, 32)
+        XCTAssertEqual(
+            DesktopChromePresentation.taskbarHeightPt, 40)
+        XCTAssertEqual(
+            DesktopChromePresentation.totalChromeHeightPt, 72)
+        XCTAssertEqual(
+            DesktopChromePresentation.dropdownMinWidthPt, 216)
+        XCTAssertEqual(
+            DesktopChromePresentation.chatInputMinWidthPt, 260)
+        XCTAssertEqual(
+            DesktopChromePresentation.chatInputMaxWidthPt, 340)
+        XCTAssertEqual(
+            DesktopChromePresentation.menuBarIdentifier,
+            "desktop_menu_bar")
+        XCTAssertEqual(
+            DesktopChromePresentation.taskbarIdentifier,
+            "desktop_taskbar")
+        XCTAssertEqual(
+            DesktopChromePresentation.menuHeaderIdentifier(
+                .world),
+            "desktop_menu_header_world")
+        XCTAssertEqual(
+            DesktopChromePresentation.dockButtonIdentifier(
+                DesktopDockButtonState(id: .fly)),
+            "desktop_dock_btn_fly")
+    }
+
+    func testDesktopTelemetryPresentationFallbacks() {
+        let labels = DesktopChromeLabels.english
+        let live = DesktopTelemetryPresentation(
+            balance: "L$ 1,234", isConnected: true,
+            regionName: "  Linkpoint Test ",
+            regionMaturity: "General", fps: 60,
+            clockText: "12:30 PM", labels: labels)
+        XCTAssertEqual(live.balanceText, "L$ 1,234")
+        XCTAssertEqual(
+            live.regionText, "Linkpoint Test [General]")
+        XCTAssertEqual(live.fpsText, "60 FPS")
+        XCTAssertEqual(live.clockText, "12:30 PM")
+        XCTAssertEqual(live.themeStudioLabel, "Theme Studio")
+        let offline = DesktopTelemetryPresentation(
+            balance: "  ", isConnected: false,
+            regionName: "Linkpoint Test",
+            regionMaturity: "General", fps: 60,
+            clockText: "", labels: labels)
+        XCTAssertEqual(offline.balanceText, "L$ \u{2014}")
+        XCTAssertEqual(offline.regionText, "\u{2014}")
+        XCTAssertEqual(offline.fpsText, "\u{2014} FPS")
+        XCTAssertEqual(offline.clockText, "\u{2014}")
+        // Android quirk: maturity without a region.
+        let maturityOnly = DesktopTelemetryPresentation(
+            balance: "L$ 5", isConnected: true,
+            regionName: " ", regionMaturity: "Adult",
+            fps: 0, clockText: " 1:00 ", labels: labels)
+        XCTAssertEqual(
+            maturityOnly.regionText, "\u{2014} [Adult]")
+        XCTAssertEqual(maturityOnly.fpsText, "\u{2014} FPS")
+        XCTAssertEqual(maturityOnly.clockText, " 1:00 ")
+    }
+
+    func testDesktopFloaterPillPresentation() {
+        let floaters = [
+            DesktopFloaterEntry(
+                id: "chat", title: "Chat", isOpen: true,
+                isFocused: true),
+            DesktopFloaterEntry(
+                id: "map", title: "Map", isOpen: true,
+                isMinimized: true),
+            DesktopFloaterEntry(
+                id: "radar", title: "Radar", isOpen: true),
+            DesktopFloaterEntry(
+                id: "inv", title: "Inventory"),
+            DesktopFloaterEntry(
+                id: "ao", title: "AO", isOpen: true,
+                isMinimized: true, isFocused: true),
+        ]
+        let pills = DesktopFloaterPillPresentation.pills(
+            from: floaters)
+        XCTAssertEqual(pills.map(\.floaterId),
+                       ["chat", "map", "radar", "ao"])
+        XCTAssertEqual(pills[0].stateKey, "active")
+        XCTAssertTrue(pills[0].isSemibold)
+        XCTAssertEqual(pills[1].title, "\u{25AA} Map")
+        XCTAssertTrue(pills[1].isItalic)
+        XCTAssertEqual(
+            pills[1].identifier,
+            "desktop_floater_pill_map_minimized")
+        XCTAssertEqual(pills[2].stateKey, "unfocused")
+        // Focused beats minimized (Android when-order).
+        XCTAssertEqual(pills[3].stateKey, "active")
+        XCTAssertTrue(pills[3].isItalic)
+    }
+
+    func testDesktopNearbyChatSubmission() {
+        XCTAssertNil(
+            DesktopChromePresentation.nearbyChatSubmission(
+                draft: ""))
+        XCTAssertNil(
+            DesktopChromePresentation.nearbyChatSubmission(
+                draft: "   "))
+        XCTAssertEqual(
+            DesktopChromePresentation.nearbyChatSubmission(
+                draft: "  hello grid  "),
+            "hello grid")
+        XCTAssertTrue(
+            DesktopChromePresentation
+                .showsNearbyChatPlaceholder(draft: ""))
+        XCTAssertFalse(
+            DesktopChromePresentation
+                .showsNearbyChatPlaceholder(draft: " "))
+    }
 }
