@@ -61,6 +61,36 @@
 
 import SwiftUI
 
+
+/// Layout-pack tile chrome (session 1769). Android
+/// `LayoutPackTile` (AppearancePicker.kt:2009-2098, read
+/// live @5b5ac291) does NOT tint a tile by its own pack's
+/// surface/preview chrome -- that per-pack material is
+/// the live preview card's (cycle 921). The tile follows
+/// the ACTIVE look: selected tiles take the subtle
+/// primary container tint, unselected tiles sit on
+/// `surfaceContainerLow` (Android's LCARS branch resolves
+/// to the same slot), and the border is 2pt selected,
+/// 0.5pt under an active top-pivot (Metro) layout, else
+/// the active pack's border width floored at 1.
+enum LayoutPackTileChromePolicy {
+    static func borderWidth(
+        selected: Bool, activeLayout: LayoutPack
+    ) -> CGFloat {
+        if selected { return 2 }
+        if activeLayout.navChrome == .topPivot { return 0.5 }
+        return max(activeLayout.borderWidth, 1)
+    }
+
+    /// The selected tile's container tint, or nil when
+    /// unselected (caller falls back to surfaceContainerLow).
+    static func selectedContainerTint(
+        selected: Bool, scheme: LinkpointScheme
+    ) -> SubtleContainerTint? {
+        selected ? scheme.subtleContainerTint(tone: .primary) : nil
+    }
+}
+
 /// The live Layout Pack × Colour Pack preview card — the Android
 /// `LiveDesignPreviewCard`, in iOS parameters. Mounted first in the
 /// appearance sheet, above the layout-pack section (see the mount

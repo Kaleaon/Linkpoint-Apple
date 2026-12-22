@@ -816,6 +816,78 @@ struct LinkpointScheme: Equatable {
     var surfaceContainerHighest: LinkpointRGB
 }
 
+/// Android `ContainerTone` (Theme.kt:232-237): semantic
+/// container families backed by AA-verified pairs.
+enum ContainerTone: Equatable {
+    case primary, secondary, tertiary, error
+}
+
+/// A translucent container tint: `color` at `alpha` over
+/// the sheet backdrop (LinkpointRGB itself stays opaque).
+struct SubtleContainerTint: Equatable {
+    var color: LinkpointRGB
+    var alpha: Double
+}
+
+extension LinkpointScheme {
+    /// Android `MAX_SUBTLE_CONTAINER_TINT_ALPHA` (Theme.kt:229).
+    static let maxSubtleContainerTintAlpha = 0.22
+
+    /// Android `ColorScheme.subtleContainerTint`
+    /// (Theme.kt:280-324, read live @5b5ac291): the tone's
+    /// container colour at up to 0.22 alpha, binary-searched
+    /// down (10 rounds) until every tone foreground keeps
+    /// WCAG AA text contrast over both `surface` and
+    /// `surfaceContainerHigh` backdrops. Compositing over
+    /// an opaque backdrop is `blend(backdrop, base, alpha)`.
+    func subtleContainerTint(
+        tone: ContainerTone,
+        alpha: Double = LinkpointScheme.maxSubtleContainerTintAlpha
+    ) -> SubtleContainerTint {
+        let base: LinkpointRGB
+        let foregrounds: [LinkpointRGB]
+        switch tone {
+        case .primary:
+            base = primaryContainer
+            foregrounds = [onSurface, onSurfaceVariant, primary]
+        case .secondary:
+            base = secondaryContainer
+            foregrounds = [onSurface, onSurfaceVariant, primary, secondary]
+        case .tertiary:
+            base = tertiaryContainer
+            foregrounds = [onSurface, onSurfaceVariant, primary, tertiary]
+        case .error:
+            base = errorContainer
+            foregrounds = [onSurface, onSurfaceVariant, primary, error]
+        }
+        let capped = min(max(alpha, 0), Self.maxSubtleContainerTintAlpha)
+        if capped <= 0 {
+            return SubtleContainerTint(color: base, alpha: 0)
+        }
+        let backdrops = [surface, surfaceContainerHigh]
+        func meetsAA(_ candidate: Double) -> Bool {
+            backdrops.allSatisfy { backdrop in
+                let composited = ColorContrast.blend(
+                    backdrop, base, fraction: candidate)
+                return foregrounds.allSatisfy {
+                    ColorContrast.contrastRatio($0, composited)
+                        >= ColorContrast.wcagAAText
+                }
+            }
+        }
+        if meetsAA(capped) {
+            return SubtleContainerTint(color: base, alpha: capped)
+        }
+        var lo = 0.0
+        var hi = capped
+        for _ in 0..<10 {
+            let mid = (lo + hi) * 0.5
+            if meetsAA(mid) { lo = mid } else { hi = mid }
+        }
+        return SubtleContainerTint(color: base, alpha: lo)
+    }
+}
+
 /// The extra tokens a palette carries beyond the scheme — the
 /// Android LinkpointColors class, same fields.
 struct LinkpointExtraColors: Equatable {

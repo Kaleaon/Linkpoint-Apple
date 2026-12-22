@@ -368,6 +368,19 @@ private struct LayoutPackTile: View {
 
     @Environment(\.linkpointTheme) private var theme
 
+    /// Session 1769: selected tiles take Android's subtle
+    /// primary container tint; unselected tiles keep
+    /// surfaceContainerLow. Active-look chrome, never the
+    /// tile pack's own surface treatment.
+    private var tileContainerColor: Color {
+        if let tint = LayoutPackTileChromePolicy
+            .selectedContainerTint(
+                selected: selected, scheme: theme.scheme) {
+            return tint.color.color.opacity(tint.alpha)
+        }
+        return theme.scheme.surfaceContainerLow.color
+    }
+
     var body: some View {
         Button(action: onTap) {
             VStack(alignment: .leading, spacing: 6) {
@@ -401,13 +414,15 @@ private struct LayoutPackTile: View {
             }
             .padding(10)
             .frame(minHeight: 96, alignment: .topLeading)
-            .background(theme.scheme.surfaceContainerLow.color)
+            .background(tileContainerColor)
             .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
             .overlay {
                 RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
                     .stroke(
                         selected ? theme.scheme.primary.color : theme.scheme.outlineVariant.color,
-                        lineWidth: selected ? 2 : 1
+                        lineWidth: LayoutPackTileChromePolicy.borderWidth(
+                            selected: selected,
+                            activeLayout: theme.layout)
                     )
             }
         }
