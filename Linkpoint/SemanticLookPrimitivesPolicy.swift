@@ -328,3 +328,232 @@ enum SemanticLookPrimitivesPolicy {
         return look.chips ? .chipStrip : .listFallback
     }
 }
+
+
+// Mirror cycle 917 (iOS): Android 2f3707b9..071dba0a
+// (PR #3037) desktopAdaptation token schema +
+// LookResolver floater chrome, translated to iOS
+// parameters. iOS is single-window touch: there is no
+// desktop menu bar, taskbar, or draggable floater, so
+// the 24-field token contract lands verbatim as data
+// (defaults from layout-variations.json via Android
+// DesktopAdaptation.DEFAULT) and only the sheet-header
+// derivation is expressed here -- header height and
+// action size floored at the 44 pt touch target (the
+// desktop 26/24 dp values never shrink a touch
+// target), safe areas stay owned by the shell. The
+// genuine behaviour rules carried over: isSweepDesk
+// excludes CHAMFER cards (cyberpunk sweep+chamfer is
+// not LCARS desk chrome), the elbow badge shows
+// LCARS/SYS by active state on sweep-desk only, pill
+// action buttons on sweep-desk vs outlined otherwise
+// (no Win95 bevel/titlebar grammar on iOS -- win95
+// head is .sweep here, a pre-existing divergence),
+// and actionButtonAlpha: the minimum alpha in
+// [0.85, 1] whose composited foreground meets WCAG
+// AA text contrast. Per-palette desktopAdaptation
+// tables (generated on Android) and sheet wiring are
+// owed; no caller invented.
+enum DesktopHeaderStyle: String, Equatable, CaseIterable {
+    case standard, geometricStepped, rule, glass
+    case terminalBar, lcarsElbow, flat, editorial
+}
+
+enum DesktopCornerStyle: String, Equatable, CaseIterable {
+    case rounded, sharp, pill, quiet
+}
+
+enum DesktopTextTransform: String, Equatable, CaseIterable {
+    case uppercase, none, lowercase
+}
+
+enum DesktopDockAlignment: String, Equatable, CaseIterable {
+    case left, center, right
+}
+
+enum DesktopAccentBand: String, Equatable, CaseIterable {
+    case primary, secondary
+}
+
+struct DesktopShadowSpec: Equatable {
+    var enabled: Bool
+    var offsetX: Double
+    var offsetY: Double
+    var blurRadius: Double
+    var colorAlpha: Double
+    var color: LinkpointRGB
+
+    static let none = DesktopShadowSpec(
+        enabled: false, offsetX: 0, offsetY: 0,
+        blurRadius: 0, colorAlpha: 0, color: .black)
+}
+
+struct DesktopWindowChromeTokens: Equatable {
+    var titleBarHeight: Double
+    var headerStyle: DesktopHeaderStyle
+    var cornerStyle: DesktopCornerStyle
+    var panelRadius: Double
+    var controlRadius: Double
+    var borderWidth: Double
+    var shadow: DesktopShadowSpec
+}
+
+struct DesktopMenuBarTokens: Equatable {
+    var height: Double
+    var fontSize: Double
+    var letterSpacingEm: Double
+    var textTransform: DesktopTextTransform
+    var dropdownRadius: Double
+    var dropdownShadow: DesktopShadowSpec
+}
+
+struct DesktopTaskbarTokens: Equatable {
+    var height: Double
+    var buttonRadius: Double
+    var dockAlignment: DesktopDockAlignment
+    var quickChatBorderRadius: Double
+}
+
+struct DesktopCameraHudTokens: Equatable {
+    var panelRadius: Double
+    var buttonRadius: Double
+    var shadow: DesktopShadowSpec
+}
+
+struct DesktopSweepTokens: Equatable {
+    var elbowWidth: Double
+    var titleCapRadius: Double
+    var accentBand: DesktopAccentBand
+    var showElbowBar: Bool
+}
+
+/// Complete 24-field desktopAdaptation contract
+/// (windowChrome 7 + menuBar 6 + taskbar 4 +
+/// cameraHud 3 + sweep 4).
+struct DesktopAdaptation: Equatable {
+    var windowChrome: DesktopWindowChromeTokens
+    var menuBar: DesktopMenuBarTokens
+    var taskbar: DesktopTaskbarTokens
+    var cameraHud: DesktopCameraHudTokens
+    var sweep: DesktopSweepTokens
+
+    static let `default` = DesktopAdaptation(
+        windowChrome: DesktopWindowChromeTokens(
+            titleBarHeight: 26, headerStyle: .standard,
+            cornerStyle: .rounded, panelRadius: 10,
+            controlRadius: 8, borderWidth: 1,
+            shadow: DesktopShadowSpec(
+                enabled: true, offsetX: 0, offsetY: 14,
+                blurRadius: 36,
+                colorAlpha: 128.0 / 255.0, color: .black)),
+        menuBar: DesktopMenuBarTokens(
+            height: 28, fontSize: 11,
+            letterSpacingEm: 0.06,
+            textTransform: .uppercase,
+            dropdownRadius: 10,
+            dropdownShadow: DesktopShadowSpec(
+                enabled: true, offsetX: 0, offsetY: 12,
+                blurRadius: 28,
+                colorAlpha: 102.0 / 255.0, color: .black)),
+        taskbar: DesktopTaskbarTokens(
+            height: 40, buttonRadius: 8,
+            dockAlignment: .left,
+            quickChatBorderRadius: 8),
+        cameraHud: DesktopCameraHudTokens(
+            panelRadius: 10, buttonRadius: 8,
+            shadow: DesktopShadowSpec(
+                enabled: true, offsetX: 0, offsetY: 8,
+                blurRadius: 20,
+                colorAlpha: 77.0 / 255.0, color: .black)),
+        sweep: DesktopSweepTokens(
+            elbowWidth: 30, titleCapRadius: 10,
+            accentBand: .primary, showElbowBar: true))
+}
+
+enum SheetActionButtonStyle: Equatable {
+    case pill
+    case outlined
+}
+
+struct SheetChromePlan: Equatable {
+    var isSweepDesk: Bool
+    var elbowBadgeVisible: Bool
+    var elbowBadgeLabel: String
+    var headerHeight: Double
+    var headerLeadingPadding: Double
+    var panelRadius: Double
+    var borderWidth: Double
+    var actionButtonStyle: SheetActionButtonStyle
+    var actionButtonSize: Double
+    var actionButtonCornerRadius: Double
+    var titleLetterSpacingEm: Double
+}
+
+enum SheetChromeAdaptationPolicy {
+    static let touchFloor: Double = 44
+
+    static func isSweepDesk(look: LayoutLook) -> Bool {
+        look.head == .sweep && look.card != .chamfer
+    }
+
+    static func plan(
+        look: LayoutLook,
+        isActive: Bool,
+        adaptation: DesktopAdaptation = .default
+    ) -> SheetChromePlan {
+        let sweepDesk = isSweepDesk(look: look)
+        let chrome = adaptation.windowChrome
+        return SheetChromePlan(
+            isSweepDesk: sweepDesk,
+            elbowBadgeVisible: sweepDesk
+                && adaptation.sweep.showElbowBar,
+            elbowBadgeLabel: isActive ? "LCARS" : "SYS",
+            headerHeight: max(
+                touchFloor, chrome.titleBarHeight),
+            headerLeadingPadding: sweepDesk ? 0 : 9,
+            panelRadius: chrome.panelRadius,
+            borderWidth: sweepDesk ? 2 : 1,
+            actionButtonStyle: sweepDesk
+                ? .pill : .outlined,
+            actionButtonSize: touchFloor,
+            actionButtonCornerRadius: sweepDesk
+                ? 999 : chrome.controlRadius,
+            titleLetterSpacingEm: 0.14)
+    }
+
+    /// Minimum alpha in [preferredAlpha, 1] for a
+    /// translucent action-button foreground composited
+    /// over the header background to meet WCAG AA
+    /// text contrast; preferredAlpha (0.85) is kept
+    /// untouched when it already clears the floor,
+    /// and 1 is returned when even opaque cannot.
+    static func actionButtonAlpha(
+        foreground: LinkpointRGB,
+        background: LinkpointRGB,
+        preferredAlpha: Double = 0.85,
+        minRatio: Double = ColorContrast.wcagAAText
+    ) -> Double {
+        let base = min(max(preferredAlpha, 0), 1)
+        func compositedContrast(_ alpha: Double) -> Double {
+            ColorContrast.contrastRatio(
+                ColorContrast.blend(
+                    background, foreground,
+                    fraction: alpha),
+                background)
+        }
+        if compositedContrast(base) >= minRatio {
+            return base
+        }
+        var lo = base
+        var hi = 1.0
+        for _ in 0..<16 {
+            let mid = (lo + hi) * 0.5
+            if compositedContrast(mid) >= minRatio {
+                hi = mid
+            } else {
+                lo = mid
+            }
+        }
+        return hi
+    }
+}

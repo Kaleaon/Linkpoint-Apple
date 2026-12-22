@@ -344,3 +344,108 @@ final class PressChatReadingMeasureTests: XCTestCase {
         XCTAssertEqual((1024 - measure) / 2, 252)
     }
 }
+
+
+final class SheetChromeAdaptationPolicyTests: XCTestCase {
+    private func look(
+        _ head: HeadStyle, _ card: CardStyle
+    ) -> LayoutLook {
+        LayoutLook(head: head, card: card, seg: .fill,
+                   chips: true, gap: 6)
+    }
+
+    func testDesktopAdaptationDefaultsVerbatim() {
+        let d = DesktopAdaptation.default
+        XCTAssertEqual(d.windowChrome.titleBarHeight, 26)
+        XCTAssertEqual(d.windowChrome.headerStyle,
+                       .standard)
+        XCTAssertEqual(d.windowChrome.cornerStyle,
+                       .rounded)
+        XCTAssertEqual(d.windowChrome.panelRadius, 10)
+        XCTAssertEqual(d.windowChrome.controlRadius, 8)
+        XCTAssertEqual(d.windowChrome.borderWidth, 1)
+        XCTAssertTrue(d.windowChrome.shadow.enabled)
+        XCTAssertEqual(d.windowChrome.shadow.offsetY, 14)
+        XCTAssertEqual(d.windowChrome.shadow.blurRadius,
+                       36)
+        XCTAssertEqual(d.menuBar.height, 28)
+        XCTAssertEqual(d.menuBar.fontSize, 11)
+        XCTAssertEqual(d.menuBar.letterSpacingEm, 0.06,
+                       accuracy: 0.0001)
+        XCTAssertEqual(d.menuBar.textTransform,
+                       .uppercase)
+        XCTAssertEqual(d.taskbar.height, 40)
+        XCTAssertEqual(d.taskbar.dockAlignment, .left)
+        XCTAssertEqual(d.cameraHud.panelRadius, 10)
+        XCTAssertEqual(d.sweep.elbowWidth, 30)
+        XCTAssertEqual(d.sweep.titleCapRadius, 10)
+        XCTAssertEqual(d.sweep.accentBand, .primary)
+        XCTAssertTrue(d.sweep.showElbowBar)
+        XCTAssertEqual(
+            DesktopHeaderStyle.allCases.count, 8)
+        XCTAssertEqual(
+            DesktopCornerStyle.allCases.count, 4)
+    }
+
+    func testSweepDeskExcludesChamfer() {
+        XCTAssertTrue(SheetChromeAdaptationPolicy
+            .isSweepDesk(look: look(.sweep, .cap)))
+        XCTAssertFalse(SheetChromeAdaptationPolicy
+            .isSweepDesk(look: look(.sweep, .chamfer)))
+        XCTAssertFalse(SheetChromeAdaptationPolicy
+            .isSweepDesk(look: look(.stack, .cap)))
+    }
+
+    func testSheetPlanTouchFloorsAndBadge() {
+        let lcars = SheetChromeAdaptationPolicy.plan(
+            look: look(.sweep, .cap), isActive: true)
+        XCTAssertTrue(lcars.isSweepDesk)
+        XCTAssertTrue(lcars.elbowBadgeVisible)
+        XCTAssertEqual(lcars.elbowBadgeLabel, "LCARS")
+        XCTAssertEqual(lcars.headerHeight, 44)
+        XCTAssertEqual(lcars.actionButtonSize, 44)
+        XCTAssertEqual(lcars.actionButtonStyle, .pill)
+        XCTAssertEqual(lcars.borderWidth, 2)
+        XCTAssertEqual(lcars.headerLeadingPadding, 0)
+        let idle = SheetChromeAdaptationPolicy.plan(
+            look: look(.sweep, .cap), isActive: false)
+        XCTAssertEqual(idle.elbowBadgeLabel, "SYS")
+        let cyber = SheetChromeAdaptationPolicy.plan(
+            look: look(.sweep, .chamfer), isActive: true)
+        XCTAssertFalse(cyber.elbowBadgeVisible)
+        XCTAssertEqual(cyber.actionButtonStyle,
+                       .outlined)
+        XCTAssertEqual(cyber.actionButtonCornerRadius, 8)
+        XCTAssertEqual(cyber.headerLeadingPadding, 9)
+    }
+
+    func testActionButtonAlphaKeepsPreferredWhenClear() {
+        let alpha = SheetChromeAdaptationPolicy
+            .actionButtonAlpha(
+                foreground: .white, background: .black)
+        XCTAssertEqual(alpha, 0.85, accuracy: 0.0001)
+    }
+
+    func testActionButtonAlphaRaisesToMeetAA() {
+        let fg = LinkpointRGB(
+            red: 0.45, green: 0.45, blue: 0.45)
+        let alpha = SheetChromeAdaptationPolicy
+            .actionButtonAlpha(
+                foreground: fg, background: .white)
+        XCTAssertGreaterThan(alpha, 0.85)
+        XCTAssertLessThanOrEqual(alpha, 1)
+        let composited = ColorContrast.blend(
+            .white, fg, fraction: alpha)
+        XCTAssertGreaterThanOrEqual(
+            ColorContrast.contrastRatio(
+                composited, .white),
+            ColorContrast.wcagAAText - 0.01)
+    }
+
+    func testActionButtonAlphaOpaqueWhenImpossible() {
+        let alpha = SheetChromeAdaptationPolicy
+            .actionButtonAlpha(
+                foreground: .white, background: .white)
+        XCTAssertEqual(alpha, 1, accuracy: 0.0001)
+    }
+}
