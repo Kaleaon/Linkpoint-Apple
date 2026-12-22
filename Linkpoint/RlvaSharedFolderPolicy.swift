@@ -398,6 +398,14 @@ struct RlvaRestrictionStore: Equatable {
 
     func canShowLocation() -> Bool { !isRestricted("showloc") }
 
+    /// True when nearby chat may be received/shown
+    /// (`@recvchat=n` blocks it; Android
+    /// RlvaEngine.canReceiveChat, session 1792).
+    /// Feeds the c937 overhead chat-bubble gate;
+    /// Android applies it to bubbles only, not to
+    /// the chat list, and iOS matches that scope.
+    func canReceiveChat() -> Bool { !isRestricted("recvchat") }
+
     /// True when worn HUDs may be displayed (`@showhud=n` hides
     /// all worn HUDs; Android RlvaEngine.canShowHud, cycle 723).
     func canShowHud() -> Bool { !isRestricted("showhud") }
@@ -884,6 +892,11 @@ struct RlvaUiGateDecision: Equatable {
     var hudTouchLocked: Bool = false
     var imReceiveBlocked: Bool = false
     var imSendBlocked: Bool = false
+    /// Session 1792: @recvchat gate for the c937
+    /// overhead chat-bubble surface. True unless
+    /// RLVa is on and @recvchat=n stands (Android
+    /// WorldScreenStateHost rlvaCanReceiveChat).
+    var canReceiveChat: Bool = true
     var emergencyControlsAvailable: Bool = true
 
     static func decide(store: RlvaRestrictionStore,
@@ -899,7 +912,8 @@ struct RlvaUiGateDecision: Equatable {
             hudHidden: on && !store.canShowHud(),
             hudTouchLocked: on && store.canShowHud() && !store.canTouchHud(),
             imReceiveBlocked: on && !store.canReceiveIm(),
-            imSendBlocked: on && !store.canSendIm()
+            imSendBlocked: on && !store.canSendIm(),
+            canReceiveChat: !on || store.canReceiveChat()
         )
     }
 

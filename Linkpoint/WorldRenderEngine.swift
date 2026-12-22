@@ -1310,6 +1310,11 @@ protocol WorldRenderEngine: AnyObject {
     /// tags through effectiveNameTagSettings without
     /// mutating the saved nameTagSettings.
     var rlvaHideNames: Bool { get set }
+    /// Session 1792: live RLVa @recvchat gate fed
+    /// by the host; suppresses overhead chat
+    /// bubbles through effectiveNameTagSettings
+    /// (c937) without mutating saved settings.
+    var rlvaCanReceiveChat: Bool { get set }
     var effectiveNameTagSettings: WorldBillboardLabelSettings { get }
     var hasVisibleInWorldLabels: Bool { get }
     var resourcePool: SharedRenderResourcePool { get }
@@ -3797,10 +3802,19 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         }
     }
 
+    var rlvaCanReceiveChat: Bool = true {
+        didSet {
+            if rlvaCanReceiveChat != oldValue {
+                noteHudOverlayChanged()
+            }
+        }
+    }
+
     var effectiveNameTagSettings: WorldBillboardLabelSettings {
         nameTagSettings.effective(
             privacyShieldActive: privacyShieldActive,
-            rlvaHideNames: rlvaHideNames)
+            rlvaHideNames: rlvaHideNames,
+            rlvaCanReceiveChat: rlvaCanReceiveChat)
     }
 
     var hasVisibleInWorldLabels: Bool {

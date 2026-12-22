@@ -2524,6 +2524,11 @@ struct WorldViewportHostView: View {
                 store: commerceInventoryStore
                     .rlvaRestrictions
             ).hideNames
+        controller.engine?.rlvaCanReceiveChat =
+            RlvaUiGateDecision.decide(
+                store: commerceInventoryStore
+                    .rlvaRestrictions
+            ).canReceiveChat
         controller.engine?.setHudSuppressedByUser(hideWornHudsLive)
         controller.bottomEnd.userHudHidden = hideWornHudsLive
         controller.engine?.updateSelfShapePreview(
