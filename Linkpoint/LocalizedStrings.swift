@@ -8566,3 +8566,122 @@ enum StudioPlanPickerPolicy {
         }
     }
 }
+
+// MARK: - Studio plan texture quote (session 1774)
+
+/// Fee quote summary for local textures referenced by a
+/// plan — Android `StudioPlanTextureQuoteSummary`
+/// (StudioPlanRezzer.kt:643-648 @9004eb7b), field for
+/// field. The quote value is the iOS step-1 quote type
+/// (`NewFileAgentInventoryQuote`, the `AssetUploadQuote`
+/// analogue); `totalUploadPrice` is what the wizard's
+/// quote-total row renders, and `quotesByLocalId` is
+/// handed to the rez as prequoted uploads so quoting
+/// never charges twice.
+struct StudioPlanTextureQuoteSummary: Equatable {
+    let quotesByLocalId: [UUID: NewFileAgentInventoryQuote]
+    let totalUploadPrice: Int
+    let missingPayloadIds: [UUID]
+}
+
+/// Session-local texture entry the quoter may fall back
+/// to — the fields Android reads off
+/// `session.localTextures.get(id)` in
+/// `resolveLocalTexturePayload` (kt:1142-1148). The
+/// caller snapshots its registry into this shape; the
+/// policy never reaches into a live registry itself.
+struct StudioPlanSessionTextureEntry: Equatable {
+    let displayName: String
+    let pngBytes: Data
+}
+
+/// Local-texture upload quoting — Android
+/// `quoteLocalTextureUploads` + `resolveLocalTexturePayload`
+/// (StudioPlanRezzer.kt:851-887,1137-1149 @9004eb7b).
+/// No texture bytes are uploaded and no L$ is charged
+/// during quoting; the session quote call itself is
+/// injected (`requestQuote`) because iOS has no
+/// `requestTextureUploadQuote` session seam yet — the
+/// wizard/coordinator wiring that supplies it is owed,
+/// disclosed, and must not invent a wire path here.
+enum StudioPlanQuotePolicy {
+    /// Embedded payload wins when its bytes are
+    /// non-empty; otherwise the session entry, renamed
+    /// "Studio Texture" when its display name is blank
+    /// (Kotlin `ifBlank`: empty or whitespace-only).
+    /// Empty bytes on both sides resolve to nil, which
+    /// the quoter records as missing, never quotes.
+    static func resolvePayload(
+        localTextureId: UUID,
+        embeddedById: [UUID: StudioPlanLocalTexture],
+        sessionEntries: [UUID: StudioPlanSessionTextureEntry]
+    ) -> StudioPlanLocalTexture? {
+        if let embedded = embeddedById[localTextureId],
+           !embedded.imageBytes.isEmpty {
+            return embedded
+        }
+        guard let entry = sessionEntries[localTextureId],
+              !entry.pngBytes.isEmpty else {
+            return nil
+        }
+        let blank = entry.displayName
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .isEmpty
+        return StudioPlanLocalTexture(
+            localTextureId: localTextureId,
+            name: blank ? "Studio Texture" : entry.displayName,
+            imageBytes: entry.pngBytes)
+    }
+
+    /// Quote every referenced local texture in
+    /// referenced order, sequentially as Android does:
+    /// cancellation is checked before each id, missing
+    /// payloads are collected (not quoted, not fatal),
+    /// each request is named for its payload with
+    /// description "Uploaded from <plan name>", and the
+    /// total sums `uploadPrice` over quoted ids only.
+    /// A throwing quote aborts the whole summary —
+    /// Android propagates it to the wizard's quote-error
+    /// banner; no partial summary is returned.
+    static func quoteLocalTextureUploads(
+        plan: StudioPlan,
+        sessionEntries: [UUID: StudioPlanSessionTextureEntry] = [:],
+        requestQuote: (String, String) async throws
+            -> NewFileAgentInventoryQuote
+    ) async throws -> StudioPlanTextureQuoteSummary {
+        let referenced = plan.referencedLocalTextureIds()
+        if referenced.isEmpty {
+            return StudioPlanTextureQuoteSummary(
+                quotesByLocalId: [:],
+                totalUploadPrice: 0,
+                missingPayloadIds: [])
+        }
+        // Kotlin associateBy: a later duplicate embedded
+        // id replaces the earlier one.
+        var embeddedById: [UUID: StudioPlanLocalTexture] = [:]
+        for texture in plan.localTextures {
+            embeddedById[texture.localTextureId] = texture
+        }
+        var quotes: [UUID: NewFileAgentInventoryQuote] = [:]
+        var missing: [UUID] = []
+        var totalPrice = 0
+        for localTextureId in referenced {
+            try Task.checkCancellation()
+            guard let payload = resolvePayload(
+                localTextureId: localTextureId,
+                embeddedById: embeddedById,
+                sessionEntries: sessionEntries) else {
+                missing.append(localTextureId)
+                continue
+            }
+            let quote = try await requestQuote(
+                payload.name, "Uploaded from \(plan.name)")
+            quotes[localTextureId] = quote
+            totalPrice += quote.uploadPrice
+        }
+        return StudioPlanTextureQuoteSummary(
+            quotesByLocalId: quotes,
+            totalUploadPrice: totalPrice,
+            missingPayloadIds: missing)
+    }
+}

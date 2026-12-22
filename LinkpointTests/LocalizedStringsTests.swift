@@ -1925,4 +1925,129 @@ final class StudioPlanPluralLocaleTests: XCTestCase {
                     blockers: [.notConnected]))
                 .rezzedCount)
     }
+
+    func testStudioPlanQuoteSummaryAndMissing() async throws {
+        let a = "4c504c54-4c54-4000-8000-00000000000a"
+        let b = "4c504c54-4c54-4000-8000-00000000000b"
+        let c = "4c504c54-4c54-4000-8000-00000000000c"
+        let json = """
+        {"version":1,"name":"Forge","rootIndex":0,
+         "prims":[{"name":"Root","textures":{
+           "default":{"textureId":"\(a)"},
+           "faces":{"2":{"textureId":"\(b)"}}},
+          "lightImage":{"texture":"\(c)"}}],
+         "localTextures":[
+          {"localTextureId":"\(a)","name":"A",
+           "imageBytesBase64":"aGk="}]}
+        """
+        guard case .success(let plan) =
+            StudioPlanCodec.parse(json) else {
+            XCTFail("full decode failed")
+            return
+        }
+        final class CallBox { var calls: [String] = [] }
+        let box = CallBox()
+        let bId = try XCTUnwrap(UUID(uuidString: b))
+        let summary = try await StudioPlanQuotePolicy
+            .quoteLocalTextureUploads(
+                plan: plan,
+                sessionEntries: [bId: StudioPlanSessionTextureEntry(
+                    displayName: "  ", pngBytes: Data([1]))]
+            ) { name, description in
+                box.calls.append(name + "|" + description)
+                return NewFileAgentInventoryQuote(
+                    uploaderURL: URL(
+                        string: "https://example.invalid/up")!,
+                    uploadPrice: name == "A" ? 10 : 7,
+                    targetFolderId: UUID(),
+                    assetType: "texture",
+                    inventoryType: "texture",
+                    expectedUploadCost: name == "A" ? 10 : 7)
+            }
+        // Embedded A first, session B renamed, C missing.
+        XCTAssertEqual(box.calls, [
+            "A|Uploaded from Forge",
+            "Studio Texture|Uploaded from Forge",
+        ])
+        XCTAssertEqual(summary.totalUploadPrice, 17)
+        XCTAssertEqual(summary.quotesByLocalId.count, 2)
+        XCTAssertEqual(
+            summary.missingPayloadIds.map(
+                \.uuidString.lowercased), [c])
+    }
+
+    func testStudioPlanQuoteEmptyAndPayloadFallback() async throws {
+        guard case .success(let plan) = StudioPlanCodec.parse(
+            #"{"prims":[{}]}"#) else {
+            XCTFail("decode failed")
+            return
+        }
+        let summary = try await StudioPlanQuotePolicy
+            .quoteLocalTextureUploads(plan: plan) { _, _ in
+                XCTFail("no quote expected")
+                throw CancellationError()
+            }
+        XCTAssertEqual(summary, StudioPlanTextureQuoteSummary(
+            quotesByLocalId: [:], totalUploadPrice: 0,
+            missingPayloadIds: []))
+        // Empty embedded bytes fall through to the
+        // session entry; empty session bytes are missing.
+        let id = UUID()
+        let embedded = [id: StudioPlanLocalTexture(
+            localTextureId: id, name: "Empty",
+            imageBytes: Data())]
+        XCTAssertEqual(
+            StudioPlanQuotePolicy.resolvePayload(
+                localTextureId: id, embeddedById: embedded,
+                sessionEntries: [id: StudioPlanSessionTextureEntry(
+                    displayName: "Kept", pngBytes: Data([2]))])?.name,
+            "Kept")
+        XCTAssertNil(StudioPlanQuotePolicy.resolvePayload(
+            localTextureId: id, embeddedById: embedded,
+            sessionEntries: [id: StudioPlanSessionTextureEntry(
+                displayName: "Kept", pngBytes: Data())]))
+        XCTAssertNil(StudioPlanQuotePolicy.resolvePayload(
+            localTextureId: id, embeddedById: [:],
+            sessionEntries: [:]))
+    }
+
+    func testStudioPlanQuoteFailureAborts() async throws {
+        let a = "4c504c54-4c54-4000-8000-00000000000a"
+        let b = "4c504c54-4c54-4000-8000-00000000000b"
+        let json = """
+        {"name":"Forge","prims":[{"textures":{
+          "default":{"textureId":"\(a)"},
+          "faces":{"1":{"textureId":"\(b)"}}}}],
+         "localTextures":[
+          {"localTextureId":"\(a)","name":"A",
+           "imageBytesBase64":"aGk="},
+          {"localTextureId":"\(b)","name":"B",
+           "imageBytesBase64":"aGk="}]}
+        """
+        guard case .success(let plan) =
+            StudioPlanCodec.parse(json) else {
+            XCTFail("full decode failed")
+            return
+        }
+        struct QuoteBoom: Error {}
+        final class CallBox { var names: [String] = [] }
+        let box = CallBox()
+        do {
+            _ = try await StudioPlanQuotePolicy
+                .quoteLocalTextureUploads(plan: plan) { name, _ in
+                    box.names.append(name)
+                    if name == "B" { throw QuoteBoom() }
+                    return NewFileAgentInventoryQuote(
+                        uploaderURL: URL(
+                            string: "https://example.invalid/up")!,
+                        uploadPrice: 10, targetFolderId: UUID(),
+                        assetType: "texture",
+                        inventoryType: "texture",
+                        expectedUploadCost: 10)
+                }
+            XCTFail("quote failure must propagate")
+        } catch is QuoteBoom {
+            XCTAssertEqual(box.names, ["A", "B"])
+        }
+    }
 }
