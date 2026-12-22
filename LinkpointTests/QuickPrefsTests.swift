@@ -328,3 +328,41 @@ final class QuickSkyPresetSunriseKeyTests: XCTestCase {
             "automation_custom_routine_default_name")
     }
 }
+
+final class PrivacyShieldToggle1786Tests: XCTestCase {
+    func testCheckedAndEnabledMirrorAndroid() {
+        typealias Labels = PrivacyShieldToggleLabels
+        let off = PrivacyShieldState()
+        XCTAssertFalse(Labels.isChecked(off))
+        XCTAssertTrue(Labels.isEnabled(off))
+        let manual = PrivacyShieldState(manualEnabled: true)
+        XCTAssertTrue(Labels.isChecked(manual))
+        XCTAssertTrue(Labels.isEnabled(manual))
+        let recording = PrivacyShieldState(
+            screenRecordingActive: true)
+        XCTAssertTrue(Labels.isChecked(recording))
+        XCTAssertFalse(Labels.isEnabled(recording))
+    }
+
+    func testSummarySelectionAndDegradation() {
+        typealias Labels = PrivacyShieldToggleLabels
+        XCTAssertEqual(
+            Labels.summary(PrivacyShieldState()) { _ in "" },
+            Labels.englishSummary)
+        XCTAssertEqual(
+            Labels.summary(
+                PrivacyShieldState(
+                    screenRecordingActive: true)
+            ) { $0.rawValue },
+            Labels.englishRecordingSummary)
+        XCTAssertEqual(
+            Labels.summary(PrivacyShieldState()) {
+                _ in "  Localized summary  "
+            },
+            "Localized summary")
+        XCTAssertEqual(
+            Labels.titleKey.rawValue,
+            "world_quick_prefs_privacy_shield_title")
+    }
+}
+

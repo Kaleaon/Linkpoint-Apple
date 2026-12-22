@@ -141,9 +141,8 @@ struct LinkpointApp: App {
     private var crtEffects = CrtEffectsPreference.shared
     @Environment(\.scenePhase) private var scenePhase
     /// Privacy Shield manual toggle (Android Prefs
-    /// privacy_shield_manual_enabled, default false).
-    /// The toggle surface itself is still owed; the
-    /// persisted value is honoured from here.
+    /// privacy_shield_manual_enabled, default false;
+    /// toggle surface is QuickPrefs, session 1786).
     @AppStorage(PrivacyShieldState.manualDefaultsKey)
     private var privacyShieldManualEnabled = false
     @State private var isScreenCaptured = false

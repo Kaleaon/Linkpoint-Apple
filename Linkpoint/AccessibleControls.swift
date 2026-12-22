@@ -4108,6 +4108,86 @@ public enum PrivacyShieldMaskedBalanceLabels {
     }
 }
 
+/// Session 1786: manual Privacy Shield toggle surface
+/// labels + policy, mirroring Android QuickPrefsDrawer
+/// (world_quick_prefs_privacy_shield_*): the switch reads
+/// checked while the shield is active for either reason,
+/// is disabled while screen recording forces it on (the
+/// recording summary explains why), and writes only the
+/// persisted manual toggle. Screenshot banner and
+/// effective-visibility consumers stay owed.
+public enum PrivacyShieldToggleLabels {
+    public static let englishTitle = "Privacy Shield"
+    public static let englishSummary =
+        "Mask L$ balance, region title, nameplates, "
+        + "hover text, and alert previews"
+    public static let englishRecordingSummary =
+        "Active automatically while screen recording"
+
+    public static let titleKey =
+        L10n.World.quickPrefsPrivacyShieldTitle
+    public static let summaryKey =
+        L10n.World.quickPrefsPrivacyShieldSummary
+    public static let recordingSummaryKey =
+        L10n.World.quickPrefsPrivacyShieldRecordingSummary
+
+    /// Android checked = privacyShield.isActive.
+    public static func isChecked(
+        _ state: PrivacyShieldState
+    ) -> Bool {
+        state.isActive
+    }
+
+    /// Android enabled = !screenRecordingActive.
+    public static func isEnabled(
+        _ state: PrivacyShieldState
+    ) -> Bool {
+        !state.screenRecordingActive
+    }
+
+    public static func title(in locale: Locale) -> String {
+        resolve(titleKey, englishTitle) {
+            $0.localized(in: locale)
+        }
+    }
+
+    public static func summary(
+        _ state: PrivacyShieldState,
+        in locale: Locale
+    ) -> String {
+        summary(state) { $0.localized(in: locale) }
+    }
+
+    static func summary(
+        _ state: PrivacyShieldState,
+        localized: (L10nKey) -> String
+    ) -> String {
+        if state.screenRecordingActive {
+            return resolve(
+                recordingSummaryKey,
+                englishRecordingSummary,
+                localized)
+        }
+        return resolve(summaryKey, englishSummary, localized)
+    }
+
+    static func resolve(
+        _ key: L10nKey,
+        _ english: String,
+        _ localized: (L10nKey) -> String
+    ) -> String {
+        let value = localized(key)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if value.isEmpty
+            || value == key.rawValue
+            || value.hasPrefix(
+                "world_quick_prefs_privacy_shield_") {
+            return english
+        }
+        return value
+    }
+}
+
 /// Mirror cycle 820 (iOS): Traveller fallback display name.
 ///
 /// Android origin ae0ffcbd ("localize web-link chat title and

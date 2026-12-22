@@ -398,6 +398,12 @@ enum QuickPrefsMath {
         @State private var complexityDraft: Float = Float(QuickPrefsMath.complexityDefault)
         @State private var showAutomationStudio: Bool = false
         @State private var showAvatarRenderExceptions: Bool = false
+        /// Privacy Shield manual toggle (Android
+        /// QuickPrefsDrawer; persisted key shared with
+        /// LinkpointApp, capture never persisted).
+        @AppStorage(PrivacyShieldState.manualDefaultsKey)
+        private var privacyShieldManualEnabled = false
+        @State private var privacyShieldScreenCaptured = false
 
         private static func loadHudOverlayLayout() -> HudOverlayLayoutSettings {
             let defaults = UserDefaults.standard
@@ -546,6 +552,8 @@ enum QuickPrefsMath {
                     Divider()
                     presenceSection
                     Divider()
+                    privacyShieldSection
+                    Divider()
                     commuteReadoutSection
                     Divider()
                     movementSection
@@ -565,6 +573,56 @@ enum QuickPrefsMath {
             .navigationTitle(L10n.Shell.Connected.quickPrefs.key)
             #if canImport(UIKit)
                 .navigationBarTitleDisplayMode(.inline)
+            #endif
+        }
+
+        // MARK: Privacy Shield (session 1786)
+
+        private var privacyShieldState: PrivacyShieldState {
+            PrivacyShieldState(
+                manualEnabled: privacyShieldManualEnabled,
+                screenRecordingActive:
+                    privacyShieldScreenCaptured)
+        }
+
+        private func refreshPrivacyShieldCapture() {
+            #if os(iOS) && canImport(UIKit)
+                privacyShieldScreenCaptured =
+                    UIScreen.main.isCaptured
+            #endif
+        }
+
+        private var privacyShieldSection: some View {
+            let state = privacyShieldState
+            return VStack(alignment: .leading, spacing: 8) {
+                AccessibleSwitchRow(
+                    title: PrivacyShieldToggleLabels
+                        .title(in: locale),
+                    isOn: Binding(
+                        get: {
+                            PrivacyShieldToggleLabels
+                                .isChecked(state)
+                        },
+                        set: {
+                            privacyShieldManualEnabled = $0
+                        }),
+                    summary: PrivacyShieldToggleLabels
+                        .summary(state, in: locale),
+                    enabled: PrivacyShieldToggleLabels
+                        .isEnabled(state),
+                    accessibilityIdentifier:
+                        "quick_prefs_privacy_shield")
+                .frame(minHeight: 48)
+            }
+            .onAppear { refreshPrivacyShieldCapture() }
+            #if os(iOS) && canImport(UIKit)
+                .onReceive(
+                    NotificationCenter.default.publisher(
+                        for: UIScreen
+                            .capturedDidChangeNotification)
+                ) { _ in
+                    refreshPrivacyShieldCapture()
+                }
             #endif
         }
 
