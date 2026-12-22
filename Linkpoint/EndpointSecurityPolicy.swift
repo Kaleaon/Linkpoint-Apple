@@ -1302,19 +1302,100 @@ enum GridPlatform: Equatable {
 // admit .unknown (Android excludes only LOCAL/OPENSIM
 // resp. SECOND_LIFE); export-supported compares
 // case-insensitively with NO trim (" true " is false).
+// Session 1759 (iOS): SLua script targets + per-grid
+// server limits (Android GridCapabilities.kt
+// supportsSlua/sluaTargetWireValue/
+// supportedScriptTargets/GridServerLimits and
+// Models.kt ScriptTarget, read live @fa03eb6d; iOS
+// profile had none of them). Typed feature inputs
+// (strings/numbers/lists beside the s1753 booleans)
+// mirror Android's single Any? SimulatorFeatures
+// value: the caller puts each value in exactly one
+// typed dictionary, never string-coerced copies.
+// Preserved parity: number truthiness truncates to
+// Int first (0.5 is false), string truthiness is
+// only trimmed "true"/"1", explicit SLua target
+// wins over advertised lists, advertised "luau"
+// wins over "slua", default wire value is "luau",
+// OpenSimExtras ranges beat feature ranges and stay
+// isolated to .opensim, login max-agent-groups is
+// only a fallback. Guarded divergence: non-finite
+// or out-of-Int-range numbers yield nil instead of
+// trapping (Kotlin toInt saturates; no limit is
+// safer than a wrong one).
+enum GridScriptTarget: Equatable {
+    case mono
+    case lsl2
+    case slua
+
+    var wireValue: String {
+        switch self {
+        case .mono: return "mono"
+        case .lsl2: return "lsl2"
+        case .slua: return "luau"
+        }
+    }
+
+    var isMono: Bool { self == .mono }
+    var isSlua: Bool { self == .slua }
+
+    func wireValue(sluaOverride: String?) -> String {
+        guard self == .slua else { return wireValue }
+        let trimmed = sluaOverride?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased() ?? ""
+        return trimmed.isEmpty ? wireValue : trimmed
+    }
+
+    static func fromMonoFlag(_ isMono: Bool)
+        -> GridScriptTarget {
+        isMono ? .mono : .lsl2
+    }
+
+    static func fromWireValue(_ raw: String?)
+        -> GridScriptTarget {
+        switch raw?.trimmingCharacters(
+            in: .whitespacesAndNewlines).lowercased() {
+        case "lsl2", "lso": return .lsl2
+        case "luau", "slua": return .slua
+        default: return .mono
+        }
+    }
+}
+
+/// Per-grid simulator limits; nil means the simulator
+/// did not advertise an explicit limit (Android
+/// GridServerLimits).
+struct GridServerLimits: Equatable {
+    var maxAgentGroups: Int? = nil
+    var maxInventoryItemsTransfer: Int? = nil
+    var sayRange: Double? = nil
+    var shoutRange: Double? = nil
+    var whisperRange: Double? = nil
+    var meshUploadEnabled: Bool? = nil
+}
+
 struct GridCapabilityProfile: Equatable {
     let platform: GridPlatform
     let seedCapabilityUrl: String
     let capabilities: [String: String]
     let openSimExtras: [String: String]
     let simulatorFeatureBooleans: [String: Bool]
+    let simulatorFeatureStrings: [String: String]
+    let simulatorFeatureNumbers: [String: Double]
+    let simulatorFeatureLists: [String: [String]]
+    let loginMaxAgentGroups: Int?
 
     init(
         platform: GridPlatform = .unknown,
         seedCapabilityUrl: String = "",
         capabilities: [String: String] = [:],
         openSimExtras: [String: String] = [:],
-        simulatorFeatureBooleans: [String: Bool] = [:]
+        simulatorFeatureBooleans: [String: Bool] = [:],
+        simulatorFeatureStrings: [String: String] = [:],
+        simulatorFeatureNumbers: [String: Double] = [:],
+        simulatorFeatureLists: [String: [String]] = [:],
+        loginMaxAgentGroups: Int? = nil
     ) {
         self.platform = platform
         self.seedCapabilityUrl = seedCapabilityUrl
@@ -1330,6 +1411,12 @@ struct GridCapabilityProfile: Equatable {
             ? openSimExtras : [:]
         self.simulatorFeatureBooleans =
             simulatorFeatureBooleans
+        self.simulatorFeatureStrings =
+            simulatorFeatureStrings
+        self.simulatorFeatureNumbers =
+            simulatorFeatureNumbers
+        self.simulatorFeatureLists = simulatorFeatureLists
+        self.loginMaxAgentGroups = loginMaxAgentGroups
     }
 
     func capability(_ name: String) -> String? {
@@ -1425,6 +1512,123 @@ struct GridCapabilityProfile: Equatable {
         platform == .opensim
             && openSimExtras["export-supported"]?
                 .lowercased() == "true"
+    }
+
+    private func isTruthyFeatureFlag(_ key: String)
+        -> Bool {
+        if simulatorFeatureBooleans[key] == true {
+            return true
+        }
+        if let number = simulatorFeatureNumbers[key],
+           let int = Self.intValue(number), int != 0 {
+            return true
+        }
+        let string = simulatorFeatureStrings[key]?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        return string == "true" || string == "1"
+    }
+
+    private var advertisedScriptTargets: [String] {
+        ["ScriptTargets", "SupportedScriptTargets",
+         "ScriptLanguages"].flatMap { key in
+            (simulatorFeatureLists[key] ?? []).compactMap {
+                entry in
+                let cleaned = entry.trimmingCharacters(
+                    in: .whitespacesAndNewlines)
+                    .lowercased()
+                return cleaned.isEmpty ? nil : cleaned
+            }
+        }
+    }
+
+    /// Region advertises SLua (Luau) compilation.
+    var supportsSlua: Bool {
+        if isTruthyFeatureFlag("SLuaEnabled")
+            || isTruthyFeatureFlag("LuauEnabled")
+            || isTruthyFeatureFlag("SluaEnabled") {
+            return true
+        }
+        return advertisedScriptTargets.contains {
+            $0 == "luau" || $0 == "slua"
+        }
+    }
+
+    /// Exact wire `target` for SLua compilation.
+    var sluaTargetWireValue: String {
+        let explicit = (simulatorFeatureStrings["SLuaTarget"]
+            ?? simulatorFeatureStrings["ScriptTargetSLua"])?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased() ?? ""
+        if !explicit.isEmpty { return explicit }
+        let advertised = advertisedScriptTargets
+        if advertised.contains("luau") { return "luau" }
+        if advertised.contains("slua") { return "slua" }
+        return GridScriptTarget.slua.wireValue
+    }
+
+    var supportedScriptTargets: [GridScriptTarget] {
+        supportsSlua ? [.mono, .lsl2, .slua]
+            : [.mono, .lsl2]
+    }
+
+    private static func intValue(_ number: Double)
+        -> Int? {
+        guard number.isFinite,
+              number >= Double(Int.min),
+              number <= Double(Int.max) else { return nil }
+        return Int(number)
+    }
+
+    private func featureInt(_ key: String) -> Int? {
+        if let number = simulatorFeatureNumbers[key],
+           let int = Self.intValue(number) {
+            return int
+        }
+        guard let string = simulatorFeatureStrings[key]
+        else { return nil }
+        return Int(string.trimmingCharacters(
+            in: .whitespacesAndNewlines))
+    }
+
+    private func featureRange(
+        extrasKey: String, featureKey: String
+    ) -> Double? {
+        if let extra = openSimExtras[extrasKey],
+           let value = Double(extra.trimmingCharacters(
+               in: .whitespacesAndNewlines)) {
+            return value
+        }
+        if let number = simulatorFeatureNumbers[featureKey] {
+            return number
+        }
+        guard let string =
+            simulatorFeatureStrings[featureKey]
+        else { return nil }
+        return Double(string.trimmingCharacters(
+            in: .whitespacesAndNewlines))
+    }
+
+    var serverLimits: GridServerLimits {
+        GridServerLimits(
+            maxAgentGroups: featureInt("MaxAgentGroups")
+                ?? loginMaxAgentGroups,
+            maxInventoryItemsTransfer:
+                featureInt("MaxInventoryItemsTransfer"),
+            sayRange: featureRange(
+                extrasKey: "say-range",
+                featureKey: "SayRange"),
+            shoutRange: featureRange(
+                extrasKey: "shout-range",
+                featureKey: "ShoutRange"),
+            whisperRange: featureRange(
+                extrasKey: "whisper-range",
+                featureKey: "WhisperRange"),
+            meshUploadEnabled:
+                simulatorFeatureBooleans[
+                    "MeshUploadEnabled"]
+                ?? simulatorFeatureBooleans[
+                    "MeshRezEnabled"])
     }
 }
 

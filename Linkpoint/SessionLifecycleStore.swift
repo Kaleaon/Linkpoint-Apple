@@ -579,6 +579,16 @@ final class SessionLifecycleStore {
     private(set) var gridHasOpenSimExtras: Bool = false
     private(set) var gridSimulatorFeatureBooleans:
         [String: Bool] = [:]
+    /// s1759: typed SimulatorFeatures companions for
+    /// SLua targets + server limits; each feature
+    /// value lives in exactly one typed dictionary.
+    private(set) var gridSimulatorFeatureStrings:
+        [String: String] = [:]
+    private(set) var gridSimulatorFeatureNumbers:
+        [String: Double] = [:]
+    private(set) var gridSimulatorFeatureLists:
+        [String: [String]] = [:]
+    private(set) var gridLoginMaxAgentGroups: Int?
 
     // MARK: - Wave 3: Endpoint Security, MFA Hardening, Redaction & Handover
 
@@ -1013,7 +1023,14 @@ final class SessionLifecycleStore {
             capabilities: sessionCapabilities,
             openSimExtras: gridOpenSimExtras,
             simulatorFeatureBooleans:
-                gridSimulatorFeatureBooleans)
+                gridSimulatorFeatureBooleans,
+            simulatorFeatureStrings:
+                gridSimulatorFeatureStrings,
+            simulatorFeatureNumbers:
+                gridSimulatorFeatureNumbers,
+            simulatorFeatureLists:
+                gridSimulatorFeatureLists,
+            loginMaxAgentGroups: gridLoginMaxAgentGroups)
     }
 
     /// c913: feed GridCapabilityProfile inputs from the
@@ -1026,7 +1043,11 @@ final class SessionLifecycleStore {
     func applyGridCapabilityInputs(
         seedCapabilityUrl: String?,
         openSimExtras: [String: String]?,
-        simulatorFeatureBooleans: [String: Bool]?
+        simulatorFeatureBooleans: [String: Bool]?,
+        simulatorFeatureStrings: [String: String]? = nil,
+        simulatorFeatureNumbers: [String: Double]? = nil,
+        simulatorFeatureLists: [String: [String]]? = nil,
+        loginMaxAgentGroups: Int?? = nil
     ) {
         if let seedCapabilityUrl {
             gridSeedCapabilityUrl = seedCapabilityUrl
@@ -1039,6 +1060,21 @@ final class SessionLifecycleStore {
             gridSimulatorFeatureBooleans =
                 simulatorFeatureBooleans
         }
+        if let simulatorFeatureStrings {
+            gridSimulatorFeatureStrings =
+                simulatorFeatureStrings
+        }
+        if let simulatorFeatureNumbers {
+            gridSimulatorFeatureNumbers =
+                simulatorFeatureNumbers
+        }
+        if let simulatorFeatureLists {
+            gridSimulatorFeatureLists =
+                simulatorFeatureLists
+        }
+        if let loginMaxAgentGroups {
+            gridLoginMaxAgentGroups = loginMaxAgentGroups
+        }
     }
 
     /// c913: drop every grid input (logout / grid switch)
@@ -1049,6 +1085,10 @@ final class SessionLifecycleStore {
         gridOpenSimExtras = [:]
         gridHasOpenSimExtras = false
         gridSimulatorFeatureBooleans = [:]
+        gridSimulatorFeatureStrings = [:]
+        gridSimulatorFeatureNumbers = [:]
+        gridSimulatorFeatureLists = [:]
+        gridLoginMaxAgentGroups = nil
     }
 
     func applyCapabilities(_ capabilities: [String: String]) {

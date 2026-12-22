@@ -2649,3 +2649,116 @@ final class GridCapabilityInputsFeed913Tests: XCTestCase {
         XCTAssertFalse(profile.supportsBakesOnMesh)
     }
 }
+
+
+final class GridSluaAndLimits1759Tests: XCTestCase {
+    func testSluaBooleanAndStringAndNumberFlags() {
+        XCTAssertTrue(GridCapabilityProfile(
+            simulatorFeatureBooleans: ["SLuaEnabled": true]
+        ).supportsSlua)
+        XCTAssertTrue(GridCapabilityProfile(
+            simulatorFeatureStrings: ["LuauEnabled": " TRUE "]
+        ).supportsSlua)
+        XCTAssertTrue(GridCapabilityProfile(
+            simulatorFeatureStrings: ["SluaEnabled": "1"]
+        ).supportsSlua)
+        XCTAssertTrue(GridCapabilityProfile(
+            simulatorFeatureNumbers: ["SLuaEnabled": 2]
+        ).supportsSlua)
+        XCTAssertFalse(GridCapabilityProfile(
+            simulatorFeatureNumbers: ["SLuaEnabled": 0.5]
+        ).supportsSlua)
+        XCTAssertFalse(GridCapabilityProfile(
+            simulatorFeatureStrings: ["SLuaEnabled": "yes"]
+        ).supportsSlua)
+        XCTAssertFalse(GridCapabilityProfile().supportsSlua)
+    }
+
+    func testSluaAdvertisedTargetsAndSupportedList() {
+        let profile = GridCapabilityProfile(
+            simulatorFeatureLists: [
+                "ScriptLanguages": [" LSL ", "SLua"]])
+        XCTAssertTrue(profile.supportsSlua)
+        XCTAssertEqual(profile.supportedScriptTargets,
+                       [.mono, .lsl2, .slua])
+        XCTAssertEqual(GridCapabilityProfile()
+            .supportedScriptTargets, [.mono, .lsl2])
+    }
+
+    func testSluaTargetWirePrecedence() {
+        XCTAssertEqual(GridCapabilityProfile(
+            simulatorFeatureStrings: [
+                "SLuaTarget": " Custom ",
+                "ScriptTargetSLua": "slua"])
+            .sluaTargetWireValue, "custom")
+        XCTAssertEqual(GridCapabilityProfile(
+            simulatorFeatureLists: [
+                "ScriptTargets": ["slua", "luau"]])
+            .sluaTargetWireValue, "luau")
+        XCTAssertEqual(GridCapabilityProfile(
+            simulatorFeatureLists: [
+                "ScriptTargets": ["slua"]])
+            .sluaTargetWireValue, "slua")
+        XCTAssertEqual(GridCapabilityProfile(
+            simulatorFeatureBooleans: ["SLuaEnabled": true])
+            .sluaTargetWireValue, "luau")
+        XCTAssertEqual(GridCapabilityProfile()
+            .sluaTargetWireValue, "luau")
+    }
+
+    func testScriptTargetWireMapping() {
+        XCTAssertEqual(GridScriptTarget.mono.wireValue, "mono")
+        XCTAssertEqual(GridScriptTarget.lsl2.wireValue, "lsl2")
+        XCTAssertEqual(GridScriptTarget.slua.wireValue, "luau")
+        XCTAssertEqual(GridScriptTarget.fromWireValue(" LSO "),
+                       .lsl2)
+        XCTAssertEqual(GridScriptTarget.fromWireValue("slua"),
+                       .slua)
+        XCTAssertEqual(GridScriptTarget.fromWireValue("junk"),
+                       .mono)
+        XCTAssertEqual(GridScriptTarget.fromMonoFlag(true),
+                       .mono)
+        XCTAssertEqual(GridScriptTarget.fromMonoFlag(false),
+                       .lsl2)
+        XCTAssertEqual(GridScriptTarget.slua
+            .wireValue(sluaOverride: " SLUA "), "slua")
+        XCTAssertEqual(GridScriptTarget.mono
+            .wireValue(sluaOverride: "slua"), "mono")
+    }
+
+    func testServerLimitsParsingAndFallbacks() {
+        let profile = GridCapabilityProfile(
+            platform: .opensim,
+            openSimExtras: ["say-range": "25.5",
+                            "shout-range": "bad"],
+            simulatorFeatureBooleans: [
+                "MeshRezEnabled": true],
+            simulatorFeatureStrings: [
+                "MaxInventoryItemsTransfer": " 42 ",
+                "ShoutRange": "100",
+                "WhisperRange": "2.5"],
+            simulatorFeatureNumbers: [
+                "MaxAgentGroups": 60.9,
+                "SayRange": 20],
+            loginMaxAgentGroups: 30)
+        let limits = profile.serverLimits
+        XCTAssertEqual(limits.maxAgentGroups, 60)
+        XCTAssertEqual(limits.maxInventoryItemsTransfer, 42)
+        XCTAssertEqual(limits.sayRange, 25.5)
+        XCTAssertEqual(limits.shoutRange, 100)
+        XCTAssertEqual(limits.whisperRange, 2.5)
+        XCTAssertEqual(limits.meshUploadEnabled, true)
+        XCTAssertEqual(GridCapabilityProfile(
+            loginMaxAgentGroups: 30)
+            .serverLimits.maxAgentGroups, 30)
+        XCTAssertEqual(GridCapabilityProfile()
+            .serverLimits, GridServerLimits())
+    }
+
+    func testExtrasRangesIsolatedOffOpenSim() {
+        let profile = GridCapabilityProfile(
+            platform: .secondLife,
+            openSimExtras: ["say-range": "25.5"])
+        XCTAssertNil(profile.serverLimits.sayRange)
+    }
+}
