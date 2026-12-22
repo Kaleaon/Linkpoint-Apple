@@ -308,3 +308,139 @@ final class PoseStandControllerTests: XCTestCase {
             "PS_T_Pose")
     }
 }
+
+
+final class PoseStandPreferencesLabelsTests: XCTestCase {
+    private var suiteName: String!
+    private var defaults: UserDefaults!
+
+    override func setUp() {
+        super.setUp()
+        suiteName = "pose-stand-c909-"
+            + UUID().uuidString
+        defaults = UserDefaults(suiteName: suiteName)
+    }
+
+    override func tearDown() {
+        defaults.removePersistentDomain(
+            forName: suiteName)
+        defaults = nil
+        suiteName = nil
+        super.tearDown()
+    }
+
+    func testLoadDefaultsWhenNothingStored() {
+        let store = PoseStandPreferencesStore(
+            defaults: defaults)
+        XCTAssertEqual(
+            store.load(), PoseStandPreferences())
+        XCTAssertEqual(
+            store.load().selectedStance, .tPose)
+        XCTAssertFalse(store.load().autoStand)
+    }
+
+    func testSaveLoadRoundTrip() {
+        let store = PoseStandPreferencesStore(
+            defaults: defaults)
+        store.save(PoseStandPreferences(
+            autoStand: true,
+            selectedStance: .armsForward))
+        XCTAssertEqual(
+            store.load(),
+            PoseStandPreferences(
+                autoStand: true,
+                selectedStance: .armsForward))
+        XCTAssertEqual(
+            defaults.string(
+                forKey: PoseStandPreferencesStore
+                    .selectedStanceKey),
+            "arms_forward")
+    }
+
+    func testUnknownStoredStanceFallsBackToTPose() {
+        defaults.set(
+            "bogus_stance",
+            forKey: PoseStandPreferencesStore
+                .selectedStanceKey)
+        let store = PoseStandPreferencesStore(
+            defaults: defaults)
+        XCTAssertEqual(
+            store.load().selectedStance, .tPose)
+    }
+
+    func testMakeControllerSeedsFromPreferences() {
+        let store = PoseStandPreferencesStore(
+            defaults: defaults)
+        store.saveAutoStand(true)
+        store.saveSelectedStance(.neutralSit)
+        let controller = store.makeController()
+        XCTAssertEqual(
+            controller.state.selectedStance, .neutralSit)
+        XCTAssertTrue(
+            controller.state.autoStandOnShapeStudio)
+        XCTAssertFalse(controller.state.active)
+    }
+
+    func testSaveStatePersistsDurableFieldsOnly() {
+        let store = PoseStandPreferencesStore(
+            defaults: defaults)
+        var state = PoseStandState()
+        state.active = true
+        state.selectedStance = .armsUpward
+        state.autoStandOnShapeStudio = true
+        store.save(state: state)
+        XCTAssertEqual(
+            store.load(),
+            PoseStandPreferences(
+                autoStand: true,
+                selectedStance: .armsUpward))
+    }
+
+    func testLabelsEnglishDefaultsAndKeys() {
+        let labels = PoseStandLabels()
+        XCTAssertEqual(labels.title, "Pose Stand")
+        XCTAssertEqual(labels.on, "Pose Stand: On")
+        XCTAssertEqual(labels.off, "Pose Stand: Off")
+        XCTAssertEqual(labels.aoPaused, "AO Paused")
+        XCTAssertEqual(labels.autoStand, "Auto-Stand")
+        XCTAssertEqual(
+            labels.hudAoHint(hudName: "My AO"),
+            "Scripted HUD AO (My AO) may override "
+                + "Pose Stand until paused.")
+        XCTAssertEqual(PoseStandLabels.keys.count, 13)
+        XCTAssertEqual(
+            Set(PoseStandLabels.keys).count, 13)
+        XCTAssertEqual(
+            labels.stanceLabel(.armsDownward),
+            "Arms Down")
+        XCTAssertEqual(
+            labels.stanceLabel(.neutralStand), "Stand")
+    }
+
+    func testLabelsDegradePerField() {
+        let labels = PoseStandLabels(lookup: { key in
+            switch key {
+            case "world_pose_stand_title": return "  "
+            case "world_pose_stand_on": return key
+            case "world_pose_stand_off":
+                return "Pose Stand: Aus"
+            case "world_pose_stand_hud_ao_hint":
+                return "HUD %1$s blockiert."
+            default: return nil
+            }
+        })
+        XCTAssertEqual(labels.title, "Pose Stand")
+        XCTAssertEqual(labels.on, "Pose Stand: On")
+        XCTAssertEqual(labels.off, "Pose Stand: Aus")
+        XCTAssertEqual(
+            labels.hudAoHint(hudName: "AO"),
+            "HUD AO blockiert.")
+        let broken = PoseStandLabels(lookup: { _ in
+            "no placeholder here"
+        })
+        XCTAssertEqual(
+            broken.hudAoHint(hudName: "AO"),
+            "Scripted HUD AO (AO) may override "
+                + "Pose Stand until paused.")
+    }
+}

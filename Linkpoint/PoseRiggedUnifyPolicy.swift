@@ -781,3 +781,168 @@ final class PoseStandController {
         return PoseStandTransition(state: next)
     }
 }
+
+
+// MARK: - Pose Stand preferences + labels (cycle 909)
+
+// Caller-side seam owed by session 1751: persistence and
+// user-facing labels for PoseStandController, translated
+// to iOS parameters (touch, single-window sheet; the
+// sheet mount itself and reconciliation with the older
+// ClientAoPoseStandPreset sheet in AvatarHealthSheetView
+// stay owed -- two pose-stand surfaces must not both
+// drive AgentAnimation). Android contract read live
+// 2026-12-22: pref keys pose_stand_auto_stand /
+// pose_stand_selected_stance in viewer/data/Prefs.kt +
+// PrefsKeyRegistry.kt; 13 world_pose_stand_* strings in
+// values/strings_world.xml, English-only (no locale
+// variants on Android yet), so the English defaults
+// below are verbatim and Localizable.xcstrings entries
+// are still owed. Persistence is app-private
+// UserDefaults (sandbox, no iCloud sync, foreground
+// reads/writes only -- strict iOS lifecycle), keyed
+// exactly as Android so a future settings export keeps
+// one vocabulary. UNVERIFIED-ON-APPLE.
+struct PoseStandPreferences: Equatable {
+    var autoStand = false
+    var selectedStance: PoseStandStance = .tPose
+}
+
+struct PoseStandPreferencesStore {
+    static let autoStandKey = "pose_stand_auto_stand"
+    static let selectedStanceKey =
+        "pose_stand_selected_stance"
+
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
+
+    /// Missing keys load as Android defaults (auto-stand
+    /// off, T-Pose); an unknown stored stance id falls
+    /// back to T-Pose via PoseStandStance.fromId, never
+    /// a crash or a silently different stance.
+    func load() -> PoseStandPreferences {
+        PoseStandPreferences(
+            autoStand: defaults.bool(
+                forKey: Self.autoStandKey),
+            selectedStance: PoseStandStance.fromId(
+                defaults.string(
+                    forKey: Self.selectedStanceKey)))
+    }
+
+    func save(_ preferences: PoseStandPreferences) {
+        defaults.set(
+            preferences.autoStand,
+            forKey: Self.autoStandKey)
+        defaults.set(
+            preferences.selectedStance.rawValue,
+            forKey: Self.selectedStanceKey)
+    }
+
+    func saveAutoStand(_ enabled: Bool) {
+        defaults.set(enabled, forKey: Self.autoStandKey)
+    }
+
+    func saveSelectedStance(_ stance: PoseStandStance) {
+        defaults.set(
+            stance.rawValue,
+            forKey: Self.selectedStanceKey)
+    }
+
+    /// Persist the two durable fields of a controller
+    /// state after any transition; transient fields
+    /// (active, AO snapshot) are session-only, exactly
+    /// as on Android.
+    func save(state: PoseStandState) {
+        save(PoseStandPreferences(
+            autoStand: state.autoStandOnShapeStudio,
+            selectedStance: state.selectedStance))
+    }
+
+    func makeController() -> PoseStandController {
+        let preferences = load()
+        return PoseStandController(
+            initialStance: preferences.selectedStance,
+            initialAutoStand: preferences.autoStand)
+    }
+}
+
+/// The 13 Android world_pose_stand_* strings, English
+/// verbatim. A localized lookup may override per field;
+/// blank or raw-key results degrade to the English
+/// default field-by-field, never to a key on screen.
+struct PoseStandLabels: Equatable {
+    var title = "Pose Stand"
+    var on = "Pose Stand: On"
+    var off = "Pose Stand: Off"
+    var aoPaused = "AO Paused"
+    var autoStand = "Auto-Stand"
+    var hudAoHintTemplate =
+        "Scripted HUD AO (%@) may override Pose Stand "
+        + "until paused."
+
+    static let keys = [
+        "world_pose_stand_title",
+        "world_pose_stand_on",
+        "world_pose_stand_off",
+        "world_pose_stand_ao_paused",
+        "world_pose_stand_auto_stand",
+        "world_pose_stand_hud_ao_hint",
+        "world_pose_stand_stance_t_pose",
+        "world_pose_stand_stance_arms_downward",
+        "world_pose_stand_stance_arms_forward",
+        "world_pose_stand_stance_arms_straight",
+        "world_pose_stand_stance_arms_upward",
+        "world_pose_stand_stance_neutral_stand",
+        "world_pose_stand_stance_neutral_sit",
+    ]
+
+    init() {}
+
+    init(lookup: (String) -> String?) {
+        func field(
+            _ key: String, _ fallback: String
+        ) -> String {
+            guard let value = lookup(key) else {
+                return fallback
+            }
+            let trimmed = value.trimmingCharacters(
+                in: .whitespacesAndNewlines)
+            if trimmed.isEmpty || trimmed == key {
+                return fallback
+            }
+            return value
+        }
+        title = field("world_pose_stand_title", title)
+        on = field("world_pose_stand_on", on)
+        off = field("world_pose_stand_off", off)
+        aoPaused = field(
+            "world_pose_stand_ao_paused", aoPaused)
+        autoStand = field(
+            "world_pose_stand_auto_stand", autoStand)
+        let hint = field(
+            "world_pose_stand_hud_ao_hint",
+            hudAoHintTemplate)
+            .replacingOccurrences(
+                of: "%1$s", with: "%@")
+        // A template without exactly one placeholder
+        // would drop or garble the HUD name; keep the
+        // English template instead.
+        if hint.components(separatedBy: "%@").count == 2 {
+            hudAoHintTemplate = hint
+        }
+    }
+
+    /// Android stance strings equal the stance
+    /// shortLabels verbatim (T-Pose / Arms Down / Arms
+    /// Forward / Arms Straight / Arms Up / Stand / Sit).
+    func stanceLabel(_ stance: PoseStandStance) -> String {
+        stance.shortLabel
+    }
+
+    func hudAoHint(hudName: String) -> String {
+        String(format: hudAoHintTemplate, hudName)
+    }
+}
