@@ -983,6 +983,26 @@ final class SessionLifecycleStore {
         return experienceCapabilities[key] != nil ? .available : .unavailable
     }
 
+    /// s1758: live GridCapabilityProfile (s1753) derived
+    /// from state this store already holds -- grid key,
+    /// custom login URL, and the endpoint-filtered
+    /// session capabilities. Computed, never stored, so
+    /// applyCapabilities / forgetGoneCapability /
+    /// resetForLogout reflect immediately. Seed URL,
+    /// OpenSimExtras, and SimulatorFeatures are not held
+    /// here yet and stay at their empty defaults.
+    var gridCapabilityProfile: GridCapabilityProfile {
+        GridCapabilityProfile(
+            platform: GridPlatform.detect(
+                gridKey: lastGridKey,
+                loginUrl: lastCustomGridUrl.isEmpty
+                    ? nil : lastCustomGridUrl,
+                simulatorFeatures: nil,
+                isCustomGrid:
+                    CustomGridStore.isCustomKey(lastGridKey)),
+            capabilities: sessionCapabilities)
+    }
+
     func applyCapabilities(_ capabilities: [String: String]) {
         let filtered = endpointSecurityPolicy.filterCapabilityUrls(capabilities)
         sessionCapabilities = filtered

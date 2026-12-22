@@ -2415,3 +2415,110 @@ final class GridCapabilityProfileTests: XCTestCase {
             .supportsFetchInventory2)
     }
 }
+
+
+final class GridCapabilityProfileSessionWiring1758Tests:
+    XCTestCase {
+    private func makeStore() -> (SessionLifecycleStore, String) {
+        let suiteName =
+            "linkpoint.test.grid-profile.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        return (SessionLifecycleStore(defaults: defaults),
+                suiteName)
+    }
+
+    func testAgniProfileDerivesFromLiveCapabilities() {
+        let (store, suite) = makeStore()
+        defer {
+            UserDefaults.standard
+                .removePersistentDomain(forName: suite)
+        }
+        store.persistLoginSuccessPrefs(
+            gridKey: "agni", name: "", start: "")
+        store.applyCapabilities([
+            "ViewerAsset":
+                "https://sim.example.com/cap/viewer-asset",
+            "DirectDelivery":
+                "https://sim.example.com/cap/direct",
+            "InventoryAPIv3":
+                "https://sim.example.com/cap/ais3",
+        ])
+        let profile = store.gridCapabilityProfile
+        XCTAssertEqual(profile.platform, .secondLife)
+        XCTAssertTrue(profile.supportsViewerAsset)
+        XCTAssertTrue(profile.supportsDirectDelivery)
+        XCTAssertTrue(profile.supportsAis3)
+        XCTAssertTrue(profile.singleUseSeedCapability)
+        XCTAssertFalse(
+            profile.supportsUdpInventoryFolderFetch)
+    }
+
+    func testOpenSimProfileRefusesDirectDelivery() {
+        let (store, suite) = makeStore()
+        defer {
+            UserDefaults.standard
+                .removePersistentDomain(forName: suite)
+        }
+        store.persistLoginSuccessPrefs(
+            gridKey: "osgrid", name: "", start: "")
+        store.applyCapabilities([
+            "DirectDelivery":
+                "https://sim.example.com/cap/direct",
+        ])
+        let profile = store.gridCapabilityProfile
+        XCTAssertEqual(profile.platform, .opensim)
+        XCTAssertFalse(profile.supportsDirectDelivery)
+        XCTAssertTrue(
+            profile.supportsUdpInventoryFolderFetch)
+        XCTAssertFalse(profile.singleUseSeedCapability)
+    }
+
+    func testLocalProfileRefusesPbr() {
+        let (store, suite) = makeStore()
+        defer {
+            UserDefaults.standard
+                .removePersistentDomain(forName: suite)
+        }
+        store.persistLoginSuccessPrefs(
+            gridKey: "local", name: "", start: "")
+        store.applyCapabilities([
+            "ViewerAsset":
+                "https://sim.example.com/cap/viewer-asset",
+        ])
+        let profile = store.gridCapabilityProfile
+        XCTAssertEqual(profile.platform, .local)
+        XCTAssertTrue(profile.supportsViewerAsset)
+        XCTAssertFalse(profile.supportsPbrMaterials)
+    }
+
+    func testProfileTracksForgetAndLogoutReset() {
+        let (store, suite) = makeStore()
+        defer {
+            UserDefaults.standard
+                .removePersistentDomain(forName: suite)
+        }
+        store.persistLoginSuccessPrefs(
+            gridKey: "agni", name: "", start: "")
+        let envUrl = "https://sim.example.com/cap/env"
+        store.applyCapabilities(["ExtEnvironment": envUrl])
+        XCTAssertTrue(
+            store.gridCapabilityProfile
+                .supportsEnvironmentCap)
+        XCTAssertTrue(store.forgetGoneCapability(
+            "ExtEnvironment", matching: envUrl))
+        XCTAssertFalse(
+            store.gridCapabilityProfile
+                .supportsEnvironmentCap)
+        store.applyCapabilities([
+            "ViewerAsset":
+                "https://sim.example.com/cap/viewer-asset",
+        ])
+        XCTAssertTrue(
+            store.gridCapabilityProfile.supportsViewerAsset)
+        store.resetForLogout()
+        XCTAssertFalse(
+            store.gridCapabilityProfile.supportsViewerAsset)
+        XCTAssertTrue(
+            store.gridCapabilityProfile.capabilities.isEmpty)
+    }
+}
