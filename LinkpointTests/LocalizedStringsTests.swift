@@ -1769,4 +1769,160 @@ final class StudioPlanPluralLocaleTests: XCTestCase {
             StudioPlanFailureLabels.english
                 .message(for: .emptyFile).isEmpty)
     }
+
+    func testStudioPlanWizardGating() {
+        var state = StudioPlanWizardState()
+        // No plan: rez hidden-gate fails, picker shows,
+        // sheet dismissible, no section.
+        XCTAssertTrue(
+            StudioPlanWizardPolicy.canDismiss(state))
+        XCTAssertFalse(
+            StudioPlanWizardPolicy.showsCancelButton(state))
+        XCTAssertTrue(
+            StudioPlanWizardPolicy.showsRezButton(state))
+        XCTAssertFalse(
+            StudioPlanWizardPolicy.rezEnabled(state))
+        XCTAssertFalse(
+            StudioPlanWizardPolicy.canStartRez(state))
+        XCTAssertEqual(
+            StudioPlanWizardPolicy.section(state), .none)
+        // Plan + clean preflight enables rez; quoting
+        // disables the button but not the start guard.
+        state.hasPlan = true
+        state.preflight = StudioPlanPreflightResult(
+            parcelName: "P", canCreateObjects: true,
+            remainingPrims: 10, requiredPrims: 2,
+            blockers: [])
+        state.referencedLocalTextureCount = 1
+        XCTAssertTrue(
+            StudioPlanWizardPolicy.rezEnabled(state))
+        XCTAssertEqual(
+            StudioPlanWizardPolicy.section(state),
+            .preflight)
+        XCTAssertTrue(
+            StudioPlanWizardPolicy.texturesVisible(state))
+        state.isQuoting = true
+        XCTAssertFalse(
+            StudioPlanWizardPolicy.rezEnabled(state))
+        XCTAssertTrue(
+            StudioPlanWizardPolicy.canStartRez(state))
+        XCTAssertFalse(
+            StudioPlanWizardPolicy.canQuote(state))
+        state.isQuoting = false
+        state.isConnected = true
+        XCTAssertTrue(
+            StudioPlanWizardPolicy.canQuote(state))
+        // Blocked preflight never enables rez.
+        state.preflight = StudioPlanPreflightResult(
+            parcelName: nil, canCreateObjects: false,
+            remainingPrims: nil, requiredPrims: 2,
+            blockers: [.parcelUnavailable])
+        XCTAssertFalse(
+            StudioPlanWizardPolicy.rezEnabled(state))
+        // Running: no dismiss/picker/rez button, cancel
+        // shows, progress section beats outcome.
+        state.isRunning = true
+        state.hasProgress = true
+        state.hasOutcome = true
+        XCTAssertFalse(
+            StudioPlanWizardPolicy.canDismiss(state))
+        XCTAssertTrue(
+            StudioPlanWizardPolicy.showsCancelButton(state))
+        XCTAssertFalse(
+            StudioPlanWizardPolicy.showsRezButton(state))
+        XCTAssertFalse(
+            StudioPlanWizardPolicy.pickerVisible(state))
+        XCTAssertFalse(
+            StudioPlanWizardPolicy.canStartRez(state))
+        XCTAssertEqual(
+            StudioPlanWizardPolicy.section(state),
+            .progress)
+        // Outcome without running hides the rez button.
+        state.isRunning = false
+        state.hasProgress = false
+        XCTAssertFalse(
+            StudioPlanWizardPolicy.showsRezButton(state))
+        XCTAssertEqual(
+            StudioPlanWizardPolicy.section(state),
+            .outcome)
+        XCTAssertFalse(
+            StudioPlanWizardPolicy.texturesVisible(state))
+    }
+
+    func testStudioPlanWizardProgressMath() {
+        let initial = StudioPlanWizardPolicy
+            .initialProgress(planName: "Forge", primCount: 0)
+        XCTAssertEqual(initial.phase, .preflight)
+        XCTAssertEqual(initial.currentStep, 0)
+        XCTAssertEqual(initial.totalSteps, 1)
+        XCTAssertEqual(initial.totalPrimsCount, 0)
+        XCTAssertEqual(initial.activeLabel, "Forge")
+        XCTAssertEqual(
+            StudioPlanWizardPolicy
+                .progressFraction(initial), 0)
+        let step = StudioPlanWizardPolicy
+            .displayStep(initial)
+        XCTAssertEqual(step.current, 1)
+        XCTAssertEqual(step.total, 1)
+        XCTAssertNil(
+            StudioPlanWizardPolicy.phaseCounts(initial))
+        // Fraction clamps both ends; zero total is 0.
+        let over = StudioPlanRezProgress(
+            phase: .rezzingPrims, currentStep: 9,
+            totalSteps: 4, rezzedPrimsCount: 4,
+            totalPrimsCount: 4, activeLabel: "Root")
+        XCTAssertEqual(
+            StudioPlanWizardPolicy.progressFraction(over), 1)
+        let counts = StudioPlanWizardPolicy
+            .phaseCounts(over)
+        XCTAssertEqual(counts?.current, 4)
+        XCTAssertEqual(counts?.total, 4)
+        let uploading = StudioPlanRezProgress(
+            phase: .uploadingTextures, currentStep: 1,
+            totalSteps: 3, rezzedPrimsCount: 0,
+            totalPrimsCount: 2, uploadedTexturesCount: 0,
+            totalTexturesCount: 0, activeLabel: "Tex")
+        let uploadCounts = StudioPlanWizardPolicy
+            .phaseCounts(uploading)
+        XCTAssertEqual(uploadCounts?.current, 1)
+        XCTAssertEqual(uploadCounts?.total, 1)
+        let linking = StudioPlanRezProgress(
+            phase: .linking, currentStep: 3, totalSteps: 3,
+            rezzedPrimsCount: 2, totalPrimsCount: 2,
+            activeLabel: "Forge")
+        XCTAssertNil(
+            StudioPlanWizardPolicy.phaseCounts(linking))
+    }
+
+    func testStudioPlanPickerEffectsAndOutcome() {
+        XCTAssertEqual(
+            StudioPlanPickerPolicy.effects(for: .cancelled),
+            StudioPlanPickerEffects())
+        XCTAssertEqual(
+            StudioPlanPickerPolicy.effects(
+                for: .loadStarted),
+            StudioPlanPickerEffects(
+                clearsLoadError: true, clearsOutcome: true))
+        XCTAssertEqual(
+            StudioPlanPickerPolicy.effects(for: .loaded),
+            StudioPlanPickerEffects(resetsQuote: true))
+        XCTAssertEqual(
+            StudioPlanPickerPolicy.effects(
+                for: .loadFailed),
+            StudioPlanPickerEffects(
+                clearsPlan: true, resetsQuote: true))
+        XCTAssertEqual(
+            StudioPlanRezOutcome.completed(
+                rezzedCount: 2, linked: true,
+                uploadedTexturesCount: 1,
+                localIds: [7, 8]).rezzedCount, 2)
+        XCTAssertNil(
+            StudioPlanRezOutcome.blocked(
+                preflight: StudioPlanPreflightResult(
+                    parcelName: nil,
+                    canCreateObjects: false,
+                    remainingPrims: nil, requiredPrims: 1,
+                    blockers: [.notConnected]))
+                .rezzedCount)
+    }
 }

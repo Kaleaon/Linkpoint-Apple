@@ -8308,3 +8308,261 @@ enum StudioPlanCodec {
         }
     }
 }
+
+// MARK: - Studio plan wizard gating (mirror cycle 924)
+
+/// Live rez stage — Android `StudioPlanRezPhase`
+/// (StudioPlanRezzer.kt:651-656 @78917dd9), case for case.
+enum StudioPlanRezPhase: Equatable {
+    case preflight
+    case uploadingTextures
+    case rezzingPrims
+    case linking
+}
+
+/// Live progress snapshot for the wizard sheet — Android
+/// `StudioPlanRezProgress` (kt:659-668), field for field
+/// including the zero/empty defaults.
+struct StudioPlanRezProgress: Equatable {
+    let phase: StudioPlanRezPhase
+    let currentStep: Int
+    let totalSteps: Int
+    let rezzedPrimsCount: Int
+    let totalPrimsCount: Int
+    var uploadedTexturesCount: Int = 0
+    var totalTexturesCount: Int = 0
+    var activeLabel: String = ""
+}
+
+/// Terminal rez outcome — Android `StudioPlanRezOutcome`
+/// (kt:688-718). The `cause: Throwable?` fields are not
+/// carried: iOS renders the typed interruption/failure
+/// through `StudioPlanFailureLabels`, never raw error prose.
+enum StudioPlanRezOutcome: Equatable {
+    case completed(
+        rezzedCount: Int, linked: Bool,
+        uploadedTexturesCount: Int, localIds: [Int64])
+    case cancelled(rezzedCount: Int, localIds: [Int64])
+    case interrupted(
+        rezzedCount: Int, localIds: [Int64],
+        interruption: StudioPlanRezInterruption)
+    case blocked(preflight: StudioPlanPreflightResult)
+    case failed(
+        rezzedCount: Int, localIds: [Int64],
+        failure: StudioPlanRezFailure)
+
+    /// Prims actually rezzed; nil when blocked, where
+    /// Android shows the first blocker instead of a count
+    /// (RezStudioPlanWizardDialog.kt:758-769).
+    var rezzedCount: Int? {
+        switch self {
+        case .completed(let count, _, _, _),
+             .cancelled(let count, _),
+             .interrupted(let count, _, _),
+             .failed(let count, _, _):
+            return count
+        case .blocked:
+            return nil
+        }
+    }
+}
+
+/// Value snapshot of everything the wizard sheet's gating
+/// reads. The sheet itself (single-window iOS sheet, touch,
+/// safe areas) and the `.pfs` document picker do not exist
+/// on iOS yet and are not invented here; this is the seam
+/// they will call, translated from
+/// RezStudioPlanWizardDialog.kt:116-343 @78917dd9.
+struct StudioPlanWizardState: Equatable {
+    var hasPlan: Bool = false
+    var preflight: StudioPlanPreflightResult? = nil
+    var isRunning: Bool = false
+    var hasProgress: Bool = false
+    var hasOutcome: Bool = false
+    var isQuoting: Bool = false
+    var isConnected: Bool = false
+    var referencedLocalTextureCount: Int = 0
+}
+
+enum StudioPlanWizardSection: Equatable {
+    case progress
+    case outcome
+    case preflight
+    case none
+}
+
+enum StudioPlanWizardPolicy {
+    /// While a rez runs the sheet cannot be dismissed and
+    /// shows no close button; the dismiss slot becomes
+    /// Cancel instead (kt:238-268). On iOS this maps to
+    /// `interactiveDismissDisabled(isRunning)`.
+    static func canDismiss(
+        _ state: StudioPlanWizardState
+    ) -> Bool { !state.isRunning }
+
+    static func showsCancelButton(
+        _ state: StudioPlanWizardState
+    ) -> Bool { state.isRunning }
+
+    /// The Rez confirm button exists only before a run and
+    /// before any outcome (kt:270); after an outcome the
+    /// sheet is read-and-close, never re-rez in place.
+    static func showsRezButton(
+        _ state: StudioPlanWizardState
+    ) -> Bool { !state.isRunning && !state.hasOutcome }
+
+    /// Enabled exactly when a plan is loaded, preflight
+    /// has no blockers, and no texture quote is in flight
+    /// (kt:275). A missing preflight never enables rez.
+    static func rezEnabled(
+        _ state: StudioPlanWizardState
+    ) -> Bool {
+        state.hasPlan && state.preflight?.canRez == true
+            && !state.isQuoting
+    }
+
+    /// Android's `startRez` guard itself is weaker than
+    /// the button gate: plan present and not already
+    /// running (kt:188-190); the coordinator re-checks
+    /// preflight and returns `.blocked`. Both layers are
+    /// kept distinct so neither is silently strengthened.
+    static func canStartRez(
+        _ state: StudioPlanWizardState
+    ) -> Bool { state.hasPlan && !state.isRunning }
+
+    /// The picker section hides while running (kt:291).
+    static func pickerVisible(
+        _ state: StudioPlanWizardState
+    ) -> Bool { !state.isRunning }
+
+    /// Section precedence (kt:299-341): live progress
+    /// beats outcome, outcome beats preflight, preflight
+    /// needs both a plan and a verdict.
+    static func section(
+        _ state: StudioPlanWizardState
+    ) -> StudioPlanWizardSection {
+        if state.isRunning && state.hasProgress {
+            return .progress
+        }
+        if state.hasOutcome { return .outcome }
+        if state.hasPlan && state.preflight != nil {
+            return .preflight
+        }
+        return .none
+    }
+
+    /// The textures/quote section appears only inside
+    /// preflight and only when the plan references local
+    /// textures (kt:307-340).
+    static func texturesVisible(
+        _ state: StudioPlanWizardState
+    ) -> Bool {
+        section(state) == .preflight
+            && state.referencedLocalTextureCount > 0
+    }
+
+    /// Quoting needs a live connection and no quote
+    /// already in flight (kt:319).
+    static func canQuote(
+        _ state: StudioPlanWizardState
+    ) -> Bool { state.isConnected && !state.isQuoting }
+
+    /// First snapshot `startRez` publishes before the
+    /// coordinator streams its own (kt:193-200): step 0,
+    /// total floored at 1 so the bar never divides by a
+    /// zero-prim plan.
+    static func initialProgress(
+        planName: String, primCount: Int
+    ) -> StudioPlanRezProgress {
+        StudioPlanRezProgress(
+            phase: .preflight, currentStep: 0,
+            totalSteps: max(primCount, 1),
+            rezzedPrimsCount: 0, totalPrimsCount: primCount,
+            activeLabel: planName)
+    }
+
+    /// Progress-bar fraction (kt:602-606): clamped to
+    /// 0...1, and exactly 0 when total is not positive.
+    static func progressFraction(
+        _ progress: StudioPlanRezProgress
+    ) -> Double {
+        guard progress.totalSteps > 0 else { return 0 }
+        return min(max(
+            Double(progress.currentStep)
+                / Double(progress.totalSteps), 0), 1)
+    }
+
+    /// "Step X of Y" display counts (kt:679-681): both
+    /// floored at 1 even for the step-0 preflight snapshot.
+    static func displayStep(
+        _ progress: StudioPlanRezProgress
+    ) -> (current: Int, total: Int) {
+        (max(progress.currentStep, 1),
+         max(progress.totalSteps, 1))
+    }
+
+    /// Phase-line counts (kt:607-631): uploading/rezzing
+    /// show the NEXT item (count + 1) capped at the
+    /// floored total; preflight/linking carry no counts.
+    static func phaseCounts(
+        _ progress: StudioPlanRezProgress
+    ) -> (current: Int, total: Int)? {
+        switch progress.phase {
+        case .uploadingTextures:
+            let total = max(progress.totalTexturesCount, 1)
+            return (min(progress.uploadedTexturesCount + 1,
+                        total), total)
+        case .rezzingPrims:
+            let total = max(progress.totalPrimsCount, 1)
+            return (min(progress.rezzedPrimsCount + 1,
+                        total), total)
+        case .preflight, .linking:
+            return nil
+        }
+    }
+}
+
+/// What a document-picker result does to wizard state,
+/// from the picker callback (kt:147-182) plus the
+/// quote-reset effect on plan change (kt:142-145).
+enum StudioPlanPickerEvent: Equatable {
+    /// Picker dismissed with no file: strict no-op, the
+    /// previous plan/outcome/error all survive.
+    case cancelled
+    /// A file was chosen and loading began: load error
+    /// and any prior outcome clear immediately, the old
+    /// plan stays until the load resolves.
+    case loadStarted
+    /// Load decoded: plan replaced, quote summary/error
+    /// reset for the new selection.
+    case loaded
+    /// Load failed (unreadable or parse failure): plan
+    /// cleared, quote reset, load error shown.
+    case loadFailed
+}
+
+struct StudioPlanPickerEffects: Equatable {
+    var clearsLoadError: Bool = false
+    var clearsOutcome: Bool = false
+    var clearsPlan: Bool = false
+    var resetsQuote: Bool = false
+}
+
+enum StudioPlanPickerPolicy {
+    static func effects(
+        for event: StudioPlanPickerEvent
+    ) -> StudioPlanPickerEffects {
+        switch event {
+        case .cancelled:
+            return StudioPlanPickerEffects()
+        case .loadStarted:
+            return StudioPlanPickerEffects(
+                clearsLoadError: true, clearsOutcome: true)
+        case .loaded:
+            return StudioPlanPickerEffects(resetsQuote: true)
+        case .loadFailed:
+            return StudioPlanPickerEffects(
+                clearsPlan: true, resetsQuote: true)
+        }
+    }
+}
