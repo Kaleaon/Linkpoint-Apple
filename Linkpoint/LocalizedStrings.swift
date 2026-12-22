@@ -8769,3 +8769,342 @@ struct DesktopChromeLabels: Equatable {
                 e.themeStudio))
     }
 }
+
+
+// MARK: - Studio plan wizard labels (mirror cycle 931)
+
+/// Wizard sheet copy, translated from Android
+/// RezStudioPlanWizardDialog.kt @91fa27ef +
+/// strings_world.xml `world_build_rez_studio_plan_*`.
+/// Templates keep the `%1$lld` / `%1$@` placeholder
+/// shape `StudioPlanFailureLabels` already uses, so a
+/// localised label set drops in without code changes.
+/// Plural pairs pick one/other on count == 1 exactly
+/// as Android plurals do for English.
+struct StudioPlanWizardLabels: Equatable {
+    var title: String
+    var subtitle: String
+    var sectionPlan: String
+    var sectionPreflight: String
+    var sectionTextures: String
+    var emptyHint: String
+    var pickFile: String
+    var changeFile: String
+    var primCountOne: String
+    var primCountOther: String
+    var loadError: String
+    var errorOpenFile: String
+    var parcelLabel: String
+    var unknownValue: String
+    var permissionAllowed: String
+    var permissionDenied: String
+    var capacityLabel: String
+    var capacityUnknown: String
+    var blockerDisconnected: String
+    var blockerRlva: String
+    var blockerEmpty: String
+    var blockerNoParcel: String
+    var blockerCreateDenied: String
+    var blockerCapacity: String
+    var localTextureCountOne: String
+    var localTextureCountOther: String
+    var uploadToggle: String
+    var uploadToggleSummary: String
+    var quoteButton: String
+    var quoting: String
+    var quoteTotal: String
+    var quoteError: String
+    var phaseUploading: String
+    var phaseRezzing: String
+    var phaseLinking: String
+    var progressStep: String
+    var completedLinkedOne: String
+    var completedLinkedOther: String
+    var completedUnlinkedOne: String
+    var completedUnlinkedOther: String
+    var completedTexturesOne: String
+    var completedTexturesOther: String
+    var cancelledOne: String
+    var cancelledOther: String
+    var interruptedOne: String
+    var interruptedOther: String
+    var failedOne: String
+    var failedOther: String
+    var rezButton: String
+    var cancelButton: String
+    var closeButton: String
+
+    static let english = StudioPlanWizardLabels(
+        title: "Rez Studio Plan Here",
+        subtitle:
+            "Stream a local .pfs plan directly "
+                + "to this parcel",
+        sectionPlan: "Selected Plan",
+        sectionPreflight: "Parcel Preflight",
+        sectionTextures: "Local Textures",
+        emptyHint:
+            "Select a saved PrimForge Studio (.pfs) "
+                + "file to inspect parcel eligibility "
+                + "and upload fees before rezzing.",
+        pickFile: "Choose .pfs Plan",
+        changeFile: "Change Plan",
+        primCountOne: "%1$lld prim",
+        primCountOther: "%1$lld prims",
+        loadError: "Could not read .pfs plan: %1$@",
+        errorOpenFile: "Unable to open the selected file.",
+        parcelLabel: "Parcel: %1$@",
+        unknownValue: "—",
+        permissionAllowed: "Object creation: Allowed",
+        permissionDenied: "Object creation: Denied",
+        capacityLabel:
+            "Prim capacity: %1$lld required / "
+                + "%2$lld remaining",
+        capacityUnknown:
+            "Prim capacity: %1$lld required / "
+                + "— remaining",
+        blockerDisconnected:
+            "Reconnect to a region before rezzing "
+                + "a studio plan.",
+        blockerRlva:
+            "Rezzing objects is currently "
+                + "restricted by RLVa.",
+        blockerEmpty:
+            "This studio plan contains no prims "
+                + "to rez.",
+        blockerNoParcel:
+            "Waiting for active parcel details "
+                + "from the simulator.",
+        blockerCreateDenied:
+            "This parcel does not allow you to "
+                + "create objects here.",
+        blockerCapacity:
+            "Not enough prim capacity: plan needs "
+                + "%1$lld, parcel has %2$lld remaining.",
+        localTextureCountOne:
+            "%1$lld local texture referenced",
+        localTextureCountOther:
+            "%1$lld local textures referenced",
+        uploadToggle: "Upload referenced local textures",
+        uploadToggleSummary:
+            "Promote local textures to grid assets "
+                + "before rezzing; otherwise synthetic "
+                + "local UUIDs are stripped.",
+        quoteButton: "Quote Upload Fees",
+        quoting: "Quoting texture upload fees…",
+        quoteTotal: "Estimated upload fee: L$%1$lld",
+        quoteError: "Could not quote upload fees: %1$@",
+        phaseUploading:
+            "Uploading texture %1$lld of %2$lld: %3$@",
+        phaseRezzing:
+            "Rezzing prim %1$lld of %2$lld: %3$@",
+        phaseLinking: "Linking linkset: %1$@",
+        progressStep: "Step %1$lld of %2$lld",
+        completedLinkedOne: "Rezzed and linked %1$lld prim.",
+        completedLinkedOther:
+            "Rezzed and linked %1$lld prims.",
+        completedUnlinkedOne: "Rezzed %1$lld prim.",
+        completedUnlinkedOther: "Rezzed %1$lld prims.",
+        completedTexturesOne: "Uploaded %1$lld local texture.",
+        completedTexturesOther:
+            "Uploaded %1$lld local textures.",
+        cancelledOne:
+            "Rezzing canceled. %1$lld prim was "
+                + "already rezzed in-world. Delete any "
+                + "partial prims in-world before retrying.",
+        cancelledOther:
+            "Rezzing canceled. %1$lld prims were "
+                + "already rezzed in-world. Delete any "
+                + "partial prims in-world before retrying.",
+        interruptedOne:
+            "Connection lost (%2$@). %1$lld prim was "
+                + "already rezzed in-world. Delete any "
+                + "partial prims in-world before retrying.",
+        interruptedOther:
+            "Connection lost (%2$@). %1$lld prims were "
+                + "already rezzed in-world. Delete any "
+                + "partial prims in-world before retrying.",
+        failedOne:
+            "Rez failed (%2$@). %1$lld prim was "
+                + "already rezzed in-world.",
+        failedOther:
+            "Rez failed (%2$@). %1$lld prims were "
+                + "already rezzed in-world.",
+        rezButton: "Rez Plan",
+        cancelButton: "Cancel",
+        closeButton: "Close")
+
+    private func fill(
+        _ template: String, _ values: [String]
+    ) -> String {
+        var out = template
+        for (index, value) in values.enumerated() {
+            out = out.replacingOccurrences(
+                of: "%\(index + 1)$lld", with: value)
+            out = out.replacingOccurrences(
+                of: "%\(index + 1)$@", with: value)
+        }
+        return out
+    }
+
+    private func plural(
+        _ one: String, _ other: String, _ count: Int,
+        extra: [String] = []
+    ) -> String {
+        fill(count == 1 ? one : other,
+             [String(count)] + extra)
+    }
+
+    func primCount(_ count: Int) -> String {
+        plural(primCountOne, primCountOther, count)
+    }
+
+    func localTextureCount(_ count: Int) -> String {
+        plural(localTextureCountOne,
+               localTextureCountOther, count)
+    }
+
+    func loadErrorMessage(detail: String) -> String {
+        fill(loadError, [detail])
+    }
+
+    func quoteErrorMessage(detail: String) -> String {
+        fill(quoteError, [detail])
+    }
+
+    func quoteTotalMessage(price: Int) -> String {
+        fill(quoteTotal, [String(price)])
+    }
+
+    func parcelMessage(name: String?) -> String {
+        fill(parcelLabel, [name ?? unknownValue])
+    }
+
+    func capacityMessage(
+        required: Int, remaining: Int?
+    ) -> String {
+        if let remaining {
+            return fill(capacityLabel,
+                        [String(required),
+                         String(remaining)])
+        }
+        return fill(capacityUnknown, [String(required)])
+    }
+
+    /// Android `preflightBlockerMessage` (kt:460-482),
+    /// case for case.
+    func blockerMessage(
+        _ blocker: StudioPlanPreflightBlocker
+    ) -> String {
+        switch blocker {
+        case .notConnected:
+            return blockerDisconnected
+        case .rlvaRezRestricted:
+            return blockerRlva
+        case .emptyPlan:
+            return blockerEmpty
+        case .parcelUnavailable:
+            return blockerNoParcel
+        case .parcelCreateDenied:
+            return blockerCreateDenied
+        case .insufficientPrimCapacity(
+            let required, let available):
+            return fill(blockerCapacity,
+                        [String(required),
+                         String(available)])
+        }
+    }
+
+    /// Android progress phase line (kt:602-631):
+    /// preflight reuses the preflight section title,
+    /// uploading/rezzing show the next item capped at
+    /// the floored total via the wizard policy.
+    func phaseMessage(
+        _ progress: StudioPlanRezProgress
+    ) -> String {
+        switch progress.phase {
+        case .preflight:
+            return sectionPreflight
+        case .uploadingTextures:
+            let counts = StudioPlanWizardPolicy
+                .phaseCounts(progress) ?? (1, 1)
+            return fill(phaseUploading,
+                        [String(counts.current),
+                         String(counts.total),
+                         progress.activeLabel])
+        case .rezzingPrims:
+            let counts = StudioPlanWizardPolicy
+                .phaseCounts(progress) ?? (1, 1)
+            return fill(phaseRezzing,
+                        [String(counts.current),
+                         String(counts.total),
+                         progress.activeLabel])
+        case .linking:
+            return fill(phaseLinking,
+                        [progress.activeLabel])
+        }
+    }
+
+    func progressStepMessage(
+        _ progress: StudioPlanRezProgress
+    ) -> String {
+        let step = StudioPlanWizardPolicy
+            .displayStep(progress)
+        return fill(progressStep,
+                    [String(step.current),
+                     String(step.total)])
+    }
+
+    /// Completed summary the caller posts as status
+    /// (kt:206-220): linked vs unlinked plural.
+    func completedMessage(
+        rezzedCount: Int, linked: Bool
+    ) -> String {
+        linked
+            ? plural(completedLinkedOne,
+                     completedLinkedOther, rezzedCount)
+            : plural(completedUnlinkedOne,
+                     completedUnlinkedOther, rezzedCount)
+    }
+
+    /// Outcome banner lines (kt:697-786): primary
+    /// message, plus the uploaded-textures line only
+    /// for a completion that uploaded any. Blocked
+    /// shows the first blocker, falling back to the
+    /// create-denied line when there is none.
+    func outcomeMessages(
+        _ outcome: StudioPlanRezOutcome,
+        failureLabels: StudioPlanFailureLabels
+    ) -> [String] {
+        switch outcome {
+        case .completed(
+            let count, let linked, let uploaded, _):
+            var lines = [completedMessage(
+                rezzedCount: count, linked: linked)]
+            if uploaded > 0 {
+                lines.append(plural(
+                    completedTexturesOne,
+                    completedTexturesOther, uploaded))
+            }
+            return lines
+        case .cancelled(let count, _):
+            return [plural(cancelledOne,
+                           cancelledOther, count)]
+        case .interrupted(
+            let count, _, let interruption):
+            return [plural(
+                interruptedOne, interruptedOther, count,
+                extra: [failureLabels.message(
+                    for: interruption)])]
+        case .blocked(let preflight):
+            if let first = preflight.blockers.first {
+                return [blockerMessage(first)]
+            }
+            return [blockerCreateDenied]
+        case .failed(let count, _, let failure):
+            return [plural(
+                failedOne, failedOther, count,
+                extra: [failureLabels.message(
+                    for: failure)])]
+        }
+    }
+}

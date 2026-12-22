@@ -5209,3 +5209,500 @@ where ModalContent == EmptyView {
             modalContent: { EmptyView() })
     }
 }
+
+
+// MARK: - Rez studio plan wizard sheet (mirror cycle 931)
+
+/// Studio-plan wizard sheet, translated from Android
+/// RezStudioPlanWizardDialog.kt @91fa27ef into iOS
+/// parameters: single-window sheet (not a dialog),
+/// touch targets >= 44pt, `.fileImporter` document
+/// picker with security-scoped access (Android
+/// OpenDocument `*/*`; `.pfs` has no registered UTType,
+/// so data/json are accepted and the codec validates),
+/// `interactiveDismissDisabled` while a rez runs.
+/// Gating is the c924 `StudioPlanWizardPolicy` /
+/// `StudioPlanPickerPolicy` seam verbatim — this view
+/// invents no gate of its own. Caller owns preflight
+/// snapshots, the texture quote, and the rez itself
+/// (coordinator/session wiring still owed); Cancel
+/// asks the caller to cancel, and the `.cancelled`
+/// outcome returns through `onRez`. UNVERIFIED-ON-APPLE.
+struct RezStudioPlanWizardSheetView: View {
+    var labels: StudioPlanWizardLabels = .english
+    var failureLabels: StudioPlanFailureLabels = .english
+    let isConnected: Bool
+    var preflightForPlan:
+        (StudioPlan) -> StudioPlanPreflightResult?
+    var onQuote: (StudioPlan) async throws
+        -> StudioPlanTextureQuoteSummary
+    var onRez: (
+        StudioPlan, Bool, StudioPlanTextureQuoteSummary?,
+        @escaping (StudioPlanRezProgress) -> Void
+    ) async -> StudioPlanRezOutcome
+    var onCancelRez: () -> Void = {}
+    var onDismiss: () -> Void = {}
+    var onStatus: (String, Bool) -> Void = { _, _ in }
+
+    @State private var plan: StudioPlan?
+    @State private var loadError: String?
+    @State private var uploadLocalTextures = true
+    @State private var isQuoting = false
+    @State private var quoteSummary:
+        StudioPlanTextureQuoteSummary?
+    @State private var quoteError: String?
+    @State private var isRunning = false
+    @State private var progress: StudioPlanRezProgress?
+    @State private var outcome: StudioPlanRezOutcome?
+    @State private var showPicker = false
+
+    init(
+        labels: StudioPlanWizardLabels = .english,
+        failureLabels:
+            StudioPlanFailureLabels = .english,
+        isConnected: Bool,
+        initialPlan: StudioPlan? = nil,
+        preflightForPlan: @escaping (StudioPlan)
+            -> StudioPlanPreflightResult?,
+        onQuote: @escaping (StudioPlan) async throws
+            -> StudioPlanTextureQuoteSummary,
+        onRez: @escaping (
+            StudioPlan, Bool,
+            StudioPlanTextureQuoteSummary?,
+            @escaping (StudioPlanRezProgress) -> Void
+        ) async -> StudioPlanRezOutcome,
+        onCancelRez: @escaping () -> Void = {},
+        onDismiss: @escaping () -> Void = {},
+        onStatus: @escaping (String, Bool) -> Void
+            = { _, _ in }
+    ) {
+        self.labels = labels
+        self.failureLabels = failureLabels
+        self.isConnected = isConnected
+        self.preflightForPlan = preflightForPlan
+        self.onQuote = onQuote
+        self.onRez = onRez
+        self.onCancelRez = onCancelRez
+        self.onDismiss = onDismiss
+        self.onStatus = onStatus
+        _plan = State(initialValue: initialPlan)
+    }
+
+    private var preflight: StudioPlanPreflightResult? {
+        plan.flatMap(preflightForPlan)
+    }
+
+    private var wizardState: StudioPlanWizardState {
+        StudioPlanWizardState(
+            hasPlan: plan != nil,
+            preflight: preflight,
+            isRunning: isRunning,
+            hasProgress: progress != nil,
+            hasOutcome: outcome != nil,
+            isQuoting: isQuoting,
+            isConnected: isConnected,
+            referencedLocalTextureCount:
+                plan?.referencedLocalTextureIds().count
+                ?? 0)
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(
+                    alignment: .leading, spacing: 16
+                ) {
+                    Text(labels.subtitle)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    if StudioPlanWizardPolicy
+                        .pickerVisible(wizardState) {
+                        pickerSection
+                    }
+                    switch StudioPlanWizardPolicy
+                        .section(wizardState) {
+                    case .progress:
+                        if let progress {
+                            progressSection(progress)
+                        }
+                    case .outcome:
+                        if let outcome {
+                            outcomeSection(outcome)
+                        }
+                    case .preflight:
+                        if let preflight {
+                            preflightSection(preflight)
+                            if StudioPlanWizardPolicy
+                                .texturesVisible(
+                                    wizardState) {
+                                texturesSection
+                            }
+                        }
+                    case .none:
+                        EmptyView()
+                    }
+                }
+                .padding()
+                .frame(maxWidth: .infinity,
+                       alignment: .leading)
+            }
+            .navigationTitle(labels.title)
+            .toolbar {
+                ToolbarItem(
+                    placement: .cancellationAction
+                ) {
+                    if StudioPlanWizardPolicy
+                        .showsCancelButton(wizardState) {
+                        Button(labels.cancelButton) {
+                            onCancelRez()
+                        }
+                        .frame(minHeight: 44)
+                        .accessibilityIdentifier(
+                            "rez_studio_plan_cancel_button")
+                    } else {
+                        Button(labels.closeButton) {
+                            onDismiss()
+                        }
+                        .frame(minHeight: 44)
+                        .accessibilityIdentifier(
+                            "rez_studio_plan_dismiss_button")
+                    }
+                }
+                if StudioPlanWizardPolicy
+                    .showsRezButton(wizardState) {
+                    ToolbarItem(
+                        placement: .confirmationAction
+                    ) {
+                        Button(labels.rezButton) {
+                            startRez()
+                        }
+                        .disabled(!StudioPlanWizardPolicy
+                            .rezEnabled(wizardState))
+                        .frame(minHeight: 44)
+                        .accessibilityIdentifier(
+                            "rez_studio_plan_rez_button")
+                    }
+                }
+            }
+        }
+        .interactiveDismissDisabled(isRunning)
+        .fileImporter(
+            isPresented: $showPicker,
+            allowedContentTypes: [.data, .json]
+        ) { result in
+            handlePicker(result)
+        }
+        .accessibilityIdentifier(
+            "rez_studio_plan_wizard_dialog")
+    }
+
+    private var pickerSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(labels.sectionPlan)
+                .font(.headline)
+            if let plan {
+                Text(plan.name)
+                    .font(.title3.weight(.semibold))
+                    .accessibilityIdentifier(
+                        "rez_studio_plan_name")
+                Text(labels.primCount(plan.prims.count))
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier(
+                        "rez_studio_plan_prim_count")
+            } else {
+                Text(labels.emptyHint)
+                    .foregroundStyle(.secondary)
+            }
+            Button {
+                showPicker = true
+            } label: {
+                Label(
+                    plan == nil
+                        ? labels.pickFile
+                        : labels.changeFile,
+                    systemImage: "folder")
+            }
+            .buttonStyle(.bordered)
+            .frame(minHeight: 44)
+            .accessibilityIdentifier(
+                "rez_studio_plan_pick_file_button")
+            if let loadError {
+                banner(loadError, tone: .red)
+                    .accessibilityIdentifier(
+                        "rez_studio_plan_load_error")
+            }
+        }
+    }
+
+    private func preflightSection(
+        _ preflight: StudioPlanPreflightResult
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Divider()
+            Text(labels.sectionPreflight)
+                .font(.headline)
+            Text(labels.parcelMessage(
+                name: preflight.parcelName))
+                .accessibilityIdentifier(
+                    "rez_studio_plan_parcel_name")
+            Text(preflight.canCreateObjects
+                ? labels.permissionAllowed
+                : labels.permissionDenied)
+                .foregroundStyle(
+                    preflight.canCreateObjects
+                        ? Color.primary : Color.red)
+                .accessibilityIdentifier(
+                    "rez_studio_plan_permission_status")
+            Text(labels.capacityMessage(
+                required: preflight.requiredPrims,
+                remaining: preflight.remainingPrims))
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier(
+                    "rez_studio_plan_capacity_status")
+            ForEach(
+                Array(preflight.blockers.enumerated()),
+                id: \.offset
+            ) { index, blocker in
+                banner(labels.blockerMessage(blocker),
+                       tone: .red)
+                    .accessibilityIdentifier(
+                        "rez_studio_plan_blocker_\(index)")
+            }
+        }
+    }
+
+    private var texturesSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Divider()
+            Text(labels.sectionTextures)
+                .font(.headline)
+            Text(labels.localTextureCount(
+                wizardState
+                    .referencedLocalTextureCount))
+            Toggle(
+                isOn: $uploadLocalTextures
+            ) {
+                VStack(alignment: .leading) {
+                    Text(labels.uploadToggle)
+                    Text(labels.uploadToggleSummary)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(minHeight: 44)
+            .accessibilityIdentifier(
+                "rez_studio_plan_upload_textures_toggle")
+            if uploadLocalTextures {
+                HStack(spacing: 12) {
+                    Button(labels.quoteButton) {
+                        requestQuote()
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(!StudioPlanWizardPolicy
+                        .canQuote(wizardState))
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier(
+                        "rez_studio_plan_quote_button")
+                    if isQuoting {
+                        ProgressView()
+                        Text(labels.quoting)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    } else if let quoteSummary {
+                        Text(labels.quoteTotalMessage(
+                            price: quoteSummary
+                                .totalUploadPrice))
+                            .fontWeight(.medium)
+                            .accessibilityIdentifier(
+                                "rez_studio_plan_quote_total")
+                    }
+                }
+            }
+            if let quoteError {
+                banner(quoteError, tone: .orange)
+                    .accessibilityIdentifier(
+                        "rez_studio_plan_quote_error")
+            }
+        }
+    }
+
+    private func progressSection(
+        _ progress: StudioPlanRezProgress
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                ProgressView()
+                Text(labels.phaseMessage(progress))
+                    .fontWeight(.medium)
+                    .accessibilityIdentifier(
+                        "rez_studio_plan_phase_text")
+            }
+            ProgressView(
+                value: StudioPlanWizardPolicy
+                    .progressFraction(progress))
+            Text(labels.progressStepMessage(progress))
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+        .accessibilityIdentifier(
+            "rez_studio_plan_progress_card")
+    }
+
+    private func outcomeSection(
+        _ outcome: StudioPlanRezOutcome
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(
+                Array(labels.outcomeMessages(
+                    outcome,
+                    failureLabels: failureLabels)
+                    .enumerated()),
+                id: \.offset
+            ) { _, line in
+                banner(line, tone: outcomeTone(outcome))
+            }
+        }
+        .accessibilityIdentifier(
+            "rez_studio_plan_outcome_section")
+    }
+
+    private func outcomeTone(
+        _ outcome: StudioPlanRezOutcome
+    ) -> Color {
+        switch outcome {
+        case .completed:
+            return .green
+        case .cancelled:
+            return .orange
+        case .interrupted, .blocked, .failed:
+            return .red
+        }
+    }
+
+    private func banner(
+        _ message: String, tone: Color
+    ) -> some View {
+        Text(message)
+            .padding(12)
+            .frame(maxWidth: .infinity,
+                   alignment: .leading)
+            .background(
+                tone.opacity(0.15),
+                in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    private func apply(
+        _ effects: StudioPlanPickerEffects
+    ) {
+        if effects.clearsLoadError {
+            loadError = nil
+        }
+        if effects.clearsOutcome {
+            outcome = nil
+        }
+        if effects.clearsPlan {
+            plan = nil
+        }
+        if effects.resetsQuote {
+            quoteSummary = nil
+            quoteError = nil
+        }
+    }
+
+    /// Picker callback (kt:147-182). A picker failure
+    /// is treated as Android's null-uri cancel: strict
+    /// no-op, previous plan/outcome/error survive.
+    private func handlePicker(
+        _ result: Result<URL, Error>
+    ) {
+        guard case .success(let url) = result else {
+            apply(StudioPlanPickerPolicy
+                .effects(for: .cancelled))
+            return
+        }
+        apply(StudioPlanPickerPolicy
+            .effects(for: .loadStarted))
+        let scoped = url
+            .startAccessingSecurityScopedResource()
+        defer {
+            if scoped {
+                url.stopAccessingSecurityScopedResource()
+            }
+        }
+        guard let raw = try? String(
+            contentsOf: url, encoding: .utf8
+        ) else {
+            apply(StudioPlanPickerPolicy
+                .effects(for: .loadFailed))
+            loadError = labels.loadErrorMessage(
+                detail: labels.errorOpenFile)
+            return
+        }
+        switch StudioPlanCodec.parse(raw) {
+        case .success(let parsed):
+            apply(StudioPlanPickerPolicy
+                .effects(for: .loaded))
+            plan = parsed
+        case .failure(let failure):
+            apply(StudioPlanPickerPolicy
+                .effects(for: .loadFailed))
+            loadError = labels.loadErrorMessage(
+                detail: failureLabels.message(
+                    for: failure))
+        }
+    }
+
+    private func requestQuote() {
+        guard let plan else { return }
+        isQuoting = true
+        quoteError = nil
+        Task { @MainActor in
+            do {
+                quoteSummary = try await onQuote(plan)
+            } catch {
+                quoteError = labels.quoteErrorMessage(
+                    detail: error.localizedDescription)
+            }
+            isQuoting = false
+        }
+    }
+
+    /// Android `startRez` (kt:188-232): weaker guard
+    /// than the button gate, initial progress snapshot
+    /// first, completed summary posted via onStatus,
+    /// progress cleared whatever the outcome.
+    private func startRez() {
+        guard let plan,
+              StudioPlanWizardPolicy
+                .canStartRez(wizardState)
+        else { return }
+        isRunning = true
+        outcome = nil
+        progress = StudioPlanWizardPolicy
+            .initialProgress(
+                planName: plan.name,
+                primCount: plan.prims.count)
+        let upload = uploadLocalTextures
+        let prequoted = quoteSummary
+        Task { @MainActor in
+            let result = await onRez(
+                plan, upload, prequoted
+            ) { snapshot in
+                Task { @MainActor in
+                    progress = snapshot
+                }
+            }
+            outcome = result
+            if case .completed(
+                let count, let linked, _, _) = result {
+                onStatus(
+                    labels.completedMessage(
+                        rezzedCount: count,
+                        linked: linked),
+                    false)
+            }
+            progress = nil
+            isRunning = false
+        }
+    }
+}

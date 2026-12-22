@@ -1654,4 +1654,63 @@ final class DesktopChromeHostViewTests: XCTestCase {
             enabled: true, hasTitle: true,
             hasDismissHandler: false))
     }
+
+    // Mirror cycle 931: wizard sheet labels.
+    func testStudioPlanWizardLabels931() {
+        let labels = StudioPlanWizardLabels.english
+        XCTAssertEqual(labels.primCount(1), "1 prim")
+        XCTAssertEqual(labels.primCount(3), "3 prims")
+        XCTAssertEqual(
+            labels.localTextureCount(1),
+            "1 local texture referenced")
+        XCTAssertEqual(
+            labels.blockerMessage(
+                .insufficientPrimCapacity(
+                    required: 5, available: 2)),
+            "Not enough prim capacity: plan needs 5, "
+                + "parcel has 2 remaining.")
+        XCTAssertEqual(
+            labels.parcelMessage(name: nil),
+            "Parcel: —")
+        XCTAssertEqual(
+            labels.capacityMessage(
+                required: 4, remaining: nil),
+            "Prim capacity: 4 required / — remaining")
+        XCTAssertEqual(
+            labels.quoteTotalMessage(price: 30),
+            "Estimated upload fee: L$30")
+        let progress = StudioPlanRezProgress(
+            phase: .rezzingPrims, currentStep: 0,
+            totalSteps: 4, rezzedPrimsCount: 1,
+            totalPrimsCount: 4, activeLabel: "Studio")
+        XCTAssertEqual(
+            labels.phaseMessage(progress),
+            "Rezzing prim 2 of 4: Studio")
+        XCTAssertEqual(
+            labels.progressStepMessage(progress),
+            "Step 1 of 4")
+        XCTAssertEqual(
+            labels.completedMessage(
+                rezzedCount: 1, linked: true),
+            "Rezzed and linked 1 prim.")
+        let blocked = StudioPlanPreflightResult(
+            parcelName: nil, canCreateObjects: false,
+            remainingPrims: nil, requiredPrims: 1,
+            blockers: [])
+        XCTAssertEqual(
+            labels.outcomeMessages(
+                .blocked(preflight: blocked),
+                failureLabels: .english),
+            ["This parcel does not allow you to "
+                + "create objects here."])
+        XCTAssertEqual(
+            labels.outcomeMessages(
+                .completed(
+                    rezzedCount: 2, linked: false,
+                    uploadedTexturesCount: 1,
+                    localIds: []),
+                failureLabels: .english),
+            ["Rezzed 2 prims.",
+             "Uploaded 1 local texture."])
+    }
 }
