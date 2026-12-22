@@ -2085,3 +2085,96 @@ final class TrustedGridDomainsTests: XCTestCase {
             EndpointSecurityPolicy.atsAllowsArbitraryLoads)
     }
 }
+final class SharedMediaExternalGuardPolicyTests: XCTestCase {
+    func testCanOpenExternalUrlMatchesAndroidVectors() {
+        // Allowed public HTTP and HTTPS parcel media
+        // URLs when not blocked by the guard.
+        XCTAssertTrue(SharedMediaExternalGuardPolicy
+            .canOpenExternalUrl(
+                "https://public4.example/kiosk",
+                isBlockedByGuard: false))
+        XCTAssertTrue(SharedMediaExternalGuardPolicy
+            .canOpenExternalUrl(
+                "http://public4.example/stream.mp4",
+                isBlockedByGuard: false))
+        XCTAssertTrue(SharedMediaExternalGuardPolicy
+            .canOpenExternalUrl(
+                "https://secondlife.com/media",
+                isBlockedByGuard: false))
+
+        // Suppressed whenever the active probe blocked
+        // the target.
+        XCTAssertFalse(SharedMediaExternalGuardPolicy
+            .canOpenExternalUrl(
+                "https://public4.example/kiosk",
+                isBlockedByGuard: true))
+        XCTAssertFalse(SharedMediaExternalGuardPolicy
+            .canOpenExternalUrl(
+                "http://public4.example/stream.mp4",
+                isBlockedByGuard: true))
+
+        // Loopback, private IPs, userinfo credentials,
+        // cleartext grid hosts, non-HTTP schemes.
+        for url in [
+            "http://127.0.0.1/secret",
+            "http://localhost/admin",
+            "http://[::1]/",
+            "http://10.0.0.1/internal",
+            "http://192.168.1.1/status",
+            "https://user:pass@public4.example/kiosk",
+            "http://user@public4.example/stream",
+            "http://secondlife.com/media",
+            "http://login.agni.lindenlab.com/page",
+            "about:blank",
+            "file:///etc/passwd",
+            "data:text/html,hi",
+            "",
+        ] {
+            XCTAssertFalse(
+                SharedMediaExternalGuardPolicy
+                    .canOpenExternalUrl(
+                        url, isBlockedByGuard: false),
+                url)
+        }
+    }
+
+    func testHttpsToHttpDowngradeMatchesAndroidVectors() {
+        XCTAssertTrue(SharedMediaExternalGuardPolicy
+            .isHttpsToHttpDowngrade(
+                from: "https://public4.example/page",
+                to: "http://public4.example/insecure"))
+        XCTAssertTrue(SharedMediaExternalGuardPolicy
+            .isHttpsToHttpDowngrade(
+                from: "https://public4.example/page",
+                to: "http://other.example/path"))
+        XCTAssertTrue(SharedMediaExternalGuardPolicy
+            .isHttpsToHttpDowngrade(
+                from: "HTTPS://public4.example/page",
+                to: "HTTP://public4.example/path"))
+
+        XCTAssertFalse(SharedMediaExternalGuardPolicy
+            .isHttpsToHttpDowngrade(
+                from: "https://public4.example/page",
+                to: "https://other.example/path"))
+        XCTAssertFalse(SharedMediaExternalGuardPolicy
+            .isHttpsToHttpDowngrade(
+                from: "http://public4.example/page",
+                to: "https://public4.example/secure"))
+        XCTAssertFalse(SharedMediaExternalGuardPolicy
+            .isHttpsToHttpDowngrade(
+                from: "http://public4.example/page",
+                to: "http://other.example/page"))
+        XCTAssertFalse(SharedMediaExternalGuardPolicy
+            .isHttpsToHttpDowngrade(
+                from: "https://public4.example/page",
+                to: "about:blank"))
+        XCTAssertFalse(SharedMediaExternalGuardPolicy
+            .isHttpsToHttpDowngrade(
+                from: nil,
+                to: "http://public4.example/page"))
+        XCTAssertFalse(SharedMediaExternalGuardPolicy
+            .isHttpsToHttpDowngrade(
+                from: "about:blank",
+                to: "http://public4.example/page"))
+    }
+}

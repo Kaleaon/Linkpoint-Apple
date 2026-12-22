@@ -398,6 +398,9 @@ final class SharedMediaWebViewCoordinator: NSObject, WKNavigationDelegate {
     var activeFace: ObjectMediaFace?
     var endpointPolicy: EndpointSecurityPolicy
     var preferences: SharedMediaPreferences
+    /// Last allowed top-level URL, for the Android
+    /// c7a4bbf1 https->http downgrade block.
+    var lastTopLevelUrlString: String?
 
     init(
         controller: SharedMediaWebController,
@@ -417,6 +420,21 @@ final class SharedMediaWebViewCoordinator: NSObject, WKNavigationDelegate {
         decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
     ) {
         let rawUrl = navigationAction.request.url?.absoluteString
+        let isTopLevel = navigationAction.targetFrame == nil
+            || navigationAction.targetFrame?.isMainFrame == true
+        if isTopLevel, let rawUrl,
+           SharedMediaExternalGuardPolicy.isHttpsToHttpDowngrade(
+               from: lastTopLevelUrlString,
+               to: rawUrl) {
+            Task { @MainActor [weak self] in
+                self?.controller.blockedReason =
+                    "Blocked Shared Media HTTPS-to-HTTP"
+                    + " downgrade navigation."
+                self?.controller.isLoading = false
+            }
+            decisionHandler(.cancel)
+            return
+        }
         let decision = SharedMediaUrlValidator.validate(
             rawUrl,
             face: activeFace,
@@ -425,6 +443,9 @@ final class SharedMediaWebViewCoordinator: NSObject, WKNavigationDelegate {
         )
         switch decision {
         case .allowed(let url, let host):
+            if isTopLevel {
+                lastTopLevelUrlString = url.absoluteString
+            }
             Task { @MainActor [weak self] in
                 self?.controller.blockedReason = nil
                 self?.controller.loadErrorMessage = nil
@@ -705,7 +726,11 @@ struct SharedMediaSheetView: View {
             endpointPolicy: lifecycleStore.endpointSecurityPolicy,
             preferences: sharedMediaStore.preferences
         )
-        if case .allowed(let url, _) = decision {
+        if case .allowed(let url, _) = decision,
+           SharedMediaExternalGuardPolicy.canOpenExternalUrl(
+               candidate,
+               isBlockedByGuard:
+                   webController.blockedReason != nil) {
             return url
         }
         return nil

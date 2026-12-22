@@ -1182,3 +1182,49 @@ enum TrustedGridDomains {
         }
     }
 }
+
+// Session 1735 (iOS), landing the s1733 stage:
+// Shared Media external-open guard + HTTPS-to-
+// HTTP downgrade detection (Android c7a4bbf1,
+// vectors in SharedMediaSheetLogicTest). The
+// external-open decision is the parcel-media
+// scope above plus the active-probe guard
+// block: a target the probe blocked must not
+// be handed to the external browser either.
+// Wired in SharedMediaSheetView (external-open
+// validation + top-level navigation delegate).
+enum SharedMediaExternalGuardPolicy {
+    /// Android `canOpenExternalUrl`: suppressed
+    /// whenever the active probe blocked the target;
+    /// otherwise the parcel-media scope decides
+    /// (public http/https allowed, loopback/private
+    /// literals, userinfo, cleartext trusted-grid
+    /// hosts and non-http(s) schemes refused).
+    static func canOpenExternalUrl(
+        _ rawUrl: String, isBlockedByGuard: Bool
+    ) -> Bool {
+        guard !isBlockedByGuard else { return false }
+        return EndpointSecurityPolicy
+            .isParcelMediaUrlAllowed(rawUrl)
+    }
+
+    /// Android `isHttpsToHttpDowngrade`: top-level
+    /// navigation only; scheme comparison is
+    /// case-insensitive, a missing or non-https
+    /// source never counts, and a non-http target
+    /// (e.g. about:blank) is not a downgrade.
+    static func isHttpsToHttpDowngrade(
+        from currentUrl: String?, to nextUrl: String
+    ) -> Bool {
+        scheme(of: currentUrl) == "https"
+            && scheme(of: nextUrl) == "http"
+    }
+
+    private static func scheme(of rawUrl: String?) -> String? {
+        guard let rawUrl else { return nil }
+        return URLComponents(
+            string: rawUrl.trimmingCharacters(
+                in: .whitespacesAndNewlines))?.scheme?
+            .lowercased()
+    }
+}
