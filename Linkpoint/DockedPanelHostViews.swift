@@ -5706,3 +5706,153 @@ struct RezStudioPlanWizardSheetView: View {
         }
     }
 }
+
+
+// MARK: - Desktop chrome root adoption (session 1783)
+
+/// Width feed for the chrome gate: background
+/// GeometryReader + preference, so adoption never
+/// forces a GeometryReader layout pass on content.
+private struct DesktopChromeWidthPreferenceKey:
+    PreferenceKey {
+    static var defaultValue: Double = 0
+    static func reduce(
+        value: inout Double,
+        nextValue: () -> Double
+    ) {
+        value = nextValue()
+    }
+}
+
+/// App-root adoption of DesktopChromeHostView
+/// (s1782): owns the desktop_floaters_enabled
+/// preference (Android Prefs.kt key verbatim,
+/// opt-in default off on iOS -- no desktop-class
+/// environment detection invented), the
+/// DesktopModeGate width verdict, the 30s clock
+/// refresh that runs only while desktop mode is
+/// enabled (Android Root.kt:1334-1340), telemetry
+/// derivation, and menu/dock dispatch into
+/// ShellCommandRouter via
+/// DesktopMenuActionRoutingPolicy. Nearby chat
+/// forwards only while connected (Root.kt:
+/// 1371-1376). Balance/fps telemetry, sitting
+/// state for toggleSit, balance/cam-HUD taps and
+/// unmapped menu actions stay unrouted until a
+/// live source exists -- disclosed, not faked.
+/// UNVERIFIED-ON-APPLE.
+struct DesktopChromeRootView<Content: View>: View {
+    var isConnected: Bool = false
+    var regionName: String? = nil
+    var onSendNearbyChat: (String) -> Void = { _ in }
+    @ViewBuilder var content: () -> Content
+
+    @Environment(ShellCommandRouter.self)
+    private var shellCommandRouter
+    @AppStorage("desktop_floaters_enabled")
+    private var desktopFloatersEnabled = false
+    @State private var widthPt: Double = 0
+    @State private var clockText: String = "—"
+
+    static func isEnabled(
+        widthPt: Double,
+        desktopFloatersEnabled: Bool
+    ) -> Bool {
+        DesktopModeGate.isDesktopMode(
+            widthPt: widthPt,
+            desktopFloatersEnabled:
+                desktopFloatersEnabled)
+    }
+
+    static func shouldForwardNearbyChat(
+        isConnected: Bool
+    ) -> Bool {
+        isConnected
+    }
+
+    static func clockText(
+        date: Date,
+        timeZone: TimeZone = .current
+    ) -> String {
+        let formatter = DateFormatter()
+        formatter.locale =
+            Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = timeZone
+        formatter.dateFormat = "HH:mm"
+        return formatter.string(from: date)
+    }
+
+    private var enabled: Bool {
+        Self.isEnabled(
+            widthPt: widthPt,
+            desktopFloatersEnabled:
+                desktopFloatersEnabled)
+    }
+
+    private func route(_ action: DesktopMenuAction) {
+        if let command =
+            DesktopMenuActionRoutingPolicy.command(
+                for: action) {
+            shellCommandRouter.send(command)
+        }
+    }
+
+    var body: some View {
+        DesktopChromeHostView(
+            state: DesktopChromeState(
+                enabled: enabled,
+                clockText: clockText),
+            telemetry: DesktopTelemetryPresentation(
+                balance: "",
+                isConnected: isConnected,
+                regionName: regionName,
+                regionMaturity: nil,
+                fps: nil,
+                clockText: clockText,
+                labels: .english),
+            onMenuAction: route,
+            onToggleFloater: { id in
+                if let command =
+                    DesktopMenuActionRoutingPolicy
+                        .command(forFloaterId: id) {
+                    shellCommandRouter.send(command)
+                }
+            },
+            onOpenAppearance: {
+                shellCommandRouter.send(.openAppearance)
+            },
+            onSendNearbyChat: { line in
+                if Self.shouldForwardNearbyChat(
+                    isConnected: isConnected) {
+                    onSendNearbyChat(line)
+                }
+            },
+            content: content)
+            .background {
+                GeometryReader { geo in
+                    Color.clear.preference(
+                        key: DesktopChromeWidthPreferenceKey
+                            .self,
+                        value: Double(geo.size.width))
+                }
+            }
+            .onPreferenceChange(
+                DesktopChromeWidthPreferenceKey.self
+            ) { widthPt = $0 }
+            .task(id: enabled) {
+                guard DesktopModeGate.shouldRunClock(
+                    isDesktopMode: enabled) else {
+                    return
+                }
+                while !Task.isCancelled {
+                    clockText = Self.clockText(
+                        date: Date())
+                    try? await Task.sleep(
+                        nanoseconds: UInt64(
+                            DesktopModeGate
+                                .clockRefreshSeconds
+                                * 1_000_000_000))
+                }
+            }
+    }
+}

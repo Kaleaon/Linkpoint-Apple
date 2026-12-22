@@ -212,7 +212,23 @@ struct LinkpointApp: App {
     var body: some Scene {
         WindowGroup {
             sharedSceneContent {
-                ContentView()
+                DesktopChromeRootView(
+                    isConnected: {
+                        if case .connected =
+                            bridge.lifecycleStore.state {
+                            return true
+                        }
+                        return false
+                    }(),
+                    regionName: bridge.teleportStore
+                        .minimapSnapshot?.regionName,
+                    onSendNearbyChat: { line in
+                        bridge.socialChatStore
+                            .sendChatLine(line) { _ in }
+                    }
+                ) {
+                    ContentView()
+                }
                     .overlay(alignment: .bottom) {
                         VStack(spacing: 8) {
                             VoiceLiveCaptionOverlayView()

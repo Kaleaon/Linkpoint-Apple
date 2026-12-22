@@ -1713,4 +1713,64 @@ final class DesktopChromeHostViewTests: XCTestCase {
             ["Rezzed 2 prims.",
              "Uploaded 1 local texture."])
     }
+
+    func testDesktopMenuActionRouting1783() {
+        typealias R = DesktopMenuActionRoutingPolicy
+        XCTAssertEqual(
+            R.command(for: .takeSnapshot),
+            .captureSnapshot)
+        XCTAssertEqual(
+            R.command(for: .openPreferences),
+            .openSettings)
+        XCTAssertEqual(
+            R.command(for: .openAo),
+            .openAnimationOverrider)
+        XCTAssertEqual(
+            R.command(for: .toggleWorldMap),
+            .openWorldMap)
+        XCTAssertEqual(
+            R.command(for: .toggleBuildTools),
+            .openBuildStudio)
+        XCTAssertEqual(
+            R.command(for: .toggleFloater("inventory")),
+            .openInventory)
+        XCTAssertEqual(
+            R.command(forFloaterId: "radar"),
+            .openRadar)
+        XCTAssertNil(R.command(forFloaterId: "chat"))
+        XCTAssertNil(R.command(for: .toggleSit))
+        XCTAssertEqual(
+            R.command(for: .toggleSit, isSitting: false),
+            .sitOnGround)
+        XCTAssertEqual(
+            R.command(for: .toggleSit, isSitting: true),
+            .standUp)
+        XCTAssertNil(R.command(for: .uploadAsset))
+        XCTAssertNil(R.command(for: .logout))
+        XCTAssertNil(R.command(for: .teleportHome))
+        XCTAssertNil(R.command(for: .toggleFly))
+    }
+
+    func testDesktopChromeRootGate1783() {
+        typealias Root = DesktopChromeRootView<EmptyView>
+        XCTAssertFalse(Root.isEnabled(
+            widthPt: 1024,
+            desktopFloatersEnabled: false))
+        XCTAssertFalse(Root.isEnabled(
+            widthPt: 719,
+            desktopFloatersEnabled: true))
+        XCTAssertTrue(Root.isEnabled(
+            widthPt: 720,
+            desktopFloatersEnabled: true))
+        XCTAssertTrue(Root.shouldForwardNearbyChat(
+            isConnected: true))
+        XCTAssertFalse(Root.shouldForwardNearbyChat(
+            isConnected: false))
+        XCTAssertEqual(
+            Root.clockText(
+                date: Date(timeIntervalSince1970: 0),
+                timeZone: TimeZone(
+                    secondsFromGMT: 0)!),
+            "00:00")
+    }
 }

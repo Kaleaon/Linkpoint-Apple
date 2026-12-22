@@ -235,3 +235,76 @@ enum DesktopPointerGestureClassifier {
         return isVoiceOverRunning || elapsedMs < maxClickMs
     }
 }
+
+
+// MARK: - Desktop menu action routing (session 1783)
+
+/// Maps desktop menu/dock actions (s1781 menu bar,
+/// c930 taskbar, s1782 host) onto the existing
+/// `ShellCommandRouter` commands the session shell
+/// already consumes, so app-root adoption dispatches
+/// into real surfaces instead of dead closures.
+/// Only exact counterparts map: actions with no
+/// router command (upload, logout, undo/redo,
+/// profile, gestures, teleport home, mini-map,
+/// places, fly, environment, build modes, area
+/// search, shortcuts, avatar health, cache, about)
+/// return nil and stay unrouted -- disclosed, never
+/// approximated onto a nearby surface. `toggleSit`
+/// needs the live sitting state: unknown state
+/// fails closed (nil) rather than guessing sit vs
+/// stand. Floater ids map only where the router
+/// has the same surface (inventory, radar).
+enum DesktopMenuActionRoutingPolicy {
+    static func command(
+        for action: DesktopMenuAction,
+        isSitting: Bool? = nil
+    ) -> ShellCommandRouter.Command? {
+        switch action {
+        case .takeSnapshot:
+            return .captureSnapshot
+        case .openPreferences:
+            return .openSettings
+        case .openAppearance:
+            return .openAppearance
+        case .openOutfits:
+            return .openOutfits
+        case .openAo:
+            return .openAnimationOverrider
+        case .toggleWorldMap:
+            return .openWorldMap
+        case .toggleBuildTools:
+            return .openBuildStudio
+        case .openParcel:
+            return .openParcelInfo
+        case .openDiagnostics:
+            return .openDiagnostics
+        case .toggleSit:
+            guard let isSitting else { return nil }
+            return isSitting ? .standUp : .sitOnGround
+        case .toggleFloater(let id):
+            return command(forFloaterId: id)
+        case .uploadAsset, .logout, .undo, .redo,
+             .openMyProfile, .openGestures,
+             .teleportHome, .toggleMiniMap,
+             .openPlaces, .toggleFly,
+             .openEnvironment, .buildModeFocus,
+             .buildModeMove, .buildModeRotate,
+             .buildModeStretch, .openAreaSearch,
+             .showKeyboardShortcuts,
+             .openAvatarHealth, .openCache,
+             .openAbout:
+            return nil
+        }
+    }
+
+    static func command(
+        forFloaterId id: String
+    ) -> ShellCommandRouter.Command? {
+        switch id {
+        case "inventory": return .openInventory
+        case "radar": return .openRadar
+        default: return nil
+        }
+    }
+}
