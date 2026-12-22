@@ -48,7 +48,7 @@ final class SemanticLookPrimitivesPolicyTests: XCTestCase {
         )
         XCTAssertTrue(P.metroUseVoidBackground)
         let win95 = P.canonicalLook(forKey: "win95")
-        XCTAssertEqual(win95?.head, .sweep)
+        XCTAssertEqual(win95?.head, .titlebar)
         XCTAssertEqual(win95?.card, .box)
         XCTAssertEqual(win95?.seg, .fill)
         XCTAssertEqual(win95?.chips, false)
@@ -556,6 +556,78 @@ final class DesktopAdaptationLayoutResolution1766Tests: XCTestCase {
         XCTAssertEqual(
             lcars, DesktopAdaptation.forPaletteKey("lcars"))
         XCTAssertTrue(lcars.sweep.showElbowBar)
+    }
+
+    func testTitlebarBevelPlanHardcodes() {
+        // Mirror cycle 919: Android LookResolver
+        // borderWidth (bevel/sweep 2 else 1),
+        // titleLetterSpacingEm (titlebar 0.04 else
+        // 0.14), titleBarPadding start (0/8/9).
+        let win95 = SheetChromeAdaptationPolicy.plan(
+            look: look(.titlebar, .box), isActive: true,
+            shadowPolicy: .bevel)
+        XCTAssertTrue(win95.isTitlebarChrome)
+        XCTAssertTrue(win95.isBevelFrame)
+        XCTAssertFalse(win95.isSweepDesk)
+        XCTAssertFalse(win95.elbowBadgeVisible)
+        XCTAssertEqual(win95.borderWidth, 2)
+        XCTAssertEqual(win95.titleLetterSpacingEm,
+                       0.04, accuracy: 0.0001)
+        XCTAssertEqual(win95.headerLeadingPadding, 8)
+        XCTAssertEqual(win95.actionButtonStyle,
+                       .outlined)
+        // Winamp: stack head, bevel shadow -- the
+        // border the sweep-only form missed.
+        let winamp = SheetChromeAdaptationPolicy.plan(
+            look: look(.stack, .box), isActive: true,
+            shadowPolicy: .bevel)
+        XCTAssertEqual(winamp.borderWidth, 2)
+        XCTAssertEqual(winamp.titleLetterSpacingEm,
+                       0.14, accuracy: 0.0001)
+        XCTAssertEqual(winamp.headerLeadingPadding, 9)
+        // Elevated/none non-sweep stays 1 pt; sweep
+        // stays 2 pt with 0.14 spacing.
+        let plain = SheetChromeAdaptationPolicy.plan(
+            look: look(.stack, .soft), isActive: true,
+            shadowPolicy: .none)
+        XCTAssertEqual(plain.borderWidth, 1)
+        let lcars = SheetChromeAdaptationPolicy.plan(
+            look: look(.sweep, .cap), isActive: true,
+            shadowPolicy: .none)
+        XCTAssertEqual(lcars.borderWidth, 2)
+        XCTAssertEqual(lcars.titleLetterSpacingEm,
+                       0.14, accuracy: 0.0001)
+    }
+
+    func testShadowPolicyTableVerbatim() {
+        typealias P = SemanticLookPrimitivesPolicy
+        XCTAssertEqual(P.shadowPolicy(forKey: "win95"),
+                       .bevel)
+        XCTAssertEqual(P.shadowPolicy(forKey: "winamp"),
+                       .bevel)
+        XCTAssertEqual(
+            P.shadowPolicy(forKey: "retro_os"), .bevel)
+        for key in ["brutalist", "lcars", "metro"] {
+            XCTAssertEqual(P.shadowPolicy(forKey: key),
+                           .none, key)
+        }
+        for key in ["terminal", "pipboy", "swiss",
+                    "skeuomorph", "frutiger_aero",
+                    "rule_rail", "press",
+                    "liquid_glass", "m3_expressive",
+                    "cyberpunk", "polished", "orbital",
+                    "compact", "stargate", "psp_xmb",
+                    "mac_aqua"] {
+            XCTAssertEqual(P.shadowPolicy(forKey: key),
+                           .elevated, key)
+        }
+        XCTAssertEqual(P.shadowPolicy(forKey: "nope"),
+                       .elevated)
+        XCTAssertEqual(P.shadowPolicy(forKey: nil),
+                       .elevated)
+        XCTAssertEqual(
+            P.canonicalLook(forKey: "win95")?.head,
+            .titlebar)
     }
 
     func testUnknownPaletteFallsThroughToLayout() {

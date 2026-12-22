@@ -28,9 +28,12 @@
 
 import Foundation
 
-/// Android `HeadStyle` (LayoutPacks.kt), same five cases.
+/// Android `HeadStyle` (LayoutPacks.kt), same six cases.
+/// `titlebar` landed mirror cycle 919: win95 carries it
+/// on Android (GeneratedCanonicalLayoutPacks) and its
+/// absence here made win95 plan as sweep-desk chrome.
 enum HeadStyle: String, Equatable, CaseIterable {
-    case stack, sweep, pivot, rule, editorial
+    case stack, sweep, pivot, rule, editorial, titlebar
 }
 
 /// Android `CardStyle`, same eight cases.
@@ -86,7 +89,7 @@ enum SemanticLookPrimitivesPolicy {
         ("liquid_glass", LayoutLook(head: .stack, card: .soft, seg: .fill, chips: true, gap: 12)),
         ("m3_expressive", LayoutLook(head: .stack, card: .tonal, seg: .fill, chips: true, gap: 10)),
         ("cyberpunk", LayoutLook(head: .sweep, card: .chamfer, seg: .fill, chips: true, gap: 4)),
-        ("win95", LayoutLook(head: .sweep, card: .box, seg: .fill, chips: false, gap: 8)),
+        ("win95", LayoutLook(head: .titlebar, card: .box, seg: .fill, chips: false, gap: 8)),
     ]
 
     /// Canonical packs iOS does not ship yet (G-544-1).
@@ -147,6 +150,29 @@ enum SemanticLookPrimitivesPolicy {
             return nil
         }
         return canonicalLooks.first { $0.key == resolved }?.look
+    }
+
+    /// Android `ShadowPolicy` (LayoutPacks.kt) per pack,
+    /// verbatim from GeneratedCanonicalLayoutPacks at
+    /// Android 73950c62 (mirror cycle 919): bevel is
+    /// win95 + winamp, none is brutalist/lcars/metro,
+    /// every other canonical pack is elevated. Aliases
+    /// resolve first; an unknown key falls back to the
+    /// default pack's elevated, matching Android
+    /// LayoutPacks.byKey. Drives the sheet plan's
+    /// bevel-frame border (LookResolver borderWidth).
+    static func shadowPolicy(forKey key: String?) -> ShadowPolicy {
+        let resolved = key.flatMap {
+            canonicalAliases[$0] ?? $0
+        }
+        switch resolved {
+        case "win95", "winamp":
+            return .bevel
+        case "brutalist", "lcars", "metro":
+            return .none
+        default:
+            return .elevated
+        }
     }
 
     /// Android LookResolver.listSpacingFor, verbatim.
@@ -347,8 +373,8 @@ enum SemanticLookPrimitivesPolicy {
 // not LCARS desk chrome), the elbow badge shows
 // LCARS/SYS by active state on sweep-desk only, pill
 // action buttons on sweep-desk vs outlined otherwise
-// (no Win95 bevel/titlebar grammar on iOS -- win95
-// head is .sweep here, a pre-existing divergence),
+// (Win95 titlebar/bevel grammar landed mirror
+// cycle 919 -- see ShadowPolicy + plan below),
 // and actionButtonAlpha: the minimum alpha in
 // [0.85, 1] whose composited foreground meets WCAG
 // AA text contrast. Per-palette desktopAdaptation
@@ -1176,6 +1202,13 @@ extension DesktopAdaptation {
             showElbowBar: false))
 }
 
+/// Android `ShadowPolicy` (LayoutPacks.kt), same
+/// three cases. Bevel frames (win95/winamp) draw the
+/// 2 pt border in LookResolver.resolveFloaterChrome.
+enum ShadowPolicy: String, Equatable, CaseIterable {
+    case none, bevel, elevated
+}
+
 enum SheetActionButtonStyle: Equatable {
     case pill
     case outlined
@@ -1183,6 +1216,8 @@ enum SheetActionButtonStyle: Equatable {
 
 struct SheetChromePlan: Equatable {
     var isSweepDesk: Bool
+    var isTitlebarChrome: Bool
+    var isBevelFrame: Bool
     var elbowBadgeVisible: Bool
     var elbowBadgeLabel: String
     var headerHeight: Double
@@ -1205,26 +1240,39 @@ enum SheetChromeAdaptationPolicy {
     static func plan(
         look: LayoutLook,
         isActive: Bool,
-        adaptation: DesktopAdaptation = .default
+        adaptation: DesktopAdaptation = .default,
+        shadowPolicy: ShadowPolicy = .elevated
     ) -> SheetChromePlan {
         let sweepDesk = isSweepDesk(look: look)
+        let titlebar = look.head == .titlebar
+        let bevel = shadowPolicy == .bevel
         let chrome = adaptation.windowChrome
         return SheetChromePlan(
             isSweepDesk: sweepDesk,
+            isTitlebarChrome: titlebar,
+            isBevelFrame: bevel,
             elbowBadgeVisible: sweepDesk
                 && adaptation.sweep.showElbowBar,
             elbowBadgeLabel: isActive ? "LCARS" : "SYS",
             headerHeight: max(
                 touchFloor, chrome.titleBarHeight),
-            headerLeadingPadding: sweepDesk ? 0 : 9,
+            // Android titleBarPadding start: sweep 0,
+            // titlebar 8, else 9 (LookResolver L1631).
+            headerLeadingPadding: sweepDesk
+                ? 0 : (titlebar ? 8 : 9),
             panelRadius: chrome.panelRadius,
-            borderWidth: sweepDesk ? 2 : 1,
+            // Android borderWidth: bevel frame or
+            // sweep-desk 2, else 1 (L1542). The c917
+            // sweep-only form under-bordered winamp.
+            borderWidth: (bevel || sweepDesk) ? 2 : 1,
             actionButtonStyle: sweepDesk
                 ? .pill : .outlined,
             actionButtonSize: touchFloor,
             actionButtonCornerRadius: sweepDesk
                 ? 999 : chrome.controlRadius,
-            titleLetterSpacingEm: 0.14)
+            // Android titleLetterSpacingEm: titlebar
+            // chrome 0.04, else 0.14 (L1636).
+            titleLetterSpacingEm: titlebar ? 0.04 : 0.14)
     }
 
     /// Minimum alpha in [preferredAlpha, 1] for a

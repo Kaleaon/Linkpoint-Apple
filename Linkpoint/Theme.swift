@@ -354,6 +354,14 @@ struct LayoutPack: Equatable {
         return LayoutLook(head: .stack, card: .soft, seg: .fill, chips: true, gap: Double(spacingUnit))
     }
 
+    /// Android shadowPolicy for this pack (mirror
+    /// cycle 919); win95/winamp bevel frames drive
+    /// the sheet plan's 2 pt border.
+    var shadowPolicy: ShadowPolicy {
+        SemanticLookPrimitivesPolicy
+            .shadowPolicy(forKey: key)
+    }
+
     /// Resolved progress-track shape token for this layout pack (cycle 581).
     var progressTrackShape: ProgressTrackTokensPolicy.TrackShape {
         ProgressTrackTokensPolicy.progressTrackShape(
