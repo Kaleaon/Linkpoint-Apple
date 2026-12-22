@@ -163,3 +163,148 @@ final class PoseRiggedUnifyPolicyTests: XCTestCase {
         }
     #endif
 }
+
+
+// Session 1751 Pose Stand (Android e3a4ba89 port).
+final class PoseStandControllerTests: XCTestCase {
+    func testActivatePausesAoAndStopsNonStandAnims() {
+        let controller = PoseStandController()
+        let existing = UUID(uuidString:
+            "2408fe9e-df1d-1d7d-f4ff-1384fa7b350f")!
+        let second = UUID(uuidString:
+            "15468e00-3400-bb66-cecc-646d7c14458e")!
+        let nullUuid = UUID(uuidString:
+            "00000000-0000-0000-0000-000000000000")!
+        let tx = controller.activate(
+            stance: .tPose,
+            currentAoEnabled: true,
+            activeAvatarAnimations: [
+                existing, second, existing, nullUuid],
+            connected: true)
+        XCTAssertTrue(tx.state.active)
+        XCTAssertEqual(tx.state.selectedStance, .tPose)
+        XCTAssertEqual(tx.state.rememberedAoEnabled, true)
+        XCTAssertTrue(tx.state.aoPausedByStand)
+        XCTAssertEqual(tx.aoEnabledChange, false)
+        XCTAssertNil(tx.localPreviewAnimationId)
+        XCTAssertTrue(tx.clearLocalPreview)
+        XCTAssertEqual(tx.animationUpdates, [
+            PoseStandAnimationUpdate(
+                animationId: existing, start: false),
+            PoseStandAnimationUpdate(
+                animationId: second, start: false),
+            PoseStandAnimationUpdate(
+                animationId:
+                    PoseStandStance.tPose.animationId,
+                start: true),
+        ])
+    }
+
+    func testDeactivateStopsAndRestoresAo() {
+        let controller = PoseStandController()
+        controller.activate(
+            stance: .armsDownward,
+            currentAoEnabled: true, connected: true)
+        let tx = controller.deactivate(connected: true)
+        XCTAssertFalse(tx.state.active)
+        XCTAssertFalse(tx.state.aoPausedByStand)
+        XCTAssertNil(tx.state.rememberedAoEnabled)
+        XCTAssertEqual(tx.aoEnabledChange, true)
+        XCTAssertTrue(tx.clearLocalPreview)
+        XCTAssertEqual(tx.animationUpdates, [
+            PoseStandAnimationUpdate(
+                animationId: PoseStandStance
+                    .armsDownward.animationId,
+                start: false),
+        ])
+    }
+
+    func testOfflineActivatePreviewsLocally() {
+        let controller = PoseStandController()
+        let tx = controller.activate(
+            stance: .neutralStand,
+            currentAoEnabled: false, connected: false)
+        XCTAssertTrue(tx.state.active)
+        XCTAssertTrue(tx.animationUpdates.isEmpty)
+        XCTAssertNil(tx.aoEnabledChange)
+        XCTAssertEqual(tx.localPreviewAnimationId,
+            PoseStandStance.neutralStand.animationId)
+        XCTAssertFalse(tx.clearLocalPreview)
+        let off = controller.onDisconnected()
+        XCTAssertFalse(off.state.active)
+        XCTAssertTrue(off.animationUpdates.isEmpty)
+        XCTAssertTrue(off.clearLocalPreview)
+    }
+
+    func testSelectStanceSwapsWhileActive() {
+        let controller = PoseStandController()
+        let idle = controller.selectStance(.armsUpward)
+        XCTAssertTrue(idle.animationUpdates.isEmpty)
+        XCTAssertEqual(idle.state.selectedStance,
+            .armsUpward)
+        controller.activate(
+            currentAoEnabled: false, connected: true)
+        let tx = controller.selectStance(
+            .neutralSit, connected: true)
+        XCTAssertEqual(tx.animationUpdates, [
+            PoseStandAnimationUpdate(
+                animationId: PoseStandStance
+                    .armsUpward.animationId,
+                start: false),
+            PoseStandAnimationUpdate(
+                animationId: PoseStandStance
+                    .neutralSit.animationId,
+                start: true),
+        ])
+        let same = controller.selectStance(
+            .neutralSit, connected: true)
+        XCTAssertTrue(same.animationUpdates.isEmpty)
+    }
+
+    func testAutoStandOpenCloseCycle() {
+        let controller = PoseStandController(
+            initialAutoStand: true)
+        let opened = controller.onBodyShapeStudioOpened(
+            currentAoEnabled: true, connected: true)
+        XCTAssertTrue(opened.state.active)
+        XCTAssertTrue(opened.state.autoStandActivated)
+        let closed = controller.onBodyShapeStudioClosed(
+            connected: true)
+        XCTAssertFalse(closed.state.active)
+        XCTAssertEqual(closed.aoEnabledChange, true)
+    }
+
+    func testManualStandSurvivesStudioClose() {
+        let controller = PoseStandController(
+            initialAutoStand: true)
+        controller.activate(
+            currentAoEnabled: false, connected: true)
+        let tx = controller.onBodyShapeStudioClosed(
+            connected: true)
+        XCTAssertTrue(tx.state.active)
+        XCTAssertTrue(tx.animationUpdates.isEmpty)
+    }
+
+    func testManualAoChangeClearsSnapshot() {
+        let controller = PoseStandController()
+        controller.activate(
+            currentAoEnabled: true, connected: true)
+        controller.onManualAoChanged(false)
+        let tx = controller.deactivate(connected: true)
+        XCTAssertNil(tx.aoEnabledChange)
+    }
+
+    func testStanceCatalogFromId() {
+        XCTAssertEqual(PoseStandStance.allCases.count, 7)
+        XCTAssertEqual(
+            PoseStandStance.fromId("arms_forward"),
+            .armsForward)
+        XCTAssertEqual(
+            PoseStandStance.fromId("bogus"), .tPose)
+        XCTAssertEqual(
+            PoseStandStance.fromId(nil), .tPose)
+        XCTAssertEqual(
+            PoseStandStance.tPose.firestormKey,
+            "PS_T_Pose")
+    }
+}

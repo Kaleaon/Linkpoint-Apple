@@ -448,3 +448,336 @@ enum PoseRiggedUnifyPolicy {
         return dx * dx + dy * dy + dz * dz <= limit * limit
     }
 }
+
+
+// MARK: - Pose Stand (session 1751)
+
+// Swift port of Android core PoseStandController.kt
+// (e3a4ba89dd15d7ec5af795a197382aa6b379561b): the
+// built-in client-side Pose Stand. Curated neutral
+// fitting stances modeled on Firestorm Viewer's
+// posestand.xml, dispatched client-side via
+// AgentAnimation (or local preview when offline) --
+// zero parcel rez permissions, never rezzing in-world
+// prim objects. Pure state machine: transitions
+// describe side effects, callers dispatch them.
+// Caller/UI/prefs wiring (pose_stand_auto_stand,
+// pose_stand_selected_stance, world_pose_stand_*
+// keys) is owed next; UNVERIFIED-ON-APPLE.
+enum PoseStandStance: String, CaseIterable, Equatable {
+    case tPose = "t_pose"
+    case armsDownward = "arms_downward"
+    case armsForward = "arms_forward"
+    case armsStraight = "arms_straight"
+    case armsUpward = "arms_upward"
+    case neutralStand = "neutral_stand"
+    case neutralSit = "neutral_sit"
+
+    var displayName: String {
+        switch self {
+        case .tPose: return "T-Pose"
+        case .armsDownward: return "Arms Downward"
+        case .armsForward: return "Arms Forward"
+        case .armsStraight: return "Arms Straight"
+        case .armsUpward: return "Arms Upward"
+        case .neutralStand: return "Neutral Stand"
+        case .neutralSit: return "Neutral Sit"
+        }
+    }
+
+    var shortLabel: String {
+        switch self {
+        case .tPose: return "T-Pose"
+        case .armsDownward: return "Arms Down"
+        case .armsForward: return "Arms Forward"
+        case .armsStraight: return "Arms Straight"
+        case .armsUpward: return "Arms Up"
+        case .neutralStand: return "Stand"
+        case .neutralSit: return "Sit"
+        }
+    }
+
+    var firestormKey: String {
+        switch self {
+        case .tPose: return "PS_T_Pose"
+        case .armsDownward:
+            return "PS_Arms_downward_Legs_apart"
+        case .armsForward:
+            return "PS_Arms_forward_Legs_apart"
+        case .armsStraight:
+            return "PS_Arms_straight_Legs_apart"
+        case .armsUpward:
+            return "PS_Arms_upward_Legs_apart"
+        case .neutralStand:
+            return "PS_Arms_Down_Legs_together"
+        case .neutralSit: return "PS_Arms_down_sitting"
+        }
+    }
+
+    var animationId: UUID {
+        switch self {
+        case .tPose:
+            return UUID(uuidString:
+                "3481ccd5-cc6c-65ca-c466-dc9df1bf3944")!
+        case .armsDownward:
+            return UUID(uuidString:
+                "e14fee5f-3735-a236-2e26-94f92f366d81")!
+        case .armsForward:
+            return UUID(uuidString:
+                "cff5559e-c915-0b5e-d587-f789b5cc299a")!
+        case .armsStraight:
+            return UUID(uuidString:
+                "b2f312aa-2c1e-27b8-50fe-a0fa4ff3df4e")!
+        case .armsUpward:
+            return UUID(uuidString:
+                "2cfeed25-04f9-caff-f3d2-776cddea5771")!
+        case .neutralStand:
+            return UUID(uuidString:
+                "0b4ee516-5dfd-ef4b-4ab6-300bb44cb045")!
+        case .neutralSit:
+            return UUID(uuidString:
+                "b23c52ef-0b15-11f2-852d-8fbd33417847")!
+        }
+    }
+
+    static func fromId(_ id: String?) -> PoseStandStance {
+        guard let id, let stance = PoseStandStance(
+            rawValue: id) else { return .tPose }
+        return stance
+    }
+}
+
+struct PoseStandState: Equatable {
+    var active = false
+    var selectedStance: PoseStandStance = .tPose
+    var rememberedAoEnabled: Bool?
+    var aoPausedByStand = false
+    var autoStandOnShapeStudio = false
+    var autoStandActivated = false
+}
+
+struct PoseStandAnimationUpdate: Equatable {
+    var animationId: UUID
+    var start: Bool
+}
+
+struct PoseStandTransition: Equatable {
+    var state: PoseStandState
+    var animationUpdates: [PoseStandAnimationUpdate] = []
+    var aoEnabledChange: Bool?
+    var localPreviewAnimationId: UUID?
+    var clearLocalPreview = false
+}
+
+final class PoseStandController {
+    private(set) var state: PoseStandState
+
+    init(
+        initialStance: PoseStandStance = .tPose,
+        initialAutoStand: Bool = false
+    ) {
+        state = PoseStandState(
+            selectedStance: initialStance,
+            autoStandOnShapeStudio: initialAutoStand)
+    }
+
+    private static let nullUuid = UUID(
+        uuidString:
+            "00000000-0000-0000-0000-000000000000")!
+
+    /// Activate with `stance` (default: selected).
+    /// Inactive -> active snapshots the AO state and
+    /// pauses client AO if it was enabled; connected
+    /// stops active non-stand animations and starts
+    /// the stance, offline emits no AgentAnimation
+    /// updates and previews locally instead.
+    @discardableResult
+    func activate(
+        stance: PoseStandStance? = nil,
+        currentAoEnabled: Bool,
+        activeAvatarAnimations: [UUID] = [],
+        connected: Bool = true,
+        triggeredByAutoStand: Bool = false
+    ) -> PoseStandTransition {
+        let stance = stance ?? state.selectedStance
+        if state.active {
+            if state.selectedStance == stance {
+                return PoseStandTransition(state: state)
+            }
+            return selectStance(
+                stance, connected: connected)
+        }
+        var next = state
+        next.active = true
+        next.selectedStance = stance
+        next.rememberedAoEnabled = currentAoEnabled
+        next.aoPausedByStand = currentAoEnabled
+        next.autoStandActivated = triggeredByAutoStand
+        state = next
+        var updates: [PoseStandAnimationUpdate] = []
+        if connected {
+            var seen: Set<UUID> = []
+            for animId in activeAvatarAnimations
+            where seen.insert(animId).inserted {
+                if animId != Self.nullUuid
+                    && animId != stance.animationId {
+                    updates.append(PoseStandAnimationUpdate(
+                        animationId: animId, start: false))
+                }
+            }
+            updates.append(PoseStandAnimationUpdate(
+                animationId: stance.animationId,
+                start: true))
+        }
+        return PoseStandTransition(
+            state: next,
+            animationUpdates: updates,
+            aoEnabledChange: currentAoEnabled
+                ? false : nil,
+            localPreviewAnimationId: connected
+                ? nil : stance.animationId,
+            clearLocalPreview: connected)
+    }
+
+    /// Deactivate: stop the stance animation (when
+    /// connected and `sendStopPacket`) and restore
+    /// the remembered AO state if the stand paused it.
+    @discardableResult
+    func deactivate(
+        connected: Bool = true,
+        sendStopPacket: Bool? = nil
+    ) -> PoseStandTransition {
+        guard state.active else {
+            return PoseStandTransition(state: state)
+        }
+        let sendStop = sendStopPacket ?? connected
+        let previousStance = state.selectedStance
+        let shouldRestoreAo = state.aoPausedByStand
+            && state.rememberedAoEnabled == true
+        var next = state
+        next.active = false
+        next.rememberedAoEnabled = nil
+        next.aoPausedByStand = false
+        next.autoStandActivated = false
+        state = next
+        return PoseStandTransition(
+            state: next,
+            animationUpdates: connected && sendStop
+                ? [PoseStandAnimationUpdate(
+                    animationId:
+                        previousStance.animationId,
+                    start: false)]
+                : [],
+            aoEnabledChange: shouldRestoreAo
+                ? true : nil,
+            clearLocalPreview: true)
+    }
+
+    /// Switch stance; while active, stop the prior
+    /// stance and start the new one (or swap the
+    /// local preview offline).
+    @discardableResult
+    func selectStance(
+        _ stance: PoseStandStance,
+        connected: Bool = true
+    ) -> PoseStandTransition {
+        let previous = state.selectedStance
+        var next = state
+        next.selectedStance = stance
+        state = next
+        guard next.active, previous != stance else {
+            return PoseStandTransition(state: next)
+        }
+        return PoseStandTransition(
+            state: next,
+            animationUpdates: connected
+                ? [PoseStandAnimationUpdate(
+                        animationId:
+                            previous.animationId,
+                        start: false),
+                   PoseStandAnimationUpdate(
+                        animationId: stance.animationId,
+                        start: true)]
+                : [],
+            localPreviewAnimationId: connected
+                ? nil : stance.animationId)
+    }
+
+    @discardableResult
+    func setAutoStand(
+        _ enabled: Bool
+    ) -> PoseStandTransition {
+        guard state.autoStandOnShapeStudio != enabled
+        else { return PoseStandTransition(state: state) }
+        var next = state
+        next.autoStandOnShapeStudio = enabled
+        state = next
+        return PoseStandTransition(state: next)
+    }
+
+    /// Body Shape Studio opened: auto-activate when
+    /// Auto-Stand is on and the stand is inactive.
+    @discardableResult
+    func onBodyShapeStudioOpened(
+        currentAoEnabled: Bool,
+        activeAvatarAnimations: [UUID] = [],
+        connected: Bool = true
+    ) -> PoseStandTransition {
+        guard state.autoStandOnShapeStudio, !state.active
+        else { return PoseStandTransition(state: state) }
+        return activate(
+            stance: state.selectedStance,
+            currentAoEnabled: currentAoEnabled,
+            activeAvatarAnimations:
+                activeAvatarAnimations,
+            connected: connected,
+            triggeredByAutoStand: true)
+    }
+
+    /// Body Shape Studio closed: release only an
+    /// auto-activated stand; manual stands stay.
+    @discardableResult
+    func onBodyShapeStudioClosed(
+        connected: Bool = true
+    ) -> PoseStandTransition {
+        guard state.active, state.autoStandActivated
+        else { return PoseStandTransition(state: state) }
+        return deactivate(
+            connected: connected,
+            sendStopPacket: connected)
+    }
+
+    /// Teleport / region change: stop and restore AO.
+    @discardableResult
+    func onRegionChanged(
+        connected: Bool = true
+    ) -> PoseStandTransition {
+        deactivate(
+            connected: connected,
+            sendStopPacket: connected)
+    }
+
+    /// Disconnect: clear without packets, restore AO.
+    @discardableResult
+    func onDisconnected() -> PoseStandTransition {
+        deactivate(
+            connected: false, sendStopPacket: false)
+    }
+
+    /// Manual AO toggle while active clears the
+    /// remembered snapshot so deactivation never
+    /// overwrites the explicit manual choice.
+    @discardableResult
+    func onManualAoChanged(
+        _ enabled: Bool
+    ) -> PoseStandTransition {
+        guard state.active else {
+            return PoseStandTransition(state: state)
+        }
+        var next = state
+        next.rememberedAoEnabled = enabled
+        next.aoPausedByStand = false
+        state = next
+        return PoseStandTransition(state: next)
+    }
+}
