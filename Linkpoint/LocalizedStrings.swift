@@ -917,7 +917,21 @@ public enum LocalizedStrings {
         public static let toggleRun = L10nKey(rawValue: "world.toggle_run")
         public static let viewportIosOnly = L10nKey(rawValue: "world.viewport_ios_only")
         public static let viewportUnavailable = L10nKey(rawValue: "world.viewport.unavailable")
-        public static let allKeys: [L10nKey] = [griefGuardDetailAttachmentBurst, griefGuardDetailCrasherArc, griefGuardDetailParticleFlood, griefGuardDetailParticleFloodBudget, griefGuardDetailSoundSpam, griefGuardDetailWindowSeconds, mapSimFlagAllowLandmark, mapSimFlagAllowSetHome, mapSimFlagDamage, mapSimFlagDirectTp, mapSimFlagFixedSun, mapSimFlagNoCollisions, mapSimFlagNoFly, mapSimFlagNoPhysics, mapSimFlagNoPush, mapSimFlagNoScripts, mapSimFlagSandbox, mapSimFlagVoice, mapSimRatingAdult, mapSimRatingGeneral, mapSimRatingModerate, mapSimRatingUnknown, mapSimStatusOffline, mapSimStatusWater, quickPrefsSkyPresetGoldenHour, quickPrefsSkyPresetMidday, quickPrefsSkyPresetMidnight, quickPrefsSkyPresetPortrait, quickPrefsSkyPresetRegion, quickPrefsSkyPresetSunrise, quickPrefsSkyPresetSunset, objectBuyDeliveryContentsDefault, objectBuyDeliveryContentsNamed, objectBuyDeliveryOriginal, objectBuyDeliveryReceivedItems, actionArcLabel, actionArcLabelJellydoll, actionRenderOverrideAlwaysRender, actionRenderOverrideAuto, actionRenderOverrideJellydoll, actionSitBlockedRlva, actionSitBlockedRlvaMax, actionStandBlockedRlva, screenBannerSittingOn, screenBannerTouchBlockedRlva, screenBannerTouchBlockedRlvaSimple, screenBannerTouchedFace, screenBannerUnableToSitOn, screenBannerUnableToTouch, chatChannelLabel, chatInputDescriptionCd, chatErrorInvalidExpression, chatErrorCalcDivisionByZero, chatErrorCalcExpectedNumber, chatErrorCalcExpressionTooDeeplyNested, chatErrorCalcInvalidNumber, chatErrorCalcMissingClosingParenthesis, chatErrorCalcResultNotFinite, chatErrorCalcUnexpectedCharacter, chatErrorCalcUnexpectedEnd, chatErrorInvalidSlashCommand, chatErrorUsageCalc, chatErrorUsageCao, chatErrorUsageClrchat, chatErrorUsageDd, chatErrorUsageFlr, chatErrorUsageFollow, chatErrorUsageGth, chatErrorUsageGtp, chatErrorUsageLookat, chatErrorUsageMapto, chatErrorUsageMessageAfterChannel, chatErrorUsageMessageCommand, chatErrorUsageTp, chatErrorUsageTp2, chatErrorUsageTp2cam, chatErrorUsageTph, gesturesActivateCd, gesturesActiveSection, gesturesBulkActivate, gesturesBulkDeactivate, gesturesBulkDeselectAll, gesturesBulkSelectAll, gesturesClearSearchCd, gesturesDeactivateCd, gesturesDisabledBanner, gesturesDoneSelecting, gesturesEnabledLabel, gesturesFallbackName, gesturesFilterActiveOnly, gesturesFilterAll, gesturesHotkeyBadgeCd, gesturesInactiveGesture, gesturesInventorySection, gesturesLoadingAsset, gesturesNoActiveGesturesYetActivate, gesturesNoSearchMatches, gesturesOpenManager, gesturesOpenYourGesturesFolderIn, gesturesPlayCd, gesturesSearchPlaceholder, gesturesSelectAction, gesturesSelectItemCd, gesturesSortActiveFirst, gesturesSortAz, gesturesSortChip, gesturesTitle, gesturesTriggerPrefix, clearTarget, closeHud, closeNavMenu, closePanel, closeTargetPicker, donePickingHuds, flyDown, flyUp, hideTouchControls, hudBringToFront, hudBringToFrontNamed, hudFrontBadge, moveBackward, moveForward, moveLeft, moveRight, openHudPicker, openNavMenu, openTargetPicker, orbitDown, orbitLeft, orbitRight, orbitUp, payAmount, pieMenuHint, resetView, showTouchControls, takeSnapshot, toggleCameraHud, toggleMode, toggleRun, viewportIosOnly, viewportUnavailable, parcelFlagAllowFly, parcelFlagAllowTerraform, parcelFlagCreateObjects, parcelFlagCreateGroupObjects, parcelFlagAllowAllObjectEntry, parcelFlagAllowGroupObjectEntry, parcelFlagAllowOtherScripts, parcelFlagAllowGroupScripts, parcelFlagAllowLandmark, parcelFlagAllowVoiceChat, parcelFlagRestrictPushobject, parcelFlagAllowDamage, parcelFlagUseAccessList, parcelFlagUseBanList, parcelMediaNoMediaOn, parcelMediaNoneAvailable, parcelMediaOpening, parcelMediaPlaying, parcelMediaStopped, parcelMediaUnableOpen, mapItemTypeTelehub, mapItemTypeGeneralEvent, mapItemTypeModerateEvent, mapItemTypeAdultEvent, mapItemTypePopularPlace, mapItemTypeInfohub, mapItemTypeLandForSale, mapItemTypeAdultLandForSale, mapItemTypeResidents, mapItemTypeClassified, mapItemTypeUnknown, mapCenterBadgeYou, aoSubtitleNoOverride, mapGridDescription, mapTileCurrentRegion, mapTileNamed, mapTileOfflineWater, mapTileUnnamed, actionTextureRefresh, actionStatusNoTexturesToRefresh, actionStatusTexturesRefreshed, poseStandTitle, poseStandOn, poseStandOff, poseStandAoPaused, poseStandAutoStand, poseStandHudAoHint, poseStandStanceTPose, poseStandStanceArmsDownward, poseStandStanceArmsForward, poseStandStanceArmsStraight, poseStandStanceArmsUpward, poseStandStanceNeutralStand, poseStandStanceNeutralSit]
+        public static let buildRezStudioPlanParseEmptyFile = L10nKey(rawValue: "world_build_rez_studio_plan_parse_empty_file")
+        public static let buildRezStudioPlanParseInvalidJson = L10nKey(rawValue: "world_build_rez_studio_plan_parse_invalid_json")
+        public static let buildRezStudioPlanParseUnsupportedVersion = L10nKey(rawValue: "world_build_rez_studio_plan_parse_unsupported_version")
+        public static let buildRezStudioPlanParseRootIndexOutOfRange = L10nKey(rawValue: "world_build_rez_studio_plan_parse_root_index_out_of_range")
+        public static let buildRezStudioPlanParseInvalidLocalTextureId = L10nKey(rawValue: "world_build_rez_studio_plan_parse_invalid_local_texture_id")
+        public static let buildRezStudioPlanInterruptedBeforeTextureUpload = L10nKey(rawValue: "world_build_rez_studio_plan_interrupted_before_texture_upload")
+        public static let buildRezStudioPlanInterruptedAfterPrims = L10nKey(rawValue: "world_build_rez_studio_plan_interrupted_after_prims")
+        public static let buildRezStudioPlanInterruptedAwaitingObjectUpdate = L10nKey(rawValue: "world_build_rez_studio_plan_interrupted_awaiting_object_update")
+        public static let buildRezStudioPlanInterruptedAfterPrim = L10nKey(rawValue: "world_build_rez_studio_plan_interrupted_after_prim")
+        public static let buildRezStudioPlanInterruptedBeforeLinking = L10nKey(rawValue: "world_build_rez_studio_plan_interrupted_before_linking")
+        public static let buildRezStudioPlanInterruptedConnectionLost = L10nKey(rawValue: "world_build_rez_studio_plan_interrupted_connection_lost")
+        public static let buildRezStudioPlanFailedBlockedBySession = L10nKey(rawValue: "world_build_rez_studio_plan_failed_blocked_by_session")
+        public static let buildRezStudioPlanFailedObjectUpdateTimeout = L10nKey(rawValue: "world_build_rez_studio_plan_failed_object_update_timeout")
+        public static let buildRezStudioPlanFailedUnexpected = L10nKey(rawValue: "world_build_rez_studio_plan_failed_unexpected")
+        public static let allKeys: [L10nKey] = [griefGuardDetailAttachmentBurst, griefGuardDetailCrasherArc, griefGuardDetailParticleFlood, griefGuardDetailParticleFloodBudget, griefGuardDetailSoundSpam, griefGuardDetailWindowSeconds, mapSimFlagAllowLandmark, mapSimFlagAllowSetHome, mapSimFlagDamage, mapSimFlagDirectTp, mapSimFlagFixedSun, mapSimFlagNoCollisions, mapSimFlagNoFly, mapSimFlagNoPhysics, mapSimFlagNoPush, mapSimFlagNoScripts, mapSimFlagSandbox, mapSimFlagVoice, mapSimRatingAdult, mapSimRatingGeneral, mapSimRatingModerate, mapSimRatingUnknown, mapSimStatusOffline, mapSimStatusWater, quickPrefsSkyPresetGoldenHour, quickPrefsSkyPresetMidday, quickPrefsSkyPresetMidnight, quickPrefsSkyPresetPortrait, quickPrefsSkyPresetRegion, quickPrefsSkyPresetSunrise, quickPrefsSkyPresetSunset, objectBuyDeliveryContentsDefault, objectBuyDeliveryContentsNamed, objectBuyDeliveryOriginal, objectBuyDeliveryReceivedItems, actionArcLabel, actionArcLabelJellydoll, actionRenderOverrideAlwaysRender, actionRenderOverrideAuto, actionRenderOverrideJellydoll, actionSitBlockedRlva, actionSitBlockedRlvaMax, actionStandBlockedRlva, screenBannerSittingOn, screenBannerTouchBlockedRlva, screenBannerTouchBlockedRlvaSimple, screenBannerTouchedFace, screenBannerUnableToSitOn, screenBannerUnableToTouch, chatChannelLabel, chatInputDescriptionCd, chatErrorInvalidExpression, chatErrorCalcDivisionByZero, chatErrorCalcExpectedNumber, chatErrorCalcExpressionTooDeeplyNested, chatErrorCalcInvalidNumber, chatErrorCalcMissingClosingParenthesis, chatErrorCalcResultNotFinite, chatErrorCalcUnexpectedCharacter, chatErrorCalcUnexpectedEnd, chatErrorInvalidSlashCommand, chatErrorUsageCalc, chatErrorUsageCao, chatErrorUsageClrchat, chatErrorUsageDd, chatErrorUsageFlr, chatErrorUsageFollow, chatErrorUsageGth, chatErrorUsageGtp, chatErrorUsageLookat, chatErrorUsageMapto, chatErrorUsageMessageAfterChannel, chatErrorUsageMessageCommand, chatErrorUsageTp, chatErrorUsageTp2, chatErrorUsageTp2cam, chatErrorUsageTph, gesturesActivateCd, gesturesActiveSection, gesturesBulkActivate, gesturesBulkDeactivate, gesturesBulkDeselectAll, gesturesBulkSelectAll, gesturesClearSearchCd, gesturesDeactivateCd, gesturesDisabledBanner, gesturesDoneSelecting, gesturesEnabledLabel, gesturesFallbackName, gesturesFilterActiveOnly, gesturesFilterAll, gesturesHotkeyBadgeCd, gesturesInactiveGesture, gesturesInventorySection, gesturesLoadingAsset, gesturesNoActiveGesturesYetActivate, gesturesNoSearchMatches, gesturesOpenManager, gesturesOpenYourGesturesFolderIn, gesturesPlayCd, gesturesSearchPlaceholder, gesturesSelectAction, gesturesSelectItemCd, gesturesSortActiveFirst, gesturesSortAz, gesturesSortChip, gesturesTitle, gesturesTriggerPrefix, clearTarget, closeHud, closeNavMenu, closePanel, closeTargetPicker, donePickingHuds, flyDown, flyUp, hideTouchControls, hudBringToFront, hudBringToFrontNamed, hudFrontBadge, moveBackward, moveForward, moveLeft, moveRight, openHudPicker, openNavMenu, openTargetPicker, orbitDown, orbitLeft, orbitRight, orbitUp, payAmount, pieMenuHint, resetView, showTouchControls, takeSnapshot, toggleCameraHud, toggleMode, toggleRun, viewportIosOnly, viewportUnavailable, parcelFlagAllowFly, parcelFlagAllowTerraform, parcelFlagCreateObjects, parcelFlagCreateGroupObjects, parcelFlagAllowAllObjectEntry, parcelFlagAllowGroupObjectEntry, parcelFlagAllowOtherScripts, parcelFlagAllowGroupScripts, parcelFlagAllowLandmark, parcelFlagAllowVoiceChat, parcelFlagRestrictPushobject, parcelFlagAllowDamage, parcelFlagUseAccessList, parcelFlagUseBanList, parcelMediaNoMediaOn, parcelMediaNoneAvailable, parcelMediaOpening, parcelMediaPlaying, parcelMediaStopped, parcelMediaUnableOpen, mapItemTypeTelehub, mapItemTypeGeneralEvent, mapItemTypeModerateEvent, mapItemTypeAdultEvent, mapItemTypePopularPlace, mapItemTypeInfohub, mapItemTypeLandForSale, mapItemTypeAdultLandForSale, mapItemTypeResidents, mapItemTypeClassified, mapItemTypeUnknown, mapCenterBadgeYou, aoSubtitleNoOverride, mapGridDescription, mapTileCurrentRegion, mapTileNamed, mapTileOfflineWater, mapTileUnnamed, actionTextureRefresh, actionStatusNoTexturesToRefresh, actionStatusTexturesRefreshed, poseStandTitle, poseStandOn, poseStandOff, poseStandAoPaused, poseStandAutoStand, poseStandHudAoHint, poseStandStanceTPose, poseStandStanceArmsDownward, poseStandStanceArmsForward, poseStandStanceArmsStraight, poseStandStanceArmsUpward, poseStandStanceNeutralStand, poseStandStanceNeutralSit, buildRezStudioPlanParseEmptyFile, buildRezStudioPlanParseInvalidJson, buildRezStudioPlanParseUnsupportedVersion, buildRezStudioPlanParseRootIndexOutOfRange, buildRezStudioPlanParseInvalidLocalTextureId, buildRezStudioPlanInterruptedBeforeTextureUpload, buildRezStudioPlanInterruptedAfterPrims, buildRezStudioPlanInterruptedAwaitingObjectUpdate, buildRezStudioPlanInterruptedAfterPrim, buildRezStudioPlanInterruptedBeforeLinking, buildRezStudioPlanInterruptedConnectionLost, buildRezStudioPlanFailedBlockedBySession, buildRezStudioPlanFailedObjectUpdateTimeout, buildRezStudioPlanFailedUnexpected]
     }
 
     public enum Shell {}
@@ -6847,6 +6861,297 @@ struct TerrainRawXferErrorLabels: Equatable {
             uploadTimeout: plain(
                 s.estateTerrainXferUploadTimeout,
                 e.uploadTimeout))
+    }
+
+    private static func clean(
+        _ value: String, rawKey: String,
+        specifiers: [String]
+    ) -> String? {
+        let trimmed = value.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != rawKey,
+              !trimmed.contains("{"),
+              !trimmed.contains("\u{FFFD}"),
+              trimmed.unicodeScalars.allSatisfy({
+                  !CharacterSet.controlCharacters.contains($0)
+              })
+        else { return nil }
+        var rest = trimmed
+        for specifier in specifiers {
+            let parts = rest.components(separatedBy: specifier)
+            guard parts.count == 2 else { return nil }
+            rest = parts.joined()
+        }
+        guard !rest.contains("%") else { return nil }
+        return trimmed
+    }
+}
+
+
+// Mirror cycle 916 (iOS): studio-plan typed failures.
+// Studio-plan half of Android ddbbe67c (s1762 landed
+// the terrain half). Vocabulary + mapper arguments
+// verbatim from Android LocalizedCoreMessages.kt
+// @89544f1b; templates verbatim from strings_world.xml
+// x11 (%1$d -> %1$lld, %1$s -> %1$@). Plural quantity
+// args match Android: root-index primCount, after-
+// prims totalPrims, before-linking rezzedCount.
+// Count-aware plural variation selection in resolve()
+// is owed with the wizard caller; resolve guards the
+// template and falls back per-field to English.
+// Caller wiring (Rez Studio Plan wizard outcomes) is
+// still owed -- no rez packet path invented here.
+enum StudioPlanParseFailure: Equatable {
+    case emptyFile
+    case invalidJson
+    case unsupportedSchemaVersion(
+        version: Int, expectedVersion: Int)
+    case rootIndexOutOfRange(rootIndex: Int, primCount: Int)
+    case invalidLocalTextureId
+}
+
+enum StudioPlanRezInterruption: Equatable {
+    case disconnectedBeforeTextureUpload(
+        textureIndex: Int, totalTextures: Int)
+    case disconnectedAfterRezzingPrims(
+        rezzedCount: Int, totalPrims: Int)
+    case disconnectedAwaitingObjectUpdate(primName: String)
+    case disconnectedAfterRezzingPrim(primName: String)
+    case disconnectedBeforeLinking(rezzedCount: Int)
+    case connectionLost
+}
+
+enum StudioPlanRezFailure: Equatable {
+    case rezBlockedBySession(primName: String)
+    case objectUpdateTimedOut(primName: String)
+    case unexpectedError
+}
+
+struct StudioPlanFailureLabels: Equatable {
+    var parseEmptyFile: String
+    var parseInvalidJson: String
+    var parseUnsupportedVersion: String
+    var parseRootIndexOutOfRangeOne: String
+    var parseRootIndexOutOfRangeOther: String
+    var parseInvalidLocalTextureId: String
+    var interruptedBeforeTextureUpload: String
+    var interruptedAfterPrimsOne: String
+    var interruptedAfterPrimsOther: String
+    var interruptedAwaitingObjectUpdate: String
+    var interruptedAfterPrim: String
+    var interruptedBeforeLinkingOne: String
+    var interruptedBeforeLinkingOther: String
+    var interruptedConnectionLost: String
+    var failedBlockedBySession: String
+    var failedObjectUpdateTimeout: String
+    var failedUnexpected: String
+
+    static let english = StudioPlanFailureLabels(
+        parseEmptyFile: "Studio plan file is empty.",
+        parseInvalidJson: "Invalid .pfs studio plan JSON.",
+        parseUnsupportedVersion:
+            "Unsupported .pfs schema version %1$lld "
+                + "(expected %2$lld).",
+        parseRootIndexOutOfRangeOne:
+            "Root prim index %1$lld is out of range "
+                + "for %2$lld prim.",
+        parseRootIndexOutOfRangeOther:
+            "Root prim index %1$lld is out of range "
+                + "for %2$lld prims.",
+        parseInvalidLocalTextureId:
+            "A local texture entry is missing a valid "
+                + "localTextureId UUID.",
+        interruptedBeforeTextureUpload:
+            "Disconnected before texture upload "
+                + "%1$lld of %2$lld.",
+        interruptedAfterPrimsOne:
+            "Disconnected after rezzing %1$lld "
+                + "of %2$lld prim.",
+        interruptedAfterPrimsOther:
+            "Disconnected after rezzing %1$lld "
+                + "of %2$lld prims.",
+        interruptedAwaitingObjectUpdate:
+            "Disconnected while waiting for simulator "
+                + "ObjectUpdate for \"%1$@\".",
+        interruptedAfterPrim:
+            "Disconnected after rezzing prim \"%1$@\".",
+        interruptedBeforeLinkingOne:
+            "Disconnected before linking %1$lld "
+                + "rezzed prim.",
+        interruptedBeforeLinkingOther:
+            "Disconnected before linking %1$lld "
+                + "rezzed prims.",
+        interruptedConnectionLost:
+            "Connection lost during rez.",
+        failedBlockedBySession:
+            "Rezzing prim \"%1$@\" was blocked by "
+                + "the viewer session.",
+        failedObjectUpdateTimeout:
+            "Timed out waiting for simulator "
+                + "ObjectUpdate for \"%1$@\".",
+        failedUnexpected: "Failed to rez the studio plan.")
+
+    private func fill(
+        _ template: String, _ values: [String]
+    ) -> String {
+        var out = template
+        for (index, value) in values.enumerated() {
+            out = out.replacingOccurrences(
+                of: "%\(index + 1)$lld", with: value)
+            out = out.replacingOccurrences(
+                of: "%\(index + 1)$@", with: value)
+        }
+        return out
+    }
+
+    func message(for failure: StudioPlanParseFailure) -> String {
+        switch failure {
+        case .emptyFile:
+            return parseEmptyFile
+        case .invalidJson:
+            return parseInvalidJson
+        case .unsupportedSchemaVersion(
+            let version, let expectedVersion):
+            return fill(parseUnsupportedVersion,
+                        [String(version),
+                         String(expectedVersion)])
+        case .rootIndexOutOfRange(
+            let rootIndex, let primCount):
+            return fill(
+                primCount == 1
+                    ? parseRootIndexOutOfRangeOne
+                    : parseRootIndexOutOfRangeOther,
+                [String(rootIndex), String(primCount)])
+        case .invalidLocalTextureId:
+            return parseInvalidLocalTextureId
+        }
+    }
+
+    func message(
+        for interruption: StudioPlanRezInterruption
+    ) -> String {
+        switch interruption {
+        case .disconnectedBeforeTextureUpload(
+            let textureIndex, let totalTextures):
+            return fill(interruptedBeforeTextureUpload,
+                        [String(textureIndex),
+                         String(totalTextures)])
+        case .disconnectedAfterRezzingPrims(
+            let rezzedCount, let totalPrims):
+            return fill(
+                totalPrims == 1
+                    ? interruptedAfterPrimsOne
+                    : interruptedAfterPrimsOther,
+                [String(rezzedCount), String(totalPrims)])
+        case .disconnectedAwaitingObjectUpdate(let primName):
+            return fill(interruptedAwaitingObjectUpdate,
+                        [primName])
+        case .disconnectedAfterRezzingPrim(let primName):
+            return fill(interruptedAfterPrim, [primName])
+        case .disconnectedBeforeLinking(let rezzedCount):
+            return fill(
+                rezzedCount == 1
+                    ? interruptedBeforeLinkingOne
+                    : interruptedBeforeLinkingOther,
+                [String(rezzedCount)])
+        case .connectionLost:
+            return interruptedConnectionLost
+        }
+    }
+
+    func message(for failure: StudioPlanRezFailure) -> String {
+        switch failure {
+        case .rezBlockedBySession(let primName):
+            return fill(failedBlockedBySession, [primName])
+        case .objectUpdateTimedOut(let primName):
+            return fill(failedObjectUpdateTimeout, [primName])
+        case .unexpectedError:
+            return failedUnexpected
+        }
+    }
+
+    static func localized(
+        in locale: Locale
+    ) -> StudioPlanFailureLabels {
+        resolve { $0.localized(in: locale) }
+    }
+
+    static func resolve(
+        localized: (L10nKey) -> String
+    ) -> StudioPlanFailureLabels {
+        func plain(
+            _ key: L10nKey, _ fallback: String
+        ) -> String {
+            clean(localized(key), rawKey: key.rawValue,
+                  specifiers: []) ?? fallback
+        }
+        func template(
+            _ key: L10nKey, _ specifiers: [String],
+            _ fallback: String
+        ) -> String {
+            clean(localized(key), rawKey: key.rawValue,
+                  specifiers: specifiers) ?? fallback
+        }
+        let e = english
+        let w = L10n.World.self
+        return StudioPlanFailureLabels(
+            parseEmptyFile: plain(
+                w.buildRezStudioPlanParseEmptyFile,
+                e.parseEmptyFile),
+            parseInvalidJson: plain(
+                w.buildRezStudioPlanParseInvalidJson,
+                e.parseInvalidJson),
+            parseUnsupportedVersion: template(
+                w.buildRezStudioPlanParseUnsupportedVersion,
+                ["%1$lld", "%2$lld"],
+                e.parseUnsupportedVersion),
+            parseRootIndexOutOfRangeOne: template(
+                w.buildRezStudioPlanParseRootIndexOutOfRange,
+                ["%1$lld", "%2$lld"],
+                e.parseRootIndexOutOfRangeOne),
+            parseRootIndexOutOfRangeOther: template(
+                w.buildRezStudioPlanParseRootIndexOutOfRange,
+                ["%1$lld", "%2$lld"],
+                e.parseRootIndexOutOfRangeOther),
+            parseInvalidLocalTextureId: plain(
+                w.buildRezStudioPlanParseInvalidLocalTextureId,
+                e.parseInvalidLocalTextureId),
+            interruptedBeforeTextureUpload: template(
+                w.buildRezStudioPlanInterruptedBeforeTextureUpload,
+                ["%1$lld", "%2$lld"],
+                e.interruptedBeforeTextureUpload),
+            interruptedAfterPrimsOne: template(
+                w.buildRezStudioPlanInterruptedAfterPrims,
+                ["%1$lld", "%2$lld"],
+                e.interruptedAfterPrimsOne),
+            interruptedAfterPrimsOther: template(
+                w.buildRezStudioPlanInterruptedAfterPrims,
+                ["%1$lld", "%2$lld"],
+                e.interruptedAfterPrimsOther),
+            interruptedAwaitingObjectUpdate: template(
+                w.buildRezStudioPlanInterruptedAwaitingObjectUpdate,
+                ["%1$@"], e.interruptedAwaitingObjectUpdate),
+            interruptedAfterPrim: template(
+                w.buildRezStudioPlanInterruptedAfterPrim,
+                ["%1$@"], e.interruptedAfterPrim),
+            interruptedBeforeLinkingOne: template(
+                w.buildRezStudioPlanInterruptedBeforeLinking,
+                ["%1$lld"], e.interruptedBeforeLinkingOne),
+            interruptedBeforeLinkingOther: template(
+                w.buildRezStudioPlanInterruptedBeforeLinking,
+                ["%1$lld"], e.interruptedBeforeLinkingOther),
+            interruptedConnectionLost: plain(
+                w.buildRezStudioPlanInterruptedConnectionLost,
+                e.interruptedConnectionLost),
+            failedBlockedBySession: template(
+                w.buildRezStudioPlanFailedBlockedBySession,
+                ["%1$@"], e.failedBlockedBySession),
+            failedObjectUpdateTimeout: template(
+                w.buildRezStudioPlanFailedObjectUpdateTimeout,
+                ["%1$@"], e.failedObjectUpdateTimeout),
+            failedUnexpected: plain(
+                w.buildRezStudioPlanFailedUnexpected,
+                e.failedUnexpected))
     }
 
     private static func clean(

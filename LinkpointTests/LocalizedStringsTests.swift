@@ -1123,3 +1123,71 @@ final class TerrainRawXferErrorLabelsTests: XCTestCase {
             "Unable to read the selected file.")
     }
 }
+
+
+final class StudioPlanFailureLabelsTests: XCTestCase {
+    func testEnglishParseMessages() {
+        let labels = StudioPlanFailureLabels.english
+        XCTAssertEqual(
+            labels.message(for: StudioPlanParseFailure.emptyFile),
+            "Studio plan file is empty.")
+        XCTAssertEqual(
+            labels.message(
+                for: StudioPlanParseFailure
+                    .unsupportedSchemaVersion(
+                        version: 3, expectedVersion: 2)),
+            "Unsupported .pfs schema version 3 (expected 2).")
+        XCTAssertEqual(
+            labels.message(
+                for: StudioPlanParseFailure
+                    .rootIndexOutOfRange(
+                        rootIndex: 5, primCount: 1)),
+            "Root prim index 5 is out of range for 1 prim.")
+        XCTAssertEqual(
+            labels.message(
+                for: StudioPlanParseFailure
+                    .rootIndexOutOfRange(
+                        rootIndex: 5, primCount: 4)),
+            "Root prim index 5 is out of range for 4 prims.")
+    }
+
+    func testEnglishInterruptionMessages() {
+        let labels = StudioPlanFailureLabels.english
+        XCTAssertEqual(
+            labels.message(
+                for: StudioPlanRezInterruption
+                    .disconnectedAfterRezzingPrims(
+                        rezzedCount: 2, totalPrims: 4)),
+            "Disconnected after rezzing 2 of 4 prims.")
+        XCTAssertEqual(
+            labels.message(
+                for: StudioPlanRezInterruption
+                    .disconnectedBeforeLinking(rezzedCount: 1)),
+            "Disconnected before linking 1 rezzed prim.")
+        XCTAssertEqual(
+            labels.message(
+                for: StudioPlanRezInterruption.connectionLost),
+            "Connection lost during rez.")
+    }
+
+    func testEnglishFailureMessages() {
+        let labels = StudioPlanFailureLabels.english
+        XCTAssertEqual(
+            labels.message(
+                for: StudioPlanRezFailure
+                    .rezBlockedBySession(primName: "Box")),
+            "Rezzing prim \"Box\" was blocked by "
+                + "the viewer session.")
+        XCTAssertEqual(
+            labels.message(
+                for: StudioPlanRezFailure.unexpectedError),
+            "Failed to rez the studio plan.")
+    }
+
+    func testResolveDegradesPerField() {
+        let labels = StudioPlanFailureLabels.resolve {
+            _ in ""
+        }
+        XCTAssertEqual(labels, StudioPlanFailureLabels.english)
+    }
+}
