@@ -339,3 +339,88 @@ final class BillboardRlvaShownames1789Tests: XCTestCase {
         XCTAssertFalse(shielded.showHoverText)
     }
 }
+
+/// Mirror cycle 937: overhead chat-bubble settings
+/// seam (Android Prefs defaults + PrivacyShield
+/// effectiveShowChatBubbles). Consumer/utterance
+/// feed still owed; these pin the gate contract.
+final class BillboardChatBubble937Tests: XCTestCase {
+    func testAndroidDefaults() {
+        let saved = WorldBillboardLabelSettings()
+        XCTAssertTrue(saved.showChatBubbles)
+        XCTAssertFalse(saved.showObjectChatBubbles)
+        XCTAssertEqual(saved.chatBubbleOpacity, 0.80)
+        XCTAssertEqual(saved.chatBubbleFadeSeconds, 12)
+        XCTAssertTrue(saved.isAnyLabelEnabled)
+    }
+
+    func testRecvchatGateSuppressesBubblesOnly() {
+        var saved = WorldBillboardLabelSettings()
+        saved.nameTagMode = .all
+        let gated = saved.effective(
+            privacyShieldActive: false,
+            rlvaCanReceiveChat: false)
+        XCTAssertFalse(gated.showChatBubbles)
+        // @recvchat has no name/hover term.
+        XCTAssertEqual(gated.nameTagMode, .all)
+        XCTAssertTrue(gated.showHoverText)
+        XCTAssertTrue(saved.showChatBubbles)
+    }
+
+    func testShownamesGateLeavesBubblesAlone() {
+        let gated = WorldBillboardLabelSettings()
+            .effective(
+                privacyShieldActive: false,
+                rlvaHideNames: true)
+        XCTAssertEqual(gated.nameTagMode, .off)
+        // @shownames has no bubble term on Android.
+        XCTAssertTrue(gated.showChatBubbles)
+    }
+
+    func testShieldSuppressesAllAndRestores() {
+        let saved = WorldBillboardLabelSettings()
+        let gated = saved.effective(
+            privacyShieldActive: true,
+            rlvaHideNames: true,
+            rlvaCanReceiveChat: false)
+        XCTAssertEqual(gated.nameTagMode, .off)
+        XCTAssertFalse(gated.showHoverText)
+        XCTAssertFalse(gated.showChatBubbles)
+        XCTAssertEqual(
+            saved.effective(privacyShieldActive: false),
+            saved)
+    }
+
+    func testClampOpacityAndFade() {
+        var saved = WorldBillboardLabelSettings()
+        saved.chatBubbleOpacity = 0.10
+        saved.chatBubbleFadeSeconds = 7
+        let clamped = saved.clamped()
+        XCTAssertEqual(clamped.chatBubbleOpacity, 0.40)
+        XCTAssertEqual(clamped.chatBubbleFadeSeconds, 12)
+        saved.chatBubbleOpacity = 2.0
+        saved.chatBubbleFadeSeconds = 20
+        XCTAssertEqual(
+            saved.clamped().chatBubbleOpacity, 1.00)
+        XCTAssertEqual(
+            saved.clamped().chatBubbleFadeSeconds, 20)
+    }
+
+    func testLegacyPersistedSettingsDecode() throws {
+        // Pre-937 JSON: no chat-bubble keys. Saved
+        // prefs must survive, bubble fields default.
+        let legacy = """
+        {"nameTagMode":"all","showUsername":false,\
+        "showDistance":true,"friendColor":"cyan",\
+        "showHoverText":false,"maxDistanceMeters":120}
+        """
+        let decoded = try JSONDecoder().decode(
+            WorldBillboardLabelSettings.self,
+            from: Data(legacy.utf8))
+        XCTAssertEqual(decoded.nameTagMode, .all)
+        XCTAssertFalse(decoded.showUsername)
+        XCTAssertFalse(decoded.showHoverText)
+        XCTAssertTrue(decoded.showChatBubbles)
+        XCTAssertEqual(decoded.chatBubbleFadeSeconds, 12)
+    }
+}

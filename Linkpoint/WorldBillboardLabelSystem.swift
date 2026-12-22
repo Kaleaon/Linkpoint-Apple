@@ -52,9 +52,22 @@ struct WorldBillboardLabelSettings: Codable, Equatable, Hashable {
     var friendColor: FriendNameTagColor = .gold
     var showHoverText: Bool = true
     var maxDistanceMeters: Float = WorldBillboardLabelSettings.defaultMaxDistanceMeters
+    /// Mirror cycle 937: overhead chat-bubble prefs
+    /// (Android Prefs show_chat_bubbles default true,
+    /// show_object_chat_bubbles default false,
+    /// chat_bubble_opacity 0.40...1.00 default 0.80,
+    /// chat_bubble_fade_seconds 5/12/20 default 12).
+    /// Saved values only; effective(...) applies the
+    /// Privacy Shield / RLVa gates without mutating
+    /// them. No utterance consumer exists on iOS yet.
+    var showChatBubbles: Bool = true
+    var showObjectChatBubbles: Bool = false
+    var chatBubbleOpacity: Float = 0.80
+    var chatBubbleFadeSeconds: Int = 12
 
     var isAnyLabelEnabled: Bool {
         nameTagMode != .off || showHoverText
+            || showChatBubbles
     }
 
     func clamped() -> WorldBillboardLabelSettings {
@@ -63,6 +76,13 @@ struct WorldBillboardLabelSettings: Codable, Equatable, Hashable {
             max(copy.maxDistanceMeters, Self.minMaxDistanceMeters),
             Self.maxMaxDistanceMeters
         )
+        // Android MIN/MAX_CHAT_BUBBLE_OPACITY and
+        // sanitizeChatBubbleFadeSeconds (5/12/20 else 12).
+        copy.chatBubbleOpacity = min(
+            max(copy.chatBubbleOpacity, 0.40), 1.00)
+        if ![5, 12, 20].contains(copy.chatBubbleFadeSeconds) {
+            copy.chatBubbleFadeSeconds = 12
+        }
         return copy
     }
 
@@ -80,18 +100,90 @@ struct WorldBillboardLabelSettings: Codable, Equatable, Hashable {
     /// hides hover text). Neither gate mutates the
     /// saved settings, and lifting one never un-hides
     /// what the other still hides.
+    /// Mirror cycle 937: overhead bubbles join the
+    /// same effective copy (Android
+    /// effectiveShowChatBubbles = saved AND RLVa
+    /// @recvchat allows receiving chat AND shield
+    /// inactive). @shownames has NO bubble term and
+    /// @recvchat has no name/hover term; each gate
+    /// suppresses only its own surface, and lifting
+    /// one never un-hides what another still hides.
+    /// Object bubbles ride the master bubble gate
+    /// (Android includeChatBubbles && showObject),
+    /// so their saved pref is left untouched here.
     func effective(
         privacyShieldActive: Bool,
-        rlvaHideNames: Bool = false
+        rlvaHideNames: Bool = false,
+        rlvaCanReceiveChat: Bool = true
     ) -> WorldBillboardLabelSettings {
         guard privacyShieldActive || rlvaHideNames
+            || !rlvaCanReceiveChat
         else { return self }
         var copy = self
         if privacyShieldActive {
             copy.showHoverText = false
         }
-        copy.nameTagMode = .off
+        if privacyShieldActive || !rlvaCanReceiveChat {
+            copy.showChatBubbles = false
+        }
+        if privacyShieldActive || rlvaHideNames {
+            copy.nameTagMode = .off
+        }
         return copy
+    }
+}
+
+/// Mirror cycle 937: decode tolerance for settings
+/// persisted before the chat-bubble fields existed.
+/// Synthesized decoding would reject the old JSON
+/// (missing keys) and RenderingSettingsStore would
+/// silently reset every saved billboard pref to
+/// defaults; missing keys now take the Android
+/// defaults above. Encoding stays synthesized.
+extension WorldBillboardLabelSettings {
+    enum CodingKeys: String, CodingKey {
+        case nameTagMode, showUsername, showDistance
+        case friendColor, showHoverText, maxDistanceMeters
+        case showChatBubbles, showObjectChatBubbles
+        case chatBubbleOpacity, chatBubbleFadeSeconds
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(
+            keyedBy: CodingKeys.self)
+        let defaults = WorldBillboardLabelSettings()
+        nameTagMode = try container.decodeIfPresent(
+            NameTagDisplayMode.self, forKey: .nameTagMode)
+            ?? defaults.nameTagMode
+        showUsername = try container.decodeIfPresent(
+            Bool.self, forKey: .showUsername)
+            ?? defaults.showUsername
+        showDistance = try container.decodeIfPresent(
+            Bool.self, forKey: .showDistance)
+            ?? defaults.showDistance
+        friendColor = try container.decodeIfPresent(
+            FriendNameTagColor.self, forKey: .friendColor)
+            ?? defaults.friendColor
+        showHoverText = try container.decodeIfPresent(
+            Bool.self, forKey: .showHoverText)
+            ?? defaults.showHoverText
+        maxDistanceMeters = try container.decodeIfPresent(
+            Float.self, forKey: .maxDistanceMeters)
+            ?? defaults.maxDistanceMeters
+        showChatBubbles = try container.decodeIfPresent(
+            Bool.self, forKey: .showChatBubbles)
+            ?? defaults.showChatBubbles
+        showObjectChatBubbles = try container
+            .decodeIfPresent(
+                Bool.self, forKey: .showObjectChatBubbles)
+            ?? defaults.showObjectChatBubbles
+        chatBubbleOpacity = try container.decodeIfPresent(
+            Float.self, forKey: .chatBubbleOpacity)
+            ?? defaults.chatBubbleOpacity
+        chatBubbleFadeSeconds = try container
+            .decodeIfPresent(
+                Int.self, forKey: .chatBubbleFadeSeconds)
+            ?? defaults.chatBubbleFadeSeconds
     }
 }
 
@@ -99,6 +191,10 @@ struct WorldBillboardLabelSettings: Codable, Equatable, Hashable {
 enum WorldBillboardLabelKind: Int, Equatable, Hashable {
     case avatarNameTag
     case hoverText
+    /// Mirror cycle 937: overhead chat bubble
+    /// (Android ProjectedWorldLabels chat-bubble
+    /// labels); no iOS utterance consumer yet.
+    case chatBubble
 }
 
 /// Quantized texture cache key so distance fade alpha changes reuse the cached rasterized glyph slab.
