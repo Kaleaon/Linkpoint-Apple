@@ -129,6 +129,114 @@ struct SheetChromeModifier: ViewModifier {
         )
     }
 
+    /// Session 1764: c917 sheet-chrome caller. A modal
+    /// sheet is the active floater (LCARS badge); a
+    /// docked panel or embedded stack is inactive
+    /// (SYS). Mirrors the dismiss-button override and
+    /// environment resolution.
+    static func isChromeActive(
+        override: SheetPresentationContext?,
+        environment: SheetPresentationContext,
+        embeddedInNavigationStack: Bool = false
+    ) -> Bool {
+        !embeddedInNavigationStack
+            && (override ?? environment) == .modalSheet
+    }
+
+    private var chromePlan: SheetChromePlan {
+        SheetChromeAdaptationPolicy.plan(
+            look: theme.layout.semanticLook,
+            isActive: Self.isChromeActive(
+                override: presentationContext,
+                environment: environmentPresentationContext,
+                embeddedInNavigationStack:
+                    embeddedInNavigationStack))
+    }
+
+    /// Sweep-desk elbow badge bar (c917 plan); empty
+    /// for every other pack, so non-sweep sheets keep
+    /// their existing layout exactly.
+    @ViewBuilder
+    private var elbowBadge: some View {
+        let plan = chromePlan
+        if plan.elbowBadgeVisible {
+            HStack(spacing: 0) {
+                Text(verbatim: plan.elbowBadgeLabel)
+                    .font(.caption.weight(.bold))
+                    .tracking(
+                        plan.titleLetterSpacingEm * 12)
+                    .foregroundStyle(
+                        theme.scheme.onPrimary.color)
+                    .padding(.horizontal, 12)
+                    .frame(height: plan.headerHeight)
+                    .background(
+                        theme.scheme.primary.color,
+                        in: Capsule())
+                Spacer(minLength: 0)
+            }
+            .padding(
+                .leading, plan.headerLeadingPadding)
+            .accessibilityIdentifier(
+                "sheet_elbow_badge")
+        }
+    }
+
+    @ViewBuilder
+    private func adapted<V: View>(
+        _ view: V
+    ) -> some View {
+        view.safeAreaInset(edge: .top, spacing: 0) {
+            elbowBadge
+        }
+    }
+
+    /// Dismiss label in plan chrome: 44 pt touch
+    /// floor, pill on sweep-desk, outlined otherwise,
+    /// foreground alpha resolved for WCAG AA over
+    /// the sheet surface (c917 actionButtonAlpha).
+    @ViewBuilder
+    private var styledDismissLabel: some View {
+        let plan = chromePlan
+        let alpha = SheetChromeAdaptationPolicy
+            .actionButtonAlpha(
+                foreground: theme.scheme.primary,
+                background: theme.scheme.surface)
+        dismissButtonLabel
+            .foregroundStyle(
+                theme.scheme.primary.color
+                    .opacity(alpha))
+            .padding(.horizontal, 12)
+            .frame(
+                minWidth: plan.actionButtonSize,
+                minHeight: plan.actionButtonSize)
+            .background {
+                if plan.actionButtonStyle == .pill {
+                    Capsule().fill(
+                        theme.scheme
+                            .primaryContainer.color)
+                } else {
+                    RoundedRectangle(
+                        cornerRadius:
+                            plan.actionButtonCornerRadius
+                    ).fill(Color.clear)
+                }
+            }
+            .overlay {
+                if plan.actionButtonStyle == .pill {
+                    Capsule().strokeBorder(
+                        theme.scheme.primary.color,
+                        lineWidth: plan.borderWidth)
+                } else {
+                    RoundedRectangle(
+                        cornerRadius:
+                            plan.actionButtonCornerRadius
+                    ).strokeBorder(
+                        theme.scheme.outlineVariant.color,
+                        lineWidth: plan.borderWidth)
+                }
+            }
+    }
+
     @ViewBuilder
     private func titled<V: View>(_ view: V) -> some View {
         switch title {
@@ -153,16 +261,16 @@ struct SheetChromeModifier: ViewModifier {
     func body(content: Content) -> some View {
         let barColorScheme: ColorScheme = theme.extra.isLight ? .light : .dark
         if embeddedInNavigationStack {
-            titled(content)
-                .linkpointScreenSurface()
+            adapted(titled(content)
+                .linkpointScreenSurface())
             #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbarColorScheme(barColorScheme, for: .navigationBar)
             #endif
         } else {
             NavigationStack {
-                titled(content)
-                    .linkpointScreenSurface()
+                adapted(titled(content)
+                    .linkpointScreenSurface())
                 #if os(iOS)
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbarColorScheme(barColorScheme, for: .navigationBar)
@@ -178,7 +286,7 @@ struct SheetChromeModifier: ViewModifier {
                                             dismiss()
                                         }
                                     },
-                                    label: { dismissButtonLabel }
+                                    label: { styledDismissLabel }
                                 )
                             }
                         }
