@@ -44,6 +44,7 @@ public enum TeleportFailurePolicy {
     public static let codeLandmarkNotFound = "landmark_not_found"
     public static let codeRegionFull = "region_full"
     public static let codeAccessDenied = "access_denied"
+    public static let codeBlocked = "blocked_tport"
     public static let codeMaturityRestricted = "maturity_restricted"
     public static let codePaymentInfoRequired = "payment_info_required"
     public static let codeInProgress = "in_progress"
@@ -53,7 +54,7 @@ public enum TeleportFailurePolicy {
     public static let codeTooManyRequests = "too_many_requests"
     public static let codeNoHome = "no_home"
     public static let allReasonCodes: [String] = [
-        codeNoHost, codeInvalidTeleport, codeLandmarkNotFound, codeRegionFull, codeAccessDenied, codeMaturityRestricted, codePaymentInfoRequired, codeInProgress, codeCancelled, codeNoResponse, codeCouldntStart, codeTooManyRequests, codeNoHome,
+        codeNoHost, codeInvalidTeleport, codeLandmarkNotFound, codeRegionFull, codeAccessDenied, codeBlocked, codeMaturityRestricted, codePaymentInfoRequired, codeInProgress, codeCancelled, codeNoResponse, codeCouldntStart, codeTooManyRequests, codeNoHome,
     ]
     private static let table: [String: (String, String)] = [
         "no_host": (codeNoHost, "Unable to locate teleport destination. The region may be offline or no longer exists."),
@@ -76,6 +77,9 @@ public enum TeleportFailurePolicy {
         "blocked": (codeAccessDenied, "Access to the teleport destination is restricted."),
         "telehub_blocked": (codeAccessDenied, "Access to the teleport destination is restricted."),
         "access_denied": (codeAccessDenied, "Access to the teleport destination is restricted."),
+        "blocked_tport": (codeBlocked, "Teleporting into that region is blocked right now. Try again later or choose another destination."),
+        "teleport_blocked": (codeBlocked, "Teleporting into that region is blocked right now. Try again later or choose another destination."),
+        "blocked_teleport": (codeBlocked, "Teleporting into that region is blocked right now. Try again later or choose another destination."),
         "maturity": (codeMaturityRestricted, "Your account maturity settings do not allow access to this destination."),
         "too_young": (codeMaturityRestricted, "Your account maturity settings do not allow access to this destination."),
         "age_restricted": (codeMaturityRestricted, "Your account maturity settings do not allow access to this destination."),
@@ -122,9 +126,13 @@ public enum TeleportFailurePolicy {
 
     /// Classify exactly as Android classifyFailure: trim, empty
     /// -> "Unable to complete teleport." (unexpected), normalize
-    /// lowercase with '-'/' ' -> '_', canonical table, else prose
-    /// with expected-fragment scan. iOS addition: strip a leading
-    /// "Teleport failed: " core-status prefix before matching.
+    /// lowercase with '-'/' ' -> '_', canonical table, else any
+    /// other simulator *_tport token is a known-shape refusal
+    /// (s1791, Android 60832571: generic message, reasonCode =
+    /// normalized token, expected -- never raw, never auto-filed),
+    /// else prose with expected-fragment scan. iOS addition:
+    /// strip a leading "Teleport failed: " core-status prefix
+    /// before matching.
     public static func classifyFailure(
         _ rawReason: String
     ) -> TeleportClassifiedFailure {
@@ -148,6 +156,13 @@ public enum TeleportFailurePolicy {
         if let (code, message) = table[normalized] {
             return TeleportClassifiedFailure(
                 message: message, reasonCode: code,
+                expectedUserError: true
+            )
+        }
+        if normalized.hasSuffix("_tport") {
+            return TeleportClassifiedFailure(
+                message: "The region refused the teleport. Please try again in a moment.",
+                reasonCode: normalized,
                 expectedUserError: true
             )
         }

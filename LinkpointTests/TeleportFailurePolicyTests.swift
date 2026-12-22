@@ -134,7 +134,7 @@ final class TeleportFailurePolicyTests: XCTestCase {
         ]))
     }
 
-    func testAll13TeleportErrorKeysExistInAll11Locales() throws {
+    func testAll14TeleportErrorKeysExistInAll11Locales() throws {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -164,7 +164,7 @@ final class TeleportFailurePolicyTests: XCTestCase {
         }
     }
 
-    func testStoreResolvesLocalizedTeleportErrorForAll13Codes() {
+    func testStoreResolvesLocalizedTeleportErrorForAll14Codes() {
         for code in TeleportFailurePolicy.allReasonCodes {
             let store = TeleportSessionStore()
             store.localeProvider = { Locale(identifier: "ar") }
@@ -185,5 +185,43 @@ final class TeleportFailurePolicyTests: XCTestCase {
                 "Expected localized lookup for \(code), saw \(resolvedKeys)"
             )
         }
+    }
+
+    func testBlockedTportAliasesClassifyAsBlocked() {
+        for raw in ["blocked_tport", "teleport_blocked",
+                    "blocked_teleport", "BLOCKED-TPORT"] {
+            let classified = TeleportFailurePolicy
+                .classifyFailure(raw)
+            XCTAssertEqual(classified.reasonCode,
+                           TeleportFailurePolicy.codeBlocked)
+            XCTAssertTrue(classified.expectedUserError)
+            XCTAssertFalse(classified.autoReportEligible)
+            XCTAssertFalse(
+                classified.message.contains("blocked_tport"))
+            XCTAssertEqual(
+                classified.localizationKey,
+                "session.teleport.error.blocked_tport")
+        }
+    }
+
+    func testUnknownTportTokenIsExpectedGenericRefusal() {
+        let classified = TeleportFailurePolicy
+            .classifyFailure("some_future_tport")
+        XCTAssertEqual(classified.reasonCode,
+                       "some_future_tport")
+        XCTAssertTrue(classified.expectedUserError)
+        XCTAssertFalse(classified.autoReportEligible)
+        XCTAssertFalse(
+            classified.message.contains("some_future_tport"))
+        // Canonical table still wins over the generic branch.
+        XCTAssertEqual(
+            TeleportFailurePolicy
+                .classifyFailure("invalid_tport").reasonCode,
+            TeleportFailurePolicy.codeInvalidTeleport)
+        // Non-tport unknown prose stays unexpected.
+        let unknown = TeleportFailurePolicy.classifyFailure(
+            "Unexpected internal sim failure 0x42")
+        XCTAssertNil(unknown.reasonCode)
+        XCTAssertFalse(unknown.expectedUserError)
     }
 }
