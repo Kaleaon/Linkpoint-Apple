@@ -527,6 +527,22 @@ final class AvatarPoseCoordinator {
         return next != nil
     }
 
+    /// Idempotent set/clear of the local-only preview
+    /// overlay (c915 Pose Stand offline preview): setting
+    /// the id already showing is a no-op, unlike the
+    /// toggle above. Zero UUID clears. Never transmitted.
+    @discardableResult
+    func setLocalPreviewAnimation(_ animationId: UUID?) -> Bool {
+        let next = (animationId == AnimationExplorerPolicy.zeroUUID)
+            ? nil : animationId
+        guard next != selfLocalPreviewAnimationId else {
+            return next != nil
+        }
+        selfLocalPreviewAnimationId = next
+        markAllTrackedAvatarsDirty()
+        return next != nil
+    }
+
     /// Clears any active local-only animation preview overlay on the self avatar.
     func clearLocalPreviewAnimation() {
         guard selfLocalPreviewAnimationId != nil else { return }

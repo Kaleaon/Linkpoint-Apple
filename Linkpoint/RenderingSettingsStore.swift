@@ -2583,10 +2583,39 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         return started
     }
 
+    /// c915: pose preview this store last applied to
+    /// the renderer, so pose teardown only clears its
+    /// own preview (Animation Explorer ownership).
+    @ObservationIgnored private var poseStandPreviewAppliedId: UUID?
+
+    /// Syncs the s1761 Pose Stand offline preview into
+    /// the local-only renderer preview surface. Nil
+    /// (connected / stopped / detached) clears only
+    /// when the renderer still shows the pose preview.
+    func syncPoseStandPreviewAnimation(_ next: UUID?) {
+        switch PoseStandPreviewRendererPolicy915.action(
+            previousApplied: poseStandPreviewAppliedId,
+            next: next,
+            currentRenderer: activeLocalPreviewAnimationId) {
+        case .none:
+            break
+        case .set(let id):
+            avatarPoseCoordinator.setLocalPreviewAnimation(id)
+            activeLocalPreviewAnimationId =
+                avatarPoseCoordinator.selfLocalPreviewAnimationId
+        case .clear:
+            avatarPoseCoordinator.setLocalPreviewAnimation(nil)
+            activeLocalPreviewAnimationId =
+                avatarPoseCoordinator.selfLocalPreviewAnimationId
+        }
+        poseStandPreviewAppliedId = next
+    }
+
     /// Clears any active local-only animation preview on the self avatar.
     func clearLocalPreviewAnimation() {
         avatarPoseCoordinator.clearLocalPreviewAnimation()
         activeLocalPreviewAnimationId = nil
+        poseStandPreviewAppliedId = nil
     }
 
     /// Resets local self-avatar poser overrides and `AvatarPoseCoordinator` joint

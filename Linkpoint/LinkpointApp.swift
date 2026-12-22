@@ -597,6 +597,16 @@ struct LinkpointApp: App {
             aoAdapter.typingAnimationId(
                 profile: aoStore.profile)
         }
+        // c915: Pose Stand offline preview feeds the
+        // local-only renderer preview surface; initial
+        // sync covers a preview set before wiring.
+        aoAdapter.onPoseStandPreviewChanged = {
+            [weak rendering] previewId in
+            rendering?.syncPoseStandPreviewAnimation(
+                previewId)
+        }
+        rendering.syncPoseStandPreviewAnimation(
+            aoAdapter.poseStandRendererPreviewId)
 
         automationCoordinator.captureUndoSnapshot = {
             AutomationUndoSnapshot(

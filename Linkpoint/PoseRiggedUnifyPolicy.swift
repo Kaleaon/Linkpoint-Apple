@@ -1267,3 +1267,52 @@ enum PoseStandLocalPreviewPolicy {
         isConnected || isActive || hasMappedStance
     }
 }
+
+
+// Mirror cycle 915 (iOS): renderer consumption of
+// the s1761 Pose Stand offline local preview. The
+// preview id now reaches the existing local-only
+// self-avatar preview surface (AvatarPoseCoordinator
+// via RenderingSettingsStore, the Animation Explorer
+// preview path): no AgentAnimation packet, and the
+// sync never stomps a preview another surface set.
+enum PoseStandPreviewRendererPolicy915 {
+    enum Action: Equatable {
+        case none
+        case set(UUID)
+        case clear
+    }
+
+    /// Animation the renderer should preview: the
+    /// mapped stance id while disconnected, nil
+    /// connected / unknown / no preview.
+    static func rendererAnimationId(
+        previewId: UUID?,
+        isConnected: Bool
+    ) -> UUID? {
+        PoseStandLocalPreviewPolicy.visibleStance(
+            previewId: previewId,
+            isConnected: isConnected)?.animationId
+    }
+
+    /// Ownership-safe sync: a new pose preview sets
+    /// (idempotent when already showing); clearing
+    /// only clears when the renderer still shows the
+    /// pose preview this surface last applied, so an
+    /// Animation Explorer preview set meanwhile
+    /// survives pose teardown.
+    static func action(
+        previousApplied: UUID?,
+        next: UUID?,
+        currentRenderer: UUID?
+    ) -> Action {
+        if let next {
+            return currentRenderer == next
+                ? .none : .set(next)
+        }
+        guard let previousApplied,
+            currentRenderer == previousApplied
+        else { return .none }
+        return .clear
+    }
+}

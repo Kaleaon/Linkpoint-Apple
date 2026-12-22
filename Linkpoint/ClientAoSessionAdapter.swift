@@ -166,6 +166,26 @@ final class ClientAoSessionAdapter {
             isConnected: isConnected)
     }
 
+    /// c915: animation id the renderer should preview
+    /// locally (nil connected / no preview), and the
+    /// change hook LinkpointApp wires to the rendering
+    /// store. Fired after dispatched effects (incl.
+    /// background-deferred flush) and attach/detach.
+    var poseStandRendererPreviewId: UUID? {
+        PoseStandPreviewRendererPolicy915
+            .rendererAnimationId(
+                previewId: poseStandPreviewId,
+                isConnected: isConnected)
+    }
+
+    @ObservationIgnored var onPoseStandPreviewChanged:
+        ((UUID?) -> Void)?
+
+    private func notifyPoseStandPreviewChanged() {
+        onPoseStandPreviewChanged?(
+            poseStandRendererPreviewId)
+    }
+
     /// The c910 dispatcher lives here, not in the sheet:
     /// the adapter outlives sheet dismissal, so the
     /// caller-monotonic sequence never resets on
@@ -400,6 +420,7 @@ final class ClientAoSessionAdapter {
                 reevaluate(profile: profile)
             }
         }
+        notifyPoseStandPreviewChanged()
     }
 
     // MARK: - Session cycle
@@ -415,6 +436,7 @@ final class ClientAoSessionAdapter {
         poseStandPreviewId = nil
         runtime = ClientAoRuntimeState()
         lastError = nil
+        notifyPoseStandPreviewChanged()
     }
 
     /// Detach on logout / teardown.
@@ -437,6 +459,7 @@ final class ClientAoSessionAdapter {
         runtime = ClientAoRuntimeState()
         lastLocomotion = ClientAoLocomotionState()
         lastError = nil
+        notifyPoseStandPreviewChanged()
     }
 
     /// Alias the session window's Log Out path uses,

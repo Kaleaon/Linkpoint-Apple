@@ -864,3 +864,79 @@ final class PoseStandLocalPreviewPolicyTests: XCTestCase {
         }
     }
 }
+
+
+final class PoseStandPreviewRendererPolicy915Tests:
+    XCTestCase {
+    func testRendererIdOnlyWhileOfflineMapped() {
+        for stance in PoseStandStance.allCases {
+            XCTAssertEqual(
+                PoseStandPreviewRendererPolicy915
+                    .rendererAnimationId(
+                        previewId: stance.animationId,
+                        isConnected: false),
+                stance.animationId)
+            XCTAssertNil(
+                PoseStandPreviewRendererPolicy915
+                    .rendererAnimationId(
+                        previewId: stance.animationId,
+                        isConnected: true))
+        }
+        XCTAssertNil(
+            PoseStandPreviewRendererPolicy915
+                .rendererAnimationId(
+                    previewId: nil, isConnected: false))
+        XCTAssertNil(
+            PoseStandPreviewRendererPolicy915
+                .rendererAnimationId(
+                    previewId: UUID(
+                        uuidString:
+                            "00000000-0000-0000-0000-000000000000")!,
+                    isConnected: false))
+    }
+
+    func testSetIsIdempotentAndReplaces() {
+        let a = PoseStandStance.armsUpward.animationId
+        let b = PoseStandStance.tPose.animationId
+        XCTAssertEqual(
+            PoseStandPreviewRendererPolicy915.action(
+                previousApplied: nil, next: a,
+                currentRenderer: nil),
+            .set(a))
+        XCTAssertEqual(
+            PoseStandPreviewRendererPolicy915.action(
+                previousApplied: a, next: a,
+                currentRenderer: a),
+            .none)
+        XCTAssertEqual(
+            PoseStandPreviewRendererPolicy915.action(
+                previousApplied: a, next: b,
+                currentRenderer: a),
+            .set(b))
+    }
+
+    func testClearNeverStompsOtherSurfacePreview() {
+        let a = PoseStandStance.armsUpward.animationId
+        let other = PoseStandStance.tPose.animationId
+        XCTAssertEqual(
+            PoseStandPreviewRendererPolicy915.action(
+                previousApplied: a, next: nil,
+                currentRenderer: a),
+            .clear)
+        XCTAssertEqual(
+            PoseStandPreviewRendererPolicy915.action(
+                previousApplied: a, next: nil,
+                currentRenderer: other),
+            .none)
+        XCTAssertEqual(
+            PoseStandPreviewRendererPolicy915.action(
+                previousApplied: nil, next: nil,
+                currentRenderer: other),
+            .none)
+        XCTAssertEqual(
+            PoseStandPreviewRendererPolicy915.action(
+                previousApplied: a, next: nil,
+                currentRenderer: nil),
+            .none)
+    }
+}
