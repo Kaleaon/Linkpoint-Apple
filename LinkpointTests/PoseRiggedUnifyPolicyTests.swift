@@ -444,3 +444,64 @@ final class PoseStandPreferencesLabelsTests: XCTestCase {
                 + "Pose Stand until paused.")
     }
 }
+
+
+final class PoseStandCatalogLabelsTests: XCTestCase {
+    func testTypedKeysMatchLabelKeys() {
+        let typed = [
+            L10n.World.poseStandTitle, L10n.World.poseStandOn,
+            L10n.World.poseStandOff,
+            L10n.World.poseStandAoPaused,
+            L10n.World.poseStandAutoStand,
+            L10n.World.poseStandHudAoHint,
+            L10n.World.poseStandStanceTPose,
+            L10n.World.poseStandStanceArmsDownward,
+            L10n.World.poseStandStanceArmsForward,
+            L10n.World.poseStandStanceArmsStraight,
+            L10n.World.poseStandStanceArmsUpward,
+            L10n.World.poseStandStanceNeutralStand,
+            L10n.World.poseStandStanceNeutralSit,
+        ]
+        XCTAssertEqual(
+            Set(typed.map(\.rawValue)),
+            Set(PoseStandLabels.keys))
+        for key in typed {
+            XCTAssertTrue(
+                L10n.World.allKeys.contains(key),
+                key.rawValue)
+        }
+    }
+
+    func testStanceLabelsOverrideAndDegrade() {
+        let labels = PoseStandLabels(lookup: { key in
+            switch key {
+            case "world_pose_stand_stance_arms_downward":
+                return "Arme runter"
+            case "world_pose_stand_stance_neutral_sit":
+                return key
+            default: return nil
+            }
+        })
+        XCTAssertEqual(
+            labels.stanceLabel(.armsDownward),
+            "Arme runter")
+        XCTAssertEqual(labels.stanceLabel(.neutralSit), "Sit")
+        XCTAssertEqual(labels.stanceLabel(.tPose), "T-Pose")
+        XCTAssertEqual(
+            PoseStandLabels.english.stanceLabel(.neutralStand),
+            "Stand")
+    }
+
+    func testCatalogHintTemplateFormPassesGuard() {
+        let labels = PoseStandLabels(lookup: { key in
+            key == "world_pose_stand_hud_ao_hint"
+                ? "Scripted HUD AO (%@) may override "
+                    + "Pose Stand until paused."
+                : nil
+        })
+        XCTAssertEqual(
+            labels.hudAoHint(hudName: "My AO"),
+            "Scripted HUD AO (My AO) may override "
+                + "Pose Stand until paused.")
+    }
+}

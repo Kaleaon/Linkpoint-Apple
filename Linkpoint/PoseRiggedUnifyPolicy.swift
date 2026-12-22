@@ -797,8 +797,8 @@ final class PoseStandController {
 // PrefsKeyRegistry.kt; 13 world_pose_stand_* strings in
 // values/strings_world.xml, English-only (no locale
 // variants on Android yet), so the English defaults
-// below are verbatim and Localizable.xcstrings entries
-// are still owed. Persistence is app-private
+// below are verbatim; Localizable.xcstrings entries
+// landed in s1754 (English verbatim x11). Persistence is app-private
 // UserDefaults (sandbox, no iCloud sync, foreground
 // reads/writes only -- strict iOS lifecycle), keyed
 // exactly as Android so a future settings export keeps
@@ -882,6 +882,15 @@ struct PoseStandLabels: Equatable {
     var hudAoHintTemplate =
         "Scripted HUD AO (%@) may override Pose Stand "
         + "until paused."
+    var stanceTPose = "T-Pose"
+    var stanceArmsDownward = "Arms Down"
+    var stanceArmsForward = "Arms Forward"
+    var stanceArmsStraight = "Arms Straight"
+    var stanceArmsUpward = "Arms Up"
+    var stanceNeutralStand = "Stand"
+    var stanceNeutralSit = "Sit"
+
+    static let english = PoseStandLabels()
 
     static let keys = [
         "world_pose_stand_title",
@@ -933,13 +942,55 @@ struct PoseStandLabels: Equatable {
         if hint.components(separatedBy: "%@").count == 2 {
             hudAoHintTemplate = hint
         }
+        stanceTPose = field(
+            "world_pose_stand_stance_t_pose",
+            stanceTPose)
+        stanceArmsDownward = field(
+            "world_pose_stand_stance_arms_downward",
+            stanceArmsDownward)
+        stanceArmsForward = field(
+            "world_pose_stand_stance_arms_forward",
+            stanceArmsForward)
+        stanceArmsStraight = field(
+            "world_pose_stand_stance_arms_straight",
+            stanceArmsStraight)
+        stanceArmsUpward = field(
+            "world_pose_stand_stance_arms_upward",
+            stanceArmsUpward)
+        stanceNeutralStand = field(
+            "world_pose_stand_stance_neutral_stand",
+            stanceNeutralStand)
+        stanceNeutralSit = field(
+            "world_pose_stand_stance_neutral_sit",
+            stanceNeutralSit)
+    }
+
+    /// Catalog-backed labels (s1754): resolves the
+    /// world_pose_stand_* keys through L10nKey, with
+    /// the same per-field English degradation.
+    static func localized(
+        in locale: Locale
+    ) -> PoseStandLabels {
+        PoseStandLabels(lookup: { key in
+            L10nKey(rawValue: key)
+                .localized(in: locale)
+        })
     }
 
     /// Android stance strings equal the stance
-    /// shortLabels verbatim (T-Pose / Arms Down / Arms
-    /// Forward / Arms Straight / Arms Up / Stand / Sit).
+    /// shortLabels verbatim in English (T-Pose / Arms
+    /// Down / Arms Forward / Arms Straight / Arms Up /
+    /// Stand / Sit); localized fields override.
     func stanceLabel(_ stance: PoseStandStance) -> String {
-        stance.shortLabel
+        switch stance {
+        case .tPose: return stanceTPose
+        case .armsDownward: return stanceArmsDownward
+        case .armsForward: return stanceArmsForward
+        case .armsStraight: return stanceArmsStraight
+        case .armsUpward: return stanceArmsUpward
+        case .neutralStand: return stanceNeutralStand
+        case .neutralSit: return stanceNeutralSit
+        }
     }
 
     func hudAoHint(hudName: String) -> String {
