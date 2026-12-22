@@ -2133,4 +2133,31 @@ final class AvatarPrefetchCapTests: XCTestCase {
                 selfIdProvider: { nil },
                 hooks: AvatarPrefetchHooks()))
     }
+
+    @MainActor
+    func testInstallBackgroundCacheEngineStartsAndReplaces() {
+        let store = RenderingSettingsStore()
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent(
+                "linkpoint-engine-test-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        let manager = AssetCacheManager(
+            rootDir: tempDir, totalLimitBytes: 1000)
+        let engine = store.installBackgroundCacheEngine(
+            manager: manager)
+        XCTAssertTrue(store.backgroundCacheEngine === engine)
+        XCTAssertTrue(engine.telemetry.running)
+        XCTAssertTrue(
+            store.startAvatarPrefetcher(
+                sceneProvider: { nil },
+                selfIdProvider: { nil },
+                hooks: AvatarPrefetchHooks()))
+        let replacement = store.installBackgroundCacheEngine(
+            manager: manager)
+        XCTAssertFalse(engine.telemetry.running)
+        XCTAssertTrue(replacement.telemetry.running)
+        XCTAssertTrue(
+            store.backgroundCacheEngine === replacement)
+        replacement.stop()
+    }
 }

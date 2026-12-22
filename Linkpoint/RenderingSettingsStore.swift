@@ -570,6 +570,34 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         return true
     }
 
+    /// Creates and starts the background cache
+    /// engine for a freshly set-up cache manager
+    /// (s1746, the engine-creation half owed since
+    /// c901/s1745), replacing any previous engine:
+    /// the old engine is stopped first so its
+    /// write-behind hooks, sweep monitor, and
+    /// avatar prefetcher never outlive their
+    /// account's manager. Starting attaches the
+    /// write-behind hooks and the disk-space
+    /// auto-purge monitor; the avatar prefetcher
+    /// itself still starts only via
+    /// startAvatarPrefetcher above, whose live
+    /// scene adapter + hooks caller remains owed.
+    /// No overview callback is wired: cache
+    /// overview refresh stays with
+    /// cacheOverviewCoordinator.
+    @discardableResult
+    func installBackgroundCacheEngine(
+        manager: AssetCacheManager
+    ) -> BackgroundAssetCacheEngine {
+        backgroundCacheEngine?.stop()
+        let engine = BackgroundAssetCacheEngine(
+            cacheManager: manager)
+        backgroundCacheEngine = engine
+        engine.start()
+        return engine
+    }
+
     /// Pushes the reactive gate into the preloader
     /// without mutating the saved preference: `enabled`
     /// stays the saved value while Data Saver and
@@ -1699,6 +1727,8 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         let expectedGeneration = cacheSessionGeneration
         cacheOperationsCoordinator.cancelPending()
         cacheOverviewCoordinator.reset()
+        backgroundCacheEngine?.stop()
+        backgroundCacheEngine = nil
         cacheManager = nil
         streamingCacheController = nil
         isCacheReady = false
@@ -1754,6 +1784,8 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
                 guard let self, self.cacheSessionGeneration == expectedGeneration else { return }
                 self.streamingCacheController = result.controller
                 self.cacheManager = result.manager
+                self.installBackgroundCacheEngine(
+                    manager: result.manager)
                 self.isCacheReady = true
                 self.cacheOverviewCoordinator.publishPrecomputed(
                     result.overview,
