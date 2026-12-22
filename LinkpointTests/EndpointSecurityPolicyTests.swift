@@ -2002,3 +2002,86 @@ private final class ScriptSourceRedirectMockURLProtocol: URLProtocol {
         stateLock.unlock()
     }
 }
+
+
+final class TrustedGridDomainsTests: XCTestCase {
+    private typealias Policy = TrustedGridDomains
+
+    func testRegistryExactAndSorted() {
+        XCTAssertEqual(Policy.domains, [
+            "lindenlab.com",
+            "secondlife.com",
+            "secondlife.io",
+            "secondlifegrid.net",
+        ])
+    }
+
+    func testExactAndSubdomainTrust() {
+        for host in [
+            "lindenlab.com", "secondlife.com",
+            "secondlife.io", "secondlifegrid.net",
+            "simhost.agni.secondlife.io",
+            "login.agni.lindenlab.com",
+            "a.b.secondlifegrid.net",
+            "xn--nxasmq6b.secondlife.com",
+        ] {
+            XCTAssertTrue(Policy.isTrustedHost(host), host)
+        }
+    }
+
+    func testNormalization() {
+        XCTAssertTrue(Policy.isTrustedHost(
+            "  SIMHOST.Agni.SecondLife.IO. "))
+        XCTAssertTrue(Policy.isTrustedHost("secondlife.com.."))
+    }
+
+    func testSpoofsReject() {
+        for host in [
+            "evilsecondlife.io",
+            "notsecondlifegrid.net",
+            "secondlife.com.evil.example",
+            "simhost.agni.secondlife.io.evil.example",
+            "secondlife.io.example",
+            "lindenlab.com.evil.example",
+        ] {
+            XCTAssertFalse(Policy.isTrustedHost(host), host)
+        }
+    }
+
+    func testMalformedReject() {
+        for host in [
+            "", "   ", ".secondlife.io",
+            "sim..secondlife.io", "secondlife_io",
+            "[secondlife.io]", "secondlife.io:443",
+            "user@secondlife.io", "secondlife.io/path",
+        ] {
+            XCTAssertFalse(Policy.isTrustedHost(host), host)
+        }
+        XCTAssertFalse(Policy.isTrustedHost(nil))
+        XCTAssertFalse(Policy.isTrustedHost(
+            "secondlife.io\u{0000}"))
+        // Cyrillic lookalike fails closed.
+        XCTAssertFalse(Policy.isTrustedHost(
+            "s\u{0435}condlife.io"))
+    }
+
+    func testParcelMediaCleartextDeniedForAllRegistry() {
+        for host in [
+            "stream.lindenlab.com",
+            "stream.secondlife.com",
+            "simhost.agni.secondlife.io",
+            "a.secondlifegrid.net",
+        ] {
+            XCTAssertFalse(
+                EndpointSecurityPolicy
+                    .isParcelMediaUrlAllowed(
+                        "http://" + host + "/audio"),
+                host)
+        }
+        XCTAssertTrue(
+            EndpointSecurityPolicy.atsExceptionDomains
+                .isEmpty)
+        XCTAssertFalse(
+            EndpointSecurityPolicy.atsAllowsArbitraryLoads)
+    }
+}

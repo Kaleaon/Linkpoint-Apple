@@ -77,6 +77,12 @@ public struct EndpointSecurityPolicy: Equatable, Sendable {
     /// ATS shape already declared in Info.plist; pinned so
     /// a future plist edit cannot silently widen cleartext.
     public static let atsAllowsArbitraryLoads = false
+    /// No per-domain ATS cleartext exceptions are
+    /// declared in Info.plist (s1731): the trusted-
+    /// grid registry denies cleartext in code, it
+    /// never widens ATS.
+    public static let atsExceptionDomains: [String]
+        = []
     /// Media-only ATS exception (`NSAllowsArbitraryLoadsForMedia`):
     /// parcel audio streams are commonly plain HTTP on arbitrary
     /// third-party hosts (SHOUTcast/Icecast) and AVFoundation
@@ -447,11 +453,13 @@ public struct EndpointSecurityPolicy: Equatable, Sendable {
     }
 
     /// Linden Lab grid hosts (Android `isTrustedGridHost`):
-    /// `lindenlab.com` / `secondlife.com` and their subdomains.
+    /// every `TrustedGridDomains` registry domain and
+    /// its subdomains (s1731; previously only
+    /// lindenlab.com / secondlife.com, so cleartext
+    /// parcel media to secondlife.io /
+    /// secondlifegrid.net escaped the denial).
     private static func isTrustedGridHost(_ rawHost: String) -> Bool {
-        let host = normalizedHost(rawHost)
-        return host == "lindenlab.com" || host.hasSuffix(".lindenlab.com")
-            || host == "secondlife.com" || host.hasSuffix(".secondlife.com")
+        TrustedGridDomains.isTrustedHost(rawHost)
     }
 
     /// Capability-map filtering (Android `Caps`): entries
@@ -1103,5 +1111,74 @@ public final class EndpointPolicySessionHolder: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return (policy, session, pinnedTransport)
+    }
+}
+
+// Mirror cycle 882 (iOS): TrustedGridDomains registry.
+// Android core TrustedGridDomains.kt (<=1eea9094, contract
+// read live c880): canonical official Linden Lab / Second
+// Life domain suffixes shared by EndpointPolicy trust,
+// GridPlatform detection and the Android cleartext-denial
+// parity test, so code checks and platform rules cannot
+// drift. iOS had no implementation (c880 code search; only
+// a SESSION-1716 docs mention).
+// iOS parameters (translation, never copy): single window,
+// touch login sheet; Info.plist declares no ATS
+// NSExceptionDomains (media-only arbitrary loads, scoped
+// in code), so parity is the pinned empty exception set
+// `EndpointSecurityPolicy.atsExceptionDomains`, never a
+// per-domain cleartext widening; trust failure surfaces
+// as the existing
+// endpoint-security error in the presenting sheet, never a
+// "trusted" badge, never a modal steal. Hosts normally
+// arrive from Foundation URL parsing (already IDNA/
+// punycode); raw user-typed grid hosts are checked on
+// submit, not per keystroke.
+// Guarded divergences from Android (c880 defects 1+3):
+// bracketed hosts never trust (brackets are IPv6-literal
+// syntax, never a DNS suffix), and any character outside
+// [a-z0-9.-] after ASCII folding rejects, so embedded
+// control/NUL/underscore/Unicode lookalikes fail closed.
+enum TrustedGridDomains {
+    // Alphabetical, lowercase, no leading dot (Android
+    // linkedSetOf order preserved for parity diffing).
+    static let domains: [String] = [
+        "lindenlab.com",
+        "secondlife.com",
+        "secondlife.io",
+        "secondlifegrid.net",
+    ]
+
+    static func isTrustedHost(_ rawHost: String?) -> Bool {
+        guard let rawHost else { return false }
+        // Trim surrounding whitespace, ASCII-fold case
+        // (never locale-sensitive: Turkish-i class bug),
+        // strip trailing root dot(s).
+        var host = rawHost.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        host = String(host.unicodeScalars.map { scalar in
+            if scalar.value >= 65, scalar.value <= 90 {
+                return Character(
+                    UnicodeScalar(scalar.value + 32)!)
+            }
+            return Character(scalar)
+        })
+        while host.hasSuffix(".") { host.removeLast() }
+        guard !host.isEmpty,
+              !host.hasPrefix("."),
+              !host.contains("..")
+        else { return false }
+        // Fail closed on brackets, controls, underscores,
+        // percent escapes and non-ASCII lookalikes.
+        for scalar in host.unicodeScalars {
+            let v = scalar.value
+            let ok = (v >= 97 && v <= 122)
+                || (v >= 48 && v <= 57)
+                || v == 45 || v == 46
+            if !ok { return false }
+        }
+        return domains.contains { domain in
+            host == domain || host.hasSuffix("." + domain)
+        }
     }
 }
