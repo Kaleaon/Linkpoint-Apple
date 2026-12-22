@@ -6902,7 +6902,7 @@ struct TerrainRawXferErrorLabels: Equatable {
 // template per-field to English.
 // Caller wiring (Rez Studio Plan wizard outcomes) is
 // still owed -- no rez packet path invented here.
-enum StudioPlanParseFailure: Equatable {
+enum StudioPlanParseFailure: Equatable, Error {
     case emptyFile
     case invalidJson
     case unsupportedSchemaVersion(
@@ -7433,18 +7433,12 @@ enum StudioPlanPreflightPolicy {
 
 // MARK: - Studio plan envelope (session 1771)
 
-/// Typed `.pfs` parse failures — Android
-/// `StudioPlanParseFailure` (StudioPlanRezzer.kt:114-120
-/// @0c5697a4), case for case. The wizard renders these
-/// through the c916 failure labels; raw parser prose
-/// never reaches the sheet.
-enum StudioPlanParseFailure: Equatable, Error {
-    case emptyFile
-    case invalidJson
-    case unsupportedSchemaVersion(version: Int, expectedVersion: Int)
-    case rootIndexOutOfRange(rootIndex: Int, primCount: Int)
-    case invalidLocalTextureId
-}
+// Typed `.pfs` parse failures are the single
+// `StudioPlanParseFailure` above with the c916 failure
+// labels (Android StudioPlanRezzer.kt:114-120); the
+// envelope/prim codecs return it directly so the wizard
+// renders labels, never raw parser prose. (s1773 removed
+// a duplicate definition that broke compilation.)
 
 /// Embedded local texture payload inside a `.pfs` plan —
 /// Android `StudioPlanLocalTexture` (kt:47-63).
@@ -8233,5 +8227,84 @@ enum StudioPlanPrimBodyCodec {
               String(cString: number.objCType) == "c"
         else { return nil }
         return number.boolValue
+    }
+}
+
+
+// MARK: - Studio plan full decode (session 1773)
+
+/// A fully decoded `.pfs` studio plan — Android
+/// `StudioPlan` (StudioPlanRezzer.kt:82-111): envelope
+/// name/root/local textures plus every prim body. This
+/// is the value the wizard preflights and the rez
+/// coordinator consumes; neither half alone may rez.
+struct StudioPlan: Equatable {
+    let name: String
+    let prims: [StudioPlanPrimBody]
+    let rootIndex: Int
+    let localTextures: [StudioPlanLocalTexture]
+
+    /// Distinct synthetic local texture UUIDs referenced
+    /// across all prim faces and spotlights, in first-
+    /// reference order — Android
+    /// `referencedLocalTextureIds()` (kt:89-110): per
+    /// prim, default face, explicit faces, then the
+    /// spotlight texture. Android iterates its face map
+    /// in insertion order; the iOS dictionary has lost
+    /// that order, so explicit faces scan ascending by
+    /// index (same set, deterministic order — flagged).
+    func referencedLocalTextureIds() -> [UUID] {
+        var seen: [UUID] = []
+        func note(_ id: UUID) {
+            if LocalTextureRegistry.isLocalTextureId(id),
+               !seen.contains(id) {
+                seen.append(id)
+            }
+        }
+        for prim in prims {
+            if let textures = prim.textures {
+                note(textures.defaultFace.textureId)
+                for faceIndex in textures.faces.keys.sorted() {
+                    if let face = textures.faces[faceIndex] {
+                        note(face.textureId)
+                    }
+                }
+            }
+            if let spotlight = prim.lightImage?.texture {
+                note(spotlight)
+            }
+        }
+        return seen
+    }
+}
+
+/// Full `.pfs` decode — Android `StudioPlanCodec.parse`
+/// (kt:141-183) assembled from the envelope and prim-
+/// body halves. Android parses prim bodies before the
+/// root-index and local-texture checks, so a file
+/// failing both a prim body and the root/textures
+/// reports the prim failure first; that order is kept
+/// here by running the prim codec first.
+enum StudioPlanCodec {
+    static func parse(
+        _ rawJson: String
+    ) -> Result<StudioPlan, StudioPlanParseFailure> {
+        let prims: [StudioPlanPrimBody]
+        switch StudioPlanPrimBodyCodec.parse(rawJson) {
+        case .success(let bodies):
+            prims = bodies
+        case .failure(let failure):
+            return .failure(failure)
+        }
+        switch StudioPlanEnvelopeCodec.parse(rawJson) {
+        case .success(let envelope):
+            return .success(StudioPlan(
+                name: envelope.name,
+                prims: prims,
+                rootIndex: envelope.rootIndex,
+                localTextures: envelope.localTextures))
+        case .failure(let failure):
+            return .failure(failure)
+        }
     }
 }

@@ -1706,4 +1706,67 @@ final class StudioPlanPluralLocaleTests: XCTestCase {
                 .failure(.invalidJson), bad)
         }
     }
+
+    func testStudioPlanFullDecodeAndReferencedTextures() {
+        // Synthetic local ids (4c504c54-4c54-4xxx-8xxx-…)
+        // referenced default/face/spotlight, with dupes
+        // and one server texture that must not appear.
+        let a = "4c504c54-4c54-4000-8000-00000000000a"
+        let b = "4c504c54-4c54-4000-8000-00000000000b"
+        let c = "4c504c54-4c54-4000-8000-00000000000c"
+        let json = """
+        {"version":1,"name":"Forge","rootIndex":1,
+         "prims":[
+          {"name":"Root","textures":{
+            "default":{"textureId":"\(a)"},
+            "faces":{"2":{"textureId":"\(b)"},
+                     "0":{"textureId":"\(a)"}}},
+           "lightImage":{"texture":"\(c)"}},
+          {"name":"Child","textures":{
+            "default":{"textureId":
+              "5748decc-f629-461c-9a36-a35a221fe21f"}},
+           "lightImage":{"texture":"\(a)"}}],
+         "localTextures":[
+          {"localTextureId":"\(a)","name":"A",
+           "imageBytesBase64":"aGk="}]}
+        """
+        guard case .success(let plan) =
+            StudioPlanCodec.parse(json) else {
+            XCTFail("full decode failed")
+            return
+        }
+        XCTAssertEqual(plan.name, "Forge")
+        XCTAssertEqual(plan.rootIndex, 1)
+        XCTAssertEqual(plan.prims.map(\.name),
+                       ["Root", "Child"])
+        XCTAssertEqual(plan.localTextures.count, 1)
+        XCTAssertEqual(
+            plan.referencedLocalTextureIds().map(
+                \.uuidString.lowercased),
+            [a, b, c])
+    }
+
+    func testStudioPlanFullDecodeFailureOrder() {
+        // Prim-body failure beats root range (Android
+        // parses prims first, kt:161-173).
+        XCTAssertEqual(
+            StudioPlanCodec.parse(
+                #"{"rootIndex":9,"prims":[{"params":1}]}"#),
+            .failure(.invalidJson))
+        XCTAssertEqual(
+            StudioPlanCodec.parse(
+                #"{"rootIndex":9,"prims":[{}]}"#),
+            .failure(.rootIndexOutOfRange(
+                rootIndex: 9, primCount: 1)))
+        XCTAssertEqual(
+            StudioPlanCodec.parse(
+                #"{"prims":[{}],"localTextures":"#
+                + #"[{"localTextureId":"nope"}]}"#),
+            .failure(.invalidLocalTextureId))
+        // Codec failures render through the c916 labels:
+        // one shared failure type, not two.
+        XCTAssertFalse(
+            StudioPlanFailureLabels.english
+                .message(for: .emptyFile).isEmpty)
+    }
 }
