@@ -4063,13 +4063,20 @@ public struct PrivacyShieldState: Equatable, Sendable {
 
     public var manualEnabled: Bool
     public var screenRecordingActive: Bool
+    /// Android screenshotNoticeVisible (session 1787):
+    /// transient, never persisted; set by a screenshot
+    /// while inactive, cleared on enable/recording.
+    public var screenshotNoticeVisible: Bool
 
     public init(
         manualEnabled: Bool = false,
-        screenRecordingActive: Bool = false
+        screenRecordingActive: Bool = false,
+        screenshotNoticeVisible: Bool = false
     ) {
         self.manualEnabled = manualEnabled
         self.screenRecordingActive = screenRecordingActive
+        self.screenshotNoticeVisible =
+            screenshotNoticeVisible
     }
 
     public var isActive: Bool {
@@ -4182,6 +4189,248 @@ public enum PrivacyShieldToggleLabels {
             || value == key.rawValue
             || value.hasPrefix(
                 "world_quick_prefs_privacy_shield_") {
+            return english
+        }
+        return value
+    }
+}
+
+/// Session 1787: screenshot-notice + header-pill policy,
+/// mirroring Android PrivacyShieldController /
+/// PrivacyShieldPolicy.handleHeaderPillTap and Root.kt
+/// (banner shows iff notice visible && shield inactive).
+public enum PrivacyShieldNoticePolicy {
+    public enum HeaderTapOutcome: Equatable, Sendable {
+        case noOp
+        case disabledManual
+        case showRecordingLockedNotice
+    }
+
+    public static func shouldShowScreenshotBanner(
+        _ state: PrivacyShieldState
+    ) -> Bool {
+        state.screenshotNoticeVisible && !state.isActive
+    }
+
+    /// Android onScreenshotDetected: no-op while active
+    /// or already visible.
+    public static func afterScreenshot(
+        _ state: PrivacyShieldState
+    ) -> PrivacyShieldState {
+        if state.isActive
+            || state.screenshotNoticeVisible {
+            return state
+        }
+        var next = state
+        next.screenshotNoticeVisible = true
+        return next
+    }
+
+    public static func afterDismiss(
+        _ state: PrivacyShieldState
+    ) -> PrivacyShieldState {
+        var next = state
+        next.screenshotNoticeVisible = false
+        return next
+    }
+
+    /// Android setManualEnabled: enabling clears the
+    /// notice; disabling leaves it as-is.
+    public static func afterManualEnabled(
+        _ state: PrivacyShieldState,
+        enabled: Bool
+    ) -> PrivacyShieldState {
+        var next = state
+        next.manualEnabled = enabled
+        if enabled {
+            next.screenshotNoticeVisible = false
+        }
+        return next
+    }
+
+    /// Android onScreenRecordingStateChanged: recording
+    /// starting clears the notice, never the manual pref.
+    public static func afterRecordingChanged(
+        _ state: PrivacyShieldState,
+        recording: Bool
+    ) -> PrivacyShieldState {
+        var next = state
+        next.screenRecordingActive = recording
+        if recording {
+            next.screenshotNoticeVisible = false
+        }
+        return next
+    }
+
+    /// Android handleHeaderPillTap outcome table.
+    public static func headerTapOutcome(
+        _ state: PrivacyShieldState
+    ) -> HeaderTapOutcome {
+        if !state.isActive {
+            return .noOp
+        }
+        if state.screenRecordingActive {
+            return .showRecordingLockedNotice
+        }
+        return .disabledManual
+    }
+}
+
+/// Session 1787: header-pill + screenshot-banner labels
+/// (Android PrivacyShieldBanner.kt,
+/// privacy_shield_topbar_* / _screenshot_banner_*),
+/// per-field English degradation like the toggle labels.
+public enum PrivacyShieldBannerLabels {
+    public static let englishScreenshotTitle =
+        "Screenshot detected"
+    public static let englishScreenshotBody =
+        "Privacy Shield is off. Enable it to mask "
+        + "balances, region names, and chat previews."
+    public static let englishScreenshotEnable = "Enable"
+    public static let englishPillContentDescription =
+        "Privacy Shield"
+    public static let englishPillLabel = "Shield"
+    public static let englishRecordingAction =
+        "Show screen recording protection status"
+    public static let englishRecordingLocked =
+        "Privacy Shield stays active automatically "
+        + "while screen recording is in progress."
+    public static let englishStateActive = "Active"
+    public static let englishStateRecording =
+        "Active while screen recording"
+    public static let englishTurnOffAction =
+        "Turn off Privacy Shield"
+    public static let englishDismiss = "Dismiss"
+
+    public static func screenshotTitle(
+        in locale: Locale
+    ) -> String {
+        resolve(
+            L10n.Shell.PrivacyShield.screenshotBannerTitle,
+            englishScreenshotTitle, locale)
+    }
+
+    public static func screenshotBody(
+        in locale: Locale
+    ) -> String {
+        resolve(
+            L10n.Shell.PrivacyShield.screenshotBannerBody,
+            englishScreenshotBody, locale)
+    }
+
+    public static func screenshotEnable(
+        in locale: Locale
+    ) -> String {
+        resolve(
+            L10n.Shell.PrivacyShield
+                .screenshotBannerEnable,
+            englishScreenshotEnable, locale)
+    }
+
+    public static func pillContentDescription(
+        in locale: Locale
+    ) -> String {
+        resolve(
+            L10n.Shell.PrivacyShield.topbarPillCd,
+            englishPillContentDescription, locale)
+    }
+
+    public static func pillLabel(
+        in locale: Locale
+    ) -> String {
+        resolve(
+            L10n.Shell.PrivacyShield.topbarPillLabel,
+            englishPillLabel, locale)
+    }
+
+    public static func recordingLocked(
+        in locale: Locale
+    ) -> String {
+        resolve(
+            L10n.Shell.PrivacyShield
+                .topbarRecordingLockedSnackbar,
+            englishRecordingLocked, locale)
+    }
+
+    public static func dismiss(
+        in locale: Locale
+    ) -> String {
+        resolve(
+            L10n.Common.dismiss, englishDismiss, locale)
+    }
+
+    /// Android pill stateDescription selection.
+    public static func pillStateDescription(
+        _ state: PrivacyShieldState,
+        in locale: Locale
+    ) -> String {
+        pillStateDescription(state) {
+            $0.localized(in: locale)
+        }
+    }
+
+    static func pillStateDescription(
+        _ state: PrivacyShieldState,
+        localized: (L10nKey) -> String
+    ) -> String {
+        if state.screenRecordingActive {
+            return resolve(
+                L10n.Shell.PrivacyShield
+                    .topbarStateRecording,
+                englishStateRecording, localized)
+        }
+        return resolve(
+            L10n.Shell.PrivacyShield.topbarStateActive,
+            englishStateActive, localized)
+    }
+
+    /// Android pill click-action label selection.
+    public static func pillActionLabel(
+        _ state: PrivacyShieldState,
+        in locale: Locale
+    ) -> String {
+        pillActionLabel(state) {
+            $0.localized(in: locale)
+        }
+    }
+
+    static func pillActionLabel(
+        _ state: PrivacyShieldState,
+        localized: (L10nKey) -> String
+    ) -> String {
+        if state.screenRecordingActive {
+            return resolve(
+                L10n.Shell.PrivacyShield
+                    .topbarRecordingAction,
+                englishRecordingAction, localized)
+        }
+        return resolve(
+            L10n.Shell.PrivacyShield
+                .topbarTurnOffAction,
+            englishTurnOffAction, localized)
+    }
+
+    static func resolve(
+        _ key: L10nKey,
+        _ english: String,
+        _ locale: Locale
+    ) -> String {
+        resolve(key, english) {
+            $0.localized(in: locale)
+        }
+    }
+
+    static func resolve(
+        _ key: L10nKey,
+        _ english: String,
+        _ localized: (L10nKey) -> String
+    ) -> String {
+        let value = localized(key)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if value.isEmpty
+            || value == key.rawValue
+            || value.hasPrefix("shell.privacy_shield.")
+            || value.hasPrefix("privacy_shield_") {
             return english
         }
         return value

@@ -6007,3 +6007,151 @@ struct RezStudioPlanWizardRootView: View {
         }
     }
 }
+
+/// Session 1787: top-bar Privacy Shield pill (Android
+/// PrivacyShieldHeaderPill): visible only while active,
+/// 48pt target, tap outcome resolved by
+/// PrivacyShieldNoticePolicy at the app root.
+struct PrivacyShieldHeaderPillView: View {
+    let state: PrivacyShieldState
+    let onTap: () -> Void
+    @Environment(\.locale) private var locale
+
+    var body: some View {
+        if state.isActive {
+            Button(action: onTap) {
+                HStack(spacing: 4) {
+                    Image(systemName: "shield.fill")
+                        .accessibilityHidden(true)
+                    Text(
+                        PrivacyShieldBannerLabels
+                            .pillLabel(in: locale))
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 10)
+                .frame(minWidth: 48, minHeight: 48)
+                .background(
+                    Capsule().fill(
+                        Color.accentColor.opacity(0.18)))
+                .overlay(
+                    Capsule().stroke(
+                        Color.accentColor, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(
+                PrivacyShieldBannerLabels
+                    .pillContentDescription(in: locale))
+            .accessibilityValue(
+                PrivacyShieldBannerLabels
+                    .pillStateDescription(
+                        state, in: locale))
+            .accessibilityHint(
+                PrivacyShieldBannerLabels
+                    .pillActionLabel(state, in: locale))
+            .accessibilityIdentifier(
+                "topbar_privacy_shield_pill")
+        }
+    }
+}
+
+/// Session 1787: screenshot-detected banner (Android
+/// PrivacyShieldScreenshotBanner): non-blocking, Enable
+/// writes the manual toggle, dismiss clears the notice.
+struct PrivacyShieldScreenshotBannerView: View {
+    let onEnable: () -> Void
+    let onDismiss: () -> Void
+    @Environment(\.locale) private var locale
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 10) {
+            Image(systemName: "shield.fill")
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(
+                    PrivacyShieldBannerLabels
+                        .screenshotTitle(in: locale))
+                    .font(.subheadline.weight(.semibold))
+                Text(
+                    PrivacyShieldBannerLabels
+                        .screenshotBody(in: locale))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+            Button(
+                PrivacyShieldBannerLabels
+                    .screenshotEnable(in: locale),
+                action: onEnable)
+                .font(.subheadline.weight(.semibold))
+                .frame(minHeight: 48)
+                .accessibilityIdentifier(
+                    "privacy_shield_screenshot_banner_enable")
+            Button(action: onDismiss) {
+                Image(systemName: "xmark")
+                    .frame(minWidth: 48, minHeight: 48)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(
+                PrivacyShieldBannerLabels
+                    .dismiss(in: locale))
+            .accessibilityIdentifier(
+                "privacy_shield_screenshot_banner_dismiss")
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .frame(maxWidth: 460)
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(.regularMaterial))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(
+                    Color.accentColor.opacity(0.65),
+                    lineWidth: 1))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(
+            "privacy_shield_screenshot_banner")
+    }
+}
+
+/// Session 1787: recording-locked notice (Android
+/// privacy_shield_topbar_recording_locked_snackbar),
+/// shown when the pill is tapped while capture forces
+/// the shield on; dismiss only, manual pref untouched.
+struct PrivacyShieldRecordingLockedView: View {
+    let onDismiss: () -> Void
+    @Environment(\.locale) private var locale
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 10) {
+            Image(systemName: "shield.fill")
+                .accessibilityHidden(true)
+            Text(
+                PrivacyShieldBannerLabels
+                    .recordingLocked(in: locale))
+                .font(.caption)
+            Spacer(minLength: 0)
+            Button(action: onDismiss) {
+                Image(systemName: "xmark")
+                    .frame(minWidth: 48, minHeight: 48)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(
+                PrivacyShieldBannerLabels
+                    .dismiss(in: locale))
+            .accessibilityIdentifier(
+                "topbar_privacy_shield_recording_locked_dismiss")
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .frame(maxWidth: 460)
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(.regularMaterial))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(
+            "topbar_privacy_shield_recording_locked")
+    }
+}
+

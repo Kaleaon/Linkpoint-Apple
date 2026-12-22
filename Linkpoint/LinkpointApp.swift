@@ -99,6 +99,11 @@ private struct LinkpointAccessibilityEnvironmentBridge<Content: View>: View {
 /// this repo report no capture -- disclosed.
 private struct PrivacyShieldScreenCaptureObserver: ViewModifier {
     @Binding var isScreenCaptured: Bool
+    /// Session 1787: screenshot-detected feed (Android
+    /// ScreenCaptureCallback; iOS
+    /// userDidTakeScreenshotNotification, after the fact
+    /// and never blocking -- disclosed).
+    var onScreenshot: () -> Void = {}
 
     func body(content: Content) -> some View {
         #if os(iOS) && canImport(UIKit)
@@ -109,6 +114,11 @@ private struct PrivacyShieldScreenCaptureObserver: ViewModifier {
                         for: UIScreen
                             .capturedDidChangeNotification)
                 ) { _ in refresh() }
+                .onReceive(
+                    NotificationCenter.default.publisher(
+                        for: UIApplication
+                            .userDidTakeScreenshotNotification)
+                ) { _ in onScreenshot() }
         #else
             content
         #endif
@@ -146,11 +156,18 @@ struct LinkpointApp: App {
     @AppStorage(PrivacyShieldState.manualDefaultsKey)
     private var privacyShieldManualEnabled = false
     @State private var isScreenCaptured = false
+    /// Transient screenshot notice + recording-locked
+    /// notice (session 1787; never persisted).
+    @State private var screenshotNoticeVisible = false
+    @State private var recordingLockedNoticeVisible =
+        false
 
     private var privacyShieldState: PrivacyShieldState {
         PrivacyShieldState(
             manualEnabled: privacyShieldManualEnabled,
-            screenRecordingActive: isScreenCaptured)
+            screenRecordingActive: isScreenCaptured,
+            screenshotNoticeVisible:
+                screenshotNoticeVisible)
     }
 
     static func loginHeaderAccessibilityIdentifier(forPack pack: String) -> String? {
@@ -280,7 +297,73 @@ struct LinkpointApp: App {
                     .modifier(
                         PrivacyShieldScreenCaptureObserver(
                             isScreenCaptured:
-                                $isScreenCaptured))
+                                $isScreenCaptured,
+                            onScreenshot: {
+                                screenshotNoticeVisible =
+                                    PrivacyShieldNoticePolicy
+                                        .afterScreenshot(
+                                            privacyShieldState)
+                                        .screenshotNoticeVisible
+                            }))
+                    .onChange(
+                        of: privacyShieldManualEnabled
+                    ) { _, enabled in
+                        if enabled {
+                            screenshotNoticeVisible = false
+                        }
+                    }
+                    .onChange(of: isScreenCaptured) {
+                        _, captured in
+                        if captured {
+                            screenshotNoticeVisible = false
+                        }
+                    }
+                    .overlay(alignment: .top) {
+                        VStack(spacing: 8) {
+                            PrivacyShieldHeaderPillView(
+                                state: privacyShieldState
+                            ) {
+                                switch PrivacyShieldNoticePolicy
+                                    .headerTapOutcome(
+                                        privacyShieldState)
+                                {
+                                case .noOp:
+                                    break
+                                case .disabledManual:
+                                    privacyShieldManualEnabled =
+                                        false
+                                case .showRecordingLockedNotice:
+                                    recordingLockedNoticeVisible =
+                                        true
+                                }
+                            }
+                            if PrivacyShieldNoticePolicy
+                                .shouldShowScreenshotBanner(
+                                    privacyShieldState)
+                            {
+                                PrivacyShieldScreenshotBannerView(
+                                    onEnable: {
+                                        privacyShieldManualEnabled =
+                                            true
+                                        screenshotNoticeVisible =
+                                            false
+                                    },
+                                    onDismiss: {
+                                        screenshotNoticeVisible =
+                                            false
+                                    })
+                            }
+                            if recordingLockedNoticeVisible {
+                                PrivacyShieldRecordingLockedView(
+                                    onDismiss: {
+                                        recordingLockedNoticeVisible =
+                                            false
+                                    })
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.top, 8)
+                    }
                     .overlay(alignment: .bottom) {
                         VStack(spacing: 8) {
                             VoiceLiveCaptionOverlayView()

@@ -366,3 +366,87 @@ final class PrivacyShieldToggle1786Tests: XCTestCase {
     }
 }
 
+final class PrivacyShieldBanner1787Tests: XCTestCase {
+    func testHeaderTapOutcomeTable() {
+        typealias Policy = PrivacyShieldNoticePolicy
+        XCTAssertEqual(
+            Policy.headerTapOutcome(PrivacyShieldState()),
+            .noOp)
+        XCTAssertEqual(
+            Policy.headerTapOutcome(
+                PrivacyShieldState(manualEnabled: true)),
+            .disabledManual)
+        XCTAssertEqual(
+            Policy.headerTapOutcome(
+                PrivacyShieldState(
+                    screenRecordingActive: true)),
+            .showRecordingLockedNotice)
+        XCTAssertEqual(
+            Policy.headerTapOutcome(
+                PrivacyShieldState(
+                    manualEnabled: true,
+                    screenRecordingActive: true)),
+            .showRecordingLockedNotice)
+    }
+
+    func testScreenshotNoticeTransitions() {
+        typealias Policy = PrivacyShieldNoticePolicy
+        let noticed = Policy.afterScreenshot(
+            PrivacyShieldState())
+        XCTAssertTrue(noticed.screenshotNoticeVisible)
+        XCTAssertTrue(
+            Policy.shouldShowScreenshotBanner(noticed))
+        // No notice while active; enable/recording clear.
+        XCTAssertFalse(
+            Policy.afterScreenshot(
+                PrivacyShieldState(manualEnabled: true))
+                .screenshotNoticeVisible)
+        XCTAssertFalse(
+            Policy.afterManualEnabled(
+                noticed, enabled: true)
+                .screenshotNoticeVisible)
+        XCTAssertTrue(
+            Policy.afterManualEnabled(
+                noticed, enabled: false)
+                .screenshotNoticeVisible)
+        XCTAssertFalse(
+            Policy.afterRecordingChanged(
+                noticed, recording: true)
+                .screenshotNoticeVisible)
+        XCTAssertFalse(
+            Policy.afterDismiss(noticed)
+                .screenshotNoticeVisible)
+        // Visible but active never shows (Root.kt gate).
+        XCTAssertFalse(
+            Policy.shouldShowScreenshotBanner(
+                PrivacyShieldState(
+                    manualEnabled: true,
+                    screenshotNoticeVisible: true)))
+    }
+
+    func testPillLabelSelectionAndDegradation() {
+        typealias Labels = PrivacyShieldBannerLabels
+        XCTAssertEqual(
+            Labels.pillStateDescription(
+                PrivacyShieldState()) { _ in "" },
+            Labels.englishStateActive)
+        XCTAssertEqual(
+            Labels.pillStateDescription(
+                PrivacyShieldState(
+                    screenRecordingActive: true)
+            ) { $0.rawValue },
+            Labels.englishStateRecording)
+        XCTAssertEqual(
+            Labels.pillActionLabel(
+                PrivacyShieldState(manualEnabled: true)
+            ) { _ in "  Localized action  " },
+            "Localized action")
+        XCTAssertEqual(
+            Labels.pillActionLabel(
+                PrivacyShieldState(
+                    screenRecordingActive: true)
+            ) { _ in "" },
+            Labels.englishRecordingAction)
+    }
+}
+
