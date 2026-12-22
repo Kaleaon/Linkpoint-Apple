@@ -1739,13 +1739,13 @@ final class CommerceInventoryStore {
     func initializeMarketplaceSLM() async -> MarketplaceMerchantStatus {
         guard hasActiveSession else {
             marketplaceMerchantStatus = .unavailable(
-                reason: MarketplaceSlmError.noActiveSession.localizedDescription
+                reason: MarketplaceSlmError.noActiveSession.bannerMessage()
             )
             return marketplaceMerchantStatus
         }
         guard let capURL = marketplaceSlmCapUrl else {
             marketplaceMerchantStatus = .unavailable(
-                reason: MarketplaceSlmError.capabilityUnavailable.localizedDescription
+                reason: MarketplaceSlmError.capabilityUnavailable.bannerMessage()
             )
             return marketplaceMerchantStatus
         }
@@ -1755,7 +1755,7 @@ final class CommerceInventoryStore {
             policy: endpointSecurityPolicy
         ) else {
             marketplaceMerchantStatus = .unavailable(
-                reason: MarketplaceSlmError.invalidCapabilityURL.localizedDescription
+                reason: MarketplaceSlmError.invalidCapabilityURL.bannerMessage()
             )
             return marketplaceMerchantStatus
         }
@@ -1776,7 +1776,9 @@ final class CommerceInventoryStore {
             }
             return status
         } catch {
-            let reason = error.localizedDescription
+            let reason = MarketplaceSlmError
+                .networkError(error.localizedDescription)
+                .bannerMessage()
             marketplaceMerchantStatus = .unavailable(reason: reason)
             marketplaceSyncError = reason
             return marketplaceMerchantStatus
@@ -1824,11 +1826,11 @@ final class CommerceInventoryStore {
             }
             return marketplaceListings(matching: .all)
         } catch let slmError as MarketplaceSlmError {
-            marketplaceSyncError = slmError.localizedDescription
+            marketplaceSyncError = slmError.bannerMessage()
             throw slmError
         } catch {
             let wrapped = MarketplaceSlmError.networkError(error.localizedDescription)
-            marketplaceSyncError = wrapped.localizedDescription
+            marketplaceSyncError = wrapped.bannerMessage()
             throw wrapped
         }
     }
@@ -1881,11 +1883,11 @@ final class CommerceInventoryStore {
             marketplaceListingsByFolderId[folderId] = created
             return created
         } catch let slmError as MarketplaceSlmError {
-            marketplaceSyncError = slmError.localizedDescription
+            marketplaceSyncError = slmError.bannerMessage()
             throw slmError
         } catch {
             let wrapped = MarketplaceSlmError.networkError(error.localizedDescription)
-            marketplaceSyncError = wrapped.localizedDescription
+            marketplaceSyncError = wrapped.bannerMessage()
             throw wrapped
         }
     }
@@ -1908,7 +1910,7 @@ final class CommerceInventoryStore {
             )
             guard validation.isValid else {
                 let err = MarketplaceSlmError.validationFailed(validation.issues)
-                marketplaceSyncError = err.localizedDescription
+                marketplaceSyncError = err.bannerMessage()
                 throw err
             }
             if current.versionFolderId == nil {
@@ -2024,11 +2026,11 @@ final class CommerceInventoryStore {
             }
             marketplaceListingsByFolderId.removeValue(forKey: folderId)
         } catch let slmError as MarketplaceSlmError {
-            marketplaceSyncError = slmError.localizedDescription
+            marketplaceSyncError = slmError.bannerMessage()
             throw slmError
         } catch {
             let wrapped = MarketplaceSlmError.networkError(error.localizedDescription)
-            marketplaceSyncError = wrapped.localizedDescription
+            marketplaceSyncError = wrapped.bannerMessage()
             throw wrapped
         }
     }
@@ -2105,11 +2107,11 @@ final class CommerceInventoryStore {
             marketplaceListingsByFolderId[folderId] = updated
             return updated
         } catch let slmError as MarketplaceSlmError {
-            marketplaceSyncError = slmError.localizedDescription
+            marketplaceSyncError = slmError.bannerMessage()
             throw slmError
         } catch {
             let wrapped = MarketplaceSlmError.networkError(error.localizedDescription)
-            marketplaceSyncError = wrapped.localizedDescription
+            marketplaceSyncError = wrapped.bannerMessage()
             throw wrapped
         }
     }

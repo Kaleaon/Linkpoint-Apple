@@ -425,6 +425,60 @@ enum MarketplaceSlmError: LocalizedError, Equatable, Sendable {
             return message
         }
     }
+
+    /// Typed DirectDelivery failure for the localized
+    /// banner seam (c900, Android 8a6b2179), or nil
+    /// when this case carries its own specific
+    /// user-facing text (no session, not a merchant,
+    /// unassociated/invalid listing, validation
+    /// issues) that the generic DirectDelivery labels
+    /// must not flatten. A capability URL that fails
+    /// endpoint validation means Direct Delivery is
+    /// not usable on this grid (unsupportedGrid); a
+    /// capability the grid does not advertise is
+    /// missingCapability. iOS does not capture an
+    /// HTTP response-body detail, so httpStatus maps
+    /// with nil detail (plain HTTP message, never
+    /// invented prose). networkError maps to the
+    /// generic loadFailed label: raw transport prose
+    /// never reaches the banner, matching Android's
+    /// unknown-throwable fallback.
+    var directDeliveryFailure: DirectDeliveryFailure? {
+        switch self {
+        case .capabilityUnavailable:
+            return .missingCapability
+        case .invalidCapabilityURL:
+            return .unsupportedGrid
+        case .httpStatus(let code):
+            return .httpFailure(
+                statusCode: code, serverDetail: nil)
+        case .invalidResponse:
+            return .invalidResponse
+        case .networkError:
+            return .loadFailed
+        case .noActiveSession, .notMerchant,
+             .listingNotAssociated, .invalidListingId,
+             .validationFailed:
+            return nil
+        }
+    }
+
+    /// Banner text for the listings sheet: localized
+    /// DirectDelivery label when mappable, otherwise
+    /// this error's own specific description.
+    func bannerMessage(
+        labels: DirectDeliveryErrorLabels
+    ) -> String {
+        if let failure = directDeliveryFailure {
+            return labels.message(for: failure)
+        }
+        return errorDescription ?? labels.loadFailed
+    }
+
+    func bannerMessage() -> String {
+        bannerMessage(
+            labels: .localized(in: .current))
+    }
 }
 
 /// Pure request/response builder and capability URL validator for the Second Life

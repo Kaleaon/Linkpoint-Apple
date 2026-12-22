@@ -6473,9 +6473,10 @@ struct TextureRefreshLabels: Equatable {
 // hardcoded English descriptions and networkError(String)
 // raw prose; this seam is the localized presentation
 // layer for the sheet banner (single-window sheet,
-// VoiceOver reads the banner text) -- wiring
-// MarketplaceSlmError cases onto it is the owed caller,
-// not claimed here. Per-field English degradation:
+// VoiceOver reads the banner text); s1743 wired
+// MarketplaceSlmError.bannerMessage() onto it at
+// every marketplaceSyncError assignment. Per-field
+// English degradation:
 // plain fields refuse placeholders, templates must carry
 // exactly their specifiers.
 enum DirectDeliveryFailure: Equatable {
