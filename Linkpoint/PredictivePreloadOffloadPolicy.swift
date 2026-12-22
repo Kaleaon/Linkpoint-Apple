@@ -468,3 +468,49 @@ final class PredictivePreloaderStateGate {
         lastPassMs = 0
     }
 }
+
+
+// MARK: - Reactive preloading policy (mirror cycle 899)
+
+// Android ReactivePreloadingPolicy (48767410, in
+// 561982c6..e722bacb) centralised the effective
+// predictive-preloading decision: saved preference
+// AND not CONSTRAINED tier AND not effective battery
+// saver AND not thermal protection AND not cellular
+// data saver, without mutating the saved preference,
+// plus the avatar-prefetch cap (constrained 8,
+// default 24). iOS gated only on Data Saver
+// (RenderingSettingsStore.effectivePredictive-
+// PreloadingEnabled) and had no constrained cap.
+// This seam is the iOS translation: plain Bool
+// inputs the caller maps from its own tier/power/
+// thermal/data-saver state (no tier type invented
+// here), single-window lifecycle unchanged. Caller
+// wiring in RenderingSettingsStore / prefetch timer
+// still owed, disclosed; seam only, no caller claimed.
+enum ReactivePreloadingPolicy {
+    /// Android CONSTRAINED_PREFETCH_MAX_AVATARS.
+    static let constrainedPrefetchMaxAvatars = 8
+
+    static func effectivePredictivePreloading(
+        savedEnabled: Bool,
+        isConstrainedTier: Bool,
+        effectiveBatterySaver: Bool,
+        thermalProtectionActive: Bool,
+        dataSaverSuspends: Bool
+    ) -> Bool {
+        savedEnabled
+            && !isConstrainedTier
+            && !effectiveBatterySaver
+            && !thermalProtectionActive
+            && !dataSaverSuspends
+    }
+
+    static func avatarPrefetchMaxAvatars(
+        isConstrainedTier: Bool
+    ) -> Int {
+        isConstrainedTier
+            ? constrainedPrefetchMaxAvatars
+            : BackgroundAssetCacheEngine.defaultPrefetchMaxAvatars
+    }
+}

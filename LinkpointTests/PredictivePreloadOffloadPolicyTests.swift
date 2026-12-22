@@ -259,4 +259,47 @@ final class PredictivePreloadOffloadPolicyTests: XCTestCase {
             lastScheduleNs: 0
         ))
     }
+
+
+    // Mirror cycle 899: reactive preloading policy.
+    func testReactivePreloadingRequiresEveryGateClear() {
+        for mask in 0..<32 {
+            let enabled = ReactivePreloadingPolicy
+                .effectivePredictivePreloading(
+                    savedEnabled: mask & 1 != 0,
+                    isConstrainedTier: mask & 2 != 0,
+                    effectiveBatterySaver: mask & 4 != 0,
+                    thermalProtectionActive: mask & 8 != 0,
+                    dataSaverSuspends: mask & 16 != 0)
+            XCTAssertEqual(enabled, mask == 0b00001)
+        }
+    }
+
+    func testReactivePreloadingRestoresWhenGatesClear() {
+        XCTAssertTrue(ReactivePreloadingPolicy
+            .effectivePredictivePreloading(
+                savedEnabled: true,
+                isConstrainedTier: false,
+                effectiveBatterySaver: false,
+                thermalProtectionActive: false,
+                dataSaverSuspends: false))
+        XCTAssertFalse(ReactivePreloadingPolicy
+            .effectivePredictivePreloading(
+                savedEnabled: false,
+                isConstrainedTier: false,
+                effectiveBatterySaver: false,
+                thermalProtectionActive: false,
+                dataSaverSuspends: false))
+    }
+
+    func testAvatarPrefetchCapConstrainedVsDefault() {
+        XCTAssertEqual(
+            ReactivePreloadingPolicy.avatarPrefetchMaxAvatars(
+                isConstrainedTier: true), 8)
+        XCTAssertEqual(
+            ReactivePreloadingPolicy.avatarPrefetchMaxAvatars(
+                isConstrainedTier: false), 24)
+        XCTAssertEqual(
+            BackgroundAssetCacheEngine.defaultPrefetchMaxAvatars, 24)
+    }
 }
