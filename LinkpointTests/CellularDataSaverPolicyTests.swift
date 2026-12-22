@@ -432,3 +432,44 @@ final class CellularDataSaverPolicyTests: XCTestCase {
         XCTAssertEqual(monitor.sessionMeteredBytes, 524_288)
     }
 }
+
+// Session 1742: thermal/Low Power guidance transitions must notify
+// onStateChanged (SessionBridge -> syncDataSaverPolicyToRuntime ->
+// applyDataSaverCaps -> syncPredictivePreloaderGate) so the reactive
+// predictive-preloading gate re-syncs mid-session; unchanged guidance
+// must not fire spurious syncs.
+final class ThermalGuidanceNotificationTests: XCTestCase {
+    @MainActor
+    func testThermalGuidanceChangeNotifiesOnce() {
+        let suiteName = "ThermalGuidanceNotificationTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let monitor = NetworkDataSaverMonitor(
+            defaults: defaults, initialPathState: .unmeteredWiFi)
+        var notifications = 0
+        monitor.onStateChanged = { notifications += 1 }
+
+        let nominal = AppleThermalPowerGovernor.resolve(
+            thermalState: .nominal, isLowPowerModeEnabled: false,
+            nativeRefreshHz: 60)
+        let serious = AppleThermalPowerGovernor.resolve(
+            thermalState: .serious, isLowPowerModeEnabled: false,
+            nativeRefreshHz: 60)
+        let lowPower = AppleThermalPowerGovernor.resolve(
+            thermalState: .nominal, isLowPowerModeEnabled: true,
+            nativeRefreshHz: 60)
+
+        monitor.applyThermalPowerGuidance(nominal)
+        let baseline = notifications
+        monitor.applyThermalPowerGuidance(nominal)
+        XCTAssertEqual(notifications, baseline)
+        monitor.applyThermalPowerGuidance(serious)
+        XCTAssertEqual(notifications, baseline + 1)
+        XCTAssertEqual(monitor.thermalPowerGuidance, serious)
+        monitor.applyThermalPowerGuidance(serious)
+        XCTAssertEqual(notifications, baseline + 1)
+        monitor.applyThermalPowerGuidance(lowPower)
+        XCTAssertEqual(notifications, baseline + 2)
+        XCTAssertTrue(monitor.thermalPowerGuidance.isLowPowerModeEnabled)
+    }
+}

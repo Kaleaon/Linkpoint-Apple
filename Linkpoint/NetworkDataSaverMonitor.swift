@@ -28,9 +28,12 @@ final class NetworkDataSaverMonitor {
     /// Live Apple `ProcessInfo.ThermalState` + Low Power Mode pacing guidance.
     private(set) var thermalPowerGuidance: ThermalPowerPacingGuidance
 
-    /// Callback invoked on MainActor whenever network path, mode, preset, or
-    /// session override changes so `RenderingSettingsStore` and
-    /// `ParcelAudioPlayerController` stay synchronized immediately.
+    /// Callback invoked on MainActor whenever network path, mode, preset,
+    /// session override, or thermal/Low Power guidance changes so
+    /// `RenderingSettingsStore` and `ParcelAudioPlayerController` stay
+    /// synchronized immediately. `SessionBridge` routes it to
+    /// `syncDataSaverPolicyToRuntime()`, which re-applies Data Saver caps
+    /// and re-syncs the reactive predictive-preloading gate (s1741).
     @ObservationIgnored var onStateChanged: (() -> Void)?
 
     @ObservationIgnored private let defaults: UserDefaults
@@ -240,6 +243,21 @@ final class NetworkDataSaverMonitor {
     }
 
     func refreshThermalPowerGuidance(nativeRefreshHz: Float? = nil) {
-        thermalPowerGuidance = AppleThermalPowerGovernor.current(nativeRefreshHz: nativeRefreshHz)
+        applyThermalPowerGuidance(
+            AppleThermalPowerGovernor.current(nativeRefreshHz: nativeRefreshHz))
+    }
+
+    /// Applies freshly resolved thermal/Low Power guidance, notifying
+    /// `onStateChanged` only on an actual change. Before s1742 the
+    /// thermal and Low Power observers refreshed guidance silently, so
+    /// a mid-session thermal-protection or Low Power Mode transition
+    /// never re-synced the reactive predictive-preloading gate until
+    /// some unrelated Data Saver or preference change. Change-only
+    /// notification keeps `startMonitoring()` and settings-appear
+    /// refreshes from firing spurious runtime syncs.
+    func applyThermalPowerGuidance(_ guidance: ThermalPowerPacingGuidance) {
+        guard thermalPowerGuidance != guidance else { return }
+        thermalPowerGuidance = guidance
+        onStateChanged?()
     }
 }
