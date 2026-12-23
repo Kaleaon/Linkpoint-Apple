@@ -8062,11 +8062,14 @@ final class SessionBridge {
     /// executor (true only after the background pause debounce
     /// fires AgentPause, cleared on confirmed AgentResume), online
     /// from the NWPath snapshot when the caller has one, else the
-    /// lifecycle tracker's last known state. No auto-reconnect
-    /// phase or heartbeat source exists in the iOS shell yet, so
-    /// those inputs stay at their policy defaults (idle / false)
-    /// rather than being invented; foreground, logout, and
-    /// background-task expiry already cancel in the controller.
+    /// lifecycle tracker's last known state. The auto-reconnect
+    /// phase is controller-tracked from its auto-relogin loop
+    /// (s1815: scheduled during the relogin delay, attempting
+    /// in flight, exhausted on give-up) and re-syncs on every
+    /// transition; heartbeat still has no iOS source and stays
+    /// false rather than being invented. Foreground, logout,
+    /// and background-task expiry already cancel in the
+    /// controller.
     private func syncKeepaliveScheduleFromBridge(online: Bool? = nil) {
         _ = backgroundController.syncKeepaliveSchedule(
             agentPaused: sitPauseHandoverExecutor.pauseParity.agentPaused,

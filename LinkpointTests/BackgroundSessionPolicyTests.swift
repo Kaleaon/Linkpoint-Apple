@@ -1105,4 +1105,42 @@ final class BackgroundSessionPolicyTests: XCTestCase {
                 agentPaused: false, online: true), .cancel)
         XCTAssertNil(controller.keepaliveScheduleTarget)
     }
+
+    // s1815: controller-tracked auto-reconnect phase feeds the
+    // keepalive sync -- a scheduled backoff reschedules over
+    // keepalive even unpaused, attempting falls back to
+    // keepalive while paused, exhausted with no pause cancels.
+    @MainActor
+    func testAutoReconnectPhaseFeedsKeepaliveSchedule() {
+        let (defaults, suite) = makeIsolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let controller = BackgroundSessionLifecycleController(
+            defaults: defaults,
+            currentConnectionState: { .connected },
+            sleepMs: { _ in }
+        )
+        typealias G = BackgroundGraceReconnectPolicy
+        let keepalive = G.KeepaliveScheduleTarget(
+            mode: .keepalive, delayMs: 25_000)
+        let backoff = G.KeepaliveScheduleTarget(
+            mode: .reconnectBackoff, delayMs: 3_000)
+        controller.handleSceneActivityChanged(.background)
+        XCTAssertEqual(
+            controller.syncKeepaliveSchedule(
+                agentPaused: true, online: true),
+            .arm(keepalive))
+        controller.updateAutoReconnectPhase(.scheduled(delayMs: 3_000))
+        XCTAssertEqual(controller.keepaliveScheduleTarget, backoff)
+        controller.updateAutoReconnectPhase(.attempting)
+        XCTAssertEqual(controller.keepaliveScheduleTarget, keepalive)
+        // Unpaused: keepalive drops, scheduled backoff still arms.
+        XCTAssertEqual(
+            controller.syncKeepaliveSchedule(
+                agentPaused: false, online: true), .cancel)
+        controller.updateAutoReconnectPhase(.scheduled(delayMs: 3_000))
+        XCTAssertEqual(controller.keepaliveScheduleTarget, backoff)
+        controller.updateAutoReconnectPhase(.exhausted)
+        XCTAssertNil(controller.keepaliveScheduleTarget)
+        XCTAssertEqual(controller.autoReconnectPhase, .exhausted)
+    }
 }

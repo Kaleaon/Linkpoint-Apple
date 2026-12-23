@@ -152,6 +152,18 @@ final class BackgroundSessionLifecycleController {
     private(set) var backgroundTaskActive = false
     private(set) var keepaliveScheduleTarget:
         BackgroundGraceReconnectPolicy.KeepaliveScheduleTarget?
+    /// s1815: live auto-reconnect phase from the auto-relogin
+    /// loop below -- `.scheduled` while it sleeps
+    /// `autoReloginDelayMs` before an attempt, `.attempting`
+    /// while a relogin is in flight, `.exhausted` when the
+    /// attempt gate gives up, `.idle` otherwise. This is the
+    /// phase source c955 lacked; heartbeat still has no iOS
+    /// source and stays false rather than being invented.
+    private(set) var autoReconnectPhase:
+        BackgroundGraceReconnectPolicy.AutoReconnectPhase = .idle
+    private var lastKeepaliveAgentPaused = false
+    private var lastKeepaliveOnline = true
+    private var hasKeepaliveInputs = false
     private(set) var isAutoReconnecting = false
     private(set) var reconnectingStatusText = BackgroundSessionPolicy.statusReconnecting
     private(set) var reconnectingAttempt = 0
@@ -415,15 +427,18 @@ final class BackgroundSessionLifecycleController {
         stopped: Bool = false,
         agentPaused: Bool,
         online: Bool = true,
-        autoReconnectPhase: BackgroundGraceReconnectPolicy.AutoReconnectPhase = .idle,
+        autoReconnectPhase: BackgroundGraceReconnectPolicy.AutoReconnectPhase? = nil,
         heartbeatActive: Bool = false
     ) -> BackgroundGraceReconnectPolicy.KeepaliveSyncAction {
+        lastKeepaliveAgentPaused = agentPaused
+        lastKeepaliveOnline = online
+        hasKeepaliveInputs = true
         let next = BackgroundGraceReconnectPolicy.resolveScheduleTarget(
             stopped: stopped,
             connectionState: currentConnectionState(),
             agentPaused: agentPaused,
             online: online,
-            autoReconnectPhase: autoReconnectPhase,
+            autoReconnectPhase: autoReconnectPhase ?? self.autoReconnectPhase,
             inForeground: sceneActivity != .background
         )
         let action = BackgroundGraceReconnectPolicy.keepaliveSyncAction(
@@ -444,6 +459,24 @@ final class BackgroundSessionLifecycleController {
 
     private func cancelKeepaliveSchedule() {
         keepaliveScheduleTarget = nil
+    }
+
+    /// Records a phase transition from the auto-relogin loop
+    /// and re-syncs the keepalive/backoff deadline with the
+    /// last bridge-fed agent-paused/online inputs, so a
+    /// scheduled backoff arms (and an attempt/exhaustion
+    /// releases it) without waiting for the next bridge sync.
+    /// Before any bridge sync there are no known inputs, so
+    /// only the phase is recorded.
+    func updateAutoReconnectPhase(
+        _ phase: BackgroundGraceReconnectPolicy.AutoReconnectPhase
+    ) {
+        autoReconnectPhase = phase
+        guard hasKeepaliveInputs else { return }
+        _ = syncKeepaliveSchedule(
+            agentPaused: lastKeepaliveAgentPaused,
+            online: lastKeepaliveOnline
+        )
     }
 
     private func beginBackgroundGraceTaskIfNeeded() {
@@ -695,6 +728,7 @@ final class BackgroundSessionLifecycleController {
     func cancelAutoRelogin() {
         autoReloginTask?.cancel()
         autoReloginTask = nil
+        updateAutoReconnectPhase(.idle)
         if isAutoReconnecting || reconnectingAttempt != 0 {
             setReloginState(active: false, status: BackgroundSessionPolicy.statusConnected, attempt: 0)
         }
@@ -708,6 +742,9 @@ final class BackgroundSessionLifecycleController {
     private func runAutoReloginLoop(gridKey: String, name: String, secret: String) async {
         defer {
             autoReloginTask = nil
+            if autoReconnectPhase != .exhausted {
+                updateAutoReconnectPhase(.idle)
+            }
         }
 
         for attempt in 0 ... BackgroundSessionPolicy.maxAutoReloginAttempts {
@@ -725,6 +762,7 @@ final class BackgroundSessionLifecycleController {
             )
             switch gate {
             case .giveUp:
+                updateAutoReconnectPhase(.exhausted)
                 setReloginState(active: false, status: BackgroundSessionPolicy.statusConnected, attempt: 0)
                 onReloginGaveUp()
                 return
@@ -737,6 +775,8 @@ final class BackgroundSessionLifecycleController {
                 setReloginState(active: false, status: BackgroundSessionPolicy.statusReconnecting, attempt: 0)
                 return
             case .waitDelayThenLogin:
+                updateAutoReconnectPhase(
+                    .scheduled(delayMs: BackgroundSessionPolicy.autoReloginDelayMs))
                 setReloginState(
                     active: true,
                     status: BackgroundSessionPolicy.statusReconnecting,
@@ -773,6 +813,7 @@ final class BackgroundSessionLifecycleController {
             let request = BackgroundSessionPolicy.ReloginRequest(
                 savePassword: savePasswordPreference(gridKey, name)
             )
+            updateAutoReconnectPhase(.attempting)
             performRelogin(gridKey, name, secret, request)
 
             var waitedMs: Int64 = 0
