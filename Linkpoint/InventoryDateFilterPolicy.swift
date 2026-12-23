@@ -107,11 +107,13 @@ enum InventoryLastLogoffStore {
     static func load(gridKey: String, name: String,
                      defaults: UserDefaults = .standard) -> Int64? {
         guard let raw = AccountUserDefaults.loadString(
-            domain: prefsDomain, gridKey: gridKey, name: name,
-            defaults: defaults),
-            let value = Int64(raw.trimmingCharacters(
-                in: .whitespacesAndNewlines)),
-            value > 0 else {
+                  domain: prefsDomain, gridKey: gridKey, name: name,
+                  defaults: defaults
+              ),
+              let value = Int64(raw.trimmingCharacters(
+                  in: .whitespacesAndNewlines
+              )),
+              value > 0 else {
             return nil
         }
         return value
@@ -128,9 +130,11 @@ enum InventoryLastLogoffStore {
         let text = String(epochSec)
         AccountUserDefaults.saveString(
             text, domain: prefsDomain, gridKey: gridKey, name: name,
-            defaults: defaults)
+            defaults: defaults
+        )
         return AccountUserDefaults.loadString(
             domain: prefsDomain, gridKey: gridKey, name: name,
-            defaults: defaults) == text
+            defaults: defaults
+        ) == text
     }
 }

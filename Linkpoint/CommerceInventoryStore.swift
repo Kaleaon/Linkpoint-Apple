@@ -1016,7 +1016,8 @@ final class CommerceInventoryStore {
         inventoryFavouritesAccount = (gridKey: gridKey, name: name)
         inventoryFavouriteIds = InventoryFavouritesStore.load(gridKey: gridKey, name: name)
         lastLogoffEpochSec = InventoryLastLogoffStore.load(
-            gridKey: gridKey, name: name, defaults: inventoryLogoffDefaults)
+            gridKey: gridKey, name: name, defaults: inventoryLogoffDefaults
+        )
         resolvedLandmarkDestinations = [:]
         spendLedgerAccount = (gridKey: gridKey, name: name)
         persistedSpendLedger = LindenSpendLedgerStore.load(
@@ -7465,7 +7466,8 @@ final class CommerceInventoryStore {
             InventoryLastLogoffStore.save(
                 Int64(Date().timeIntervalSince1970),
                 gridKey: account.gridKey, name: account.name,
-                defaults: inventoryLogoffDefaults)
+                defaults: inventoryLogoffDefaults
+            )
         }
         lastLogoffEpochSec = nil
         sessionLoginEpochSec = nil

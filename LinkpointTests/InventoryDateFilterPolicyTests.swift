@@ -112,30 +112,36 @@ final class InventoryDateFilterPolicyTests: XCTestCase {
         let root = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
         let folder = InventoryFolderInfo(
             id: root, parentId: root, name: "My Inventory",
-            typeDefault: 8, version: 1)
+            typeDefault: 8, version: 1
+        )
         let item = InventoryItemInfo(
             id: UUID(), parentId: root, name: "new", assetType: 6,
             description: "", assetId: nil,
             baseMask: InventoryPermissions.permAll,
             ownerMask: InventoryPermissions.permAll,
-            creationDate: Int32(now - 10))
+            creationDate: Int32(now - 10)
+        )
         let snapshot = InventorySnapshot(
             rootId: root, folders: [root: folder],
-            items: [root: [item]], loaded: [root])
+            items: [root: [item]], loaded: [root]
+        )
         var filter = InventoryFilterState()
         filter.dateFilter = InventoryDateFilter(sinceLogoff: true)
         XCTAssertTrue(InventoryTabsPolicy.matchesFilters(
             state: snapshot, item: item, query: "", filter: filter,
             nowEpochSec: now, lastLogoffEpochSec: now - 100,
-            loginEpochSec: now - 5))
+            loginEpochSec: now - 5
+        ))
         XCTAssertFalse(InventoryTabsPolicy.matchesFilters(
             state: snapshot, item: item, query: "", filter: filter,
             nowEpochSec: now, lastLogoffEpochSec: now - 5,
-            loginEpochSec: nil))
+            loginEpochSec: nil
+        ))
         // No anchor threaded: matches nothing, never everything.
         XCTAssertFalse(InventoryTabsPolicy.matchesFilters(
             state: snapshot, item: item, query: "", filter: filter,
-            nowEpochSec: now))
+            nowEpochSec: now
+        ))
     }
 
     func testLastLogoffStoreRoundTripPerAccount() {
@@ -143,16 +149,21 @@ final class InventoryDateFilterPolicyTests: XCTestCase {
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         XCTAssertNil(InventoryLastLogoffStore.load(
-            gridKey: "agni", name: "Tester", defaults: defaults))
+            gridKey: "agni", name: "Tester", defaults: defaults
+        ))
         XCTAssertFalse(InventoryLastLogoffStore.save(
-            0, gridKey: "agni", name: "Tester", defaults: defaults))
+            0, gridKey: "agni", name: "Tester", defaults: defaults
+        ))
         XCTAssertTrue(InventoryLastLogoffStore.save(
             now - 100, gridKey: "agni", name: "Tester",
-            defaults: defaults))
+            defaults: defaults
+        ))
         XCTAssertEqual(InventoryLastLogoffStore.load(
-            gridKey: "agni", name: "Tester", defaults: defaults),
-            now - 100)
+            gridKey: "agni", name: "Tester", defaults: defaults
+        ),
+        now - 100)
         XCTAssertNil(InventoryLastLogoffStore.load(
-            gridKey: "agni", name: "Other", defaults: defaults))
+            gridKey: "agni", name: "Other", defaults: defaults
+        ))
     }
 }
