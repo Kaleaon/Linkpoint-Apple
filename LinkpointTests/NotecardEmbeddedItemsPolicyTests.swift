@@ -906,4 +906,33 @@ final class NotecardEmbeddedItemsPolicyTests: XCTestCase {
         let afterOutOfRange = NotecardParser.removingInlineMarker(at: -1, from: rawBody)
         XCTAssertEqual(afterOutOfRange, rawBody)
     }
+
+    // s1831: ViewerAsset notecard URL builder mirrors
+    // the gesture builder -- opted-in cleartext cap
+    // validates, strict grid rejects, stale id replaced.
+    func testNotecardViewerAssetURLBuilder() {
+        let assetId = UUID(
+            uuidString: "11111111-2222-3333-4444-555555555555")!
+        let cleartext = "http://sim.example.com:9000/cap/va"
+            + "?notecard_id=00000000-0000-0000-0000-000000000001"
+        let opted = EndpointSecurityPolicy.policyForGrid(
+            key: "custom", localKey: "local", isCustom: true,
+            loginUrl: "https://sim.example.com/",
+            allowCleartextCaps: true, allowInsecureTls: false)
+        XCTAssertEqual(
+            NotecardViewerAssetURL.build(
+                capUrl: cleartext, assetId: assetId, policy: opted)?
+                .absoluteString,
+            "http://sim.example.com:9000/cap/va"
+                + "?notecard_id=11111111-2222-3333-4444-555555555555")
+        XCTAssertNil(
+            NotecardViewerAssetURL.build(
+                capUrl: cleartext, assetId: assetId, policy: .publicOnly))
+        XCTAssertEqual(
+            NotecardViewerAssetURL.build(
+                capUrl: "https://sim.example.com/cap/va",
+                assetId: assetId, policy: .publicOnly)?.absoluteString,
+            "https://sim.example.com/cap/va"
+                + "?notecard_id=11111111-2222-3333-4444-555555555555")
+    }
 }

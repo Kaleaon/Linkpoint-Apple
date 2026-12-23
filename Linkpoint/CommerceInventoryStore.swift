@@ -5934,7 +5934,46 @@ final class CommerceInventoryStore {
             }
             return
         }
-        completion(nil, InventoryBridgeError.noSession)
+        // Session 1831: no injected handler is assigned in
+        // production, so the default path downloads via
+        // the policy holder's bounded pinned transport
+        // (like fetchGestureAsset) instead of failing
+        // with a misleading noSession error.
+        Task {
+            do {
+                let data = try await fetchNotecardAssetData(
+                    assetId: assetId, capUrl: capUrl)
+                completion(NotecardParser.parse(Array(data)), nil)
+            } catch {
+                completion(nil, error)
+            }
+        }
+    }
+
+    /// Default `ViewerAsset` notecard download: policy-
+    /// validated `?notecard_id=` URL, holder `boundedData`
+    /// at the capability cap (cleartext opt-in rides the
+    /// pinned transport, never a raw session), non-2xx
+    /// fails closed.
+    private func fetchNotecardAssetData(
+        assetId: UUID, capUrl: String
+    ) async throws -> Data {
+        guard let url = NotecardViewerAssetURL.build(
+            capUrl: capUrl, assetId: assetId,
+            policy: endpointSecurityPolicy) else {
+            throw InventoryBridgeError.badCapUrl
+        }
+        let request = NotecardFetchSession.makeRequest(url: url)
+        let (data, response) = try await notecardSessionHolder.boundedData(
+            for: request,
+            maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+        )
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200 ..< 300).contains(status) else {
+            throw InventoryBridgeError.notecardUploadFailed(
+                "Notecard fetch failed (HTTP \(status)).")
+        }
+        return data
     }
 
     private func fetchParsedNotecard(assetId: UUID) async throws -> NotecardParser.ParsedNotecard {
@@ -5978,7 +6017,17 @@ final class CommerceInventoryStore {
             }
             return
         }
-        completion(nil, InventoryBridgeError.noSession)
+        // Session 1831: same default bounded download as
+        // fetchNotecard; text stays body-only.
+        Task {
+            do {
+                let data = try await fetchNotecardAssetData(
+                    assetId: assetId, capUrl: capUrl)
+                completion(NotecardParser.parse(Array(data)).bodyText, nil)
+            } catch {
+                completion(nil, error)
+            }
+        }
     }
 
     // MARK: - Asset Upload (Two-Step NewFileAgentInventory HTTP LLSD)

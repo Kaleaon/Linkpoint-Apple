@@ -925,3 +925,34 @@ enum NotecardEmbeddedItemsPolicy {
         sceneActive ? .uploadNow : .deferUntilSceneActive
     }
 }
+
+/// Pure `ViewerAsset` notecard download URL builder
+/// (`?notecard_id=<uuid>`) with `EndpointSecurityPolicy`
+/// enforcement (session 1831), mirroring
+/// `GestureViewerAssetURL`: an opted-in cleartext custom
+/// grid's cap validates, a strict grid rejects it, and a
+/// stale `notecard_id` query item is replaced, never
+/// duplicated.
+enum NotecardViewerAssetURL {
+    static func build(
+        capUrl: String,
+        assetId: UUID,
+        policy: EndpointSecurityPolicy
+    ) -> URL? {
+        let trimmed = capUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              (try? policy.validateUrl(trimmed)) != nil,
+              var components = URLComponents(string: trimmed) else {
+            return nil
+        }
+        var items = components.queryItems ?? []
+        items.removeAll { $0.name == "notecard_id" }
+        items.append(URLQueryItem(name: "notecard_id", value: assetId.uuidString.lowercased()))
+        components.queryItems = items
+        guard let url = components.url,
+              (try? policy.validateUrl(url.absoluteString)) != nil else {
+            return nil
+        }
+        return url
+    }
+}
