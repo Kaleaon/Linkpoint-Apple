@@ -284,4 +284,113 @@ enum BackgroundGraceReconnectPolicy {
             errorMessage: message
         )
     }
+
+    // MARK: - Keepalive / reconnect-backoff schedule target
+
+    /// Android d32692ca `BackgroundKeepaliveScheduler` modes,
+    /// translated to iOS parameters: there is no AlarmManager
+    /// one-shot wakeup on iOS, so the target below is the pure
+    /// decision the finite background-task grace window (and any
+    /// future BGTask seam) consumes -- which deadline the shell
+    /// should hold, reschedule, or drop. It never claims the OS
+    /// will wake a suspended app at that deadline.
+    enum KeepaliveScheduleMode: Equatable {
+        case keepalive
+        case reconnectBackoff
+    }
+
+    /// Mirror of base `AutoReconnectState` phases the scheduler
+    /// distinguishes; only `.scheduled` arms a backoff deadline.
+    enum AutoReconnectPhase: Equatable {
+        case idle
+        case waitingForNetwork
+        case attempting
+        case scheduled(delayMs: Int64)
+        case exhausted
+    }
+
+    struct KeepaliveScheduleTarget: Equatable {
+        let mode: KeepaliveScheduleMode
+        let delayMs: Int64
+    }
+
+    /// Android `BACKGROUND_IDLE_AGENT_UPDATE_INTERVAL_MS`.
+    static let backgroundIdleAgentUpdateIntervalMs: Int64 = 25_000
+
+    /// Android `resolveScheduleTarget`: stopped, offline,
+    /// foregrounded, or logging out cancels everything; a
+    /// scheduled reconnect backoff wins over keepalive (even
+    /// unpaused / disconnected); otherwise connected or
+    /// reconnecting while agent-paused holds the keepalive
+    /// interval. Negative backoff delays clamp to zero.
+    static func resolveScheduleTarget(
+        stopped: Bool,
+        connectionState: BackgroundSessionPolicy.ConnectionState,
+        agentPaused: Bool,
+        online: Bool,
+        autoReconnectPhase: AutoReconnectPhase,
+        inForeground: Bool,
+        intervalMs: Int64 = backgroundIdleAgentUpdateIntervalMs
+    ) -> KeepaliveScheduleTarget? {
+        if stopped || !online || inForeground
+            || connectionState == .loggingOut {
+            return nil
+        }
+        if case .scheduled(let delayMs) = autoReconnectPhase {
+            return KeepaliveScheduleTarget(
+                mode: .reconnectBackoff,
+                delayMs: max(0, delayMs))
+        }
+        if (connectionState == .connected
+            || connectionState == .reconnecting) && agentPaused {
+            return KeepaliveScheduleTarget(
+                mode: .keepalive, delayMs: intervalMs)
+        }
+        return nil
+    }
+
+    enum KeepaliveSyncAction: Equatable {
+        case arm(KeepaliveScheduleTarget)
+        case reschedule(KeepaliveScheduleTarget)
+        case keep
+        case cancel
+        case none
+    }
+
+    /// Android `sync`: arm when eligible and unarmed, reschedule
+    /// when the mode or delay changed (a mode change reschedules
+    /// even at an equal delay), keep on a redundant sync, cancel
+    /// immediately when no longer eligible. While a heartbeat is
+    /// actively running Android neither arms nor reschedules;
+    /// eligibility loss still cancels.
+    static func keepaliveSyncAction(
+        current: KeepaliveScheduleTarget?,
+        next: KeepaliveScheduleTarget?,
+        heartbeatActive: Bool
+    ) -> KeepaliveSyncAction {
+        guard let next else {
+            return current == nil ? .none : .cancel
+        }
+        if heartbeatActive {
+            return .keep
+        }
+        guard let current else {
+            return .arm(next)
+        }
+        return current == next ? .keep : .reschedule(next)
+    }
+
+    /// Android d32692ca immediate pause: a session that connects
+    /// while backgrounded via auto-reconnect, or with a preserved
+    /// reconnect snapshot, pauses at once (AgentPause, no grace
+    /// delay); a foreground (re)connect never pauses this way,
+    /// and an ordinary backgrounded first connect keeps its
+    /// existing grace-timer path.
+    static func immediateBackgroundPause(
+        inForeground: Bool,
+        isAutoReconnect: Bool,
+        reconnectSnapshotActive: Bool
+    ) -> Bool {
+        !inForeground && (isAutoReconnect || reconnectSnapshotActive)
+    }
 }

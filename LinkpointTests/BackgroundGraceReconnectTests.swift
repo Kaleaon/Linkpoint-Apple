@@ -165,4 +165,110 @@ final class BackgroundGraceReconnectTests: XCTestCase {
         XCTAssertFalse(fatal.needsMfa)
         XCTAssertFalse(context?.hasPassword ?? true)
     }
+
+    func testKeepaliveScheduleTargetMirrorsAndroidBackoff() {
+        typealias CS = BackgroundSessionPolicy.ConnectionState
+        func target(
+            _ state: CS, paused: Bool = false, online: Bool = true,
+            phase: P.AutoReconnectPhase = .idle,
+            foreground: Bool = false, stopped: Bool = false
+        ) -> P.KeepaliveScheduleTarget? {
+            P.resolveScheduleTarget(
+                stopped: stopped, connectionState: state,
+                agentPaused: paused, online: online,
+                autoReconnectPhase: phase, inForeground: foreground)
+        }
+        // Scheduled backoff arms even disconnected + unpaused.
+        XCTAssertEqual(
+            target(.disconnected, phase: .scheduled(delayMs: 2_000)),
+            P.KeepaliveScheduleTarget(
+                mode: .reconnectBackoff, delayMs: 2_000))
+        XCTAssertEqual(
+            target(.disconnected, phase: .scheduled(delayMs: -5))?.delayMs, 0)
+        // Backoff wins over keepalive.
+        XCTAssertEqual(
+            target(.connected, paused: true,
+                   phase: .scheduled(delayMs: 4_000))?.mode,
+            .reconnectBackoff)
+        // Paused connected/reconnecting holds the 25 s interval.
+        XCTAssertEqual(
+            target(.connected, paused: true),
+            P.KeepaliveScheduleTarget(mode: .keepalive, delayMs: 25_000))
+        XCTAssertEqual(target(.reconnecting, paused: true)?.mode, .keepalive)
+        XCTAssertNil(target(.connected))
+        // Non-scheduled phases never arm a backoff deadline.
+        for phase in [P.AutoReconnectPhase.idle, .waitingForNetwork,
+                      .attempting, .exhausted] {
+            XCTAssertNil(target(.disconnected, phase: phase))
+        }
+        // Foreground / offline / logout / stopped cancel all.
+        XCTAssertNil(target(.disconnected,
+                            phase: .scheduled(delayMs: 2_000),
+                            foreground: true))
+        XCTAssertNil(target(.connected, paused: true, online: false))
+        XCTAssertNil(target(.loggingOut,
+                            phase: .scheduled(delayMs: 2_000)))
+        XCTAssertNil(target(.connected, paused: true, stopped: true))
+    }
+
+    func testKeepaliveSyncActionArmRescheduleKeepCancel() {
+        let backoff2 = P.KeepaliveScheduleTarget(
+            mode: .reconnectBackoff, delayMs: 2_000)
+        let backoff4 = P.KeepaliveScheduleTarget(
+            mode: .reconnectBackoff, delayMs: 4_000)
+        let keepalive25 = P.KeepaliveScheduleTarget(
+            mode: .keepalive, delayMs: 25_000)
+        let backoff25 = P.KeepaliveScheduleTarget(
+            mode: .reconnectBackoff, delayMs: 25_000)
+        XCTAssertEqual(
+            P.keepaliveSyncAction(
+                current: nil, next: backoff2, heartbeatActive: false),
+            .arm(backoff2))
+        XCTAssertEqual(
+            P.keepaliveSyncAction(
+                current: backoff2, next: backoff2, heartbeatActive: false),
+            .keep)
+        XCTAssertEqual(
+            P.keepaliveSyncAction(
+                current: backoff2, next: backoff4, heartbeatActive: false),
+            .reschedule(backoff4))
+        // Mode change reschedules even at an equal delay.
+        XCTAssertEqual(
+            P.keepaliveSyncAction(
+                current: backoff25, next: keepalive25,
+                heartbeatActive: false),
+            .reschedule(keepalive25))
+        XCTAssertEqual(
+            P.keepaliveSyncAction(
+                current: backoff2, next: nil, heartbeatActive: false),
+            .cancel)
+        XCTAssertEqual(
+            P.keepaliveSyncAction(
+                current: nil, next: nil, heartbeatActive: false),
+            .none)
+        // Active heartbeat blocks arm/reschedule, not cancel.
+        XCTAssertEqual(
+            P.keepaliveSyncAction(
+                current: backoff2, next: backoff4, heartbeatActive: true),
+            .keep)
+        XCTAssertEqual(
+            P.keepaliveSyncAction(
+                current: backoff2, next: nil, heartbeatActive: true),
+            .cancel)
+    }
+
+    func testImmediateBackgroundPauseOnAutoReconnect() {
+        XCTAssertTrue(P.immediateBackgroundPause(
+            inForeground: false, isAutoReconnect: true,
+            reconnectSnapshotActive: false))
+        XCTAssertTrue(P.immediateBackgroundPause(
+            inForeground: false, isAutoReconnect: false,
+            reconnectSnapshotActive: true))
+        XCTAssertFalse(P.immediateBackgroundPause(
+            inForeground: true, isAutoReconnect: true,
+            reconnectSnapshotActive: true))
+        XCTAssertFalse(P.immediateBackgroundPause(
+            inForeground: false, isAutoReconnect: false,
+            reconnectSnapshotActive: false))
+    }
 }
