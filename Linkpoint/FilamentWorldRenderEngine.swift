@@ -2598,6 +2598,14 @@
 
             let syncStartNs = Int64(DispatchTime.now().uptimeNanoseconds)
 
+            // Residency frame (session 1835): used-this-frame
+            // means resolved/uploaded during this tick, so
+            // the upload driver's budget eviction has real
+            // LRU victims. Unused-eviction is deliberately
+            // not driven per frame (resolves are rebuild-
+            // time, not per-frame binds).
+            textureUploadDriver.beginResidencyFrame()
+
             // Pump bounded streamed 2D texture uploads on the main/Filament thread
             pumpAndUploadTextures()
 
@@ -5229,6 +5237,12 @@
                     guard let self else { return }
                     self.rebindTextureReferences(for: id, to: self.whiteTexture2D, enabled: false)
                     self.bridge.destroy(texture)
+                },
+                flushAndWait: { [weak self] in
+                    guard let self, !self.isDestroyed else { return true }
+                    return self.bridge.flushAndWait(
+                        withTimeoutNs: UInt64(
+                            SwapChainLifecycle.surfaceDestroyFlushTimeoutNs))
                 }
             )
         }

@@ -1918,6 +1918,47 @@ final class WorldRenderEngineTests: XCTestCase {
         XCTAssertEqual(flushCalls, 2)
     }
 
+    func testResidencyAdmissionFlushGateDefersUpload() {
+        // Session 1835: budget/count-cap evictions destroy
+        // resident textures, so admission flushes first; a
+        // timeout defers (nil) with accounting preserved,
+        // and no victims means no flush.
+        let driver = WorldTextureUploadDriver<String>(
+            maxTexturePoolBytes: 1024 * 1024,
+            maxResidentGpuTextures: 2,
+            maxGpuTextureUploadsPerFrame: 4
+        )
+        driver.residency.budgetBytes = 32
+        let texA = UUID()
+        let texB = UUID()
+        driver.residency.noteUpload(id: texA, levelSizes: [16])
+        driver.residency.noteUpload(id: texB, levelSizes: [16])
+        driver.beginResidencyFrame()
+
+        var flushCalls = 0
+        let deferred = driver.prepareResidencyAdmission(
+            incomingBytes: 16,
+            flushAndWait: { flushCalls += 1; return false })
+        XCTAssertNil(deferred)
+        XCTAssertEqual(flushCalls, 1)
+        XCTAssertEqual(driver.residency.textureCount, 2)
+        XCTAssertEqual(driver.residency.textureBytesUsed, 32)
+
+        let admitted = driver.prepareResidencyAdmission(
+            incomingBytes: 16,
+            flushAndWait: { flushCalls += 1; return true })
+        XCTAssertEqual(admitted, [texA])
+        XCTAssertEqual(driver.residency.textureCount, 1)
+        XCTAssertEqual(driver.residency.textureBytesUsed, 16)
+
+        // Within budget and under the count cap: no flush.
+        let clean = driver.prepareResidencyAdmission(
+            incomingBytes: 16,
+            flushAndWait: { flushCalls += 1; return true })
+        XCTAssertEqual(clean, [])
+        XCTAssertEqual(flushCalls, 2)
+    }
+
     func testWorldCameraMathAvatarRigModelMatrix() {
         let avatar = WorldRenderPrim(
             localId: 42,
