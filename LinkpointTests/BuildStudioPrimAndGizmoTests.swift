@@ -2350,3 +2350,73 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
         closures?.onCancelRez()
     }
 }
+
+/// Mirror cycle 975: c974 staged tests landed with the
+/// policy. Rez caller wiring still owed. UNVERIFIED.
+final class StudioPlanLocalTexturePromotionTests: XCTestCase {
+    private func localId(_ suffix: String) -> UUID {
+        // Synthetic local namespace (4c504c54-4c54-4...).
+        UUID(uuidString: "4c504c54-4c54-4\(suffix)")!
+    }
+
+    func testEmptyReferencedIsNotNeeded() async {
+        var uploads = 0
+        let outcome = await StudioPlanLocalTexturePromotion.run(
+            referenced: [],
+            upload: { _ in uploads += 1; return UUID() },
+            promote: { _, _ in }
+        )
+        XCTAssertEqual(outcome, .notNeeded)
+        XCTAssertTrue(outcome.mayRez)
+        XCTAssertEqual(uploads, 0)
+    }
+
+    func testPromotesInOrderDeduped() async {
+        let a = localId("001-8001-000000000001")
+        let b = localId("002-8002-000000000002")
+        let serverA = UUID()
+        let serverB = UUID()
+        var promoted: [UUID] = []
+        let outcome = await StudioPlanLocalTexturePromotion.run(
+            referenced: [a, b, a],
+            upload: { $0 == a ? serverA : serverB },
+            promote: { local, _ in promoted.append(local) }
+        )
+        XCTAssertEqual(promoted, [a, b])
+        XCTAssertEqual(
+            outcome,
+            .promoted([
+                .init(localId: a, serverAssetId: serverA),
+                .init(localId: b, serverAssetId: serverB),
+            ])
+        )
+        XCTAssertEqual(outcome.remaining(referenced: [a, b]), [])
+    }
+
+    func testFailureStopsAndBlocksRez() async {
+        let a = localId("001-8001-000000000001")
+        let b = localId("002-8002-000000000002")
+        let c = localId("003-8003-000000000003")
+        var promoted: [UUID] = []
+        let outcome = await StudioPlanLocalTexturePromotion.run(
+            referenced: [a, b, c],
+            upload: { $0 == a ? UUID() : nil },
+            promote: { local, _ in promoted.append(local) }
+        )
+        XCTAssertEqual(promoted, [a])
+        XCTAssertFalse(outcome.mayRez)
+        XCTAssertEqual(outcome.remaining(referenced: [a, b, c]), [b, c])
+    }
+
+    func testSyntheticServerIdNeverPromoted() async {
+        let a = localId("001-8001-000000000001")
+        var promoted = 0
+        let outcome = await StudioPlanLocalTexturePromotion.run(
+            referenced: [a],
+            upload: { _ in self.localId("009-8009-000000000009") },
+            promote: { _, _ in promoted += 1 }
+        )
+        XCTAssertEqual(promoted, 0)
+        XCTAssertFalse(outcome.mayRez)
+    }
+}

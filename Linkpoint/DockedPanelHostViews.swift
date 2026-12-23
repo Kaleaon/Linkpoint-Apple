@@ -7520,3 +7520,100 @@ struct DesktopShortcutSheetView: View {
         )
     }
 }
+
+/// Mirror cycle 975 (iOS; staged c974 under s1839 lock,
+/// landed once s1839/s1840 cleared):
+/// local-texture promotion sequencing for a studio-plan
+/// rez. Today `StudioPlanRezSessionSupplier.rez` fails
+/// closed when a plan references local textures and
+/// upload is requested, even though every piece around
+/// it exists: `StudioPlan.referencedLocalTextureIds()`
+/// (first-reference order), the quote seam
+/// (`quoteStudioPlanLocalTextures`), the upload verb
+/// (`uploadAsset`), and promotion
+/// (`CommerceInventoryStore.promoteLocalTexture`, which
+/// rebinds bound faces and evicts the local GPU entry).
+/// This policy is only the sequencing between them, in
+/// iOS parameters: single-window sheet caller, injected
+/// closures, no protocol behaviour invented. The caller
+/// uploads each referenced local texture (quote first,
+/// as the wizard already does), promotes it the moment
+/// its server asset id is confirmed, and only rezzes
+/// when every referenced id has a server mapping --
+/// a synthetic local UUID must never reach the grid
+/// (`LocalTextureRegistry.sanitizeForSimulator` is the
+/// last line of defence, not the plan).
+/// UNVERIFIED-ON-APPLE.
+enum StudioPlanLocalTexturePromotion {
+    struct Mapping: Equatable {
+        var localId: UUID
+        var serverAssetId: UUID
+    }
+
+    enum Outcome: Equatable {
+        /// Plan references no local textures; rez as-is.
+        case notNeeded
+        /// Every referenced id uploaded and promoted, in
+        /// first-reference order. Caller rewrites plan
+        /// texture refs through this mapping, then rezzes.
+        case promoted([Mapping])
+        /// Upload/promotion stopped at `localId`; the
+        /// caller must NOT rez. Mappings completed before
+        /// the failure stay promoted (the server assets
+        /// exist and bound faces already point at them),
+        /// so a retry only needs the unmapped remainder.
+        case failed(localId: UUID, completed: [Mapping])
+
+        var mayRez: Bool {
+            switch self {
+            case .notNeeded, .promoted: return true
+            case .failed: return false
+            }
+        }
+
+        /// Referenced ids still needing upload on a retry.
+        func remaining(referenced: [UUID]) -> [UUID] {
+            switch self {
+            case .notNeeded, .promoted:
+                return []
+            case .failed(_, let completed):
+                let done = Set(completed.map(\.localId))
+                return referenced.filter { !done.contains($0) }
+            }
+        }
+    }
+
+    /// Sequential, first-reference order (the quote
+    /// policy's order, so quoted and uploaded sets line
+    /// up). Duplicate referenced ids upload once.
+    /// `upload` returns the confirmed server asset id, or
+    /// nil on failure; a returned id that is still in
+    /// the synthetic local namespace (or equals the local
+    /// id) is a failure, never promoted -- mirroring
+    /// `LocalTextureRegistry.promoteTexture`'s own guard.
+    /// `promote` is the store verb, called exactly once
+    /// per successful upload, before the next upload.
+    static func run(
+        referenced: [UUID],
+        upload: (UUID) async -> UUID?,
+        promote: (UUID, UUID) -> Void
+    ) async -> Outcome {
+        var seen = Set<UUID>()
+        let ordered = referenced.filter { seen.insert($0).inserted }
+        guard !ordered.isEmpty else { return .notNeeded }
+        var completed: [Mapping] = []
+        for localId in ordered {
+            guard let serverAssetId = await upload(localId),
+                  serverAssetId != localId,
+                  !LocalTextureRegistry.isLocalTextureId(serverAssetId)
+            else {
+                return .failed(localId: localId, completed: completed)
+            }
+            promote(localId, serverAssetId)
+            completed.append(
+                Mapping(localId: localId, serverAssetId: serverAssetId)
+            )
+        }
+        return .promoted(completed)
+    }
+}
