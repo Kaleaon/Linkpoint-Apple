@@ -8,9 +8,10 @@
 // (44pt HIG targets), strict lifecycle (last-logoff / login anchors
 // are session state supplied by the caller, never a background
 // crawl). Foundation-only so LinkpointCore compiles it and
-// LinkpointTests unit-tests it; the filter sheet, the persisted
-// last-logoff stamp, and the inventory list wiring consume these
-// decisions (live wiring owed). No protocol behaviour is invented:
+// LinkpointTests unit-tests it; session 1837 wired the persisted
+// last-logoff stamp and the inventory list pipeline to these
+// decisions; the filter sheet UI + strings are still owed. No
+// protocol behaviour is invented:
 // creationDate is the existing InventoryItemInfo field.
 //
 // Android contract kept: sinceLogoff wins over the age window;
@@ -90,5 +91,50 @@ struct InventoryDateFilter: Equatable {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let value = Int64(trimmed) else { return 0 }
         return Int(min(max(value, 0), Int64(maxAgeUnits)))
+    }
+}
+
+/// Persisted per-account last-logoff stamp (session 1837), the
+/// Since Logoff anchor. Same per-account UserDefaults pattern as
+/// InventoryFavouritesStore (one key per grid + avatar name; no
+/// password or token ever lives here). The stored value is the
+/// decimal epoch second; anything unparseable or non-positive
+/// loads as nil (anchor unavailable — never the Android 0
+/// fallback that matched everything).
+enum InventoryLastLogoffStore {
+    private static let prefsDomain = "inventory.lastLogoff"
+
+    static func load(gridKey: String, name: String,
+                     defaults: UserDefaults = .standard) -> Int64? {
+        guard let raw = AccountUserDefaults.loadString(
+                  domain: prefsDomain, gridKey: gridKey, name: name,
+                  defaults: defaults
+              ),
+              let value = Int64(raw.trimmingCharacters(
+                  in: .whitespacesAndNewlines
+              )),
+              value > 0 else {
+            return nil
+        }
+        return value
+    }
+
+    /// Store the stamp for an account. Returns false for a
+    /// non-positive stamp (nothing written) or unless the stored
+    /// value reads back identical (the cycle-138 hardened-save
+    /// precedent) — the caller never pretends the save landed.
+    @discardableResult
+    static func save(_ epochSec: Int64, gridKey: String, name: String,
+                     defaults: UserDefaults = .standard) -> Bool {
+        guard epochSec > 0 else { return false }
+        let text = String(epochSec)
+        AccountUserDefaults.saveString(
+            text, domain: prefsDomain, gridKey: gridKey, name: name,
+            defaults: defaults
+        )
+        return AccountUserDefaults.loadString(
+            domain: prefsDomain, gridKey: gridKey, name: name,
+            defaults: defaults
+        ) == text
     }
 }
