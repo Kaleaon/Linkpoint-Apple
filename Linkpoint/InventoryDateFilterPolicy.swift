@@ -71,7 +71,8 @@ struct InventoryDateFilter: Equatable {
         if sinceLogoff {
             guard let anchor = Self.sinceLogoffAnchor(
                 lastLogoffEpochSec: lastLogoffEpochSec,
-                loginEpochSec: loginEpochSec) else { return false }
+                loginEpochSec: loginEpochSec
+            ) else { return false }
             return Int64(creationDateSec) >= anchor
         }
         let cutoff = max(nowEpochSec - totalAgeSeconds, 0)

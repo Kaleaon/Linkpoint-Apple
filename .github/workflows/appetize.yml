@@ -229,6 +229,7 @@ jobs:
           repository: Kaleaon/linkpoint-base
           ref: ${{ steps.pin.outputs.sha }}
           path: linkpoint-base
+          fetch-depth: 0
 
       - name: Resolve linkpoint-base commit SHA
         id: base_sha
@@ -576,6 +577,7 @@ jobs:
           repository: Kaleaon/linkpoint-base
           ref: ${{ steps.pin.outputs.sha }}
           path: linkpoint-base
+          fetch-depth: 0
 
       - name: Resolve linkpoint-base commit SHA
         id: base_sha
@@ -806,6 +808,7 @@ jobs:
           repository: Kaleaon/linkpoint-base
           ref: ${{ steps.pin.outputs.sha }}
           path: linkpoint-base
+          fetch-depth: 0
 
       - name: Resolve linkpoint-base commit SHA
         id: base_sha
@@ -987,6 +990,7 @@ jobs:
           repository: Kaleaon/linkpoint-base
           ref: ${{ steps.pin.outputs.sha }}
           path: linkpoint-base
+          fetch-depth: 0
 
       - name: Resolve linkpoint-base commit SHA
         id: base_sha

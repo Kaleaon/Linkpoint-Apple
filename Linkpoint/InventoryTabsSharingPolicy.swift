@@ -83,12 +83,14 @@ struct InventoryFilterState: Equatable {
     var linkFilter: InventoryLinkFilter = .include
     var searchScope: InventorySearchScope = .all
     var includeTrash: Bool = false
+    var dateFilter: InventoryDateFilter = InventoryDateFilter()
 
     var hasActiveItemFilter: Bool {
         assetFilter != .all
             || !permissionFilters.isEmpty
             || creatorFilter != .all
             || linkFilter != .include
+            || dateFilter.isActive
     }
 
     var activeFilterCount: Int {
@@ -96,6 +98,7 @@ struct InventoryFilterState: Equatable {
             + (creatorFilter != .all ? 1 : 0)
             + (linkFilter != .include ? 1 : 0)
             + (searchScope != .all ? 1 : 0)
+            + (dateFilter.isActive ? 1 : 0)
     }
 
     func resettingItemFilters() -> InventoryFilterState {
@@ -105,6 +108,7 @@ struct InventoryFilterState: Equatable {
         next.creatorFilter = .all
         next.linkFilter = .include
         next.searchScope = .all
+        next.dateFilter = InventoryDateFilter()
         return next
     }
 }
@@ -173,7 +177,10 @@ enum InventoryTabsPolicy {
                                item: InventoryItemInfo,
                                query: String,
                                filter: InventoryFilterState,
-                               selfId: UUID? = nil) -> Bool {
+                               selfId: UUID? = nil,
+                               nowEpochSec: Int64 = Int64(Date().timeIntervalSince1970),
+                               lastLogoffEpochSec: Int64? = nil,
+                               loginEpochSec: Int64? = nil) -> Bool {
         switch filter.linkFilter {
         case .include:
             break
@@ -212,6 +219,15 @@ enum InventoryTabsPolicy {
             let effectiveCreator = resolved.creatorId != InventoryStreaming.nullUuid
                 ? resolved.creatorId : item.creatorId
             if effectiveCreator == selfId { return false }
+        }
+        if filter.dateFilter.isActive,
+           !filter.dateFilter.matches(
+               creationDateSec: resolved.creationDate,
+               nowEpochSec: nowEpochSec,
+               lastLogoffEpochSec: lastLogoffEpochSec,
+               loginEpochSec: loginEpochSec
+           ) {
+            return false
         }
         return true
     }

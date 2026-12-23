@@ -1972,14 +1972,16 @@ final class WorldRenderEngineTests: XCTestCase {
         var destroyed: [UUID] = []
         let deferred = driver.evictUnusedTextures(
             flushAndWait: { flushCalls += 1; return false },
-            destroy: { id, _ in destroyed.append(id) })
+            destroy: { id, _ in destroyed.append(id) }
+        )
         XCTAssertEqual(deferred, [])
         XCTAssertEqual(destroyed, [])
         XCTAssertEqual(driver.residency.textureCount, 2)
 
         let evicted = driver.evictUnusedTextures(
             flushAndWait: { flushCalls += 1; return true },
-            destroy: { id, _ in destroyed.append(id) })
+            destroy: { id, _ in destroyed.append(id) }
+        )
         XCTAssertEqual(evicted, [texUnused])
         XCTAssertEqual(driver.residency.textureCount, 1)
         XCTAssertEqual(driver.residency.textureBytesUsed, 16)
@@ -1987,7 +1989,8 @@ final class WorldRenderEngineTests: XCTestCase {
         // Only the used texture remains: no victims, no flush.
         let again = driver.evictUnusedTextures(
             flushAndWait: { flushCalls += 1; return true },
-            destroy: { id, _ in destroyed.append(id) })
+            destroy: { id, _ in destroyed.append(id) }
+        )
         XCTAssertEqual(again, [])
         XCTAssertEqual(flushCalls, 2)
     }
@@ -2012,7 +2015,8 @@ final class WorldRenderEngineTests: XCTestCase {
         var flushCalls = 0
         let deferred = driver.prepareResidencyAdmission(
             incomingBytes: 16,
-            flushAndWait: { flushCalls += 1; return false })
+            flushAndWait: { flushCalls += 1; return false }
+        )
         XCTAssertNil(deferred)
         XCTAssertEqual(flushCalls, 1)
         XCTAssertEqual(driver.residency.textureCount, 2)
@@ -2020,7 +2024,8 @@ final class WorldRenderEngineTests: XCTestCase {
 
         let admitted = driver.prepareResidencyAdmission(
             incomingBytes: 16,
-            flushAndWait: { flushCalls += 1; return true })
+            flushAndWait: { flushCalls += 1; return true }
+        )
         XCTAssertEqual(admitted, [texA])
         XCTAssertEqual(driver.residency.textureCount, 1)
         XCTAssertEqual(driver.residency.textureBytesUsed, 16)
@@ -2028,7 +2033,8 @@ final class WorldRenderEngineTests: XCTestCase {
         // Within budget and under the count cap: no flush.
         let clean = driver.prepareResidencyAdmission(
             incomingBytes: 16,
-            flushAndWait: { flushCalls += 1; return true })
+            flushAndWait: { flushCalls += 1; return true }
+        )
         XCTAssertEqual(clean, [])
         XCTAssertEqual(flushCalls, 2)
     }

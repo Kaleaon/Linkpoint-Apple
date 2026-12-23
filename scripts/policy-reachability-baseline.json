@@ -109,7 +109,7 @@
       }
     ]
   },
-  "max_unwired_policy_symbols": 1930,
+  "max_unwired_policy_symbols": 1933,
   "unwired_policy_symbols": {
     "Linkpoint/AgentWearablesCofSyncPolicy.swift": [
       "AgentWearablesCofSyncPolicy.decodedEntryCount",
@@ -798,6 +798,11 @@
       "InventoryBatchFetchPolicy.shouldPropagateCancellation",
       "InventoryBatchFetchPolicy.wearOutfitErrorKey",
       "InventoryBfsHydrationPlanner.finishWave"
+    ],
+    "Linkpoint/InventoryDateFilterPolicy.swift": [
+      "InventoryDateFilter.maxAgeUnits",
+      "InventoryDateFilter.parseAgeInput",
+      "InventoryDateFilter.sinceLogoffAnchor"
     ],
     "Linkpoint/InventoryFindOriginalPolicy.swift": [
       "InventoryFindOriginalPolicy.isLibraryItem",

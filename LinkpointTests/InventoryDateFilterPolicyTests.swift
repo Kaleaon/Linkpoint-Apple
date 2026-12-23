@@ -28,10 +28,12 @@ final class InventoryDateFilterPolicyTests: XCTestCase {
         XCTAssertEqual(filter.totalAgeSeconds, 7_200)
         XCTAssertTrue(filter.matches(
             creationDateSec: Int32(now - 7_200), nowEpochSec: now,
-            lastLogoffEpochSec: nil, loginEpochSec: nil))
+            lastLogoffEpochSec: nil, loginEpochSec: nil
+        ))
         XCTAssertFalse(filter.matches(
             creationDateSec: Int32(now - 7_201), nowEpochSec: now,
-            lastLogoffEpochSec: nil, loginEpochSec: nil))
+            lastLogoffEpochSec: nil, loginEpochSec: nil
+        ))
     }
 
     func testOlderThanDaysWindowAndNegativeSanitised() {
@@ -41,37 +43,47 @@ final class InventoryDateFilterPolicyTests: XCTestCase {
         XCTAssertEqual(filter.totalAgeSeconds, 86_400)
         XCTAssertTrue(filter.matches(
             creationDateSec: Int32(now - 86_400), nowEpochSec: now,
-            lastLogoffEpochSec: nil, loginEpochSec: nil))
+            lastLogoffEpochSec: nil, loginEpochSec: nil
+        ))
         XCTAssertFalse(filter.matches(
             creationDateSec: Int32(now - 86_399), nowEpochSec: now,
-            lastLogoffEpochSec: nil, loginEpochSec: nil))
+            lastLogoffEpochSec: nil, loginEpochSec: nil
+        ))
     }
 
     func testSinceLogoffAnchorPreferenceAndWinOverAge() {
         let filter = InventoryDateFilter(sinceLogoff: true, daysAgo: 30)
         XCTAssertEqual(
             InventoryDateFilter.sinceLogoffAnchor(
-                lastLogoffEpochSec: now - 100, loginEpochSec: now - 50),
-            now - 100)
+                lastLogoffEpochSec: now - 100, loginEpochSec: now - 50
+            ),
+            now - 100
+        )
         XCTAssertEqual(
             InventoryDateFilter.sinceLogoffAnchor(
-                lastLogoffEpochSec: nil, loginEpochSec: now - 50),
-            now - 50)
+                lastLogoffEpochSec: nil, loginEpochSec: now - 50
+            ),
+            now - 50
+        )
         XCTAssertTrue(filter.matches(
             creationDateSec: Int32(now - 100), nowEpochSec: now,
-            lastLogoffEpochSec: now - 100, loginEpochSec: now - 50))
+            lastLogoffEpochSec: now - 100, loginEpochSec: now - 50
+        ))
         XCTAssertFalse(filter.matches(
             creationDateSec: Int32(now - 101), nowEpochSec: now,
-            lastLogoffEpochSec: now - 100, loginEpochSec: now - 50))
+            lastLogoffEpochSec: now - 100, loginEpochSec: now - 50
+        ))
     }
 
     func testSinceLogoffWithoutAnchorMatchesNothing() {
         let filter = InventoryDateFilter(sinceLogoff: true)
         XCTAssertNil(InventoryDateFilter.sinceLogoffAnchor(
-            lastLogoffEpochSec: nil, loginEpochSec: nil))
+            lastLogoffEpochSec: nil, loginEpochSec: nil
+        ))
         XCTAssertFalse(filter.matches(
             creationDateSec: Int32(now), nowEpochSec: now,
-            lastLogoffEpochSec: nil, loginEpochSec: nil))
+            lastLogoffEpochSec: nil, loginEpochSec: nil
+        ))
     }
 
     func testParseAgeInputClamps() {
