@@ -2861,4 +2861,34 @@ final class GridSluaAndLimits1759Tests: XCTestCase {
             location: "https://other.example.com/done",
             redirectsSoFar: 0))
     }
+
+    // c964: unverified-TLS opt-in decision -- only a
+    // server-trust challenge on an opted-in grid is
+    // accepted unverified (Android 13c99ecc).
+    func testUnverifiedTlsOptInDecision() {
+        let opted = P.policyForGrid(
+            key: "custom", localKey: "local", isCustom: true,
+            loginUrl: "https://sim.example.com/",
+            allowCleartextCaps: false, allowInsecureTls: true)
+        XCTAssertTrue(opted.acceptsUnverifiedServerTrust(
+            authenticationMethod:
+                NSURLAuthenticationMethodServerTrust))
+        // Strict grids never accept unverified trust.
+        XCTAssertFalse(P.publicOnly
+            .acceptsUnverifiedServerTrust(
+                authenticationMethod:
+                    NSURLAuthenticationMethodServerTrust))
+        XCTAssertFalse(P.allowLocal
+            .acceptsUnverifiedServerTrust(
+                authenticationMethod:
+                    NSURLAuthenticationMethodServerTrust))
+        // Non-server-trust challenges keep default
+        // handling even on an opted-in grid.
+        XCTAssertFalse(opted.acceptsUnverifiedServerTrust(
+            authenticationMethod:
+                NSURLAuthenticationMethodHTTPBasic))
+        XCTAssertFalse(opted.acceptsUnverifiedServerTrust(
+            authenticationMethod:
+                NSURLAuthenticationMethodClientCertificate))
+    }
 }

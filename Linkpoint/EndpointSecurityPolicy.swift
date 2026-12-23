@@ -81,10 +81,15 @@ public struct EndpointSecurityPolicy: Equatable, Sendable {
     /// Per-grid unverified-TLS opt-in (Android
     /// `Grid.allowInsecureTls`, official viewer
     /// `NoVerifySSLCert` equivalent) for self-signed
-    /// OpenSim https; default strict. Carried here
-    /// only: the URLSession challenge delegate that
-    /// would honour it is owed, nothing relaxes
-    /// verification yet.
+    /// OpenSim https; default strict. Honoured
+    /// since c964 by the
+    /// URLSession challenge delegate below and by
+    /// PinnedHttpTransport's verify block: chain and
+    /// hostname verification are both skipped, exactly
+    /// like Android's insecureTlsPolicyClient (13c99ecc).
+    /// The session/transport is bound per active grid
+    /// and swapped on grid change, so a strict grid
+    /// (Agni/Aditi) never relaxes verification.
     public let allowInsecureTls: Bool
     public init(
         allowsLocal: Bool,
@@ -103,6 +108,20 @@ public struct EndpointSecurityPolicy: Equatable, Sendable {
     public static let allowLocal = EndpointSecurityPolicy(
         allowsLocal: true, allowCleartextCaps: true
     )
+
+    /// c964 pure TLS-challenge decision (Android
+    /// 13c99ecc): unverified server trust is accepted
+    /// only for this grid's explicit opt-in and only
+    /// for a server-trust challenge -- every other
+    /// challenge (client cert, basic/digest auth, ...)
+    /// keeps system default handling, opt-in or not.
+    public func acceptsUnverifiedServerTrust(
+        authenticationMethod: String
+    ) -> Bool {
+        allowInsecureTls
+            && authenticationMethod
+                == NSURLAuthenticationMethodServerTrust
+    }
 
     /// Bounded redirect chain (Android `MAX_REDIRECTS`).
     public static let maxRedirects = 5
@@ -924,6 +943,39 @@ public final class EndpointPolicyRedirectDelegate: NSObject, URLSessionTaskDeleg
         didCompleteWithError error: Error?
     ) {
         clearRedirectCount(for: task.taskIdentifier)
+    }
+
+    /// c964: per-grid unverified-TLS opt-in at the
+    /// transport layer (Android 13c99ecc
+    /// insecureTlsPolicyClient / NoVerifySSLCert).
+    /// Only a server-trust challenge on an opted-in
+    /// grid's session accepts the presented trust
+    /// (chain + hostname both unverified, matching
+    /// Android/official viewer); everything else
+    /// performs default handling, so strict grids
+    /// keep full system verification. Sessions not
+    /// built by EndpointPolicySessionFactory/holder
+    /// have no such delegate and stay strict.
+    public func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        didReceive challenge: URLAuthenticationChallenge,
+        completionHandler: @escaping (
+            URLSession.AuthChallengeDisposition,
+            URLCredential?
+        ) -> Void
+    ) {
+        guard policy.acceptsUnverifiedServerTrust(
+                  authenticationMethod: challenge
+                      .protectionSpace.authenticationMethod),
+              let serverTrust = challenge
+                  .protectionSpace.serverTrust else {
+            completionHandler(.performDefaultHandling, nil)
+            return
+        }
+        completionHandler(
+            .useCredential,
+            URLCredential(trust: serverTrust))
     }
 
     private func clearRedirectCount(for taskIdentifier: Int) {

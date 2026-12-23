@@ -467,10 +467,15 @@ enum PinnedHttpWire {
         /// - Sets SNI from `plan.tlsServerName` (leaving SNI unset for IP-literal hosts).
         /// - Verifies the server certificate against `plan.verificationHost` using
         ///   `SecPolicyCreateSSL(true, verificationHost as CFString)` and `SecTrustEvaluateWithError`.
+        /// - c964: when the active grid opted into unverified TLS
+        ///   (`allowInsecureTls`, Android 13c99ecc NoVerifySSLCert) and no
+        ///   test evaluator is injected, chain and hostname verification
+        ///   are both skipped; strict grids always verify.
         static func makeTLSOptions(
             plan: PinnedHopPlan,
             queue: DispatchQueue,
-            trustEvaluator: (@Sendable (SecTrust, String) -> Bool)? = nil
+            trustEvaluator: (@Sendable (SecTrust, String) -> Bool)? = nil,
+            allowInsecureTls: Bool = false
         ) -> NWProtocolTLS.Options {
             let tlsOptions = NWProtocolTLS.Options()
             let secOptions = tlsOptions.securityProtocolOptions
@@ -487,7 +492,13 @@ enum PinnedHttpWire {
                 { _, trust, verifyComplete in
                     let secTrust = sec_trust_copy_ref(trust).takeRetainedValue()
                     let trusted: Bool
-                    if let trustEvaluator {
+                    if allowInsecureTls, trustEvaluator == nil {
+                        // c964 per-grid opt-in only; the
+                        // transport is rebuilt on grid
+                        // switch, so this never leaks
+                        // into a strict grid's session.
+                        trusted = true
+                    } else if let trustEvaluator {
                         trusted = trustEvaluator(secTrust, verificationHost)
                     } else {
                         let policy = SecPolicyCreateSSL(true, verificationHost as CFString)
@@ -507,7 +518,8 @@ enum PinnedHttpWire {
             plan: PinnedHopPlan,
             timeoutMs: Int,
             queue: DispatchQueue,
-            trustEvaluator: (@Sendable (SecTrust, String) -> Bool)? = nil
+            trustEvaluator: (@Sendable (SecTrust, String) -> Bool)? = nil,
+            allowInsecureTls: Bool = false
         ) async throws -> NWConnectionPinnedStream {
             guard plan.port > 0, plan.port <= 65_535,
                   let nwPort = NWEndpoint.Port(rawValue: UInt16(plan.port)) else {
@@ -520,7 +532,10 @@ enum PinnedHttpWire {
             let tcpOptions = NWProtocolTCP.Options()
             tcpOptions.connectionTimeout = max(1, (timeoutMs + 999) / 1000)
             let tlsOptions = plan.isHttps
-                ? makeTLSOptions(plan: plan, queue: queue, trustEvaluator: trustEvaluator)
+                ? makeTLSOptions(
+                    plan: plan, queue: queue,
+                    trustEvaluator: trustEvaluator,
+                    allowInsecureTls: allowInsecureTls)
                 : nil
             let parameters = NWParameters(tls: tlsOptions, tcp: tcpOptions)
             let endpoint = NWEndpoint.hostPort(host: address.nwEndpointHost, port: nwPort)
@@ -712,7 +727,9 @@ public final class PinnedHttpTransport: @unchecked Sendable {
                         address: address,
                         plan: plan,
                         timeoutMs: timeoutMs,
-                        queue: queue
+                        queue: queue,
+                        allowInsecureTls:
+                            endpointPolicy.allowInsecureTls
                     )
                 }
             )
