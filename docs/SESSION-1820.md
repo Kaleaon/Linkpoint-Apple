@@ -1,0 +1,7 @@
+# Session 1820 (iOS): studio-plan wizard rez-session supplier
+
+CI 68801f9c Lint completed/failure standing class, Swift Lint/Appetize queued; 0d5c81c6 all failure. Android 1a5b5020..cc4aaae1 ahead31 Stitch train (flow-action rows, hop-itinerary grid isolation), no iOS contract.
+
+Landed `StudioPlanRezSessionSupplier` beside the s1819 preflight supplier in DockedPanelHostViews.swift: the onRez/onCancelRez half of the s1802 closures, mirroring Android StudioPlanRezzer.rezPlan phase order @cc4aaae1 (preflight gate, sequential dispatch with progress, await each ObjectUpdate with the 10s Android timeout, root-first link, typed cancelled/interrupted/failed outcomes) over injected iOS seams (createPrim/linkObjects verbs, scene root localIds, applyPrim hook). Target position is anchor+offset with Android's region clamp; preset mapping is case-for-case. Disclosed gaps, wizard entry still unwired: local texture upload unsupported (upload requested for a plan referencing local textures fails closed), shape/transform/name/flags/texture application is the caller-owned applyPrim hook, new-prim matching is first-new-root-localId (iOS candidate seam has no position/owner/shape for Android's radius+owner+curve match). One XCTest. UNVERIFIED-ON-APPLE (no Xcode here).
+
+Next: applyPrim implementation over commerce verbs (shape/transform/name/flags), texture upload seam, scene adapter/hooks, on-device. Mirror out: mac rez-session supplier at gate.

@@ -6294,6 +6294,259 @@ struct StudioPlanPreflightSupplier {
     }
 }
 
+/// Session 1820: rez-session supplier -- the `onRez` /
+/// `onCancelRez` half of the s1802 closures, mirroring
+/// Android `StudioPlanRezzer.rezPlan` phase order
+/// (StudioPlanRezzer.kt:932-1156 @cc4aaae1): preflight
+/// gate, sequential prim dispatch with progress, await
+/// each prim's ObjectUpdate, root-first link for
+/// multi-prim plans, typed cancelled / interrupted /
+/// failed outcomes. iOS seams are injected closures over
+/// verbs that already exist (CommerceInventoryStore
+/// createPrim / linkObjects, scene root localIds), so no
+/// protocol behaviour is invented. Disclosed gaps versus
+/// Android, entry stays unwired until they land: local
+/// texture upload is unsupported (a plan referencing
+/// local textures with upload requested fails closed
+/// instead of rezzing untextured), shape / transform /
+/// name / flags / texture application is the caller's
+/// `applyPrim` hook (no-op default), and new-prim
+/// matching is first-new-root-localId because the iOS
+/// candidate seam carries no position / owner / shape
+/// for Android's radius+owner+curve match. Await timeout
+/// is Android's 10s default. UNVERIFIED-ON-APPLE.
+@MainActor
+final class StudioPlanRezSessionSupplier {
+    var anchor: SIMD3<Float>
+    var isConnected: () -> Bool
+    var preflight:
+        ((StudioPlan) -> StudioPlanPreflightResult?)?
+    var createPrim: (
+        PrimCreationPreset, SIMD3<Float>, SIMD3<Float>
+    ) -> Bool
+    /// Root (parentless, non-avatar) localIds currently
+    /// in the scene; caller filters its candidate seam.
+    var rootLocalIds: () -> [Int64]
+    var applyPrim: (
+        (Int64, StudioPlanPrimBody, SIMD3<Float>) -> Void)?
+    var linkObjects: ([Int64]) -> Bool
+    var pollIntervalMs: Int
+    var timeoutMs: Int
+    var sleepMs: (Int) async -> Void
+    private(set) var cancelRequested = false
+
+    init(
+        anchor: SIMD3<Float>,
+        isConnected: @escaping () -> Bool,
+        preflight: ((StudioPlan)
+            -> StudioPlanPreflightResult?)? = nil,
+        createPrim: @escaping (
+            PrimCreationPreset, SIMD3<Float>,
+            SIMD3<Float>) -> Bool,
+        rootLocalIds: @escaping () -> [Int64],
+        applyPrim: ((Int64, StudioPlanPrimBody,
+            SIMD3<Float>) -> Void)? = nil,
+        linkObjects: @escaping ([Int64]) -> Bool,
+        pollIntervalMs: Int = 250,
+        timeoutMs: Int = 10_000,
+        sleepMs: @escaping (Int) async -> Void = { ms in
+            try? await Task.sleep(
+                for: .milliseconds(ms))
+        }
+    ) {
+        self.anchor = anchor
+        self.isConnected = isConnected
+        self.preflight = preflight
+        self.createPrim = createPrim
+        self.rootLocalIds = rootLocalIds
+        self.applyPrim = applyPrim
+        self.linkObjects = linkObjects
+        self.pollIntervalMs = pollIntervalMs
+        self.timeoutMs = timeoutMs
+        self.sleepMs = sleepMs
+    }
+
+    func cancel() { cancelRequested = true }
+
+    static func creationPreset(
+        for preset: StudioPlanPrimPreset
+    ) -> PrimCreationPreset {
+        switch preset {
+        case .box: return .box
+        case .cylinder: return .cylinder
+        case .prism: return .prism
+        case .sphere: return .sphere
+        case .torus: return .torus
+        case .tube: return .tube
+        case .ring: return .ring
+        }
+    }
+
+    /// Android target clamp (kt:1076-1080): region XY
+    /// 0...256, Z 0...4096, anchor + prim offset.
+    static func targetPosition(
+        anchor: SIMD3<Float>, offset: StudioPlanVec3
+    ) -> SIMD3<Float> {
+        SIMD3<Float>(
+            min(max(anchor.x + offset.x, 0), 256),
+            min(max(anchor.y + offset.y, 0), 256),
+            min(max(anchor.z + offset.z, 0), 4096))
+    }
+
+    static func rootFirst(
+        _ localIds: [Int64], rootIndex: Int
+    ) -> [Int64] {
+        guard !localIds.isEmpty else { return [] }
+        let root = min(
+            max(rootIndex, 0), localIds.count - 1)
+        return [localIds[root]] + localIds.enumerated()
+            .filter { $0.offset != root }
+            .map(\.element)
+    }
+
+    func rez(
+        plan: StudioPlan,
+        uploadLocalTextures: Bool,
+        prequoted: StudioPlanTextureQuoteSummary?,
+        onProgress: @escaping
+            (StudioPlanRezProgress) -> Void = { _ in }
+    ) async -> StudioPlanRezOutcome {
+        _ = prequoted
+        if let preflight,
+           let result = preflight(plan), !result.canRez {
+            return .blocked(preflight: result)
+        }
+        if uploadLocalTextures,
+           !plan.referencedLocalTextureIds().isEmpty {
+            return .failed(
+                rezzedCount: 0, localIds: [],
+                failure: .unexpectedError)
+        }
+        let totalSteps = plan.prims.count
+            + (plan.prims.count >= 2 ? 1 : 0)
+        var rezzed: [Int64] = []
+        for (index, prim) in plan.prims.enumerated() {
+            if cancelRequested || Task.isCancelled {
+                return .cancelled(
+                    rezzedCount: rezzed.count,
+                    localIds: rezzed)
+            }
+            if !isConnected() {
+                return .interrupted(
+                    rezzedCount: rezzed.count,
+                    localIds: rezzed,
+                    interruption:
+                        .disconnectedAfterRezzingPrims(
+                            rezzedCount: rezzed.count,
+                            totalPrims: plan.prims.count))
+            }
+            onProgress(StudioPlanRezProgress(
+                phase: .rezzingPrims,
+                currentStep: index + 1,
+                totalSteps: totalSteps,
+                rezzedPrimsCount: rezzed.count,
+                totalPrimsCount: plan.prims.count,
+                activeLabel: prim.name))
+            let known = Set(rootLocalIds())
+            let target = Self.targetPosition(
+                anchor: anchor,
+                offset: prim.positionOffset)
+            guard createPrim(
+                Self.creationPreset(for: prim.preset),
+                target,
+                SIMD3<Float>(
+                    prim.scale.x, prim.scale.y,
+                    prim.scale.z))
+            else {
+                return .failed(
+                    rezzedCount: rezzed.count,
+                    localIds: rezzed,
+                    failure: .rezBlockedBySession(
+                        primName: prim.name))
+            }
+            var matched: Int64?
+            var elapsedMs = 0
+            while matched == nil {
+                matched = rootLocalIds().first {
+                    $0 > 0 && !known.contains($0)
+                        && !rezzed.contains($0)
+                }
+                if matched != nil { break }
+                if cancelRequested || Task.isCancelled {
+                    return .cancelled(
+                        rezzedCount: rezzed.count,
+                        localIds: rezzed)
+                }
+                if !isConnected() {
+                    return .interrupted(
+                        rezzedCount: rezzed.count,
+                        localIds: rezzed,
+                        interruption:
+                            .disconnectedAwaitingObjectUpdate(
+                                primName: prim.name))
+                }
+                if elapsedMs >= timeoutMs { break }
+                let stepMs = max(1, pollIntervalMs)
+                await sleepMs(stepMs)
+                elapsedMs += stepMs
+            }
+            guard let matched else {
+                return .failed(
+                    rezzedCount: rezzed.count,
+                    localIds: rezzed,
+                    failure: .objectUpdateTimedOut(
+                        primName: prim.name))
+            }
+            rezzed.append(matched)
+            applyPrim?(matched, prim, target)
+        }
+        var linked = false
+        if rezzed.count >= 2 {
+            if cancelRequested || Task.isCancelled {
+                return .cancelled(
+                    rezzedCount: rezzed.count,
+                    localIds: rezzed)
+            }
+            if !isConnected() {
+                return .interrupted(
+                    rezzedCount: rezzed.count,
+                    localIds: rezzed,
+                    interruption:
+                        .disconnectedBeforeLinking(
+                            rezzedCount: rezzed.count))
+            }
+            onProgress(StudioPlanRezProgress(
+                phase: .linking,
+                currentStep: totalSteps,
+                totalSteps: totalSteps,
+                rezzedPrimsCount: rezzed.count,
+                totalPrimsCount: plan.prims.count,
+                activeLabel: plan.name))
+            linked = linkObjects(Self.rootFirst(
+                rezzed, rootIndex: plan.rootIndex))
+        }
+        return .completed(
+            rezzedCount: rezzed.count, linked: linked,
+            uploadedTexturesCount: 0, localIds: rezzed)
+    }
+
+    /// Closures in the exact s1802 shape.
+    var onRezClosure: (
+        StudioPlan, Bool, StudioPlanTextureQuoteSummary?,
+        @escaping (StudioPlanRezProgress) -> Void
+    ) async -> StudioPlanRezOutcome {
+        { plan, upload, quote, progress in
+            await self.rez(
+                plan: plan, uploadLocalTextures: upload,
+                prequoted: quote, onProgress: progress)
+        }
+    }
+
+    var onCancelClosure: () -> Void {
+        { self.cancel() }
+    }
+}
+
 struct RezStudioPlanWizardClosures {
     var preflightForPlan:
         (StudioPlan) -> StudioPlanPreflightResult?

@@ -1710,4 +1710,70 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
         XCTAssertEqual(result.parcelName, "Lot")
         XCTAssertNotNil(owned.preflightClosure(plan))
     }
+
+    // s1820: rez-session supplier dispatches prims in
+    // plan order, awaits each new root localId, links
+    // root-first; cancel before start rezzes nothing.
+    @MainActor
+    func testStudioPlanRezSessionSupplier() async {
+        func prim(
+            _ name: String,
+            _ preset: StudioPlanPrimPreset
+        ) -> StudioPlanPrimBody {
+            StudioPlanPrimBody(
+                name: name, description: "",
+                preset: preset,
+                params: StudioPlanPrimParams(),
+                positionOffset: StudioPlanVec3(
+                    x: 1, y: 0, z: 0),
+                rotation: .identity,
+                scale: StudioPlanVec3(x: 1, y: 1, z: 1),
+                flags: StudioPlanPrimFlags(),
+                light: nil, lightImage: nil,
+                flexible: nil, textures: nil)
+        }
+        let plan = StudioPlan(
+            name: "Plan",
+            prims: [prim("A", .box), prim("B", .cylinder)],
+            rootIndex: 1, localTextures: [])
+        var created: [PrimCreationPreset] = []
+        var roots: [Int64] = [10]
+        var linkedIds: [Int64] = []
+        var phases: [StudioPlanRezPhase] = []
+        let supplier = StudioPlanRezSessionSupplier(
+            anchor: SIMD3<Float>(128, 128, 30),
+            isConnected: { true },
+            createPrim: { preset, _, _ in
+                created.append(preset)
+                roots.append(Int64(20 + created.count))
+                return true
+            },
+            rootLocalIds: { roots },
+            linkObjects: { ids in
+                linkedIds = ids
+                return true
+            },
+            sleepMs: { _ in })
+        let outcome = await supplier.rez(
+            plan: plan, uploadLocalTextures: true,
+            prequoted: nil
+        ) { phases.append($0.phase) }
+        XCTAssertEqual(
+            outcome,
+            .completed(
+                rezzedCount: 2, linked: true,
+                uploadedTexturesCount: 0,
+                localIds: [21, 22]))
+        XCTAssertEqual(created, [.box, .cylinder])
+        XCTAssertEqual(linkedIds, [22, 21])
+        XCTAssertEqual(
+            phases, [.rezzingPrims, .rezzingPrims, .linking])
+        supplier.cancel()
+        let cancelled = await supplier.rez(
+            plan: plan, uploadLocalTextures: false,
+            prequoted: nil)
+        XCTAssertEqual(
+            cancelled,
+            .cancelled(rezzedCount: 0, localIds: []))
+    }
 }
