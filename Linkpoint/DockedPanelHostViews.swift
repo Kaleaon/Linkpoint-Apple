@@ -6528,10 +6528,8 @@ struct StudioPlanPreflightSupplier {
 /// verbs that already exist (CommerceInventoryStore
 /// createPrim / linkObjects, scene root localIds), so no
 /// protocol behaviour is invented. Disclosed gaps versus
-/// Android, entry stays unwired until they land: local
-/// texture upload is unsupported (a plan referencing
-/// local textures with upload requested fails closed
-/// instead of rezzing untextured), shape / transform /
+/// Android, entry stays unwired until they land: shape /
+/// transform /
 /// name / flags / texture application is the caller's
 /// `applyPrim` hook (no-op default), and new-prim
 /// matching is first-new-root-localId because the iOS
@@ -6545,7 +6543,15 @@ struct StudioPlanPreflightSupplier {
 /// seam carries no create-selected flag yet, so the
 /// signal and verb are injected closures defaulting to
 /// false / no-op -- the scene adapter supplies both when
-/// it lands, nothing is deselected unwired.
+/// it lands, nothing is deselected unwired. Session 1841
+/// wires local-texture upload: when upload is requested
+/// and the plan references local textures, the c975
+/// promotion sequencer runs first (upload -> promote per
+/// id), the plan's texture refs are rewritten through
+/// the mapping, and only then do prims rez; a failed
+/// upload or a missing upload closure fails closed with
+/// zero prims rezzed, exactly as before. The scene
+/// adapter supplies the store upload/promote verbs.
 /// UNVERIFIED-ON-APPLE.
 @MainActor
 final class StudioPlanRezSessionSupplier {
@@ -6572,6 +6578,16 @@ final class StudioPlanRezSessionSupplier {
     /// Deselect verb (Android `deselectObject`); no iOS
     /// bridge verb exists yet, defaults to no-op.
     var deselectObject: (Int64) -> Void
+    /// Local-texture upload verb: confirmed server asset
+    /// id for one referenced local id, nil on failure
+    /// (missing payload, transport, quote). Nil closure
+    /// keeps the pre-s1841 fail-closed behaviour.
+    var uploadLocalTexture:
+        (@MainActor (StudioPlan, UUID) async -> UUID?)?
+    /// Promotion verb, called once per successful upload
+    /// before the next (store `promoteLocalTexture`).
+    var promoteLocalTexture:
+        @MainActor (UUID, UUID) -> Void
     var linkObjects: ([Int64]) -> Bool
     var pollIntervalMs: Int
     var timeoutMs: Int
@@ -6596,6 +6612,10 @@ final class StudioPlanRezSessionSupplier {
         deselectObject: @escaping (Int64) -> Void = {
             _ in
         },
+        uploadLocalTexture: (@MainActor
+            (StudioPlan, UUID) async -> UUID?)? = nil,
+        promoteLocalTexture: @escaping @MainActor
+            (UUID, UUID) -> Void = { _, _ in },
         linkObjects: @escaping ([Int64]) -> Bool,
         pollIntervalMs: Int = 250,
         timeoutMs: Int = 10_000,
@@ -6613,6 +6633,8 @@ final class StudioPlanRezSessionSupplier {
         self.applyPrim = applyPrim
         self.needsDeselect = needsDeselect
         self.deselectObject = deselectObject
+        self.uploadLocalTexture = uploadLocalTexture
+        self.promoteLocalTexture = promoteLocalTexture
         self.linkObjects = linkObjects
         self.pollIntervalMs = pollIntervalMs
         self.timeoutMs = timeoutMs
@@ -6671,12 +6693,58 @@ final class StudioPlanRezSessionSupplier {
            let result = preflight(plan), !result.canRez {
             return .blocked(preflight: result)
         }
-        if uploadLocalTextures,
-           !plan.referencedLocalTextureIds().isEmpty {
-            return .failed(
-                rezzedCount: 0, localIds: [],
-                failure: .unexpectedError
-            )
+        var plan = plan
+        var uploadedTexturesCount = 0
+        let referenced = plan.referencedLocalTextureIds()
+        if uploadLocalTextures, !referenced.isEmpty {
+            // s1841: upload + promote every referenced
+            // local texture before any prim rezzes; a
+            // missing verb or a failed upload fails
+            // closed (zero prims), never rezzes a plan
+            // still pointing at synthetic local ids.
+            guard let uploadLocalTexture else {
+                return .failed(
+                    rezzedCount: 0, localIds: [],
+                    failure: .unexpectedError
+                )
+            }
+            if cancelRequested || Task.isCancelled {
+                return .cancelled(
+                    rezzedCount: 0, localIds: []
+                )
+            }
+            onProgress(StudioPlanRezProgress(
+                phase: .uploadingTextures,
+                currentStep: 0,
+                totalSteps: plan.prims.count
+                    + (plan.prims.count >= 2 ? 1 : 0),
+                rezzedPrimsCount: 0,
+                totalPrimsCount: plan.prims.count,
+                uploadedTexturesCount: 0,
+                totalTexturesCount: referenced.count,
+                activeLabel: plan.name
+            ))
+            let promotion = await StudioPlanLocalTexturePromotion
+                .run(
+                    referenced: referenced,
+                    upload: { localId in
+                        await uploadLocalTexture(plan, localId)
+                    },
+                    promote: promoteLocalTexture
+                )
+            switch promotion {
+            case .notNeeded:
+                break
+            case .promoted(let mappings):
+                uploadedTexturesCount = mappings.count
+                plan = StudioPlanLocalTexturePromotion
+                    .rewrittenPlan(plan, mappings: mappings)
+            case .failed:
+                return .failed(
+                    rezzedCount: 0, localIds: [],
+                    failure: .unexpectedError
+                )
+            }
         }
         let totalSteps = plan.prims.count
             + (plan.prims.count >= 2 ? 1 : 0)
@@ -6804,7 +6872,8 @@ final class StudioPlanRezSessionSupplier {
         }
         return .completed(
             rezzedCount: rezzed.count, linked: linked,
-            uploadedTexturesCount: 0, localIds: rezzed
+            uploadedTexturesCount: uploadedTexturesCount,
+            localIds: rezzed
         )
     }
 
@@ -7359,6 +7428,47 @@ enum RezStudioPlanWizardSceneAdapter {
             },
             needsDeselect: needsDeselect,
             deselectObject: deselectObject,
+            uploadLocalTexture: { [weak store] plan, localId in
+                // s1841: payload resolution mirrors the
+                // quoter (embedded wins, session registry
+                // fallback); a missing payload fails the
+                // upload, which fails the rez closed.
+                guard let store else { return nil }
+                var embeddedById:
+                    [UUID: StudioPlanLocalTexture] = [:]
+                for texture in plan.localTextures {
+                    embeddedById[texture.localTextureId] =
+                        texture
+                }
+                var sessionEntries:
+                    [UUID: StudioPlanSessionTextureEntry] = [:]
+                if let entry = store.localTextureRegistry
+                    .entry(for: localId) {
+                    sessionEntries[localId] =
+                        StudioPlanSessionTextureEntry(
+                            displayName: entry.displayName,
+                            pngBytes: entry.pngBytes
+                        )
+                }
+                guard let payload = StudioPlanQuotePolicy
+                    .resolvePayload(
+                        localTextureId: localId,
+                        embeddedById: embeddedById,
+                        sessionEntries: sessionEntries
+                    )
+                else { return nil }
+                return try? await store.uploadAsset(
+                    kind: .image,
+                    name: payload.name,
+                    description: "Uploaded from \(plan.name)",
+                    bytes: payload.imageBytes
+                )
+            },
+            promoteLocalTexture: { [weak store] localId, serverId in
+                _ = store?.promoteLocalTexture(
+                    localId, toServerAssetId: serverId
+                )
+            },
             linkObjects: { [weak store] localIds in
                 store?.linkObjects(localIds: localIds)
                     ?? false
@@ -7524,10 +7634,11 @@ struct DesktopShortcutSheetView: View {
 /// Mirror cycle 975 (iOS; staged c974 under s1839 lock,
 /// landed once s1839/s1840 cleared):
 /// local-texture promotion sequencing for a studio-plan
-/// rez. Today `StudioPlanRezSessionSupplier.rez` fails
-/// closed when a plan references local textures and
-/// upload is requested, even though every piece around
-/// it exists: `StudioPlan.referencedLocalTextureIds()`
+/// rez. Session 1841 wired it into
+/// `StudioPlanRezSessionSupplier.rez` (upload requested
+/// + referenced local textures -> sequence, rewrite,
+/// then rez; failure fails closed), using every piece
+/// around it: `StudioPlan.referencedLocalTextureIds()`
 /// (first-reference order), the quote seam
 /// (`quoteStudioPlanLocalTextures`), the upload verb
 /// (`uploadAsset`), and promotion
@@ -7615,5 +7726,65 @@ enum StudioPlanLocalTexturePromotion {
             )
         }
         return .promoted(completed)
+    }
+
+    /// Session 1841: plan copy with every mapped local
+    /// texture ref (default face, explicit faces,
+    /// spotlight) rewritten to its server asset id.
+    /// Unmapped and server refs pass through untouched;
+    /// appearance params are preserved (only the id
+    /// swaps). The rewritten plan references no mapped
+    /// local id, so `applyPrim` never sees a synthetic
+    /// UUID for an uploaded texture.
+    static func rewrittenPlan(
+        _ plan: StudioPlan, mappings: [Mapping]
+    ) -> StudioPlan {
+        guard !mappings.isEmpty else { return plan }
+        let byLocalId = Dictionary(
+            mappings.map { ($0.localId, $0.serverAssetId) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        func swap(_ id: UUID) -> UUID {
+            byLocalId[id] ?? id
+        }
+        let prims = plan.prims.map { prim in
+            var textures = prim.textures
+            if var entry = textures {
+                entry.defaultFace.textureId =
+                    swap(entry.defaultFace.textureId)
+                for faceIndex in Array(entry.faces.keys) {
+                    if var face = entry.faces[faceIndex] {
+                        face.textureId = swap(face.textureId)
+                        entry.faces[faceIndex] = face
+                    }
+                }
+                textures = entry
+            }
+            var lightImage = prim.lightImage
+            if var image = lightImage,
+               let texture = image.texture {
+                image.texture = swap(texture)
+                lightImage = image
+            }
+            return StudioPlanPrimBody(
+                name: prim.name,
+                description: prim.description,
+                preset: prim.preset,
+                params: prim.params,
+                positionOffset: prim.positionOffset,
+                rotation: prim.rotation,
+                scale: prim.scale,
+                flags: prim.flags,
+                light: prim.light,
+                lightImage: lightImage,
+                flexible: prim.flexible,
+                textures: textures
+            )
+        }
+        return StudioPlan(
+            name: plan.name, prims: prims,
+            rootIndex: plan.rootIndex,
+            localTextures: plan.localTextures
+        )
     }
 }

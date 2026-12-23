@@ -2420,3 +2420,153 @@ final class StudioPlanLocalTexturePromotionTests: XCTestCase {
         XCTAssertFalse(outcome.mayRez)
     }
 }
+
+/// Session 1841: rez caller wiring for local-texture
+/// upload -- sequencer runs before prims, plan refs
+/// rewritten, failure / missing verb fail closed with
+/// zero prims created. UNVERIFIED-ON-APPLE.
+final class StudioPlanRezLocalTextureUploadTests: XCTestCase {
+    @MainActor
+    func testUploadPromoteRewriteThenRez() async {
+        let a = UUID(uuidString:
+            "4c504c54-4c54-4000-8000-00000000000a")!
+        let b = UUID(uuidString:
+            "4c504c54-4c54-4000-8000-00000000000b")!
+        let serverA = UUID()
+        let serverB = UUID()
+        var entry = StudioPlanTextureEntry()
+        entry.defaultFace.textureId = a
+        var face = StudioPlanFaceAppearance()
+        face.textureId = b
+        face.glow = 0.25
+        entry.faces[2] = face
+        let prim = StudioPlanPrimBody(
+            name: "Root", description: "",
+            preset: .box, params: StudioPlanPrimParams(),
+            positionOffset: .zero, rotation: .identity,
+            scale: StudioPlanVec3(x: 1, y: 1, z: 1),
+            flags: StudioPlanPrimFlags(), light: nil,
+            lightImage: StudioPlanLightImage(texture: a),
+            flexible: nil, textures: entry
+        )
+        let plan = StudioPlan(
+            name: "Forge", prims: [prim], rootIndex: 0,
+            localTextures: [
+                StudioPlanLocalTexture(
+                    localTextureId: a, name: "A",
+                    imageBytes: Data([1])
+                ),
+                StudioPlanLocalTexture(
+                    localTextureId: b, name: "B",
+                    imageBytes: Data([2])
+                ),
+            ]
+        )
+        var promoted: [UUID] = []
+        var applied: [StudioPlanPrimBody] = []
+        var roots: [Int64] = [10]
+        let supplier = StudioPlanRezSessionSupplier(
+            anchor: SIMD3<Float>(128, 128, 30),
+            isConnected: { true },
+            createPrim: { _, _, _ in
+                roots.append(21)
+                return true
+            },
+            rootLocalIds: { roots },
+            applyPrim: { _, body, _ in applied.append(body) },
+            uploadLocalTexture: { _, localId in
+                localId == a ? serverA : serverB
+            },
+            promoteLocalTexture: { localId, _ in
+                promoted.append(localId)
+            },
+            linkObjects: { _ in true },
+            sleepMs: { _ in }
+        )
+        let outcome = await supplier.rez(
+            plan: plan, uploadLocalTextures: true,
+            prequoted: nil
+        )
+        XCTAssertEqual(
+            outcome,
+            .completed(
+                rezzedCount: 1, linked: false,
+                uploadedTexturesCount: 2, localIds: [21]
+            )
+        )
+        XCTAssertEqual(promoted, [a, b])
+        XCTAssertEqual(applied.count, 1)
+        XCTAssertEqual(
+            applied.first?.textures?.defaultFace.textureId,
+            serverA
+        )
+        XCTAssertEqual(
+            applied.first?.textures?.faces[2]?.textureId,
+            serverB
+        )
+        XCTAssertEqual(
+            applied.first?.textures?.faces[2]?.glow, 0.25
+        )
+        XCTAssertEqual(
+            applied.first?.lightImage?.texture, serverA
+        )
+        // Failure on the second upload: no prim created,
+        // first promotion stays (retry needs only b).
+        var created = 0
+        var promotedOnFailure: [UUID] = []
+        let failing = StudioPlanRezSessionSupplier(
+            anchor: SIMD3<Float>(128, 128, 30),
+            isConnected: { true },
+            createPrim: { _, _, _ in
+                created += 1
+                return true
+            },
+            rootLocalIds: { [10] },
+            uploadLocalTexture: { _, localId in
+                localId == a ? serverA : nil
+            },
+            promoteLocalTexture: { localId, _ in
+                promotedOnFailure.append(localId)
+            },
+            linkObjects: { _ in true },
+            sleepMs: { _ in }
+        )
+        let failed = await failing.rez(
+            plan: plan, uploadLocalTextures: true,
+            prequoted: nil
+        )
+        XCTAssertEqual(
+            failed,
+            .failed(
+                rezzedCount: 0, localIds: [],
+                failure: .unexpectedError
+            )
+        )
+        XCTAssertEqual(created, 0)
+        XCTAssertEqual(promotedOnFailure, [a])
+        // No upload verb wired: pre-s1841 fail-closed.
+        let unwired = StudioPlanRezSessionSupplier(
+            anchor: SIMD3<Float>(128, 128, 30),
+            isConnected: { true },
+            createPrim: { _, _, _ in
+                created += 1
+                return true
+            },
+            rootLocalIds: { [10] },
+            linkObjects: { _ in true },
+            sleepMs: { _ in }
+        )
+        let closed = await unwired.rez(
+            plan: plan, uploadLocalTextures: true,
+            prequoted: nil
+        )
+        XCTAssertEqual(
+            closed,
+            .failed(
+                rezzedCount: 0, localIds: [],
+                failure: .unexpectedError
+            )
+        )
+        XCTAssertEqual(created, 0)
+    }
+}
