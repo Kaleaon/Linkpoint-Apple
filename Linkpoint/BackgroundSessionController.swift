@@ -538,7 +538,7 @@ final class BackgroundSessionLifecycleController {
     /// AlarmManager, so armed deadlines are driven by a task
     /// inside the finite background grace window. A
     /// `.keepalive` target fires the bridge-supplied flush
-    /// (no flush, no tick). A `.backoff` target never logs in
+    /// (no flush, no tick). A `.reconnectBackoff` target never logs in
     /// from the background -- the attempt gates defer until
     /// `.active`, and a running auto-relogin loop owns its
     /// own sleep, so the tick leaves its target untouched
@@ -575,7 +575,7 @@ final class BackgroundSessionLifecycleController {
                 self.keepaliveTickTask = nil
                 _ = await self.executeBackgroundHeartbeat(
                     work: flush)
-            case .backoff:
+            case .reconnectBackoff:
                 guard self.autoReloginTask == nil else { return }
                 self.keepaliveScheduleTarget = nil
                 self.keepaliveTickTask = nil
@@ -866,7 +866,7 @@ final class BackgroundSessionLifecycleController {
         switch autoReconnectPhase {
         case .scheduled, .attempting:
             updateAutoReconnectPhase(.idle)
-        case .idle, .exhausted:
+        case .idle, .waitingForNetwork, .exhausted:
             break
         }
         updateAutoReconnectPhase(.idle)

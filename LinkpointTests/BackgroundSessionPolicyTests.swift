@@ -1267,7 +1267,7 @@ final class BackgroundSessionPolicyTests: XCTestCase {
         XCTAssertEqual(
             controller.keepaliveScheduleTarget,
             G.KeepaliveScheduleTarget(
-                mode: .backoff, delayMs: 3_000))
+                mode: .reconnectBackoff, delayMs: 3_000))
         for _ in 0..<500
         where controller.autoReconnectPhase != .idle {
             await Task.yield()
