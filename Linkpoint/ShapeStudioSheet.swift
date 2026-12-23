@@ -1560,3 +1560,222 @@ private struct ShapeSliderRow: View {
         .accessibilityIdentifier("shape_studio_slider_\(spec.id)")
     }
 }
+
+
+// MARK: - XML Shape Import Preview Sheet (c949)
+
+struct ShapeXmlImportPreviewSheet: View {
+    let preview: ShapeImportDiffPreview
+    let sliders: [ShapeSliderSpec]
+    let onDismiss: () -> Void
+    let onApply: (Set<String>) -> Void
+
+    @Environment(\.locale) private var locale
+    @State private var selectedCategories: Set<String>
+    @State private var expandedCategories: Set<String>
+
+    init(
+        preview: ShapeImportDiffPreview,
+        sliders: [ShapeSliderSpec],
+        onDismiss: @escaping () -> Void,
+        onApply: @escaping (Set<String>) -> Void
+    ) {
+        self.preview = preview
+        self.sliders = sliders
+        self.onDismiss = onDismiss
+        self.onApply = onApply
+        let defaults = ShapeXmlImportSheetPolicy
+            .defaultCategories(preview)
+        _selectedCategories = State(initialValue: defaults)
+        _expandedCategories = State(initialValue: defaults)
+    }
+
+    private var effective: [(category: String,
+                             diffs: [ShapeImportSliderDiff])] {
+        BodyShapeEditorPolicy.effectiveChangedByCategory(
+            preview: preview.sexPreview,
+            selectedCategories: selectedCategories,
+            sliders: sliders)
+    }
+
+    private var selectedCount: Int {
+        ShapeXmlImportSheetPolicy.selectedChangedCount(
+            effective: effective,
+            selectedCategories: selectedCategories)
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(preview.fileName)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        Text(AppearanceXmlLabels.counts(
+                            changed: preview.totalChangedCount,
+                            unchanged: preview.unchangedCount,
+                            locale: locale,
+                            resolved: { $0 }))
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    .accessibilityIdentifier(
+                        "shape_import_preview_file_card")
+                }
+                if ShapeXmlImportSheetPolicy
+                    .showsNoModifyBanner(preview) {
+                    banner(
+                        "This shape cannot be modified; "
+                            + "applying creates a draft copy.",
+                        icon: "info.circle",
+                        identifier:
+                            "shape_import_preview_no_modify_banner")
+                }
+                switch ShapeXmlImportSheetPolicy.sexBanner(
+                    preview: preview,
+                    selectedCategories: selectedCategories,
+                    sliders: sliders) {
+                case .none:
+                    EmptyView()
+                case .toMale:
+                    banner(
+                        "Applying changes this shape to male.",
+                        icon: "exclamationmark.triangle",
+                        identifier:
+                            "shape_import_preview_sex_change_banner")
+                case .toFemale:
+                    banner(
+                        "Applying changes this shape to female.",
+                        icon: "exclamationmark.triangle",
+                        identifier:
+                            "shape_import_preview_sex_change_banner")
+                }
+                if effective.isEmpty {
+                    Text("No slider changes to apply.")
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier(
+                            "shape_import_preview_no_changes")
+                }
+                ForEach(effective, id: \.category) { entry in
+                    categorySection(entry)
+                }
+            }
+            .accessibilityIdentifier("shape_import_preview_sheet")
+            .navigationTitle("Import Shape XML")
+            .navigationBarTitleDisplayMode(.inline)
+            .safeAreaInset(edge: .bottom) { footer }
+        }
+    }
+
+    private func banner(
+        _ text: String, icon: String, identifier: String
+    ) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: icon)
+                .accessibilityHidden(true)
+            Text(text).font(.footnote)
+        }
+        .accessibilityIdentifier(identifier)
+    }
+
+    @ViewBuilder
+    private func categorySection(
+        _ entry: (category: String,
+                  diffs: [ShapeImportSliderDiff])
+    ) -> some View {
+        let category = entry.category
+        let expanded = expandedCategories.contains(category)
+        Section {
+            HStack(spacing: 8) {
+                Toggle(isOn: selectionBinding(category)) {
+                    Text(AppearanceXmlLabels.categoryHeader(
+                        category: category,
+                        changed: entry.diffs.count,
+                        locale: locale,
+                        resolved: { $0 }) ?? category)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+                .frame(minHeight: 44)
+                .accessibilityIdentifier(
+                    "shape_import_cat_checkbox_\(category)")
+                Button {
+                    if expanded {
+                        expandedCategories.remove(category)
+                    } else {
+                        expandedCategories.insert(category)
+                    }
+                } label: {
+                    Image(systemName: expanded
+                        ? "chevron.up" : "chevron.down")
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                .accessibilityLabel(
+                    AppearanceXmlLabels.disclosureLabel(
+                        category: category,
+                        expanded: expanded,
+                        resolved: { $0 }) ?? category)
+                .accessibilityIdentifier(
+                    "shape_import_cat_toggle_\(category)")
+            }
+            if expanded {
+                ForEach(entry.diffs, id: \.spec.id) { diff in
+                    HStack(spacing: 8) {
+                        Text(diff.spec.label)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        Spacer(minLength: 0)
+                        Text("\(diff.beforePercent)% \u{2192} "
+                            + "\(diff.afterPercent)%")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier(
+                        "shape_import_diff_row_\(diff.spec.id)")
+                }
+            }
+        }
+    }
+
+    private func selectionBinding(
+        _ category: String
+    ) -> Binding<Bool> {
+        Binding(
+            get: { selectedCategories.contains(category) },
+            set: { checked in
+                if checked {
+                    selectedCategories.insert(category)
+                } else {
+                    selectedCategories.remove(category)
+                }
+            })
+    }
+
+    private var footer: some View {
+        HStack(spacing: 12) {
+            Button(L10n.Common.cancel.key, role: .cancel) {
+                onDismiss()
+            }
+            .buttonStyle(.bordered)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .accessibilityIdentifier("shape_import_preview_cancel")
+            Button(AppearanceXmlLabels.applyButton(
+                changed: selectedCount,
+                locale: locale,
+                resolved: { $0 })) {
+                onApply(selectedCategories)
+            }
+            .buttonStyle(.borderedProminent)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .disabled(!ShapeXmlImportSheetPolicy
+                .applyEnabled(selectedChangedCount: selectedCount))
+            .accessibilityIdentifier("shape_import_preview_apply")
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background(.bar)
+        .accessibilityIdentifier("shape_import_preview_footer")
+    }
+}

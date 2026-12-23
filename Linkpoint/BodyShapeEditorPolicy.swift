@@ -657,3 +657,66 @@ extension BodyShapeEditorPolicy {
                 changedByCategory: grouped))
     }
 }
+
+
+// Mirror cycle 949 (iOS): XML shape-import preview sheet
+// policy + view consumer, queued since c944-c946.
+// Android truth ShapeXmlImportPreviewSheet.kt @e939374d:
+// all changed categories start selected + expanded,
+// effective-sex diffs/count drive Apply (enabled only
+// when selectedChangedCount > 0), no-modify banner when
+// the worn shape is not modifiable, sex-change banner
+// only on effectiveSexChanges. iOS parameters: single-
+// window touch sheet, 44 pt targets, safe-area footer.
+// File picker / codec parse / apply-to-draft wiring and
+// base slider sex table still owed; title/banner strings
+// are English floor until xcstrings keys land (counts /
+// apply / category / disclosure reuse AppearanceXmlLabels).
+// Hover diff renders percent; signed-metres owed.
+// UNVERIFIED-ON-APPLE (no Xcode; balance + replica only).
+
+enum ShapeXmlImportSheetPolicy {
+    enum SexBanner: Equatable {
+        case none, toMale, toFemale
+    }
+
+    static func defaultCategories(
+        _ preview: ShapeImportDiffPreview
+    ) -> Set<String> {
+        Set(preview.changedByCategory.keys)
+    }
+
+    static func selectedChangedCount(
+        effective: [(category: String,
+                     diffs: [ShapeImportSliderDiff])],
+        selectedCategories: Set<String>
+    ) -> Int {
+        effective.reduce(0) { total, entry in
+            total + (selectedCategories.contains(entry.category)
+                ? entry.diffs.count : 0)
+        }
+    }
+
+    static func applyEnabled(selectedChangedCount: Int) -> Bool {
+        selectedChangedCount > 0
+    }
+
+    static func showsNoModifyBanner(
+        _ preview: ShapeImportDiffPreview
+    ) -> Bool {
+        !preview.wornShapeModifiable
+    }
+
+    static func sexBanner(
+        preview: ShapeImportDiffPreview,
+        selectedCategories: Set<String>,
+        sliders: [ShapeSliderSpec]
+    ) -> SexBanner {
+        guard BodyShapeEditorPolicy.effectiveSexChanges(
+            preview: preview.sexPreview,
+            selectedCategories: selectedCategories,
+            sliders: sliders)
+        else { return .none }
+        return preview.afterIsMale ? .toMale : .toFemale
+    }
+}

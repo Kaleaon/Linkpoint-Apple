@@ -564,3 +564,94 @@ final class ShapeImportDiffPreview946Tests: XCTestCase {
         XCTAssertTrue(P.isMaleAvatar(visualParams: bytes))
     }
 }
+
+
+// Mirror cycle 949 (iOS): XML import sheet policy tests.
+final class ShapeXmlImportSheetPolicy949Tests: XCTestCase {
+    private func diff(
+        id: Int, category: String
+    ) -> ShapeImportSliderDiff {
+        ShapeImportSliderDiff(
+            spec: ShapeSliderSpec(
+                id: id, paramIndex: id, label: "S\(id)",
+                category: category, valueMin: 0, valueMax: 1),
+            importedFloat: 0.5,
+            beforeNormalized: 0.25, afterNormalized: 0.5)
+    }
+
+    private func preview(
+        modifiable: Bool = true,
+        beforeMale: Bool = false, afterMale: Bool = true
+    ) -> ShapeImportDiffPreview {
+        let grouped = [
+            "Body": [diff(id: 80, category: "Body")],
+            "Head": [diff(id: 3, category: "Head"),
+                     diff(id: 4, category: "Head")],
+        ]
+        return ShapeImportDiffPreview(
+            fileName: "x.xml", archetypeName: nil,
+            importedParams: [80: 1],
+            changedByCategory: grouped,
+            totalChangedCount: 3, unchangedCount: 0,
+            skippedNonShapeCount: 0,
+            wornShapeModifiable: modifiable,
+            sexPreview: ShapeImportSexPreview(
+                beforeIsMale: beforeMale,
+                afterIsMale: afterMale,
+                changedByCategory: grouped))
+    }
+
+    func testDefaultsSelectAndExpandAllChanged() {
+        XCTAssertEqual(
+            ShapeXmlImportSheetPolicy.defaultCategories(preview()),
+            ["Body", "Head"])
+    }
+
+    func testSelectedCountAndApplyGate() {
+        let effective = [
+            (category: "Body", diffs: [diff(id: 80, category: "Body")]),
+            (category: "Head", diffs: [diff(id: 3, category: "Head"),
+                                        diff(id: 4, category: "Head")]),
+        ]
+        XCTAssertEqual(
+            ShapeXmlImportSheetPolicy.selectedChangedCount(
+                effective: effective,
+                selectedCategories: ["Body", "Head"]), 3)
+        XCTAssertEqual(
+            ShapeXmlImportSheetPolicy.selectedChangedCount(
+                effective: effective,
+                selectedCategories: ["Head"]), 2)
+        XCTAssertFalse(ShapeXmlImportSheetPolicy
+            .applyEnabled(selectedChangedCount: 0))
+        XCTAssertTrue(ShapeXmlImportSheetPolicy
+            .applyEnabled(selectedChangedCount: 1))
+    }
+
+    func testBanners() {
+        let sliders = [ShapeSliderSpec(
+            id: 80, paramIndex: 31, label: "Male",
+            category: "Body", valueMin: 0, valueMax: 1)]
+        XCTAssertFalse(ShapeXmlImportSheetPolicy
+            .showsNoModifyBanner(preview()))
+        XCTAssertTrue(ShapeXmlImportSheetPolicy
+            .showsNoModifyBanner(preview(modifiable: false)))
+        XCTAssertEqual(
+            ShapeXmlImportSheetPolicy.sexBanner(
+                preview: preview(),
+                selectedCategories: ["Body", "Head"],
+                sliders: sliders), .toMale)
+        // Unchecking the gender category keeps current sex:
+        // no banner even though the file flips it.
+        XCTAssertEqual(
+            ShapeXmlImportSheetPolicy.sexBanner(
+                preview: preview(),
+                selectedCategories: ["Head"],
+                sliders: sliders), .none)
+        XCTAssertEqual(
+            ShapeXmlImportSheetPolicy.sexBanner(
+                preview: preview(beforeMale: true,
+                                 afterMale: false),
+                selectedCategories: ["Body"],
+                sliders: sliders), .toFemale)
+    }
+}
