@@ -7628,6 +7628,11 @@ final class SessionBridge {
                 default:
                     self.lifecycleStore.updateState(.idle)
                 }
+            },
+            heartbeatFlush: { [weak self] in
+                // c957: Android idle heartbeat flush -- wake the
+                // circuit with an immediate AgentUpdate.
+                self?.session?.sendImmediateAgentUpdate()
             }
         )
     }
@@ -8066,8 +8071,9 @@ final class SessionBridge {
     /// phase is controller-tracked from its auto-relogin loop
     /// (s1815: scheduled during the relogin delay, attempting
     /// in flight, exhausted on give-up) and re-syncs on every
-    /// transition; heartbeat still has no iOS source and stays
-    /// false rather than being invented. Foreground, logout,
+    /// transition; heartbeat activity is controller-tracked
+    /// (s1817) and the armed keepalive deadline is driven by
+    /// the c957 grace-window tick. Foreground, logout,
     /// and background-task expiry already cancel in the
     /// controller.
     private func syncKeepaliveScheduleFromBridge(online: Bool? = nil) {

@@ -170,6 +170,13 @@ final class BackgroundSessionLifecycleController {
     private var lastKeepaliveAgentPaused = false
     private var lastKeepaliveOnline = true
     private var hasKeepaliveInputs = false
+    /// c957 tick driver: the grace-window task sleeping until
+    /// the armed keepalive target is due, plus a generation
+    /// bumped on every schedule cancel so a heartbeat that
+    /// finishes after foreground return, logout, or grace
+    /// expiry cannot re-arm a schedule those events cancelled.
+    private var keepaliveTickTask: Task<Void, Never>?
+    private var keepaliveGeneration = 0
     private(set) var isAutoReconnecting = false
     private(set) var reconnectingStatusText = BackgroundSessionPolicy.statusReconnecting
     private(set) var reconnectingAttempt = 0
@@ -194,6 +201,9 @@ final class BackgroundSessionLifecycleController {
     var quickRepliesProvider: (String, [ChatDigestMessage]) -> [String]
     var catchUpLineProvider: (String, [ChatDigestMessage], Int) -> String?
     var sleepMs: (Int64) async -> Void
+    /// c957: caller-supplied heartbeat flush (bridge sends an
+    /// immediate AgentUpdate); nil means no tick is driven.
+    var heartbeatFlush: (@MainActor () async throws -> Void)?
 
     init(
         defaults: UserDefaults = .standard,
@@ -217,7 +227,8 @@ final class BackgroundSessionLifecycleController {
         sleepMs: @escaping (Int64) async -> Void = { ms in
             let clamped = max(ms, 0)
             try? await Task.sleep(for: .milliseconds(clamped))
-        }
+        },
+        heartbeatFlush: (@MainActor () async throws -> Void)? = nil
     ) {
         self.defaults = defaults
         self.now = now
@@ -239,6 +250,7 @@ final class BackgroundSessionLifecycleController {
         self.quickRepliesProvider = quickRepliesProvider
         self.catchUpLineProvider = catchUpLineProvider
         self.sleepMs = sleepMs
+        self.heartbeatFlush = heartbeatFlush
     }
 
     // MARK: - Settings
@@ -455,8 +467,10 @@ final class BackgroundSessionLifecycleController {
         switch action {
         case .arm(let target), .reschedule(let target):
             keepaliveScheduleTarget = target
+            scheduleKeepaliveTick(for: target)
         case .cancel:
             keepaliveScheduleTarget = nil
+            cancelKeepaliveTick()
         case .keep, .none:
             break
         }
@@ -490,6 +504,7 @@ final class BackgroundSessionLifecycleController {
         guard state != .disconnected, state != .loggingOut
         else { return false }
         heartbeatActive = true
+        let generation = keepaliveGeneration
         let budgetMs = BackgroundGraceReconnectPolicy
             .heartbeatWorkBudgetMs(workTimeoutMs)
         await withTaskGroup(of: Void.self) { group in
@@ -504,7 +519,7 @@ final class BackgroundSessionLifecycleController {
             group.cancelAll()
         }
         heartbeatActive = false
-        if hasKeepaliveInputs {
+        if generation == keepaliveGeneration, hasKeepaliveInputs {
             _ = syncKeepaliveSchedule(
                 agentPaused: lastKeepaliveAgentPaused,
                 online: lastKeepaliveOnline
@@ -514,7 +529,48 @@ final class BackgroundSessionLifecycleController {
     }
 
     private func cancelKeepaliveSchedule() {
+        keepaliveGeneration += 1
         keepaliveScheduleTarget = nil
+        cancelKeepaliveTick()
+    }
+
+    /// c957 tick driver: iOS has no AlarmManager, so the armed
+    /// keepalive deadline is driven by a task inside the
+    /// finite background grace window. Only `.keepalive`
+    /// targets tick (reconnect-backoff wake stays with the
+    /// auto-relogin loop's own sleep), and only when the
+    /// bridge supplied a flush. Firing consumes the target
+    /// before executing, so the heartbeat's completion
+    /// re-sync arms the next interval instead of seeing the
+    /// same target and holding. Grace expiry, foreground
+    /// return, and logout cancel the tick via
+    /// `cancelKeepaliveSchedule`; suspension simply means the
+    /// tick never fires, which is disclosed, not faked.
+    private func scheduleKeepaliveTick(
+        for target: BackgroundGraceReconnectPolicy
+            .KeepaliveScheduleTarget
+    ) {
+        cancelKeepaliveTick()
+        guard target.mode == .keepalive,
+              let flush = heartbeatFlush,
+              sceneActivity == .background
+        else { return }
+        let sleepMs = self.sleepMs
+        keepaliveTickTask = Task { @MainActor [weak self] in
+            await sleepMs(target.delayMs)
+            guard let self, !Task.isCancelled,
+                  self.sceneActivity == .background,
+                  self.keepaliveScheduleTarget == target
+            else { return }
+            self.keepaliveScheduleTarget = nil
+            self.keepaliveTickTask = nil
+            _ = await self.executeBackgroundHeartbeat(work: flush)
+        }
+    }
+
+    private func cancelKeepaliveTick() {
+        keepaliveTickTask?.cancel()
+        keepaliveTickTask = nil
     }
 
     /// Records a phase transition from the auto-relogin loop

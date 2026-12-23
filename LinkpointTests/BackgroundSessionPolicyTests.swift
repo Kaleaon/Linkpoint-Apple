@@ -1180,4 +1180,60 @@ final class BackgroundSessionPolicyTests: XCTestCase {
             G.KeepaliveScheduleTarget(
                 mode: .keepalive, delayMs: 25_000))
     }
+
+    // c957: tick driver -- armed keepalive target fires the
+    // flush after its delay, consumes the target so completion
+    // re-arms the next interval; a cancel during a heartbeat
+    // (foreground return) blocks the completion re-sync.
+    @MainActor
+    func testKeepaliveTickDriverFiresFlushAndRearms() async {
+        final class Counter {
+            var sleeps: [Int64] = []
+            var flushes = 0
+        }
+        let counter = Counter()
+        let (defaults, suite) = makeIsolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let controller = BackgroundSessionLifecycleController(
+            defaults: defaults,
+            currentConnectionState: { .connected },
+            sleepMs: { ms in
+                counter.sleeps.append(ms)
+                if counter.sleeps.count > 1 {
+                    try? await Task.sleep(for: .seconds(3_600))
+                }
+            },
+            heartbeatFlush: { counter.flushes += 1 }
+        )
+        typealias G = BackgroundGraceReconnectPolicy
+        let keepalive = G.KeepaliveScheduleTarget(
+            mode: .keepalive, delayMs: 25_000)
+        controller.handleSceneActivityChanged(.background)
+        XCTAssertEqual(
+            controller.syncKeepaliveSchedule(
+                agentPaused: true, online: true),
+            .arm(keepalive))
+        for _ in 0..<500
+        where counter.flushes == 0 || counter.sleeps.count < 2 {
+            await Task.yield()
+        }
+        XCTAssertEqual(counter.flushes, 1)
+        XCTAssertEqual(counter.sleeps, [25_000, 25_000])
+        XCTAssertEqual(controller.keepaliveScheduleTarget, keepalive)
+        XCTAssertFalse(controller.heartbeatActive)
+        // Foreground return cancels target and tick.
+        controller.handleSceneActivityChanged(.active)
+        XCTAssertNil(controller.keepaliveScheduleTarget)
+        // Cancel mid-heartbeat: completion must not re-arm.
+        controller.handleSceneActivityChanged(.background)
+        _ = controller.syncKeepaliveSchedule(
+            agentPaused: true, online: true)
+        XCTAssertEqual(controller.keepaliveScheduleTarget, keepalive)
+        let ran = await controller.executeBackgroundHeartbeat {
+            controller.handleSceneActivityChanged(.active)
+        }
+        XCTAssertTrue(ran)
+        XCTAssertFalse(controller.heartbeatActive)
+        XCTAssertNil(controller.keepaliveScheduleTarget)
+    }
 }
