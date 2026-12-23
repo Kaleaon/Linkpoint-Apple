@@ -1678,4 +1678,36 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
         XCTAssertFalse(P.canPresent(
             isConnected: true, selectedTab: .texture))
     }
+
+    // s1819: preflight supplier maps the live parcel
+    // snapshot into the policy; unreported flags read as
+    // parcel unavailable, capacity/owner rules stay the
+    // policy's.
+    func testStudioPlanPreflightSupplier() {
+        let selfId = UUID()
+        let plan = StudioPlan(
+            name: "Plan", prims: [], rootIndex: 0,
+            localTextures: [])
+        let noFlags = StudioPlanPreflightSupplier(
+            isConnected: true,
+            parcel: ParcelSnapshot(
+                localId: 7, name: "Lot", ownerId: selfId),
+            selfId: selfId, activeGroupId: nil,
+            rlvaAllowsRez: true)
+        XCTAssertNil(noFlags.preflightParcel)
+        XCTAssertTrue(noFlags.preflight(for: plan).blockers
+            .contains(.parcelUnavailable))
+        let owned = StudioPlanPreflightSupplier(
+            isConnected: true,
+            parcel: ParcelSnapshot(
+                localId: 7, name: "Lot", ownerId: selfId,
+                flags: 0, maxPrims: 100, totalPrims: 90),
+            selfId: selfId, activeGroupId: nil,
+            rlvaAllowsRez: true)
+        let result = owned.preflight(for: plan)
+        XCTAssertTrue(result.canCreateObjects)
+        XCTAssertEqual(result.remainingPrims, 10)
+        XCTAssertEqual(result.parcelName, "Lot")
+        XCTAssertNotNil(owned.preflightClosure(plan))
+    }
 }

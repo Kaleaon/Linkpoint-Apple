@@ -6223,6 +6223,77 @@ struct PrivacyShieldRecordingLockedView: View {
 /// window sheet via the c933 root view, >=44pt entry,
 /// safe areas left to the sheet; no macOS window/menu
 /// assumptions. UNVERIFIED-ON-APPLE.
+/// Session 1819: live preflight supplier for the
+/// studio-plan wizard -- the `preflightForPlan` half of
+/// the s1802 closures, built from the same live snapshots
+/// the app already holds (teleport store parcel, commerce
+/// store self/connection, social store groups), mirroring
+/// Android passing its live session into
+/// RezStudioPlanWizardDialog (BuildStudioSheet.kt:545
+/// `rlvaAllowsRez`, dialog:173 session AND). The rez /
+/// cancel half still has no iOS session, so this supplier
+/// alone does not enable the s1816 entry; it removes the
+/// hand-rolled preflight a rez session would otherwise
+/// need. A parcel whose flags the grid has not reported
+/// (`flags == nil`) maps to no parcel -- preflight then
+/// reports `.parcelUnavailable` instead of fabricating a
+/// create/capacity verdict from zeroed flags. Group
+/// powers keep their raw bit pattern (`UInt64` ->
+/// `Int64(bitPattern:)`), as `StudioPlanPreflightGroup`
+/// documents. `rlvaAllowsRez` is an input: iOS has no
+/// `session.rlva.canRez()` equivalent yet, so no
+/// restriction name is invented here. UNVERIFIED-ON-APPLE.
+struct StudioPlanPreflightSupplier {
+    var isConnected: Bool
+    var parcel: ParcelSnapshot?
+    var selfId: UUID?
+    var activeGroupId: UUID?
+    var groups: [GroupMembership] = []
+    var rlvaAllowsRez: Bool
+    var isGodlike: Bool = false
+
+    var preflightParcel: StudioPlanPreflightParcel? {
+        guard let parcel, let flags = parcel.flags else {
+            return nil
+        }
+        return StudioPlanPreflightParcel(
+            localId: parcel.localId,
+            name: parcel.name,
+            ownerId: parcel.ownerId,
+            groupId: parcel.groupId,
+            isGroupOwned: parcel.isGroupOwned,
+            parcelFlags: Int64(flags),
+            maxPrims: parcel.maxPrims,
+            totalPrims: parcel.totalPrims)
+    }
+
+    func preflight(
+        for plan: StudioPlan
+    ) -> StudioPlanPreflightResult {
+        StudioPlanPreflightPolicy.evaluate(
+            isConnected: isConnected,
+            parcel: preflightParcel,
+            selfId: selfId,
+            activeGroupId: activeGroupId,
+            groups: groups.map {
+                StudioPlanPreflightGroup(
+                    id: $0.id,
+                    powers: Int64(bitPattern: $0.powers))
+            },
+            rlvaAllowsRez: rlvaAllowsRez,
+            requiredPrims: plan.prims.count,
+            isGodlike: isGodlike)
+    }
+
+    /// Closure in the exact s1802 shape, capturing this
+    /// snapshot; rebuild the supplier per presentation so
+    /// parcel/group state is never stale across sheets.
+    var preflightClosure:
+        (StudioPlan) -> StudioPlanPreflightResult? {
+        { plan in preflight(for: plan) }
+    }
+}
+
 struct RezStudioPlanWizardClosures {
     var preflightForPlan:
         (StudioPlan) -> StudioPlanPreflightResult?
