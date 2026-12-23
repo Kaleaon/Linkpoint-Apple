@@ -4629,7 +4629,8 @@ struct DesktopMenuBarView: View {
                                 .accessibilityHidden(true)
                         }
                     }
-                    Text(item.label)
+                    Text(item.labelKey?.key
+                        ?? LocalizedStringKey(item.label))
                         .lineLimit(1)
                     if let shortcut = item.shortcutLabel,
                        !shortcut.trimmingCharacters(
@@ -4976,7 +4977,7 @@ struct DesktopTaskbarView: View {
                     Button {
                         onDockButtonClick(btn.id)
                     } label: {
-                        Text(btn.id.label)
+                        Text(btn.id.labelKey.key)
                             .font(
                                 .system(
                                     size: 10,
@@ -5006,7 +5007,7 @@ struct DesktopTaskbarView: View {
                                 .taskbarHeightPt))
                     .contentShape(Rectangle())
                     .accessibilityLabel(
-                        btn.id.contentDescription)
+                        btn.id.contentDescriptionKey.key)
                     .accessibilityIdentifier(
                         DesktopChromePresentation
                             .dockButtonIdentifier(btn))

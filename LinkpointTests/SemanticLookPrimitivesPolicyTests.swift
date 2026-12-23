@@ -1958,3 +1958,92 @@ final class DesktopChromeHideLocation1790Tests:
             "Ahern [A]")
     }
 }
+
+/// Session 1803: desktop menu-item + dock localization
+/// (Android bacca81e + a3cf768b). Static items carry
+/// labelKey; View floater titles and separators do not.
+final class DesktopMenuDockLocalization1803Tests: XCTestCase {
+    func testStaticMenuItemsCarryLocalizedLabelKeys() {
+        let menus: [DesktopMenuId] = [
+            .file, .edit, .world, .build, .help,
+        ]
+        let items = menus.flatMap {
+            DesktopChromeModel.menuItems(
+                for: $0, floaters: [])
+        }
+        let staticItems = items.filter { !$0.isSeparator }
+        XCTAssertEqual(staticItems.count, 31)
+        XCTAssertEqual(
+            Dictionary(uniqueKeysWithValues: staticItems.map {
+                ($0.id, $0.labelKey?.rawValue ?? "")
+            }),
+            [
+            "file_upload": "shell.desktop.menu_item_file_upload",
+            "file_snapshot": "shell.desktop.menu_item_file_snapshot",
+            "file_preferences": "shell.desktop.menu_item_file_preferences",
+            "file_appearance": "shell.desktop.menu_item_file_appearance",
+            "file_logout": "shell.desktop.menu_item_file_logout",
+            "edit_undo": "shell.desktop.menu_item_edit_undo",
+            "edit_redo": "shell.desktop.menu_item_edit_redo",
+            "edit_profile": "shell.desktop.menu_item_edit_profile",
+            "edit_outfits": "shell.desktop.menu_item_edit_outfits",
+            "edit_ao": "shell.desktop.menu_item_edit_ao",
+            "edit_gestures": "shell.desktop.menu_item_edit_gestures",
+            "world_teleport_home": "shell.desktop.menu_item_world_teleport_home",
+            "world_map": "shell.desktop.menu_item_world_map",
+            "world_minimap": "shell.desktop.menu_item_world_minimap",
+            "world_places": "shell.desktop.menu_item_world_places",
+            "world_fly": "shell.desktop.menu_item_world_fly",
+            "world_sit": "shell.desktop.menu_item_world_sit",
+            "world_environment": "shell.desktop.menu_item_world_environment",
+            "world_parcel": "shell.desktop.menu_item_world_parcel",
+            "build_tools": "shell.desktop.menu_item_build_tools",
+            "build_focus": "shell.desktop.menu_item_build_focus",
+            "build_move": "shell.desktop.menu_item_build_move",
+            "build_rotate": "shell.desktop.menu_item_build_rotate",
+            "build_stretch": "shell.desktop.menu_item_build_stretch",
+            "build_script_debug": "shell.desktop.menu_item_build_script_debug",
+            "build_area_search": "shell.desktop.menu_item_build_area_search",
+            "help_shortcuts": "shell.desktop.menu_item_help_shortcuts",
+            "help_diagnostics": "shell.desktop.menu_item_help_diagnostics",
+            "help_avatar_health": "shell.desktop.menu_item_help_avatar_health",
+            "help_cache": "shell.desktop.menu_item_help_cache",
+            "help_about": "shell.desktop.menu_item_help_about",
+            ])
+        XCTAssertTrue(
+            items.filter(\.isSeparator)
+                .allSatisfy { $0.labelKey == nil })
+        let view = DesktopChromeModel.menuItems(
+            for: .view,
+            floaters: [DesktopFloaterEntry(
+                id: "chat", title: "Chat")])
+        XCTAssertEqual(view.count, 1)
+        XCTAssertNil(view[0].labelKey)
+        XCTAssertEqual(view[0].label, "Chat")
+    }
+
+    func testDockButtonsCarryLocalizedKeys() {
+        XCTAssertEqual(
+            Dictionary(uniqueKeysWithValues:
+                DesktopDockButtonId.allCases.map {
+                    ($0.id, [
+                        $0.labelKey.rawValue,
+                        $0.contentDescriptionKey.rawValue,
+                    ])
+                }),
+            [
+            "fly": ["shell.desktop.dock_fly", "shell.desktop.dock_fly_cd"],
+            "sit": ["shell.desktop.dock_sit", "shell.desktop.dock_sit_cd"],
+            "snap": ["shell.desktop.dock_snap", "shell.desktop.dock_snap_cd"],
+            "mini": ["shell.desktop.dock_mini", "shell.desktop.dock_mini_cd"],
+            "inv": ["shell.desktop.dock_inv", "shell.desktop.dock_inv_cd"],
+            "home": ["shell.desktop.dock_home", "shell.desktop.dock_home_cd"],
+            "ao": ["shell.desktop.dock_ao", "shell.desktop.dock_ao_cd"],
+            "sun": ["shell.desktop.dock_sun", "shell.desktop.dock_sun_cd"],
+            "build": ["shell.desktop.dock_build", "shell.desktop.dock_build_cd"],
+            "map": ["shell.desktop.dock_map", "shell.desktop.dock_map_cd"],
+            "radar": ["shell.desktop.dock_radar", "shell.desktop.dock_radar_cd"],
+            "voice": ["shell.desktop.dock_voice", "shell.desktop.dock_voice_cd"],
+            ])
+    }
+}

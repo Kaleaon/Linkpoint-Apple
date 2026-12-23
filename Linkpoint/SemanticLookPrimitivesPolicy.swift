@@ -1606,6 +1606,12 @@ enum DesktopMenuAction: Equatable {
 struct DesktopMenuItemSpec: Equatable {
     let id: String
     let label: String
+    /// Localized static label (Android `labelRes`,
+    /// bacca81e); nil for dynamic View floater titles
+    /// and separators. `label` keeps the English
+    /// fallback / dynamic text (Android empties it;
+    /// iOS consumers/tests still read it).
+    var labelKey: L10nKey? = nil
     var shortcutLabel: String? = nil
     var checked: Bool? = nil
     var isSeparator: Bool = false
@@ -1688,6 +1694,44 @@ enum DesktopDockButtonId: String, CaseIterable, Equatable {
         case .map: return "Toggle world map"
         case .radar: return "Toggle radar"
         case .voice: return "Toggle voice controls"
+        }
+    }
+
+    /// Localized dock label (Android `labelRes`,
+    /// a3cf768b); `label` keeps English fallback.
+    var labelKey: L10nKey {
+        switch self {
+        case .fly: return L10n.Shell.Desktop.dockFly
+        case .sit: return L10n.Shell.Desktop.dockSit
+        case .snap: return L10n.Shell.Desktop.dockSnap
+        case .mini: return L10n.Shell.Desktop.dockMini
+        case .inv: return L10n.Shell.Desktop.dockInv
+        case .home: return L10n.Shell.Desktop.dockHome
+        case .ao: return L10n.Shell.Desktop.dockAo
+        case .sun: return L10n.Shell.Desktop.dockSun
+        case .build: return L10n.Shell.Desktop.dockBuild
+        case .map: return L10n.Shell.Desktop.dockMap
+        case .radar: return L10n.Shell.Desktop.dockRadar
+        case .voice: return L10n.Shell.Desktop.dockVoice
+        }
+    }
+
+    /// Localized dock accessibility text (Android
+    /// `contentDescriptionRes`, a3cf768b).
+    var contentDescriptionKey: L10nKey {
+        switch self {
+        case .fly: return L10n.Shell.Desktop.dockFlyCd
+        case .sit: return L10n.Shell.Desktop.dockSitCd
+        case .snap: return L10n.Shell.Desktop.dockSnapCd
+        case .mini: return L10n.Shell.Desktop.dockMiniCd
+        case .inv: return L10n.Shell.Desktop.dockInvCd
+        case .home: return L10n.Shell.Desktop.dockHomeCd
+        case .ao: return L10n.Shell.Desktop.dockAoCd
+        case .sun: return L10n.Shell.Desktop.dockSunCd
+        case .build: return L10n.Shell.Desktop.dockBuildCd
+        case .map: return L10n.Shell.Desktop.dockMapCd
+        case .radar: return L10n.Shell.Desktop.dockRadarCd
+        case .voice: return L10n.Shell.Desktop.dockVoiceCd
         }
     }
 
@@ -2068,10 +2112,11 @@ enum DesktopChromeModel {
     private static func item(
         _ id: String, _ label: String,
         _ shortcutLabel: String? = nil,
-        _ action: DesktopMenuAction
+        _ action: DesktopMenuAction,
+        labelKey: L10nKey? = nil
     ) -> DesktopMenuItemSpec {
         DesktopMenuItemSpec(
-            id: id, label: label,
+            id: id, label: label, labelKey: labelKey,
             shortcutLabel: shortcutLabel, action: action)
     }
 
@@ -2092,33 +2137,44 @@ enum DesktopChromeModel {
         case .file:
             return [
                 item("file_upload", "Upload Asset...",
-                     "Ctrl+U", .uploadAsset),
+                     "Ctrl+U", .uploadAsset,
+                      labelKey: L10n.Shell.Desktop.menuItemFileUpload),
                 item("file_snapshot", "Take Snapshot",
-                     "Ctrl+Shift+S", .takeSnapshot),
+                     "Ctrl+Shift+S", .takeSnapshot,
+                      labelKey: L10n.Shell.Desktop.menuItemFileSnapshot),
                 separator("file_sep_1"),
                 item("file_preferences", "Preferences...",
-                     "Ctrl+P", .openPreferences),
+                     "Ctrl+P", .openPreferences,
+                      labelKey: L10n.Shell.Desktop.menuItemFilePreferences),
                 item("file_appearance", "Theme Studio...",
-                     "Ctrl+Shift+T", .openAppearance),
+                     "Ctrl+Shift+T", .openAppearance,
+                      labelKey: L10n.Shell.Desktop.menuItemFileAppearance),
                 separator("file_sep_2"),
                 item("file_logout", "Log Out",
-                     "Ctrl+Q", .logout),
+                     "Ctrl+Q", .logout,
+                      labelKey: L10n.Shell.Desktop.menuItemFileLogout),
             ]
         case .edit:
             return [
                 item("edit_undo", "Undo",
-                     "Ctrl+Z", .undo),
+                     "Ctrl+Z", .undo,
+                      labelKey: L10n.Shell.Desktop.menuItemEditUndo),
                 item("edit_redo", "Redo",
-                     "Ctrl+Y", .redo),
+                     "Ctrl+Y", .redo,
+                      labelKey: L10n.Shell.Desktop.menuItemEditRedo),
                 separator("edit_sep_1"),
                 item("edit_profile", "My Profile",
-                     "Ctrl+Shift+P", .openMyProfile),
+                     "Ctrl+Shift+P", .openMyProfile,
+                      labelKey: L10n.Shell.Desktop.menuItemEditProfile),
                 item("edit_outfits", "Outfits & Appearance",
-                     "Ctrl+O", .openOutfits),
+                     "Ctrl+O", .openOutfits,
+                      labelKey: L10n.Shell.Desktop.menuItemEditOutfits),
                 item("edit_ao", "Animation Override (AO)",
-                     nil, .openAo),
+                     nil, .openAo,
+                      labelKey: L10n.Shell.Desktop.menuItemEditAo),
                 item("edit_gestures", "Gestures",
-                     "Ctrl+G", .openGestures),
+                     "Ctrl+G", .openGestures,
+                      labelKey: L10n.Shell.Desktop.menuItemEditGestures),
             ]
         case .view:
             return floaters.map { floater in
@@ -2132,59 +2188,79 @@ enum DesktopChromeModel {
         case .world:
             return [
                 item("world_teleport_home", "Teleport Home",
-                     "Ctrl+Shift+H", .teleportHome),
+                     "Ctrl+Shift+H", .teleportHome,
+                      labelKey: L10n.Shell.Desktop.menuItemWorldTeleportHome),
                 item("world_map", "World Map",
-                     "Ctrl+M", .toggleWorldMap),
+                     "Ctrl+M", .toggleWorldMap,
+                      labelKey: L10n.Shell.Desktop.menuItemWorldMap),
                 item("world_minimap", "Mini-Map",
-                     "Ctrl+Shift+M", .toggleMiniMap),
+                     "Ctrl+Shift+M", .toggleMiniMap,
+                      labelKey: L10n.Shell.Desktop.menuItemWorldMinimap),
                 item("world_places", "Places & Landmarks",
-                     "Ctrl+L", .openPlaces),
+                     "Ctrl+L", .openPlaces,
+                      labelKey: L10n.Shell.Desktop.menuItemWorldPlaces),
                 separator("world_sep_1"),
                 item("world_fly", "Fly / Stop Flying",
-                     "Home", .toggleFly),
+                     "Home", .toggleFly,
+                      labelKey: L10n.Shell.Desktop.menuItemWorldFly),
                 item("world_sit", "Sit / Stand",
-                     "Alt+Shift+S", .toggleSit),
+                     "Alt+Shift+S", .toggleSit,
+                      labelKey: L10n.Shell.Desktop.menuItemWorldSit),
                 separator("world_sep_2"),
                 item("world_environment",
                      "Environment (EEP)", nil,
-                     .openEnvironment),
+                     .openEnvironment,
+                      labelKey: L10n.Shell.Desktop.menuItemWorldEnvironment),
                 item("world_parcel", "About Land / Parcel",
-                     "Ctrl+Alt+P", .openParcel),
+                     "Ctrl+Alt+P", .openParcel,
+                      labelKey: L10n.Shell.Desktop.menuItemWorldParcel),
             ]
         case .build:
             return [
                 item("build_tools", "Build Tools",
-                     "Ctrl+B", .toggleBuildTools),
+                     "Ctrl+B", .toggleBuildTools,
+                      labelKey: L10n.Shell.Desktop.menuItemBuildTools),
                 separator("build_sep_1"),
                 item("build_focus", "Focus / Select",
-                     "Ctrl+1", .buildModeFocus),
+                     "Ctrl+1", .buildModeFocus,
+                      labelKey: L10n.Shell.Desktop.menuItemBuildFocus),
                 item("build_move", "Move",
-                     "Ctrl+2", .buildModeMove),
+                     "Ctrl+2", .buildModeMove,
+                      labelKey: L10n.Shell.Desktop.menuItemBuildMove),
                 item("build_rotate", "Rotate",
-                     "Ctrl+3", .buildModeRotate),
+                     "Ctrl+3", .buildModeRotate,
+                      labelKey: L10n.Shell.Desktop.menuItemBuildRotate),
                 item("build_stretch", "Stretch",
-                     "Ctrl+4", .buildModeStretch),
+                     "Ctrl+4", .buildModeStretch,
+                      labelKey: L10n.Shell.Desktop.menuItemBuildStretch),
                 separator("build_sep_2"),
                 item("build_script_debug",
                      "Script Debug Console", nil,
-                     .openScriptDebug),
+                     .openScriptDebug,
+                      labelKey: L10n.Shell.Desktop.menuItemBuildScriptDebug),
                 item("build_area_search", "Area Search",
-                     nil, .openAreaSearch),
+                     nil, .openAreaSearch,
+                      labelKey: L10n.Shell.Desktop.menuItemBuildAreaSearch),
             ]
         case .help:
             return [
                 item("help_shortcuts", "Keyboard Shortcuts",
-                     "Meta+/", .showKeyboardShortcuts),
+                     "Meta+/", .showKeyboardShortcuts,
+                      labelKey: L10n.Shell.Desktop.menuItemHelpShortcuts),
                 item("help_diagnostics",
                      "Diagnostics & Stats",
-                     "Ctrl+Shift+1", .openDiagnostics),
+                     "Ctrl+Shift+1", .openDiagnostics,
+                      labelKey: L10n.Shell.Desktop.menuItemHelpDiagnostics),
                 item("help_avatar_health", "Avatar Health",
-                     nil, .openAvatarHealth),
+                     nil, .openAvatarHealth,
+                      labelKey: L10n.Shell.Desktop.menuItemHelpAvatarHealth),
                 item("help_cache", "Cache & Storage",
-                     nil, .openCache),
+                     nil, .openCache,
+                      labelKey: L10n.Shell.Desktop.menuItemHelpCache),
                 separator("help_sep_1"),
                 item("help_about", "About Linkpoint",
-                     nil, .openAbout),
+                     nil, .openAbout,
+                      labelKey: L10n.Shell.Desktop.menuItemHelpAbout),
             ]
         }
     }
