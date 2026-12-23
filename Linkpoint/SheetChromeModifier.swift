@@ -33,6 +33,39 @@ extension EnvironmentValues {
     }
 }
 
+/// Mirror c983: whether the host currently allows
+/// interactive (swipe/backdrop) dismissal. Guarded
+/// hosts (`interactiveDismissDisabled`) feed the same
+/// predicate here so swipe/backdrop close-cue
+/// attribution (s1850) stays silent while dismissal
+/// is guarded -- a disappearance then cannot be a
+/// user swipe. Default true: unguarded sheets keep
+/// s1850 behaviour. Set it OUTSIDE (after)
+/// `linkpointSheetChrome` in the modifier chain, or
+/// the environment value never reaches the chrome.
+struct LinkpointSheetCanDismissKey: EnvironmentKey {
+    static let defaultValue = true
+}
+
+extension EnvironmentValues {
+    var linkpointSheetCanDismiss: Bool {
+        get { self[LinkpointSheetCanDismissKey.self] }
+        set { self[LinkpointSheetCanDismissKey.self] = newValue }
+    }
+}
+
+extension View {
+    /// Feed the host's interactive-dismiss guard into
+    /// sheet close-cue attribution (c983). Pass the
+    /// negation of the `interactiveDismissDisabled`
+    /// predicate, outside `linkpointSheetChrome`.
+    func linkpointSheetCanDismiss(
+        _ canDismiss: Bool
+    ) -> some View {
+        environment(\.linkpointSheetCanDismiss, canDismiss)
+    }
+}
+
 /// Shared modal sheet navigation chrome: wraps content in a single
 /// `NavigationStack`, applies an inline title, and adds a dismiss button when
 /// presented as a modal sheet.
@@ -61,6 +94,9 @@ struct SheetChromeModifier: ViewModifier {
         SheetSwipeBackdropCloseAttribution()
     @State private var swipeGeneration = 0
     @Environment(\.linkpointSheetPresentationContext) private var environmentPresentationContext
+    // Mirror c983: guarded-host canDismiss feed.
+    @Environment(\.linkpointSheetCanDismiss)
+    private var environmentCanDismiss
     @Environment(\.linkpointTheme) private var theme
 
     init(
@@ -423,6 +459,8 @@ struct SheetChromeModifier: ViewModifier {
                 // presentation; docked/embedded hosts
                 // stay silent (policy host gate).
                 closeAudio.reset()
+                closeAudio.canDismiss =
+                    environmentCanDismiss
                 if let settings = voiceStore?
                     .soundAudioSettings {
                     closeAudio.enabled =
@@ -453,9 +491,11 @@ struct SheetChromeModifier: ViewModifier {
                 // Known limit: nested/programmatic sites
                 // do not mark yet (none emit a nested cue
                 // today, so no double-sound; a programmatic
-                // clear sounds once) and guarded hosts do
-                // not feed canDismiss yet -- marker
-                // plumbing is owed.
+                // clear sounds once) -- marker plumbing
+                // is owed. Guarded hosts feed canDismiss
+                // via linkpointSheetCanDismiss (c983);
+                // read fresh here so a guard raised
+                // mid-presentation still silences it.
                 if let settings = voiceStore?
                     .soundAudioSettings {
                     for cue in swipeAttribution
@@ -467,7 +507,7 @@ struct SheetChromeModifier: ViewModifier {
                                     settings: settings
                                 ),
                             canDismiss:
-                                closeAudio.canDismiss
+                                environmentCanDismiss
                         ) {
                         UiInteractionCuePlayer.shared
                             .play(cue, settings: settings)

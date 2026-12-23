@@ -715,6 +715,12 @@ struct ShapeStudioSheet: View {
             verbatimTitle: navigationTitleText,
             showsDismissButton: false
         )
+        .linkpointSheetCanDismiss(
+            !BodyShapeEditorPolicy.interactiveDismissDisabled(
+                syncActive: syncState.isActive,
+                hasUnsavedChanges: hasUnsavedChanges
+            )
+        )
     }
 
     // MARK: - Subviews

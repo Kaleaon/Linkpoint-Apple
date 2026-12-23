@@ -252,6 +252,13 @@ struct LSLEditorSheetView: View {
                 compiling: compiling
             )
         )
+        .linkpointSheetCanDismiss(
+            !LSLEditorRules.shouldPreventInteractiveDismiss(
+                source: sourceText,
+                initialSource: initialSource,
+                compiling: compiling
+            )
+        )
         .confirmationDialog(
             L10n.Shell.Ui.discardUnsavedChanges.key,
             isPresented: $confirmDiscardChanges,

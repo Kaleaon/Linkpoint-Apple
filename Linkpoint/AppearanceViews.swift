@@ -136,6 +136,7 @@ struct AppearanceView: View {
             onDismiss: handleDismissRequest
         )
         .interactiveDismissDisabled(customThemeDraft.hasUnsavedEdits)
+        .linkpointSheetCanDismiss(!customThemeDraft.hasUnsavedEdits)
         .confirmationDialog(
             L10n.Shell.Appearance.unsavedChangesTitle.key,
             isPresented: $showingUnsavedThemePrompt,

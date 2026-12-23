@@ -460,3 +460,33 @@ final class SheetSwipeBackdropCloseAttributionTests:
             [.drawerClose])
     }
 }
+
+/// Mirror c983: guarded-host canDismiss feed.
+final class SheetCanDismissFeedTests: XCTestCase {
+    func testDefaultAllowsDismissal() {
+        // Unguarded sheets keep s1850 attribution.
+        XCTAssertTrue(LinkpointSheetCanDismissKey.defaultValue)
+    }
+
+    func testGuardedDisappearanceStaysSilent() {
+        var a = SheetSwipeBackdropCloseAttribution()
+        let g = a.beginPresentation()
+        // Guard raised: disappearance is not a swipe.
+        XCTAssertEqual(
+            a.disappearanceCues(
+                generation: g, enabled: true,
+                canDismiss: false),
+            [])
+        // Guard lifted before a real swipe: sounds.
+        XCTAssertEqual(
+            a.disappearanceCues(
+                generation: g, enabled: true,
+                canDismiss: true),
+            [.drawerClose])
+        XCTAssertEqual(
+            a.disappearanceCues(
+                generation: g, enabled: true,
+                canDismiss: true),
+            [])
+    }
+}

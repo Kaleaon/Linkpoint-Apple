@@ -710,6 +710,7 @@ enum SnapshotTemporaryFileIO {
         var body: some View {
             platformSheetContent
                 .interactiveDismissDisabled(!state.canDismiss)
+                .linkpointSheetCanDismiss(state.canDismiss)
                 .accessibilityIdentifier("snapshot_preview_sheet")
                 .onAppear {
                     freezeFrameBeforeSnapshot = cameraDirectorStore.freezeFrameEnabled
