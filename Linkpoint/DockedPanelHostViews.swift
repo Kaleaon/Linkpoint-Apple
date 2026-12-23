@@ -6571,8 +6571,18 @@ final class StudioPlanRezSessionSupplier {
 /// Per-section `ObjectExtraParams` via the store verb,
 /// NOT `applyObjectFeatures`, which would also stomp
 /// animesh/probe/material/physics with draft defaults
-/// Android never sends here. Still owed, wizard entry
-/// stays unwired: texture entry, deselect, and the
+/// Android never sends here. Session 1823 adds the
+/// texture entry in Android order (kt:1884-1888
+/// @ed66fcb3, after flexible): present section only,
+/// plan faces mapped onto the wire `TextureEntry`;
+/// the bridge sanitizes synthetic local UUIDs before
+/// `ObjectImage` (Android sanitizes in the rezzer,
+/// same guard). `materialId` / `mediaReservedFlags`
+/// have no wire-TextureEntry field and are dropped
+/// (PBR material apply still owed). Still owed,
+/// wizard entry stays unwired: deselect (Android
+/// kt:1741-1743, needs the matched-prim signal the
+/// iOS supplier does not carry yet) and the
 /// scene-adapter caller that builds supplier + applier
 /// from live store/scene. UNVERIFIED-ON-APPLE.
 @MainActor
@@ -6590,6 +6600,11 @@ struct StudioPlanPrimApplier {
     /// section never reports applied unwired.
     var updateExtraParams:
         (Int64, Int, Bool, [UInt8]) -> Bool
+    /// Texture-entry verb; defaults to fail-closed
+    /// false so a present textures section never
+    /// reports applied unwired.
+    var updateTextureEntry:
+        (Int64, TextureEntry) -> Bool
 
     init(
         updateShape: @escaping
@@ -6604,7 +6619,9 @@ struct StudioPlanPrimApplier {
         updateExtraParams: @escaping
             (Int64, Int, Bool, [UInt8]) -> Bool = {
                 _, _, _, _ in false
-            }
+            },
+        updateTextureEntry: @escaping
+            (Int64, TextureEntry) -> Bool = { _, _ in false }
     ) {
         self.updateShape = updateShape
         self.updateTransform = updateTransform
@@ -6612,6 +6629,7 @@ struct StudioPlanPrimApplier {
         self.setDescription = setDescription
         self.updateFlags = updateFlags
         self.updateExtraParams = updateExtraParams
+        self.updateTextureEntry = updateTextureEntry
     }
 
     init(store: CommerceInventoryStore) {
@@ -6650,6 +6668,14 @@ struct StudioPlanPrimApplier {
                     localId: localId,
                     paramType: paramType,
                     inUse: inUse, data: data) ?? false
+            },
+            updateTextureEntry: {
+                [weak store] localId, entry in
+                // Whole-entry apply: the bridge ignores
+                // faceIndex and sanitizes local UUIDs.
+                store?.applyLegacyObjectTexture(
+                    localId: localId, faceIndex: -1,
+                    textureEntry: entry) ?? false
             })
     }
 
@@ -6756,6 +6782,36 @@ struct StudioPlanPrimApplier {
                 z: flexible.force.z))
     }
 
+    static func faceAppearance(
+        for face: StudioPlanFaceAppearance
+    ) -> FaceAppearance {
+        FaceAppearance(
+            textureId: face.textureId,
+            color: face.color,
+            repeatU: face.repeatU,
+            repeatV: face.repeatV,
+            glow: face.glow,
+            offsetU: face.offsetU,
+            offsetV: face.offsetV,
+            rotation: face.rotation,
+            fullbright: face.fullbright,
+            bump: face.bumpiness,
+            shiny: face.shininess,
+            hasMedia: face.hasMedia,
+            texGen: face.texGen)
+    }
+
+    static func textureEntry(
+        for textures: StudioPlanTextureEntry
+    ) -> TextureEntry {
+        TextureEntry(
+            defaultFace: faceAppearance(
+                for: textures.defaultFace),
+            faces: textures.faces.mapValues {
+                faceAppearance(for: $0)
+            })
+    }
+
     @discardableResult
     func apply(
         localId: Int64,
@@ -6811,8 +6867,17 @@ struct StudioPlanPrimApplier {
                     .encodedFlexibleBytes())
             featuresOk = ok && featuresOk
         }
+        // Android kt:1884-1888: texture entry after
+        // flexible, only when the section is present.
+        var texturesOk = true
+        if let textures = prim.textures {
+            texturesOk = updateTextureEntry(
+                localId,
+                Self.textureEntry(for: textures))
+        }
         return shapeOk && transformOk && nameOk
             && descriptionOk && flagsOk && featuresOk
+            && texturesOk
     }
 
     /// Closure in the s1820 supplier's `applyPrim` shape.

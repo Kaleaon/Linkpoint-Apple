@@ -1,0 +1,7 @@
+# Session 1823 (iOS): applier texture entry
+
+CI 8860e475 Lint completed/failure standing, Swift Lint in_progress, Appetize pending; b0817469 Lint+Swift Lint failure, Appetize in_progress. Android 13c99ecc..ed66fcb3 ahead17 (.pfs codec unify, keypad matrix, DesktopChrome bevels, wizard dialog changes) -- no smaller iOS contract taken this session; the queued 13c99ecc net contract remains queued.
+
+Landed the applier textures section owed since s1821: `StudioPlanPrimApplier.updateTextureEntry` dispatched after flexible only when `prim.textures` is present (Android `applyPrimProperties` kt:1884-1888 @ed66fcb3), plan faces mapped onto the wire `TextureEntry` (bumpiness->bump, shininess->shiny; `materialId`/`mediaReservedFlags` have no wire field, dropped, PBR material apply still owed). Fail-closed default verb; `init(store:)` wires `applyLegacyObjectTexture(faceIndex: -1)` -- the bridge ignores faceIndex, sanitizes synthetic local UUIDs, and sends `ObjectImage` (Android sanitizes in the rezzer, same guard). One XCTest: dispatch order, default/face mapping, unwired fail-closed.
+
+Still owed: deselect (Android kt:1741-1743; needs the matched-prim needsDeselect signal the iOS supplier does not carry yet), scene-adapter caller building suppliers from live store/scene (entry unwired), local-texture promotion, Android 13c99ecc https/caps contract. UNVERIFIED-ON-APPLE (no Xcode here). Mirror out: mac applier textures at gate.

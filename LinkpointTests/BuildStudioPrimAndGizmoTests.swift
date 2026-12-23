@@ -2039,4 +2039,89 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
             cancelled,
             .cancelled(rezzedCount: 0, localIds: []))
     }
+
+    // s1823: applier texture entry dispatches after
+    // flexible only when present, faces mapped onto
+    // the wire TextureEntry; unwired verb fails closed.
+    @MainActor
+    func testStudioPlanPrimApplierTextures() {
+        var order: [String] = []
+        var seen: TextureEntry?
+        let applier = StudioPlanPrimApplier(
+            updateShape: { _, _ in
+                order.append("shape")
+                return true
+            },
+            updateTransform: { _, _ in
+                order.append("transform")
+                return true
+            },
+            setName: { _, _ in
+                order.append("name")
+                return true
+            },
+            setDescription: { _, _ in
+                order.append("description")
+                return true
+            },
+            updateFlags: { _, _ in
+                order.append("flags")
+                return true
+            },
+            updateExtraParams: { _, _, _, _ in
+                order.append("extra")
+                return true
+            },
+            updateTextureEntry: { _, entry in
+                order.append("textures")
+                seen = entry
+                return true
+            })
+        let defaultId = UUID()
+        let faceId = UUID()
+        var face = StudioPlanFaceAppearance()
+        face.textureId = faceId
+        face.bumpiness = 3
+        face.shininess = 2
+        face.fullbright = true
+        var entry = StudioPlanTextureEntry()
+        entry.defaultFace.textureId = defaultId
+        entry.faces = [2: face]
+        let prim = StudioPlanPrimBody(
+            name: "Textured", description: "",
+            preset: .box, params: StudioPlanPrimParams(),
+            positionOffset: .zero, rotation: .identity,
+            scale: StudioPlanVec3(x: 1, y: 1, z: 1),
+            flags: StudioPlanPrimFlags(),
+            light: nil, lightImage: nil,
+            flexible: StudioPlanFlexible(),
+            textures: entry)
+        XCTAssertTrue(
+            applier.apply(
+                localId: 9, prim: prim,
+                target: SIMD3<Float>(1, 2, 3)))
+        XCTAssertEqual(
+            order,
+            ["shape", "transform", "name",
+             "description", "flags", "extra",
+             "textures"])
+        XCTAssertEqual(seen?.defaultFace.textureId, defaultId)
+        XCTAssertEqual(seen?.face(2).textureId, faceId)
+        XCTAssertEqual(seen?.face(2).bump, 3)
+        XCTAssertEqual(seen?.face(2).shiny, 2)
+        XCTAssertEqual(seen?.face(2).fullbright, true)
+        XCTAssertEqual(seen?.face(0).textureId, defaultId)
+        // Unwired texture verb: present section fails
+        // closed instead of reporting applied.
+        let unwired = StudioPlanPrimApplier(
+            updateShape: { _, _ in true },
+            updateTransform: { _, _ in true },
+            setName: { _, _ in true },
+            setDescription: { _, _ in true },
+            updateFlags: { _, _ in true })
+        XCTAssertFalse(
+            unwired.apply(
+                localId: 9, prim: prim,
+                target: SIMD3<Float>(1, 2, 3)))
+    }
 }
