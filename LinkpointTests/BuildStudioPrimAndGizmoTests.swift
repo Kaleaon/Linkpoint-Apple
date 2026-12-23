@@ -1946,4 +1946,97 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
              "description", "flags"])
         XCTAssertTrue(seen.isEmpty)
     }
+
+    // c961: closures assembly wires preflight + rez +
+    // applier into the wizard closures; caller-set rez
+    // hooks are never overwritten, quote stays the
+    // caller's.
+    @MainActor
+    func testStudioPlanWizardClosuresAssembly() async {
+        let selfId = UUID()
+        let prim = StudioPlanPrimBody(
+            name: "Prim", description: "",
+            preset: .box, params: StudioPlanPrimParams(),
+            positionOffset: .zero, rotation: .identity,
+            scale: StudioPlanVec3(x: 1, y: 1, z: 1),
+            flags: StudioPlanPrimFlags(),
+            light: nil, lightImage: nil,
+            flexible: nil, textures: nil)
+        let plan = StudioPlan(
+            name: "Plan", prims: [prim], rootIndex: 0,
+            localTextures: [])
+        let preflight = StudioPlanPreflightSupplier(
+            isConnected: true,
+            parcel: ParcelSnapshot(
+                localId: 7, name: "Lot", ownerId: selfId,
+                flags: 0, maxPrims: 100, totalPrims: 90),
+            selfId: selfId, activeGroupId: nil,
+            rlvaAllowsRez: true)
+        var roots: [Int64] = [10]
+        let rez = StudioPlanRezSessionSupplier(
+            anchor: SIMD3<Float>(128, 128, 30),
+            isConnected: { true },
+            createPrim: { _, _, _ in
+                roots.append(21)
+                return true
+            },
+            rootLocalIds: { roots },
+            linkObjects: { _ in true },
+            sleepMs: { _ in })
+        var order: [String] = []
+        let applier = StudioPlanPrimApplier(
+            updateShape: { _, _ in
+                order.append("shape")
+                return true
+            },
+            updateTransform: { _, _ in
+                order.append("transform")
+                return true
+            },
+            setName: { _, _ in
+                order.append("name")
+                return true
+            },
+            setDescription: { _, _ in
+                order.append("description")
+                return true
+            },
+            updateFlags: { _, _ in
+                order.append("flags")
+                return true
+            })
+        let closures = RezStudioPlanWizardClosures(
+            preflight: preflight, rez: rez,
+            applier: applier,
+            onQuote: { _ in throw CancellationError() })
+        XCTAssertEqual(
+            closures.preflightForPlan(plan)?.canCreateObjects,
+            true)
+        XCTAssertNotNil(rez.preflight)
+        XCTAssertNotNil(rez.applyPrim)
+        do {
+            _ = try await closures.onQuote(plan)
+            XCTFail("caller quote must be the one called")
+        } catch is CancellationError {
+        } catch {
+            XCTFail("unexpected quote error \(error)")
+        }
+        let outcome = await closures.onRez(
+            plan, false, nil) { _ in }
+        XCTAssertEqual(
+            outcome,
+            .completed(
+                rezzedCount: 1, linked: false,
+                uploadedTexturesCount: 0, localIds: [21]))
+        XCTAssertEqual(
+            order,
+            ["shape", "transform", "name",
+             "description", "flags"])
+        closures.onCancelRez()
+        let cancelled = await closures.onRez(
+            plan, false, nil) { _ in }
+        XCTAssertEqual(
+            cancelled,
+            .cancelled(rezzedCount: 0, localIds: []))
+    }
 }

@@ -6838,6 +6838,43 @@ struct RezStudioPlanWizardClosures {
     ) async -> StudioPlanRezOutcome
     var onCancelRez: () -> Void = {}
 
+    /// Mirror cycle 961: closures assembly -- the one
+    /// place the s1819 preflight supplier, s1820 rez
+    /// session, and s1821/s1822 prim applier are wired
+    /// into the s1802 wizard closures, so a scene-adapter
+    /// caller builds the three suppliers from live
+    /// store/scene and hands BuildStudioSheetView a
+    /// finished `wizardClosures` instead of hand-rolling
+    /// the wiring (entry was nil at every call site).
+    /// The rez session's preflight gate and applyPrim
+    /// hook are filled from the same suppliers only when
+    /// the caller left them nil; a caller-set hook is
+    /// never overwritten. Quote stays caller-owned (the
+    /// s1816 placement replaces it with the live
+    /// commerce-store seam). Textures/deselect and the
+    /// scene-adapter caller itself remain owed; entry
+    /// stays unwired until that caller lands.
+    /// UNVERIFIED-ON-APPLE.
+    @MainActor
+    init(
+        preflight: StudioPlanPreflightSupplier,
+        rez: StudioPlanRezSessionSupplier,
+        applier: StudioPlanPrimApplier,
+        onQuote: @escaping (StudioPlan) async throws
+            -> StudioPlanTextureQuoteSummary
+    ) {
+        if rez.preflight == nil {
+            rez.preflight = preflight.preflightClosure
+        }
+        if rez.applyPrim == nil {
+            rez.applyPrim = applier.applyClosure
+        }
+        self.preflightForPlan = preflight.preflightClosure
+        self.onQuote = onQuote
+        self.onRez = rez.onRezClosure
+        self.onCancelRez = rez.onCancelClosure
+    }
+
     /// Build the c933 root view with these closures.
     /// Presentation gating stays
     /// RezStudioPlanWizardRootPolicy (connected + Build
