@@ -2891,4 +2891,35 @@ final class GridSluaAndLimits1759Tests: XCTestCase {
             authenticationMethod:
                 NSURLAuthenticationMethodClientCertificate))
     }
+
+    // c966: ATS scoped cleartext route -- https is
+    // ATS-safe anywhere, http loads only on an
+    // opted-in/local grid and only via the pinned
+    // transport, strict grids block it outright.
+    func testCapabilityTransportRouteScopesCleartext() {
+        let httpsCap = URL(string: "https://sim.example.com/cap")!
+        let httpCap = URL(string: "http://sim.example.com/cap")!
+        let opted = P.policyForGrid(
+            key: "custom", localKey: "local", isCustom: true,
+            loginUrl: "https://sim.example.com/",
+            allowCleartextCaps: true, allowInsecureTls: false)
+        XCTAssertEqual(
+            P.publicOnly.capabilityTransportRoute(for: httpsCap),
+            .urlSession)
+        XCTAssertEqual(
+            P.publicOnly.capabilityTransportRoute(for: httpCap),
+            .blocked)
+        XCTAssertFalse(P.publicOnly.isCapabilitySchemeAllowed(httpCap))
+        XCTAssertEqual(
+            opted.capabilityTransportRoute(for: httpCap),
+            .pinnedCleartext)
+        XCTAssertTrue(opted.isCapabilitySchemeAllowed(httpCap))
+        XCTAssertEqual(
+            P.allowLocal.capabilityTransportRoute(for: httpCap),
+            .pinnedCleartext)
+        // Non-http(s) schemes never ride either route.
+        let ftpCap = URL(string: "ftp://sim.example.com/cap")!
+        XCTAssertEqual(
+            opted.capabilityTransportRoute(for: ftpCap), .blocked)
+    }
 }

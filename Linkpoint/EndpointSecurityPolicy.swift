@@ -73,10 +73,12 @@ public struct EndpointSecurityPolicy: Equatable, Sendable {
     /// strict). Never a global loosening: the policy
     /// is swapped per active grid, capability URLs
     /// are used verbatim, schemes never rewritten.
-    /// iOS parameter: ATS still governs the actual
-    /// load (no exception domains declared), so this
-    /// flag alone does not make cleartext loadable
-    /// in release -- transport/ATS wiring is owed.
+    /// iOS parameter (c966 scoped route): ATS has no
+    /// per-custom-grid exception and arbitrary loads
+    /// stay refused, so opted-in cleartext capability
+    /// URLs load only through the pinned
+    /// Network.framework transport, never
+    /// URLSession-direct (ATS-blocked in release).
     public let allowCleartextCaps: Bool
     /// Per-grid unverified-TLS opt-in (Android
     /// `Grid.allowInsecureTls`, official viewer
@@ -121,6 +123,45 @@ public struct EndpointSecurityPolicy: Equatable, Sendable {
         allowInsecureTls
             && authenticationMethod
                 == NSURLAuthenticationMethodServerTrust
+    }
+
+    /// c966 ATS scoped cleartext route: which
+    /// transport may carry a capability URL on this
+    /// grid. https is ATS-safe on either transport;
+    /// http is loadable only for this grid's
+    /// cleartext opt-in (or the local preset) and
+    /// only via the pinned transport -- a static
+    /// plist cannot scope ATS per custom grid, and
+    /// `NSAllowsArbitraryLoads` stays refused.
+    /// Every other scheme, and http on a strict
+    /// grid, is blocked before any socket opens.
+    public enum CapabilityTransportRoute: Equatable, Sendable {
+        case urlSession
+        case pinnedCleartext
+        case blocked
+    }
+
+    public func capabilityTransportRoute(
+        for url: URL
+    ) -> CapabilityTransportRoute {
+        switch url.scheme?.lowercased() {
+        case "https":
+            return .urlSession
+        case "http":
+            return (allowCleartextCaps || allowsLocal)
+                ? .pinnedCleartext : .blocked
+        default:
+            return .blocked
+        }
+    }
+
+    /// Capability-URL scheme gate for gateway
+    /// validators: replaces the pre-c966
+    /// `!allowsLocal && scheme != https` check,
+    /// which rejected opted-in cleartext custom
+    /// grids even after s1828 persisted the toggle.
+    public func isCapabilitySchemeAllowed(_ url: URL) -> Bool {
+        capabilityTransportRoute(for: url) != .blocked
     }
 
     /// Bounded redirect chain (Android `MAX_REDIRECTS`).

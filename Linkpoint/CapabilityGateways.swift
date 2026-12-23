@@ -937,7 +937,7 @@ final class LiveViewerAssetStreamingGateway: AssetStreamingGateway {
         }
         let policy = endpointPolicyProvider()
         guard let url = try? policy.validateUrl(raw) else { return nil }
-        if !policy.allowsLocal && url.scheme?.lowercased() != "https" {
+        if !policy.isCapabilitySchemeAllowed(url) {
             return nil
         }
         return url
@@ -1696,7 +1696,7 @@ final class LiveAgentProfileGateway: ResidentProfileGateway {
         }
         let policy = endpointPolicyProvider()
         guard let url = try? policy.validateUrl(raw) else { return nil }
-        if !policy.allowsLocal && url.scheme?.lowercased() != "https" {
+        if !policy.isCapabilitySchemeAllowed(url) {
             return nil
         }
         return raw
@@ -2487,8 +2487,9 @@ struct UnavailableGroupChatModerationGateway: GroupChatModerationGateway {
 }
 
 /// Live HTTP/LLSD `ChatSessionRequest` moderation gateway, validating capability
-/// URLs through `EndpointSecurityPolicy` and sending POST requests over an
-/// ephemeral `URLSession` with no disk cache or cookie storage.
+/// URLs through `EndpointSecurityPolicy` and sending POST requests through the
+/// policy holder's pinned transport (c966: opted-in cleartext caps never ride
+/// URLSession-direct, where release ATS would block them).
 final class LiveGroupChatModerationGateway: GroupChatModerationGateway {
     typealias DataLoader = (URLRequest) async throws -> (Data, Int)
 
@@ -2496,20 +2497,6 @@ final class LiveGroupChatModerationGateway: GroupChatModerationGateway {
     private let endpointPolicyProvider: () -> EndpointSecurityPolicy
     private let hasSessionProvider: () -> Bool
     private let dataLoader: DataLoader
-
-    private static func makeEphemeralSession() -> URLSession {
-        let config = URLSessionConfiguration.ephemeral
-        config.urlCache = nil
-        config.httpShouldSetCookies = false
-        config.httpCookieAcceptPolicy = .never
-        config.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
-        #if !os(Linux)
-            config.waitsForConnectivity = false
-        #endif
-        config.timeoutIntervalForRequest = 30
-        config.timeoutIntervalForResource = 60
-        return URLSession(configuration: config)
-    }
 
     init(
         capabilityUrlProvider: @escaping () -> String?,
@@ -2523,9 +2510,18 @@ final class LiveGroupChatModerationGateway: GroupChatModerationGateway {
         if let dataLoader {
             self.dataLoader = dataLoader
         } else {
-            let session = Self.makeEphemeralSession()
+            let holder = EndpointPolicySessionHolder(
+                policy: endpointPolicyProvider(),
+                timeoutIntervalForRequest: 30,
+                timeoutIntervalForResource: 60
+            )
             self.dataLoader = { request in
-                let (data, response) = try await session.data(for: request)
+                holder.updatePolicy(endpointPolicyProvider())
+                let (data, response) = try await holder.boundedData(
+                    for: request,
+                    maxResponseBytes:
+                        HttpResponseCapPolicy.maxCapabilityResponseBytes
+                )
                 let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                 return (data, status)
             }
@@ -2539,7 +2535,7 @@ final class LiveGroupChatModerationGateway: GroupChatModerationGateway {
         }
         let policy = endpointPolicyProvider()
         guard let url = try? policy.validateUrl(raw) else { return nil }
-        if !policy.allowsLocal && url.scheme?.lowercased() != "https" {
+        if !policy.isCapabilitySchemeAllowed(url) {
             return nil
         }
         return url
