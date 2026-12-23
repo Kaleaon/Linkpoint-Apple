@@ -2124,4 +2124,59 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
                 localId: 9, prim: prim,
                 target: SIMD3<Float>(1, 2, 3)))
     }
+
+    // s1824: deselect dispatches after applyPrim only
+    // for a matched prim whose needsDeselect signal is
+    // true (Android kt:1741-1743); defaults deselect
+    // nothing.
+    @MainActor
+    func testStudioPlanRezSessionDeselect() async {
+        func prim(_ name: String) -> StudioPlanPrimBody {
+            StudioPlanPrimBody(
+                name: name, description: "",
+                preset: .box,
+                params: StudioPlanPrimParams(),
+                positionOffset: .zero,
+                rotation: .identity,
+                scale: StudioPlanVec3(x: 1, y: 1, z: 1),
+                flags: StudioPlanPrimFlags(),
+                light: nil, lightImage: nil,
+                flexible: nil, textures: nil)
+        }
+        let plan = StudioPlan(
+            name: "Plan",
+            prims: [prim("A"), prim("B")],
+            rootIndex: 0, localTextures: [])
+        var roots: [Int64] = [10]
+        var order: [String] = []
+        let supplier = StudioPlanRezSessionSupplier(
+            anchor: SIMD3<Float>(128, 128, 30),
+            isConnected: { true },
+            createPrim: { _, _, _ in
+                roots.append(Int64(20 + roots.count))
+                return true
+            },
+            rootLocalIds: { roots },
+            applyPrim: { localId, _, _ in
+                order.append("apply\(localId)")
+            },
+            needsDeselect: { $0 == 21 },
+            deselectObject: { localId in
+                order.append("deselect\(localId)")
+            },
+            linkObjects: { _ in true },
+            sleepMs: { _ in })
+        let outcome = await supplier.rez(
+            plan: plan, uploadLocalTextures: false,
+            prequoted: nil)
+        XCTAssertEqual(
+            outcome,
+            .completed(
+                rezzedCount: 2, linked: true,
+                uploadedTexturesCount: 0,
+                localIds: [21, 22]))
+        XCTAssertEqual(
+            order,
+            ["apply21", "deselect21", "apply22"])
+    }
 }

@@ -6315,7 +6315,16 @@ struct StudioPlanPreflightSupplier {
 /// matching is first-new-root-localId because the iOS
 /// candidate seam carries no position / owner / shape
 /// for Android's radius+owner+curve match. Await timeout
-/// is Android's 10s default. UNVERIFIED-ON-APPLE.
+/// is Android's 10s default. Session 1824 adds the
+/// deselect seam: Android deselects a matched prim after
+/// applying it when the match was create-selected or
+/// inspected during matching (kt:1741-1743, kt:2072-2079
+/// @24f901a1); iOS has no deselect verb and its candidate
+/// seam carries no create-selected flag yet, so the
+/// signal and verb are injected closures defaulting to
+/// false / no-op -- the scene adapter supplies both when
+/// it lands, nothing is deselected unwired.
+/// UNVERIFIED-ON-APPLE.
 @MainActor
 final class StudioPlanRezSessionSupplier {
     var anchor: SIMD3<Float>
@@ -6330,6 +6339,16 @@ final class StudioPlanRezSessionSupplier {
     var rootLocalIds: () -> [Int64]
     var applyPrim: (
         (Int64, StudioPlanPrimBody, SIMD3<Float>) -> Void)?
+    /// Matched-prim deselect signal (Android
+    /// `MatchedRezzedPrim.needsDeselect`): true when the
+    /// match was create-selected or inspected while
+    /// matching. Defaults false; the scene adapter feeds
+    /// the real signal once its candidate seam carries
+    /// update flags.
+    var needsDeselect: (Int64) -> Bool
+    /// Deselect verb (Android `deselectObject`); no iOS
+    /// bridge verb exists yet, defaults to no-op.
+    var deselectObject: (Int64) -> Void
     var linkObjects: ([Int64]) -> Bool
     var pollIntervalMs: Int
     var timeoutMs: Int
@@ -6347,6 +6366,12 @@ final class StudioPlanRezSessionSupplier {
         rootLocalIds: @escaping () -> [Int64],
         applyPrim: ((Int64, StudioPlanPrimBody,
             SIMD3<Float>) -> Void)? = nil,
+        needsDeselect: @escaping (Int64) -> Bool = {
+            _ in false
+        },
+        deselectObject: @escaping (Int64) -> Void = {
+            _ in
+        },
         linkObjects: @escaping ([Int64]) -> Bool,
         pollIntervalMs: Int = 250,
         timeoutMs: Int = 10_000,
@@ -6361,6 +6386,8 @@ final class StudioPlanRezSessionSupplier {
         self.createPrim = createPrim
         self.rootLocalIds = rootLocalIds
         self.applyPrim = applyPrim
+        self.needsDeselect = needsDeselect
+        self.deselectObject = deselectObject
         self.linkObjects = linkObjects
         self.pollIntervalMs = pollIntervalMs
         self.timeoutMs = timeoutMs
@@ -6500,6 +6527,11 @@ final class StudioPlanRezSessionSupplier {
             }
             rezzed.append(matched)
             applyPrim?(matched, prim, target)
+            // Android kt:1741-1743: deselect after apply,
+            // only when the match needs it.
+            if needsDeselect(matched) {
+                deselectObject(matched)
+            }
         }
         var linked = false
         if rezzed.count >= 2 {
@@ -6916,9 +6948,10 @@ struct RezStudioPlanWizardClosures {
     /// the caller left them nil; a caller-set hook is
     /// never overwritten. Quote stays caller-owned (the
     /// s1816 placement replaces it with the live
-    /// commerce-store seam). Textures/deselect and the
-    /// scene-adapter caller itself remain owed; entry
-    /// stays unwired until that caller lands.
+    /// commerce-store seam). Textures landed s1823 and
+    /// the deselect seam s1824; the scene-adapter caller
+    /// itself (live suppliers, deselect signal + verb)
+    /// remains owed; entry stays unwired until then.
     /// UNVERIFIED-ON-APPLE.
     @MainActor
     init(
