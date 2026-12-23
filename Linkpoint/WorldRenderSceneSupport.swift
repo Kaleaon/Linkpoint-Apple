@@ -305,6 +305,11 @@ final class WorldTextureUploadDriver<GpuTexture> {
     /// `UIApplication.didReceiveMemoryWarningNotification`
     /// and evicts unused resident textures through the
     /// flush gate, rebinding evicted ids to white.
+    /// Session 1836 gave the Metal renderer the same
+    /// frame + memory-warning wiring with Metal
+    /// parameters (ARC-retained `MTLTexture`, so the
+    /// flush gate is trivially satisfied and eviction
+    /// just drops the driver's reference).
     let residency = GpuTextureStore()
 
     init(

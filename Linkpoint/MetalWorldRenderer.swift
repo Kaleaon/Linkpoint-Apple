@@ -519,6 +519,12 @@
 
         // Texture streaming & GPU upload cache (`SharedRenderResourcePool` + `TextureUploadFrameCoordinator`)
         private let textureUploadDriver = WorldTextureUploadDriver<MTLTexture>()
+        /// iOS memory-warning observer (session 1836, Metal
+        /// parity with the Filament engine's cycle-971
+        /// trigger); removed in `tearDown`. Nil on macOS,
+        /// where the pressure signal is DispatchSource-based
+        /// and the mac shell owns it (different parameters).
+        private var memoryWarningObserver: NSObjectProtocol?
         private let scaledSceneCoordinator = WorldScaledSceneCoordinator()
         private var staticBatchBoundsDirty = false
         private var lastStaticBatchUnionBounds: StaticInstancingBatchPolicy.UnionBounds?
@@ -843,6 +849,39 @@
                     self?.resumeFromBackground()
                 }
             )
+            #if os(iOS)
+                // Memory-pressure trigger for unused-texture
+                // eviction (session 1836): the Metal driver
+                // never evicted resident textures under
+                // pressure; the Filament engine got this in
+                // cycle 971.
+                memoryWarningObserver = NotificationCenter.default.addObserver(
+                    forName: UIApplication.didReceiveMemoryWarningNotification,
+                    object: nil,
+                    queue: .main
+                ) { [weak self] _ in
+                    self?.handleMemoryWarningEvictUnusedTextures()
+                }
+            #endif
+        }
+
+        /// iOS memory warning (session 1836): evict resident
+        /// textures not resolved this frame. Metal parameters
+        /// differ from Filament's flush gate: `MTLTexture`
+        /// handles are ARC-managed and in-flight command
+        /// buffers retain what they reference, so dropping
+        /// the driver's reference cannot destroy a texture
+        /// under the GPU -- the flush closure is therefore
+        /// trivially satisfied and no destroy closure is
+        /// needed (same rationale as the ungated admission
+        /// path). Textures resolved this frame are
+        /// protected; evicted ids re-upload from the CPU
+        /// pool (or refetch) on the next resolve.
+        private func handleMemoryWarningEvictUnusedTextures() {
+            guard !destroyed else { return }
+            textureUploadDriver.evictUnusedTextures(
+                flushAndWait: { true }
+            )
         }
 
         deinit {
@@ -984,6 +1023,10 @@
         }
 
         override func tearDown() {
+            if let memoryWarningObserver {
+                NotificationCenter.default.removeObserver(memoryWarningObserver)
+                self.memoryWarningObserver = nil
+            }
             scaledSceneCoordinator.reset()
             staticBatchBoundsDirty = false
             lastStaticBatchUnionBounds = nil
@@ -1541,6 +1584,16 @@
             inFlightSemaphore.wait()
             let ringSlot = currentRingSlot
             currentRingSlot = (currentRingSlot + 1) % Self.maxInFlightFrames
+
+            // Residency frame (session 1836, Metal parity
+            // with session 1835's Filament wiring): the
+            // Metal tick never reset used-this-frame, so
+            // the set only grew and budget eviction had no
+            // victims. Unused-eviction is still not driven
+            // per frame (resolves are rebuild-time, not
+            // per-frame binds); it is the memory-warning
+            // trigger above.
+            textureUploadDriver.beginResidencyFrame()
 
             pumpAndUploadTextures()
 

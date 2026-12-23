@@ -1918,6 +1918,38 @@ final class WorldRenderEngineTests: XCTestCase {
         XCTAssertEqual(flushCalls, 2)
     }
 
+    func testResidencyFrameResetMakesPriorUsedEvictable() {
+        // Session 1836: the Metal tick now drives
+        // beginResidencyFrame like Filament (session
+        // 1835). A texture resolved in one frame is
+        // protected that frame and becomes an
+        // unused-eviction victim in the next frame if
+        // nothing resolves it again; the Metal handler's
+        // trivially-satisfied flush (ARC retention)
+        // evicts immediately.
+        let driver = WorldTextureUploadDriver<String>(
+            maxTexturePoolBytes: 1024 * 1024,
+            maxResidentGpuTextures: 8,
+            maxGpuTextureUploadsPerFrame: 4
+        )
+        let texA = UUID()
+        let texB = UUID()
+        driver.residency.noteUpload(id: texA, levelSizes: [16])
+        driver.residency.noteUpload(id: texB, levelSizes: [32])
+
+        driver.beginResidencyFrame()
+        driver.residency.markUsed(id: texA)
+        let first = driver.evictUnusedTextures(flushAndWait: { true })
+        XCTAssertEqual(first, [texB])
+        XCTAssertEqual(driver.residency.textureCount, 1)
+
+        driver.beginResidencyFrame()
+        let second = driver.evictUnusedTextures(flushAndWait: { true })
+        XCTAssertEqual(second, [texA])
+        XCTAssertEqual(driver.residency.textureCount, 0)
+        XCTAssertEqual(driver.residency.textureBytesUsed, 0)
+    }
+
     func testMemoryWarningEvictionProtectsUsedTextures() {
         // Mirror cycle 971: the iOS memory-warning handler
         // drives evictUnusedTextures; textures resolved
