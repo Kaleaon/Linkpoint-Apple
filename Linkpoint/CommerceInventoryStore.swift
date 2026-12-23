@@ -5882,6 +5882,25 @@ final class CommerceInventoryStore {
         handler(target, recipientId, completion)
     }
 
+    /// Actively worn item ids -- worn wearables plus COF
+    /// attachments, link targets resolved -- for the
+    /// destructive-action guards (Android a19e6e13: worn
+    /// items and folders containing them cannot be
+    /// permanently deleted, and Trash cannot be emptied
+    /// over a worn descendant).
+    var activeWornItemIds: Set<UUID> {
+        var ids = Set(wearablesController.wornSorted.map(\.itemId))
+        ids.formUnion(
+            wearablesController.wornAttachments(in: inventorySnapshot).map(\.id)
+        )
+        for id in Array(ids) {
+            if let item = inventorySnapshot.findItem(id: id) {
+                ids.insert(inventorySnapshot.resolveLinkedItem(item).id)
+            }
+        }
+        return ids
+    }
+
     /// Derives `InventoryBulkTargetFacts` for the given targets using the current
     /// snapshot, worn wearables, COF attachments, and item permission masks.
     func bulkTargetFacts(for targets: [InventoryTarget]) -> [InventoryBulkTargetFacts] {

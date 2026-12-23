@@ -3473,7 +3473,8 @@ private struct InventoryActionSheetView: View {
             target: target,
             clipboard: clipboard,
             activeMarketplaceVersionFolderIds: commerceInventoryStore.activeMarketplaceVersionFolderIds,
-            isReadOnly: !commerceInventoryStore.hasActiveSession
+            isReadOnly: !commerceInventoryStore.hasActiveSession,
+            activeWornItemIds: commerceInventoryStore.activeWornItemIds
         )
     }
 

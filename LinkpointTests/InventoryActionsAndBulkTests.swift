@@ -142,6 +142,49 @@ final class InventoryActionsAndBulkTests: XCTestCase {
         XCTAssertFalse(userCaps.canEmptyTrashWithConfirm)
     }
 
+    func testWornItemGuardsBlockPermanentDeleteAndEmptyTrash() {
+        let snap = makeSnapshot()
+        let worn: Set<UUID> = [trashedItemId, shirtId]
+        let trashedItem = snap.items[trashId]!.first { $0.id == trashedItemId }!
+        // Unworn baseline unchanged; worn item cannot be deleted.
+        XCTAssertTrue(
+            InventoryActionLogic.capabilitiesFor(state: snap, target: .item(trashedItem))
+                .canDeletePermanentlyWithConfirm
+        )
+        XCTAssertFalse(
+            InventoryActionLogic.capabilitiesFor(
+                state: snap, target: .item(trashedItem), activeWornItemIds: worn
+            ).canDeletePermanentlyWithConfirm
+        )
+        // Trash holding a worn descendant cannot be emptied.
+        XCTAssertTrue(snap.hasWornDescendant(trashId, activeWornItemIds: worn))
+        XCTAssertFalse(snap.hasWornDescendant(trashId, activeWornItemIds: []))
+        XCTAssertFalse(
+            InventoryActionLogic.capabilitiesFor(
+                state: snap, target: .folder(snap.folders[trashId]!),
+                activeWornItemIds: worn
+            ).canEmptyTrashWithConfirm
+        )
+        // Folder with a worn descendant: descendant check sees
+        // it, move-to-Trash capability is not gated here
+        // (session guard owns that path, as on Android).
+        XCTAssertTrue(snap.hasWornDescendant(userFolderId, activeWornItemIds: worn))
+        XCTAssertTrue(
+            InventoryActionLogic.capabilitiesFor(
+                state: snap, target: .folder(snap.folders[userFolderId]!),
+                activeWornItemIds: worn
+            ).canMoveToTrash
+        )
+        // Sibling subtree without worn items stays deletable.
+        XCTAssertFalse(snap.hasWornDescendant(trashedFolderId, activeWornItemIds: worn))
+        XCTAssertTrue(
+            InventoryActionLogic.capabilitiesFor(
+                state: snap, target: .folder(snap.folders[trashedFolderId]!),
+                activeWornItemIds: worn
+            ).canDeletePermanentlyWithConfirm
+        )
+    }
+
     // MARK: - Bulk selection protection guards
 
     func testBulkSelectionRefusesProtectedSystemFolders() {

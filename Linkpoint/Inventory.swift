@@ -841,6 +841,20 @@ struct InventorySnapshot: Equatable, Sendable {
         return folder.typeDefault == 14 || folder.typeDefault == 16
     }
 
+    /// True when any actively worn item sits in [folderId]'s
+    /// subtree (Android a19e6e13 `hasWornDescendant`): such a
+    /// folder must not be permanently deleted or emptied
+    /// until the worn item is taken off / detached.
+    func hasWornDescendant(_ folderId: UUID, activeWornItemIds: Set<UUID>) -> Bool {
+        guard !activeWornItemIds.isEmpty else { return false }
+        for subtreeId in subtreeFolderIds(folderId) {
+            for item in items[subtreeId] ?? [] where activeWornItemIds.contains(item.id) {
+                return true
+            }
+        }
+        return false
+    }
+
     /// Cycle-safe check returning true when [folderOrAncestorId]
     /// equals [ancestorId] or lies inside [ancestorId]'s subtree.
     func isInSubtree(_ folderOrAncestorId: UUID, _ ancestorId: UUID) -> Bool {
@@ -1846,7 +1860,8 @@ enum InventoryActionLogic {
         target: InventoryTarget,
         clipboard: InventoryClipboardItem? = nil,
         activeMarketplaceVersionFolderIds: Set<UUID> = [],
-        isReadOnly: Bool = false
+        isReadOnly: Bool = false,
+        activeWornItemIds: Set<UUID> = []
     ) -> InventoryActionCapabilities {
         let trashId = state.trashFolderId()
         switch target {
@@ -1859,6 +1874,9 @@ enum InventoryActionLogic {
             let isTrashRoot = folder.typeDefault == 14 || (trashId != nil && folder.id == trashId)
             let inTrash = state.isFolderInTrash(folder.id)
             let inCurrentOutfit = state.isCurrentOutfitFolder(folder.id)
+            let hasWornDescendant = state.hasWornDescendant(
+                folder.id, activeWornItemIds: activeWornItemIds
+            )
             let isWritableFolder = !isTrashRoot && !inTrash && !inCurrentOutfit
             let canReceivePaste = isWritableFolder
             let canPaste = canReceivePaste && (clipboard?.canPasteCopy ?? false)
@@ -1873,8 +1891,8 @@ enum InventoryActionLogic {
                 canRename: !protectedFolder && !inCurrentOutfit,
                 canMove: !protectedFolder && !inCurrentOutfit,
                 canMoveToTrash: !protectedFolder && !inCurrentOutfit && trashId != nil && !inTrash && !isTrashRoot,
-                canDeletePermanentlyWithConfirm: !protectedFolder && !inCurrentOutfit && (inTrash || trashId == nil),
-                canEmptyTrashWithConfirm: isTrashRoot,
+                canDeletePermanentlyWithConfirm: !protectedFolder && !inCurrentOutfit && !hasWornDescendant && (inTrash || trashId == nil),
+                canEmptyTrashWithConfirm: isTrashRoot && !hasWornDescendant,
                 canWearOrAttach: false,
                 canRezInWorld: false,
                 canToggleGestureActive: false,
@@ -1886,6 +1904,7 @@ enum InventoryActionLogic {
         case .item(let item):
             let inTrash = state.isItemInTrash(item)
             let inCurrentOutfit = state.isItemInCurrentOutfit(item)
+            let isActivelyWorn = activeWornItemIds.contains(item.id)
             // Trashed items (and links resolving into Trash)
             // lose use actions; COF items keep them so
             // take-off/detach stays available (PR #609).
@@ -1907,7 +1926,7 @@ enum InventoryActionLogic {
                 canRename: !inCurrentOutfit,
                 canMove: !inCurrentOutfit,
                 canMoveToTrash: !inCurrentOutfit && trashId != nil && !inTrash,
-                canDeletePermanentlyWithConfirm: !inCurrentOutfit && (inTrash || trashId == nil),
+                canDeletePermanentlyWithConfirm: !inCurrentOutfit && !isActivelyWorn && (inTrash || trashId == nil),
                 canEmptyTrashWithConfirm: false,
                 canWearOrAttach: canWearOrAttach,
                 canRezInWorld: canRezInWorld,
