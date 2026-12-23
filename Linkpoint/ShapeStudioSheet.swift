@@ -12,6 +12,7 @@
 // `navigationBarTitleDisplayMode`); compiled in the Xcode iOS target.
 
 import SwiftUI
+import UniformTypeIdentifiers
 #if canImport(UIKit)
     import UIKit
 #endif
@@ -190,6 +191,9 @@ struct ShapeStudioSheet: View {
     @State private var editHistory = EditHistoryStack<WearableEditorHistorySnapshot>()
     @State private var isRestoringHistory: Bool = false
     @State private var startedPoseStandInShapeStudio: Bool = false
+    @State private var showingXmlImporter: Bool = false
+    @State private var xmlImportPreview: ShapeImportDiffPreview?
+    @State private var xmlImportError: String?
 
     private let categories: [String] = BodyShapeEditorPolicy.shapeCategories
 
@@ -454,6 +458,31 @@ struct ShapeStudioSheet: View {
                        minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
                 .accessibilityLabel(L10n.Shell.ShapeStudio.resetSlidersA11y.key)
                 .accessibilityIdentifier("shape_studio_reset_button")
+
+                // Mirror cycle 951: shape-XML import entry.
+                // English floor label until an xcstrings key
+                // lands (disclosed); shape slot only, since
+                // apply writes the active slot's draft.
+                Menu {
+                    Button {
+                        showingXmlImporter = true
+                    } label: {
+                        Label("Import Shape XML\u{2026}",
+                              systemImage: "square.and.arrow.down")
+                    }
+                    .disabled(activeSlot.code
+                        != UnifiedShapeEditorPolicy.shapeTypeCode
+                        || syncState.isActive
+                        || saveSwitchGuard.isSaving)
+                    .accessibilityIdentifier(
+                        "shape_studio_import_xml_button")
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .frame(minWidth: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt),
+                               minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
+                }
+                .accessibilityLabel("Shape XML")
+                .accessibilityIdentifier("shape_studio_xml_menu")
             }
         }
         .task {
@@ -553,6 +582,42 @@ struct ShapeStudioSheet: View {
             .environment(commerceInventoryStore)
             .linkpointScreenSurface()
             .presentationDetents([.medium, .large])
+        }
+        .fileImporter(
+            isPresented: $showingXmlImporter,
+            allowedContentTypes: [.xml],
+            allowsMultipleSelection: false
+        ) { result in
+            handleXmlImportSelection(result)
+        }
+        .sheet(isPresented: Binding(
+            get: { xmlImportPreview != nil },
+            set: { if !$0 { xmlImportPreview = nil } }
+        )) {
+            if let preview = xmlImportPreview {
+                ShapeXmlImportPreviewSheet(
+                    preview: preview,
+                    sliders: xmlImportSliders,
+                    onDismiss: { xmlImportPreview = nil },
+                    onApply: { selected in
+                        applyXmlImport(
+                            preview: preview,
+                            selectedCategories: selected)
+                    })
+                .presentationDetents([.medium, .large])
+            }
+        }
+        .alert(
+            "Import Shape XML",
+            isPresented: Binding(
+                get: { xmlImportError != nil },
+                set: { if !$0 { xmlImportError = nil } })
+        ) {
+            Button(L10n.Common.cancel.key, role: .cancel) {
+                xmlImportError = nil
+            }
+        } message: {
+            Text(xmlImportError ?? "")
         }
         .interactiveDismissDisabled(
             BodyShapeEditorPolicy.interactiveDismissDisabled(
@@ -1209,6 +1274,131 @@ struct ShapeStudioSheet: View {
         if UnifiedShapeEditorPolicy.canApplyPreview(hasPreviousAppearance: editorState.hydrated) {
             commerceInventoryStore.updateLiveShapePreview(visualParams: nextParams)
         }
+    }
+
+
+    // MARK: - XML Shape Import (c951)
+
+    /// Canonical shape table with sex tags populated from
+    /// the catalog's sexTaggedShapeSliders, so codec /
+    /// preview / filter sex rules are live (canonicalSliders
+    /// alone carries sex == nil, which made them inert).
+    private var xmlImportSliders: [ShapeSliderSpec] {
+        ShapeSliderCatalog.sexTaggedShapeSliders.map { tagged in
+            var spec = tagged.spec
+            switch tagged.sex {
+            case .male: spec.sex = "male"
+            case .female: spec.sex = "female"
+            case .unisex: spec.sex = nil
+            }
+            return spec
+        }
+    }
+
+    private func handleXmlImportSelection(
+        _ result: Result<[URL], Error>
+    ) {
+        switch result {
+        case .failure(let error):
+            xmlImportError = AppearanceXmlLabels.errorText(
+                .readFailed(reason: error.localizedDescription),
+                resolved: { $0 })
+        case .success(let urls):
+            guard let url = urls.first else { return }
+            let didAccess =
+                url.startAccessingSecurityScopedResource()
+            defer {
+                if didAccess {
+                    url.stopAccessingSecurityScopedResource()
+                }
+            }
+            do {
+                if let size = try url.resourceValues(
+                    forKeys: [.fileSizeKey]).fileSize,
+                   size > ShapeXmlCodec.maxImportBytes {
+                    xmlImportError = AppearanceXmlLabels
+                        .errorText(.tooLarge, resolved: { $0 })
+                    return
+                }
+                let data = try Data(contentsOf: url)
+                switch ShapeXmlCodec.importXml(
+                    data, sliders: xmlImportSliders) {
+                case .failure(let error):
+                    xmlImportError = AppearanceXmlLabels
+                        .errorText(
+                            Self.xmlImportLabelError(error),
+                            resolved: { $0 })
+                case .success(let ok):
+                    xmlImportPreview = BodyShapeEditorPolicy
+                        .buildImportDiffPreview(
+                            fileName: url.lastPathComponent,
+                            archetypeName: ok.archetypeName,
+                            currentParams: currentParams,
+                            importedParams: ok.parameters,
+                            sliders: xmlImportSliders,
+                            skippedNonShapeCount:
+                                ok.skippedNonShapeCount,
+                            wornShapeModifiable:
+                                canModifyActiveWearable)
+                }
+            } catch {
+                xmlImportError = AppearanceXmlLabels.errorText(
+                    .readFailed(
+                        reason: error.localizedDescription),
+                    resolved: { $0 })
+            }
+        }
+    }
+
+    private static func xmlImportLabelError(
+        _ error: ShapeXmlImportError
+    ) -> AppearanceXmlImportError {
+        switch error {
+        case .emptyInput: return .emptyInput
+        case .tooLarge: return .tooLarge
+        case .malformed: return .malformed
+        case .unsupportedVersion: return .unsupportedVersion
+        case .invalidSchema: return .invalidSchema
+        case .emptyParams: return .emptyParams
+        }
+    }
+
+    private func applyXmlImport(
+        preview: ShapeImportDiffPreview,
+        selectedCategories: Set<String>
+    ) {
+        let sliders = xmlImportSliders
+        let filtered = BodyShapeEditorPolicy
+            .filterImportedParamsByCategories(
+                preview: preview.sexPreview,
+                selectedCategories: selectedCategories,
+                sliders: sliders)
+        xmlImportPreview = nil
+        guard !filtered.isEmpty else { return }
+        let beforeParams = currentParams
+        let beforeDraft = editorState.activeWearable(
+            slotCode: activeSlot.code)
+        let nextParams = BodyShapeEditorPolicy
+            .applyingImportedParams(
+                filtered, sliders: sliders, to: beforeParams)
+        var nextDraft = draftOrScaffoldWearable(for: activeSlot)
+        for spec in sliders {
+            guard let value = filtered[spec.id] else { continue }
+            nextDraft = nextDraft.withSliderNormalized(
+                spec,
+                BodyShapeEditorPolicy
+                    .wearableFloatToNormalized(
+                        spec: spec, value: value))
+        }
+        previewHover = PreviewHover(
+            x: previewHover.x, y: previewHover.y,
+            z: UnifiedShapeEditorPolicy.hoverHeightZ(
+                params: nextParams))
+        recordAndApplyEdit(
+            beforeParams: beforeParams,
+            beforeDraft: beforeDraft,
+            nextParams: nextParams,
+            nextDraft: nextDraft)
     }
 
     // MARK: - Loading & Lifecycle

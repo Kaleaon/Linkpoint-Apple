@@ -401,8 +401,14 @@ struct ShapeImportSexPreview: Equatable {
 }
 
 extension BodyShapeEditorPolicy {
-    /// Android IDX_MALE wire index / param id.
-    static let idxMale = 31
+    /// Gender (id 80) index in the iOS editor param
+    /// array: ShapeSliderCatalog Gender paramIndex and
+    /// UnifiedShapeEditorPolicy.idxMale, both 55 (c951).
+    /// Was 31, Android's IDX_MALE in its own wire table;
+    /// iOS currentParams is catalog-indexed (sliderBinding
+    /// writes byte 55), so 31 read the wrong byte here.
+    /// Catalog-vs-wire index audit still owed.
+    static let idxMale = 55
     static let maleParamId = 80
 
     /// Android VisualParams.matchesSex verbatim:
@@ -509,6 +515,38 @@ extension BodyShapeEditorPolicy {
             }
         }
         return filtered
+    }
+
+    /// Mirror cycle 951: apply filtered imported params
+    /// (id -> spec-range float) onto the editor param
+    /// array. Each known slider's byte becomes its
+    /// rounded normalized byte (preview afterByte
+    /// semantics); unknown ids, non-finite values and
+    /// out-of-bounds indices skip, every other byte is
+    /// preserved (hover byte 248 included). Short arrays
+    /// pad to standardParamCount with zeros first.
+    static func applyingImportedParams(
+        _ imported: [Int: Double],
+        sliders: [ShapeSliderSpec],
+        to visualParams: [UInt8]
+    ) -> [UInt8] {
+        var out = visualParams
+        if out.count < standardParamCount {
+            out += [UInt8](
+                repeating: 0,
+                count: standardParamCount - out.count)
+        }
+        for spec in sliders {
+            guard let value = imported[spec.id],
+                  value.isFinite,
+                  out.indices.contains(spec.paramIndex)
+            else { continue }
+            let normalized = wearableFloatToNormalized(
+                spec: spec, value: value)
+            out[spec.paramIndex] = UInt8(min(max(
+                Int((normalized * 255).rounded()), 0), 255))
+        }
+        return out
     }
 }
 
