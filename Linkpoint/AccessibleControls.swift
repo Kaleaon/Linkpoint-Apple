@@ -4250,6 +4250,91 @@ public enum PrivacyShieldToggleLabels {
     }
 }
 
+/// Session 1801: always-show-friends toggle labels,
+/// mirroring Android avatar_render_settings_always_
+/// show_friends_* (strings_settings.xml @3115c273;
+/// English-only there, non-English catalog values are
+/// new iOS translations) + Prefs.alwaysShowFriends
+/// ("always_show_friends", default off). The s1800
+/// engine exemption had no pref/toggle/caller before
+/// this. Summary branch verbatim Android
+/// AvatarRenderSettingsScreen: maxArc > 0 formats the
+/// rounded k label, else the unlimited summary.
+public enum AlwaysShowFriendsLabels {
+    public static let defaultsKey = "always_show_friends"
+    public static let defaultEnabled = false
+    public static let englishTitle =
+        "Always show Friends normally"
+    public static let englishSummary =
+        "Render friends in full detail even above "
+        + "the %@ ARC limit"
+    public static let englishSummaryUnlimited =
+        "Render friends in full detail even when "
+        + "the global ARC limit is active"
+
+    public static let titleKey =
+        L10n.World.quickPrefsAlwaysShowFriendsTitle
+    public static let summaryKey =
+        L10n.World.quickPrefsAlwaysShowFriendsSummary
+    public static let summaryUnlimitedKey = L10n.World
+        .quickPrefsAlwaysShowFriendsSummaryUnlimited
+
+    /// Android "${(maxArc / 1_000f).roundToInt()}k".
+    public static func arcLabel(maxArc: Int) -> String {
+        "\(Int((Double(maxArc) / 1_000).rounded()))k"
+    }
+
+    public static func title(in locale: Locale) -> String {
+        resolve(titleKey, englishTitle) {
+            $0.localized(in: locale)
+        }
+    }
+
+    public static func summary(
+        maxArc: Int, in locale: Locale
+    ) -> String {
+        summary(maxArc: maxArc) {
+            $0.localized(in: locale)
+        }
+    }
+
+    static func summary(
+        maxArc: Int,
+        localized: (L10nKey) -> String
+    ) -> String {
+        if maxArc > 0 {
+            let template = resolve(
+                summaryKey, englishSummary, localized)
+            if template.contains("%@") {
+                return template.replacingOccurrences(
+                    of: "%@", with: arcLabel(maxArc: maxArc))
+            }
+            return englishSummary.replacingOccurrences(
+                of: "%@", with: arcLabel(maxArc: maxArc))
+        }
+        return resolve(
+            summaryUnlimitedKey,
+            englishSummaryUnlimited,
+            localized)
+    }
+
+    static func resolve(
+        _ key: L10nKey,
+        _ english: String,
+        _ localized: (L10nKey) -> String
+    ) -> String {
+        let value = localized(key)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if value.isEmpty
+            || value == key.rawValue
+            || value.hasPrefix(
+                "world_quick_prefs_always_show_friends_") {
+            return english
+        }
+        return value
+    }
+}
+
 /// Session 1787: screenshot-notice + header-pill policy,
 /// mirroring Android PrivacyShieldController /
 /// PrivacyShieldPolicy.handleHeaderPillTap and Root.kt

@@ -396,6 +396,9 @@ final class WorldViewportHostController {
         createdEngine.meshSupply = renderingStore.waterPrimMeshSupply
         createdEngine.applyGraphicsSettings(renderingStore.graphicsRenderPreferences.snapshot())
         createdEngine.updateAvatarRenderOverrides(renderingStore.avatarRenderOverrides)
+        createdEngine.updateAlwaysShowFriends(
+            UserDefaults.standard.bool(
+                forKey: AlwaysShowFriendsLabels.defaultsKey))
         createdEngine.setHudSuppressedByRlva(
             RlvaUiGateDecision.decide(store: commerceStore.rlvaRestrictions).hudHidden
         )
@@ -533,6 +536,9 @@ final class WorldViewportHostController {
                 beacons: renderingStore.beaconSettings
             )
             engine.updateAvatarRenderOverrides(renderingStore.avatarRenderOverrides)
+            engine.updateAlwaysShowFriends(
+                UserDefaults.standard.bool(
+                    forKey: AlwaysShowFriendsLabels.defaultsKey))
             engine.setHudSuppressedByRlva(
                 RlvaUiGateDecision.decide(store: commerceStore.rlvaRestrictions).hudHidden
             )
@@ -1300,6 +1306,9 @@ struct WorldViewportHostView: View {
     @State private var worldControlsOverlayDismissed = false
     @State private var worldControlsOverlayCompleted = false
     @State private var worldDropTargeted = false
+    @AppStorage(AlwaysShowFriendsLabels.defaultsKey)
+    private var alwaysShowFriends =
+        AlwaysShowFriendsLabels.defaultEnabled
     @AppStorage(HudOverlayLayoutPolicy.scaleKey) private var hudGlobalScale: Double = HudOverlayLayoutSettings.defaultGlobalScale
     @AppStorage(HudOverlayLayoutPolicy.horizontalPaddingKey) private var hudPaddingHorizontal: Double = HudOverlayLayoutSettings.defaultPadding
     @AppStorage(HudOverlayLayoutPolicy.topPaddingKey) private var hudPaddingTop: Double = HudOverlayLayoutSettings.defaultPadding
@@ -1814,6 +1823,9 @@ struct WorldViewportHostView: View {
                 syncHostFromStores()
             }
             .onChange(of: privacyShieldActive) { _, _ in
+                syncHostFromStores()
+            }
+            .onChange(of: alwaysShowFriends) { _, _ in
                 syncHostFromStores()
             }
             .onChange(of: activeRegionName) { oldRegion, newRegion in
@@ -2578,6 +2590,8 @@ struct WorldViewportHostView: View {
         controller.engine?.updateStudioLight(
             cameraDirectorStore.studioLightState
         )
+        controller.engine?.updateAlwaysShowFriends(
+            alwaysShowFriends)
         controller.engine?.privacyShieldActive =
             privacyShieldActive
         controller.engine?.rlvaHideNames =

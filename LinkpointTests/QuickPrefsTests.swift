@@ -510,3 +510,52 @@ final class PrivacyShieldEffective1788Tests: XCTestCase {
     }
 }
 
+
+final class AlwaysShowFriends1801Tests: XCTestCase {
+    typealias Labels = AlwaysShowFriendsLabels
+
+    func testDefaultsKeyAndDefaultOff() {
+        XCTAssertEqual(Labels.defaultsKey, "always_show_friends")
+        XCTAssertFalse(Labels.defaultEnabled)
+        XCTAssertEqual(
+            Labels.titleKey.rawValue,
+            "world_quick_prefs_always_show_friends_title")
+    }
+
+    func testSummaryBranchesAndArcLabel() {
+        XCTAssertEqual(Labels.arcLabel(maxArc: 80_000), "80k")
+        XCTAssertEqual(Labels.arcLabel(maxArc: 80_499), "80k")
+        XCTAssertEqual(Labels.arcLabel(maxArc: 80_500), "81k")
+        XCTAssertEqual(
+            Labels.summary(maxArc: 80_000) { _ in "" },
+            "Render friends in full detail even above "
+                + "the 80k ARC limit")
+        XCTAssertEqual(
+            Labels.summary(maxArc: 0) { _ in "" },
+            Labels.englishSummaryUnlimited)
+        XCTAssertEqual(
+            Labels.summary(maxArc: -1) { _ in "" },
+            Labels.englishSummaryUnlimited)
+    }
+
+    func testDegradationAndLocalizedTemplate() {
+        XCTAssertEqual(
+            Labels.summary(maxArc: 50_000) { key in
+                key.rawValue
+            },
+            "Render friends in full detail even above "
+                + "the 50k ARC limit")
+        XCTAssertEqual(
+            Labels.summary(maxArc: 50_000) { _ in
+                "Freunde ueber %@"
+            },
+            "Freunde ueber 50k")
+        // Template without the placeholder falls back.
+        XCTAssertEqual(
+            Labels.summary(maxArc: 50_000) { _ in
+                "No placeholder"
+            },
+            "Render friends in full detail even above "
+                + "the 50k ARC limit")
+    }
+}

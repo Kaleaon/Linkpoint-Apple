@@ -403,6 +403,12 @@ enum QuickPrefsMath {
         /// LinkpointApp, capture never persisted).
         @AppStorage(PrivacyShieldState.manualDefaultsKey)
         private var privacyShieldManualEnabled = false
+        /// Always-show-friends ARC exemption (Android
+        /// QuickPrefsDrawer quick_prefs_always_show_
+        /// friends; shared pref, default off).
+        @AppStorage(AlwaysShowFriendsLabels.defaultsKey)
+        private var alwaysShowFriends =
+            AlwaysShowFriendsLabels.defaultEnabled
         @State private var privacyShieldScreenCaptured = false
 
         private static func loadHudOverlayLayout() -> HudOverlayLayoutSettings {
@@ -1282,6 +1288,13 @@ enum QuickPrefsMath {
                     },
                     formatValue: { QuickPrefsMath.complexityLabel(Int($0)) }
                 )
+                AccessibleSwitchRow(
+                    title: AlwaysShowFriendsLabels
+                        .title(in: locale),
+                    isOn: $alwaysShowFriends,
+                    accessibilityIdentifier:
+                        "quick_prefs_always_show_friends")
+                .frame(minHeight: 48)
                 Button {
                     showAvatarRenderExceptions = true
                 } label: {
@@ -1342,6 +1355,9 @@ enum QuickPrefsMath {
         @Environment(\.linkpointHighContrast) private var highContrast
         @Environment(\.linkpointColourblindPreset) private var colourblindPreset
 
+        @AppStorage(AlwaysShowFriendsLabels.defaultsKey)
+        private var alwaysShowFriends =
+            AlwaysShowFriendsLabels.defaultEnabled
         @State private var searchQuery = ""
         @State private var filterMode: AvatarRenderExceptionFilter = .all
         @State private var showingClearAllConfirm = false
@@ -1356,6 +1372,21 @@ enum QuickPrefsMath {
 
         var body: some View {
             List {
+                Section {
+                    AccessibleSwitchRow(
+                        title: AlwaysShowFriendsLabels
+                            .title(in: locale),
+                        isOn: $alwaysShowFriends,
+                        summary: AlwaysShowFriendsLabels
+                            .summary(
+                                maxArc: renderingSettingsStore
+                                    .quickPrefsMaxAvatarComplexity,
+                                in: locale),
+                        accessibilityIdentifier:
+                            "avatar_render_always_show_friends_toggle")
+                    .frame(minHeight: 48)
+                }
+
                 Section {
                     AccessibleLabeledTextField(
                         "Search",
