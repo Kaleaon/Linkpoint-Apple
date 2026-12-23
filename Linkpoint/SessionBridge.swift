@@ -7593,21 +7593,6 @@ final class SessionBridge {
                     attempt: attempt
                 )
             },
-            quickRepliesProvider: { [weak self] threadKey, messages in
-                guard let self else { return [] }
-                return self.chatIntelligenceController.buildNotificationSmartReplies(
-                    threadKey: threadKey,
-                    recentMessages: messages
-                )
-            },
-            catchUpLineProvider: { [weak self] threadKey, messages, totalUnreadCount in
-                guard let self else { return nil }
-                return self.chatIntelligenceController.buildNotificationCatchUpLine(
-                    threadKey: threadKey,
-                    messages: messages,
-                    totalUnreadCount: totalUnreadCount
-                )
-            },
             onReloginGaveUp: { [weak self] in
                 guard let self else { return }
                 switch self.lifecycleStore.state {
@@ -7628,6 +7613,21 @@ final class SessionBridge {
                 default:
                     self.lifecycleStore.updateState(.idle)
                 }
+            },
+            quickRepliesProvider: { [weak self] threadKey, messages in
+                guard let self else { return [] }
+                return self.chatIntelligenceController.buildNotificationSmartReplies(
+                    threadKey: threadKey,
+                    recentMessages: messages
+                )
+            },
+            catchUpLineProvider: { [weak self] threadKey, messages, totalUnreadCount in
+                guard let self else { return nil }
+                return self.chatIntelligenceController.buildNotificationCatchUpLine(
+                    threadKey: threadKey,
+                    messages: messages,
+                    totalUnreadCount: totalUnreadCount
+                )
             },
             heartbeatFlush: { [weak self] in
                 // c957: Android idle heartbeat flush -- wake the

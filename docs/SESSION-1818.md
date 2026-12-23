@@ -1,0 +1,5 @@
+# Session 1818: bridge background-controller argument order
+
+CI on 9a650c2e and 9db8d895: all three workflows completed/failure (standing class). Android da0a671b..3ac969bb ahead 56 is a Stitch train (Frutiger Aero gloss, Material default, Land Impact estimator, offline Build Studio, LoginTopBar); no bounded iOS contract taken this session.
+
+Fixed the defect c957 noted: `SessionBridge.makeBackgroundController` passed `onReloginGaveUp` after `quickRepliesProvider` and `catchUpLineProvider`, while `BackgroundSessionLifecycleController.init` declares it before both. Swift requires call arguments in declaration order, so this was a compile error in the only production construction site. The closure block is moved verbatim before `quickRepliesProvider`; byte count unchanged, no behaviour change. All 20 test constructions audited already in declaration order. Label order verified programmatically against the init parameter list; swift_balance clean. UNVERIFIED-ON-APPLE (no Xcode here; CI verdict is the compile proof).
