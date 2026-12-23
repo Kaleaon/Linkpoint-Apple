@@ -121,6 +121,13 @@ struct MovementLocomotionState: Equatable {
     var isRunning: Bool = false
     var isSeated: Bool = false
     var isGroundSitting: Bool = false
+    /// Simulator-reported airborne posture (Android
+    /// `inferPostureState`: FALLDOWN 666307d9 /
+    /// JUMP 2305bd75 AvatarAnimation UUIDs, read
+    /// live @c4bee9c5). No iOS AvatarAnimation feed
+    /// yet; defaults false, never faked (s1795).
+    var isFalling: Bool = false
+    var isJumping: Bool = false
 
     static let neutral = MovementLocomotionState()
 }
@@ -335,7 +342,9 @@ enum MovementSessionApply {
         _ state: MovementControlState,
         alwaysRun: Bool,
         currentAutoPilot: MovementAutoPilotState,
-        isSeated: Bool
+        isSeated: Bool,
+        isFalling: Bool = false,
+        isJumping: Bool = false
     ) -> (locomotion: MovementLocomotionState, autoPilot: MovementAutoPilotState, isRunning: Bool, bodyYaw: Float) {
         var autoPilot = currentAutoPilot
         if !state.fromAutoPilot
@@ -356,7 +365,9 @@ enum MovementSessionApply {
             isFlying: state.fly,
             isRunning: isRunning,
             isSeated: isSeated,
-            isGroundSitting: false
+            isGroundSitting: false,
+            isFalling: isFalling,
+            isJumping: isJumping
         )
         return (locomotion, autoPilot, isRunning, state.yaw)
     }

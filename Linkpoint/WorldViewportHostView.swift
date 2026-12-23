@@ -559,6 +559,10 @@ final class WorldViewportHostController {
             renderingStore.movementLocomotion.isSeated
         bottomEnd.isGroundSitting =
             renderingStore.movementLocomotion.isGroundSitting
+        bottomEnd.isFalling =
+            renderingStore.movementLocomotion.isFalling
+        bottomEnd.isJumping =
+            renderingStore.movementLocomotion.isJumping
         bottomEnd.isConnected = lifecycleStore.hasLiveSession
         bottomEnd.rlvaRunSitRestrictions =
             renderingStore.rlvaRunSitRestrictions

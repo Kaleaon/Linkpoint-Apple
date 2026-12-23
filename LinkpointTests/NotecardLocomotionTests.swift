@@ -285,3 +285,33 @@ final class NotecardLocomotionTests: XCTestCase {
         XCTAssertTrue(store.flags.isRunning)
     }
 }
+
+// Session 1795: airborne flags into AO snapshot.
+final class AirborneSnapshot1795Tests: XCTestCase {
+    func testFallingSnapshotDetectsFall() {
+        let snap = LocomotionSnapshotFeed.snapshot(
+            axes: WorldInputAxes(),
+            avatar: AvatarLocomotionFlags(isFalling: true))
+        XCTAssertTrue(snap.isFalling)
+        XCTAssertEqual(snap.detectSlot(), .fall)
+    }
+
+    func testJumpingSnapshotDetectsJump() {
+        let snap = LocomotionSnapshotFeed.snapshot(
+            axes: WorldInputAxes(),
+            avatar: AvatarLocomotionFlags(isJumping: true))
+        XCTAssertTrue(snap.isJumping)
+        XCTAssertEqual(snap.detectSlot(), .jump)
+    }
+
+    func testStoreNotesAirborne() {
+        var store = AvatarLocomotionFlagsStore()
+        XCTAssertFalse(store.flags.isFalling)
+        store.noteFalling(true)
+        store.noteJumping(true)
+        XCTAssertTrue(store.flags.isFalling)
+        XCTAssertTrue(store.flags.isJumping)
+        store.noteFalling(false)
+        XCTAssertFalse(store.flags.isFalling)
+    }
+}

@@ -132,9 +132,10 @@ struct WorldBottomEndState: Equatable {
     var rlvaRunSitRestrictions =
         RlvaRunSitLockPolicy.Restrictions()
     /// Falling/jumping locomotion (Android
-    /// locomotion.isFalling/isJumping, 1b736aa3); no
-    /// iOS session source yet, defaults false and
-    /// never faked until one is wired.
+    /// locomotion.isFalling/isJumping, 1b736aa3);
+    /// host-fed from movementLocomotion (s1795),
+    /// whose AvatarAnimation bridge source is
+    /// still owed, so both stay false until then.
     var isFalling: Bool = false
     var isJumping: Bool = false
     /// Worn HUDs (Android `wornHuds`). Empty until the HUD leg

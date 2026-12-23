@@ -770,3 +770,35 @@ final class MovementDispatchTests: XCTestCase {
         XCTAssertEqual(store.movementWireState, .pendingBaseGapB346_1)
     }
 }
+
+// Session 1795: falling/jumping locomotion seam.
+final class AirborneLocomotion1795Tests: XCTestCase {
+    func testNeutralNotAirborne() {
+        XCTAssertFalse(MovementLocomotionState.neutral.isFalling)
+        XCTAssertFalse(MovementLocomotionState.neutral.isJumping)
+    }
+
+    func testApplyCarriesAirborne() {
+        let applied = MovementSessionApply.apply(
+            .zero, alwaysRun: false,
+            currentAutoPilot: .idle, isSeated: false,
+            isFalling: true, isJumping: false)
+        XCTAssertTrue(applied.locomotion.isFalling)
+        XCTAssertFalse(applied.locomotion.isJumping)
+        let jumping = MovementSessionApply.apply(
+            .zero, alwaysRun: false,
+            currentAutoPilot: .idle, isSeated: false,
+            isJumping: true)
+        XCTAssertTrue(jumping.locomotion.isJumping)
+        XCTAssertFalse(jumping.locomotion.isFalling)
+    }
+
+    func testApplyDefaultsNotAirborne() {
+        let applied = MovementSessionApply.apply(
+            MovementControlState(forward: 1),
+            alwaysRun: false, currentAutoPilot: .idle,
+            isSeated: false)
+        XCTAssertFalse(applied.locomotion.isFalling)
+        XCTAssertFalse(applied.locomotion.isJumping)
+    }
+}

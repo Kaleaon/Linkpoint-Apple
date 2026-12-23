@@ -77,6 +77,11 @@ struct AvatarLocomotionFlags: Equatable {
     var isRunning: Bool = false
     var isSeated: Bool = false
     var isGroundSitting: Bool = false
+    /// Airborne posture (Android `inferPostureState`
+    /// FALLDOWN/JUMP AvatarAnimation UUIDs, s1795);
+    /// no iOS source yet, defaults false.
+    var isFalling: Bool = false
+    var isJumping: Bool = false
 }
 
 /// Call-site-owned holder for `AvatarLocomotionFlags`.
@@ -111,6 +116,14 @@ struct AvatarLocomotionFlagsStore: Equatable {
 
     mutating func noteGroundSitting(_ sitting: Bool) {
         flags.isGroundSitting = sitting
+    }
+
+    mutating func noteFalling(_ falling: Bool) {
+        flags.isFalling = falling
+    }
+
+    mutating func noteJumping(_ jumping: Bool) {
+        flags.isJumping = jumping
     }
 
     /// Stand up: clears both seated flags (Android's stand-up path
@@ -182,7 +195,9 @@ enum LocomotionSnapshotFeed {
             isFlying: avatar.isFlying,
             isRunning: runDetent ?? avatar.isRunning,
             isSeated: avatar.isSeated,
-            isGroundSitting: avatar.isGroundSitting
+            isGroundSitting: avatar.isGroundSitting,
+            isFalling: avatar.isFalling,
+            isJumping: avatar.isJumping
         )
     }
 }
