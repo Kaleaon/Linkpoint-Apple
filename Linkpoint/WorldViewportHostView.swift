@@ -5746,6 +5746,9 @@ struct WorldViewportHostView: View {
                         selectedLocalId: controller.buildSelection.primaryLocalId ?? controller.selectedPick?.localId
                     )
                 }
+                .popoverCloseAudio(
+                    isPresented: showingGridOptionsPopover
+                )
 
                 Button {
                     controller.buildSelection.editLinked.toggle()

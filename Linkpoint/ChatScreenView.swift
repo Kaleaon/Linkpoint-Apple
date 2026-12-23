@@ -411,6 +411,9 @@ private struct LocalChatPaneView: View {
                             onDismiss: { showingChannelPopover = false }
                         )
                     }
+                    .popoverCloseAudio(
+                        isPresented: showingChannelPopover
+                    )
 
                     Button {
                         draft = LocalChatInputParser.applyEmotePrefix(to: draft)

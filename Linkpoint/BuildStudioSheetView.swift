@@ -2658,6 +2658,9 @@ struct BuildStudioSheetView: View {
                     selectedLocalId: target.localId
                 )
             }
+            .popoverCloseAudio(
+                isPresented: showingGridOptionsPopover
+            )
         }
     }
 

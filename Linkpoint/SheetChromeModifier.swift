@@ -538,3 +538,55 @@ struct ChamferedRectangleShape: Shape {
         return path
     }
 }
+
+/// Session 1848: popover close-cue host. Observes
+/// the same `isPresented` binding the `.popover`
+/// uses; the policy decides (open silent, close
+/// once). Optional VoiceStore environment, like
+/// SheetChromeModifier: absent (docked/preview/
+/// visionOS) stays silent instead of crashing.
+struct PopoverCloseAudioModifier: ViewModifier {
+    let isPresented: Bool
+
+    @Environment(VoiceStore.self)
+    private var voiceStore: VoiceStore?
+    @State private var closeAudio =
+        ModalTransitionCloseAudioPolicy()
+
+    func body(content: Content) -> some View {
+        content.onChange(of: isPresented) { was, now in
+            let settings = voiceStore?
+                .soundAudioSettings
+            closeAudio.enabled = settings.map {
+                UiInteractionCuePolicy
+                    .isEnabled(settings: $0)
+            } ?? false
+            for cue in closeAudio
+                .popoverPresentationCues(
+                    wasPresented: was,
+                    isPresented: now
+                ) {
+                if let settings {
+                    UiInteractionCuePlayer.shared
+                        .play(cue, settings: settings)
+                }
+            }
+        }
+    }
+}
+
+extension View {
+    /// Sounds the popover close cue once when the
+    /// bound popover is dismissed by the user.
+    /// Apply beside `.popover(isPresented:)` with
+    /// the same binding value.
+    func popoverCloseAudio(
+        isPresented: Bool
+    ) -> some View {
+        modifier(
+            PopoverCloseAudioModifier(
+                isPresented: isPresented
+            )
+        )
+    }
+}

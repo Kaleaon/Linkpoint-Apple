@@ -319,4 +319,60 @@ final class UiInteractionCuePolicyTests: XCTestCase {
             [.drawerOpen]
         )
     }
+
+    // Session 1848: popover close-cue transition.
+    func testPopoverCloseCueOnlyOnDismissTransition() {
+        var policy = ModalTransitionCloseAudioPolicy()
+        XCTAssertEqual(
+            policy.popoverPresentationCues(
+                wasPresented: false, isPresented: false
+            ), []
+        )
+        XCTAssertEqual(
+            policy.popoverPresentationCues(
+                wasPresented: false, isPresented: true
+            ), []
+        )
+        XCTAssertEqual(
+            policy.popoverPresentationCues(
+                wasPresented: true, isPresented: true
+            ), []
+        )
+        XCTAssertEqual(
+            policy.popoverPresentationCues(
+                wasPresented: true, isPresented: false
+            ), [.drawerClose]
+        )
+        XCTAssertEqual(
+            policy.popoverPresentationCues(
+                wasPresented: true, isPresented: false
+            ), []
+        )
+        // Reopening re-arms the close slot.
+        XCTAssertEqual(
+            policy.popoverPresentationCues(
+                wasPresented: false, isPresented: true
+            ), []
+        )
+        XCTAssertEqual(
+            policy.popoverPresentationCues(
+                wasPresented: true, isPresented: false
+            ), [.drawerClose]
+        )
+    }
+
+    func testPopoverCloseCueDisabledSilent() {
+        var policy = ModalTransitionCloseAudioPolicy(
+            enabled: false
+        )
+        _ = policy.popoverPresentationCues(
+            wasPresented: false, isPresented: true
+        )
+        XCTAssertEqual(
+            policy.popoverPresentationCues(
+                wasPresented: true, isPresented: false
+            ), []
+        )
+        XCTAssertFalse(policy.closeCueEmitted)
+    }
 }

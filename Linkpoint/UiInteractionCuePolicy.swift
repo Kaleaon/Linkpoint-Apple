@@ -328,6 +328,32 @@ struct ModalTransitionCloseAudioPolicy: Equatable {
         return [.drawerClose]
     }
 
+    /// Popover presentation transition (s1848): the
+    /// close half of the c981 menu/popover host. A
+    /// popover's open already sounded at its anchor
+    /// tap, so opening is silent and only re-arms the
+    /// close slot; a presented-to-dismissed transition
+    /// sounds `.drawerClose` exactly once. Hosts using
+    /// this must close only by user action (outside
+    /// tap, anchor toggle, in-popover dismissal) --
+    /// a programmatic binding write would be
+    /// indistinguishable here, same limit as sheet
+    /// swipe/backdrop. Disabled stays silent and
+    /// does not consume the slot.
+    mutating func popoverPresentationCues(
+        wasPresented: Bool,
+        isPresented: Bool
+    ) -> [UiInteractionCue] {
+        if !wasPresented && isPresented {
+            closeCueEmitted = false
+            return []
+        }
+        guard wasPresented, !isPresented else {
+            return []
+        }
+        return closeCues(source: .userDismissal)
+    }
+
     /// New presentation lifecycle: both slots re-arm.
     mutating func reset() {
         openCueEmitted = false
