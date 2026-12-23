@@ -742,3 +742,74 @@ final class ShapeXmlCodec1807Tests: XCTestCase {
             .failure(.tooLarge))
     }
 }
+
+// Session 1808: shape-XML export half (Android
+// ShapeXmlCodec.exportXml @4c341712).
+final class ShapeXmlExport1808Tests: XCTestCase {
+    private var sliders: [ShapeSliderSpec] {
+        [
+            ShapeSliderSpec(
+                id: 33, paramIndex: 25, label: "Height",
+                category: "Body", valueMin: 0, valueMax: 1),
+            ShapeSliderSpec(
+                id: 646, paramIndex: 102, label: "Egg Head",
+                category: "Head", valueMin: -1, valueMax: 1),
+        ]
+    }
+
+    func testExportImportRoundTripAndEscaping() {
+        var params = [UInt8](repeating: 128, count: 249)
+        params[25] = 255
+        params[102] = 0
+        let xml = ShapeXmlCodec.exportXml(
+            visualParams: params, sliders: sliders,
+            archetypeName: "Lelutka \"Evo\" & Test")
+        XCTAssertTrue(xml.hasPrefix(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\""
+                + " standalone=\"yes\"?>"))
+        XCTAssertTrue(xml.contains(
+            "name=\"Lelutka &quot;Evo&quot; &amp; Test\""))
+        XCTAssertTrue(xml.contains(
+            "<param id=\"33\" name=\"Height\""
+                + " value=\"1.000000\" u8=\"255\""
+                + " type=\"f32\" wearable=\"shape\""
+                + " group=\"0\"/>"))
+        XCTAssertTrue(xml.contains(
+            "value=\"-1.000000\" u8=\"0\""))
+        guard case let .success(ok) = ShapeXmlCodec
+            .importXml(xml, sliders: sliders)
+        else { return XCTFail("expected success") }
+        XCTAssertEqual(
+            ok.archetypeName, "Lelutka \"Evo\" & Test")
+        XCTAssertEqual(ok.parameters, [33: 1.0, 646: -1.0])
+    }
+
+    func testShortParamsPadWithDefaultsAndBlankName() {
+        let xml = ShapeXmlCodec.exportXml(
+            visualParams: [], sliders: sliders,
+            archetypeName: " \n ")
+        XCTAssertTrue(xml.contains(
+            "<archetype name=\"My Shape\">"))
+        // defaultNormalized 0.5 -> byte 128 -> 128/255.
+        XCTAssertTrue(xml.contains(
+            "value=\"0.501961\" u8=\"128\""))
+        XCTAssertTrue(xml.contains(
+            "value=\"0.003922\" u8=\"128\""))
+    }
+
+    func testDuplicateAndOutOfBoundsRowsSkipped() {
+        let rows = sliders + [
+            sliders[0],
+            ShapeSliderSpec(
+                id: 999, paramIndex: 999, label: "Nope",
+                category: "Body", valueMin: 0, valueMax: 1),
+        ]
+        let xml = ShapeXmlCodec.exportXml(
+            visualParams: [UInt8](repeating: 0, count: 249),
+            sliders: rows)
+        XCTAssertEqual(
+            xml.components(separatedBy: "<param ").count - 1,
+            2)
+        XCTAssertFalse(xml.contains("id=\"999\""))
+    }
+}

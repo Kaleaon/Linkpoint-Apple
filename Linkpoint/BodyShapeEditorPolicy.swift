@@ -741,8 +741,9 @@ enum ShapeXmlImportSheetPolicy {
 // last wins. No surviving params -> emptyParams.
 // Error cases mirror AppearanceXmlImportError names so
 // the file-picker caller maps 1:1 into
-// AppearanceXmlLabels.errorText. Export half, file
-// picker and apply-to-draft caller still owed.
+// AppearanceXmlLabels.errorText. File picker and
+// apply-to-draft caller still owed; export half
+// landed s1808 (exportXml below).
 // UNVERIFIED-ON-APPLE (no Xcode; balance + replica).
 
 enum ShapeXmlImportError: Equatable {
@@ -769,6 +770,100 @@ enum ShapeXmlImportResult: Equatable {
 enum ShapeXmlCodec {
     static let maxImportBytes = 512 * 1024
     static let formatVersion = "1.0"
+
+    static let defaultArchetypeName = "My Shape"
+
+    // Session 1808: export half, Android
+    // ShapeXmlCodec.exportXml @4c341712 verbatim shape:
+    // linden_genepool 1.0 document, one <param> per shape
+    // slider in supplied-table order (Android emits its
+    // wire-table order; the iOS table is caller-supplied),
+    // value = byte/255 mapped into the spec range and
+    // clamped, u8 = rounded normalized byte, %.6f
+    // en_US_POSIX, name/label escaped with quotes, CR/LF
+    // in the archetype name flattened, blank -> "My
+    // Shape". Short visualParams pad to 249 with each
+    // slider's defaultNormalized byte (Android pads from
+    // its wire-table defaults); duplicate ids and
+    // out-of-bounds paramIndex rows are skipped.
+    static func exportXml(
+        visualParams: [UInt8],
+        sliders: [ShapeSliderSpec],
+        archetypeName: String = defaultArchetypeName
+    ) -> String {
+        let standard = BodyShapeEditorPolicy
+            .standardParamCount
+        var padded = visualParams
+        if padded.count < standard {
+            padded += [UInt8](
+                repeating: 128,
+                count: standard - padded.count)
+            for spec in sliders
+            where spec.paramIndex >= visualParams.count
+                && padded.indices.contains(spec.paramIndex) {
+                let fallback = spec.defaultNormalized
+                    .isFinite ? spec.defaultNormalized : 0.5
+                let norm = min(max(fallback, 0), 1)
+                padded[spec.paramIndex] = UInt8(
+                    min(max((norm * 255).rounded(), 0), 255))
+            }
+        }
+        let clean = archetypeName
+            .replacingOccurrences(of: "\r", with: " ")
+            .replacingOccurrences(of: "\n", with: " ")
+            .trimmingCharacters(
+                in: .whitespacesAndNewlines)
+        let name = clean.isEmpty
+            ? defaultArchetypeName : clean
+        var out = "<?xml version=\"1.0\" encoding=\"UTF-8\""
+            + " standalone=\"yes\"?>\n"
+        out += "<linden_genepool version=\""
+            + formatVersion + "\">\n"
+        out += "  <archetype name=\""
+            + XmlSupportPolicy.escapeXml(
+                name, escapeQuotes: true)
+            + "\">\n"
+        var seen: Set<Int> = []
+        for spec in sliders {
+            guard seen.insert(spec.id).inserted,
+                  padded.indices.contains(spec.paramIndex)
+            else { continue }
+            let normalized = Double(
+                padded[spec.paramIndex]) / 255.0
+            let raw = spec.valueMin + normalized
+                * (spec.valueMax - spec.valueMin)
+            let clamped = min(
+                max(raw, spec.valueMin), spec.valueMax)
+            let u8 = Int(min(max(
+                (BodyShapeEditorPolicy
+                    .wearableFloatToNormalized(
+                        spec: spec, value: clamped)
+                    * 255).rounded(), 0), 255))
+            out += "    <param id=\"\(spec.id)\" name=\""
+                + XmlSupportPolicy.escapeXml(
+                    spec.label, escapeQuotes: true)
+                + "\" value=\""
+                + formatXmlFloat(clamped)
+                + "\" u8=\"\(u8)\" type=\"f32\""
+                + " wearable=\"shape\" group=\"0\"/>\n"
+        }
+        out += "  </archetype>\n</linden_genepool>\n"
+        return out
+    }
+
+    private static func formatXmlFloat(
+        _ value: Double
+    ) -> String {
+        if !value.isFinite || abs(value) < 1e-7 {
+            return "0.000000"
+        }
+        let formatted = String(
+            format: "%.6f",
+            locale: Locale(identifier: "en_US_POSIX"),
+            value)
+        return formatted == "-0.000000"
+            ? "0.000000" : formatted
+    }
 
     static func importXml(
         _ xml: String, sliders: [ShapeSliderSpec]
