@@ -190,4 +190,94 @@ final class UiInteractionCuePolicyTests: XCTestCase {
             UiSoundLifecyclePolicy.shouldStopEffectsOnDisconnect()
         )
     }
+
+    // Session 1847 (c980): modal close-audio policy.
+    func testModalUserDismissalEmitsCloseExactlyOnce() {
+        var policy = ModalTransitionCloseAudioPolicy()
+        XCTAssertEqual(
+            policy.closeCues(source: .userDismissal),
+            [.drawerClose]
+        )
+        XCTAssertEqual(policy.closeCues(source: .userDismissal), [])
+        XCTAssertEqual(
+            policy.closeCues(source: .nestedCloseButton), []
+        )
+    }
+
+    func testModalNestedCloseThenHostDismissalEmitsOnce() {
+        var policy = ModalTransitionCloseAudioPolicy()
+        XCTAssertEqual(
+            policy.closeCues(source: .nestedCloseButton),
+            [.drawerClose]
+        )
+        XCTAssertEqual(policy.closeCues(source: .userDismissal), [])
+    }
+
+    func testModalGuardedDismissalSilentHeaderCloseSounds() {
+        var policy = ModalTransitionCloseAudioPolicy(
+            canDismiss: false
+        )
+        XCTAssertEqual(policy.closeCues(source: .userDismissal), [])
+        XCTAssertEqual(
+            policy.closeCues(source: .nestedCloseButton), []
+        )
+        XCTAssertFalse(policy.closeCueEmitted)
+        XCTAssertEqual(
+            policy.closeCues(source: .explicitHeaderClose),
+            [.drawerClose]
+        )
+        XCTAssertEqual(
+            policy.closeCues(source: .explicitHeaderClose), []
+        )
+    }
+
+    func testModalDisabledNeverEmitsAndDoesNotConsume() {
+        var policy = ModalTransitionCloseAudioPolicy(
+            enabled: false
+        )
+        XCTAssertFalse(policy.suppressesNestedTapCue)
+        XCTAssertEqual(policy.openCues(autoEmitOpen: true), [])
+        XCTAssertEqual(policy.closeCues(source: .userDismissal), [])
+        XCTAssertEqual(
+            policy.closeCues(source: .explicitHeaderClose), []
+        )
+        policy.enabled = true
+        XCTAssertTrue(policy.suppressesNestedTapCue)
+        XCTAssertEqual(
+            policy.closeCues(source: .userDismissal),
+            [.drawerClose]
+        )
+    }
+
+    func testModalProgrammaticRemovalSilentNoConsume() {
+        var policy = ModalTransitionCloseAudioPolicy()
+        XCTAssertEqual(
+            policy.closeCues(source: .programmaticRemoval), []
+        )
+        XCTAssertFalse(policy.closeCueEmitted)
+        XCTAssertEqual(
+            policy.closeCues(source: .userDismissal),
+            [.drawerClose]
+        )
+    }
+
+    func testModalOpenOnceDropdownSuppressionAndReset() {
+        var sheet = ModalTransitionCloseAudioPolicy()
+        XCTAssertEqual(
+            sheet.openCues(autoEmitOpen: true), [.drawerOpen]
+        )
+        XCTAssertEqual(sheet.openCues(autoEmitOpen: true), [])
+        var menu = ModalTransitionCloseAudioPolicy()
+        XCTAssertEqual(menu.openCues(autoEmitOpen: false), [])
+        XCTAssertFalse(menu.openCueEmitted)
+        _ = sheet.closeCues(source: .userDismissal)
+        sheet.reset()
+        XCTAssertEqual(
+            sheet.openCues(autoEmitOpen: true), [.drawerOpen]
+        )
+        XCTAssertEqual(
+            sheet.closeCues(source: .userDismissal),
+            [.drawerClose]
+        )
+    }
 }

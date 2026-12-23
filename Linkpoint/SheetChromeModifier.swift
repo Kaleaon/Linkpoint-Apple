@@ -51,6 +51,11 @@ struct SheetChromeModifier: ViewModifier {
     private let onDismiss: (() -> Void)?
 
     @Environment(\.dismiss) private var dismiss
+    // Session 1847: optional so docked panels, previews
+    // and the visionOS immersive space (no VoiceStore
+    // injected) stay silent instead of crashing.
+    @Environment(VoiceStore.self) private var voiceStore: VoiceStore?
+    @State private var closeAudio = ModalTransitionCloseAudioPolicy()
     @Environment(\.linkpointSheetPresentationContext) private var environmentPresentationContext
     @Environment(\.linkpointTheme) private var theme
 
@@ -358,6 +363,21 @@ struct SheetChromeModifier: ViewModifier {
                             ToolbarItem(placement: dismissPlacement) {
                                 Button(
                                     action: {
+                                        // Session 1847 (c980): explicit
+                                        // header close sounds once,
+                                        // before the dismiss callback.
+                                        if let settings = voiceStore?
+                                            .soundAudioSettings {
+                                            closeAudio.enabled =
+                                                UiInteractionCuePolicy
+                                                .isEnabled(settings: settings)
+                                            for cue in closeAudio.closeCues(
+                                                source: .explicitHeaderClose
+                                            ) {
+                                                UiInteractionCuePlayer.shared
+                                                    .play(cue, settings: settings)
+                                            }
+                                        }
                                         if let onDismiss {
                                             onDismiss()
                                         } else {
@@ -370,6 +390,7 @@ struct SheetChromeModifier: ViewModifier {
                         }
                     }
             }
+            .onAppear { closeAudio.reset() }
             .tint(theme.scheme.primary.color)
             .preferredColorScheme(barColorScheme)
         }

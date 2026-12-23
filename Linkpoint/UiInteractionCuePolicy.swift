@@ -218,3 +218,96 @@ enum UiSoundLifecyclePolicy {
         true
     }
 }
+
+/// How a modal presentation is ending (session 1847,
+/// landing mirror cycle 980's staged policy; Android
+/// 733d16bd modal close audio over its
+/// ModalTransitionAudioController). The source decides
+/// which gate applies.
+enum ModalCloseAudioSource: Equatable {
+    /// Swipe-to-dismiss, backdrop tap, menu dismiss.
+    case userDismissal
+    /// Close button nested inside the sheet content.
+    case nestedCloseButton
+    /// Explicit header/toolbar close action.
+    case explicitHeaderClose
+    /// Store cleared the binding; nobody dismissed it.
+    case programmaticRemoval
+}
+
+/// Pure once-only open/close cue state for one modal
+/// presentation (Android controller semantics verbatim):
+/// open at most once and only when enabled (menu/popover
+/// hosts pass `autoEmitOpen: false`, their anchor already
+/// sounded); user/nested dismissal emits `.drawerClose`
+/// at most once, only when enabled AND `canDismiss`;
+/// an explicit header close emits even when backdrop
+/// dismissal is guarded; programmatic removal never
+/// emits; a refused emission does not consume the slot,
+/// so re-enabling later in the same presentation can
+/// still sound. Host ordering: emit BEFORE the dismiss
+/// callback so teardown cannot cut the cue off.
+/// Wired this session: SheetChromeModifier's toolbar
+/// dismiss button (`.explicitHeaderClose`). Swipe /
+/// backdrop dismissal is NOT wired: SwiftUI `onDisappear`
+/// cannot distinguish it from programmatic removal, and
+/// guessing would sound closes nobody made — that
+/// distinction (and menu/popover hosts) is owed.
+struct ModalTransitionCloseAudioPolicy: Equatable {
+    var enabled: Bool
+    var canDismiss: Bool
+    private(set) var openCueEmitted: Bool
+    private(set) var closeCueEmitted: Bool
+
+    init(
+        enabled: Bool = true,
+        canDismiss: Bool = true,
+        openCueEmitted: Bool = false
+    ) {
+        self.enabled = enabled
+        self.canDismiss = canDismiss
+        self.openCueEmitted = openCueEmitted
+        self.closeCueEmitted = false
+    }
+
+    /// While true, nested close buttons suppress their
+    /// default button-tap cue: the close cue replaces it.
+    var suppressesNestedTapCue: Bool { enabled }
+
+    /// Open cue for presentation entry. Menu/popover hosts
+    /// pass `autoEmitOpen: false`; sheets pass true.
+    mutating func openCues(autoEmitOpen: Bool) -> [UiInteractionCue] {
+        guard autoEmitOpen, enabled, !openCueEmitted else {
+            return []
+        }
+        openCueEmitted = true
+        return [.drawerOpen]
+    }
+
+    /// Close cue for the given ending source; play the
+    /// returned cues BEFORE the host dismiss callback.
+    mutating func closeCues(
+        source: ModalCloseAudioSource
+    ) -> [UiInteractionCue] {
+        switch source {
+        case .programmaticRemoval:
+            return []
+        case .userDismissal, .nestedCloseButton:
+            guard enabled, canDismiss, !closeCueEmitted else {
+                return []
+            }
+        case .explicitHeaderClose:
+            guard enabled, !closeCueEmitted else {
+                return []
+            }
+        }
+        closeCueEmitted = true
+        return [.drawerClose]
+    }
+
+    /// New presentation lifecycle: both slots re-arm.
+    mutating func reset() {
+        openCueEmitted = false
+        closeCueEmitted = false
+    }
+}
