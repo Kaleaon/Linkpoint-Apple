@@ -150,6 +150,8 @@ final class BackgroundSessionLifecycleController {
     private(set) var groupFreshness = BackgroundSessionPolicy.GroupFreshness()
     private(set) var backgroundGraceTracker = BackgroundGraceReconnectPolicy.BackgroundTaskTracker()
     private(set) var backgroundTaskActive = false
+    private(set) var keepaliveScheduleTarget:
+        BackgroundGraceReconnectPolicy.KeepaliveScheduleTarget?
     private(set) var isAutoReconnecting = false
     private(set) var reconnectingStatusText = BackgroundSessionPolicy.statusReconnecting
     private(set) var reconnectingAttempt = 0
@@ -285,6 +287,7 @@ final class BackgroundSessionLifecycleController {
         retainedLogin.clearForLogoutOrAltSwitch()
         retainedLogin.wasConnected = false
         cancelAutoRelogin()
+        cancelKeepaliveSchedule()
         _ = backgroundGraceTracker.resetForLogoutOrTermination()
         endBackgroundGraceTaskIfActive()
     }
@@ -327,6 +330,7 @@ final class BackgroundSessionLifecycleController {
             // defer relogin attempts while not `.active`.
             break
         case .active:
+            cancelKeepaliveSchedule()
             endBackgroundGraceTaskIfActive()
             if currentConnectionState() == .disconnected {
                 _ = evaluateReloginIfNeeded()
@@ -389,7 +393,57 @@ final class BackgroundSessionLifecycleController {
     /// Invoked by the system background task expiration handler.
     func handleBackgroundTaskExpired() {
         _ = backgroundGraceTracker.handleExpiration()
+        cancelKeepaliveSchedule()
         endBackgroundGraceTaskIfActive()
+    }
+
+    // MARK: - Keepalive / reconnect-backoff schedule (s1811 policy)
+
+    /// Syncs the held keepalive/backoff deadline through
+    /// `BackgroundGraceReconnectPolicy` (Android d32692ca): the
+    /// bridge feeds agent-paused / online / auto-reconnect phase /
+    /// heartbeat inputs, foreground is derived from the tracked
+    /// scene (only `.background` may hold a deadline; `.inactive`
+    /// overlays still run timers, so they count as foreground).
+    /// Arm/reschedule store the new target, cancel drops it, and
+    /// keep/none leave it untouched -- including the heartbeat
+    /// case, where Android neither arms nor reschedules. This
+    /// holds the decision only; iOS has no AlarmManager wakeup,
+    /// so no timer is claimed beyond the finite grace window.
+    @discardableResult
+    func syncKeepaliveSchedule(
+        stopped: Bool = false,
+        agentPaused: Bool,
+        online: Bool = true,
+        autoReconnectPhase: BackgroundGraceReconnectPolicy.AutoReconnectPhase = .idle,
+        heartbeatActive: Bool = false
+    ) -> BackgroundGraceReconnectPolicy.KeepaliveSyncAction {
+        let next = BackgroundGraceReconnectPolicy.resolveScheduleTarget(
+            stopped: stopped,
+            connectionState: currentConnectionState(),
+            agentPaused: agentPaused,
+            online: online,
+            autoReconnectPhase: autoReconnectPhase,
+            inForeground: sceneActivity != .background
+        )
+        let action = BackgroundGraceReconnectPolicy.keepaliveSyncAction(
+            current: keepaliveScheduleTarget,
+            next: next,
+            heartbeatActive: heartbeatActive
+        )
+        switch action {
+        case .arm(let target), .reschedule(let target):
+            keepaliveScheduleTarget = target
+        case .cancel:
+            keepaliveScheduleTarget = nil
+        case .keep, .none:
+            break
+        }
+        return action
+    }
+
+    private func cancelKeepaliveSchedule() {
+        keepaliveScheduleTarget = nil
     }
 
     private func beginBackgroundGraceTaskIfNeeded() {

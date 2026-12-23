@@ -994,4 +994,76 @@ final class BackgroundSessionPolicyTests: XCTestCase {
         XCTAssertEqual(capturedRequests.count, 2)
         XCTAssertEqual(capturedRequests[1].savePassword, false)
     }
+
+    // Session 1814: keepalive schedule wiring in the controller.
+    @MainActor
+    func testKeepaliveScheduleArmRescheduleKeepAndForegroundCancel() {
+        let (defaults, suite) = makeIsolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let controller = BackgroundSessionLifecycleController(
+            defaults: defaults,
+            currentConnectionState: { .connected },
+            sleepMs: { _ in }
+        )
+        typealias G = BackgroundGraceReconnectPolicy
+        let keepalive = G.KeepaliveScheduleTarget(
+            mode: .keepalive, delayMs: 25_000)
+        // Foreground sync never arms.
+        XCTAssertEqual(
+            controller.syncKeepaliveSchedule(agentPaused: true), .none)
+        XCTAssertNil(controller.keepaliveScheduleTarget)
+        controller.handleSceneActivityChanged(.background)
+        XCTAssertEqual(
+            controller.syncKeepaliveSchedule(agentPaused: true),
+            .arm(keepalive))
+        XCTAssertEqual(controller.keepaliveScheduleTarget, keepalive)
+        // Redundant sync keeps; backoff reschedules over keepalive.
+        XCTAssertEqual(
+            controller.syncKeepaliveSchedule(agentPaused: true), .keep)
+        let backoff = G.KeepaliveScheduleTarget(
+            mode: .reconnectBackoff, delayMs: 4_000)
+        XCTAssertEqual(
+            controller.syncKeepaliveSchedule(
+                agentPaused: true,
+                autoReconnectPhase: .scheduled(delayMs: 4_000)),
+            .reschedule(backoff))
+        // Heartbeat blocks reschedule; stored target is untouched.
+        XCTAssertEqual(
+            controller.syncKeepaliveSchedule(
+                agentPaused: true,
+                autoReconnectPhase: .scheduled(delayMs: 8_000),
+                heartbeatActive: true),
+            .keep)
+        XCTAssertEqual(controller.keepaliveScheduleTarget, backoff)
+        // Foreground return cancels automatically.
+        controller.handleSceneActivityChanged(.active)
+        XCTAssertNil(controller.keepaliveScheduleTarget)
+    }
+
+    @MainActor
+    func testKeepaliveScheduleCancelledOnLogoutAndExpiry() {
+        let (defaults, suite) = makeIsolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let controller = BackgroundSessionLifecycleController(
+            defaults: defaults,
+            currentConnectionState: { .connected },
+            sleepMs: { _ in }
+        )
+        controller.handleSceneActivityChanged(.background)
+        _ = controller.syncKeepaliveSchedule(agentPaused: true)
+        XCTAssertNotNil(controller.keepaliveScheduleTarget)
+        controller.clearForLogoutOrAltSwitch()
+        XCTAssertNil(controller.keepaliveScheduleTarget)
+        _ = controller.syncKeepaliveSchedule(agentPaused: true)
+        XCTAssertNotNil(controller.keepaliveScheduleTarget)
+        controller.handleBackgroundTaskExpired()
+        XCTAssertNil(controller.keepaliveScheduleTarget)
+        // Eligibility loss cancels even during a heartbeat.
+        _ = controller.syncKeepaliveSchedule(agentPaused: true)
+        XCTAssertEqual(
+            controller.syncKeepaliveSchedule(
+                agentPaused: true, online: false, heartbeatActive: true),
+            .cancel)
+        XCTAssertNil(controller.keepaliveScheduleTarget)
+    }
 }
