@@ -310,6 +310,12 @@ final class LocalizedStringsTests: XCTestCase {
             XCTAssertEqual(L10n.Shell.ShapeStudio.categoryHead.localized(in: fr), "Tête")
             XCTAssertEqual(L10n.Shell.ShapeStudio.categoryEyes.localized(in: ja), "目")
             XCTAssertEqual(L10n.Shell.ShapeStudio.categoryLegs.localized(in: ja), "脚")
+            // Mirror cycle 954: Shape XML menu a11y label
+            // (was hardcoded English in the sheet).
+            XCTAssertEqual(L10n.Shell.ShapeStudio.shapeXmlMenuA11y.localized(in: en), "Shape XML menu")
+            XCTAssertEqual(L10n.Shell.ShapeStudio.shapeXmlMenuA11y.localized(in: fr), "Menu XML de silhouette")
+            XCTAssertEqual(L10n.Shell.ShapeStudio.shapeXmlMenuA11y.localized(in: ja), "シェイプXMLメニュー")
+            XCTAssertTrue(L10n.Shell.ShapeStudio.allKeys.contains(L10n.Shell.ShapeStudio.shapeXmlMenuA11y))
             // Mirror cycle 792: prim flag toggle labels
             // (Android c95240b4), exact values.
             XCTAssertEqual(L10n.Shell.BuildStudio.phantom.localized(in: Locale(identifier: "de")), "Phantom")

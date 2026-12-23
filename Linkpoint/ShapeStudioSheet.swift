@@ -529,7 +529,7 @@ struct ShapeStudioSheet: View {
                         .frame(minWidth: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt),
                                minHeight: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt))
                 }
-                .accessibilityLabel("Shape XML")
+                .accessibilityLabel(L10n.Shell.ShapeStudio.shapeXmlMenuA11y.key)
                 .accessibilityIdentifier("shape_studio_xml_menu")
             }
         }
