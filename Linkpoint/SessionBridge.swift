@@ -9779,7 +9779,16 @@ final class SessionBridge {
                     // chat type (whisper/say/shout);
                     // omitting it defaulted every row
                     // to say, flattening bubble ranges.
-                    chatType: Int(entry.chatType)
+                    chatType: Int(entry.chatType),
+                    // s1797: base ChatEntry.ownerId
+                    // (linkpoint-base 4ff6978b, pin
+                    // bumped this session) -- wire
+                    // OwnerID provenance for the
+                    // object-owner mute purge; nil
+                    // when the feed carries none.
+                    ownerId: entry.ownerId.flatMap {
+                        UUID(uuidString: "\($0)")
+                    }
                 )
             }
             let groupEntries = list.compactMap { entry -> GroupChatEntry? in

@@ -1,8 +1,6 @@
-diff --git a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
-index 9903e07..ab65e22 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
-@@ -141,6 +141,7 @@ class ViewerSession(
+@@ -141,6 +141,7 @@
      val nearby: StateFlow<List<NearbyAvatar>> = _nearby
      private val _region = MutableStateFlow<RegionInfo?>(null)
      val region: StateFlow<RegionInfo?> = _region
@@ -10,18 +8,20 @@ index 9903e07..ab65e22 100644
      private val _balance = MutableStateFlow<Int?>(null)
      val balance: StateFlow<Int?> = _balance
      private val _moneyTransactions = MutableSharedFlow<MoneyTransaction>(extraBufferCapacity = 32)
-@@ -1762,6 +1763,7 @@ class ViewerSession(
+@@ -1792,6 +1793,7 @@
              is Incoming.RegionHandshake -> {
                  circuit?.send(Messages.regionHandshakeReply(agentId, sessionId))
                  circuit?.send(Messages.agentThrottle(agentId, sessionId, login!!.circuitCode, throttleList()))
 +                currentRegionId = m.regionId ?: Uuid.ZERO
                  _region.update {
                      val t = if (m.terrainStartHeights != null && m.terrainHeightRanges != null && m.terrainDetail.size == 4) TerrainInfo(m.terrainDetail, m.terrainStartHeights, m.terrainHeightRanges) else null
-                     RegionInfo(m.regionName, m.simAccess, it?.handle ?: 0, it?.position, m.waterHeight, t, m.simOwner, m.isEstateManager ?: false)
-@@ -7444,6 +7446,64 @@ class ViewerSession(
+                     RegionInfo(m.regionName, m.simAccess, it?.handle ?: 0, it?.position, m.waterHeight, t, m.simOwner, m.isEstateManager)
+@@ -7502,6 +7504,64 @@
+         if (localId <= 0L) return false
+         c.send(Messages.objectClickAction(agentId, sessionId, localId, clickAction))
          return true
-     }
- 
++    }
++
 +    // ---- Trust & Safety: Abuse Report (UserReport, Low 133) ----------------------------------------
 +
 +    /**
@@ -78,19 +78,19 @@ index 9903e07..ab65e22 100644
 +            screenshotId = screenshotId,
 +        )
 +        return c.sendConfirmed(packet)
-+    }
-+
-     // ---- Tier 3: Capability Verbs (B8.17 RecordingConsent, U-68 Motion, U-69 Streaming) ------------
+     }
  
-     /** Sets the session-scoped recording-consent flag (`lp_set_recording_consent`, B8.17). */
-diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
-index 4ad822a..ad2a320 100644
+     // ---- Tier 3: Capability Verbs (B8.17 RecordingConsent, U-68 Motion, U-69 Streaming) ------------
 --- a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
-@@ -1618,6 +1618,72 @@ object Messages {
-             true,
-         )
- 
+@@ -1614,6 +1614,72 @@
+                 .bool(godlike)
+                 .u32(itemType.toLong() and 0xFFFFFFFFL)
+                 .u64(regionHandle)
++                .toByteArray(),
++            true,
++        )
++
 +    /** Second Life `UserReport` `ReportType` U8: bug report (`BUG_REPORT`). */
 +    const val USER_REPORT_TYPE_BUG = 2
 +
@@ -153,18 +153,12 @@ index 4ad822a..ad2a320 100644
 +                .str1(clampUtf8(summary, USER_REPORT_MAX_SUMMARY_BYTES))
 +                .str2(clampUtf8(details, USER_REPORT_MAX_DETAILS_BYTES))
 +                .str1(clampUtf8(versionString, 254))
-+                .toByteArray(),
-+            true,
-+        )
-+
-     fun teleportLocationRequest(agentId: Uuid, sessionId: Uuid, regionHandle: Long, x: Float, y: Float, z: Float) =
-         Outgoing(
-             Msg.TeleportLocationRequest,
-diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
-index 543d55c..894a6af 100644
+                 .toByteArray(),
+             true,
+         )
 --- a/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
-@@ -125,6 +125,8 @@ object Msg {
+@@ -125,6 +125,8 @@
      val ObjectGrabUpdate = low(118)
      val ObjectDeGrab = low(119)
      val ScriptAnswerYes = low(132)
@@ -173,9 +167,6 @@ index 543d55c..894a6af 100644
      val ChatFromSimulator = low(139)
      val RegionHandshake = low(148)
      val RequestXfer = low(156)
-diff --git a/src/jvmTest/kotlin/app/linkpoint/core/UserReportTest.kt b/src/jvmTest/kotlin/app/linkpoint/core/UserReportTest.kt
-new file mode 100644
-index 0000000..d2de138
 --- /dev/null
 +++ b/src/jvmTest/kotlin/app/linkpoint/core/UserReportTest.kt
 @@ -0,0 +1,110 @@

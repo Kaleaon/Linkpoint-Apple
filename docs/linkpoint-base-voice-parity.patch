@@ -1,13 +1,11 @@
-diff --git a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
-index 5b0ae74..0fb3f52 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
-@@ -1516,8 +1516,30 @@ class ViewerSession(
+@@ -1523,8 +1523,30 @@
                  }
              }
              "ChatterBoxInvitation" -> {
 -                groupStore.applyInvitation(e.body)?.let { invite ->
--                    system("${invite.fromName} invited you to a chat session")
+-                    system(t(StringKeys.CHAT_SESSION_INVITED, mapOf("name" to invite.fromName)))
 +                val knownGroupIds = _groups.value.map { it.id }.toSet()
 +                val voiceInvite = app.linkpoint.core.groups.parseIncomingVoiceCall(
 +                    body = e.body,
@@ -30,16 +28,14 @@ index 5b0ae74..0fb3f52 100644
 +                    }
 +                } else {
 +                    groupStore.applyInvitation(e.body)?.let { invite ->
-+                        system("${invite.fromName} invited you to a chat session")
++                        system(t(StringKeys.CHAT_SESSION_INVITED, mapOf("name" to invite.fromName)))
 +                    }
                  }
              }
              "ForceCloseChatterBoxSession" -> {
-diff --git a/src/commonMain/kotlin/app/linkpoint/core/groups/GroupStore.kt b/src/commonMain/kotlin/app/linkpoint/core/groups/GroupStore.kt
-index 9a8c2a3..baff420 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/groups/GroupStore.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/groups/GroupStore.kt
-@@ -235,6 +235,55 @@ fun parseInvitation(body: Map<String, Any?>): GroupChatInvite? {
+@@ -235,6 +235,55 @@
      return GroupChatInvite(sessionId, fromId, body["from_name"]?.toString() ?: "", "", voice = true)
  }
  
@@ -95,11 +91,9 @@ index 9a8c2a3..baff420 100644
  /** Pure LLSD transforms for the group capabilities (ChatSessionRequest, GroupMemberData). */
  object GroupCapsProtocol {
      /**
-diff --git a/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceController.kt b/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceController.kt
-index 65742a5..20f563e 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceController.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceController.kt
-@@ -84,6 +84,13 @@ class VoiceController(
+@@ -103,6 +103,13 @@
      /** Whether the active channel is the spatial (proximal) one — set at join (U-62: moderation is spatial-only). */
      val isSpatialChannel: StateFlow<Boolean> = _isSpatialChannel
  
@@ -113,10 +107,11 @@ index 65742a5..20f563e 100644
      @Volatile
      private var session: VoiceChannelSession? = null
      private var mirrorJobs = mutableListOf<Job>()
-@@ -161,6 +168,55 @@ class VoiceController(
+@@ -179,6 +186,55 @@
+     /** Join a group / conference / P2P call whose channel + credentials came from ChatSessionRequest. */
      suspend fun joinMultiagent(channel: String, credentials: String) =
          join(VoiceChannelSpec.Multiagent(channel, credentials), primary = true)
- 
++
 +    /**
 +     * Resolve multi-agent voice channel URI and credentials for [groupId] via
 +     * `ChatSessionRequest`. Returns null if the capability is unavailable or
@@ -165,23 +160,20 @@ index 65742a5..20f563e 100644
 +
 +    /** Trigger a mid-session WebRTC ICE restart on the active channel session. */
 +    suspend fun restartIce(): Boolean = session?.restartIce() ?: false
-+
+ 
      suspend fun join(spec: VoiceChannelSpec, primary: Boolean = true) {
-         val eng = engine ?: throw VoiceException("No voice engine installed")
-         leave()
-@@ -179,6 +235,7 @@ class VoiceController(
-         mirrorJobs += scope.launch { s.failure.collect { _failure.value = it } }
+         val eng = engine ?: run {
+@@ -210,6 +266,7 @@
+         mirrorJobs += scope.launch { s.failureDiagnostic.collect { _failureDiagnostic.value = it } }
          mirrorJobs += scope.launch { s.participants.collect { _participants.value = it } }
          mirrorJobs += scope.launch { s.parcelVoice.collect { if (it != null) _parcelVoice.value = it } }
 +        mirrorJobs += scope.launch { s.provisionedIceServers.collect { if (it.isNotEmpty()) _provisionedIceServers.value = it } }
          mirrorJobs += scope.launch { s.events.collect { _events.tryEmit(it) } }
          s.setMicrophoneEnabled(!microphoneMuted)
          try {
-diff --git a/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceEngine.kt b/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceEngine.kt
-index 93b54db..23383d5 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceEngine.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceEngine.kt
-@@ -65,6 +65,12 @@ interface VoicePeerConnection {
+@@ -65,6 +65,12 @@
  
      suspend fun createOffer(): String
  
@@ -194,7 +186,7 @@ index 93b54db..23383d5 100644
      /** Apply the (core-munged) local offer SDP. */
      suspend fun setLocalDescription(sdp: String)
  
-@@ -82,6 +88,8 @@ interface VoicePeerListener {
+@@ -82,6 +88,8 @@
      fun onIceCandidate(candidate: VoiceCandidate)
      fun onIceGatheringComplete()
      fun onIceConnectionFailed()
@@ -203,11 +195,9 @@ index 93b54db..23383d5 100644
  }
  
  /** The ordered "SLData" data channel, engine-side. Text frames only. */
-diff --git a/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceSession.kt b/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceSession.kt
-index 955bb9c..9a44d71 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceSession.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceSession.kt
-@@ -6,6 +6,7 @@ import kotlinx.atomicfu.AtomicRef
+@@ -7,6 +7,7 @@
  import kotlinx.atomicfu.atomic
  import kotlinx.atomicfu.locks.SynchronizedObject
  import kotlinx.atomicfu.locks.synchronized
@@ -215,7 +205,7 @@ index 955bb9c..9a44d71 100644
  import kotlinx.coroutines.CoroutineScope
  import kotlinx.coroutines.Job
  import kotlinx.coroutines.SupervisorJob
-@@ -19,7 +20,10 @@ import kotlinx.coroutines.flow.update
+@@ -20,7 +21,10 @@
  import kotlinx.coroutines.isActive
  import kotlinx.coroutines.NonCancellable
  import kotlinx.coroutines.launch
@@ -226,7 +216,7 @@ index 955bb9c..9a44d71 100644
  
  /**
   * One WebRTC voice channel session: one engine peer connection, one
-@@ -47,6 +51,7 @@ class VoiceChannelSession(
+@@ -48,6 +52,7 @@
      parentScope: CoroutineScope,
      private val gridKey: () -> String?,
      private val trickleFlushIntervalMs: Long = TRICKLE_FLUSH_INTERVAL_MS,
@@ -234,7 +224,7 @@ index 955bb9c..9a44d71 100644
      private val spatialIntervalMs: Long = SlData.POSITION_UPDATE_INTERVAL_MS,
      /**
       * The local user's id (U-62): needed to recognise a moderator-mute
-@@ -92,6 +97,8 @@ class VoiceChannelSession(
+@@ -107,6 +112,8 @@
      private var peer: VoicePeerConnection? = null
      private var dataChannel: VoiceDataChannel? = null
      private var viewerSession: String? = null
@@ -243,7 +233,7 @@ index 955bb9c..9a44d71 100644
      @Volatile private var remoteDescriptionSet = false
      @Volatile private var iceGatheringComplete = false
      @Volatile private var joinSent = false
-@@ -234,6 +241,52 @@ class VoiceChannelSession(
+@@ -261,6 +268,52 @@
          }
      }
  
@@ -296,7 +286,7 @@ index 955bb9c..9a44d71 100644
      /** Idempotent. Sends the SLData leave frame and the logout POST (404 benign), then frees the peer. */
      suspend fun leave() {
          when (_state.value) {
-@@ -383,7 +436,8 @@ class VoiceChannelSession(
+@@ -427,7 +480,8 @@
      }
  
      private fun startTrickleFlush() {
@@ -306,7 +296,7 @@ index 955bb9c..9a44d71 100644
              val signalingUrl = caps()["VoiceSignalingRequest"]
              if (signalingUrl == null) {
                  // Cap absent -> trickle is silently dropped, exactly the
-@@ -392,10 +446,13 @@ class VoiceChannelSession(
+@@ -436,10 +490,13 @@
                  synchronized(pendingIceLock) { pendingIce.clear() }
                  return@launch
              }
@@ -321,7 +311,7 @@ index 955bb9c..9a44d71 100644
                      flushIce(signalingUrl)
                      val session = viewerSession ?: return@launch
                      signaling.trickle(signalingUrl, session, candidates = null, completed = true)
-@@ -517,6 +574,14 @@ class VoiceChannelSession(
+@@ -575,6 +632,14 @@
                  }
              }
          }
@@ -336,7 +326,7 @@ index 955bb9c..9a44d71 100644
      }
  
      private val channelListener = object : VoiceDataChannelListener {
-@@ -533,5 +598,7 @@ class VoiceChannelSession(
+@@ -591,5 +656,7 @@
      companion object {
          /** ICE batching window: candidates trickle in small batches. */
          const val TRICKLE_FLUSH_INTERVAL_MS: Long = 150L
@@ -344,14 +334,14 @@ index 955bb9c..9a44d71 100644
 +        const val ICE_GATHERING_TIMEOUT_MS: Long = 15_000L
      }
  }
-diff --git a/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceSignaling.kt b/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceSignaling.kt
-index 6ee8a7c..72fa52c 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceSignaling.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceSignaling.kt
-@@ -142,6 +142,96 @@ class VoiceSignaling(private val http: Http) {
+@@ -140,6 +140,96 @@
+             ),
+         )
          return reply.successful || reply.httpCode == 404
-     }
- 
++    }
++
 +    /**
 +     * Request multi-agent voice channel credentials for a group or conference
 +     * session via `ChatSessionRequest` (`method = "call"`). Returns null on
@@ -440,16 +430,12 @@ index 6ee8a7c..72fa52c 100644
 +            channelUri = channelUri,
 +            channelCredentials = channelCredentials,
 +        )
-+    }
-+
+     }
+ 
      /**
-      * POST one trickle batch to VoiceSignalingRequest. The caller passes
-      * EITHER a candidates array OR the completion sentinel — the two keys
-diff --git a/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceTypes.kt b/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceTypes.kt
-index 7f3c286..8162192 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceTypes.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/voice/VoiceTypes.kt
-@@ -47,6 +47,13 @@ data class ParcelVoiceInfo(
+@@ -49,6 +49,13 @@
      val voiceServerType: String,
  )
  
@@ -463,9 +449,9 @@ index 7f3c286..8162192 100644
  /** Result of a successful ProvisionVoiceAccountRequest offer POST. */
  data class ProvisionAnswer(
      val viewerSession: String,
-@@ -134,6 +141,27 @@ sealed interface VoiceEvent {
-     /** The engine reported an ICE connection failure; the session has been torn down. */
-     object IceConnectionFailed : VoiceEvent
+@@ -158,6 +165,27 @@
+         val localized: LocalizedMessage = LocalizedMessage(code.stringKey)
+     }
  
 +    /** The engine reported ICE entered DISCONNECTED; shell may schedule an ICE restart. */
 +    object IceConnectionDisconnected : VoiceEvent
@@ -491,9 +477,6 @@ index 7f3c286..8162192 100644
      /**
       * A moderator muted / unmuted the LOCAL user on the spatial channel
       * (U-62). The shell maps this onto the viewer's two notifications —
-diff --git a/src/jvmTest/kotlin/app/linkpoint/core/voice/VoiceParityTest.kt b/src/jvmTest/kotlin/app/linkpoint/core/voice/VoiceParityTest.kt
-new file mode 100644
-index 0000000..153b24f
 --- /dev/null
 +++ b/src/jvmTest/kotlin/app/linkpoint/core/voice/VoiceParityTest.kt
 @@ -0,0 +1,147 @@

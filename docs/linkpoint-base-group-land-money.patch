@@ -1,8 +1,6 @@
-diff --git a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
-index 171e206..0207d3d 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
-@@ -352,6 +352,18 @@ class ViewerSession(
+@@ -354,6 +354,18 @@
      /** Group join requests in flight, by group UUID. */
      private val joinGroupWaits = SynchronizedMap<Uuid, CompletableDeferred<Boolean>>()
  
@@ -21,7 +19,7 @@ index 171e206..0207d3d 100644
      /**
       * Per-conversation unread counts and typing state (U-18), keyed by
       * the IM session id the chat entries carry; see
-@@ -893,6 +905,10 @@ class ViewerSession(
+@@ -895,6 +907,10 @@
          eventInfoWaits.valuesSnapshot().forEach { it.cancel() }; eventInfoWaits.clear()
          groupProfileWaits.valuesSnapshot().forEach { it.cancel() }; groupProfileWaits.clear()
          joinGroupWaits.valuesSnapshot().forEach { it.cancel() }; joinGroupWaits.clear()
@@ -32,7 +30,7 @@ index 171e206..0207d3d 100644
          recordingConsentFlag = true; lastMotionTickMs = 0L
          inFlightOnDemandTextures.valuesSnapshot().forEach { it.cancel() }; inFlightOnDemandTextures.clear()
          _taskInventories.value = emptyMap(); _objectProperties.value = emptyMap()
-@@ -2047,6 +2063,24 @@ class ViewerSession(
+@@ -2079,6 +2095,24 @@
                  groupStore.applyProfile(m.profile)
                  groupProfileWaits.remove(m.profile.id)?.complete(m.profile)
              }
@@ -55,13 +53,12 @@ index 171e206..0207d3d 100644
 +                groupAccountTransactionsWaits.remove(m.transactions.requestId)?.complete(m.transactions)
 +            }
              is Incoming.GroupCreated -> system(
-                 if (m.success) (m.message.ifBlank { "Group created" })
-                 else "Group creation failed: ${m.message.ifBlank { "the grid refused" }}",
-@@ -5199,6 +5233,138 @@ class ViewerSession(
-         circuit!!.send(Messages.groupTitlesRequest(agentId, sessionId, groupId, Uuid.random()))
+                 if (m.success) (m.message.ifBlank { t(StringKeys.GROUPS_CREATED) })
+                 else if (m.message.isNotBlank()) t(StringKeys.GROUPS_CREATE_FAILED_REASON, mapOf("reason" to m.message))
+@@ -5260,6 +5294,138 @@
      }
  
-+    /**
+     /**
 +     * Queries parcels owned by [groupId] via `PlacesQuery` (`Low 29`, `DFQ_GROUP_OWNED`)
 +     * and awaits `PlacesReply` (`Low 30`) up to [timeoutMs]. Returns null on timeout.
 +     */
@@ -193,10 +190,11 @@ index 171e206..0207d3d 100644
 +        }
 +    }
 +
-     /**
++    /**
       * Fetch a group's members: through the GroupMemberData capability when
       * the region offers it (the large-group path), else the UDP request.
-@@ -6966,6 +7132,10 @@ class ViewerSession(
+      * Either answer fills `groupStore.members`.
+@@ -7119,6 +7285,10 @@
          eventInfoWaits.valuesSnapshot().forEach { it.cancel() }; eventInfoWaits.clear()
          groupProfileWaits.valuesSnapshot().forEach { it.cancel() }; groupProfileWaits.clear()
          joinGroupWaits.valuesSnapshot().forEach { it.cancel() }; joinGroupWaits.clear()
@@ -207,11 +205,9 @@ index 171e206..0207d3d 100644
          recordingConsentFlag = true; lastMotionTickMs = 0L
          inFlightOnDemandTextures.valuesSnapshot().forEach { it.cancel() }; inFlightOnDemandTextures.clear()
          _ownAvatarSitStatus.value = OwnAvatarSitStatus(); lastSignaledOwnAnimations = emptySet()
-diff --git a/src/commonMain/kotlin/app/linkpoint/core/groups/GroupStore.kt b/src/commonMain/kotlin/app/linkpoint/core/groups/GroupStore.kt
-index b18ae65..dad1a4c 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/groups/GroupStore.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/groups/GroupStore.kt
-@@ -3,6 +3,9 @@ package app.linkpoint.core.groups
+@@ -3,6 +3,9 @@
  import app.linkpoint.base.Uuid
  import app.linkpoint.core.llsd.asLlsdList
  import app.linkpoint.core.llsd.asLlsdMap
@@ -221,7 +217,7 @@ index b18ae65..dad1a4c 100644
  import app.linkpoint.core.model.GroupChatInvite
  import app.linkpoint.core.model.GroupChatSession
  import app.linkpoint.core.model.GroupInfo
-@@ -10,6 +13,7 @@ import app.linkpoint.core.model.GroupMember
+@@ -10,6 +13,7 @@
  import app.linkpoint.core.model.GroupNotice
  import app.linkpoint.core.model.GroupNoticeAttachment
  import app.linkpoint.core.model.GroupNoticeSummary
@@ -229,7 +225,7 @@ index b18ae65..dad1a4c 100644
  import app.linkpoint.core.model.GroupProfile
  import app.linkpoint.core.model.GroupRole
  import app.linkpoint.core.model.GroupTitleChoice
-@@ -53,6 +57,18 @@ class GroupStore {
+@@ -53,6 +57,18 @@
      private val _invites = MutableStateFlow<List<GroupChatInvite>>(emptyList())
      /** Chat-session invitations we have not answered yet. */
      val invites: StateFlow<List<GroupChatInvite>> = _invites
@@ -248,7 +244,7 @@ index b18ae65..dad1a4c 100644
  
      fun applyNoticesList(groupId: Uuid, entries: List<GroupNoticeSummary>) {
          _noticeLists.update { it + (groupId to entries) }
-@@ -157,11 +173,29 @@ class GroupStore {
+@@ -157,11 +173,29 @@
          _invites.update { list -> list.filterNot { it.sessionId == sessionId } }
      }
  
@@ -278,11 +274,9 @@ index b18ae65..dad1a4c 100644
      }
  }
  
-diff --git a/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt b/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt
-index 7f99b1f..aa8b06d 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt
-@@ -368,6 +368,83 @@ data class GroupNoticeSummary(
+@@ -376,6 +376,83 @@
      val hasAttachment: Boolean, val assetType: Int,
  )
  
@@ -366,8 +360,6 @@ index 7f99b1f..aa8b06d 100644
  /** The attachment a group notice carries, as the notice IM's binary bucket describes it. */
  data class GroupNoticeAttachment(val assetType: Int, val name: String)
  
-diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
-index 3eb894d..2873664 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
 @@ -1,7 +1,13 @@
@@ -384,7 +376,7 @@ index 3eb894d..2873664 100644
  import app.linkpoint.core.model.InventoryFolder
  import app.linkpoint.core.model.InventoryItem
  import app.linkpoint.core.money.MoneyTransaction
-@@ -250,6 +256,19 @@ sealed class Incoming {
+@@ -250,6 +256,19 @@
      data class GroupNoticesList(val groupId: Uuid, val entries: List<GroupNoticeSummary>) : Incoming()
      /** A group's profile (GroupProfileReply, Low 352). */
      data class GroupProfileReply(val profile: GroupProfile) : Incoming()
@@ -404,7 +396,7 @@ index 3eb894d..2873664 100644
      /** The dataserver's answer to a group creation (CreateGroupReply, Low 340). */
      data class GroupCreated(val groupId: Uuid, val success: Boolean, val message: String) : Incoming()
      /** The dataserver's answer to a join (JoinGroupReply, Low 344). */
-@@ -1952,6 +1971,97 @@ object Messages {
+@@ -2026,6 +2045,97 @@
      fun groupProfileRequest(agentId: Uuid, sessionId: Uuid, groupId: Uuid) =
          Outgoing(Msg.GroupProfileRequest, agentData(agentId, sessionId).uuid(groupId).toByteArray(), true)
  
@@ -502,7 +494,7 @@ index 3eb894d..2873664 100644
      /** Ask for a group's members over UDP (GroupMembersRequest, Low 366); the capability path is preferred when offered. */
      fun groupMembersRequest(agentId: Uuid, sessionId: Uuid, groupId: Uuid, requestId: Uuid) =
          Outgoing(Msg.GroupMembersRequest, agentData(agentId, sessionId).uuid(groupId).uuid(requestId).toByteArray(), true)
-@@ -2904,6 +3014,43 @@ object Messages {
+@@ -2978,6 +3088,43 @@
                  val fee = r.s32(); val limit = r.s32()
                  Incoming.GroupInviteResponse(agent, invitee, group, role, fee, limit)
              }
@@ -546,10 +538,12 @@ index 3eb894d..2873664 100644
              Msg.GroupProfileReply -> {
                  r.uuid() // AgentData
                  val id = r.uuid(); val name = r.str1(); val charter = r.str2(); val show = r.bool()
-@@ -2916,6 +3063,103 @@ object Messages {
+@@ -2988,6 +3135,103 @@
+                 val ownerRole = r.uuid()
+                 Incoming.GroupProfileReply(
                      GroupProfile(id, name, charter, show, title, powers, insignia, founder, fee, open, money, members, roles, publish, mature, ownerRole),
-                 )
-             }
++                )
++            }
 +            Msg.GroupAccountSummaryReply -> {
 +                r.uuid() // AgentData: AgentID
 +                val groupId = r.uuid()
@@ -645,16 +639,12 @@ index 3eb894d..2873664 100644
 +                        startDate = startDate,
 +                        items = items,
 +                    ),
-+                )
-+            }
+                 )
+             }
              Msg.GroupMembersReply -> {
-                 r.uuid() // AgentData
-                 val group = r.uuid(); val request = r.uuid(); val count = r.s32()
-diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
-index bdd3529..61fa3b8 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
-@@ -62,6 +62,8 @@ object Msg {
+@@ -62,6 +62,8 @@
      val AttachedSoundGainChange = medium(14)
      val PreloadSound = medium(15)
      val UseCircuitCode = low(3)
@@ -663,7 +653,7 @@ index bdd3529..61fa3b8 100644
      val DirFindQuery = low(31)
      val DirPlacesQuery = low(33)
      val DirPlacesReply = low(35)
-@@ -237,9 +239,16 @@ object Msg {
+@@ -241,9 +243,16 @@
      val InviteGroupResponse = low(350)
      val GroupProfileRequest = low(351)
      val GroupProfileReply = low(352)

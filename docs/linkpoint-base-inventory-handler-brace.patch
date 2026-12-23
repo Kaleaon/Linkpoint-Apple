@@ -1,23 +1,12 @@
-diff --git a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
-index a937bda..478acd4 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
-@@ -1686,6 +1686,10 @@ class ViewerSession(
-                 propertiesStore.put(props)
+@@ -1699,6 +1699,9 @@
                  _objectProperties.value = _objectProperties.value + (props.fullId to props)
                  propertiesWaits.remove(props.fullId)?.complete(props)
-+            }
+             }
 +            // Mirror cycle 652: brace placement fixed by staged patch
 +            // (upstream pin 4fa5741c nested the three inventory
 +            // handlers inside ObjectPropertiesFamily).
              is Incoming.ReplyTaskInventory -> {
                  if (m.filename.isEmpty()) {
                      _taskInventories.value = _taskInventories.value + (m.taskId to emptyList())
-@@ -1710,7 +1714,6 @@ class ViewerSession(
-                     createItemWaiters.remove(m.transactionId)?.complete(m.items.first())
-                 }
-             }
--            }
-             is Incoming.CoarseLocations -> { coarse = m; applyCoarse(m) }
-             is Incoming.MoneyBalance -> {
-                 if (m.success) _balance.value = m.balance

@@ -1,8 +1,6 @@
-diff --git a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
-index e87d652..aa9c27c 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
-@@ -135,6 +135,9 @@ class ViewerSession(
+@@ -135,6 +135,9 @@
      val recoveryState: StateFlow<SessionRecoveryState> = _recoveryState.asStateFlow()
      private val _chat = MutableStateFlow<List<ChatEntry>>(emptyList())
      val chat: StateFlow<List<ChatEntry>> = _chat
@@ -12,7 +10,7 @@ index e87d652..aa9c27c 100644
      private val _friends = MutableStateFlow<List<Friend>>(emptyList())
      val friends: StateFlow<List<Friend>> = _friends
      private val _nearby = MutableStateFlow<List<NearbyAvatar>>(emptyList())
-@@ -902,7 +905,7 @@ class ViewerSession(
+@@ -925,7 +928,7 @@
          errorRecoveryManager.clearActiveError()
          _recoveryState.value = SessionRecoveryState(isOnline = networkMonitor.isOnline.value)
          _state.value = ConnectionState.CONNECTING
@@ -21,7 +19,7 @@ index e87d652..aa9c27c 100644
          cancelComplexityWorker()
          _avatarComplexity.value = emptyMap(); _controlAvatarComplexity.value = emptyMap(); _reportedComplexity.value = emptyMap(); _renderInfoRegion.value = null; avatarRenderTimes.clear()
          _groups.value = emptyList(); groupStore.clear(); muteStore.clear(); nameStore.clear(); directoryStore.clear(); conversationStore.clear(); chatHistoryStore.clear(); chatHistoryRefreshJobs.values.forEach { it.cancel() }; chatHistoryRefreshJobs.clear(); transactionHistory.clear(); profileStore.clear(); propertiesStore.clear(); derenderStore.clear(); _activeConversation.value = null; requestedNames.clear(); requestedProperties.clear(); xfer.clear(); _parcel.value = null; clearParcelOverlay(); _offers.value = emptyList()
-@@ -1829,14 +1832,54 @@ class ViewerSession(
+@@ -1857,17 +1860,57 @@
          }
          when (val m = Messages.parse(rx.id, rx.body)) {
              is Incoming.ChatFromSimulator -> if (m.message.isNotBlank() && !chatMuted(m)) {
@@ -30,7 +28,10 @@ index e87d652..aa9c27c 100644
 -                // history, _chat, or macro callbacks (D65.3).
 -                val kind = if (m.sourceType == 2) ChatKind.OBJECT_IM else ChatKind.LOCAL
 -                val owner = if (m.sourceType == 2) m.ownerId else m.sourceId
--                val entry = ChatEntry(nextId(), kind, m.sourceId, m.fromName, m.message, m.chatType, null, false, clock())
+-                val entry = ChatEntry(
+-                    nextId(), kind, m.sourceId, m.fromName, m.message, m.chatType, null, false, clock(),
+-                    ownerId = m.ownerId.takeIf { it != Uuid.ZERO },
+-                )
 -                val type = if (m.sourceType == 2) MessageSourceType.OBJECT_CHAT else MessageSourceType.LOCAL_CHAT
 -                filterInboundChat(entry, MessageHaystack(m.fromName, m.message, _region.value?.name, owner, type))?.let { addChat(it) }
 +                val px = if (m.position.size > 0) m.position[0] else 0f
@@ -77,14 +78,17 @@ index e87d652..aa9c27c 100644
 +                    // history, _chat, or macro callbacks (D65.3).
 +                    val kind = if (m.sourceType == 2) ChatKind.OBJECT_IM else ChatKind.LOCAL
 +                    val owner = if (m.sourceType == 2) m.ownerId else m.sourceId
-+                    val entry = ChatEntry(nextId(), kind, m.sourceId, m.fromName, m.message, m.chatType, null, false, clock())
++                    val entry = ChatEntry(
++                        nextId(), kind, m.sourceId, m.fromName, m.message, m.chatType, null, false, clock(),
++                        ownerId = m.ownerId.takeIf { it != Uuid.ZERO },
++                    )
 +                    val type = if (m.sourceType == 2) MessageSourceType.OBJECT_CHAT else MessageSourceType.LOCAL_CHAT
 +                    filterInboundChat(entry, MessageHaystack(m.fromName, m.message, _region.value?.name, owner, type))?.let { addChat(it) }
 +                }
              }
              is Incoming.GenericStreaming -> onGenericStreaming(m)
              is Incoming.InstantMessage -> onInstantMessage(m)
-@@ -9594,6 +9637,230 @@ class ViewerSession(
+@@ -9840,6 +9883,230 @@
      private fun requireConnected() = check(_state.value == ConnectionState.CONNECTED) { "Not connected to Second Life" }
      private fun nextId() = ids.getAndIncrement()
      private fun system(text: String) = addChat(ChatEntry(nextId(), ChatKind.SYSTEM, null, "System", text, 1, null, false, clock()))
@@ -315,11 +319,9 @@ index e87d652..aa9c27c 100644
      private fun addChat(e: ChatEntry) {
          _chat.update { (it + e).takeLast(1000) }
          // U-59 (D59.7): inbound chat/IM lines fire `on chat` / `on im`
-diff --git a/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt b/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt
-index 47aafb2..dec3bd3 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt
-@@ -727,3 +727,47 @@ data class LandStatEntry(
+@@ -735,3 +735,47 @@
      val monoScore: Float = 0f,
      val publicUrls: Int = 0,
  )
@@ -367,11 +369,9 @@ index 47aafb2..dec3bd3 100644
 +    val attachmentObjects: List<ScriptResourceObjectInfo>,
 +    val errorMessage: String? = null,
 +)
-diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Caps.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Caps.kt
-index b1a595c..27a83a7 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/net/Caps.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/net/Caps.kt
-@@ -32,7 +32,7 @@ object Caps {
+@@ -34,7 +34,7 @@
      // after login / region change / preference change (official viewer's
      // LLAgentLanguage::update); a region that does not offer it simply
      // never answers with the key, and the POST is skipped.

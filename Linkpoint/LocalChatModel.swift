@@ -51,12 +51,11 @@ public struct LocalChatEntry: Identifiable, Equatable {
     /// when the feed carries none -- never the
     /// speaker id substituted, never the local
     /// avatar. Base `ChatEntry.ownerId` landed
-    /// s1796 (linkpoint-base 4ff6978b); bridge rows
-    /// still arrive nil until the linkpoint-base.rev
-    /// pin bump (35 commits behind at s1796) lets
-    /// SessionBridge map entry.ownerId -- referencing
-    /// it against the pinned framework would not
-    /// compile. The shell drops nothing.
+    /// s1796 (linkpoint-base 4ff6978b); s1797
+    /// bumped linkpoint-base.rev to that commit
+    /// and SessionBridge maps entry.ownerId, so
+    /// bridge rows now carry it. The shell drops
+    /// nothing.
     public let ownerId: UUID?
 
     public init(
