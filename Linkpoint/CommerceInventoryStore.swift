@@ -282,6 +282,12 @@ final class CommerceInventoryStore {
     /// Cleared on logout so a disconnected session never fakes a login cutoff.
     private(set) var sessionLoginEpochSec: Int64?
 
+    /// Persisted last-logoff epoch second for the bound account
+    /// (session 1837), loaded on bind and re-stamped on logout.
+    /// The Since Logoff date-filter anchor; nil until the account
+    /// has logged out once on this install.
+    private(set) var lastLogoffEpochSec: Int64?
+
     /// Runtime capability flags probed on `linkpoint_base` (Requirement 7).
     private(set) var baseCapabilities: LinkpointBaseCapabilities = .none
     /// Cached object metadata keyed by region local ID (Slice 1).
@@ -828,6 +834,7 @@ final class CommerceInventoryStore {
     @ObservationIgnored private var inventoryFavouritesAccount: (gridKey: String, name: String)?
     @ObservationIgnored private var resolvedLandmarkDestinations: [UUID: SlurlDestination] = [:]
     @ObservationIgnored var loginDestinationDefaults: UserDefaults = .standard
+    @ObservationIgnored var inventoryLogoffDefaults: UserDefaults = .standard
     @ObservationIgnored private var spendLedgerAccount: (gridKey: String, name: String)?
     @ObservationIgnored var spendLedgerDefaults: UserDefaults = .standard
     @ObservationIgnored var spendLedgerClockMs: () -> Int64 = {
@@ -1008,6 +1015,8 @@ final class CommerceInventoryStore {
         capabilityUploadClient.resetEndpointSecurityPolicy(to: endpointSecurityPolicy)
         inventoryFavouritesAccount = (gridKey: gridKey, name: name)
         inventoryFavouriteIds = InventoryFavouritesStore.load(gridKey: gridKey, name: name)
+        lastLogoffEpochSec = InventoryLastLogoffStore.load(
+            gridKey: gridKey, name: name, defaults: inventoryLogoffDefaults)
         resolvedLandmarkDestinations = [:]
         spendLedgerAccount = (gridKey: gridKey, name: name)
         persistedSpendLedger = LindenSpendLedgerStore.load(
@@ -6900,7 +6909,8 @@ final class CommerceInventoryStore {
             query: query,
             sortOrder: sortOrder,
             filter: filter,
-            selfId: selfId
+            selfId: selfId,
+            lastLogoffEpochSec: lastLogoffEpochSec
         )
     }
 
@@ -6909,7 +6919,8 @@ final class CommerceInventoryStore {
         selectedAssetTypes: Set<Int>,
         filter: InventoryFilterState = InventoryFilterState(),
         query: String = "",
-        sortOrder: InventoryItemSortOrder
+        sortOrder: InventoryItemSortOrder,
+        nowEpochSec: Int64 = Int64(Date().timeIntervalSince1970)
     ) -> [InventoryItemInfo] {
         InventoryRecentGivePolicy.filterAndSort(
             state: inventorySnapshot,
@@ -6918,7 +6929,10 @@ final class CommerceInventoryStore {
             sortOrder: sortOrder,
             filter: filter,
             query: query,
-            selfId: selfId
+            selfId: selfId,
+            nowEpochSec: nowEpochSec,
+            lastLogoffEpochSec: lastLogoffEpochSec,
+            loginEpochSec: sessionLoginEpochSec
         )
     }
 
@@ -7408,6 +7422,17 @@ final class CommerceInventoryStore {
         animationPrioritiesById = [:]
         selfAnimationHistoryStore.clearOnDisconnect()
         animationExplorerRevision &+= 1
+        // Session 1837: stamp the persisted last-logoff anchor
+        // for the bound account before the account tuple is
+        // cleared below. A repeat reset finds no account and
+        // never overwrites the stamp with a later time.
+        if let account = inventoryFavouritesAccount {
+            InventoryLastLogoffStore.save(
+                Int64(Date().timeIntervalSince1970),
+                gridKey: account.gridKey, name: account.name,
+                defaults: inventoryLogoffDefaults)
+        }
+        lastLogoffEpochSec = nil
         sessionLoginEpochSec = nil
         capabilities = [:]
         clearPaymentState()
