@@ -554,8 +554,9 @@ public struct EndpointSecurityPolicy: Equatable, Sendable {
     /// Second Life parcel streams live on arbitrary third-party
     /// hosts and are commonly plain HTTP, so `http://` is
     /// permitted for public non-grid hosts under the media-only
-    /// ATS exception. Cleartext to Linden Lab grid hosts is
-    /// never permitted here, and loopback/private literals stay
+    /// ATS exception. Cleartext to HTTPS-only hosts (Linden
+    /// Lab grid + GitHub update domains, `HttpsOnlyDomains`)
+    /// is never permitted here, and loopback/private literals stay
     /// blocked. Credentials, caps, login, splash, updater, and
     /// MCP traffic do not use this scope; they keep
     /// `requireHttpsOrLoopback` / `wss://` enforcement.
@@ -564,7 +565,8 @@ public struct EndpointSecurityPolicy: Equatable, Sendable {
               let host = url.host, !host.isEmpty else {
             return false
         }
-        if url.scheme?.lowercased() == "http" && isTrustedGridHost(host) {
+        if url.scheme?.lowercased() == "http"
+            && HttpsOnlyDomains.isHttpsOnlyHost(host) {
             return false
         }
         return publicOnly.isUrlAllowed(rawUrl)
@@ -1409,9 +1411,69 @@ enum TrustedGridDomains {
                 || v == 45 || v == 46
             if !ok { return false }
         }
-        return domains.contains { domain in
+        return matches(host: host, domains: domains)
+    }
+
+    static func matches(host: String, domains: [String]) -> Bool {
+        domains.contains { domain in
             host == domain || host.hasSuffix("." + domain)
         }
+    }
+}
+
+// Session 1849 (iOS): HTTPS-only domain registry.
+// Android CoilImageHttpGuard.HTTPS_ONLY_DOMAINS after
+// ff40c49b (read live s1849): Linden Lab domains plus
+// github.com / api.github.com / githubusercontent.com.
+// OSgrid and Kitely were REMOVED there -- their OpenSim
+// regions may serve cleartext caps/tiles, so they are
+// not hardcoded HTTPS-only; unscoped cleartext to them
+// is still rejected by the strict default policies, and
+// parcel-media cleartext follows the arbitrary-public-
+// host rule. iOS already matched on the grid side
+// (TrustedGridDomains is Linden-Lab-only, ATS exception
+// set empty) but parcel-media cleartext to the GitHub
+// update domains was still allowed -- this registry
+// closes that. Host hardening (trim, ASCII fold,
+// trailing-dot strip, bracket/control/lookalike fail-
+// closed) is TrustedGridDomains' own, shared via
+// matches(host:domains:) after its normalization gate:
+// isHttpsOnlyHost first runs the trusted check (which
+// normalizes), then re-checks the GitHub suffixes on a
+// host that passed the same character gate. iOS
+// parameters: no ATS NSExceptionDomains widening, no
+// sheet/badge surface -- denial is silent in the
+// existing parcel-media scope.
+enum HttpsOnlyDomains {
+    static let updateDomains: [String] = [
+        "github.com",
+        "api.github.com",
+        "githubusercontent.com",
+    ]
+
+    static func isHttpsOnlyHost(_ rawHost: String?) -> Bool {
+        if TrustedGridDomains.isTrustedHost(rawHost) {
+            return true
+        }
+        guard let rawHost else { return false }
+        var host = rawHost.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        ).lowercased()
+        while host.hasSuffix(".") { host.removeLast() }
+        guard !host.isEmpty,
+              !host.hasPrefix("."),
+              !host.contains("..")
+        else { return false }
+        for scalar in host.unicodeScalars {
+            let v = scalar.value
+            let ok = (v >= 97 && v <= 122)
+                || (v >= 48 && v <= 57)
+                || v == 45 || v == 46
+            if !ok { return false }
+        }
+        return TrustedGridDomains.matches(
+            host: host, domains: updateDomains
+        )
     }
 }
 

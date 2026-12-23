@@ -2087,6 +2087,48 @@ final class TrustedGridDomainsTests: XCTestCase {
                 host
             )
         }
+        // s1849 (Android ff40c49b): GitHub update domains
+        // are HTTPS-only for parcel media too; OSgrid and
+        // Kitely are NOT hardcoded HTTPS-only, so their
+        // cleartext parcel media follows the arbitrary
+        // public-host rule.
+        for host in [
+            "github.com",
+            "api.github.com",
+            "gist.github.com",
+            "raw.githubusercontent.com",
+        ] {
+            XCTAssertFalse(
+                EndpointSecurityPolicy
+                    .isParcelMediaUrlAllowed(
+                        "http://" + host + "/audio"
+                    ),
+                host
+            )
+            XCTAssertTrue(
+                EndpointSecurityPolicy
+                    .isParcelMediaUrlAllowed(
+                        "https://" + host + "/audio"
+                    ),
+                host
+            )
+        }
+        for host in [
+            "osgrid.org",
+            "login.osgrid.org",
+            "kitely.com",
+            "grid.kitely.com",
+            "github.com.evil.example",
+            "notgithub.com",
+        ] {
+            XCTAssertTrue(
+                EndpointSecurityPolicy
+                    .isParcelMediaUrlAllowed(
+                        "http://" + host + "/audio"
+                    ),
+                host
+            )
+        }
         XCTAssertTrue(
             EndpointSecurityPolicy.atsExceptionDomains
                 .isEmpty
