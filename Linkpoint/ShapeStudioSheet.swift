@@ -2039,8 +2039,8 @@ struct ShapeXmlImportPreviewSheet: View {
                             .lineLimit(1)
                             .truncationMode(.tail)
                         Spacer(minLength: 0)
-                        Text("\(diff.beforePercent)% \u{2192} "
-                            + "\(diff.afterPercent)%")
+                        Text("\(diff.beforeText) \u{2192} "
+                            + "\(diff.afterText)")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }

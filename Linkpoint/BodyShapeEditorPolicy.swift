@@ -631,6 +631,32 @@ extension ShapeImportSliderDiff {
     var afterPercent: Int {
         min(max(Int((afterNormalized * 100).rounded()), 0), 100)
     }
+
+    /// Session 1812 (iOS): Android
+    /// ShapeXmlImportPreviewSheet.formatDiffSliderValue
+    /// @7863bd09 — Hover (PARAM_ID_HOVER 11001) renders
+    /// signed metres, every other slider percent. Metres
+    /// = -2 + normalized * 4 with the Android dead zone
+    /// (|m| < 0.016 -> 0, so neutral bytes 127/128 read
+    /// +0.00 m, never -0.00/+0.02 m); formatting reuses
+    /// AccessibleControlsDefaults.formatSignedMeters
+    /// (en-US %+0.2f m, the existing iOS hover format;
+    /// Android uses the device locale — disclosed).
+    /// Was percent for hover too (c949 owed note).
+    func formattedValue(isAfter: Bool) -> String {
+        if spec.id == UnifiedShapeEditorPolicy.paramIdHover {
+            let normalized = isAfter
+                ? afterNormalized : beforeNormalized
+            let metres = -2.0 + normalized * 4.0
+            return AccessibleControlsDefaults
+                .formatSignedMeters(
+                    abs(metres) < 0.016 ? 0 : metres)
+        }
+        return "\(isAfter ? afterPercent : beforePercent)%"
+    }
+
+    var beforeText: String { formattedValue(isAfter: false) }
+    var afterText: String { formattedValue(isAfter: true) }
 }
 
 extension BodyShapeEditorPolicy {
@@ -752,7 +778,7 @@ extension BodyShapeEditorPolicy {
 // base slider sex table still owed; title/banner strings
 // are English floor until xcstrings keys land (counts /
 // apply / category / disclosure reuse AppearanceXmlLabels).
-// Hover diff renders percent; signed-metres owed.
+// Hover diff signed-metres landed s1812.
 // UNVERIFIED-ON-APPLE (no Xcode; balance + replica only).
 
 enum ShapeXmlImportSheetPolicy {

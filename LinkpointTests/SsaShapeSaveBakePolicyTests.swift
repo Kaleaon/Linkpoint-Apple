@@ -457,3 +457,48 @@ final class AppearanceXmlPreviewResolver953Tests: XCTestCase {
             "Apply to Draft (1)")
     }
 }
+
+final class ShapeImportDiffHoverText1812Tests: XCTestCase {
+    private func diff(
+        id: Int, before: Double, after: Double
+    ) -> ShapeImportSliderDiff {
+        ShapeImportSliderDiff(
+            spec: ShapeSliderSpec(
+                id: id, paramIndex: 248,
+                label: "Hover", category: "Body"),
+            importedFloat: after,
+            beforeNormalized: before,
+            afterNormalized: after)
+    }
+
+    func testHoverDiffRendersSignedMetres() {
+        // Android formatDiffSliderValue @7863bd09:
+        // metres = -2 + normalized * 4.
+        let d = diff(id: 11001, before: 0.5, after: 0.625)
+        XCTAssertEqual(d.beforeText, "+0.00 m")
+        XCTAssertEqual(d.afterText, "+0.50 m")
+        let down = diff(id: 11001, before: 0.25, after: 0)
+        XCTAssertEqual(down.beforeText, "-1.00 m")
+        XCTAssertEqual(down.afterText, "-2.00 m")
+        let top = diff(id: 11001, before: 1, after: 0.5)
+        XCTAssertEqual(top.beforeText, "+2.00 m")
+    }
+
+    func testHoverDeadZoneReadsZero() {
+        // |m| < 0.016 -> 0 (neutral bytes 127/128).
+        let d = diff(
+            id: 11001,
+            before: 127.0 / 255.0, after: 128.0 / 255.0)
+        XCTAssertEqual(d.beforeText, "+0.00 m")
+        XCTAssertEqual(d.afterText, "+0.00 m")
+    }
+
+    func testNonHoverDiffStaysPercent() {
+        let d = diff(id: 80, before: 0.004, after: 0.996)
+        XCTAssertEqual(d.beforeText, "0%")
+        XCTAssertEqual(d.afterText, "100%")
+        let mid = diff(id: 646, before: 0.5, after: 0.25)
+        XCTAssertEqual(mid.beforeText, "50%")
+        XCTAssertEqual(mid.afterText, "25%")
+    }
+}
