@@ -10,7 +10,8 @@
 // crawl). Foundation-only so LinkpointCore compiles it and
 // LinkpointTests unit-tests it; session 1837 wired the persisted
 // last-logoff stamp and the inventory list pipeline to these
-// decisions; the filter sheet UI + strings are still owed. No
+// decisions; mirror cycle 973 landed the filter sheet date
+// section, strings, and active-filter chip. No
 // protocol behaviour is invented:
 // creationDate is the existing InventoryItemInfo field.
 //
@@ -81,6 +82,19 @@ struct InventoryDateFilter: Equatable {
         case .newerThan: return Int64(creationDateSec) >= cutoff
         case .olderThan: return Int64(creationDateSec) <= cutoff
         }
+    }
+
+    /// Non-zero age parts for the active-filter chip, days
+    /// first (mirror cycle 973). Empty when no age is set.
+    var ageComponents: [(value: Int, isDays: Bool)] {
+        var parts: [(value: Int, isDays: Bool)] = []
+        if sanitizedDaysAgo > 0 {
+            parts.append((value: sanitizedDaysAgo, isDays: true))
+        }
+        if sanitizedHoursAgo > 0 {
+            parts.append((value: sanitizedHoursAgo, isDays: false))
+        }
+        return parts
     }
 
     static let maxAgeUnits = 99_999

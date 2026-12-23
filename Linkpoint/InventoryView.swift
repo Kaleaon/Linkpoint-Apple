@@ -1137,6 +1137,7 @@ private struct InventoryPaneView: View {
             .sheet(isPresented: $showFilterSheet) {
                 InventoryFilterSheetView(
                     filterState: $filterState,
+                    hasLastLogoff: commerceInventoryStore.lastLogoffEpochSec != nil,
                     onReset: {
                         filterState = filterState.resettingItemFilters()
                         selectedAssetTypes = []
@@ -1596,6 +1597,14 @@ private struct InventoryPaneView: View {
                         filterState.searchScope = .all
                     }
                 }
+                if filterState.dateFilter.isActive {
+                    activeFilterChip(
+                        label: dateFilterLabel(filterState.dateFilter),
+                        identifier: "inventory_active_filter_date"
+                    ) {
+                        filterState.dateFilter = InventoryDateFilter()
+                    }
+                }
                 Button {
                     filterState = filterState.resettingItemFilters()
                     selectedAssetTypes = []
@@ -1666,6 +1675,22 @@ private struct InventoryPaneView: View {
         case .hide: return L10n.Shell.InventoryExt.filterLinksHide.localized(in: locale)
         case .onlyLinks: return L10n.Shell.InventoryExt.filterLinksOnly.localized(in: locale)
         }
+    }
+
+    private func dateFilterLabel(_ filter: InventoryDateFilter) -> String {
+        if filter.sinceLogoff {
+            return L10n.Shell.InventoryExt.filterSinceLogoff.localized(in: locale)
+        }
+        let direction = filter.direction == .newerThan
+            ? L10n.Shell.InventoryExt.filterDateNewerThan.localized(in: locale)
+            : L10n.Shell.InventoryExt.filterDateOlderThan.localized(in: locale)
+        let parts = filter.ageComponents.map { part in
+            let unit = part.isDays
+                ? L10n.Shell.InventoryExt.filterDateDays.localized(in: locale)
+                : L10n.Shell.InventoryExt.filterDateHours.localized(in: locale)
+            return "\(part.value) \(unit)"
+        }
+        return ([direction] + parts).joined(separator: " ")
     }
 
     @ViewBuilder
@@ -4820,6 +4845,7 @@ private struct InventoryFilterSheetView: View {
     @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
     @Binding var filterState: InventoryFilterState
+    let hasLastLogoff: Bool
     let onReset: () -> Void
 
     private var minTouch: CGFloat {
@@ -4835,6 +4861,21 @@ private struct InventoryFilterSheetView: View {
                 } else {
                     filterState.permissionFilters.remove(permission)
                 }
+            }
+        )
+    }
+
+    private func ageBinding(
+        _ keyPath: WritableKeyPath<InventoryDateFilter, Int>
+    ) -> Binding<String> {
+        Binding(
+            get: {
+                let value = filterState.dateFilter[keyPath: keyPath]
+                return value > 0 ? String(value) : ""
+            },
+            set: { raw in
+                filterState.dateFilter[keyPath: keyPath] =
+                    InventoryDateFilter.parseAgeInput(raw)
             }
         )
     }
@@ -4900,6 +4941,54 @@ private struct InventoryFilterSheetView: View {
                 }
                 .frame(minHeight: minTouch)
                 .accessibilityIdentifier("inventory_filter_search_scope_picker")
+            }
+
+            Section(L10n.Shell.InventoryExt.filterDateSection.key) {
+                AccessibleSwitchRow(
+                    title: L10n.Shell.InventoryExt.filterSinceLogoff.localized(in: locale),
+                    isOn: $filterState.dateFilter.sinceLogoff,
+                    summary: hasLastLogoff
+                        ? L10n.Shell.InventoryExt.filterSinceLogoffSummary.localized(in: locale)
+                        : L10n.Shell.InventoryExt.filterSinceLogoffFallbackSummary.localized(in: locale),
+                    accessibilityIdentifier: "inventory_filter_since_logoff_toggle"
+                )
+                Picker(
+                    L10n.Shell.InventoryExt.filterDateSection.key,
+                    selection: $filterState.dateFilter.direction
+                ) {
+                    Text(L10n.Shell.InventoryExt.filterDateNewerThan.key).tag(InventoryDateDirection.newerThan)
+                    Text(L10n.Shell.InventoryExt.filterDateOlderThan.key).tag(InventoryDateDirection.olderThan)
+                }
+                .pickerStyle(.segmented)
+                .frame(minHeight: minTouch)
+                .disabled(filterState.dateFilter.sinceLogoff)
+                .accessibilityIdentifier("inventory_filter_date_direction_picker")
+                HStack {
+                    Text(L10n.Shell.InventoryExt.filterDateHours.key)
+                    Spacer()
+                    TextField(
+                        L10n.Shell.InventoryExt.filterDateHours.key,
+                        text: ageBinding(\.hoursAgo)
+                    )
+                    .keyboardType(.numberPad)
+                    .multilineTextAlignment(.trailing)
+                    .frame(width: 90, minHeight: minTouch)
+                    .accessibilityIdentifier("inventory_filter_date_hours_field")
+                }
+                .disabled(filterState.dateFilter.sinceLogoff)
+                HStack {
+                    Text(L10n.Shell.InventoryExt.filterDateDays.key)
+                    Spacer()
+                    TextField(
+                        L10n.Shell.InventoryExt.filterDateDays.key,
+                        text: ageBinding(\.daysAgo)
+                    )
+                    .keyboardType(.numberPad)
+                    .multilineTextAlignment(.trailing)
+                    .frame(width: 90, minHeight: minTouch)
+                    .accessibilityIdentifier("inventory_filter_date_days_field")
+                }
+                .disabled(filterState.dateFilter.sinceLogoff)
             }
 
             Section {

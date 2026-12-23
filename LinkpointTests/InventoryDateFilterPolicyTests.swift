@@ -166,4 +166,15 @@ final class InventoryDateFilterPolicyTests: XCTestCase {
             gridKey: "agni", name: "Other", defaults: defaults
         ))
     }
+
+    func testAgeComponentsDaysFirstAndSanitised() {
+        var filter = InventoryDateFilter()
+        XCTAssertTrue(filter.ageComponents.isEmpty)
+        filter.hoursAgo = 2
+        filter.daysAgo = 3
+        XCTAssertEqual(filter.ageComponents.map(\.value), [3, 2])
+        XCTAssertEqual(filter.ageComponents.map(\.isDays), [true, false])
+        filter.hoursAgo = -5
+        XCTAssertEqual(filter.ageComponents.map(\.value), [3])
+    }
 }
