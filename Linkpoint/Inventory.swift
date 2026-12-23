@@ -3437,6 +3437,37 @@ enum NotecardParser {
     }
 }
 
+/// Pure `ViewerAsset` LSL script download URL builder
+/// (`?lsltext_id=<uuid>`) with `EndpointSecurityPolicy`
+/// enforcement (session 1833), mirroring
+/// `NotecardViewerAssetURL`: an opted-in cleartext
+/// custom grid's cap validates, a strict grid rejects
+/// it, and a stale `lsltext_id` query item is replaced,
+/// never duplicated.
+enum ScriptViewerAssetURL {
+    static func build(
+        capUrl: String,
+        assetId: UUID,
+        policy: EndpointSecurityPolicy
+    ) -> URL? {
+        let trimmed = capUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              (try? policy.validateUrl(trimmed)) != nil,
+              var components = URLComponents(string: trimmed) else {
+            return nil
+        }
+        var items = components.queryItems ?? []
+        items.removeAll { $0.name == "lsltext_id" }
+        items.append(URLQueryItem(name: "lsltext_id", value: assetId.uuidString.lowercased()))
+        components.queryItems = items
+        guard let url = components.url,
+              (try? policy.validateUrl(url.absoluteString)) != nil else {
+            return nil
+        }
+        return url
+    }
+}
+
 /// Ephemeral `URLSession` configuration and request factory for
 /// fetching notecards over the region `ViewerAsset` capability URL.
 /// Disables `URLCache` and cookie storage so bearer capability URLs
@@ -3488,15 +3519,9 @@ enum NotecardFetchSession {
         session: URLSession? = nil,
         resolver: @escaping (String) throws -> [PinnedAddress] = PinnedDnsResolver.resolve
     ) async throws -> String {
-        guard (try? policy.validateUrl(viewerAssetCapUrl)) != nil,
-              var components = URLComponents(string: viewerAssetCapUrl) else {
-            throw InventoryBridgeError.badCapUrl
-        }
-        var items = components.queryItems ?? []
-        items.append(URLQueryItem(name: "lsltext_id", value: assetId.uuidString.lowercased()))
-        components.queryItems = items
-        guard let url = components.url,
-              (try? policy.validateUrl(url.absoluteString)) != nil else {
+        guard let url = ScriptViewerAssetURL.build(
+            capUrl: viewerAssetCapUrl, assetId: assetId,
+            policy: policy) else {
             throw InventoryBridgeError.badCapUrl
         }
         let request = makeRequest(url: url)

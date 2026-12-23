@@ -4151,7 +4151,24 @@ final class CommerceInventoryStore {
         if let handler = onFetchScriptSource {
             return try await handler(target, notecardSessionHolder.currentSession)
         }
-        throw InventoryBridgeError.unsupportedVerb
+        // Session 1833: no production assignment exists
+        // for the handler seam, so the default path
+        // downloads via the existing bounded pinned
+        // `ViewerAsset?lsltext_id=` fetcher (like
+        // fetchNotecard / fetchLandmarkAsset) instead of
+        // always throwing unsupportedVerb and leaving
+        // the LSL editor unable to open any script live.
+        // A target with no asset id still fails closed.
+        guard let assetId = target.assetId else {
+            throw InventoryBridgeError.unsupportedVerb
+        }
+        guard let capUrl = viewerAssetCapUrl else {
+            throw InventoryBridgeError.noViewerAssetCap
+        }
+        return try await NotecardFetchSession.fetchScriptSource(
+            assetId: assetId,
+            viewerAssetCapUrl: capUrl,
+            policy: endpointSecurityPolicy)
     }
 
     /// Saves and compiles an LSL script on the simulator.
