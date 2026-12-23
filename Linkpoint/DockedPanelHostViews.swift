@@ -7011,10 +7011,11 @@ struct RezStudioPlanWizardClosures {
 /// s1821-s1823 store applier; quote is the live
 /// commerce-store seam (s1816 placement substitutes
 /// the same seam). Deselect signal/verb stay injected
-/// with s1824 defaults (no iOS bridge verb yet), and
-/// no call site flips live in this chunk -- the host
-/// still passes nil until anchor/parcel/self/group
-/// inputs are plumbed and verified on device.
+/// with s1824 defaults (no iOS bridge verb yet).
+/// Session 1825 flips the World host live through
+/// `closuresIfAnchored`: no engine anchor, no closures
+/// (entry stays hidden instead of rezzing from a
+/// fabricated position); on-device proof still owed.
 /// UNVERIFIED-ON-APPLE.
 enum RezStudioPlanWizardSceneAdapter {
     /// Root candidates for the s1820 first-new-root
@@ -7092,6 +7093,35 @@ enum RezStudioPlanWizardSceneAdapter {
                     .quoteStudioPlanLocalTextures(
                         plan: plan)
             })
+    }
+
+    /// Session 1825: host entry point -- nil anchor
+    /// (no render engine yet) yields nil closures so
+    /// the wizard entry stays hidden; a present anchor
+    /// builds the full c962 closures unchanged.
+    @MainActor
+    static func closuresIfAnchored(
+        store: CommerceInventoryStore,
+        anchor: SIMD3<Float>?,
+        parcel: ParcelSnapshot?,
+        selfId: UUID?,
+        activeGroupId: UUID?,
+        groups: [GroupMembership] = [],
+        rlvaAllowsRez: Bool,
+        isGodlike: Bool = false,
+        scenePrims: @escaping () -> [WorldRenderPrim]
+    ) -> RezStudioPlanWizardClosures? {
+        guard let anchor else { return nil }
+        return closures(
+            store: store,
+            anchor: anchor,
+            parcel: parcel,
+            selfId: selfId,
+            activeGroupId: activeGroupId,
+            groups: groups,
+            rlvaAllowsRez: rlvaAllowsRez,
+            isGodlike: isGodlike,
+            scenePrims: scenePrims)
     }
 }
 

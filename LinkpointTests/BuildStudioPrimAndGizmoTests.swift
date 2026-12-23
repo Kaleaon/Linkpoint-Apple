@@ -2239,4 +2239,32 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
         }
         closures.onCancelRez()
     }
+
+    // s1825: anchored host entry -- nil anchor hides
+    // the wizard (nil closures), present anchor builds
+    // closures whose disconnected preflight blocks rez.
+    @MainActor
+    func testRezWizardClosuresIfAnchored() {
+        let store = CommerceInventoryStore()
+        XCTAssertNil(
+            RezStudioPlanWizardSceneAdapter
+                .closuresIfAnchored(
+                    store: store,
+                    anchor: nil,
+                    parcel: nil, selfId: nil,
+                    activeGroupId: nil,
+                    rlvaAllowsRez: true,
+                    scenePrims: { [] }))
+        let closures =
+            RezStudioPlanWizardSceneAdapter
+                .closuresIfAnchored(
+                    store: store,
+                    anchor: SIMD3<Float>(128, 128, 30),
+                    parcel: nil, selfId: nil,
+                    activeGroupId: nil,
+                    rlvaAllowsRez: true,
+                    scenePrims: { [] })
+        XCTAssertNotNil(closures)
+        closures?.onCancelRez()
+    }
 }

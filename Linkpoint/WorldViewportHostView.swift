@@ -1299,6 +1299,12 @@ struct WorldViewportHostView: View {
     @State private var showingSoundExplorerSheet = false
     @State private var showingMcpControlCenterSheet = false
     @State private var buildStudioTarget: BuildStudioTarget?
+    /// s1825: wizard closures cached per sheet
+    /// presentation -- the rez supplier carries cancel
+    /// state, so rebuilding per body render would orphan
+    /// a running rez from its cancel verb.
+    @State private var studioPlanWizardClosures:
+        RezStudioPlanWizardClosures?
     @State private var showingGridOptionsPopover = false
     @State private var suppressInterfaceUIForSnapshot = false
     @State private var suppressWornHudsForSnapshot = false
@@ -2359,8 +2365,14 @@ struct WorldViewportHostView: View {
                 },
                 onAlignSelection: { axis, operation in
                     controller.performAlign(axis: axis, operation: operation)
-                }
+                },
+                wizardClosures: studioPlanWizardClosures
             )
+        }
+        .onChange(of: buildStudioTarget?.id) { _, targetId in
+            studioPlanWizardClosures = targetId == nil
+                ? nil
+                : makeStudioPlanWizardClosures()
         }
         #if canImport(UIKit) || canImport(AppKit)
         .onChange(of: showingSnapshotPreviewSheet) { _, isPresented in
@@ -4446,6 +4458,37 @@ struct WorldViewportHostView: View {
         suppressWornHudsForSnapshot = false
         suppressNameTagsForSnapshot = false
         controller.engine?.setHudSuppressedForSnapshot(false)
+    }
+
+
+    /// s1825: live wizard closures for the Build Studio
+    /// sheet, built once per presentation from the same
+    /// snapshots the EEP sync already feeds (teleport
+    /// parcel/godlike, social groups/active group) plus
+    /// engine anchor/scene prims. RLVa rez gate mirrors
+    /// Android `RlvaEngine.canRez()` / iOS drag-drop
+    /// policy (`isRestricted("rez")`). Nil when no
+    /// engine anchor exists yet; deselect keeps s1824
+    /// injected defaults. UNVERIFIED-ON-APPLE.
+    @MainActor
+    private func makeStudioPlanWizardClosures()
+        -> RezStudioPlanWizardClosures?
+    {
+        RezStudioPlanWizardSceneAdapter.closuresIfAnchored(
+            store: commerceInventoryStore,
+            anchor: controller.engine?.avatarPosition,
+            parcel: teleportStore.currentParcel,
+            selfId: commerceInventoryStore.selfId
+                ?? lifecycleStore.selfId,
+            activeGroupId: socialChatStore.activeGroupId,
+            groups: socialChatStore.groupMemberships,
+            rlvaAllowsRez: !commerceInventoryStore
+                .rlvaRestrictions.isRestricted("rez"),
+            isGodlike: teleportStore.isGodlike
+                || teleportStore.isCurrentSessionGodlike,
+            scenePrims: { [weak controller] in
+                controller?.engine?.scenePrims ?? []
+            })
     }
 
     private func currentSnapshotLocationMetadata() -> SnapshotPreviewPolicy.ProfileFeedLocation? {
