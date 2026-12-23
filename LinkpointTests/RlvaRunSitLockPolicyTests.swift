@@ -274,3 +274,89 @@ final class RlvaRunSitLockPolicyTests: XCTestCase {
         XCTAssertEqual(P.localizationKeys.count, 5)
     }
 }
+
+// Session 1794: Android 1b736aa3 Sit-chip helpers.
+final class SitChipHelper1794Tests: XCTestCase {
+    private typealias P = RlvaRunSitLockPolicy
+
+    func testSitChipEnabledTruthTable() {
+        let open = P.Restrictions()
+        XCTAssertTrue(P.sitChipEnabled(
+            isConnected: true, isSeated: false,
+            restrictions: open))
+        XCTAssertFalse(P.sitChipEnabled(
+            isConnected: false, isSeated: false,
+            restrictions: open))
+        for flags in [(true, false, false),
+                      (false, true, false),
+                      (false, false, true)] {
+            XCTAssertFalse(P.sitChipEnabled(
+                isConnected: true, isSeated: false,
+                restrictions: open,
+                isFlying: flags.0, isFalling: flags.1,
+                isJumping: flags.2))
+        }
+        XCTAssertFalse(P.sitChipEnabled(
+            isConnected: true, isSeated: false,
+            restrictions: P.Restrictions(
+                sitGroundLocked: true)))
+        XCTAssertFalse(P.sitChipEnabled(
+            isConnected: true, isSeated: false,
+            restrictions: P.Restrictions(
+                sitLocked: true)))
+        // Seated: Android Sit needs canUnsit too.
+        XCTAssertTrue(P.sitChipEnabled(
+            isConnected: true, isSeated: true,
+            restrictions: open))
+        XCTAssertFalse(P.sitChipEnabled(
+            isConnected: true, isSeated: true,
+            restrictions: P.Restrictions(
+                unsitLocked: true)))
+    }
+
+    func testSitChipRlvaLocked() {
+        XCTAssertFalse(P.sitChipRlvaLocked(
+            isSeated: false, restrictions: P.Restrictions()))
+        XCTAssertTrue(P.sitChipRlvaLocked(
+            isSeated: false,
+            restrictions: P.Restrictions(
+                sitGroundLocked: true)))
+        XCTAssertTrue(P.sitChipRlvaLocked(
+            isSeated: true,
+            restrictions: P.Restrictions(
+                unsitLocked: true)))
+        XCTAssertFalse(P.sitChipRlvaLocked(
+            isSeated: false,
+            restrictions: P.Restrictions(
+                unsitLocked: true)))
+    }
+
+    func testPostureToggleSeatedStandNotTrapped() {
+        // Seated toggle stands: sit-ground lock does
+        // not disable it, unsit lock does.
+        XCTAssertTrue(P.postureChipEnabled(
+            isConnected: true, isSeated: true,
+            restrictions: P.Restrictions(
+                sitGroundLocked: true)))
+        XCTAssertFalse(P.postureChipRlvaLocked(
+            isSeated: true,
+            restrictions: P.Restrictions(
+                sitGroundLocked: true)))
+        XCTAssertFalse(P.postureChipEnabled(
+            isConnected: true, isSeated: true,
+            restrictions: P.Restrictions(
+                unsitLocked: true)))
+        XCTAssertTrue(P.postureChipRlvaLocked(
+            isSeated: true,
+            restrictions: P.Restrictions(
+                unsitLocked: true)))
+        XCTAssertFalse(P.postureChipEnabled(
+            isConnected: false, isSeated: true,
+            restrictions: P.Restrictions()))
+        // Unseated toggle is the Android Sit chip.
+        XCTAssertFalse(P.postureChipEnabled(
+            isConnected: true, isSeated: false,
+            restrictions: P.Restrictions(),
+            isFalling: true))
+    }
+}

@@ -123,6 +123,20 @@ struct WorldBottomEndState: Equatable {
     /// Posture cluster expanded by the expander chip
     /// (Android 624b7af2 postureExpanded, c861).
     var postureExpanded: Bool = false
+    /// Live session (Android driveState.isConnected);
+    /// host-fed, defaults false so an unfed cluster
+    /// never offers a sit it cannot send (s1794).
+    var isConnected: Bool = false
+    /// RLVa run/sit restrictions for the posture chip
+    /// (host-fed from rlvaRunSitRestrictions, s1794).
+    var rlvaRunSitRestrictions =
+        RlvaRunSitLockPolicy.Restrictions()
+    /// Falling/jumping locomotion (Android
+    /// locomotion.isFalling/isJumping, 1b736aa3); no
+    /// iOS session source yet, defaults false and
+    /// never faked until one is wired.
+    var isFalling: Bool = false
+    var isJumping: Bool = false
     /// Worn HUDs (Android `wornHuds`). Empty until the HUD leg
     /// feeds it — the HUD chip and scale row hide.
     var wornHuds: [WorldHudRef] = []
@@ -214,6 +228,27 @@ struct WorldBottomEndState: Equatable {
 
     var flyUpDownVisible: Bool {
         posturePlan.showVerticalRow
+    }
+
+    /// Posture Sit/Stand chip enable (s1794, Android
+    /// isSitChipEnabled via the toggle translation in
+    /// RlvaRunSitLockPolicy.postureChipEnabled).
+    var postureChipEnabled: Bool {
+        RlvaRunSitLockPolicy.postureChipEnabled(
+            isConnected: isConnected,
+            isSeated: isSeated,
+            restrictions: rlvaRunSitRestrictions,
+            isFlying: isFlying,
+            isFalling: isFalling,
+            isJumping: isJumping)
+    }
+
+    /// VoiceOver locked state for the posture chip
+    /// (Android rlvaLockedState semantics, s1794).
+    var postureChipRlvaLocked: Bool {
+        RlvaRunSitLockPolicy.postureChipRlvaLocked(
+            isSeated: isSeated,
+            restrictions: rlvaRunSitRestrictions)
     }
 
     var hasMultipleVisibleHuds: Bool { !rlvaHudHidden && visibleHudIds.count > 1 }
@@ -635,6 +670,9 @@ struct WorldBottomEndCluster: View {
             active: state.isSeated,
             selected: state.isSeated,
             accessibilityId: "world_posture_sit_chip",
+            accessibilityValue: state.postureChipRlvaLocked
+                ? RlvaRunSitLockPolicy.lockedStateLabel
+                : nil,
             onTap: {
                 if state.isSeated {
                     actions.onStandUp()
@@ -643,6 +681,8 @@ struct WorldBottomEndCluster: View {
                 }
             }
         )
+        .disabled(!state.postureChipEnabled)
+        .opacity(state.postureChipEnabled ? 1 : 0.45)
         .frame(minHeight: 48)
     }
 

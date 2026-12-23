@@ -600,3 +600,29 @@ final class PostureControlsCatalogTests: XCTestCase {
         )
     }
 }
+
+// Session 1794: posture chip enable/lock state.
+final class PostureChipState1794Tests: XCTestCase {
+    func testUnfedClusterSitDisabled() {
+        var state = WorldBottomEndState()
+        state.postureExpanded = true
+        XCTAssertTrue(state.posturePlan.showSitChip)
+        XCTAssertFalse(state.postureChipEnabled)
+        XCTAssertFalse(state.postureChipRlvaLocked)
+        state.isConnected = true
+        XCTAssertTrue(state.postureChipEnabled)
+    }
+
+    func testRlvaLockedAndSeatedStand() {
+        var state = WorldBottomEndState()
+        state.isConnected = true
+        state.rlvaRunSitRestrictions =
+            RlvaRunSitLockPolicy.Restrictions(
+                sitGroundLocked: true)
+        XCTAssertFalse(state.postureChipEnabled)
+        XCTAssertTrue(state.postureChipRlvaLocked)
+        state.isSeated = true
+        XCTAssertTrue(state.postureChipEnabled)
+        XCTAssertFalse(state.postureChipRlvaLocked)
+    }
+}

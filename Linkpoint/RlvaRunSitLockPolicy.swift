@@ -364,3 +364,77 @@ enum RlvaRunSitLockPolicy {
         return labels
     }
 }
+
+// Session 1794: shared Sit-chip enable/lock helpers,
+// Android 1b736aa3 (Theater mode reuses the cockpit
+// helpers; WorldQuickTouchControls.kt:146-160 at
+// 25da2f64). Android rlvaCanSitGround is
+// canSit && canSitGround (WorldScreenStateHost:1822),
+// i.e. groundSitChipEnabled here. iOS has no Theater
+// surface and no live falling/jumping source yet
+// (ClientAo flags default false, never faked), so the
+// helpers take those inputs explicitly and the host
+// feeds what exists. UNVERIFIED-ON-APPLE.
+extension RlvaRunSitLockPolicy {
+    /// Android `isSitChipEnabled`, verbatim.
+    static func sitChipEnabled(
+        isConnected: Bool,
+        isSeated: Bool,
+        restrictions: Restrictions,
+        isFlying: Bool = false,
+        isFalling: Bool = false,
+        isJumping: Bool = false
+    ) -> Bool {
+        isConnected && !isFlying && !isFalling
+            && !isJumping
+            && groundSitChipEnabled(
+                restrictions: restrictions)
+            && (!isSeated || restrictions.canUnsit)
+    }
+
+    /// Android `isSitChipRlvaLocked`, verbatim (with
+    /// rlvaCanSitGround expanded as above).
+    static func sitChipRlvaLocked(
+        isSeated: Bool,
+        restrictions: Restrictions
+    ) -> Bool {
+        !groundSitChipEnabled(restrictions: restrictions)
+            || (isSeated && !restrictions.canUnsit)
+    }
+
+    /// iOS posture chip is one Sit/Stand toggle, not
+    /// Android separate chips: seated, the tap stands,
+    /// so only connected + canUnsit gate it (a
+    /// sit-ground lock must not trap the resident in
+    /// the seat); unseated it is the Android Sit chip.
+    static func postureChipEnabled(
+        isConnected: Bool,
+        isSeated: Bool,
+        restrictions: Restrictions,
+        isFlying: Bool = false,
+        isFalling: Bool = false,
+        isJumping: Bool = false
+    ) -> Bool {
+        if isSeated {
+            return isConnected && restrictions.canUnsit
+        }
+        return sitChipEnabled(
+            isConnected: isConnected,
+            isSeated: false,
+            restrictions: restrictions,
+            isFlying: isFlying,
+            isFalling: isFalling,
+            isJumping: isJumping)
+    }
+
+    static func postureChipRlvaLocked(
+        isSeated: Bool,
+        restrictions: Restrictions
+    ) -> Bool {
+        if isSeated {
+            return !restrictions.canUnsit
+        }
+        return sitChipRlvaLocked(
+            isSeated: false, restrictions: restrictions)
+    }
+}

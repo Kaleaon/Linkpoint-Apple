@@ -559,6 +559,9 @@ final class WorldViewportHostController {
             renderingStore.movementLocomotion.isSeated
         bottomEnd.isGroundSitting =
             renderingStore.movementLocomotion.isGroundSitting
+        bottomEnd.isConnected = lifecycleStore.hasLiveSession
+        bottomEnd.rlvaRunSitRestrictions =
+            renderingStore.rlvaRunSitRestrictions
         cockpit.aoEnabled = aoStore.profile.enabled
         cockpit.aoSlotShortLabel = aoAdapter.runtime.detectedSlot.shortLabel
         cockpit.buildStudioAvailable = lifecycleStore.hasLiveSession
