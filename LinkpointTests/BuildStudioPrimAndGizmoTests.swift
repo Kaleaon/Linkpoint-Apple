@@ -1776,4 +1776,86 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
             cancelled,
             .cancelled(rezzedCount: 0, localIds: []))
     }
+
+    // s1821: applyPrim dispatches shape, transform,
+    // name, description, flags in Android order, all
+    // of them even when one reports false, with the
+    // PrimParams shape mapping (twist turns to degrees,
+    // pathScale to hole size).
+    @MainActor
+    func testStudioPlanPrimApplier() {
+        var params = StudioPlanPrimParams()
+        params.twist = 0.5
+        params.twistBegin = -0.25
+        params.pathScaleX = 0.8
+        params.pathScaleY = 0.4
+        var flags = StudioPlanPrimFlags()
+        flags.usePhysics = true
+        flags.isTemporary = true
+        flags.isPhantom = true
+        flags.castShadows = true
+        let prim = StudioPlanPrimBody(
+            name: "Prim", description: "Desc",
+            preset: .box, params: params,
+            positionOffset: .zero, rotation: .identity,
+            scale: StudioPlanVec3(x: 2, y: 3, z: 4),
+            flags: flags, light: nil, lightImage: nil,
+            flexible: nil, textures: nil)
+        var order: [String] = []
+        var seenShape: BuildStudioPrimShapeDraft?
+        var seenTransform: BuildStudioObjectTransform?
+        var seenFlags: BuildStudioObjectFlags?
+        let applier = StudioPlanPrimApplier(
+            updateShape: { _, shape in
+                order.append("shape")
+                seenShape = shape
+                return false
+            },
+            updateTransform: { _, transform in
+                order.append("transform")
+                seenTransform = transform
+                return true
+            },
+            setName: { _, _ in
+                order.append("name")
+                return true
+            },
+            setDescription: { _, _ in
+                order.append("description")
+                return true
+            },
+            updateFlags: { _, objectFlags in
+                order.append("flags")
+                seenFlags = objectFlags
+                return true
+            })
+        let applied = applier.apply(
+            localId: 42, prim: prim,
+            target: SIMD3<Float>(10, 20, 30))
+        XCTAssertFalse(applied)
+        XCTAssertEqual(
+            order,
+            ["shape", "transform", "name",
+             "description", "flags"])
+        XCTAssertEqual(
+            seenShape?.twistEndDegrees ?? 0, 90,
+            accuracy: 0.001)
+        XCTAssertEqual(
+            seenShape?.twistBeginDegrees ?? 0, -45,
+            accuracy: 0.001)
+        XCTAssertEqual(
+            seenShape?.holeSizeX ?? 0, 0.8,
+            accuracy: 0.001)
+        XCTAssertEqual(
+            seenTransform?.position,
+            SIMD3<Float>(10, 20, 30))
+        XCTAssertEqual(
+            seenTransform?.scale,
+            SIMD3<Float>(2, 3, 4))
+        XCTAssertEqual(seenFlags?.physical, true)
+        XCTAssertEqual(seenFlags?.temporary, true)
+        XCTAssertEqual(seenFlags?.phantom, true)
+        XCTAssertEqual(seenFlags?.castsShadows, true)
+        XCTAssertEqual(seenFlags?.locked, false)
+    }
 }

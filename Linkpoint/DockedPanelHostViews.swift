@@ -16,6 +16,7 @@
 #endif
 import SwiftUI
 import UniformTypeIdentifiers
+import simd
 #if canImport(UIKit)
     import UIKit
 #endif
@@ -6544,6 +6545,180 @@ final class StudioPlanRezSessionSupplier {
 
     var onCancelClosure: () -> Void {
         { self.cancel() }
+    }
+}
+
+/// Session 1821: `applyPrim` implementation for the
+/// s1820 rez-session supplier, over the commerce verbs
+/// that already exist. Dispatch order mirrors Android
+/// `StudioPlanRezzer.rezPlan` @b3d1901a (kt:1074-1094):
+/// shape, transform, name, description (Android's one
+/// renameObject carries both; iOS has separate verbs),
+/// flags. Every verb is dispatched even when an earlier
+/// one reports false, as Android's void calls are; the
+/// result is the conjunction. Shape mapping is the
+/// existing `BuildStudioPrimShapeDraft.init(from:)`
+/// PrimParams mapping (twist turns -> degrees,
+/// pathScale -> hole size) applied to the plan params,
+/// whose fields mirror PrimParams. Still owed, wizard
+/// entry stays unwired: light / lightImage / flexible
+/// extra-params, texture entry, deselect, and the
+/// scene-adapter caller that builds supplier + applier
+/// from live store/scene. UNVERIFIED-ON-APPLE.
+@MainActor
+struct StudioPlanPrimApplier {
+    var updateShape:
+        (Int64, BuildStudioPrimShapeDraft) -> Bool
+    var updateTransform:
+        (Int64, BuildStudioObjectTransform) -> Bool
+    var setName: (Int64, String) -> Bool
+    var setDescription: (Int64, String) -> Bool
+    var updateFlags:
+        (Int64, BuildStudioObjectFlags) -> Bool
+
+    init(
+        updateShape: @escaping
+            (Int64, BuildStudioPrimShapeDraft) -> Bool,
+        updateTransform: @escaping
+            (Int64, BuildStudioObjectTransform) -> Bool,
+        setName: @escaping (Int64, String) -> Bool,
+        setDescription: @escaping
+            (Int64, String) -> Bool,
+        updateFlags: @escaping
+            (Int64, BuildStudioObjectFlags) -> Bool
+    ) {
+        self.updateShape = updateShape
+        self.updateTransform = updateTransform
+        self.setName = setName
+        self.setDescription = setDescription
+        self.updateFlags = updateFlags
+    }
+
+    init(store: CommerceInventoryStore) {
+        self.init(
+            updateShape: { [weak store] localId, shape in
+                store?.updateObjectShape(
+                    localId: localId, shape: shape)
+                    ?? false
+            },
+            updateTransform: {
+                [weak store] localId, transform in
+                store?.updateObjectTransform(
+                    localId: localId,
+                    transform: transform) ?? false
+            },
+            setName: { [weak store] localId, name in
+                store?.setObjectName(
+                    localId: localId, name: name)
+                    ?? false
+            },
+            setDescription: {
+                [weak store] localId, description in
+                store?.setObjectDescription(
+                    localId: localId,
+                    description: description) ?? false
+            },
+            updateFlags: { [weak store] localId, flags in
+                store?.updateObjectFlags(
+                    localId: localId, flags: flags)
+                    ?? false
+            })
+    }
+
+    static func shapeDraft(
+        for prim: StudioPlanPrimBody
+    ) -> BuildStudioPrimShapeDraft {
+        let params = prim.params
+        return BuildStudioPrimShapeDraft(
+            pathCurve: params.pathCurve,
+            profileCurve: params.profileCurve,
+            pathBegin: params.pathBegin,
+            pathEnd: params.pathEnd,
+            profileHollow: params.profileHollow,
+            twistBeginDegrees: params.twistBegin * 180,
+            twistEndDegrees: params.twist * 180,
+            taperX: params.taperX,
+            taperY: params.taperY,
+            shearX: params.shearX,
+            shearY: params.shearY,
+            revolutions: params.revolutions,
+            skew: params.skew,
+            radiusOffset: params.radiusOffset,
+            profileBegin: params.profileBegin,
+            profileEnd: params.profileEnd,
+            holeSizeX: params.pathScaleX,
+            holeSizeY: params.pathScaleY)
+    }
+
+    static func objectFlags(
+        for prim: StudioPlanPrimBody
+    ) -> BuildStudioObjectFlags {
+        BuildStudioObjectFlags(
+            locked: false,
+            physical: prim.flags.usePhysics,
+            temporary: prim.flags.isTemporary,
+            phantom: prim.flags.isPhantom,
+            castsShadows: prim.flags.castShadows)
+    }
+
+    static func transform(
+        for prim: StudioPlanPrimBody,
+        target: SIMD3<Float>
+    ) -> BuildStudioObjectTransform {
+        let rotation = prim.rotation
+        let lengthSquared = rotation.x * rotation.x
+            + rotation.y * rotation.y
+            + rotation.z * rotation.z
+            + rotation.w * rotation.w
+        let quaternion: simd_quatf
+        if lengthSquared.isFinite, lengthSquared > 0 {
+            let inverse = 1 / sqrt(lengthSquared)
+            quaternion = simd_quatf(
+                ix: rotation.x * inverse,
+                iy: rotation.y * inverse,
+                iz: rotation.z * inverse,
+                r: rotation.w * inverse)
+        } else {
+            quaternion = simd_quatf(
+                ix: 0, iy: 0, iz: 0, r: 1)
+        }
+        return BuildStudioObjectTransform(
+            position: target,
+            rotation: quaternion,
+            scale: SIMD3<Float>(
+                prim.scale.x, prim.scale.y,
+                prim.scale.z))
+    }
+
+    @discardableResult
+    func apply(
+        localId: Int64,
+        prim: StudioPlanPrimBody,
+        target: SIMD3<Float>
+    ) -> Bool {
+        let shapeOk = updateShape(
+            localId, Self.shapeDraft(for: prim))
+        let transformOk = updateTransform(
+            localId,
+            Self.transform(for: prim, target: target))
+        let nameOk = setName(localId, prim.name)
+        let descriptionOk = setDescription(
+            localId, prim.description)
+        let flagsOk = updateFlags(
+            localId, Self.objectFlags(for: prim))
+        return shapeOk && transformOk && nameOk
+            && descriptionOk && flagsOk
+    }
+
+    /// Closure in the s1820 supplier's `applyPrim` shape.
+    var applyClosure: (
+        Int64, StudioPlanPrimBody, SIMD3<Float>
+    ) -> Void {
+        { localId, prim, target in
+            _ = self.apply(
+                localId: localId, prim: prim,
+                target: target)
+        }
     }
 }
 

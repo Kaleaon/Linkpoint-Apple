@@ -1,0 +1,7 @@
+# Session 1821 (iOS): studio-plan applyPrim over commerce verbs
+
+CI 6887a2c3 and 68801f9c all three workflows completed/failure, standing class. Android cc4aaae1..b3d1901a ahead21 (Tier-1 localization parity, collectAsState migration), no iOS contract.
+
+Landed `StudioPlanPrimApplier` beside the s1820 rez-session supplier in DockedPanelHostViews.swift: the supplier's `applyPrim` hook implemented over existing CommerceInventoryStore verbs (updateObjectShape, updateObjectTransform, setObjectName, setObjectDescription, updateObjectFlags), dispatching in Android StudioPlanRezzer order @b3d1901a (shape, transform, name/description, flags), every verb dispatched even when an earlier one reports false, result is the conjunction. Shape mapping reuses the PrimParams mapping (twist turns to degrees, pathScale to hole size); transform carries target position, normalized plan quaternion (identity on degenerate), plan scale; flags map usePhysics/isTemporary/isPhantom/castShadows, locked false (no plan field). Injected-closure init for tests plus `init(store:)` weak-capture convenience and `applyClosure` in the supplier's shape. One XCTest. UNVERIFIED-ON-APPLE (no Xcode here).
+
+Next: light/lightImage/flexible extra-params + texture entry + deselect in applier, texture-upload seam, scene adapter caller wiring supplier+applier+preflight into wizard closures, on-device. Mirror out: mac prim applier at gate.
