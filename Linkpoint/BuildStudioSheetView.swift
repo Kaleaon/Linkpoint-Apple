@@ -1086,13 +1086,56 @@ struct BuildStudioSheetView: View {
         // prims leave the apply status as the honest
         // result.
         let dispatched = applyLegacyTexture(promotions: promotions)
-        if dispatched,
-           promotions.contains(where: { $0.localId == target.localId }) {
+        // Session 1842: promotions bound to other prims
+        // dispatch their own entries (skipped, never
+        // fabricated, when no current entry is supplied).
+        let otherDispatched = dispatchOtherPrimPromotions(promotions)
+        if (dispatched
+            && promotions.contains(where: { $0.localId == target.localId }))
+            || otherDispatched > 0 {
             status = BuildStudioStatus(
                 message: L10n.Shell.LocalCapture.localTexturePromotedStatus.localized(in: locale),
                 isError: false
             )
         }
+    }
+
+    /// Session 1842: dispatches one `ObjectImage` entry
+    /// per other prim a promotion is bound to. Returns
+    /// how many actually went out; a prim with no
+    /// supplied current entry is skipped (see
+    /// `otherPrimPromotionEntries`), and a missing
+    /// session dispatches nothing.
+    private func dispatchOtherPrimPromotions(
+        _ promotions: [LocalTextureFacePromotion]
+    ) -> Int {
+        let entries = BuildStudioWorkingState
+            .otherPrimPromotionEntries(
+                promotions: promotions,
+                excludingLocalId: target.localId,
+                currentEntry: {
+                    commerceInventoryStore
+                        .textureEntryForObject(localId: $0)
+                }
+            )
+        var dispatched = 0
+        for item in entries {
+            let wentOut: Bool
+            if let onApplyLegacyTexture {
+                wentOut = onApplyLegacyTexture(
+                    item.localId, -1, item.entry
+                )
+            } else {
+                wentOut = commerceInventoryStore
+                    .applyLegacyObjectTexture(
+                        localId: item.localId,
+                        faceIndex: -1,
+                        textureEntry: item.entry
+                    )
+            }
+            if wentOut { dispatched += 1 }
+        }
+        return dispatched
     }
 
     private var texGenPickerBinding: Binding<BuildStudioTexGenMode> {

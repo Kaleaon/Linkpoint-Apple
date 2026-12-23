@@ -2032,10 +2032,10 @@ struct BuildStudioWorkingState: Equatable {
     /// changes. An all-faces (`faceIndex < 0`) promotion
     /// swaps the default and every explicit face, matching
     /// the engine's local override. Promotions on other
-    /// prims are not folded in: this working state holds
-    /// no entry for them, and fabricating one would
-    /// clobber their other faces -- that dispatch stays
-    /// owed on a scene-entry accessor.
+    /// prims are not folded in here: they dispatch
+    /// separately through `otherPrimPromotionEntries`
+    /// (s1842), which needs each prim's current entry
+    /// from the scene/session and never fabricates one.
     func updatedTextureEntry(
         forPromotions promotions: [LocalTextureFacePromotion],
         targetLocalId: Int64,
@@ -2053,7 +2053,34 @@ struct BuildStudioWorkingState: Equatable {
         } else {
             faces[selectedFaceIndex] = selectedFace
         }
-        for promotion in promotions where promotion.localId == targetLocalId {
+        return Self.promotedEntry(
+            current: TextureEntry(
+                defaultFace: defaultFace, faces: faces
+            ),
+            promotions: promotions,
+            targetLocalId: targetLocalId
+        )
+    }
+
+    /// Session 1842: `current` with every promotion bound
+    /// to `targetLocalId` applied -- only the texture id
+    /// swaps, each face keeps its appearance parameters.
+    /// An all-faces (`faceIndex < 0`) promotion swaps the
+    /// default and every explicit face. Shared by the
+    /// sheet target's entry above and the other-prim
+    /// entries below, so both dispatch the same shape.
+    static func promotedEntry(
+        current: TextureEntry,
+        promotions: [LocalTextureFacePromotion],
+        targetLocalId: Int64
+    ) -> TextureEntry {
+        var defaultFace = current.defaultFace
+        var faces: [Int: FaceAppearance] = [:]
+        for existing in current.explicitFaces {
+            faces[existing] = current.face(existing)
+        }
+        for promotion in promotions
+        where promotion.localId == targetLocalId {
             if promotion.faceIndex < 0 {
                 defaultFace = Self.face(
                     defaultFace,
@@ -2068,14 +2095,52 @@ struct BuildStudioWorkingState: Equatable {
                     }
                 }
             } else {
-                let base = faces[promotion.faceIndex] ?? defaultFace
+                let base = faces[promotion.faceIndex]
+                    ?? defaultFace
                 faces[promotion.faceIndex] = Self.face(
                     base,
                     withTextureId: promotion.serverAssetId
                 )
             }
         }
-        return TextureEntry(defaultFace: defaultFace, faces: faces)
+        return TextureEntry(
+            defaultFace: defaultFace, faces: faces
+        )
+    }
+
+    /// Session 1842: one dispatch entry per OTHER prim a
+    /// promotion is bound to, in first-seen prim order.
+    /// The sheet target is excluded (its entry rides the
+    /// selected-face dispatch). A prim whose current
+    /// entry the scene/session cannot supply is skipped,
+    /// never fabricated -- an invented entry would clobber
+    /// that prim's other faces on the grid. Until the
+    /// scene adapter supplies entries, this returns empty
+    /// and other-prim promotions stay local-only, exactly
+    /// as before this session.
+    static func otherPrimPromotionEntries(
+        promotions: [LocalTextureFacePromotion],
+        excludingLocalId: Int64,
+        currentEntry: (Int64) -> TextureEntry?
+    ) -> [(localId: Int64, entry: TextureEntry)] {
+        var seen: Set<Int64> = [excludingLocalId]
+        var entries: [(localId: Int64, entry: TextureEntry)] = []
+        for promotion in promotions
+        where promotion.localId > 0
+            && !seen.contains(promotion.localId) {
+            seen.insert(promotion.localId)
+            guard let current = currentEntry(promotion.localId)
+            else { continue }
+            entries.append((
+                localId: promotion.localId,
+                entry: promotedEntry(
+                    current: current,
+                    promotions: promotions,
+                    targetLocalId: promotion.localId
+                )
+            ))
+        }
+        return entries
     }
 
     private static func face(

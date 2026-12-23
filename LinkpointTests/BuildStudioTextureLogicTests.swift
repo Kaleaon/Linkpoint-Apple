@@ -1256,3 +1256,81 @@ final class BuildStudioSaleAndStatusLabelsTests: XCTestCase {
         XCTAssertEqual(english.saleLabel(for: .copy), "Copy")
     }
 }
+
+/// Session 1842: other-prim local-texture promotion
+/// dispatch entries -- grouped per prim, target
+/// excluded, missing current entry skipped (never
+/// fabricated), appearance params preserved.
+/// UNVERIFIED-ON-APPLE.
+final class OtherPrimPromotionEntriesTests: XCTestCase {
+    func testGroupsOtherPrimsAndSkipsUnknown() {
+        let server = UUID()
+        let other = UUID()
+        func face(_ id: UUID, glow: Float) -> FaceAppearance {
+            FaceAppearance(
+                textureId: id, color: [1, 1, 1, 1],
+                repeatU: 1, repeatV: 1, glow: glow,
+                offsetU: 0, offsetV: 0, rotation: 0,
+                fullbright: false, bump: 0, shiny: 0,
+                hasMedia: false, texGen: 0
+            )
+        }
+        let primB = TextureEntry(
+            defaultFace: face(other, glow: 0),
+            faces: [1: face(other, glow: 0.5),
+                    3: face(other, glow: 0.25)]
+        )
+        let promotions = [
+            LocalTextureFacePromotion(
+                localId: 10, faceIndex: 0,
+                serverAssetId: server
+            ),
+            LocalTextureFacePromotion(
+                localId: 20, faceIndex: 1,
+                serverAssetId: server
+            ),
+            LocalTextureFacePromotion(
+                localId: 30, faceIndex: -1,
+                serverAssetId: server
+            ),
+            LocalTextureFacePromotion(
+                localId: 20, faceIndex: 3,
+                serverAssetId: server
+            ),
+        ]
+        let entries = BuildStudioWorkingState
+            .otherPrimPromotionEntries(
+                promotions: promotions,
+                excludingLocalId: 10,
+                currentEntry: { $0 == 20 ? primB : nil }
+            )
+        // Target 10 excluded, unknown 30 skipped, 20
+        // grouped into one entry with both faces swapped
+        // and their glow preserved; default untouched.
+        XCTAssertEqual(entries.map(\.localId), [20])
+        XCTAssertEqual(
+            entries.first?.entry.face(1).textureId, server
+        )
+        XCTAssertEqual(
+            entries.first?.entry.face(1).glow, 0.5
+        )
+        XCTAssertEqual(
+            entries.first?.entry.face(3).textureId, server
+        )
+        XCTAssertEqual(
+            entries.first?.entry.face(3).glow, 0.25
+        )
+        XCTAssertEqual(
+            entries.first?.entry.defaultFace.textureId, other
+        )
+        // No provider at all: nothing fabricated.
+        XCTAssertTrue(
+            BuildStudioWorkingState
+                .otherPrimPromotionEntries(
+                    promotions: promotions,
+                    excludingLocalId: 10,
+                    currentEntry: { _ in nil }
+                ).isEmpty
+        )
+    }
+}

@@ -943,6 +943,13 @@ final class CommerceInventoryStore {
     @ObservationIgnored var onSendAgentIsNowWearing: (([WearableResolutionPolicy.Worn]) -> Bool)?
     @ObservationIgnored var onSendAgentSetAppearance: (() -> Bool)?
     @ObservationIgnored var onApplyLegacyObjectTexture: ((Int64, Int, TextureEntry) -> Bool)?
+    /// Session 1842: current wire `TextureEntry` for a
+    /// scene object, supplied by the scene adapter when
+    /// it can read one back. Nil (the live state today:
+    /// `SceneCullObject` carries no texture entry) means
+    /// other-prim promotion dispatch skips that prim
+    /// rather than fabricating an entry.
+    @ObservationIgnored var onTextureEntryForObject: ((Int64) -> TextureEntry?)?
     @ObservationIgnored var onCommitPbrMaterialBatch: ((UUID?, Int64?, [Int], BuildStudioPbrEditorState) async throws -> Bool)?
     // Build Studio prim creation & mutation verbs
     @ObservationIgnored var onCreatePrim: ((PrimCreationPreset, SIMD3<Float>, SIMD3<Float>?) -> Bool)?
@@ -3431,6 +3438,17 @@ final class CommerceInventoryStore {
             return false
         }
         return handler(localId, faceIndex, textureEntry)
+    }
+
+    /// Session 1842: the scene/session's current
+    /// `TextureEntry` for `localId`, or nil when no
+    /// adapter supplies one. Read-only; dispatch still
+    /// goes through `applyLegacyObjectTexture`.
+    func textureEntryForObject(localId: Int64) -> TextureEntry? {
+        guard localId > 0, let handler = onTextureEntryForObject else {
+            return nil
+        }
+        return handler(localId)
     }
 
     /// Rezzes a new basic prim shape at `position` (`ObjectAdd`, Medium 1).
