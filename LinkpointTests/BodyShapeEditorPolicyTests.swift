@@ -407,7 +407,7 @@ final class ShapeImportSex945Tests: XCTestCase {
 
     private var sliders: [ShapeSliderSpec] {
         [
-            spec(id: 80, index: 55, category: "Body", sex: nil),
+            spec(id: 80, index: 31, category: "Body", sex: nil),
             spec(id: 1, index: 1, category: "Body", sex: "male"),
             spec(id: 2, index: 2, category: "Body", sex: "female"),
             spec(id: 3, index: 3, category: "Head", sex: nil),
@@ -487,7 +487,7 @@ final class ShapeImportDiffPreview946Tests: XCTestCase {
 
     private var sliders: [ShapeSliderSpec] {
         [
-            spec(id: 80, index: 55, category: "Body", sex: nil),
+            spec(id: 80, index: 31, category: "Body", sex: nil),
             spec(id: 1, index: 1, category: "Body", sex: "male"),
             spec(id: 2, index: 2, category: "Body", sex: "female"),
             spec(id: 3, index: 3, category: "Head", sex: nil),
@@ -496,7 +496,7 @@ final class ShapeImportDiffPreview946Tests: XCTestCase {
 
     private var current: [UInt8] {
         var bytes = [UInt8](repeating: 0, count: 249)
-        bytes[55] = 255
+        bytes[31] = 255
         bytes[1] = 128
         bytes[3] = 64
         return bytes
@@ -558,9 +558,9 @@ final class ShapeImportDiffPreview946Tests: XCTestCase {
     func testIsMaleAvatarBounds() {
         XCTAssertFalse(P.isMaleAvatar(visualParams: []))
         var bytes = [UInt8](repeating: 0, count: 249)
-        bytes[55] = 127
+        bytes[31] = 127
         XCTAssertFalse(P.isMaleAvatar(visualParams: bytes))
-        bytes[55] = 128
+        bytes[31] = 128
         XCTAssertTrue(P.isMaleAvatar(visualParams: bytes))
     }
 }
@@ -822,7 +822,7 @@ final class ShapeXmlImportApply951Tests: XCTestCase {
                 id: 33, paramIndex: 25, label: "Height",
                 category: "Body", valueMin: 0, valueMax: 1),
             ShapeSliderSpec(
-                id: 80, paramIndex: 55, label: "Gender",
+                id: 80, paramIndex: 31, label: "Gender (Male)",
                 category: "Body", valueMin: 0, valueMax: 1),
             ShapeSliderSpec(
                 id: 646, paramIndex: 102, label: "Egg Head",
@@ -831,7 +831,7 @@ final class ShapeXmlImportApply951Tests: XCTestCase {
     }
 
     func testIdxMaleMatchesCatalogGenderIndex() {
-        XCTAssertEqual(BodyShapeEditorPolicy.idxMale, 55)
+        XCTAssertEqual(BodyShapeEditorPolicy.idxMale, 31)
         XCTAssertEqual(BodyShapeEditorPolicy.maleParamId, 80)
         XCTAssertEqual(
             BodyShapeEditorPolicy.genderCategory(
@@ -849,7 +849,7 @@ final class ShapeXmlImportApply951Tests: XCTestCase {
         // -1...1 range: 0 -> normalized 0.5 -> byte 128.
         XCTAssertEqual(out[102], 128)
         // Non-finite skipped; unknown id ignored.
-        XCTAssertEqual(out[55], 7)
+        XCTAssertEqual(out[31], 7)
         // Untouched bytes preserved, hover included.
         XCTAssertEqual(out[248], 99)
         XCTAssertEqual(out[0], 7)

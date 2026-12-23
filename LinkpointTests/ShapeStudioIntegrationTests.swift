@@ -75,12 +75,24 @@ final class ShapeStudioIntegrationTests: XCTestCase {
             )
         }
 
-        // Pinned indices/IDs preserved; IDX_HOVER (248 / id 11001) excluded.
+        // Pinned wire indices (s1813 audit vs Android
+        // shape_params.json @9564936b, avatar_lad.xml
+        // group="0" ID-sorted): Height 25, Gender 31,
+        // Egg Head 102, Package 209, Hover 248 included.
         XCTAssertTrue(sliders.contains { $0.id == 33 && $0.paramIndex == AppearanceWire148Policy.idxHeight })
         XCTAssertTrue(sliders.contains {
             $0.id == BodyShapeEditorPolicy.eggHeadParamId && $0.paramIndex == BodyShapeEditorPolicy.idxEggHead
         })
-        XCTAssertFalse(sliders.contains { $0.paramIndex == 248 || $0.id == 11001 })
+        XCTAssertTrue(sliders.contains {
+            $0.id == 80 && $0.paramIndex == BodyShapeEditorPolicy.idxMale
+        })
+        XCTAssertTrue(sliders.contains { $0.id == 879 && $0.paramIndex == 209 })
+        XCTAssertTrue(sliders.contains { $0.id == 11001 && $0.paramIndex == 248 })
+        // No paramIndex collision with non-shape catalog.
+        let shapeIdx = Set(sliders.map(\.paramIndex))
+        let nonShapeIdx = Set(
+            ShapeSliderCatalog.nonShapeSliders.map { $0.spec.paramIndex })
+        XCTAssertTrue(shapeIdx.isDisjoint(with: nonShapeIdx))
     }
 
     func testSliderCatalogWearableRoundTripPreservesRanges() {

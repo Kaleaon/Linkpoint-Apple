@@ -2,10 +2,21 @@
 //
 // Pure-Swift catalog in LinkpointCore satisfying
 // `BodyShapeEditorPolicy.tableIsValid(_:)` across all 9 categories
-// (Body, Torso, Legs, Head, Eyes, Ears, Nose, Mouth, Chin) and
-// preserving pinned visual parameter indices (`idxHeight = 25 / id 33`,
-// `idxEggHead = 102 / id 646`) while excluding non-shape parameters
-// such as `IDX_HOVER = 248 / id 11001`.
+// (Body, Torso, Legs, Head, Eyes, Ears, Nose, Mouth, Chin).
+//
+// Session 1813 catalog-vs-wire audit: paramIndex is the
+// avatar_lad.xml group="0" WIRE index (ID-sorted, 0...248),
+// regenerated verbatim from Android shape_params.json
+// @9564936b (tools/generate_shape_params.py over official
+// avatar_lad.xml): all 83 wearable="shape" sliders incl.
+// Gender id 80 / wire 31, Package id 879 / wire 209 and
+// Hover id 11001 / wire 248, with true labels, ranges and
+// defaults. The previous hand table had 65/83 indices off
+// the wire (Gender at 55), 10 non-wire slider ids, and 6
+// paramIndex collisions with the (wire-correct) non-shape
+// catalog, so slider edits wrote the wrong appearance
+// bytes. Non-shape sliders below were already wire-exact
+// (70/70) and are unchanged.
 
 import Foundation
 
@@ -13,115 +24,115 @@ enum ShapeSliderCatalog {
     /// Canonical 83 editable `wearable="shape"` visual parameter specs
     /// spanning all 9 `BodyShapeEditorPolicy.shapeCategories`.
     static let canonicalSliders: [ShapeSliderSpec] = [
-        // MARK: Body (4)
+        // MARK: Body (5)
 
-        ShapeSliderSpec(id: 33, paramIndex: 25, label: "Height", category: "Body", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 34, paramIndex: 26, label: "Body Thickness", category: "Body", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 637, paramIndex: 99, label: "Body Fat", category: "Body", defaultNormalized: 0.0, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 80, paramIndex: 55, label: "Gender", category: "Body", defaultNormalized: 0.0, valueMin: 0.0, valueMax: 1.0),
+        ShapeSliderSpec(id: 33, paramIndex: 25, label: "Height", category: "Body", defaultNormalized: 0.534884, valueMin: -2.3, valueMax: 2.0),
+        ShapeSliderSpec(id: 34, paramIndex: 26, label: "Body Thickness", category: "Body", defaultNormalized: 0.318182, valueMin: -0.7, valueMax: 1.5),
+        ShapeSliderSpec(id: 80, paramIndex: 31, label: "Gender (Male)", category: "Body", defaultNormalized: 0.0, valueMin: 0.0, valueMax: 1.0),
+        ShapeSliderSpec(id: 637, paramIndex: 100, label: "Body Fat", category: "Body", defaultNormalized: 0.0, valueMin: 0.0, valueMax: 1.0),
+        ShapeSliderSpec(id: 11001, paramIndex: 248, label: "Hover", category: "Body", defaultNormalized: 0.5, valueMin: -2.0, valueMax: 2.0),
 
-        // MARK: Torso (15)
+        // MARK: Torso (14)
 
-        ShapeSliderSpec(id: 649, paramIndex: 105, label: "Torso Muscles", category: "Torso", defaultNormalized: 0.5, valueMin: -1.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 683, paramIndex: 114, label: "Neck Thickness", category: "Torso", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 756, paramIndex: 135, label: "Neck Length", category: "Torso", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 36, paramIndex: 28, label: "Shoulders", category: "Torso", defaultNormalized: 0.5, valueMin: -1.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 507, paramIndex: 79, label: "Breast Size", category: "Torso", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 508, paramIndex: 80, label: "Breast Buoyancy", category: "Torso", defaultNormalized: 0.5, valueMin: -1.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 684, paramIndex: 115, label: "Breast Cleavage", category: "Torso", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 693, paramIndex: 120, label: "Arm Length", category: "Torso", defaultNormalized: 0.5, valueMin: -1.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 675, paramIndex: 111, label: "Hand Size", category: "Torso", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
+        ShapeSliderSpec(id: 36, paramIndex: 28, label: "Shoulders", category: "Torso", defaultNormalized: 0.40625, valueMin: -1.8, valueMax: 1.4),
         ShapeSliderSpec(id: 38, paramIndex: 30, label: "Torso Length", category: "Torso", defaultNormalized: 0.5, valueMin: -1.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 676, paramIndex: 112, label: "Love Handles", category: "Torso", defaultNormalized: 0.0, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 157, paramIndex: 68, label: "Belly Size", category: "Torso", defaultNormalized: 0.0, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 105, paramIndex: 58, label: "Chest Male", category: "Torso", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 678, paramIndex: 113, label: "Torso Belly", category: "Torso", defaultNormalized: 0.0, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 650, paramIndex: 106, label: "Pectorals", category: "Torso", defaultNormalized: 0.5, valueMin: -1.0, valueMax: 1.0),
+        ShapeSliderSpec(id: 105, paramIndex: 35, label: "Breast Size", category: "Torso", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
+        ShapeSliderSpec(id: 157, paramIndex: 60, label: "Belly Size", category: "Torso", defaultNormalized: 0.0, valueMin: 0.0, valueMax: 1.0),
+        ShapeSliderSpec(id: 507, paramIndex: 80, label: "Breast Buoyancy", category: "Torso", defaultNormalized: 0.428571, valueMin: -1.5, valueMax: 2.0),
+        ShapeSliderSpec(id: 649, paramIndex: 104, label: "Torso Muscles (Female)", category: "Torso", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
+        ShapeSliderSpec(id: 675, paramIndex: 116, label: "Hand Size", category: "Torso", defaultNormalized: 0.5, valueMin: -0.3, valueMax: 0.3),
+        ShapeSliderSpec(id: 676, paramIndex: 117, label: "Love Handles", category: "Torso", defaultNormalized: 0.333333, valueMin: -1.0, valueMax: 2.0),
+        ShapeSliderSpec(id: 678, paramIndex: 118, label: "Torso Muscles (Male)", category: "Torso", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
+        ShapeSliderSpec(id: 683, paramIndex: 120, label: "Neck Thickness", category: "Torso", defaultNormalized: 0.416667, valueMin: -0.4, valueMax: 0.2),
+        ShapeSliderSpec(id: 684, paramIndex: 121, label: "Breast Cleavage", category: "Torso", defaultNormalized: 0.1875, valueMin: -0.3, valueMax: 1.3),
+        ShapeSliderSpec(id: 685, paramIndex: 122, label: "Pectorals", category: "Torso", defaultNormalized: 0.3125, valueMin: -0.5, valueMax: 1.1),
+        ShapeSliderSpec(id: 693, paramIndex: 125, label: "Arm Length", category: "Torso", defaultNormalized: 0.8, valueMin: -1.0, valueMax: 1.0),
+        ShapeSliderSpec(id: 756, paramIndex: 147, label: "Neck Length", category: "Torso", defaultNormalized: 0.5, valueMin: -1.0, valueMax: 1.0),
 
-        // MARK: Legs (10)
+        // MARK: Legs (9)
 
-        ShapeSliderSpec(id: 652, paramIndex: 107, label: "Leg Muscles", category: "Legs", defaultNormalized: 0.5, valueMin: -1.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 692, paramIndex: 119, label: "Leg Length", category: "Legs", defaultNormalized: 0.5, valueMin: -1.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 37, paramIndex: 29, label: "Hip Width", category: "Legs", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 842, paramIndex: 151, label: "Hip Length", category: "Legs", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 795, paramIndex: 141, label: "Butt Size", category: "Legs", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 753, paramIndex: 132, label: "Saddle Bags", category: "Legs", defaultNormalized: 0.0, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 841, paramIndex: 150, label: "Knee Angle", category: "Legs", defaultNormalized: 0.5, valueMin: -1.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 515, paramIndex: 83, label: "Foot Size", category: "Legs", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 754, paramIndex: 133, label: "Bow Legged", category: "Legs", defaultNormalized: 0.5, valueMin: -1.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 653, paramIndex: 108, label: "Thigh Width", category: "Legs", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
+        ShapeSliderSpec(id: 37, paramIndex: 29, label: "Hip Width", category: "Legs", defaultNormalized: 0.533333, valueMin: -3.2, valueMax: 2.8),
+        ShapeSliderSpec(id: 515, paramIndex: 84, label: "Foot Size", category: "Legs", defaultNormalized: 0.25, valueMin: -1.0, valueMax: 3.0),
+        ShapeSliderSpec(id: 652, paramIndex: 106, label: "Leg Muscles", category: "Legs", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
+        ShapeSliderSpec(id: 692, paramIndex: 124, label: "Leg Length", category: "Legs", defaultNormalized: 0.5, valueMin: -1.0, valueMax: 1.0),
+        ShapeSliderSpec(id: 753, paramIndex: 144, label: "Saddle Bags", category: "Legs", defaultNormalized: 0.142857, valueMin: -0.5, valueMax: 3.0),
+        ShapeSliderSpec(id: 795, paramIndex: 164, label: "Butt Size", category: "Legs", defaultNormalized: 0.25, valueMin: 0.0, valueMax: 1.0),
+        ShapeSliderSpec(id: 841, paramIndex: 199, label: "Knee Angle", category: "Legs", defaultNormalized: 0.5, valueMin: -1.0, valueMax: 1.0),
+        ShapeSliderSpec(id: 842, paramIndex: 200, label: "Hip Length", category: "Legs", defaultNormalized: 0.5, valueMin: -1.0, valueMax: 1.0),
+        ShapeSliderSpec(id: 879, paramIndex: 209, label: "Package", category: "Legs", defaultNormalized: 0.2, valueMin: -0.5, valueMax: 2.0),
 
-        // MARK: Head (10)
+        // MARK: Head (11)
 
-        ShapeSliderSpec(id: 682, paramIndex: 116, label: "Head Size", category: "Head", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 647, paramIndex: 103, label: "Head Stretch", category: "Head", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 193, paramIndex: 73, label: "Head Shape", category: "Head", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 646, paramIndex: 102, label: "Egg Head", category: "Head", defaultNormalized: 0.5, valueMin: -1.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 773, paramIndex: 138, label: "Head Length", category: "Head", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 662, paramIndex: 109, label: "Face Shear", category: "Head", defaultNormalized: 0.5, valueMin: -1.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 629, paramIndex: 95, label: "Forehead Angle", category: "Head", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 1, paramIndex: 0, label: "Brow Size", category: "Head", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 17, paramIndex: 14, label: "Upper Cheeks", category: "Head", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 16, paramIndex: 13, label: "Lower Cheeks", category: "Head", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
+        ShapeSliderSpec(id: 1, paramIndex: 0, label: "Brow Size", category: "Head", defaultNormalized: 0.130435, valueMin: -0.3, valueMax: 2.0),
+        ShapeSliderSpec(id: 10, paramIndex: 7, label: "Lower Cheeks", category: "Head", defaultNormalized: 0.333333, valueMin: -1.5, valueMax: 3.0),
+        ShapeSliderSpec(id: 14, paramIndex: 11, label: "Cheek Bones", category: "Head", defaultNormalized: 0.333333, valueMin: -0.5, valueMax: 1.0),
+        ShapeSliderSpec(id: 18, paramIndex: 15, label: "Upper Cheeks", category: "Head", defaultNormalized: 0.375, valueMin: -1.5, valueMax: 2.5),
+        ShapeSliderSpec(id: 193, paramIndex: 74, label: "Head Shape", category: "Head", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
+        ShapeSliderSpec(id: 629, paramIndex: 99, label: "Forehead Angle", category: "Head", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
+        ShapeSliderSpec(id: 646, paramIndex: 102, label: "Egg Head", category: "Head", defaultNormalized: 0.565217, valueMin: -1.3, valueMax: 1.0),
+        ShapeSliderSpec(id: 647, paramIndex: 103, label: "Head Stretch", category: "Head", defaultNormalized: 0.333333, valueMin: -0.5, valueMax: 1.0),
+        ShapeSliderSpec(id: 662, paramIndex: 111, label: "Face Shear", category: "Head", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
+        ShapeSliderSpec(id: 682, paramIndex: 119, label: "Head Size", category: "Head", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
+        ShapeSliderSpec(id: 773, paramIndex: 157, label: "Head Length", category: "Head", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
 
         // MARK: Eyes (11)
 
-        ShapeSliderSpec(id: 690, paramIndex: 118, label: "Eye Size", category: "Eyes", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 23, paramIndex: 19, label: "Eye Opening", category: "Eyes", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 196, paramIndex: 75, label: "Eye Spacing", category: "Eyes", defaultNormalized: 0.5, valueMin: -1.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 24, paramIndex: 20, label: "Outer Eye Corner", category: "Eyes", defaultNormalized: 0.5, valueMin: -1.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 880, paramIndex: 155, label: "Inner Eye Corner", category: "Eyes", defaultNormalized: 0.5, valueMin: -1.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 769, paramIndex: 137, label: "Eye Depth", category: "Eyes", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 21, paramIndex: 17, label: "Upper Eyelid Fold", category: "Eyes", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 22, paramIndex: 18, label: "Eye Bags", category: "Eyes", defaultNormalized: 0.0, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 765, paramIndex: 136, label: "Puffy Eyelids", category: "Eyes", defaultNormalized: 0.0, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 518, paramIndex: 84, label: "Eyelash Length", category: "Eyes", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 664, paramIndex: 110, label: "Eye Pop", category: "Eyes", defaultNormalized: 0.5, valueMin: -1.0, valueMax: 1.0),
+        ShapeSliderSpec(id: 21, paramIndex: 18, label: "Upper Eyelid Fold", category: "Eyes", defaultNormalized: 0.133333, valueMin: -0.2, valueMax: 1.3),
+        ShapeSliderSpec(id: 23, paramIndex: 20, label: "Eye Bags", category: "Eyes", defaultNormalized: 0.25, valueMin: -0.5, valueMax: 1.5),
+        ShapeSliderSpec(id: 24, paramIndex: 21, label: "Eye Opening", category: "Eyes", defaultNormalized: 0.428571, valueMin: -1.5, valueMax: 2.0),
+        ShapeSliderSpec(id: 196, paramIndex: 75, label: "Eye Spacing", category: "Eyes", defaultNormalized: 0.666667, valueMin: -2.0, valueMax: 1.0),
+        ShapeSliderSpec(id: 518, paramIndex: 86, label: "Eyelash Length", category: "Eyes", defaultNormalized: 0.166667, valueMin: -0.3, valueMax: 1.5),
+        ShapeSliderSpec(id: 650, paramIndex: 105, label: "Outer Eye Corner", category: "Eyes", defaultNormalized: 0.52, valueMin: -1.3, valueMax: 1.2),
+        ShapeSliderSpec(id: 664, paramIndex: 113, label: "Eye Pop", category: "Eyes", defaultNormalized: 0.5, valueMin: -1.3, valueMax: 1.3),
+        ShapeSliderSpec(id: 690, paramIndex: 123, label: "Eye Size", category: "Eyes", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
+        ShapeSliderSpec(id: 765, paramIndex: 155, label: "Puffy Eyelids", category: "Eyes", defaultNormalized: 0.107143, valueMin: -0.3, valueMax: 2.5),
+        ShapeSliderSpec(id: 769, paramIndex: 156, label: "Eye Depth", category: "Eyes", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
+        ShapeSliderSpec(id: 880, paramIndex: 210, label: "Inner Eye Corner", category: "Eyes", defaultNormalized: 0.52, valueMin: -1.3, valueMax: 1.2),
 
-        // MARK: Ears (5)
+        // MARK: Ears (4)
 
-        ShapeSliderSpec(id: 35, paramIndex: 27, label: "Ear Size", category: "Ears", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 15, paramIndex: 12, label: "Ear Angle", category: "Ears", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 796, paramIndex: 142, label: "Attached Earlobes", category: "Ears", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 799, paramIndex: 143, label: "Ear Tips", category: "Ears", defaultNormalized: 0.0, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 14, paramIndex: 11, label: "Ear Flare", category: "Ears", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
+        ShapeSliderSpec(id: 15, paramIndex: 12, label: "Ear Angle", category: "Ears", defaultNormalized: 0.25, valueMin: -0.5, valueMax: 1.5),
+        ShapeSliderSpec(id: 22, paramIndex: 19, label: "Attached Earlobes", category: "Ears", defaultNormalized: 0.0, valueMin: 0.0, valueMax: 1.0),
+        ShapeSliderSpec(id: 35, paramIndex: 27, label: "Ear Size", category: "Ears", defaultNormalized: 0.333333, valueMin: -1.0, valueMax: 2.0),
+        ShapeSliderSpec(id: 796, paramIndex: 165, label: "Ear Tips", category: "Ears", defaultNormalized: 0.117647, valueMin: -0.4, valueMax: 3.0),
 
         // MARK: Nose (11)
 
-        ShapeSliderSpec(id: 2, paramIndex: 1, label: "Nose Size", category: "Nose", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 517, paramIndex: 85, label: "Nose Width", category: "Nose", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 4, paramIndex: 3, label: "Nostril Width", category: "Nose", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 759, paramIndex: 134, label: "Nostril Division", category: "Nose", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 758, paramIndex: 131, label: "Nose Thickness", category: "Nose", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 760, paramIndex: 139, label: "Upper Bridge", category: "Nose", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 761, paramIndex: 140, label: "Lower Bridge", category: "Nose", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 762, paramIndex: 144, label: "Bridge Width", category: "Nose", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 20, paramIndex: 16, label: "Nose Tip Angle", category: "Nose", defaultNormalized: 0.5, valueMin: -1.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 19, paramIndex: 15, label: "Nose Tip Shape", category: "Nose", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 656, paramIndex: 104, label: "Crooked Nose", category: "Nose", defaultNormalized: 0.5, valueMin: -1.0, valueMax: 1.0),
+        ShapeSliderSpec(id: 2, paramIndex: 1, label: "Nose Size", category: "Nose", defaultNormalized: 0.242424, valueMin: -0.8, valueMax: 2.5),
+        ShapeSliderSpec(id: 4, paramIndex: 2, label: "Nostril Width", category: "Nose", defaultNormalized: 0.333333, valueMin: -0.5, valueMax: 1.0),
+        ShapeSliderSpec(id: 6, paramIndex: 4, label: "Nose Tip Shape", category: "Nose", defaultNormalized: 0.230769, valueMin: -0.3, valueMax: 1.0),
+        ShapeSliderSpec(id: 11, paramIndex: 8, label: "Upper Bridge", category: "Nose", defaultNormalized: 0.25, valueMin: -0.5, valueMax: 1.5),
+        ShapeSliderSpec(id: 19, paramIndex: 16, label: "Nose Tip Angle", category: "Nose", defaultNormalized: 0.6, valueMin: -1.5, valueMax: 1.0),
+        ShapeSliderSpec(id: 20, paramIndex: 17, label: "Nose Thickness", category: "Nose", defaultNormalized: 0.25, valueMin: -0.5, valueMax: 1.5),
+        ShapeSliderSpec(id: 27, paramIndex: 23, label: "Bridge Width", category: "Nose", defaultNormalized: 0.52, valueMin: -1.3, valueMax: 1.2),
+        ShapeSliderSpec(id: 517, paramIndex: 85, label: "Nose Width", category: "Nose", defaultNormalized: 0.333333, valueMin: -0.5, valueMax: 1.0),
+        ShapeSliderSpec(id: 656, paramIndex: 109, label: "Crooked Nose", category: "Nose", defaultNormalized: 0.5, valueMin: -2.0, valueMax: 2.0),
+        ShapeSliderSpec(id: 758, paramIndex: 149, label: "Lower Bridge", category: "Nose", defaultNormalized: 0.5, valueMin: -1.5, valueMax: 1.5),
+        ShapeSliderSpec(id: 759, paramIndex: 150, label: "Nostril Division", category: "Nose", defaultNormalized: 0.6, valueMin: -1.0, valueMax: 1.5),
 
         // MARK: Mouth (9)
 
-        ShapeSliderSpec(id: 155, paramIndex: 67, label: "Lip Width", category: "Mouth", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 505, paramIndex: 77, label: "Lip Fullness", category: "Mouth", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 506, paramIndex: 78, label: "Lip Thickness", category: "Mouth", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 764, paramIndex: 145, label: "Lip Ratio", category: "Mouth", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 659, paramIndex: 101, label: "Mouth Size", category: "Mouth", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 663, paramIndex: 117, label: "Mouth Position", category: "Mouth", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 658, paramIndex: 97, label: "Mouth Corner", category: "Mouth", defaultNormalized: 0.5, valueMin: -1.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 156, paramIndex: 69, label: "Lip Cleft", category: "Mouth", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 665, paramIndex: 121, label: "Shift Mouth", category: "Mouth", defaultNormalized: 0.5, valueMin: -1.0, valueMax: 1.0),
+        ShapeSliderSpec(id: 25, paramIndex: 22, label: "Lip Cleft", category: "Mouth", defaultNormalized: 0.347826, valueMin: -0.8, valueMax: 1.5),
+        ShapeSliderSpec(id: 155, paramIndex: 59, label: "Lip Width", category: "Mouth", defaultNormalized: 0.409091, valueMin: -0.9, valueMax: 1.3),
+        ShapeSliderSpec(id: 505, paramIndex: 78, label: "Lip Thickness", category: "Mouth", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
+        ShapeSliderSpec(id: 506, paramIndex: 79, label: "Mouth Position", category: "Mouth", defaultNormalized: 0.5, valueMin: -2.0, valueMax: 2.0),
+        ShapeSliderSpec(id: 653, paramIndex: 107, label: "Lip Fullness", category: "Mouth", defaultNormalized: 0.333333, valueMin: -1.0, valueMax: 2.0),
+        ShapeSliderSpec(id: 659, paramIndex: 110, label: "Mouth Corner", category: "Mouth", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
+        ShapeSliderSpec(id: 663, paramIndex: 112, label: "Shift Mouth", category: "Mouth", defaultNormalized: 0.5, valueMin: -2.0, valueMax: 2.0),
+        ShapeSliderSpec(id: 764, paramIndex: 154, label: "Lip Cleft Depth", category: "Mouth", defaultNormalized: 0.294118, valueMin: -0.5, valueMax: 1.2),
+        ShapeSliderSpec(id: 799, paramIndex: 166, label: "Lip Ratio", category: "Mouth", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
 
-        // MARK: Chin (8)
+        // MARK: Chin (9)
 
-        ShapeSliderSpec(id: 7, paramIndex: 6, label: "Chin Angle", category: "Chin", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 661, paramIndex: 100, label: "Jaw Shape", category: "Chin", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 185, paramIndex: 71, label: "Chin Depth", category: "Chin", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 660, paramIndex: 98, label: "Jaw Angle", category: "Chin", defaultNormalized: 0.5, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 666, paramIndex: 122, label: "Jaw Jut", category: "Chin", defaultNormalized: 0.5, valueMin: -1.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 12, paramIndex: 9, label: "Jowls", category: "Chin", defaultNormalized: 0.0, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 18, paramIndex: 10, label: "Chin Cleft", category: "Chin", defaultNormalized: 0.0, valueMin: 0.0, valueMax: 1.0),
-        ShapeSliderSpec(id: 11, paramIndex: 8, label: "Upper Chin Cleft", category: "Chin", defaultNormalized: 0.0, valueMin: 0.0, valueMax: 1.0),
+        ShapeSliderSpec(id: 5, paramIndex: 3, label: "Chin Cleft", category: "Chin", defaultNormalized: 0.090909, valueMin: -0.1, valueMax: 1.0),
+        ShapeSliderSpec(id: 7, paramIndex: 5, label: "Chin Angle", category: "Chin", defaultNormalized: 0.5, valueMin: -0.5, valueMax: 0.5),
+        ShapeSliderSpec(id: 8, paramIndex: 6, label: "Chin-Neck", category: "Chin", defaultNormalized: 0.25, valueMin: -0.5, valueMax: 1.5),
+        ShapeSliderSpec(id: 12, paramIndex: 9, label: "Jowls", category: "Chin", defaultNormalized: 0.166667, valueMin: -0.5, valueMax: 2.5),
+        ShapeSliderSpec(id: 13, paramIndex: 10, label: "Upper Chin Cleft", category: "Chin", defaultNormalized: 0.0, valueMin: 0.0, valueMax: 1.5),
+        ShapeSliderSpec(id: 17, paramIndex: 14, label: "Jaw Shape", category: "Chin", defaultNormalized: 0.333333, valueMin: -0.5, valueMax: 1.0),
+        ShapeSliderSpec(id: 185, paramIndex: 72, label: "Chin Depth", category: "Chin", defaultNormalized: 0.5, valueMin: -1.0, valueMax: 1.0),
+        ShapeSliderSpec(id: 665, paramIndex: 114, label: "Jaw Jut", category: "Chin", defaultNormalized: 0.5, valueMin: -2.0, valueMax: 2.0),
+        ShapeSliderSpec(id: 760, paramIndex: 151, label: "Jaw Angle", category: "Chin", defaultNormalized: 0.375, valueMin: -1.2, valueMax: 2.0),
     ]
 
     /// Builds a neutral 249-byte `VisualParams` array initialized from
@@ -289,8 +300,8 @@ enum ShapeSliderCatalog {
         wearableTintSpecs.first { $0.slotCode == slotCode }
     }
 
-    private static let femaleOnlyShapeParamIds: Set<Int> = [507, 508, 684]
-    private static let maleOnlyShapeParamIds: Set<Int> = [105, 650, 678]
+    private static let femaleOnlyShapeParamIds: Set<Int> = [105, 507, 649, 684]
+    private static let maleOnlyShapeParamIds: Set<Int> = [678, 685, 879]
 
     /// All 83 canonical Shape sliders wrapped as `SexTaggedSlider` entries.
     static let sexTaggedShapeSliders: [SexTaggedSlider] = canonicalSliders.map { spec in

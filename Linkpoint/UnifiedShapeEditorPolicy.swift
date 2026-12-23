@@ -136,7 +136,7 @@ struct RevisionCounter: Equatable {
 }
 
 enum UnifiedShapeEditorPolicy {
-    static let idxMale = 55 // id 80, ShapeSliderCatalog
+    static let idxMale = 31 // id 80, wire (s1813)
     static let idxHover = 248 // id 11001
     static let paramIdHover = 11001
     static let shapeTypeCode = 0

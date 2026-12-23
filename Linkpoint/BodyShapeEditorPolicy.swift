@@ -443,14 +443,15 @@ struct ShapeImportSexPreview: Equatable {
 }
 
 extension BodyShapeEditorPolicy {
-    /// Gender (id 80) index in the iOS editor param
-    /// array: ShapeSliderCatalog Gender paramIndex and
-    /// UnifiedShapeEditorPolicy.idxMale, both 55 (c951).
-    /// Was 31, Android's IDX_MALE in its own wire table;
-    /// iOS currentParams is catalog-indexed (sliderBinding
-    /// writes byte 55), so 31 read the wrong byte here.
-    /// Catalog-vs-wire index audit still owed.
-    static let idxMale = 55
+    /// Gender (id 80) wire index: avatar_lad.xml
+    /// group="0" ID-sorted order, Android IDX_MALE.
+    /// Session 1813 audit: currentParams is the 249-byte
+    /// wire array (hydrated from wearable/appearance,
+    /// fed to live preview), so idxMale is 31 and the
+    /// catalog Gender paramIndex matches. The c951
+    /// 55 followed the old hand catalog, whose indices
+    /// were off-wire (65/83); both are fixed together.
+    static let idxMale = 31
     static let maleParamId = 80
 
     /// Android VisualParams.matchesSex verbatim:
