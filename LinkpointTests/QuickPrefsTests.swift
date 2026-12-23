@@ -271,16 +271,17 @@ final class QuickPrefsTests: XCTestCase {
     }
 }
 
-
 final class QuickSkyPresetLocalizedLabelTests: XCTestCase {
     func testEnglishLabelsUnchanged() {
         XCTAssertEqual(QuickSkyPreset.region.label, "Region")
         XCTAssertEqual(
-            QuickSkyPreset.portrait.label, "Portrait")
+            QuickSkyPreset.portrait.label, "Portrait"
+        )
         XCTAssertEqual(
             QuickSkyPreset.allCases.map(\.label),
             ["Region", "Midday", "Portrait", "Sunset",
-             "Midnight"])
+             "Midnight"]
+        )
     }
 
     func testLocalizedLabelUsesResolvedValue() {
@@ -296,21 +297,25 @@ final class QuickSkyPresetLocalizedLabelTests: XCTestCase {
             XCTAssertEqual(
                 QuickSkyPreset.midday
                     .localizedLabel { _ in bad },
-                "Midday")
+                "Midday"
+            )
         }
     }
 
     func testTypedKeysMatchAndroidCatalogKeys() {
         XCTAssertEqual(
             L10n.World.quickPrefsSkyPresetRegion.rawValue,
-            "world_quick_prefs_sky_preset_region")
+            "world_quick_prefs_sky_preset_region"
+        )
         XCTAssertEqual(
             L10n.World.quickPrefsSkyPresetGoldenHour
                 .rawValue,
-            "world_quick_prefs_sky_preset_golden_hour")
+            "world_quick_prefs_sky_preset_golden_hour"
+        )
         XCTAssertEqual(
             QuickSkyPreset.midnight.labelKey.rawValue,
-            "world_quick_prefs_sky_preset_midnight")
+            "world_quick_prefs_sky_preset_midnight"
+        )
     }
 }
 
@@ -321,11 +326,13 @@ final class QuickSkyPresetSunriseKeyTests: XCTestCase {
         // Sunrise case, so the key is seam-ready only.
         XCTAssertEqual(
             L10n.World.quickPrefsSkyPresetSunrise.rawValue,
-            "world_quick_prefs_sky_preset_sunrise")
+            "world_quick_prefs_sky_preset_sunrise"
+        )
         XCTAssertEqual(
             L10n.Shell.Automation.customRoutineDefaultName
                 .rawValue,
-            "automation_custom_routine_default_name")
+            "automation_custom_routine_default_name"
+        )
     }
 }
 
@@ -339,7 +346,8 @@ final class PrivacyShieldToggle1786Tests: XCTestCase {
         XCTAssertTrue(Labels.isChecked(manual))
         XCTAssertTrue(Labels.isEnabled(manual))
         let recording = PrivacyShieldState(
-            screenRecordingActive: true)
+            screenRecordingActive: true
+        )
         XCTAssertTrue(Labels.isChecked(recording))
         XCTAssertFalse(Labels.isEnabled(recording))
     }
@@ -348,21 +356,25 @@ final class PrivacyShieldToggle1786Tests: XCTestCase {
         typealias Labels = PrivacyShieldToggleLabels
         XCTAssertEqual(
             Labels.summary(PrivacyShieldState()) { _ in "" },
-            Labels.englishSummary)
+            Labels.englishSummary
+        )
         XCTAssertEqual(
             Labels.summary(
                 PrivacyShieldState(
-                    screenRecordingActive: true)
+                    screenRecordingActive: true
+                )
             ) { $0.rawValue },
-            Labels.englishRecordingSummary)
+            Labels.englishRecordingSummary
+        )
         XCTAssertEqual(
-            Labels.summary(PrivacyShieldState()) {
-                _ in "  Localized summary  "
+            Labels.summary(PrivacyShieldState()) { _ in "  Localized summary  "
             },
-            "Localized summary")
+            "Localized summary"
+        )
         XCTAssertEqual(
             Labels.titleKey.rawValue,
-            "world_quick_prefs_privacy_shield_title")
+            "world_quick_prefs_privacy_shield_title"
+        )
     }
 }
 
@@ -371,82 +383,112 @@ final class PrivacyShieldBanner1787Tests: XCTestCase {
         typealias Policy = PrivacyShieldNoticePolicy
         XCTAssertEqual(
             Policy.headerTapOutcome(PrivacyShieldState()),
-            .noOp)
+            .noOp
+        )
         XCTAssertEqual(
             Policy.headerTapOutcome(
-                PrivacyShieldState(manualEnabled: true)),
-            .disabledManual)
+                PrivacyShieldState(manualEnabled: true)
+            ),
+            .disabledManual
+        )
         XCTAssertEqual(
             Policy.headerTapOutcome(
                 PrivacyShieldState(
-                    screenRecordingActive: true)),
-            .showRecordingLockedNotice)
+                    screenRecordingActive: true
+                )
+            ),
+            .showRecordingLockedNotice
+        )
         XCTAssertEqual(
             Policy.headerTapOutcome(
                 PrivacyShieldState(
                     manualEnabled: true,
-                    screenRecordingActive: true)),
-            .showRecordingLockedNotice)
+                    screenRecordingActive: true
+                )
+            ),
+            .showRecordingLockedNotice
+        )
     }
 
     func testScreenshotNoticeTransitions() {
         typealias Policy = PrivacyShieldNoticePolicy
         let noticed = Policy.afterScreenshot(
-            PrivacyShieldState())
+            PrivacyShieldState()
+        )
         XCTAssertTrue(noticed.screenshotNoticeVisible)
         XCTAssertTrue(
-            Policy.shouldShowScreenshotBanner(noticed))
+            Policy.shouldShowScreenshotBanner(noticed)
+        )
         // No notice while active; enable/recording clear.
         XCTAssertFalse(
             Policy.afterScreenshot(
-                PrivacyShieldState(manualEnabled: true))
-                .screenshotNoticeVisible)
+                PrivacyShieldState(manualEnabled: true)
+            )
+            .screenshotNoticeVisible
+        )
         XCTAssertFalse(
             Policy.afterManualEnabled(
-                noticed, enabled: true)
-                .screenshotNoticeVisible)
+                noticed, enabled: true
+            )
+            .screenshotNoticeVisible
+        )
         XCTAssertTrue(
             Policy.afterManualEnabled(
-                noticed, enabled: false)
-                .screenshotNoticeVisible)
+                noticed, enabled: false
+            )
+            .screenshotNoticeVisible
+        )
         XCTAssertFalse(
             Policy.afterRecordingChanged(
-                noticed, recording: true)
-                .screenshotNoticeVisible)
+                noticed, recording: true
+            )
+            .screenshotNoticeVisible
+        )
         XCTAssertFalse(
             Policy.afterDismiss(noticed)
-                .screenshotNoticeVisible)
+                .screenshotNoticeVisible
+        )
         // Visible but active never shows (Root.kt gate).
         XCTAssertFalse(
             Policy.shouldShowScreenshotBanner(
                 PrivacyShieldState(
                     manualEnabled: true,
-                    screenshotNoticeVisible: true)))
+                    screenshotNoticeVisible: true
+                )
+            )
+        )
     }
 
     func testPillLabelSelectionAndDegradation() {
         typealias Labels = PrivacyShieldBannerLabels
         XCTAssertEqual(
             Labels.pillStateDescription(
-                PrivacyShieldState()) { _ in "" },
-            Labels.englishStateActive)
+                PrivacyShieldState()
+            ) { _ in "" },
+            Labels.englishStateActive
+        )
         XCTAssertEqual(
             Labels.pillStateDescription(
                 PrivacyShieldState(
-                    screenRecordingActive: true)
+                    screenRecordingActive: true
+                )
             ) { $0.rawValue },
-            Labels.englishStateRecording)
+            Labels.englishStateRecording
+        )
         XCTAssertEqual(
             Labels.pillActionLabel(
                 PrivacyShieldState(manualEnabled: true)
             ) { _ in "  Localized action  " },
-            "Localized action")
+            "Localized action"
+        )
         XCTAssertEqual(
             Labels.pillActionLabel(
                 PrivacyShieldState(
-                    screenRecordingActive: true)
+                    screenRecordingActive: true
+                )
             ) { _ in "" },
-            Labels.englishRecordingAction)
+            Labels.englishRecordingAction
+        )
     }
 }
 
@@ -455,24 +497,32 @@ final class PrivacyShieldEffective1788Tests: XCTestCase {
         let off = PrivacyShieldState()
         let manual = PrivacyShieldState(manualEnabled: true)
         let recording = PrivacyShieldState(
-            screenRecordingActive: true)
+            screenRecordingActive: true
+        )
         XCTAssertTrue(off.effectiveShowHoverText(
-            savedShowHoverText: true))
+            savedShowHoverText: true
+        ))
         XCTAssertFalse(off.effectiveShowHoverText(
-            savedShowHoverText: false))
+            savedShowHoverText: false
+        ))
         XCTAssertFalse(manual.effectiveShowHoverText(
-            savedShowHoverText: true))
+            savedShowHoverText: true
+        ))
         XCTAssertFalse(recording.effectiveShowHoverText(
-            savedShowHoverText: true))
+            savedShowHoverText: true
+        ))
         XCTAssertTrue(off.effectiveShowAvatarNameplates(
             savedShowAvatarNameplates: true,
-            rlvaAllowsNames: true))
+            rlvaAllowsNames: true
+        ))
         XCTAssertFalse(off.effectiveShowAvatarNameplates(
             savedShowAvatarNameplates: true,
-            rlvaAllowsNames: false))
+            rlvaAllowsNames: false
+        ))
         XCTAssertFalse(manual.effectiveShowAvatarNameplates(
             savedShowAvatarNameplates: true,
-            rlvaAllowsNames: true))
+            rlvaAllowsNames: true
+        ))
     }
 
     func testBubbleAndLocationGates() {
@@ -480,19 +530,25 @@ final class PrivacyShieldEffective1788Tests: XCTestCase {
         let manual = PrivacyShieldState(manualEnabled: true)
         XCTAssertTrue(off.effectiveShowChatBubbles(
             savedShowChatBubbles: true,
-            rlvaCanReceiveChat: true))
+            rlvaCanReceiveChat: true
+        ))
         XCTAssertFalse(off.effectiveShowChatBubbles(
             savedShowChatBubbles: true,
-            rlvaCanReceiveChat: false))
+            rlvaCanReceiveChat: false
+        ))
         XCTAssertFalse(manual.effectiveShowChatBubbles(
             savedShowChatBubbles: true,
-            rlvaCanReceiveChat: true))
+            rlvaCanReceiveChat: true
+        ))
         XCTAssertFalse(off.effectiveHideLocation(
-            rlvaHidesLocation: false))
+            rlvaHidesLocation: false
+        ))
         XCTAssertTrue(off.effectiveHideLocation(
-            rlvaHidesLocation: true))
+            rlvaHidesLocation: true
+        ))
         XCTAssertTrue(manual.effectiveHideLocation(
-            rlvaHidesLocation: false))
+            rlvaHidesLocation: false
+        ))
     }
 
     func testBillboardEffectiveCopyKeepsSaved() {
@@ -506,10 +562,10 @@ final class PrivacyShieldEffective1788Tests: XCTestCase {
         XCTAssertEqual(saved.nameTagMode, .all)
         XCTAssertTrue(saved.showHoverText)
         XCTAssertEqual(
-            saved.effective(privacyShieldActive: false), saved)
+            saved.effective(privacyShieldActive: false), saved
+        )
     }
 }
-
 
 final class AlwaysShowFriends1801Tests: XCTestCase {
     typealias Labels = AlwaysShowFriendsLabels
@@ -519,7 +575,8 @@ final class AlwaysShowFriends1801Tests: XCTestCase {
         XCTAssertFalse(Labels.defaultEnabled)
         XCTAssertEqual(
             Labels.titleKey.rawValue,
-            "world_quick_prefs_always_show_friends_title")
+            "world_quick_prefs_always_show_friends_title"
+        )
     }
 
     func testSummaryBranchesAndArcLabel() {
@@ -529,13 +586,16 @@ final class AlwaysShowFriends1801Tests: XCTestCase {
         XCTAssertEqual(
             Labels.summary(maxArc: 80_000) { _ in "" },
             "Render friends in full detail even above "
-                + "the 80k ARC limit")
+                + "the 80k ARC limit"
+        )
         XCTAssertEqual(
             Labels.summary(maxArc: 0) { _ in "" },
-            Labels.englishSummaryUnlimited)
+            Labels.englishSummaryUnlimited
+        )
         XCTAssertEqual(
             Labels.summary(maxArc: -1) { _ in "" },
-            Labels.englishSummaryUnlimited)
+            Labels.englishSummaryUnlimited
+        )
     }
 
     func testDegradationAndLocalizedTemplate() {
@@ -544,18 +604,21 @@ final class AlwaysShowFriends1801Tests: XCTestCase {
                 key.rawValue
             },
             "Render friends in full detail even above "
-                + "the 50k ARC limit")
+                + "the 50k ARC limit"
+        )
         XCTAssertEqual(
             Labels.summary(maxArc: 50_000) { _ in
                 "Freunde ueber %@"
             },
-            "Freunde ueber 50k")
+            "Freunde ueber 50k"
+        )
         // Template without the placeholder falls back.
         XCTAssertEqual(
             Labels.summary(maxArc: 50_000) { _ in
                 "No placeholder"
             },
             "Render friends in full detail even above "
-                + "the 50k ARC limit")
+                + "the 50k ARC limit"
+        )
     }
 }

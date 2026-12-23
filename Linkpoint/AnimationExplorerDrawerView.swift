@@ -65,6 +65,18 @@ struct AnimationExplorerDrawerView: View {
         AnimationExplorerPolicy.filterRows(allRows, tab: selectedTab, hideOwned: hideOwned)
     }
 
+    private func prefetchMissingAnimations(
+        _ missingIds: [UUID],
+        request: @Sendable @escaping (UUID) async throws -> Bool?,
+        onDecoded: @Sendable @escaping () -> Void
+    ) async throws {
+        try await AnimationExplorerPolicy.fetchMissingAnimations(
+            missingIds: missingIds,
+            request: request,
+            onDecoded: onDecoded
+        )
+    }
+
     private var headerForegroundColor: Color {
         ThemedToolChromeGeometry.panelHeaderColors(
             navChrome: theme.layout.navChrome,

@@ -1022,20 +1022,65 @@ final class SessionLifecycleStore {
                     ? nil : lastCustomGridUrl,
                 simulatorFeatures: gridHasOpenSimExtras
                     ? ["OpenSimExtras": nil] : nil,
-                isCustomGrid:
-                    CustomGridStore.isCustomKey(lastGridKey)),
+                isCustomGrid: CustomGridStore.isCustomKey(lastGridKey)
+            ),
             seedCapabilityUrl: gridSeedCapabilityUrl,
             capabilities: sessionCapabilities,
             openSimExtras: gridOpenSimExtras,
-            simulatorFeatureBooleans:
-                gridSimulatorFeatureBooleans,
-            simulatorFeatureStrings:
-                gridSimulatorFeatureStrings,
-            simulatorFeatureNumbers:
-                gridSimulatorFeatureNumbers,
-            simulatorFeatureLists:
-                gridSimulatorFeatureLists,
-            loginMaxAgentGroups: gridLoginMaxAgentGroups)
+            simulatorFeatureBooleans: gridSimulatorFeatureBooleans,
+            simulatorFeatureStrings: gridSimulatorFeatureStrings,
+            simulatorFeatureNumbers: gridSimulatorFeatureNumbers,
+            simulatorFeatureLists: gridSimulatorFeatureLists,
+            loginMaxAgentGroups: gridLoginMaxAgentGroups
+        )
+    }
+
+    var isSecondLifeGridKey: Bool {
+        GridPlatform.isSecondLifeKey(lastGridKey)
+    }
+
+    static var trustedGridDomains: [String] {
+        TrustedGridDomains.domains
+    }
+
+    static func isTrustedGridHost(_ host: String?) -> Bool {
+        TrustedGridDomains.isTrustedHost(host)
+    }
+
+    static func scriptTarget(isMono: Bool) -> GridScriptTarget {
+        GridScriptTarget.fromMonoFlag(isMono)
+    }
+
+    static var atsExceptionDomains: [String] {
+        EndpointSecurityPolicy.atsExceptionDomains
+    }
+
+    func advisoryEndpointTransportRoute(
+        for url: URL,
+        policy: EndpointSecurityPolicy
+    ) -> EndpointSecurityPolicy.CapabilityTransportRoute {
+        policy.capabilityTransportRoute(for: url)
+    }
+
+    func advisoryAcceptsUnverifiedServerTrust(
+        authenticationMethod: String,
+        policy: EndpointSecurityPolicy
+    ) -> Bool {
+        policy.acceptsUnverifiedServerTrust(authenticationMethod: authenticationMethod)
+    }
+
+    func advisoryValidateGridUrl(
+        _ rawUrl: String,
+        policy: EndpointSecurityPolicy
+    ) throws -> URL {
+        try policy.requireHttpsOrLoopbackOrGridOptIn(rawUrl)
+    }
+
+    func advisoryCapabilityPolicyAudit(
+        _ caps: [String: String],
+        policy: EndpointSecurityPolicy
+    ) -> (caps: [String: String], droppedCleartextCaps: [String]) {
+        policy.filterCapabilityUrlsReportingDropped(caps)
     }
 
     /// c913: feed GridCapabilityProfile inputs from the
@@ -1048,11 +1093,11 @@ final class SessionLifecycleStore {
     /// c914: token an async producer stage captures
     /// at start and passes back on completion.
     func gridCapabilityInputToken()
-        -> GridCapabilityInputToken914
-    {
+        -> GridCapabilityInputToken914 {
         GridCapabilityInputToken914(
             generation: gridInputGeneration,
-            gridKey: lastGridKey)
+            gridKey: lastGridKey
+        )
     }
 
     /// c914: token nil is the synchronous same-stage
@@ -1072,11 +1117,11 @@ final class SessionLifecycleStore {
         loginMaxAgentGroups: Int?? = nil
     ) -> Bool {
         if let token,
-            GridCapabilityInputGuard914.decide(
-                captured: token,
-                currentGeneration: gridInputGeneration,
-                currentGridKey: lastGridKey) != .accept
-        {
+           GridCapabilityInputGuard914.decide(
+               captured: token,
+               currentGeneration: gridInputGeneration,
+               currentGridKey: lastGridKey
+           ) != .accept {
             return false
         }
         if let seedCapabilityUrl {
@@ -1114,7 +1159,7 @@ final class SessionLifecycleStore {
     func clearGridCapabilityInputs() {
         gridInputGeneration =
             GridCapabilityInputGuard914
-            .generationAfterClear(gridInputGeneration)
+                .generationAfterClear(gridInputGeneration)
         gridSeedCapabilityUrl = ""
         gridOpenSimExtras = [:]
         gridHasOpenSimExtras = false

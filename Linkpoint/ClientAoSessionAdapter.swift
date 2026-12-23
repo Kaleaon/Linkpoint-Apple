@@ -89,7 +89,6 @@ import SwiftUI
 // different folder, different send path. Do not merge
 // them.
 
-
 /// Shape Studio Auto-Stand mount decisions (s1757).
 /// Android BodyShapeStudio DisposableEffect calls
 /// host.onBodyShapeStudioOpened/Closed; iOS Shape Studio
@@ -163,7 +162,8 @@ final class ClientAoSessionAdapter {
     var poseStandPreviewStance: PoseStandStance? {
         PoseStandLocalPreviewPolicy.visibleStance(
             previewId: poseStandPreviewId,
-            isConnected: isConnected)
+            isConnected: isConnected
+        )
     }
 
     /// c915: animation id the renderer should preview
@@ -175,7 +175,8 @@ final class ClientAoSessionAdapter {
         PoseStandPreviewRendererPolicy915
             .rendererAnimationId(
                 previewId: poseStandPreviewId,
-                isConnected: isConnected)
+                isConnected: isConnected
+            )
     }
 
     @ObservationIgnored var onPoseStandPreviewChanged:
@@ -183,7 +184,8 @@ final class ClientAoSessionAdapter {
 
     private func notifyPoseStandPreviewChanged() {
         onPoseStandPreviewChanged?(
-            poseStandRendererPreviewId)
+            poseStandRendererPreviewId
+        )
     }
 
     /// The c910 dispatcher lives here, not in the sheet:
@@ -240,7 +242,8 @@ final class ClientAoSessionAdapter {
             profile: profile,
             yieldedToHudAo: runtime.yieldedToHudAo,
             selectedIndex: controller
-                .selectedIndexForSlot(.typing))
+                .selectedIndexForSlot(.typing)
+        )
     }
 
     /// Host scenePhase feed: background defers dispatch
@@ -254,7 +257,8 @@ final class ClientAoSessionAdapter {
             effects,
             preset: pendingPoseStandPreset,
             profile: pendingPoseStandProfile,
-            stopAllBeforeStart: pendingPoseStandStopAll)
+            stopAllBeforeStart: pendingPoseStandStopAll
+        )
         pendingPoseStandPreset = nil
         pendingPoseStandProfile = nil
         pendingPoseStandStopAll = false
@@ -266,9 +270,9 @@ final class ClientAoSessionAdapter {
         let transition = poseStandController.setAutoStand(enabled)
         _ = dispatchPoseStand(
             transition, preset: runtime.poseStandPreset,
-            profile: lastAoProfile, stopAllBeforeStart: false)
+            profile: lastAoProfile, stopAllBeforeStart: false
+        )
     }
-
 
     /// Shape Studio opened (Android DisposableEffect
     /// host.onBodyShapeStudioOpened): auto-activate the
@@ -286,23 +290,25 @@ final class ClientAoSessionAdapter {
             .shouldAutoActivate(
                 autoStand: poseStandController.state
                     .autoStandOnShapeStudio,
-                controllerActive:
-                    poseStandController.state.active,
+                controllerActive: poseStandController.state.active,
                 runtimeActive: runtime.poseStandActive,
                 connected: isConnected
                     && (inventoryStore?.isConnected
                         ?? false),
-                hasMappedPreset: preset != nil),
+                hasMappedPreset: preset != nil
+            ),
             let preset
         else { return }
         let transition = poseStandController
             .onBodyShapeStudioOpened(
                 currentAoEnabled: profile.enabled,
-                connected: true)
+                connected: true
+            )
         guard transition.state.active else { return }
         _ = dispatchPoseStand(
             transition, preset: preset, profile: profile,
-            stopAllBeforeStart: true)
+            stopAllBeforeStart: true
+        )
     }
 
     /// Shape Studio closed (Android onDispose
@@ -316,18 +322,46 @@ final class ClientAoSessionAdapter {
         lastAoProfile = profile
         guard ShapeStudioAutoStandMountPolicy
             .shouldRelease(
-                controllerActive:
-                    poseStandController.state.active,
+                controllerActive: poseStandController.state.active,
                 autoActivated: poseStandController.state
-                    .autoStandActivated)
+                    .autoStandActivated
+            )
         else { return }
         _ = dispatchPoseStand(
             poseStandController.onBodyShapeStudioClosed(
                 connected: isConnected
                     && (inventoryStore?.isConnected
-                        ?? false)),
+                        ?? false)
+            ),
             preset: runtime.poseStandPreset,
-            profile: profile, stopAllBeforeStart: false)
+            profile: profile, stopAllBeforeStart: false
+        )
+    }
+
+    func poseStandMountPlan(
+        current: PoseStandSheetOwner910,
+        requested: PoseStandSheetOwner910
+    ) -> PoseStandSheetMountPlan910 {
+        PoseStandSheetReconcile910.mountPlan(
+            current: current,
+            requested: requested
+        )
+    }
+
+    func handlePoseStandRegionChanged() {
+        let transition = poseStandController.onRegionChanged(
+            connected: isConnected
+        )
+        dispatchPoseStand(
+            transition,
+            preset: nil,
+            profile: nil,
+            stopAllBeforeStart: false
+        )
+    }
+
+    func handlePoseStandManualAoChanged(_ enabled: Bool) {
+        _ = poseStandController.onManualAoChanged(enabled)
     }
 
     @discardableResult
@@ -341,9 +375,12 @@ final class ClientAoSessionAdapter {
         let plan = PoseStandDispatchPlan910(
             sequence: poseStandSequence,
             effects: PoseStandSheetReconcile910.effects(
-                for: transition))
+                for: transition
+            )
+        )
         let effects = poseStandDispatcher.submit(
-            plan, sceneActive: poseStandSceneActive)
+            plan, sceneActive: poseStandSceneActive
+        )
         guard !effects.isEmpty else {
             pendingPoseStandPreset = preset
             pendingPoseStandProfile = profile
@@ -355,7 +392,8 @@ final class ClientAoSessionAdapter {
         pendingPoseStandStopAll = false
         applyPoseStandEffects(
             effects, preset: preset, profile: profile,
-            stopAllBeforeStart: stopAllBeforeStart)
+            stopAllBeforeStart: stopAllBeforeStart
+        )
         return true
     }
 
@@ -372,7 +410,8 @@ final class ClientAoSessionAdapter {
             case .setAoEnabled(false):
                 if let preset {
                     _ = controller.suspendForPoseStand(
-                        preset: preset)
+                        preset: preset
+                    )
                 }
                 runtime.playingAssetId = nil
                 runtime.playingName = nil
@@ -385,10 +424,12 @@ final class ClientAoSessionAdapter {
                 }
                 if start {
                     inventoryStore?.startAnimation(
-                        id: id.uuidString.lowercased())
+                        id: id.uuidString.lowercased()
+                    )
                 } else {
                     inventoryStore?.stopAnimation(
-                        id: id.uuidString.lowercased())
+                        id: id.uuidString.lowercased()
+                    )
                 }
             case .localPreview(let id):
                 poseStandPreviewId = id
@@ -396,13 +437,15 @@ final class ClientAoSessionAdapter {
                 poseStandPreviewId = nil
             case .persistPreferences:
                 PoseStandPreferencesStore().save(
-                    state: poseStandController.state)
+                    state: poseStandController.state
+                )
             }
         }
         if poseStandController.state.active {
             if let preset {
                 _ = controller.suspendForPoseStand(
-                    preset: preset)
+                    preset: preset
+                )
             }
             runtime.poseStandActive = true
             runtime.poseStandPreset =
@@ -416,7 +459,7 @@ final class ClientAoSessionAdapter {
             runtime.poseStandActive = false
             runtime.poseStandPreset = nil
             if restoreAo || profile != nil,
-                let profile = profile ?? lastAoProfile {
+               let profile = profile ?? lastAoProfile {
                 reevaluate(profile: profile)
             }
         }
@@ -596,13 +639,14 @@ final class ClientAoSessionAdapter {
         if let stance = preset.stance {
             let transition = poseStandController.activate(
                 stance: stance,
-                currentAoEnabled:
-                    lastAoProfile?.enabled ?? runtime.enabled,
-                connected: connected)
+                currentAoEnabled: lastAoProfile?.enabled ?? runtime.enabled,
+                connected: connected
+            )
             return dispatchPoseStand(
                 transition, preset: preset,
                 profile: lastAoProfile,
-                stopAllBeforeStart: true)
+                stopAllBeforeStart: true
+            )
         }
         guard connected, let inventoryStore else {
             return false
@@ -631,14 +675,16 @@ final class ClientAoSessionAdapter {
             return true
         }
         if let stance = preset.stance,
-            poseStandController.state.active {
+           poseStandController.state.active {
             let transition =
                 poseStandController.selectStance(
-                    stance, connected: connected)
+                    stance, connected: connected
+                )
             return dispatchPoseStand(
                 transition, preset: preset,
                 profile: lastAoProfile,
-                stopAllBeforeStart: false)
+                stopAllBeforeStart: false
+            )
         }
         // s1761: mapped->unmapped offline keeps the
         // local preview; releasing it into a
@@ -647,16 +693,18 @@ final class ClientAoSessionAdapter {
             return false
         }
         if preset.stance == nil,
-            poseStandController.state.active {
+           poseStandController.state.active {
             // Mapped -> unmapped: release the controller
             // stand first, then the legacy path below
             // suspends AO again for the extra preset.
             _ = dispatchPoseStand(
                 poseStandController.deactivate(
-                    connected: true),
+                    connected: true
+                ),
                 preset: runtime.poseStandPreset,
                 profile: lastAoProfile,
-                stopAllBeforeStart: false)
+                stopAllBeforeStart: false
+            )
             return startPoseStand(preset: preset)
         }
         if let previous = runtime.poseStandPreset ?? controller.poseStandPreset {
@@ -677,10 +725,12 @@ final class ClientAoSessionAdapter {
                 poseStandController.deactivate(
                     connected: isConnected
                         && (inventoryStore?.isConnected
-                            ?? false)),
+                            ?? false)
+                ),
                 preset: runtime.poseStandPreset,
                 profile: profile,
-                stopAllBeforeStart: false)
+                stopAllBeforeStart: false
+            )
             return
         }
         guard runtime.poseStandActive || controller.isPoseStandSuspended else { return }

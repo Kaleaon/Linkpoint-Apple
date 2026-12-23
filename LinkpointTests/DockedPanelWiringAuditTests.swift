@@ -710,29 +710,33 @@ final class DockedPanelWiringAuditTests: XCTestCase {
     }
 }
 
-
 // Session 1764: c917 SheetChromeAdaptationPolicy caller
 // active-state mapping (modal sheet active, docked or
 // embedded inactive) and canonical-look badge gating.
 final class SheetChromeCaller1764Tests: XCTestCase {
     func testModalSheetIsChromeActive() {
         XCTAssertTrue(SheetChromeModifier.isChromeActive(
-            override: nil, environment: .modalSheet))
+            override: nil, environment: .modalSheet
+        ))
         XCTAssertTrue(SheetChromeModifier.isChromeActive(
             override: .modalSheet,
-            environment: .dockedPanel))
+            environment: .dockedPanel
+        ))
     }
 
     func testDockedAndEmbeddedAreInactive() {
         XCTAssertFalse(SheetChromeModifier.isChromeActive(
-            override: nil, environment: .dockedPanel))
+            override: nil, environment: .dockedPanel
+        ))
         XCTAssertFalse(SheetChromeModifier.isChromeActive(
             override: .dockedPanel,
-            environment: .modalSheet))
+            environment: .modalSheet
+        ))
         XCTAssertFalse(SheetChromeModifier.isChromeActive(
             override: .modalSheet,
             environment: .modalSheet,
-            embeddedInNavigationStack: true))
+            embeddedInNavigationStack: true
+        ))
     }
 
     func testCanonicalLooksGateElbowBadge() {
@@ -744,23 +748,33 @@ final class SheetChromeCaller1764Tests: XCTestCase {
             .canonicalLook(forKey: "press")!
         XCTAssertEqual(
             SheetChromeAdaptationPolicy.plan(
-                look: lcars, isActive: true)
-                .elbowBadgeLabel, "LCARS")
+                look: lcars, isActive: true
+            )
+            .elbowBadgeLabel, "LCARS"
+        )
         XCTAssertTrue(
             SheetChromeAdaptationPolicy.plan(
-                look: lcars, isActive: false)
-                .elbowBadgeVisible)
+                look: lcars, isActive: false
+            )
+            .elbowBadgeVisible
+        )
         XCTAssertEqual(
             SheetChromeAdaptationPolicy.plan(
-                look: lcars, isActive: false)
-                .elbowBadgeLabel, "SYS")
+                look: lcars, isActive: false
+            )
+            .elbowBadgeLabel, "SYS"
+        )
         XCTAssertFalse(
             SheetChromeAdaptationPolicy.plan(
-                look: cyber, isActive: true)
-                .elbowBadgeVisible)
+                look: cyber, isActive: true
+            )
+            .elbowBadgeVisible
+        )
         XCTAssertEqual(
             SheetChromeAdaptationPolicy.plan(
-                look: press, isActive: true)
-                .actionButtonStyle, .outlined)
+                look: press, isActive: true
+            )
+            .actionButtonStyle, .outlined
+        )
     }
 }

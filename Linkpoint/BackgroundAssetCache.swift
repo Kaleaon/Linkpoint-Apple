@@ -625,7 +625,8 @@ final class BackgroundAssetCacheEngine {
                 scene: scene,
                 selfId: config.selfIdProvider(),
                 hooks: config.hooks,
-                maxAvatars: config.maxAvatarsProvider())
+                maxAvatars: config.maxAvatarsProvider()
+            )
         }
         timer.resume()
         prefetchTimer = timer

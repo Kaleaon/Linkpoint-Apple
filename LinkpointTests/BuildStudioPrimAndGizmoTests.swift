@@ -1666,17 +1666,23 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
     func testBuildStudioWizardPlacementPolicy() {
         typealias P = BuildStudioWizardPlacementPolicy
         XCTAssertTrue(P.showsEntry(
-            hasClosures: true, selectedTab: .create))
+            hasClosures: true, selectedTab: .create
+        ))
         XCTAssertFalse(P.showsEntry(
-            hasClosures: false, selectedTab: .create))
+            hasClosures: false, selectedTab: .create
+        ))
         XCTAssertFalse(P.showsEntry(
-            hasClosures: true, selectedTab: .general))
+            hasClosures: true, selectedTab: .general
+        ))
         XCTAssertTrue(P.canPresent(
-            isConnected: true, selectedTab: .create))
+            isConnected: true, selectedTab: .create
+        ))
         XCTAssertFalse(P.canPresent(
-            isConnected: false, selectedTab: .create))
+            isConnected: false, selectedTab: .create
+        ))
         XCTAssertFalse(P.canPresent(
-            isConnected: true, selectedTab: .texture))
+            isConnected: true, selectedTab: .texture
+        ))
     }
 
     // s1819: preflight supplier maps the live parcel
@@ -1687,13 +1693,16 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
         let selfId = UUID()
         let plan = StudioPlan(
             name: "Plan", prims: [], rootIndex: 0,
-            localTextures: [])
+            localTextures: []
+        )
         let noFlags = StudioPlanPreflightSupplier(
             isConnected: true,
             parcel: ParcelSnapshot(
-                localId: 7, name: "Lot", ownerId: selfId),
+                localId: 7, name: "Lot", ownerId: selfId
+            ),
             selfId: selfId, activeGroupId: nil,
-            rlvaAllowsRez: true)
+            rlvaAllowsRez: true
+        )
         XCTAssertNil(noFlags.preflightParcel)
         XCTAssertTrue(noFlags.preflight(for: plan).blockers
             .contains(.parcelUnavailable))
@@ -1701,9 +1710,11 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
             isConnected: true,
             parcel: ParcelSnapshot(
                 localId: 7, name: "Lot", ownerId: selfId,
-                flags: 0, maxPrims: 100, totalPrims: 90),
+                flags: 0, maxPrims: 100, totalPrims: 90
+            ),
             selfId: selfId, activeGroupId: nil,
-            rlvaAllowsRez: true)
+            rlvaAllowsRez: true
+        )
         let result = owned.preflight(for: plan)
         XCTAssertTrue(result.canCreateObjects)
         XCTAssertEqual(result.remainingPrims, 10)
@@ -1725,17 +1736,20 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
                 preset: preset,
                 params: StudioPlanPrimParams(),
                 positionOffset: StudioPlanVec3(
-                    x: 1, y: 0, z: 0),
+                    x: 1, y: 0, z: 0
+                ),
                 rotation: .identity,
                 scale: StudioPlanVec3(x: 1, y: 1, z: 1),
                 flags: StudioPlanPrimFlags(),
                 light: nil, lightImage: nil,
-                flexible: nil, textures: nil)
+                flexible: nil, textures: nil
+            )
         }
         let plan = StudioPlan(
             name: "Plan",
             prims: [prim("A", .box), prim("B", .cylinder)],
-            rootIndex: 1, localTextures: [])
+            rootIndex: 1, localTextures: []
+        )
         var created: [PrimCreationPreset] = []
         var roots: [Int64] = [10]
         var linkedIds: [Int64] = []
@@ -1753,7 +1767,8 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
                 linkedIds = ids
                 return true
             },
-            sleepMs: { _ in })
+            sleepMs: { _ in }
+        )
         let outcome = await supplier.rez(
             plan: plan, uploadLocalTextures: true,
             prequoted: nil
@@ -1763,18 +1778,23 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
             .completed(
                 rezzedCount: 2, linked: true,
                 uploadedTexturesCount: 0,
-                localIds: [21, 22]))
+                localIds: [21, 22]
+            )
+        )
         XCTAssertEqual(created, [.box, .cylinder])
         XCTAssertEqual(linkedIds, [22, 21])
         XCTAssertEqual(
-            phases, [.rezzingPrims, .rezzingPrims, .linking])
+            phases, [.rezzingPrims, .rezzingPrims, .linking]
+        )
         supplier.cancel()
         let cancelled = await supplier.rez(
             plan: plan, uploadLocalTextures: false,
-            prequoted: nil)
+            prequoted: nil
+        )
         XCTAssertEqual(
             cancelled,
-            .cancelled(rezzedCount: 0, localIds: []))
+            .cancelled(rezzedCount: 0, localIds: [])
+        )
     }
 
     // s1821: applyPrim dispatches shape, transform,
@@ -1800,7 +1820,8 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
             positionOffset: .zero, rotation: .identity,
             scale: StudioPlanVec3(x: 2, y: 3, z: 4),
             flags: flags, light: nil, lightImage: nil,
-            flexible: nil, textures: nil)
+            flexible: nil, textures: nil
+        )
         var order: [String] = []
         var seenShape: BuildStudioPrimShapeDraft?
         var seenTransform: BuildStudioObjectTransform?
@@ -1828,30 +1849,38 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
                 order.append("flags")
                 seenFlags = objectFlags
                 return true
-            })
+            }
+        )
         let applied = applier.apply(
             localId: 42, prim: prim,
-            target: SIMD3<Float>(10, 20, 30))
+            target: SIMD3<Float>(10, 20, 30)
+        )
         XCTAssertFalse(applied)
         XCTAssertEqual(
             order,
             ["shape", "transform", "name",
-             "description", "flags"])
+             "description", "flags"]
+        )
         XCTAssertEqual(
             seenShape?.twistEndDegrees ?? 0, 90,
-            accuracy: 0.001)
+            accuracy: 0.001
+        )
         XCTAssertEqual(
             seenShape?.twistBeginDegrees ?? 0, -45,
-            accuracy: 0.001)
+            accuracy: 0.001
+        )
         XCTAssertEqual(
             seenShape?.holeSizeX ?? 0, 0.8,
-            accuracy: 0.001)
+            accuracy: 0.001
+        )
         XCTAssertEqual(
             seenTransform?.position,
-            SIMD3<Float>(10, 20, 30))
+            SIMD3<Float>(10, 20, 30)
+        )
         XCTAssertEqual(
             seenTransform?.scale,
-            SIMD3<Float>(2, 3, 4))
+            SIMD3<Float>(2, 3, 4)
+        )
         XCTAssertEqual(seenFlags?.physical, true)
         XCTAssertEqual(seenFlags?.temporary, true)
         XCTAssertEqual(seenFlags?.phantom, true)
@@ -1888,13 +1917,14 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
                 order.append("flags")
                 return true
             },
-            updateExtraParams: {
-                _, paramType, inUse, data in
+            updateExtraParams: { _, paramType, inUse, data in
                 order.append("extra")
                 seen.append(
-                    (paramType, inUse, data.count))
+                    (paramType, inUse, data.count)
+                )
                 return true
-            })
+            }
+        )
         let prim = StudioPlanPrimBody(
             name: "Lamp", description: "",
             preset: .box, params: StudioPlanPrimParams(),
@@ -1903,23 +1933,29 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
             flags: StudioPlanPrimFlags(),
             light: StudioPlanLight(),
             lightImage: StudioPlanLightImage(
-                texture: UUID()),
+                texture: UUID()
+            ),
             flexible: StudioPlanFlexible(),
-            textures: nil)
+            textures: nil
+        )
         XCTAssertTrue(
             applier.apply(
                 localId: 7, prim: prim,
-                target: SIMD3<Float>(1, 2, 3)))
+                target: SIMD3<Float>(1, 2, 3)
+            )
+        )
         XCTAssertEqual(
             order,
             ["shape", "transform", "name",
              "description", "flags", "extra", "extra",
-             "extra"])
+             "extra"]
+        )
         XCTAssertEqual(
             seen.map { $0.0 },
             [BuildStudioExtraParamType.light,
              BuildStudioExtraParamType.lightImage,
-             BuildStudioExtraParamType.flexible])
+             BuildStudioExtraParamType.flexible]
+        )
         XCTAssertEqual(seen.map { $0.1 }, [true, true, true])
         XCTAssertEqual(seen.map { $0.2 }, [16, 28, 16])
         // Non-spotlight lightImage alone: no dispatch,
@@ -1934,16 +1970,21 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
             flags: StudioPlanPrimFlags(),
             light: nil,
             lightImage: StudioPlanLightImage(
-                texture: nil),
-            flexible: nil, textures: nil)
+                texture: nil
+            ),
+            flexible: nil, textures: nil
+        )
         XCTAssertTrue(
             applier.apply(
                 localId: 8, prim: plain,
-                target: SIMD3<Float>(1, 2, 3)))
+                target: SIMD3<Float>(1, 2, 3)
+            )
+        )
         XCTAssertEqual(
             order,
             ["shape", "transform", "name",
-             "description", "flags"])
+             "description", "flags"]
+        )
         XCTAssertTrue(seen.isEmpty)
     }
 
@@ -1961,17 +2002,21 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
             scale: StudioPlanVec3(x: 1, y: 1, z: 1),
             flags: StudioPlanPrimFlags(),
             light: nil, lightImage: nil,
-            flexible: nil, textures: nil)
+            flexible: nil, textures: nil
+        )
         let plan = StudioPlan(
             name: "Plan", prims: [prim], rootIndex: 0,
-            localTextures: [])
+            localTextures: []
+        )
         let preflight = StudioPlanPreflightSupplier(
             isConnected: true,
             parcel: ParcelSnapshot(
                 localId: 7, name: "Lot", ownerId: selfId,
-                flags: 0, maxPrims: 100, totalPrims: 90),
+                flags: 0, maxPrims: 100, totalPrims: 90
+            ),
             selfId: selfId, activeGroupId: nil,
-            rlvaAllowsRez: true)
+            rlvaAllowsRez: true
+        )
         var roots: [Int64] = [10]
         let rez = StudioPlanRezSessionSupplier(
             anchor: SIMD3<Float>(128, 128, 30),
@@ -1982,7 +2027,8 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
             },
             rootLocalIds: { roots },
             linkObjects: { _ in true },
-            sleepMs: { _ in })
+            sleepMs: { _ in }
+        )
         var order: [String] = []
         let applier = StudioPlanPrimApplier(
             updateShape: { _, _ in
@@ -2004,14 +2050,17 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
             updateFlags: { _, _ in
                 order.append("flags")
                 return true
-            })
+            }
+        )
         let closures = RezStudioPlanWizardClosures(
             preflight: preflight, rez: rez,
             applier: applier,
-            onQuote: { _ in throw CancellationError() })
+            onQuote: { _ in throw CancellationError() }
+        )
         XCTAssertEqual(
             closures.preflightForPlan(plan)?.canCreateObjects,
-            true)
+            true
+        )
         XCTAssertNotNil(rez.preflight)
         XCTAssertNotNil(rez.applyPrim)
         do {
@@ -2022,22 +2071,28 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
             XCTFail("unexpected quote error \(error)")
         }
         let outcome = await closures.onRez(
-            plan, false, nil) { _ in }
+            plan, false, nil
+        ) { _ in }
         XCTAssertEqual(
             outcome,
             .completed(
                 rezzedCount: 1, linked: false,
-                uploadedTexturesCount: 0, localIds: [21]))
+                uploadedTexturesCount: 0, localIds: [21]
+            )
+        )
         XCTAssertEqual(
             order,
             ["shape", "transform", "name",
-             "description", "flags"])
+             "description", "flags"]
+        )
         closures.onCancelRez()
         let cancelled = await closures.onRez(
-            plan, false, nil) { _ in }
+            plan, false, nil
+        ) { _ in }
         XCTAssertEqual(
             cancelled,
-            .cancelled(rezzedCount: 0, localIds: []))
+            .cancelled(rezzedCount: 0, localIds: [])
+        )
     }
 
     // s1823: applier texture entry dispatches after
@@ -2076,7 +2131,8 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
                 order.append("textures")
                 seen = entry
                 return true
-            })
+            }
+        )
         let defaultId = UUID()
         let faceId = UUID()
         var face = StudioPlanFaceAppearance()
@@ -2095,16 +2151,20 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
             flags: StudioPlanPrimFlags(),
             light: nil, lightImage: nil,
             flexible: StudioPlanFlexible(),
-            textures: entry)
+            textures: entry
+        )
         XCTAssertTrue(
             applier.apply(
                 localId: 9, prim: prim,
-                target: SIMD3<Float>(1, 2, 3)))
+                target: SIMD3<Float>(1, 2, 3)
+            )
+        )
         XCTAssertEqual(
             order,
             ["shape", "transform", "name",
              "description", "flags", "extra",
-             "textures"])
+             "textures"]
+        )
         XCTAssertEqual(seen?.defaultFace.textureId, defaultId)
         XCTAssertEqual(seen?.face(2).textureId, faceId)
         XCTAssertEqual(seen?.face(2).bump, 3)
@@ -2118,11 +2178,14 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
             updateTransform: { _, _ in true },
             setName: { _, _ in true },
             setDescription: { _, _ in true },
-            updateFlags: { _, _ in true })
+            updateFlags: { _, _ in true }
+        )
         XCTAssertFalse(
             unwired.apply(
                 localId: 9, prim: prim,
-                target: SIMD3<Float>(1, 2, 3)))
+                target: SIMD3<Float>(1, 2, 3)
+            )
+        )
     }
 
     // s1824: deselect dispatches after applyPrim only
@@ -2141,12 +2204,14 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
                 scale: StudioPlanVec3(x: 1, y: 1, z: 1),
                 flags: StudioPlanPrimFlags(),
                 light: nil, lightImage: nil,
-                flexible: nil, textures: nil)
+                flexible: nil, textures: nil
+            )
         }
         let plan = StudioPlan(
             name: "Plan",
             prims: [prim("A"), prim("B")],
-            rootIndex: 0, localTextures: [])
+            rootIndex: 0, localTextures: []
+        )
         var roots: [Int64] = [10]
         var order: [String] = []
         let supplier = StudioPlanRezSessionSupplier(
@@ -2165,19 +2230,24 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
                 order.append("deselect\(localId)")
             },
             linkObjects: { _ in true },
-            sleepMs: { _ in })
+            sleepMs: { _ in }
+        )
         let outcome = await supplier.rez(
             plan: plan, uploadLocalTextures: false,
-            prequoted: nil)
+            prequoted: nil
+        )
         XCTAssertEqual(
             outcome,
             .completed(
                 rezzedCount: 2, linked: true,
                 uploadedTexturesCount: 0,
-                localIds: [21, 22]))
+                localIds: [21, 22]
+            )
+        )
         XCTAssertEqual(
             order,
-            ["apply21", "deselect21", "apply22"])
+            ["apply21", "deselect21", "apply22"]
+        )
     }
 
     // c962: scene adapter root filter keeps only
@@ -2195,7 +2265,8 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
                 localId: localId, name: "P",
                 position: .zero, isAvatar: isAvatar,
                 parentId: parentId,
-                attachmentPoint: attachmentPoint)
+                attachmentPoint: attachmentPoint
+            )
         }
         XCTAssertEqual(
             RezStudioPlanWizardSceneAdapter.rootLocalIds(
@@ -2203,9 +2274,11 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
                     prim(10), prim(11, parentId: 10),
                     prim(12, isAvatar: true),
                     prim(13, attachmentPoint: 1),
-                    prim(0), prim(10), prim(14)
-                ]),
-            [10, 14])
+                    prim(0), prim(10), prim(14),
+                ]
+            ),
+            [10, 14]
+        )
         let store = CommerceInventoryStore()
         let closures =
             RezStudioPlanWizardSceneAdapter.closures(
@@ -2214,7 +2287,8 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
                 parcel: nil, selfId: nil,
                 activeGroupId: nil,
                 rlvaAllowsRez: true,
-                scenePrims: { [prim(10)] })
+                scenePrims: { [prim(10)] }
+            )
         let plan = StudioPlan(
             name: "Plan",
             prims: [StudioPlanPrimBody(
@@ -2226,13 +2300,17 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
                 scale: StudioPlanVec3(x: 1, y: 1, z: 1),
                 flags: StudioPlanPrimFlags(),
                 light: nil, lightImage: nil,
-                flexible: nil, textures: nil)],
-            rootIndex: 0, localTextures: [])
+                flexible: nil, textures: nil
+            )],
+            rootIndex: 0, localTextures: []
+        )
         XCTAssertEqual(
             closures.preflightForPlan(plan)?.canRez,
-            false)
+            false
+        )
         let outcome = await closures.onRez(
-            plan, false, nil) { _ in }
+            plan, false, nil
+        ) { _ in }
         if case .blocked = outcome {
         } else {
             XCTFail("expected blocked, got outcome")
@@ -2254,7 +2332,9 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
                     parcel: nil, selfId: nil,
                     activeGroupId: nil,
                     rlvaAllowsRez: true,
-                    scenePrims: { [] }))
+                    scenePrims: { [] }
+                )
+        )
         let closures =
             RezStudioPlanWizardSceneAdapter
                 .closuresIfAnchored(
@@ -2263,7 +2343,8 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
                     parcel: nil, selfId: nil,
                     activeGroupId: nil,
                     rlvaAllowsRez: true,
-                    scenePrims: { [] })
+                    scenePrims: { [] }
+                )
         XCTAssertNotNil(closures)
         closures?.onCancelRez()
     }

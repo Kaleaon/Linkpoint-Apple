@@ -662,7 +662,6 @@ extension ParcelAudioPlaybackState {
     }
 }
 
-
 /// Parcel stream status/error messages — Android
 /// `StreamPlayer` `world_sound_stream_*` resources
 /// (eca4af8b), session 1711. Templates carry positional
@@ -691,10 +690,10 @@ struct ParcelStreamMessageLabels: Equatable, Sendable {
         blockedNonPublic: "Blocked non-public stream URL",
         blockedPolicy: "Stream blocked by network security policy",
         noPlayableUrl: "No playable stream URL found",
-        unsupportedUrl:
-            "Unsupported stream URL (must be http:// or https://)",
+        unsupportedUrl: "Unsupported stream URL (must be http:// or https://)",
         errorDetail: "Stream error: %1$@",
-        statusWrapper: "Stream status: %1$@")
+        statusWrapper: "Stream status: %1$@"
+    )
 
     func resolvingLabel() -> String {
         plain(resolving, Self.english.resolving)

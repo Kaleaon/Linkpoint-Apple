@@ -7,13 +7,13 @@ import XCTest
 #endif
 
 final class GridCapabilityInputGuard914Tests:
-    XCTestCase
-{
+    XCTestCase {
     private func token(
         _ generation: Int, _ gridKey: String
     ) -> GridCapabilityInputToken914 {
         GridCapabilityInputToken914(
-            generation: generation, gridKey: gridKey)
+            generation: generation, gridKey: gridKey
+        )
     }
 
     func testSameGenerationSameGridAccepts() {
@@ -21,8 +21,10 @@ final class GridCapabilityInputGuard914Tests:
             GridCapabilityInputGuard914.decide(
                 captured: token(3, "agni"),
                 currentGeneration: 3,
-                currentGridKey: "agni"),
-            .accept)
+                currentGridKey: "agni"
+            ),
+            .accept
+        )
     }
 
     func testLateApplyAfterLogoutClearDrops() {
@@ -34,8 +36,10 @@ final class GridCapabilityInputGuard914Tests:
             GridCapabilityInputGuard914.decide(
                 captured: token(3, "agni"),
                 currentGeneration: afterClear,
-                currentGridKey: "agni"),
-            .dropStaleGeneration)
+                currentGridKey: "agni"
+            ),
+            .dropStaleGeneration
+        )
     }
 
     func testReloginSameGridStillDropsStale() {
@@ -45,8 +49,10 @@ final class GridCapabilityInputGuard914Tests:
             GridCapabilityInputGuard914.decide(
                 captured: token(3, "osgrid"),
                 currentGeneration: 5,
-                currentGridKey: "osgrid"),
-            .dropStaleGeneration)
+                currentGridKey: "osgrid"
+            ),
+            .dropStaleGeneration
+        )
     }
 
     func testGridSwitchSameGenerationDrops() {
@@ -54,8 +60,10 @@ final class GridCapabilityInputGuard914Tests:
             GridCapabilityInputGuard914.decide(
                 captured: token(3, "agni"),
                 currentGeneration: 3,
-                currentGridKey: "osgrid"),
-            .dropGridMismatch)
+                currentGridKey: "osgrid"
+            ),
+            .dropGridMismatch
+        )
     }
 
     func testStaleGenerationWinsOverGridMismatch() {
@@ -63,13 +71,15 @@ final class GridCapabilityInputGuard914Tests:
             GridCapabilityInputGuard914.decide(
                 captured: token(3, "agni"),
                 currentGeneration: 4,
-                currentGridKey: "osgrid"),
-            .dropStaleGeneration)
+                currentGridKey: "osgrid"
+            ),
+            .dropStaleGeneration
+        )
     }
 
     func testGenerationMonotonicAcrossClears() {
         var generation = 0
-        for expected in 1...5 {
+        for expected in 1 ... 5 {
             generation = GridCapabilityInputGuard914
                 .generationAfterClear(generation)
             XCTAssertEqual(generation, expected)

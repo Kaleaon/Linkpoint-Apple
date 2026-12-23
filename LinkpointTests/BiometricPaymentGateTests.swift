@@ -207,13 +207,17 @@ final class BiometricLaunchFailureMessageTests: XCTestCase {
         XCTAssertEqual(
             BiometricPaymentGatePolicy.failureMessage(
                 systemMessage: "Biometry is locked out.",
-                launchFailedFallback: fallback),
-            "Biometry is locked out.")
+                launchFailedFallback: fallback
+            ),
+            "Biometry is locked out."
+        )
         XCTAssertEqual(
             BiometricPaymentGatePolicy.failureMessage(
                 systemMessage: "  spaced  ",
-                launchFailedFallback: fallback),
-            "  spaced  ")
+                launchFailedFallback: fallback
+            ),
+            "  spaced  "
+        )
     }
 
     func testMissingOrBlankSystemMessageUsesFallback() {
@@ -221,17 +225,22 @@ final class BiometricLaunchFailureMessageTests: XCTestCase {
             XCTAssertEqual(
                 BiometricPaymentGatePolicy.failureMessage(
                     systemMessage: system,
-                    launchFailedFallback: fallback),
-                fallback)
+                    launchFailedFallback: fallback
+                ),
+                fallback
+            )
         }
     }
 
     func testLaunchFailedKeyIsTyped() {
         XCTAssertEqual(
             L10n.Shell.Payment.biometricLaunchFailed.rawValue,
-            "shell_biometric_launch_failed")
+            "shell_biometric_launch_failed"
+        )
         XCTAssertTrue(
             L10n.Shell.Payment.allKeys.contains(
-                L10n.Shell.Payment.biometricLaunchFailed))
+                L10n.Shell.Payment.biometricLaunchFailed
+            )
+        )
     }
 }

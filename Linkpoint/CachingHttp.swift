@@ -103,7 +103,7 @@ final class CachingHttpRedirectDelegate: NSObject, URLSessionTaskDelegate {
         } else if nextRequest.httpBody == nil,
                   nextRequest.httpBodyStream == nil,
                   let original = task.currentRequest
-                      ?? task.originalRequest {
+                  ?? task.originalRequest {
             // Preserved cap POST: restore the body
             // URLSession stripped from its proposal.
             nextRequest.httpBody = original.httpBody

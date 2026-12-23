@@ -110,7 +110,8 @@ final class FilamentWorldPipeline {
         destroy: (UUID) -> Void
     ) -> [UUID] {
         let evicted = gpuTextures.evictAllUnusedThisFrame(
-            flushAndWait: flushAndWait)
+            flushAndWait: flushAndWait
+        )
         for id in evicted {
             destroy(id)
         }
@@ -267,7 +268,8 @@ final class FilamentWorldPipeline {
         if let flushAndWaitForEviction {
             evictedTextureIds = evictUnusedTextures(
                 flushAndWait: flushAndWaitForEviction,
-                destroy: destroyEvictedTexture ?? { _ in })
+                destroy: destroyEvictedTexture ?? { _ in }
+            )
         } else {
             evictedTextureIds = []
         }

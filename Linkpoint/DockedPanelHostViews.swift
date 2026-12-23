@@ -14,9 +14,9 @@
 #if canImport(PhotosUI)
     import PhotosUI
 #endif
+import simd
 import SwiftUI
 import UniformTypeIdentifiers
-import simd
 #if canImport(UIKit)
     import UIKit
 #endif
@@ -4112,8 +4112,8 @@ struct DockedGridConsolePanelHost: View {
     }
 }
 
-
 // MARK: - Desktop floaters host (mirror cycle 929)
+
 //
 // SwiftUI host consuming DesktopFloaterCompositionPolicy
 // (s1778/s1779 seams, Android DesktopFloatersHost.kt
@@ -4138,6 +4138,7 @@ struct DesktopFloatersHostView<Content: View>: View {
         (DesktopFloaterHostEntry) -> String = {
             $0.panelDef.title
         }
+
     var onFocus: (String) -> Void = { _ in }
     var onMinimise: (String) -> Void = { _ in }
     var onClose: (String) -> Void = { _ in }
@@ -4163,7 +4164,8 @@ struct DesktopFloatersHostView<Content: View>: View {
                         onClose: onClose,
                         onToggleShade: onToggleShade,
                         onRectChange: onRectChange,
-                        content: content)
+                        content: content
+                    )
                 }
             }
             if composition.showsMinimisedTray {
@@ -4171,12 +4173,14 @@ struct DesktopFloatersHostView<Content: View>: View {
                     .frame(
                         maxWidth: .infinity,
                         maxHeight: .infinity,
-                        alignment: .bottom)
+                        alignment: .bottom
+                    )
             }
         }
         .accessibilityIdentifier(
             DesktopFloaterCompositionPolicy
-                .hostIdentifier)
+                .hostIdentifier
+        )
     }
 
     private var minimisedTray: some View {
@@ -4192,37 +4196,47 @@ struct DesktopFloatersHostView<Content: View>: View {
                         .frame(
                             minWidth: CGFloat(
                                 DesktopFloaterCompositionPolicy
-                                    .restoreChipMinSizeDp),
+                                    .restoreChipMinSizeDp
+                            ),
                             minHeight: CGFloat(
                                 DesktopFloaterCompositionPolicy
-                                    .restoreChipMinSizeDp))
+                                    .restoreChipMinSizeDp
+                            )
+                        )
                 }
                 .accessibilityIdentifier(
                     DesktopFloaterCompositionPolicy
                         .restoreIdentifier(
-                            panelId: entry.panelDef.id))
+                            panelId: entry.panelDef.id
+                        )
+                )
             }
         }
         .padding(
             .horizontal,
             CGFloat(
                 DesktopFloaterCompositionPolicy
-                    .trayHorizontalPaddingDp))
+                    .trayHorizontalPaddingDp
+            )
+        )
         .padding(
             .vertical,
             CGFloat(
                 DesktopFloaterCompositionPolicy
-                    .trayVerticalPaddingDp))
+                    .trayVerticalPaddingDp
+            )
+        )
         .background(.regularMaterial)
         .accessibilityIdentifier(
             DesktopFloaterCompositionPolicy
-                .minimisedTrayIdentifier)
+                .minimisedTrayIdentifier
+        )
     }
 }
 
 private struct DesktopFloaterWindowView<Content: View>:
-    View
-{
+    View {
+    @Environment(\.locale) private var locale
     let entry: DesktopFloaterHostEntry
     let rect: LpRect
     let viewport: LpViewport
@@ -4242,12 +4256,14 @@ private struct DesktopFloaterWindowView<Content: View>:
     private var width: CGFloat {
         max(CGFloat(rect.widthDp) + resizeDelta.width, 1)
     }
+
     private var height: CGFloat {
         entry.shaded
             ? 44
             : max(
                 CGFloat(rect.heightDp)
-                    + resizeDelta.height, 44)
+                    + resizeDelta.height, 44
+            )
     }
 
     var body: some View {
@@ -4257,7 +4273,8 @@ private struct DesktopFloaterWindowView<Content: View>:
                 content(entry)
                     .frame(
                         maxWidth: .infinity,
-                        maxHeight: .infinity)
+                        maxHeight: .infinity
+                    )
                     .clipped()
             }
         }
@@ -4267,8 +4284,11 @@ private struct DesktopFloaterWindowView<Content: View>:
             RoundedRectangle(cornerRadius: 8)
                 .stroke(
                     Color.primary.opacity(
-                        entry.isFocused ? 0.45 : 0.18),
-                    lineWidth: entry.isFocused ? 2 : 1))
+                        entry.isFocused ? 0.45 : 0.18
+                    ),
+                    lineWidth: entry.isFocused ? 2 : 1
+                )
+        )
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .overlay(alignment: .bottomTrailing) {
             if !entry.shaded {
@@ -4277,9 +4297,11 @@ private struct DesktopFloaterWindowView<Content: View>:
         }
         .offset(
             x: CGFloat(rect.xDp) + dragOffset.width,
-            y: CGFloat(rect.yDp) + dragOffset.height)
+            y: CGFloat(rect.yDp) + dragOffset.height
+        )
         .simultaneousGesture(
-            TapGesture().onEnded { onFocus(panelId) })
+            TapGesture().onEnded { onFocus(panelId) }
+        )
         .accessibilityElement(children: .contain)
         .accessibilityLabel(title)
     }
@@ -4288,11 +4310,13 @@ private struct DesktopFloaterWindowView<Content: View>:
         HStack(spacing: 0) {
             Text(title)
                 .fontWeight(
-                    entry.isFocused ? .semibold : .regular)
+                    entry.isFocused ? .semibold : .regular
+                )
                 .lineLimit(1)
                 .frame(
                     maxWidth: .infinity,
-                    alignment: .leading)
+                    alignment: .leading
+                )
                 .contentShape(Rectangle())
                 .gesture(dragGesture)
             titleButton(
@@ -4340,13 +4364,16 @@ private struct DesktopFloaterWindowView<Content: View>:
                         + Int(value.translation.height
                             .rounded()),
                     widthDp: rect.widthDp,
-                    heightDp: rect.heightDp)
+                    heightDp: rect.heightDp
+                )
                 dragOffset = .zero
                 onRectChange(
                     panelId,
                     DesktopFloaterHostPolicy
                         .enforceFloaterRect(
-                            moved, viewport: viewport))
+                            moved, viewport: viewport
+                        )
+                )
             }
     }
 
@@ -4354,7 +4381,12 @@ private struct DesktopFloaterWindowView<Content: View>:
         Image(systemName: "arrow.up.left.and.arrow.down.right")
             .frame(width: 44, height: 44)
             .contentShape(Rectangle())
-            .accessibilityLabel("Resize \(title)")
+            .accessibilityLabel(
+                L10n.Shell.Desktop.floaterResizeA11y.formatted(
+                    in: locale,
+                    values: ["title": title]
+                )
+            )
             .gesture(
                 DragGesture(minimumDistance: 4)
                     .onChanged { value in
@@ -4369,19 +4401,24 @@ private struct DesktopFloaterWindowView<Content: View>:
                                     .width.rounded()),
                             heightDp: rect.heightDp
                                 + Int(value.translation
-                                    .height.rounded()))
+                                    .height.rounded())
+                        )
                         resizeDelta = .zero
                         onRectChange(
                             panelId,
                             DesktopFloaterHostPolicy
                                 .enforceFloaterRect(
                                     resized,
-                                    viewport: viewport))
-                    })
+                                    viewport: viewport
+                                )
+                        )
+                    }
+            )
     }
 }
 
 // MARK: - Desktop modal overlay (session 1780)
+
 //
 // SwiftUI modal surfaces consuming the s1778/s1779
 // composition policy metrics/identifiers (Android
@@ -4399,6 +4436,7 @@ private struct DesktopFloaterWindowView<Content: View>:
 // UNVERIFIED-ON-APPLE (no Xcode here).
 
 struct DesktopModalOverlayView<Content: View>: View {
+    @Environment(\.linkpointTheme) private var theme
     let title: String?
     var onDismiss: (() -> Void)?
     var closeLabel: String
@@ -4411,7 +4449,7 @@ struct DesktopModalOverlayView<Content: View>: View {
             hasContent: true
         ), let title, let onDismiss {
             ZStack {
-                Color.black.opacity(0.45)
+                theme.scheme.scrim.color.opacity(0.45)
                     .ignoresSafeArea()
                     .onTapGesture { onDismiss() }
                     .accessibilityHidden(true)
@@ -4422,13 +4460,15 @@ struct DesktopModalOverlayView<Content: View>: View {
                             .lineLimit(1)
                             .frame(
                                 maxWidth: .infinity,
-                                alignment: .leading)
+                                alignment: .leading
+                            )
                         Button {
                             onDismiss()
                         } label: {
                             Image(systemName: "xmark")
                                 .frame(
-                                    width: 44, height: 44)
+                                    width: 44, height: 44
+                                )
                                 .contentShape(Rectangle())
                         }
                         .accessibilityLabel(closeLabel)
@@ -4440,23 +4480,30 @@ struct DesktopModalOverlayView<Content: View>: View {
                             maxWidth: .infinity,
                             maxHeight: CGFloat(
                                 DesktopFloaterCompositionPolicy
-                                    .modalContentMaxHeightDp))
+                                    .modalContentMaxHeightDp
+                            )
+                        )
                         .accessibilityIdentifier(
                             DesktopFloaterCompositionPolicy
-                                .modalContentIdentifier)
+                                .modalContentIdentifier
+                        )
                 }
                 .frame(
                     maxWidth: CGFloat(
                         DesktopFloaterCompositionPolicy
-                            .modalMaxWidthDp))
+                            .modalMaxWidthDp
+                    )
+                )
                 .background(.regularMaterial)
                 .clipShape(
-                    RoundedRectangle(cornerRadius: 12))
+                    RoundedRectangle(cornerRadius: 12)
+                )
                 .padding(24)
             }
             .accessibilityIdentifier(
                 DesktopFloaterCompositionPolicy
-                    .modalIdentifier)
+                    .modalIdentifier
+            )
             .accessibilityElement(children: .contain)
             .accessibilityLabel(title)
         }
@@ -4464,44 +4511,54 @@ struct DesktopModalOverlayView<Content: View>: View {
 }
 
 struct DesktopLoginModalContainerView<Content: View>:
-    View
-{
+    View {
+    @Environment(\.linkpointTheme) private var theme
     @ViewBuilder var content: () -> Content
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.45)
+            theme.scheme.scrim.color.opacity(0.45)
                 .ignoresSafeArea()
                 .accessibilityHidden(true)
             content()
                 .frame(
                     minWidth: CGFloat(
                         DesktopFloaterCompositionPolicy
-                            .loginModalMinWidthDp),
+                            .loginModalMinWidthDp
+                    ),
                     maxWidth: CGFloat(
                         DesktopFloaterCompositionPolicy
-                            .loginModalMaxWidthDp),
+                            .loginModalMaxWidthDp
+                    ),
                     maxHeight: CGFloat(
                         DesktopFloaterCompositionPolicy
-                            .loginModalMaxHeightDp))
+                            .loginModalMaxHeightDp
+                    )
+                )
                 .background(.regularMaterial)
                 .clipShape(
-                    RoundedRectangle(cornerRadius: 12))
+                    RoundedRectangle(cornerRadius: 12)
+                )
                 .accessibilityIdentifier(
                     DesktopFloaterCompositionPolicy
-                        .loginModalContainerIdentifier)
+                        .loginModalContainerIdentifier
+                )
         }
         .padding(
             CGFloat(
                 DesktopFloaterCompositionPolicy
-                    .loginModalPaddingDp))
+                    .loginModalPaddingDp
+            )
+        )
         .accessibilityIdentifier(
             DesktopFloaterCompositionPolicy
-                .loginModalBackdropIdentifier)
+                .loginModalBackdropIdentifier
+        )
     }
 }
 
 // MARK: - Desktop menu bar (session 1781)
+
 //
 // SwiftUI DesktopMenuBar consuming the s1777
 // DesktopChromePresentation seam + s1776
@@ -4543,10 +4600,90 @@ struct DesktopMenuBarView: View {
         }
     }
 
+    static var totalChromeHeightPt: Double {
+        DesktopChromePresentation.totalChromeHeightPt
+    }
+
+    static var chromeBorderWidthPt: Double {
+        DesktopChromePresentation.borderWidthPt
+    }
+
+    static func dropdownIdentifier(for menu: DesktopMenuId) -> String {
+        DesktopChromePresentation.menuDropdownIdentifier(menu)
+    }
+
+    static func desktopAdaptation(forPaletteKey key: String) -> DesktopAdaptation {
+        DesktopAdaptation.forPaletteKey(key)
+    }
+
+    static var supportedDesktopPaletteKeys: [String] {
+        DesktopAdaptation.paletteKeys
+    }
+
+    static var supportedDesktopLayoutKeys: [String] {
+        DesktopAdaptation.layoutKeys
+    }
+
+    static func floatersWorkspaceEligible(
+        widthPt: Double,
+        heightPt: Double,
+        desktopFloatersEnabled: Bool
+    ) -> Bool {
+        DesktopModeGate.floatersWorkspaceEligible(
+            widthPt: widthPt,
+            heightPt: heightPt,
+            desktopFloatersEnabled: desktopFloatersEnabled
+        )
+    }
+
+    static func buildDesktopFloaters(
+        definitions: [DesktopFloaterDefinition],
+        panelStates: [String: DesktopFloaterPanelState] = [:],
+        focusedFloaterId: String? = nil
+    ) -> [DesktopFloaterEntry] {
+        DesktopChromeModel.buildFloaters(
+            definitions: definitions,
+            panelStates: panelStates,
+            focusedFloaterId: focusedFloaterId
+        )
+    }
+
+    static func defaultDesktopDockButtons(
+        activeIds: Set<DesktopDockButtonId> = []
+    ) -> [DesktopDockButtonState] {
+        _ = DesktopDockButtonId.defaultDockIds
+        return DesktopChromeModel.defaultDockButtons(activeIds: activeIds)
+    }
+
+    static func openDesktopMenu(
+        menuIndex: Int,
+        floaters: [DesktopFloaterEntry],
+        focusLast: Bool = false
+    ) -> DesktopMenuNavigationState {
+        DesktopMenuNavigationReducer.openMenu(
+            menuIndex: menuIndex,
+            floaters: floaters,
+            focusLast: focusLast
+        )
+    }
+
+    static func handleDesktopMenuKeyDown(
+        state: DesktopMenuNavigationState,
+        key: DesktopMenuKey,
+        floaters: [DesktopFloaterEntry]
+    ) -> DesktopMenuKeyResult {
+        DesktopMenuNavigationReducer.onKeyDown(
+            state: state,
+            key: key,
+            floaters: floaters
+        )
+    }
+
     var body: some View {
         HStack(
             spacing: CGFloat(
-                DesktopChromePresentation.chromeSpacingPt)
+                DesktopChromePresentation.chromeSpacingPt
+            )
         ) {
             menuButtonsRow
             telemetryStrip
@@ -4555,16 +4692,22 @@ struct DesktopMenuBarView: View {
             .horizontal,
             CGFloat(
                 DesktopChromePresentation
-                    .menuBarHorizontalPaddingPt))
+                    .menuBarHorizontalPaddingPt
+            )
+        )
         .frame(
             maxWidth: .infinity,
             minHeight: CGFloat(
-                DesktopChromePresentation.menuBarHeightPt),
+                DesktopChromePresentation.menuBarHeightPt
+            ),
             maxHeight: CGFloat(
-                DesktopChromePresentation.menuBarHeightPt))
+                DesktopChromePresentation.menuBarHeightPt
+            )
+        )
         .background(.regularMaterial)
         .accessibilityIdentifier(
-            DesktopChromePresentation.menuBarIdentifier)
+            DesktopChromePresentation.menuBarIdentifier
+        )
     }
 
     private var menuButtonsRow: some View {
@@ -4577,7 +4720,8 @@ struct DesktopMenuBarView: View {
                         ForEach(
                             DesktopChromeModel.menuItems(
                                 for: menu,
-                                floaters: state.floaters),
+                                floaters: state.floaters
+                            ),
                             id: \.id
                         ) { item in
                             menuItem(item)
@@ -4589,18 +4733,22 @@ struct DesktopMenuBarView: View {
                             .frame(
                                 minHeight: CGFloat(
                                     DesktopChromePresentation
-                                        .menuBarHeightPt))
+                                        .menuBarHeightPt
+                                )
+                            )
                     }
                     .accessibilityIdentifier(
                         DesktopChromePresentation
-                            .menuHeaderIdentifier(menu))
+                            .menuHeaderIdentifier(menu)
+                    )
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityIdentifier(
             DesktopChromePresentation
-                .menuButtonsRowIdentifier)
+                .menuButtonsRowIdentifier
+        )
     }
 
     @ViewBuilder
@@ -4615,7 +4763,8 @@ struct DesktopMenuBarView: View {
                     Self.dispatch(
                         action,
                         onMenuAction: onMenuAction,
-                        onToggleFloater: onToggleFloater)
+                        onToggleFloater: onToggleFloater
+                    )
                 }
             } label: {
                 HStack(spacing: 8) {
@@ -4623,7 +4772,8 @@ struct DesktopMenuBarView: View {
                         if item.checked == true {
                             Image(systemName: "checkmark")
                                 .accessibilityLabel(
-                                    labels.floaterOpen)
+                                    labels.floaterOpen
+                                )
                         } else {
                             Image(systemName: "checkmark")
                                 .opacity(0)
@@ -4635,93 +4785,116 @@ struct DesktopMenuBarView: View {
                         .lineLimit(1)
                     if let shortcut = item.shortcutLabel,
                        !shortcut.trimmingCharacters(
-                           in: .whitespacesAndNewlines)
-                           .isEmpty {
+                           in: .whitespacesAndNewlines
+                       )
+                       .isEmpty {
                         Spacer()
                         Text(shortcut)
                             .font(
                                 .system(
                                     size: 10,
-                                    design: .monospaced))
+                                    design: .monospaced
+                                )
+                            )
                             .lineLimit(1)
                     }
                 }
                 .frame(
                     minWidth: CGFloat(
                         DesktopChromePresentation
-                            .dropdownMinWidthPt),
+                            .dropdownMinWidthPt
+                    ),
                     minHeight: CGFloat(
                         DesktopChromePresentation
-                            .dropdownItemMinHeightPt),
-                    alignment: .leading)
+                            .dropdownItemMinHeightPt
+                    ),
+                    alignment: .leading
+                )
             }
             .disabled(!item.isInteractive)
             .accessibilityIdentifier(
                 DesktopChromePresentation
-                    .menuItemIdentifier(item))
+                    .menuItemIdentifier(item)
+            )
         }
     }
 
     private var telemetryStrip: some View {
         HStack(
             spacing: CGFloat(
-                DesktopChromePresentation.chromeSpacingPt)
+                DesktopChromePresentation.chromeSpacingPt
+            )
         ) {
             Button(action: onOpenBalance) {
                 Text(telemetry.balanceText)
                     .font(
                         .system(
                             size: 11, weight: .semibold,
-                            design: .monospaced))
+                            design: .monospaced
+                        )
+                    )
                     .lineLimit(1)
                     .padding(.horizontal, 4)
                     .padding(.vertical, 2)
             }
             .accessibilityIdentifier(
-                DesktopChromePresentation.balanceIdentifier)
+                DesktopChromePresentation.balanceIdentifier
+            )
             Text(telemetry.regionText)
-                .font(.system(size: 11))
+                .linkpointFont(11)
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .frame(
                     maxWidth: CGFloat(
                         DesktopChromePresentation
-                            .regionMaxWidthPt),
-                    alignment: .leading)
+                            .regionMaxWidthPt
+                    ),
+                    alignment: .leading
+                )
                 .accessibilityIdentifier(
-                    DesktopChromePresentation.regionIdentifier)
+                    DesktopChromePresentation.regionIdentifier
+                )
             Text(telemetry.fpsText)
                 .font(
                     .system(
-                        size: 11, design: .monospaced))
+                        size: 11, design: .monospaced
+                    )
+                )
                 .lineLimit(1)
                 .accessibilityIdentifier(
-                    DesktopChromePresentation.fpsIdentifier)
+                    DesktopChromePresentation.fpsIdentifier
+                )
             Text(telemetry.clockText)
                 .font(
                     .system(
-                        size: 11, design: .monospaced))
+                        size: 11, design: .monospaced
+                    )
+                )
                 .lineLimit(1)
                 .accessibilityIdentifier(
-                    DesktopChromePresentation.clockIdentifier)
+                    DesktopChromePresentation.clockIdentifier
+                )
             Button(action: onOpenAppearance) {
                 Image(systemName: "paintpalette")
                     .accessibilityLabel(
-                        telemetry.themeStudioLabel)
+                        telemetry.themeStudioLabel
+                    )
                     .padding(.horizontal, 4)
                     .padding(.vertical, 2)
             }
             .accessibilityIdentifier(
                 DesktopChromePresentation
-                    .themeTriggerIdentifier)
+                    .themeTriggerIdentifier
+            )
         }
         .accessibilityIdentifier(
-            DesktopChromePresentation.statusStripIdentifier)
+            DesktopChromePresentation.statusStripIdentifier
+        )
     }
 }
 
-
 // MARK: - Desktop taskbar (mirror cycle 930)
+
 //
 // SwiftUI DesktopTaskbar consuming the s1777
 // DesktopChromePresentation + DesktopFloaterPill-
@@ -4773,7 +4946,8 @@ struct DesktopTaskbarView: View {
     var body: some View {
         HStack(
             spacing: CGFloat(
-                DesktopChromePresentation.chromeSpacingPt)
+                DesktopChromePresentation.chromeSpacingPt
+            )
         ) {
             chatForm
             floaterPills
@@ -4784,16 +4958,22 @@ struct DesktopTaskbarView: View {
             .horizontal,
             CGFloat(
                 DesktopChromePresentation
-                    .taskbarHorizontalPaddingPt))
+                    .taskbarHorizontalPaddingPt
+            )
+        )
         .frame(
             maxWidth: .infinity,
             minHeight: CGFloat(
-                DesktopChromePresentation.taskbarHeightPt),
+                DesktopChromePresentation.taskbarHeightPt
+            ),
             maxHeight: CGFloat(
-                DesktopChromePresentation.taskbarHeightPt))
+                DesktopChromePresentation.taskbarHeightPt
+            )
+        )
         .background(.regularMaterial)
         .accessibilityIdentifier(
-            DesktopChromePresentation.taskbarIdentifier)
+            DesktopChromePresentation.taskbarIdentifier
+        )
         .onChange(of: chatFocused) { _, focused in
             onTextInputFocusChanged(focused)
         }
@@ -4809,77 +4989,92 @@ struct DesktopTaskbarView: View {
             ZStack(alignment: .leading) {
                 if DesktopChromePresentation
                     .showsNearbyChatPlaceholder(
-                        draft: chatDraft)
-                {
+                        draft: chatDraft
+                    ) {
                     Text(labels.nearbyChatPlaceholder)
-                        .font(.system(size: 11))
+                        .linkpointFont(11)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
                 TextField("", text: $chatDraft)
-                    .font(.system(size: 11))
+                    .linkpointFont(11)
                     .textFieldStyle(.plain)
                     .submitLabel(.send)
                     .focused($chatFocused)
                     .onSubmit { submitChat() }
                     .accessibilityLabel(
-                        labels.nearbyChatPlaceholder)
+                        labels.nearbyChatPlaceholder
+                    )
                     .accessibilityIdentifier(
                         DesktopChromePresentation
-                            .chatInputIdentifier)
+                            .chatInputIdentifier
+                    )
             }
             .padding(.horizontal, 8)
             Button(action: submitChat) {
                 Text(labels.sayButton)
                     .font(
-                        .system(size: 11, weight: .bold))
+                        .system(size: 11, weight: .bold)
+                    )
                     .lineLimit(1)
                     .padding(.horizontal, 10)
                     .frame(
-                        maxHeight: .infinity)
+                        maxHeight: .infinity
+                    )
                     .background(Color.accentColor)
                     .foregroundStyle(.white)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.linkpointFocusable)
             .accessibilityIdentifier(
-                DesktopChromePresentation.chatSayIdentifier)
+                DesktopChromePresentation.chatSayIdentifier
+            )
         }
         .frame(
             minWidth: CGFloat(
                 DesktopChromePresentation
-                    .chatInputMinWidthPt),
+                    .chatInputMinWidthPt
+            ),
             maxWidth: CGFloat(
                 DesktopChromePresentation
-                    .chatInputMaxWidthPt),
+                    .chatInputMaxWidthPt
+            ),
             minHeight: CGFloat(
                 DesktopChromePresentation
-                    .chatInputHeightPt),
+                    .chatInputHeightPt
+            ),
             maxHeight: CGFloat(
                 DesktopChromePresentation
-                    .chatInputHeightPt))
+                    .chatInputHeightPt
+            )
+        )
         .background(
             Color.secondary.opacity(0.12),
-            in: RoundedRectangle(cornerRadius: 4))
+            in: RoundedRectangle(cornerRadius: 4)
+        )
         .accessibilityIdentifier(
-            DesktopChromePresentation.chatFormIdentifier)
+            DesktopChromePresentation.chatFormIdentifier
+        )
     }
 
     private func submitChat() {
         Self.submitNearbyChat(
             draft: &chatDraft,
-            onSendNearbyChat: onSendNearbyChat)
+            onSendNearbyChat: onSendNearbyChat
+        )
     }
 
     private var floaterPills: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(
                 spacing: CGFloat(
-                    DesktopChromePresentation.pillSpacingPt)
+                    DesktopChromePresentation.pillSpacingPt
+                )
             ) {
                 ForEach(
                     DesktopFloaterPillPresentation.pills(
-                        from: state.floaters),
+                        from: state.floaters
+                    ),
                     id: \.identifier
                 ) { pill in
                     Button {
@@ -4891,7 +5086,9 @@ struct DesktopTaskbarView: View {
                                     size: 11,
                                     weight: pill.isSemibold
                                         ? .semibold
-                                        : .regular))
+                                        : .regular
+                                )
+                            )
                             .italic(pill.isItalic)
                             .lineLimit(1)
                             .truncationMode(.tail)
@@ -4899,17 +5096,23 @@ struct DesktopTaskbarView: View {
                             .frame(
                                 minHeight: CGFloat(
                                     DesktopChromePresentation
-                                        .floaterPillHeightPt))
+                                        .floaterPillHeightPt
+                                )
+                            )
                             .background(
                                 pillBackground(pill),
                                 in: RoundedRectangle(
-                                    cornerRadius: 4))
+                                    cornerRadius: 4
+                                )
+                            )
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.linkpointFocusable)
                     .frame(
                         minHeight: CGFloat(
                             DesktopChromePresentation
-                                .taskbarHeightPt))
+                                .taskbarHeightPt
+                        )
+                    )
                     .contentShape(Rectangle())
                     .accessibilityIdentifier(pill.identifier)
                 }
@@ -4917,7 +5120,8 @@ struct DesktopTaskbarView: View {
         }
         .frame(maxWidth: .infinity)
         .accessibilityIdentifier(
-            DesktopChromePresentation.floaterPillsIdentifier)
+            DesktopChromePresentation.floaterPillsIdentifier
+        )
     }
 
     private func pillBackground(
@@ -4937,42 +5141,52 @@ struct DesktopTaskbarView: View {
         Button(action: onToggleCamHud) {
             HStack(
                 spacing: CGFloat(
-                    DesktopChromePresentation.pillSpacingPt)
+                    DesktopChromePresentation.pillSpacingPt
+                )
             ) {
                 Image(systemName: "video.fill")
-                    .font(.system(size: 14))
+                    .linkpointFont(14)
                     .accessibilityHidden(true)
                 Text(labels.camHud)
                     .font(
-                        .system(size: 11, weight: .semibold))
+                        .system(size: 11, weight: .semibold)
+                    )
                     .lineLimit(1)
             }
             .padding(.horizontal, 8)
             .frame(
                 minHeight: CGFloat(
-                    DesktopChromePresentation.camHudHeightPt))
+                    DesktopChromePresentation.camHudHeightPt
+                )
+            )
             .background(
                 state.camHudActive
                     ? Color.accentColor.opacity(0.35)
                     : Color.secondary.opacity(0.18),
-                in: RoundedRectangle(cornerRadius: 4))
+                in: RoundedRectangle(cornerRadius: 4)
+            )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.linkpointFocusable)
         .frame(
             minHeight: CGFloat(
-                DesktopChromePresentation.taskbarHeightPt))
+                DesktopChromePresentation.taskbarHeightPt
+            )
+        )
         .contentShape(Rectangle())
         .accessibilityIdentifier(
-            DesktopChromePresentation.camHudIdentifier)
+            DesktopChromePresentation.camHudIdentifier
+        )
         .accessibilityAddTraits(
-            state.camHudActive ? [.isSelected] : [])
+            state.camHudActive ? [.isSelected] : []
+        )
     }
 
     private var dockButtons: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(
                 spacing: CGFloat(
-                    DesktopChromePresentation.pillSpacingPt)
+                    DesktopChromePresentation.pillSpacingPt
+                )
             ) {
                 ForEach(state.dockButtons, id: \.id) { btn in
                     Button {
@@ -4984,45 +5198,58 @@ struct DesktopTaskbarView: View {
                                     size: 10,
                                     weight: btn.active
                                         ? .bold : .medium,
-                                    design: .monospaced))
+                                    design: .monospaced
+                                )
+                            )
                             .lineLimit(1)
                             .padding(.horizontal, 7)
                             .frame(
                                 minHeight: CGFloat(
                                     DesktopChromePresentation
-                                        .dockButtonHeightPt))
+                                        .dockButtonHeightPt
+                                )
+                            )
                             .background(
                                 btn.active
                                     ? Color.accentColor
-                                        .opacity(0.35)
+                                    .opacity(0.35)
                                     : Color.secondary
-                                        .opacity(0.18),
+                                    .opacity(0.18),
                                 in: RoundedRectangle(
-                                    cornerRadius: 4))
+                                    cornerRadius: 4
+                                )
+                            )
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.linkpointFocusable)
                     .disabled(!btn.enabled)
                     .frame(
                         minHeight: CGFloat(
                             DesktopChromePresentation
-                                .taskbarHeightPt))
+                                .taskbarHeightPt
+                        )
+                    )
                     .contentShape(Rectangle())
                     .accessibilityLabel(
-                        btn.id.contentDescriptionKey.key)
+                        btn.id.contentDescriptionKey.key
+                    )
                     .accessibilityIdentifier(
                         DesktopChromePresentation
-                            .dockButtonIdentifier(btn))
+                            .dockButtonIdentifier(btn)
+                    )
                     .accessibilityAddTraits(
-                        btn.active ? [.isSelected] : [])
+                        btn.active ? [.isSelected] : []
+                    )
                 }
             }
         }
         .accessibilityIdentifier(
-            DesktopChromePresentation.dockButtonsIdentifier)
+            DesktopChromePresentation.dockButtonsIdentifier
+        )
     }
 }
 
 // MARK: - Desktop chrome host (session 1782)
+
 //
 // Root wiring seam for the s1781 menu bar + c930
 // taskbar + s1780 modal overlay, translated from
@@ -5052,9 +5279,9 @@ struct DesktopChromeHostView<
     let state: DesktopChromeState
     let telemetry: DesktopTelemetryPresentation
     var labels: DesktopChromeLabels = .english
-    var modalTitle: String? = nil
+    var modalTitle: String?
     var modalCloseLabel: String = "Close"
-    var onModalDismiss: (() -> Void)? = nil
+    var onModalDismiss: (() -> Void)?
     var onMenuAction: (DesktopMenuAction) -> Void = { _ in }
     var onToggleFloater: (String) -> Void = { _ in }
     var onOpenBalance: () -> Void = {}
@@ -5063,7 +5290,7 @@ struct DesktopChromeHostView<
     var onFloaterPillClick: (String) -> Void = { _ in }
     var onToggleCamHud: () -> Void = {}
     var onDockButtonClick:
-        ((DesktopDockButtonId) -> Void)? = nil
+        ((DesktopDockButtonId) -> Void)?
     var onTextInputFocusChanged: (Bool) -> Void = { _ in }
     @ViewBuilder var content: () -> Content
     @ViewBuilder var modalContent: () -> ModalContent
@@ -5109,7 +5336,8 @@ struct DesktopChromeHostView<
             .shouldShowModal(
                 hasTitle: hasTitle,
                 hasDismissHandler: hasDismissHandler,
-                hasContent: true)
+                hasContent: true
+            )
     }
 
     private func handleDockButtonClick(
@@ -5122,7 +5350,8 @@ struct DesktopChromeHostView<
         DesktopMenuBarView.dispatch(
             Self.dockMenuAction(for: id),
             onMenuAction: onMenuAction,
-            onToggleFloater: onToggleFloater)
+            onToggleFloater: onToggleFloater
+        )
     }
 
     var body: some View {
@@ -5136,7 +5365,8 @@ struct DesktopChromeHostView<
                         onMenuAction: onMenuAction,
                         onToggleFloater: onToggleFloater,
                         onOpenBalance: onOpenBalance,
-                        onOpenAppearance: onOpenAppearance)
+                        onOpenAppearance: onOpenAppearance
+                    )
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -5147,24 +5377,23 @@ struct DesktopChromeHostView<
                         onSendNearbyChat: onSendNearbyChat,
                         onFloaterPillClick: onFloaterPillClick,
                         onToggleCamHud: onToggleCamHud,
-                        onDockButtonClick:
-                            handleDockButtonClick,
-                        onTextInputFocusChanged:
-                            onTextInputFocusChanged)
+                        onDockButtonClick: handleDockButtonClick,
+                        onTextInputFocusChanged: onTextInputFocusChanged
+                    )
                 }
             }
             .overlay {
                 if Self.showsModal(
                     enabled: state.enabled,
                     hasTitle: modalTitle != nil,
-                    hasDismissHandler:
-                        onModalDismiss != nil
+                    hasDismissHandler: onModalDismiss != nil
                 ) {
                     DesktopModalOverlayView(
                         title: modalTitle,
                         onDismiss: onModalDismiss,
                         closeLabel: modalCloseLabel,
-                        content: modalContent)
+                        content: modalContent
+                    )
                 }
             }
             .accessibilityIdentifier("desktop_chrome_host")
@@ -5172,26 +5401,20 @@ struct DesktopChromeHostView<
 }
 
 extension DesktopChromeHostView
-where ModalContent == EmptyView {
+    where ModalContent == EmptyView {
     init(
         state: DesktopChromeState,
         telemetry: DesktopTelemetryPresentation,
         labels: DesktopChromeLabels = .english,
-        onMenuAction:
-            @escaping (DesktopMenuAction) -> Void = { _ in },
-        onToggleFloater:
-            @escaping (String) -> Void = { _ in },
+        onMenuAction: @escaping (DesktopMenuAction) -> Void = { _ in },
+        onToggleFloater: @escaping (String) -> Void = { _ in },
         onOpenBalance: @escaping () -> Void = {},
         onOpenAppearance: @escaping () -> Void = {},
-        onSendNearbyChat:
-            @escaping (String) -> Void = { _ in },
-        onFloaterPillClick:
-            @escaping (String) -> Void = { _ in },
+        onSendNearbyChat: @escaping (String) -> Void = { _ in },
+        onFloaterPillClick: @escaping (String) -> Void = { _ in },
         onToggleCamHud: @escaping () -> Void = {},
-        onDockButtonClick:
-            ((DesktopDockButtonId) -> Void)? = nil,
-        onTextInputFocusChanged:
-            @escaping (Bool) -> Void = { _ in },
+        onDockButtonClick: ((DesktopDockButtonId) -> Void)? = nil,
+        onTextInputFocusChanged: @escaping (Bool) -> Void = { _ in },
         @ViewBuilder content: @escaping () -> Content
     ) {
         self.init(
@@ -5205,13 +5428,12 @@ where ModalContent == EmptyView {
             onFloaterPillClick: onFloaterPillClick,
             onToggleCamHud: onToggleCamHud,
             onDockButtonClick: onDockButtonClick,
-            onTextInputFocusChanged:
-                onTextInputFocusChanged,
+            onTextInputFocusChanged: onTextInputFocusChanged,
             content: content,
-            modalContent: { EmptyView() })
+            modalContent: { EmptyView() }
+        )
     }
 }
-
 
 // MARK: - Rez studio plan wizard sheet (mirror cycle 931)
 
@@ -5231,6 +5453,7 @@ where ModalContent == EmptyView {
 /// asks the caller to cancel, and the `.cancelled`
 /// outcome returns through `onRez`. UNVERIFIED-ON-APPLE.
 struct RezStudioPlanWizardSheetView: View {
+    @Environment(\.linkpointTheme) private var theme
     var labels: StudioPlanWizardLabels = .english
     var failureLabels: StudioPlanFailureLabels = .english
     let isConnected: Bool
@@ -5260,8 +5483,7 @@ struct RezStudioPlanWizardSheetView: View {
 
     init(
         labels: StudioPlanWizardLabels = .english,
-        failureLabels:
-            StudioPlanFailureLabels = .english,
+        failureLabels: StudioPlanFailureLabels = .english,
         isConnected: Bool,
         initialPlan: StudioPlan? = nil,
         preflightForPlan: @escaping (StudioPlan)
@@ -5303,90 +5525,95 @@ struct RezStudioPlanWizardSheetView: View {
             hasOutcome: outcome != nil,
             isQuoting: isQuoting,
             isConnected: isConnected,
-            referencedLocalTextureCount:
-                plan?.referencedLocalTextureIds().count
-                ?? 0)
+            referencedLocalTextureCount: plan?.referencedLocalTextureIds().count
+                ?? 0
+        )
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(
-                    alignment: .leading, spacing: 16
-                ) {
-                    Text(labels.subtitle)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    if StudioPlanWizardPolicy
-                        .pickerVisible(wizardState) {
-                        pickerSection
-                    }
-                    switch StudioPlanWizardPolicy
-                        .section(wizardState) {
-                    case .progress:
-                        if let progress {
-                            progressSection(progress)
-                        }
-                    case .outcome:
-                        if let outcome {
-                            outcomeSection(outcome)
-                        }
-                    case .preflight:
-                        if let preflight {
-                            preflightSection(preflight)
-                            if StudioPlanWizardPolicy
-                                .texturesVisible(
-                                    wizardState) {
-                                texturesSection
-                            }
-                        }
-                    case .none:
-                        EmptyView()
-                    }
-                }
-                .padding()
-                .frame(maxWidth: .infinity,
-                       alignment: .leading)
-            }
-            .navigationTitle(labels.title)
-            .toolbar {
-                ToolbarItem(
-                    placement: .cancellationAction
-                ) {
-                    if StudioPlanWizardPolicy
-                        .showsCancelButton(wizardState) {
-                        Button(labels.cancelButton) {
-                            onCancelRez()
-                        }
-                        .frame(minHeight: 44)
-                        .accessibilityIdentifier(
-                            "rez_studio_plan_cancel_button")
-                    } else {
-                        Button(labels.closeButton) {
-                            onDismiss()
-                        }
-                        .frame(minHeight: 44)
-                        .accessibilityIdentifier(
-                            "rez_studio_plan_dismiss_button")
-                    }
-                }
+        ScrollView {
+            VStack(
+                alignment: .leading, spacing: 16
+            ) {
+                Text(labels.subtitle)
+                    .linkpointFont(.subheadline)
+                    .foregroundStyle(.secondary)
                 if StudioPlanWizardPolicy
-                    .showsRezButton(wizardState) {
-                    ToolbarItem(
-                        placement: .confirmationAction
-                    ) {
-                        Button(labels.rezButton) {
-                            startRez()
-                        }
-                        .disabled(!StudioPlanWizardPolicy
-                            .rezEnabled(wizardState))
-                        .frame(minHeight: 44)
-                        .accessibilityIdentifier(
-                            "rez_studio_plan_rez_button")
+                    .pickerVisible(wizardState) {
+                    pickerSection
+                }
+                switch StudioPlanWizardPolicy
+                    .section(wizardState) {
+                case .progress:
+                    if let progress {
+                        progressSection(progress)
                     }
+                case .outcome:
+                    if let outcome {
+                        outcomeSection(outcome)
+                    }
+                case .preflight:
+                    if let preflight {
+                        preflightSection(preflight)
+                        if StudioPlanWizardPolicy
+                            .texturesVisible(
+                                wizardState
+                            ) {
+                            texturesSection
+                        }
+                    }
+                case .none:
+                    EmptyView()
+                }
+            }
+            .padding()
+            .frame(maxWidth: .infinity,
+                   alignment: .leading)
+        }
+        .toolbar {
+            ToolbarItem(
+                placement: .cancellationAction
+            ) {
+                if StudioPlanWizardPolicy
+                    .showsCancelButton(wizardState) {
+                    Button(labels.cancelButton) {
+                        onCancelRez()
+                    }
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier(
+                        "rez_studio_plan_cancel_button"
+                    )
+                } else {
+                    Button(labels.closeButton) {
+                        onDismiss()
+                    }
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier(
+                        "rez_studio_plan_dismiss_button"
+                    )
+                }
+            }
+            if StudioPlanWizardPolicy
+                .showsRezButton(wizardState) {
+                ToolbarItem(
+                    placement: .confirmationAction
+                ) {
+                    Button(labels.rezButton) {
+                        startRez()
+                    }
+                    .disabled(!StudioPlanWizardPolicy
+                        .rezEnabled(wizardState))
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier(
+                        "rez_studio_plan_rez_button"
+                    )
                 }
             }
         }
+        .linkpointSheetChrome(
+            verbatimTitle: labels.title,
+            showsDismissButton: false
+        )
         .interactiveDismissDisabled(isRunning)
         .fileImporter(
             isPresented: $showPicker,
@@ -5395,22 +5622,25 @@ struct RezStudioPlanWizardSheetView: View {
             handlePicker(result)
         }
         .accessibilityIdentifier(
-            "rez_studio_plan_wizard_dialog")
+            "rez_studio_plan_wizard_dialog"
+        )
     }
 
     private var pickerSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(labels.sectionPlan)
-                .font(.headline)
+                .linkpointFont(.headline)
             if let plan {
                 Text(plan.name)
-                    .font(.title3.weight(.semibold))
+                    .linkpointFont(.title3, weight: .semibold)
                     .accessibilityIdentifier(
-                        "rez_studio_plan_name")
+                        "rez_studio_plan_name"
+                    )
                 Text(labels.primCount(plan.prims.count))
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier(
-                        "rez_studio_plan_prim_count")
+                        "rez_studio_plan_prim_count"
+                    )
             } else {
                 Text(labels.emptyHint)
                     .foregroundStyle(.secondary)
@@ -5422,16 +5652,19 @@ struct RezStudioPlanWizardSheetView: View {
                     plan == nil
                         ? labels.pickFile
                         : labels.changeFile,
-                    systemImage: "folder")
+                    systemImage: "folder"
+                )
             }
             .buttonStyle(.bordered)
             .frame(minHeight: 44)
             .accessibilityIdentifier(
-                "rez_studio_plan_pick_file_button")
+                "rez_studio_plan_pick_file_button"
+            )
             if let loadError {
-                banner(loadError, tone: .red)
+                banner(loadError, tone: theme.statusColor(.error))
                     .accessibilityIdentifier(
-                        "rez_studio_plan_load_error")
+                        "rez_studio_plan_load_error"
+                    )
             }
         }
     }
@@ -5442,33 +5675,41 @@ struct RezStudioPlanWizardSheetView: View {
         VStack(alignment: .leading, spacing: 12) {
             Divider()
             Text(labels.sectionPreflight)
-                .font(.headline)
+                .linkpointFont(.headline)
             Text(labels.parcelMessage(
-                name: preflight.parcelName))
-                .accessibilityIdentifier(
-                    "rez_studio_plan_parcel_name")
+                name: preflight.parcelName
+            ))
+            .accessibilityIdentifier(
+                "rez_studio_plan_parcel_name"
+            )
             Text(preflight.canCreateObjects
                 ? labels.permissionAllowed
                 : labels.permissionDenied)
                 .foregroundStyle(
                     preflight.canCreateObjects
-                        ? Color.primary : Color.red)
+                        ? theme.scheme.onSurface.color
+                        : theme.statusColor(.error)
+                )
                 .accessibilityIdentifier(
-                    "rez_studio_plan_permission_status")
+                    "rez_studio_plan_permission_status"
+                )
             Text(labels.capacityMessage(
                 required: preflight.requiredPrims,
-                remaining: preflight.remainingPrims))
-                .foregroundStyle(.secondary)
-                .accessibilityIdentifier(
-                    "rez_studio_plan_capacity_status")
+                remaining: preflight.remainingPrims
+            ))
+            .foregroundStyle(.secondary)
+            .accessibilityIdentifier(
+                "rez_studio_plan_capacity_status"
+            )
             ForEach(
                 Array(preflight.blockers.enumerated()),
                 id: \.offset
             ) { index, blocker in
                 banner(labels.blockerMessage(blocker),
-                       tone: .red)
+                       tone: theme.statusColor(.error))
                     .accessibilityIdentifier(
-                        "rez_studio_plan_blocker_\(index)")
+                        "rez_studio_plan_blocker_\(index)"
+                    )
             }
         }
     }
@@ -5477,23 +5718,17 @@ struct RezStudioPlanWizardSheetView: View {
         VStack(alignment: .leading, spacing: 12) {
             Divider()
             Text(labels.sectionTextures)
-                .font(.headline)
+                .linkpointFont(.headline)
             Text(labels.localTextureCount(
                 wizardState
-                    .referencedLocalTextureCount))
-            Toggle(
-                isOn: $uploadLocalTextures
-            ) {
-                VStack(alignment: .leading) {
-                    Text(labels.uploadToggle)
-                    Text(labels.uploadToggleSummary)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .frame(minHeight: 44)
-            .accessibilityIdentifier(
-                "rez_studio_plan_upload_textures_toggle")
+                    .referencedLocalTextureCount
+            ))
+            AccessibleSwitchRow(
+                title: labels.uploadToggle,
+                isOn: $uploadLocalTextures,
+                summary: labels.uploadToggleSummary,
+                accessibilityIdentifier: "rez_studio_plan_upload_textures_toggle"
+            )
             if uploadLocalTextures {
                 HStack(spacing: 12) {
                     Button(labels.quoteButton) {
@@ -5504,26 +5739,30 @@ struct RezStudioPlanWizardSheetView: View {
                         .canQuote(wizardState))
                     .frame(minHeight: 44)
                     .accessibilityIdentifier(
-                        "rez_studio_plan_quote_button")
+                        "rez_studio_plan_quote_button"
+                    )
                     if isQuoting {
                         ProgressView()
                         Text(labels.quoting)
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     } else if let quoteSummary {
                         Text(labels.quoteTotalMessage(
                             price: quoteSummary
-                                .totalUploadPrice))
-                            .fontWeight(.medium)
-                            .accessibilityIdentifier(
-                                "rez_studio_plan_quote_total")
+                                .totalUploadPrice
+                        ))
+                        .fontWeight(.medium)
+                        .accessibilityIdentifier(
+                            "rez_studio_plan_quote_total"
+                        )
                     }
                 }
             }
             if let quoteError {
-                banner(quoteError, tone: .orange)
+                banner(quoteError, tone: theme.statusColor(.warning))
                     .accessibilityIdentifier(
-                        "rez_studio_plan_quote_error")
+                        "rez_studio_plan_quote_error"
+                    )
             }
         }
     }
@@ -5537,17 +5776,20 @@ struct RezStudioPlanWizardSheetView: View {
                 Text(labels.phaseMessage(progress))
                     .fontWeight(.medium)
                     .accessibilityIdentifier(
-                        "rez_studio_plan_phase_text")
+                        "rez_studio_plan_phase_text"
+                    )
             }
             ProgressView(
                 value: StudioPlanWizardPolicy
-                    .progressFraction(progress))
+                    .progressFraction(progress)
+            )
             Text(labels.progressStepMessage(progress))
-                .font(.footnote)
+                .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
         }
         .accessibilityIdentifier(
-            "rez_studio_plan_progress_card")
+            "rez_studio_plan_progress_card"
+        )
     }
 
     private func outcomeSection(
@@ -5557,15 +5799,17 @@ struct RezStudioPlanWizardSheetView: View {
             ForEach(
                 Array(labels.outcomeMessages(
                     outcome,
-                    failureLabels: failureLabels)
-                    .enumerated()),
+                    failureLabels: failureLabels
+                )
+                .enumerated()),
                 id: \.offset
             ) { _, line in
                 banner(line, tone: outcomeTone(outcome))
             }
         }
         .accessibilityIdentifier(
-            "rez_studio_plan_outcome_section")
+            "rez_studio_plan_outcome_section"
+        )
     }
 
     private func outcomeTone(
@@ -5573,11 +5817,11 @@ struct RezStudioPlanWizardSheetView: View {
     ) -> Color {
         switch outcome {
         case .completed:
-            return .green
+            return theme.statusColor(.positive)
         case .cancelled:
-            return .orange
+            return theme.statusColor(.warning)
         case .interrupted, .blocked, .failed:
-            return .red
+            return theme.statusColor(.error)
         }
     }
 
@@ -5590,7 +5834,8 @@ struct RezStudioPlanWizardSheetView: View {
                    alignment: .leading)
             .background(
                 tone.opacity(0.15),
-                in: RoundedRectangle(cornerRadius: 8))
+                in: RoundedRectangle(cornerRadius: 8)
+            )
     }
 
     private func apply(
@@ -5637,7 +5882,8 @@ struct RezStudioPlanWizardSheetView: View {
             apply(StudioPlanPickerPolicy
                 .effects(for: .loadFailed))
             loadError = labels.loadErrorMessage(
-                detail: labels.errorOpenFile)
+                detail: labels.errorOpenFile
+            )
             return
         }
         switch StudioPlanCodec.parse(raw) {
@@ -5650,7 +5896,9 @@ struct RezStudioPlanWizardSheetView: View {
                 .effects(for: .loadFailed))
             loadError = labels.loadErrorMessage(
                 detail: failureLabels.message(
-                    for: failure))
+                    for: failure
+                )
+            )
         }
     }
 
@@ -5663,7 +5911,8 @@ struct RezStudioPlanWizardSheetView: View {
                 quoteSummary = try await onQuote(plan)
             } catch {
                 quoteError = labels.quoteErrorMessage(
-                    detail: error.localizedDescription)
+                    detail: error.localizedDescription
+                )
             }
             isQuoting = false
         }
@@ -5676,14 +5925,15 @@ struct RezStudioPlanWizardSheetView: View {
     private func startRez() {
         guard let plan,
               StudioPlanWizardPolicy
-                .canStartRez(wizardState)
+                  .canStartRez(wizardState)
         else { return }
         isRunning = true
         outcome = nil
         progress = StudioPlanWizardPolicy
             .initialProgress(
                 planName: plan.name,
-                primCount: plan.prims.count)
+                primCount: plan.prims.count
+            )
         let upload = uploadLocalTextures
         let prequoted = quoteSummary
         Task { @MainActor in
@@ -5696,19 +5946,21 @@ struct RezStudioPlanWizardSheetView: View {
             }
             outcome = result
             if case .completed(
-                let count, let linked, _, _) = result {
+                let count, let linked, _, _
+            ) = result {
                 onStatus(
                     labels.completedMessage(
                         rezzedCount: count,
-                        linked: linked),
-                    false)
+                        linked: linked
+                    ),
+                    false
+                )
             }
             progress = nil
             isRunning = false
         }
     }
 }
-
 
 // MARK: - Desktop chrome root adoption (session 1783)
 
@@ -5746,14 +5998,14 @@ private struct DesktopChromeWidthPreferenceKey:
 /// UNVERIFIED-ON-APPLE.
 struct DesktopChromeRootView<Content: View>: View {
     var isConnected: Bool = false
-    var regionName: String? = nil
+    var regionName: String?
     /// Live L$ balance (CommerceInventoryStore.
     /// lindenBalance); nil until first fetch.
-    var balanceLinden: Int? = nil
+    var balanceLinden: Int?
     /// Live client fps (SceneDiagnosticsSnapshot.fps
     /// via RenderingSettingsStore.sceneDiagnostics);
     /// nil until the first frame publishes.
-    var fps: Int? = nil
+    var fps: Int?
     /// Privacy Shield masking (Android
     /// PrivacyShield.formatBalance): fed live at
     /// the app root (s1785) from PrivacyShieldState
@@ -5776,7 +6028,7 @@ struct DesktopChromeRootView<Content: View>: View {
     /// deriving G from it would fabricate a rating.
     /// Stays nil until region access carries
     /// provenance; the gate below already covers it.
-    var regionMaturity: String? = nil
+    var regionMaturity: String?
     var onSendNearbyChat: (String) -> Void = { _ in }
     @ViewBuilder var content: () -> Content
 
@@ -5794,8 +6046,8 @@ struct DesktopChromeRootView<Content: View>: View {
     ) -> Bool {
         DesktopModeGate.isDesktopMode(
             widthPt: widthPt,
-            desktopFloatersEnabled:
-                desktopFloatersEnabled)
+            desktopFloatersEnabled: desktopFloatersEnabled
+        )
     }
 
     /// Android PrivacyShield.formatBalance shape:
@@ -5814,16 +6066,20 @@ struct DesktopChromeRootView<Content: View>: View {
         if isPrivacyShieldActive {
             return BidiIsolationPolicy.isolateLtr(
                 PrivacyShieldMaskedBalanceLabels.label(
-                    in: locale),
-                locale: locale)
+                    in: locale
+                ),
+                locale: locale
+            )
         }
         guard let balanceLinden else {
             return BidiIsolationPolicy.isolateLtr(
-                "L$ \u{2014}", locale: locale)
+                "L$ \u{2014}", locale: locale
+            )
         }
         return BidiIsolationPolicy.isolateLtr(
             "L$ \(ObjectBuySheetLogic.formatLinden(balanceLinden))",
-            locale: locale)
+            locale: locale
+        )
     }
 
     /// Android ShellChromePrimitives region pair:
@@ -5861,19 +6117,21 @@ struct DesktopChromeRootView<Content: View>: View {
     private var enabled: Bool {
         Self.isEnabled(
             widthPt: widthPt,
-            desktopFloatersEnabled:
-                desktopFloatersEnabled)
+            desktopFloatersEnabled: desktopFloatersEnabled
+        )
     }
 
     private func route(_ action: DesktopMenuAction) {
         if DesktopShortcutSheetPolicy.presentsSheet(
-            for: action) {
+            for: action
+        ) {
             showingShortcutSheet = true
             return
         }
         if let command =
             DesktopMenuActionRoutingPolicy.command(
-                for: action) {
+                for: action
+            ) {
             shellCommandRouter.send(command)
         }
     }
@@ -5882,24 +6140,28 @@ struct DesktopChromeRootView<Content: View>: View {
         DesktopChromeHostView(
             state: DesktopChromeState(
                 enabled: enabled,
-                clockText: clockText),
+                clockText: clockText
+            ),
             telemetry: DesktopTelemetryPresentation(
                 balance: Self.balanceText(
                     balanceLinden: balanceLinden,
-                    isPrivacyShieldActive:
-                        isPrivacyShieldActive),
+                    isPrivacyShieldActive: isPrivacyShieldActive
+                ),
                 isConnected: isConnected,
                 regionName: Self.regionTelemetry(
                     regionName: regionName,
                     regionMaturity: regionMaturity,
-                    hideLocation: hideLocation).name,
+                    hideLocation: hideLocation
+                ).name,
                 regionMaturity: Self.regionTelemetry(
                     regionName: regionName,
                     regionMaturity: regionMaturity,
-                    hideLocation: hideLocation).maturity,
+                    hideLocation: hideLocation
+                ).maturity,
                 fps: fps,
                 clockText: clockText,
-                labels: .english),
+                labels: .english
+            ),
             onMenuAction: route,
             onToggleFloater: { id in
                 if let command =
@@ -5913,43 +6175,51 @@ struct DesktopChromeRootView<Content: View>: View {
             },
             onSendNearbyChat: { line in
                 if Self.shouldForwardNearbyChat(
-                    isConnected: isConnected) {
+                    isConnected: isConnected
+                ) {
                     onSendNearbyChat(line)
                 }
             },
-            content: content)
-            .background {
-                GeometryReader { geo in
-                    Color.clear.preference(
-                        key: DesktopChromeWidthPreferenceKey
-                            .self,
-                        value: Double(geo.size.width))
-                }
+            content: content
+        )
+        .background {
+            GeometryReader { geo in
+                Color.clear.preference(
+                    key: DesktopChromeWidthPreferenceKey
+                        .self,
+                    value: Double(geo.size.width)
+                )
             }
-            .onPreferenceChange(
-                DesktopChromeWidthPreferenceKey.self
-            ) { widthPt = $0 }
-            .task(id: enabled) {
-                guard DesktopModeGate.shouldRunClock(
-                    isDesktopMode: enabled) else {
-                    return
-                }
-                while !Task.isCancelled {
-                    clockText = Self.clockText(
-                        date: Date())
-                    try? await Task.sleep(
-                        nanoseconds: UInt64(
-                            DesktopModeGate
-                                .clockRefreshSeconds
-                                * 1_000_000_000))
-                }
+        }
+        .onPreferenceChange(
+            DesktopChromeWidthPreferenceKey.self
+        ) { widthPt = $0 }
+        .task(id: enabled) {
+            guard DesktopModeGate.shouldRunClock(
+                isDesktopMode: enabled
+            ) else {
+                return
             }
-            .sheet(isPresented: $showingShortcutSheet) {
-                DesktopShortcutSheetView(
-                    onClose: {
-                        showingShortcutSheet = false
-                    })
+            while !Task.isCancelled {
+                clockText = Self.clockText(
+                    date: Date()
+                )
+                try? await Task.sleep(
+                    nanoseconds: UInt64(
+                        DesktopModeGate
+                            .clockRefreshSeconds
+                            * 1_000_000_000
+                    )
+                )
             }
+        }
+        .sheet(isPresented: $showingShortcutSheet) {
+            DesktopShortcutSheetView(
+                onClose: {
+                    showingShortcutSheet = false
+                }
+            )
+        }
     }
 }
 
@@ -6016,7 +6286,8 @@ struct RezStudioPlanWizardRootView: View {
     private var canPresent: Bool {
         RezStudioPlanWizardRootPolicy.canPresent(
             isConnected: isConnected,
-            isBuildSurfaceActive: isBuildSurfaceActive)
+            isBuildSurfaceActive: isBuildSurfaceActive
+        )
     }
 
     var body: some View {
@@ -6030,7 +6301,8 @@ struct RezStudioPlanWizardRootView: View {
         }
         .disabled(!canPresent)
         .accessibilityIdentifier(
-            "rez-studio-plan-wizard-entry")
+            "rez-studio-plan-wizard-entry"
+        )
         .sheet(isPresented: $isPresented) {
             RezStudioPlanWizardSheetView(
                 labels: labels,
@@ -6041,19 +6313,22 @@ struct RezStudioPlanWizardRootView: View {
                 onRez: onRez,
                 onCancelRez: onCancelRez,
                 onDismiss: { isPresented = false },
-                onStatus: onStatus)
+                onStatus: onStatus
+            )
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background,
                RezStudioPlanWizardRootPolicy
                    .shouldWarnOnBackground(
-                       isWizardPresented: isPresented) {
+                       isWizardPresented: isPresented
+                   ) {
                 onStatus(
                     "Studio plan wizard backgrounded; "
                         + "rez state is owned by the "
                         + "coordinator and was not "
                         + "cancelled.",
-                    false)
+                    false
+                )
             }
         }
     }
@@ -6076,32 +6351,42 @@ struct PrivacyShieldHeaderPillView: View {
                         .accessibilityHidden(true)
                     Text(
                         PrivacyShieldBannerLabels
-                            .pillLabel(in: locale))
-                        .font(.subheadline.weight(.semibold))
-                        .lineLimit(1)
+                            .pillLabel(in: locale)
+                    )
+                    .linkpointFont(.subheadline, weight: .semibold)
+                    .lineLimit(1)
                 }
                 .padding(.horizontal, 10)
                 .frame(minWidth: 48, minHeight: 48)
                 .background(
                     Capsule().fill(
-                        Color.accentColor.opacity(0.18)))
+                        Color.accentColor.opacity(0.18)
+                    )
+                )
                 .overlay(
                     Capsule().stroke(
-                        Color.accentColor, lineWidth: 1))
+                        Color.accentColor, lineWidth: 1
+                    )
+                )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.linkpointFocusableCapsule)
             .accessibilityLabel(
                 PrivacyShieldBannerLabels
-                    .pillContentDescription(in: locale))
+                    .pillContentDescription(in: locale)
+            )
             .accessibilityValue(
                 PrivacyShieldBannerLabels
                     .pillStateDescription(
-                        state, in: locale))
+                        state, in: locale
+                    )
+            )
             .accessibilityHint(
                 PrivacyShieldBannerLabels
-                    .pillActionLabel(state, in: locale))
+                    .pillActionLabel(state, in: locale)
+            )
             .accessibilityIdentifier(
-                "topbar_privacy_shield_pill")
+                "topbar_privacy_shield_pill"
+            )
         }
     }
 }
@@ -6121,48 +6406,58 @@ struct PrivacyShieldScreenshotBannerView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(
                     PrivacyShieldBannerLabels
-                        .screenshotTitle(in: locale))
-                    .font(.subheadline.weight(.semibold))
+                        .screenshotTitle(in: locale)
+                )
+                .linkpointFont(.subheadline, weight: .semibold)
                 Text(
                     PrivacyShieldBannerLabels
-                        .screenshotBody(in: locale))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                        .screenshotBody(in: locale)
+                )
+                .linkpointFont(.caption)
+                .foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
             Button(
                 PrivacyShieldBannerLabels
                     .screenshotEnable(in: locale),
-                action: onEnable)
-                .font(.subheadline.weight(.semibold))
-                .frame(minHeight: 48)
-                .accessibilityIdentifier(
-                    "privacy_shield_screenshot_banner_enable")
+                action: onEnable
+            )
+            .linkpointFont(.subheadline, weight: .semibold)
+            .frame(minHeight: 48)
+            .accessibilityIdentifier(
+                "privacy_shield_screenshot_banner_enable"
+            )
             Button(action: onDismiss) {
                 Image(systemName: "xmark")
                     .frame(minWidth: 48, minHeight: 48)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.linkpointFocusable)
             .accessibilityLabel(
                 PrivacyShieldBannerLabels
-                    .dismiss(in: locale))
+                    .dismiss(in: locale)
+            )
             .accessibilityIdentifier(
-                "privacy_shield_screenshot_banner_dismiss")
+                "privacy_shield_screenshot_banner_dismiss"
+            )
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .frame(maxWidth: 460)
         .background(
             RoundedRectangle(cornerRadius: 12)
-                .fill(.regularMaterial))
+                .fill(.regularMaterial)
+        )
         .overlay(
             RoundedRectangle(cornerRadius: 12)
                 .stroke(
                     Color.accentColor.opacity(0.65),
-                    lineWidth: 1))
+                    lineWidth: 1
+                )
+        )
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(
-            "privacy_shield_screenshot_banner")
+            "privacy_shield_screenshot_banner"
+        )
     }
 }
 
@@ -6180,29 +6475,34 @@ struct PrivacyShieldRecordingLockedView: View {
                 .accessibilityHidden(true)
             Text(
                 PrivacyShieldBannerLabels
-                    .recordingLocked(in: locale))
-                .font(.caption)
+                    .recordingLocked(in: locale)
+            )
+            .linkpointFont(.caption)
             Spacer(minLength: 0)
             Button(action: onDismiss) {
                 Image(systemName: "xmark")
                     .frame(minWidth: 48, minHeight: 48)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.linkpointFocusable)
             .accessibilityLabel(
                 PrivacyShieldBannerLabels
-                    .dismiss(in: locale))
+                    .dismiss(in: locale)
+            )
             .accessibilityIdentifier(
-                "topbar_privacy_shield_recording_locked_dismiss")
+                "topbar_privacy_shield_recording_locked_dismiss"
+            )
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .frame(maxWidth: 460)
         .background(
             RoundedRectangle(cornerRadius: 12)
-                .fill(.regularMaterial))
+                .fill(.regularMaterial)
+        )
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(
-            "topbar_privacy_shield_recording_locked")
+            "topbar_privacy_shield_recording_locked"
+        )
     }
 }
 
@@ -6265,7 +6565,8 @@ struct StudioPlanPreflightSupplier {
             isGroupOwned: parcel.isGroupOwned,
             parcelFlags: Int64(flags),
             maxPrims: parcel.maxPrims,
-            totalPrims: parcel.totalPrims)
+            totalPrims: parcel.totalPrims
+        )
     }
 
     func preflight(
@@ -6279,11 +6580,13 @@ struct StudioPlanPreflightSupplier {
             groups: groups.map {
                 StudioPlanPreflightGroup(
                     id: $0.id,
-                    powers: Int64(bitPattern: $0.powers))
+                    powers: Int64(bitPattern: $0.powers)
+                )
             },
             rlvaAllowsRez: rlvaAllowsRez,
             requiredPrims: plan.prims.count,
-            isGodlike: isGodlike)
+            isGodlike: isGodlike
+        )
     }
 
     /// Closure in the exact s1802 shape, capturing this
@@ -6338,7 +6641,8 @@ final class StudioPlanRezSessionSupplier {
     /// in the scene; caller filters its candidate seam.
     var rootLocalIds: () -> [Int64]
     var applyPrim: (
-        (Int64, StudioPlanPrimBody, SIMD3<Float>) -> Void)?
+        (Int64, StudioPlanPrimBody, SIMD3<Float>) -> Void
+    )?
     /// Matched-prim deselect signal (Android
     /// `MatchedRezzedPrim.needsDeselect`): true when the
     /// match was create-selected or inspected while
@@ -6362,22 +6666,22 @@ final class StudioPlanRezSessionSupplier {
             -> StudioPlanPreflightResult?)? = nil,
         createPrim: @escaping (
             PrimCreationPreset, SIMD3<Float>,
-            SIMD3<Float>) -> Bool,
+            SIMD3<Float>
+        ) -> Bool,
         rootLocalIds: @escaping () -> [Int64],
         applyPrim: ((Int64, StudioPlanPrimBody,
-            SIMD3<Float>) -> Void)? = nil,
-        needsDeselect: @escaping (Int64) -> Bool = {
-            _ in false
+                     SIMD3<Float>) -> Void)? = nil,
+        needsDeselect: @escaping (Int64) -> Bool = { _ in false
         },
-        deselectObject: @escaping (Int64) -> Void = {
-            _ in
+        deselectObject: @escaping (Int64) -> Void = { _ in
         },
         linkObjects: @escaping ([Int64]) -> Bool,
         pollIntervalMs: Int = 250,
         timeoutMs: Int = 10_000,
         sleepMs: @escaping (Int) async -> Void = { ms in
             try? await Task.sleep(
-                for: .milliseconds(ms))
+                for: .milliseconds(ms)
+            )
         }
     ) {
         self.anchor = anchor
@@ -6418,7 +6722,8 @@ final class StudioPlanRezSessionSupplier {
         SIMD3<Float>(
             min(max(anchor.x + offset.x, 0), 256),
             min(max(anchor.y + offset.y, 0), 256),
-            min(max(anchor.z + offset.z, 0), 4096))
+            min(max(anchor.z + offset.z, 0), 4096)
+        )
     }
 
     static func rootFirst(
@@ -6426,7 +6731,8 @@ final class StudioPlanRezSessionSupplier {
     ) -> [Int64] {
         guard !localIds.isEmpty else { return [] }
         let root = min(
-            max(rootIndex, 0), localIds.count - 1)
+            max(rootIndex, 0), localIds.count - 1
+        )
         return [localIds[root]] + localIds.enumerated()
             .filter { $0.offset != root }
             .map(\.element)
@@ -6436,8 +6742,7 @@ final class StudioPlanRezSessionSupplier {
         plan: StudioPlan,
         uploadLocalTextures: Bool,
         prequoted: StudioPlanTextureQuoteSummary?,
-        onProgress: @escaping
-            (StudioPlanRezProgress) -> Void = { _ in }
+        onProgress: @escaping (StudioPlanRezProgress) -> Void = { _ in }
     ) async -> StudioPlanRezOutcome {
         _ = prequoted
         if let preflight,
@@ -6448,7 +6753,8 @@ final class StudioPlanRezSessionSupplier {
            !plan.referencedLocalTextureIds().isEmpty {
             return .failed(
                 rezzedCount: 0, localIds: [],
-                failure: .unexpectedError)
+                failure: .unexpectedError
+            )
         }
         let totalSteps = plan.prims.count
             + (plan.prims.count >= 2 ? 1 : 0)
@@ -6457,16 +6763,18 @@ final class StudioPlanRezSessionSupplier {
             if cancelRequested || Task.isCancelled {
                 return .cancelled(
                     rezzedCount: rezzed.count,
-                    localIds: rezzed)
+                    localIds: rezzed
+                )
             }
             if !isConnected() {
                 return .interrupted(
                     rezzedCount: rezzed.count,
                     localIds: rezzed,
-                    interruption:
-                        .disconnectedAfterRezzingPrims(
-                            rezzedCount: rezzed.count,
-                            totalPrims: plan.prims.count))
+                    interruption: .disconnectedAfterRezzingPrims(
+                        rezzedCount: rezzed.count,
+                        totalPrims: plan.prims.count
+                    )
+                )
             }
             onProgress(StudioPlanRezProgress(
                 phase: .rezzingPrims,
@@ -6474,23 +6782,29 @@ final class StudioPlanRezSessionSupplier {
                 totalSteps: totalSteps,
                 rezzedPrimsCount: rezzed.count,
                 totalPrimsCount: plan.prims.count,
-                activeLabel: prim.name))
+                activeLabel: prim.name
+            ))
             let known = Set(rootLocalIds())
             let target = Self.targetPosition(
                 anchor: anchor,
-                offset: prim.positionOffset)
+                offset: prim.positionOffset
+            )
             guard createPrim(
                 Self.creationPreset(for: prim.preset),
                 target,
                 SIMD3<Float>(
                     prim.scale.x, prim.scale.y,
-                    prim.scale.z))
+                    prim.scale.z
+                )
+            )
             else {
                 return .failed(
                     rezzedCount: rezzed.count,
                     localIds: rezzed,
                     failure: .rezBlockedBySession(
-                        primName: prim.name))
+                        primName: prim.name
+                    )
+                )
             }
             var matched: Int64?
             var elapsedMs = 0
@@ -6503,15 +6817,17 @@ final class StudioPlanRezSessionSupplier {
                 if cancelRequested || Task.isCancelled {
                     return .cancelled(
                         rezzedCount: rezzed.count,
-                        localIds: rezzed)
+                        localIds: rezzed
+                    )
                 }
                 if !isConnected() {
                     return .interrupted(
                         rezzedCount: rezzed.count,
                         localIds: rezzed,
-                        interruption:
-                            .disconnectedAwaitingObjectUpdate(
-                                primName: prim.name))
+                        interruption: .disconnectedAwaitingObjectUpdate(
+                            primName: prim.name
+                        )
+                    )
                 }
                 if elapsedMs >= timeoutMs { break }
                 let stepMs = max(1, pollIntervalMs)
@@ -6523,7 +6839,9 @@ final class StudioPlanRezSessionSupplier {
                     rezzedCount: rezzed.count,
                     localIds: rezzed,
                     failure: .objectUpdateTimedOut(
-                        primName: prim.name))
+                        primName: prim.name
+                    )
+                )
             }
             rezzed.append(matched)
             applyPrim?(matched, prim, target)
@@ -6538,15 +6856,17 @@ final class StudioPlanRezSessionSupplier {
             if cancelRequested || Task.isCancelled {
                 return .cancelled(
                     rezzedCount: rezzed.count,
-                    localIds: rezzed)
+                    localIds: rezzed
+                )
             }
             if !isConnected() {
                 return .interrupted(
                     rezzedCount: rezzed.count,
                     localIds: rezzed,
-                    interruption:
-                        .disconnectedBeforeLinking(
-                            rezzedCount: rezzed.count))
+                    interruption: .disconnectedBeforeLinking(
+                        rezzedCount: rezzed.count
+                    )
+                )
             }
             onProgress(StudioPlanRezProgress(
                 phase: .linking,
@@ -6554,13 +6874,16 @@ final class StudioPlanRezSessionSupplier {
                 totalSteps: totalSteps,
                 rezzedPrimsCount: rezzed.count,
                 totalPrimsCount: plan.prims.count,
-                activeLabel: plan.name))
+                activeLabel: plan.name
+            ))
             linked = linkObjects(Self.rootFirst(
-                rezzed, rootIndex: plan.rootIndex))
+                rezzed, rootIndex: plan.rootIndex
+            ))
         }
         return .completed(
             rezzedCount: rezzed.count, linked: linked,
-            uploadedTexturesCount: 0, localIds: rezzed)
+            uploadedTexturesCount: 0, localIds: rezzed
+        )
     }
 
     /// Closures in the exact s1802 shape.
@@ -6571,7 +6894,8 @@ final class StudioPlanRezSessionSupplier {
         { plan, upload, quote, progress in
             await self.rez(
                 plan: plan, uploadLocalTextures: upload,
-                prequoted: quote, onProgress: progress)
+                prequoted: quote, onProgress: progress
+            )
         }
     }
 
@@ -6639,21 +6963,15 @@ struct StudioPlanPrimApplier {
         (Int64, TextureEntry) -> Bool
 
     init(
-        updateShape: @escaping
-            (Int64, BuildStudioPrimShapeDraft) -> Bool,
-        updateTransform: @escaping
-            (Int64, BuildStudioObjectTransform) -> Bool,
+        updateShape: @escaping (Int64, BuildStudioPrimShapeDraft) -> Bool,
+        updateTransform: @escaping (Int64, BuildStudioObjectTransform) -> Bool,
         setName: @escaping (Int64, String) -> Bool,
-        setDescription: @escaping
-            (Int64, String) -> Bool,
-        updateFlags: @escaping
-            (Int64, BuildStudioObjectFlags) -> Bool,
-        updateExtraParams: @escaping
-            (Int64, Int, Bool, [UInt8]) -> Bool = {
-                _, _, _, _ in false
-            },
-        updateTextureEntry: @escaping
-            (Int64, TextureEntry) -> Bool = { _, _ in false }
+        setDescription: @escaping (Int64, String) -> Bool,
+        updateFlags: @escaping (Int64, BuildStudioObjectFlags) -> Bool,
+        updateExtraParams: @escaping (Int64, Int, Bool, [UInt8]) -> Bool = { _, _, _, _ in
+            false
+        },
+        updateTextureEntry: @escaping (Int64, TextureEntry) -> Bool = { _, _ in false }
     ) {
         self.updateShape = updateShape
         self.updateTransform = updateTransform
@@ -6668,47 +6986,50 @@ struct StudioPlanPrimApplier {
         self.init(
             updateShape: { [weak store] localId, shape in
                 store?.updateObjectShape(
-                    localId: localId, shape: shape)
+                    localId: localId, shape: shape
+                )
                     ?? false
             },
-            updateTransform: {
-                [weak store] localId, transform in
+            updateTransform: { [weak store] localId, transform in
                 store?.updateObjectTransform(
                     localId: localId,
-                    transform: transform) ?? false
+                    transform: transform
+                ) ?? false
             },
             setName: { [weak store] localId, name in
                 store?.setObjectName(
-                    localId: localId, name: name)
+                    localId: localId, name: name
+                )
                     ?? false
             },
-            setDescription: {
-                [weak store] localId, description in
+            setDescription: { [weak store] localId, description in
                 store?.setObjectDescription(
                     localId: localId,
-                    description: description) ?? false
+                    description: description
+                ) ?? false
             },
             updateFlags: { [weak store] localId, flags in
                 store?.updateObjectFlags(
-                    localId: localId, flags: flags)
+                    localId: localId, flags: flags
+                )
                     ?? false
             },
-            updateExtraParams: {
-                [weak store] localId, paramType,
-                inUse, data in
+            updateExtraParams: { [weak store] localId, paramType, inUse, data in
                 store?.updateObjectExtraParams(
                     localId: localId,
                     paramType: paramType,
-                    inUse: inUse, data: data) ?? false
+                    inUse: inUse, data: data
+                ) ?? false
             },
-            updateTextureEntry: {
-                [weak store] localId, entry in
+            updateTextureEntry: { [weak store] localId, entry in
                 // Whole-entry apply: the bridge ignores
                 // faceIndex and sanitizes local UUIDs.
                 store?.applyLegacyObjectTexture(
                     localId: localId, faceIndex: -1,
-                    textureEntry: entry) ?? false
-            })
+                    textureEntry: entry
+                ) ?? false
+            }
+        )
     }
 
     static func shapeDraft(
@@ -6733,7 +7054,8 @@ struct StudioPlanPrimApplier {
             profileBegin: params.profileBegin,
             profileEnd: params.profileEnd,
             holeSizeX: params.pathScaleX,
-            holeSizeY: params.pathScaleY)
+            holeSizeY: params.pathScaleY
+        )
     }
 
     static func objectFlags(
@@ -6744,7 +7066,8 @@ struct StudioPlanPrimApplier {
             physical: prim.flags.usePhysics,
             temporary: prim.flags.isTemporary,
             phantom: prim.flags.isPhantom,
-            castsShadows: prim.flags.castShadows)
+            castsShadows: prim.flags.castShadows
+        )
     }
 
     static func transform(
@@ -6763,17 +7086,21 @@ struct StudioPlanPrimApplier {
                 ix: rotation.x * inverse,
                 iy: rotation.y * inverse,
                 iz: rotation.z * inverse,
-                r: rotation.w * inverse)
+                r: rotation.w * inverse
+            )
         } else {
             quaternion = simd_quatf(
-                ix: 0, iy: 0, iz: 0, r: 1)
+                ix: 0, iy: 0, iz: 0, r: 1
+            )
         }
         return BuildStudioObjectTransform(
             position: target,
             rotation: quaternion,
             scale: SIMD3<Float>(
                 prim.scale.x, prim.scale.y,
-                prim.scale.z))
+                prim.scale.z
+            )
+        )
     }
 
     static func lightParams(
@@ -6786,7 +7113,8 @@ struct StudioPlanPrimApplier {
             intensity: Double(light.intensity),
             radius: Double(light.radius),
             falloff: Double(light.falloff),
-            cutoff: Double(light.cutoff))
+            cutoff: Double(light.cutoff)
+        )
     }
 
     static func lightImageParams(
@@ -6796,7 +7124,8 @@ struct StudioPlanPrimApplier {
             texture: image.texture,
             fov: Double(image.fov),
             focus: Double(image.focus),
-            ambiance: Double(image.ambiance))
+            ambiance: Double(image.ambiance)
+        )
     }
 
     static func flexibleParams(
@@ -6811,7 +7140,9 @@ struct StudioPlanPrimApplier {
             force: CameraVec3(
                 x: flexible.force.x,
                 y: flexible.force.y,
-                z: flexible.force.z))
+                z: flexible.force.z
+            )
+        )
     }
 
     static func faceAppearance(
@@ -6830,7 +7161,8 @@ struct StudioPlanPrimApplier {
             bump: face.bumpiness,
             shiny: face.shininess,
             hasMedia: face.hasMedia,
-            texGen: face.texGen)
+            texGen: face.texGen
+        )
     }
 
     static func textureEntry(
@@ -6838,10 +7170,12 @@ struct StudioPlanPrimApplier {
     ) -> TextureEntry {
         TextureEntry(
             defaultFace: faceAppearance(
-                for: textures.defaultFace),
+                for: textures.defaultFace
+            ),
             faces: textures.faces.mapValues {
                 faceAppearance(for: $0)
-            })
+            }
+        )
     }
 
     @discardableResult
@@ -6851,15 +7185,19 @@ struct StudioPlanPrimApplier {
         target: SIMD3<Float>
     ) -> Bool {
         let shapeOk = updateShape(
-            localId, Self.shapeDraft(for: prim))
+            localId, Self.shapeDraft(for: prim)
+        )
         let transformOk = updateTransform(
             localId,
-            Self.transform(for: prim, target: target))
+            Self.transform(for: prim, target: target)
+        )
         let nameOk = setName(localId, prim.name)
         let descriptionOk = setDescription(
-            localId, prim.description)
+            localId, prim.description
+        )
         let flagsOk = updateFlags(
-            localId, Self.objectFlags(for: prim))
+            localId, Self.objectFlags(for: prim)
+        )
         // Android kt:1095-1107: light, spotlight-only
         // lightImage, flexible -- each only when the
         // plan section is present, all dispatched.
@@ -6870,21 +7208,25 @@ struct StudioPlanPrimApplier {
                 BuildStudioExtraParamType.light, true,
                 BuildStudioFeaturesDraft(
                     lightEnabled: true,
-                    light: Self.lightParams(for: light))
-                    .encodedLightBytes())
+                    light: Self.lightParams(for: light)
+                )
+                .encodedLightBytes()
+            )
             featuresOk = ok && featuresOk
         }
         if let image = prim.lightImage,
-            image.isSpotlight
-        {
+           image.isSpotlight {
             let ok = updateExtraParams(
                 localId,
                 BuildStudioExtraParamType.lightImage,
                 true,
                 BuildStudioFeaturesDraft(
                     lightImage: Self.lightImageParams(
-                        for: image))
-                    .encodedLightImageBytes())
+                        for: image
+                    )
+                )
+                .encodedLightImageBytes()
+            )
             featuresOk = ok && featuresOk
         }
         if let flexible = prim.flexible {
@@ -6895,8 +7237,11 @@ struct StudioPlanPrimApplier {
                 BuildStudioFeaturesDraft(
                     flexibleEnabled: true,
                     flexible: Self.flexibleParams(
-                        for: flexible))
-                    .encodedFlexibleBytes())
+                        for: flexible
+                    )
+                )
+                .encodedFlexibleBytes()
+            )
             featuresOk = ok && featuresOk
         }
         // Android kt:1884-1888: texture entry after
@@ -6905,7 +7250,8 @@ struct StudioPlanPrimApplier {
         if let textures = prim.textures {
             texturesOk = updateTextureEntry(
                 localId,
-                Self.textureEntry(for: textures))
+                Self.textureEntry(for: textures)
+            )
         }
         return shapeOk && transformOk && nameOk
             && descriptionOk && flagsOk && featuresOk
@@ -6919,7 +7265,8 @@ struct StudioPlanPrimApplier {
         { localId, prim, target in
             _ = self.apply(
                 localId: localId, prim: prim,
-                target: target)
+                target: target
+            )
         }
     }
 }
@@ -6994,10 +7341,10 @@ struct RezStudioPlanWizardClosures {
             onQuote: onQuote,
             onRez: onRez,
             onCancelRez: onCancelRez,
-            onStatus: onStatus)
+            onStatus: onStatus
+        )
     }
 }
-
 
 /// Mirror cycle 962: scene-adapter caller factory --
 /// the owed builder that turns live store/scene seams
@@ -7047,12 +7394,8 @@ enum RezStudioPlanWizardSceneAdapter {
         rlvaAllowsRez: Bool,
         isGodlike: Bool = false,
         scenePrims: @escaping () -> [WorldRenderPrim],
-        needsDeselect: @escaping (Int64) -> Bool = {
-            _ in false
-        },
-        deselectObject: @escaping (Int64) -> Void = {
-            _ in
-        }
+        needsDeselect: @escaping (Int64) -> Bool = { _ in false },
+        deselectObject: @escaping (Int64) -> Void = { _ in }
     ) -> RezStudioPlanWizardClosures {
         let preflight = StudioPlanPreflightSupplier(
             isConnected: store.isConnected,
@@ -7061,7 +7404,8 @@ enum RezStudioPlanWizardSceneAdapter {
             activeGroupId: activeGroupId,
             groups: groups,
             rlvaAllowsRez: rlvaAllowsRez,
-            isGodlike: isGodlike)
+            isGodlike: isGodlike
+        )
         let rez = StudioPlanRezSessionSupplier(
             anchor: anchor,
             isConnected: { [weak store] in
@@ -7070,7 +7414,8 @@ enum RezStudioPlanWizardSceneAdapter {
             createPrim: { [weak store] preset, pos, scale in
                 store?.createPrim(
                     preset: preset, at: pos,
-                    scale: scale) ?? false
+                    scale: scale
+                ) ?? false
             },
             rootLocalIds: {
                 rootLocalIds(from: scenePrims())
@@ -7080,7 +7425,8 @@ enum RezStudioPlanWizardSceneAdapter {
             linkObjects: { [weak store] localIds in
                 store?.linkObjects(localIds: localIds)
                     ?? false
-            })
+            }
+        )
         return RezStudioPlanWizardClosures(
             preflight: preflight,
             rez: rez,
@@ -7091,8 +7437,10 @@ enum RezStudioPlanWizardSceneAdapter {
                 }
                 return try await store
                     .quoteStudioPlanLocalTextures(
-                        plan: plan)
-            })
+                        plan: plan
+                    )
+            }
+        )
     }
 
     /// Session 1825: host entry point -- nil anchor
@@ -7121,7 +7469,8 @@ enum RezStudioPlanWizardSceneAdapter {
             groups: groups,
             rlvaAllowsRez: rlvaAllowsRez,
             isGodlike: isGodlike,
-            scenePrims: scenePrims)
+            scenePrims: scenePrims
+        )
     }
 }
 
@@ -7138,6 +7487,7 @@ enum DesktopShortcutSheetPolicy {
     static func rowIdentifier(_ id: String) -> String {
         "desktop_shortcut_" + id
     }
+
     static func sectionIdentifier(
         _ group: DesktopShortcutSheetGroup
     ) -> String {
@@ -7175,54 +7525,61 @@ struct DesktopShortcutSheetView: View {
     var onClose: () -> Void = {}
 
     var body: some View {
-        NavigationStack {
-            List {
-                ForEach(
-                    DesktopShortcutSheetItem.sections(
-                        items: items),
-                    id: \.group
-                ) { section in
-                    Section {
-                        ForEach(section.items, id: \.id) { item in
-                            HStack(spacing: 12) {
-                                Text(item.labelKey.key)
-                                Spacer(minLength: 12)
-                                Text(item.chordDisplay)
-                                    .font(.system(
-                                        .body,
-                                        design: .monospaced))
-                                    .foregroundStyle(.secondary)
-                            }
-                            .frame(minHeight: DesktopShortcutSheetPolicy.rowMinHeight)
-                            .accessibilityElement(children: .combine)
-                            .accessibilityIdentifier(
-                                DesktopShortcutSheetPolicy.rowIdentifier(item.id))
+        List {
+            ForEach(
+                DesktopShortcutSheetItem.sections(
+                    items: items
+                ),
+                id: \.group
+            ) { section in
+                Section {
+                    ForEach(section.items, id: \.id) { item in
+                        HStack(spacing: 12) {
+                            Text(item.labelKey.key)
+                            Spacer(minLength: 12)
+                            Text(item.chordDisplay)
+                                .font(.system(
+                                    .body,
+                                    design: .monospaced
+                                ))
+                                .foregroundStyle(.secondary)
                         }
-                    } header: {
-                        Text(section.group.labelKey.key)
-                            .accessibilityIdentifier(
-                                DesktopShortcutSheetPolicy.sectionIdentifier(section.group))
+                        .frame(minHeight: DesktopShortcutSheetPolicy.rowMinHeight)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier(
+                            DesktopShortcutSheetPolicy.rowIdentifier(item.id)
+                        )
                     }
-                }
-            }
-            .navigationTitle(Text(
-                L10n.Shell.Desktop.menuItemHelpShortcuts.key))
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button {
-                        onClose()
-                    } label: {
-                        Text(L10n.Common.close.key)
-                            .frame(
-                                minWidth: DesktopShortcutSheetPolicy.rowMinHeight,
-                                minHeight: DesktopShortcutSheetPolicy.rowMinHeight)
-                    }
-                    .accessibilityIdentifier(
-                        DesktopShortcutSheetPolicy.closeIdentifier)
+                } header: {
+                    Text(section.group.labelKey.key)
+                        .accessibilityIdentifier(
+                            DesktopShortcutSheetPolicy.sectionIdentifier(section.group)
+                        )
                 }
             }
         }
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button {
+                    onClose()
+                } label: {
+                    Text(L10n.Common.close.key)
+                        .frame(
+                            minWidth: DesktopShortcutSheetPolicy.rowMinHeight,
+                            minHeight: DesktopShortcutSheetPolicy.rowMinHeight
+                        )
+                }
+                .accessibilityIdentifier(
+                    DesktopShortcutSheetPolicy.closeIdentifier
+                )
+            }
+        }
+        .linkpointSheetChrome(
+            title: L10n.Shell.Desktop.menuItemHelpShortcuts,
+            showsDismissButton: false
+        )
         .accessibilityIdentifier(
-            DesktopShortcutSheetPolicy.sheetIdentifier)
+            DesktopShortcutSheetPolicy.sheetIdentifier
+        )
     }
 }

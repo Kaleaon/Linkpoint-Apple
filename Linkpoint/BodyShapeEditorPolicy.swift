@@ -105,11 +105,12 @@ enum BodyShapeEditorPolicy {
         var inBadRun = false
         for scalar in (shapeName ?? "")
             .trimmingCharacters(
-                in: .whitespacesAndNewlines)
+                in: .whitespacesAndNewlines
+            )
             .unicodeScalars {
-            let allowed = (65...90).contains(scalar.value)
-                || (97...122).contains(scalar.value)
-                || (48...57).contains(scalar.value)
+            let allowed = (65 ... 90).contains(scalar.value)
+                || (97 ... 122).contains(scalar.value)
+                || (48 ... 57).contains(scalar.value)
                 || scalar == "." || scalar == "_"
                 || scalar == "-"
             if allowed {
@@ -133,7 +134,6 @@ enum BodyShapeEditorPolicy {
         return resolved.lowercased().hasSuffix(".xml")
             ? resolved : resolved + ".xml"
     }
-
 
     /// Ordered categories; SLIDER_CATEGORIES aliases this.
     static let shapeCategories = [
@@ -486,7 +486,8 @@ extension BodyShapeEditorPolicy {
     ) -> Bool {
         if preview.sexChanges
             && !selectedCategories.contains(
-                genderCategory(in: sliders)) {
+                genderCategory(in: sliders)
+            ) {
             return preview.beforeIsMale
         }
         return preview.afterIsMale
@@ -505,7 +506,8 @@ extension BodyShapeEditorPolicy {
         effectiveIsMale(
             preview: preview,
             selectedCategories: selectedCategories,
-            sliders: sliders) != preview.beforeIsMale
+            sliders: sliders
+        ) != preview.beforeIsMale
     }
 
     /// Changed diffs filtered to the effective sex,
@@ -522,7 +524,8 @@ extension BodyShapeEditorPolicy {
         let target = effectiveIsMale(
             preview: preview,
             selectedCategories: selectedCategories,
-            sliders: sliders)
+            sliders: sliders
+        )
         var result: [(String, [ShapeImportSliderDiff])] = []
         for category in shapeCategories {
             guard let diffs = preview.changedByCategory[category]
@@ -551,8 +554,9 @@ extension BodyShapeEditorPolicy {
         for entry in effectiveChangedByCategory(
             preview: preview,
             selectedCategories: selectedCategories,
-            sliders: sliders)
-        where selectedCategories.contains(entry.category) {
+            sliders: sliders
+        )
+            where selectedCategories.contains(entry.category) {
             for diff in entry.diffs {
                 filtered[diff.spec.id] = diff.importedFloat
             }
@@ -577,7 +581,8 @@ extension BodyShapeEditorPolicy {
         if out.count < standardParamCount {
             out += [UInt8](
                 repeating: 0,
-                count: standardParamCount - out.count)
+                count: standardParamCount - out.count
+            )
         }
         for spec in sliders {
             guard let value = imported[spec.id],
@@ -585,9 +590,11 @@ extension BodyShapeEditorPolicy {
                   out.indices.contains(spec.paramIndex)
             else { continue }
             let normalized = wearableFloatToNormalized(
-                spec: spec, value: value)
+                spec: spec, value: value
+            )
             out[spec.paramIndex] = UInt8(min(max(
-                Int((normalized * 255).rounded()), 0), 255))
+                Int((normalized * 255).rounded()), 0
+            ), 255))
         }
         return out
     }
@@ -629,6 +636,7 @@ extension ShapeImportSliderDiff {
     var beforePercent: Int {
         min(max(Int((beforeNormalized * 100).rounded()), 0), 100)
     }
+
     var afterPercent: Int {
         min(max(Int((afterNormalized * 100).rounded()), 0), 100)
     }
@@ -651,7 +659,8 @@ extension ShapeImportSliderDiff {
             let metres = -2.0 + normalized * 4.0
             return AccessibleControlsDefaults
                 .formatSignedMeters(
-                    abs(metres) < 0.016 ? 0 : metres)
+                    abs(metres) < 0.016 ? 0 : metres
+                )
         }
         return "\(isAfter ? afterPercent : beforePercent)%"
     }
@@ -705,7 +714,7 @@ extension BodyShapeEditorPolicy {
             sliders.contains { $0.category == category }
         }
         for spec in sliders
-        where !orderedCategories.contains(spec.category) {
+            where !orderedCategories.contains(spec.category) {
             orderedCategories.append(spec.category)
         }
 
@@ -715,12 +724,15 @@ extension BodyShapeEditorPolicy {
         for category in orderedCategories {
             for spec in sliders where spec.category == category {
                 guard matchesAvatarSex(
-                    spec: spec, isMale: afterIsMale)
+                    spec: spec, isMale: afterIsMale
+                )
                 else { continue }
                 let beforeNormalized = readSlider(
-                    visualParams: currentParams, spec: spec)
+                    visualParams: currentParams, spec: spec
+                )
                 let beforeByte = min(max(
-                    Int((beforeNormalized * 255).rounded()), 0), 255)
+                    Int((beforeNormalized * 255).rounded()), 0
+                ), 255)
                 guard let importedFloat = importedParams[spec.id],
                       importedFloat.isFinite
                 else {
@@ -728,18 +740,23 @@ extension BodyShapeEditorPolicy {
                     continue
                 }
                 let clamped = min(
-                    max(importedFloat, spec.valueMin), spec.valueMax)
+                    max(importedFloat, spec.valueMin), spec.valueMax
+                )
                 let afterNormalized = wearableFloatToNormalized(
-                    spec: spec, value: clamped)
+                    spec: spec, value: clamped
+                )
                 let afterByte = min(max(
-                    Int((afterNormalized * 255).rounded()), 0), 255)
+                    Int((afterNormalized * 255).rounded()), 0
+                ), 255)
                 if beforeByte != afterByte {
                     grouped[category, default: []].append(
                         ShapeImportSliderDiff(
                             spec: spec,
                             importedFloat: clamped,
                             beforeNormalized: beforeNormalized,
-                            afterNormalized: afterNormalized))
+                            afterNormalized: afterNormalized
+                        )
+                    )
                     totalChanged += 1
                 } else {
                     unchanged += 1
@@ -748,7 +765,8 @@ extension BodyShapeEditorPolicy {
         }
 
         let trimmedName = fileName.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         return ShapeImportDiffPreview(
             fileName: trimmedName.isEmpty ? "shape.xml" : fileName,
             archetypeName: archetypeName,
@@ -761,10 +779,11 @@ extension BodyShapeEditorPolicy {
             sexPreview: ShapeImportSexPreview(
                 beforeIsMale: beforeIsMale,
                 afterIsMale: afterIsMale,
-                changedByCategory: grouped))
+                changedByCategory: grouped
+            )
+        )
     }
 }
-
 
 // Mirror cycle 949 (iOS): XML shape-import preview sheet
 // policy + view consumer, queued since c944-c946.
@@ -822,12 +841,12 @@ enum ShapeXmlImportSheetPolicy {
         guard BodyShapeEditorPolicy.effectiveSexChanges(
             preview: preview.sexPreview,
             selectedCategories: selectedCategories,
-            sliders: sliders)
+            sliders: sliders
+        )
         else { return .none }
         return preview.afterIsMale ? .toMale : .toFemale
     }
 }
-
 
 // Session 1807 (iOS): shape-XML import codec, the
 // parse half owed since c946/c949 (sheet + preview
@@ -904,22 +923,25 @@ enum ShapeXmlCodec {
         if padded.count < standard {
             padded += [UInt8](
                 repeating: 128,
-                count: standard - padded.count)
+                count: standard - padded.count
+            )
             for spec in sliders
-            where spec.paramIndex >= visualParams.count
+                where spec.paramIndex >= visualParams.count
                 && padded.indices.contains(spec.paramIndex) {
                 let fallback = spec.defaultNormalized
                     .isFinite ? spec.defaultNormalized : 0.5
                 let norm = min(max(fallback, 0), 1)
                 padded[spec.paramIndex] = UInt8(
-                    min(max((norm * 255).rounded(), 0), 255))
+                    min(max((norm * 255).rounded(), 0), 255)
+                )
             }
         }
         let clean = archetypeName
             .replacingOccurrences(of: "\r", with: " ")
             .replacingOccurrences(of: "\n", with: " ")
             .trimmingCharacters(
-                in: .whitespacesAndNewlines)
+                in: .whitespacesAndNewlines
+            )
         let name = clean.isEmpty
             ? defaultArchetypeName : clean
         var out = "<?xml version=\"1.0\" encoding=\"UTF-8\""
@@ -928,7 +950,8 @@ enum ShapeXmlCodec {
             + formatVersion + "\">\n"
         out += "  <archetype name=\""
             + XmlSupportPolicy.escapeXml(
-                name, escapeQuotes: true)
+                name, escapeQuotes: true
+            )
             + "\">\n"
         var seen: Set<Int> = []
         for spec in sliders {
@@ -936,19 +959,24 @@ enum ShapeXmlCodec {
                   padded.indices.contains(spec.paramIndex)
             else { continue }
             let normalized = Double(
-                padded[spec.paramIndex]) / 255.0
+                padded[spec.paramIndex]
+            ) / 255.0
             let raw = spec.valueMin + normalized
                 * (spec.valueMax - spec.valueMin)
             let clamped = min(
-                max(raw, spec.valueMin), spec.valueMax)
+                max(raw, spec.valueMin), spec.valueMax
+            )
             let u8 = Int(min(max(
                 (BodyShapeEditorPolicy
                     .wearableFloatToNormalized(
-                        spec: spec, value: clamped)
-                    * 255).rounded(), 0), 255))
+                        spec: spec, value: clamped
+                    )
+                    * 255).rounded(), 0
+            ), 255))
             out += "    <param id=\"\(spec.id)\" name=\""
                 + XmlSupportPolicy.escapeXml(
-                    spec.label, escapeQuotes: true)
+                    spec.label, escapeQuotes: true
+                )
                 + "\" value=\""
                 + formatXmlFloat(clamped)
                 + "\" u8=\"\(u8)\" type=\"f32\""
@@ -967,7 +995,8 @@ enum ShapeXmlCodec {
         let formatted = String(
             format: "%.6f",
             locale: Locale(identifier: "en_US_POSIX"),
-            value)
+            value
+        )
         return formatted == "-0.000000"
             ? "0.000000" : formatted
     }
@@ -976,7 +1005,8 @@ enum ShapeXmlCodec {
         _ xml: String, sliders: [ShapeSliderSpec]
     ) -> ShapeXmlImportResult {
         if xml.trimmingCharacters(
-            in: .whitespacesAndNewlines).isEmpty {
+            in: .whitespacesAndNewlines
+        ).isEmpty {
             return .failure(.emptyInput)
         }
         return importXml(Data(xml.utf8), sliders: sliders)
@@ -1004,7 +1034,8 @@ enum ShapeXmlCodec {
             .hardenedParser(data: Data(bytes))
         else { return .failure(.malformed) }
         let delegate = ShapeXmlParserDelegate(
-            sliders: sliders)
+            sliders: sliders
+        )
         parser.delegate = delegate
         guard parser.parse(), !delegate.parseFailed else {
             return .failure(.malformed)
@@ -1029,9 +1060,9 @@ enum ShapeXmlCodec {
         return .success(ShapeXmlImportSuccess(
             archetypeName: delegate.archetypeName,
             parameters: delegate.parameters,
-            skippedNonShapeCount:
-                delegate.skippedNonShapeCount,
-            clampedParamIds: delegate.clampedParamIds))
+            skippedNonShapeCount: delegate.skippedNonShapeCount,
+            clampedParamIds: delegate.clampedParamIds
+        ))
     }
 }
 
@@ -1053,14 +1084,16 @@ private final class ShapeXmlParserDelegate:
     init(sliders: [ShapeSliderSpec]) {
         slidersById = Dictionary(
             sliders.map { ($0.id, $0) },
-            uniquingKeysWith: { first, _ in first })
+            uniquingKeysWith: { first, _ in first }
+        )
     }
 
     private func cleanName(
         _ raw: String?
     ) -> String? {
         let trimmed = (raw ?? "").trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         return trimmed.isEmpty ? nil : trimmed
     }
 
@@ -1076,12 +1109,14 @@ private final class ShapeXmlParserDelegate:
             rootName = elementName
             rootVersion = (attributeDict["version"] ?? "")
                 .trimmingCharacters(
-                    in: .whitespacesAndNewlines)
+                    in: .whitespacesAndNewlines
+                )
             if elementName == "archetype" {
                 archetypeDepth = 1
                 archetypeFound = true
                 archetypeName = cleanName(
-                    attributeDict["name"])
+                    attributeDict["name"]
+                )
             }
             return
         }
@@ -1091,7 +1126,8 @@ private final class ShapeXmlParserDelegate:
                 archetypeDepth = depth
                 archetypeFound = true
                 archetypeName = cleanName(
-                    attributeDict["name"])
+                    attributeDict["name"]
+                )
             }
             return
         }
@@ -1102,10 +1138,12 @@ private final class ShapeXmlParserDelegate:
         else { return }
         let idText = (attributeDict["id"] ?? "")
             .trimmingCharacters(
-                in: .whitespacesAndNewlines)
+                in: .whitespacesAndNewlines
+            )
         var valueText = (attributeDict["value"] ?? "")
             .trimmingCharacters(
-                in: .whitespacesAndNewlines)
+                in: .whitespacesAndNewlines
+            )
         // Kotlin Float.parseFloat accepts an f/d suffix.
         if let last = valueText.last,
            "fFdD".contains(last) {
@@ -1120,7 +1158,8 @@ private final class ShapeXmlParserDelegate:
             return
         }
         let clamped = min(
-            max(rawValue, spec.valueMin), spec.valueMax)
+            max(rawValue, spec.valueMin), spec.valueMax
+        )
         if clamped != rawValue {
             clampedParamIds.insert(paramId)
         }

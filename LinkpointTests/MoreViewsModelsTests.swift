@@ -347,13 +347,14 @@ final class MoreViewsModelsTests: XCTestCase {
     }
 }
 
-
 final class ContactsDeleteLabelsTests: XCTestCase {
     func testEnglishLabelNamesTheContact() {
         XCTAssertEqual(
             ContactsDeleteLabels.english.label(
-                name: "Alice Resident"),
-            "Delete contact Alice Resident")
+                name: "Alice Resident"
+            ),
+            "Delete contact Alice Resident"
+        )
     }
 
     func testResolveUsesLocalizedTemplate() {
@@ -362,7 +363,8 @@ final class ContactsDeleteLabelsTests: XCTestCase {
         }
         XCTAssertEqual(
             labels.label(name: "Alice"),
-            "Kontakt Alice löschen")
+            "Kontakt Alice löschen"
+        )
     }
 
     func testResolveDegradesToEnglish() {
@@ -371,27 +373,31 @@ final class ContactsDeleteLabelsTests: XCTestCase {
                     "social_contacts_delete_cd",
                     "Delete contact",
                     "Delete %1$s {name}"] {
-            let labels = ContactsDeleteLabels.resolve {
-                _ in bad
+            let labels = ContactsDeleteLabels.resolve { _ in bad
             }
             XCTAssertEqual(
                 labels, ContactsDeleteLabels.english,
-                "bad value: \(bad)")
+                "bad value: \(bad)"
+            )
         }
     }
 
     func testDeleteButtonScopeMatchesSwipeDelete() {
         XCTAssertTrue(ContactsDeleteLabels
             .showsDeleteButton(
-                isFriend: false, hasLocalContact: true))
+                isFriend: false, hasLocalContact: true
+            ))
         XCTAssertFalse(ContactsDeleteLabels
             .showsDeleteButton(
-                isFriend: true, hasLocalContact: true))
+                isFriend: true, hasLocalContact: true
+            ))
         XCTAssertFalse(ContactsDeleteLabels
             .showsDeleteButton(
-                isFriend: false, hasLocalContact: false))
+                isFriend: false, hasLocalContact: false
+            ))
         XCTAssertFalse(ContactsDeleteLabels
             .showsDeleteButton(
-                isFriend: true, hasLocalContact: false))
+                isFriend: true, hasLocalContact: false
+            ))
     }
 }

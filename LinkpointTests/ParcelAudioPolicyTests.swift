@@ -882,34 +882,41 @@ final class ParcelAudioHudDeclutterGatingTests: XCTestCase {
     }
 }
 
-
 final class ParcelStreamMessageLabelsTests: XCTestCase {
     func testEnglishDefaultsMatchAndroid() {
         let labels = ParcelStreamMessageLabels.english
         XCTAssertEqual(labels.resolvingLabel(), "Resolving stream\u{2026}")
         XCTAssertEqual(
             labels.reconnectingLabel(attempt: 2, maxAttempts: 5),
-            "Reconnecting (2/5)\u{2026}")
+            "Reconnecting (2/5)\u{2026}"
+        )
         XCTAssertEqual(
             labels.offlineLabel(httpCode: 404),
-            "Stream offline (HTTP 404)")
+            "Stream offline (HTTP 404)"
+        )
         XCTAssertEqual(
             labels.accessDeniedLabel(httpCode: 403),
-            "Stream access denied (HTTP 403)")
+            "Stream access denied (HTTP 403)"
+        )
         XCTAssertEqual(
             labels.unavailableLabel(httpCode: 503),
-            "Stream unavailable (HTTP 503)")
+            "Stream unavailable (HTTP 503)"
+        )
         XCTAssertEqual(
             labels.blockedNonPublicLabel(),
-            "Blocked non-public stream URL")
+            "Blocked non-public stream URL"
+        )
         XCTAssertEqual(
             labels.unsupportedUrlLabel(),
-            "Unsupported stream URL (must be http:// or https://)")
+            "Unsupported stream URL (must be http:// or https://)"
+        )
         XCTAssertEqual(
-            labels.errorLabel(detail: "boom"), "Stream error: boom")
+            labels.errorLabel(detail: "boom"), "Stream error: boom"
+        )
         XCTAssertEqual(
             labels.statusLabel(detail: "Playing"),
-            "Stream status: Playing")
+            "Stream status: Playing"
+        )
     }
 
     func testBrokenTemplatesDegradeToEnglish() {
@@ -919,10 +926,12 @@ final class ParcelStreamMessageLabelsTests: XCTestCase {
         labels.resolving = "  "
         XCTAssertEqual(
             labels.reconnectingLabel(attempt: 1, maxAttempts: 3),
-            "Reconnecting (1/3)\u{2026}")
+            "Reconnecting (1/3)\u{2026}"
+        )
         XCTAssertEqual(
             labels.offlineLabel(httpCode: 500),
-            "Stream offline (HTTP 500)")
+            "Stream offline (HTTP 500)"
+        )
         XCTAssertEqual(labels.resolvingLabel(), "Resolving stream\u{2026}")
     }
 
@@ -932,7 +941,8 @@ final class ParcelStreamMessageLabelsTests: XCTestCase {
         labels.errorDetail = "Streamfehler: %1$@"
         XCTAssertEqual(
             labels.reconnectingLabel(attempt: 3, maxAttempts: 4),
-            "Wiederverbindung (3/4)\u{2026}")
+            "Wiederverbindung (3/4)\u{2026}"
+        )
         XCTAssertEqual(labels.errorLabel(detail: "x"), "Streamfehler: x")
     }
 
@@ -940,7 +950,8 @@ final class ParcelStreamMessageLabelsTests: XCTestCase {
         var labels = ParcelStreamStatusLabels(
             offMuted: "off", couldNotPlay: "could not",
             connecting: "connecting", playing: "playing",
-            paused: "paused", idle: "idle")
+            paused: "paused", idle: "idle"
+        )
         labels.messageLabels.blockedNonPublic = "BLOCKED-NP"
         labels.messageLabels.unsupportedUrl = "UNSUPPORTED"
         XCTAssertEqual(
@@ -948,20 +959,24 @@ final class ParcelStreamMessageLabelsTests: XCTestCase {
                 "Blocked non-public endpoint (10.0.0.1) under "
                     + "public-only policy"
             ).localizedStatusLabel(enabled: true, labels: labels),
-            "BLOCKED-NP")
+            "BLOCKED-NP"
+        )
         XCTAssertEqual(
             ParcelAudioPlaybackState.blocked(
                 "Blocked unsupported parcel audio stream URL."
             ).localizedStatusLabel(enabled: true, labels: labels),
-            "UNSUPPORTED")
+            "UNSUPPORTED"
+        )
         XCTAssertEqual(
             ParcelAudioPlaybackState.failed("raw detail")
                 .localizedStatusLabel(enabled: true, labels: labels),
-            "raw detail")
+            "raw detail"
+        )
         XCTAssertEqual(
             ParcelAudioPlaybackState.failed("  ")
                 .localizedStatusLabel(enabled: true, labels: labels),
-            "could not")
+            "could not"
+        )
     }
 }
 
@@ -1009,7 +1024,8 @@ final class ParcelMediaFeedbackLabelsTests: XCTestCase {
         let labels = ParcelMediaFeedbackLabels.english
         XCTAssertEqual(
             labels.emptyMediaFeedback(
-                parcelLabel: "Welcome Area"),
+                parcelLabel: "Welcome Area"
+            ),
             "No media available on Welcome Area"
         )
         XCTAssertEqual(

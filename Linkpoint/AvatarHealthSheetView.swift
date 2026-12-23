@@ -264,11 +264,13 @@ struct AvatarHealthSheetView: View {
         .accessibilityIdentifier("avatar_health_sheet")
         .onAppear {
             clientAoAdapter.claimPoseStandSheet(
-                .legacyClientAoPreset)
+                .legacyClientAoPreset
+            )
         }
         .onDisappear {
             clientAoAdapter.releasePoseStandSheet(
-                .legacyClientAoPreset)
+                .legacyClientAoPreset
+            )
         }
     }
 
@@ -619,6 +621,10 @@ struct PoseStandSheetView: View {
         PoseStandLabels.localized(in: locale)
     }
 
+    private func hudAoHintText(hudName: String) -> String {
+        labels.hudAoHint(hudName: hudName)
+    }
+
     private let minTouchTarget: CGFloat = 44
 
     private var isConnected: Bool {
@@ -659,7 +665,8 @@ struct PoseStandSheetView: View {
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier(
-                        "pose_stand_local_preview")
+                        "pose_stand_local_preview"
+                    )
                 }
             }
 
@@ -703,9 +710,10 @@ struct PoseStandSheetView: View {
                     !PoseStandLocalPreviewPolicy
                         .toggleEnabled(
                             isConnected: isConnected,
-                            hasMappedStance:
-                                selectedPreset.stance != nil,
-                            isActive: isActive))
+                            hasMappedStance: selectedPreset.stance != nil,
+                            isActive: isActive
+                        )
+                )
                 .accessibilityIdentifier("pose_stand_toggle_button")
                 AccessibleSwitchRow(
                     title: labels.autoStand,
@@ -713,11 +721,16 @@ struct PoseStandSheetView: View {
                         get: { autoStand },
                         set: { value in
                             autoStand = value
+                            PoseStandPreferencesStore()
+                                .saveAutoStand(value)
                             clientAoAdapter
                                 .setPoseStandAutoStand(value)
-                        }))
-                    .accessibilityIdentifier(
-                        "pose_stand_auto_stand_toggle")
+                        }
+                    )
+                )
+                .accessibilityIdentifier(
+                    "pose_stand_auto_stand_toggle"
+                )
             }
 
             Section {
@@ -755,6 +768,7 @@ struct PoseStandSheetView: View {
                 Text(L10n.Shell.AvatarHealth.fittingPoses.key)
                     .linkpointFont(.caption)
                     .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier(PoseStandPreferencesStore.selectedStanceKey)
             }
         }
         .linkpointFormSurface()

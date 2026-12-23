@@ -2092,18 +2092,23 @@ final class CacheSwitchRootTargetLabelsTests: XCTestCase {
     func testEnglishAndDegradation() {
         XCTAssertEqual(
             CacheSwitchRootTargetLabels.target(
-                external: true, template: "external target"),
-            "external target")
+                external: true, template: "external target"
+            ),
+            "external target"
+        )
         XCTAssertEqual(
             CacheSwitchRootTargetLabels.target(
                 external: true,
-                template:
-                    "settings_cache_switch_root_target_external"),
-            "app-private external storage")
+                template: "settings_cache_switch_root_target_external"
+            ),
+            "app-private external storage"
+        )
         XCTAssertEqual(
             CacheSwitchRootTargetLabels.target(
-                external: false, template: " "),
-            "internal app cache")
+                external: false, template: " "
+            ),
+            "internal app cache"
+        )
     }
 }
 
@@ -2114,13 +2119,18 @@ final class AvatarPrefetchCapTests: XCTestCase {
     func testDefaultCapIs24() {
         XCTAssertEqual(
             BackgroundAssetCacheEngine.defaultPrefetchMaxAvatars,
-            24)
+            24
+        )
         XCTAssertEqual(
             ReactivePreloadingPolicy.avatarPrefetchMaxAvatars(
-                isConstrainedTier: false), 24)
+                isConstrainedTier: false
+            ), 24
+        )
         XCTAssertEqual(
             ReactivePreloadingPolicy.avatarPrefetchMaxAvatars(
-                isConstrainedTier: true), 8)
+                isConstrainedTier: true
+            ), 8
+        )
     }
 
     @MainActor
@@ -2131,7 +2141,9 @@ final class AvatarPrefetchCapTests: XCTestCase {
             store.startAvatarPrefetcher(
                 sceneProvider: { nil },
                 selfIdProvider: { nil },
-                hooks: AvatarPrefetchHooks()))
+                hooks: AvatarPrefetchHooks()
+            )
+        )
     }
 
     @MainActor
@@ -2139,25 +2151,32 @@ final class AvatarPrefetchCapTests: XCTestCase {
         let store = RenderingSettingsStore()
         let tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent(
-                "linkpoint-engine-test-\(UUID().uuidString)")
+                "linkpoint-engine-test-\(UUID().uuidString)"
+            )
         defer { try? FileManager.default.removeItem(at: tempDir) }
         let manager = AssetCacheManager(
-            rootDir: tempDir, totalLimitBytes: 1000)
+            rootDir: tempDir, totalLimitBytes: 1000
+        )
         let engine = store.installBackgroundCacheEngine(
-            manager: manager)
+            manager: manager
+        )
         XCTAssertTrue(store.backgroundCacheEngine === engine)
         XCTAssertTrue(engine.telemetry.running)
         XCTAssertTrue(
             store.startAvatarPrefetcher(
                 sceneProvider: { nil },
                 selfIdProvider: { nil },
-                hooks: AvatarPrefetchHooks()))
+                hooks: AvatarPrefetchHooks()
+            )
+        )
         let replacement = store.installBackgroundCacheEngine(
-            manager: manager)
+            manager: manager
+        )
         XCTAssertFalse(engine.telemetry.running)
         XCTAssertTrue(replacement.telemetry.running)
         XCTAssertTrue(
-            store.backgroundCacheEngine === replacement)
+            store.backgroundCacheEngine === replacement
+        )
         replacement.stop()
     }
 }

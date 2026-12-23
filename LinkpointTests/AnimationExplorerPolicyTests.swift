@@ -372,7 +372,7 @@ final class AnimationExplorerPolicyTests: XCTestCase {
 
     func testFetchMissingFansOutBeforeAwaiting() async throws {
         let counter = FetchCounter()
-        let ids = (0..<5).map { _ in UUID() }
+        let ids = (0 ..< 5).map { _ in UUID() }
         try await AnimationExplorerPolicy.fetchMissingAnimations(
             missingIds: ids,
             request: { id in

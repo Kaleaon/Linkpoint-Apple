@@ -652,16 +652,19 @@ struct ContentsInventoryItemPickerSheet: View {
                                         .typeLabel(
                                             assetType: item.assetType,
                                             labels: AssetTypeLabels
-                                                .localized(in: locale)))
+                                                .localized(in: locale)
+                                        )
+                                )
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(item.name)
                                     .linkpointFont(.body)
                                     .lineLimit(1)
                                 Text(ContentsInventoryPickerLabels.typeLabel(
                                     assetType: item.assetType,
-                                    labels: AssetTypeLabels.localized(in: locale)))
-                                    .linkpointFont(.caption)
-                                    .foregroundStyle(.secondary)
+                                    labels: AssetTypeLabels.localized(in: locale)
+                                ))
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
                             }
                             Spacer()
                         }

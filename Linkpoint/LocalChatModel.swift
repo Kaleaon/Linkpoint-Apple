@@ -86,7 +86,7 @@ public struct LocalChatEntry: Identifiable, Equatable {
         self.ownerId =
             ownerId?.uuidString
                 == "00000000-0000-0000-0000-000000000000"
-            ? nil : ownerId
+                ? nil : ownerId
     }
 
     /// Minimal projection for `ChatAnnouncementCoalescer`.

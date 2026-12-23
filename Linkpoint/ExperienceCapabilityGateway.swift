@@ -623,6 +623,17 @@ public struct ParcelAdminAuthorityContext: Equatable, Sendable {
         self.estateOwnerId = estateOwnerId
         self.isGodlike = isGodlike
     }
+
+    public func canPerform(_ action: ParcelAdminAction) -> Bool {
+        ParcelAdminGatingPolicy.canPerform(
+            action,
+            parcel: parcel,
+            selfId: selfId,
+            groups: groups,
+            estateOwnerId: estateOwnerId,
+            isGodlike: isGodlike
+        )
+    }
 }
 
 /// Protocol-typed gateway for Second Life Experiences HTTP/LLSD capabilities.
@@ -713,11 +724,10 @@ final class LiveExperienceCapabilityGateway: ExperienceCapabilityGateway {
                 timeoutIntervalForResource: 60
             )
             self.dataLoader = { request in
-                holder.updatePolicy(await endpointPolicyProvider())
+                await holder.updatePolicy(endpointPolicyProvider())
                 let (data, response) = try await holder.boundedData(
                     for: request,
-                    maxResponseBytes:
-                        HttpResponseCapPolicy.maxCapabilityResponseBytes
+                    maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
                 )
                 let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                 return (data, status)

@@ -1007,33 +1007,42 @@ final class BackgroundSessionPolicyTests: XCTestCase {
         )
         typealias G = BackgroundGraceReconnectPolicy
         let keepalive = G.KeepaliveScheduleTarget(
-            mode: .keepalive, delayMs: 25_000)
+            mode: .keepalive, delayMs: 25_000
+        )
         // Foreground sync never arms.
         XCTAssertEqual(
-            controller.syncKeepaliveSchedule(agentPaused: true), .none)
+            controller.syncKeepaliveSchedule(agentPaused: true), .none
+        )
         XCTAssertNil(controller.keepaliveScheduleTarget)
         controller.handleSceneActivityChanged(.background)
         XCTAssertEqual(
             controller.syncKeepaliveSchedule(agentPaused: true),
-            .arm(keepalive))
+            .arm(keepalive)
+        )
         XCTAssertEqual(controller.keepaliveScheduleTarget, keepalive)
         // Redundant sync keeps; backoff reschedules over keepalive.
         XCTAssertEqual(
-            controller.syncKeepaliveSchedule(agentPaused: true), .keep)
+            controller.syncKeepaliveSchedule(agentPaused: true), .keep
+        )
         let backoff = G.KeepaliveScheduleTarget(
-            mode: .reconnectBackoff, delayMs: 4_000)
+            mode: .reconnectBackoff, delayMs: 4_000
+        )
         XCTAssertEqual(
             controller.syncKeepaliveSchedule(
                 agentPaused: true,
-                autoReconnectPhase: .scheduled(delayMs: 4_000)),
-            .reschedule(backoff))
+                autoReconnectPhase: .scheduled(delayMs: 4_000)
+            ),
+            .reschedule(backoff)
+        )
         // Heartbeat blocks reschedule; stored target is untouched.
         XCTAssertEqual(
             controller.syncKeepaliveSchedule(
                 agentPaused: true,
                 autoReconnectPhase: .scheduled(delayMs: 8_000),
-                heartbeatActive: true),
-            .keep)
+                heartbeatActive: true
+            ),
+            .keep
+        )
         XCTAssertEqual(controller.keepaliveScheduleTarget, backoff)
         // Foreground return cancels automatically.
         controller.handleSceneActivityChanged(.active)
@@ -1062,8 +1071,10 @@ final class BackgroundSessionPolicyTests: XCTestCase {
         _ = controller.syncKeepaliveSchedule(agentPaused: true)
         XCTAssertEqual(
             controller.syncKeepaliveSchedule(
-                agentPaused: true, online: false, heartbeatActive: true),
-            .cancel)
+                agentPaused: true, online: false, heartbeatActive: true
+            ),
+            .cancel
+        )
         XCTAssertNil(controller.keepaliveScheduleTarget)
     }
 
@@ -1082,27 +1093,38 @@ final class BackgroundSessionPolicyTests: XCTestCase {
         )
         typealias G = BackgroundGraceReconnectPolicy
         let keepalive = G.KeepaliveScheduleTarget(
-            mode: .keepalive, delayMs: 25_000)
+            mode: .keepalive, delayMs: 25_000
+        )
         controller.handleSceneActivityChanged(.background)
         XCTAssertEqual(
             controller.syncKeepaliveSchedule(
-                agentPaused: false, online: true), .none)
+                agentPaused: false, online: true
+            ), .none
+        )
         XCTAssertEqual(
             controller.syncKeepaliveSchedule(
-                agentPaused: true, online: true),
-            .arm(keepalive))
+                agentPaused: true, online: true
+            ),
+            .arm(keepalive)
+        )
         XCTAssertEqual(
             controller.syncKeepaliveSchedule(
-                agentPaused: true, online: false), .cancel)
+                agentPaused: true, online: false
+            ), .cancel
+        )
         XCTAssertNil(controller.keepaliveScheduleTarget)
         XCTAssertEqual(
             controller.syncKeepaliveSchedule(
-                agentPaused: true, online: true),
-            .arm(keepalive))
+                agentPaused: true, online: true
+            ),
+            .arm(keepalive)
+        )
         // Confirmed AgentResume (unpaused) drops the deadline.
         XCTAssertEqual(
             controller.syncKeepaliveSchedule(
-                agentPaused: false, online: true), .cancel)
+                agentPaused: false, online: true
+            ), .cancel
+        )
         XCTAssertNil(controller.keepaliveScheduleTarget)
     }
 
@@ -1121,14 +1143,18 @@ final class BackgroundSessionPolicyTests: XCTestCase {
         )
         typealias G = BackgroundGraceReconnectPolicy
         let keepalive = G.KeepaliveScheduleTarget(
-            mode: .keepalive, delayMs: 25_000)
+            mode: .keepalive, delayMs: 25_000
+        )
         let backoff = G.KeepaliveScheduleTarget(
-            mode: .reconnectBackoff, delayMs: 3_000)
+            mode: .reconnectBackoff, delayMs: 3_000
+        )
         controller.handleSceneActivityChanged(.background)
         XCTAssertEqual(
             controller.syncKeepaliveSchedule(
-                agentPaused: true, online: true),
-            .arm(keepalive))
+                agentPaused: true, online: true
+            ),
+            .arm(keepalive)
+        )
         controller.updateAutoReconnectPhase(.scheduled(delayMs: 3_000))
         XCTAssertEqual(controller.keepaliveScheduleTarget, backoff)
         controller.updateAutoReconnectPhase(.attempting)
@@ -1136,7 +1162,9 @@ final class BackgroundSessionPolicyTests: XCTestCase {
         // Unpaused: keepalive drops, scheduled backoff still arms.
         XCTAssertEqual(
             controller.syncKeepaliveSchedule(
-                agentPaused: false, online: true), .cancel)
+                agentPaused: false, online: true
+            ), .cancel
+        )
         controller.updateAutoReconnectPhase(.scheduled(delayMs: 3_000))
         XCTAssertEqual(controller.keepaliveScheduleTarget, backoff)
         controller.updateAutoReconnectPhase(.exhausted)
@@ -1166,7 +1194,8 @@ final class BackgroundSessionPolicyTests: XCTestCase {
         let ran = await controller.executeBackgroundHeartbeat {
             XCTAssertTrue(controller.heartbeatActive)
             syncDuring = controller.syncKeepaliveSchedule(
-                agentPaused: true, online: true)
+                agentPaused: true, online: true
+            )
             nestedRan = await controller
                 .executeBackgroundHeartbeat {}
         }
@@ -1178,7 +1207,9 @@ final class BackgroundSessionPolicyTests: XCTestCase {
         XCTAssertEqual(
             controller.keepaliveScheduleTarget,
             G.KeepaliveScheduleTarget(
-                mode: .keepalive, delayMs: 25_000))
+                mode: .keepalive, delayMs: 25_000
+            )
+        )
     }
 
     // c957: tick driver -- armed keepalive target fires the
@@ -1207,14 +1238,17 @@ final class BackgroundSessionPolicyTests: XCTestCase {
         )
         typealias G = BackgroundGraceReconnectPolicy
         let keepalive = G.KeepaliveScheduleTarget(
-            mode: .keepalive, delayMs: 25_000)
+            mode: .keepalive, delayMs: 25_000
+        )
         controller.handleSceneActivityChanged(.background)
         XCTAssertEqual(
             controller.syncKeepaliveSchedule(
-                agentPaused: true, online: true),
-            .arm(keepalive))
-        for _ in 0..<500
-        where counter.flushes == 0 || counter.sleeps.count < 2 {
+                agentPaused: true, online: true
+            ),
+            .arm(keepalive)
+        )
+        for _ in 0 ..< 500
+            where counter.flushes == 0 || counter.sleeps.count < 2 {
             await Task.yield()
         }
         XCTAssertEqual(counter.flushes, 1)
@@ -1227,7 +1261,8 @@ final class BackgroundSessionPolicyTests: XCTestCase {
         // Cancel mid-heartbeat: completion must not re-arm.
         controller.handleSceneActivityChanged(.background)
         _ = controller.syncKeepaliveSchedule(
-            agentPaused: true, online: true)
+            agentPaused: true, online: true
+        )
         XCTAssertEqual(controller.keepaliveScheduleTarget, keepalive)
         let ran = await controller.executeBackgroundHeartbeat {
             controller.handleSceneActivityChanged(.active)
@@ -1260,16 +1295,20 @@ final class BackgroundSessionPolicyTests: XCTestCase {
         typealias G = BackgroundGraceReconnectPolicy
         controller.handleSceneActivityChanged(.background)
         _ = controller.syncKeepaliveSchedule(
-            agentPaused: false, online: true)
+            agentPaused: false, online: true
+        )
         XCTAssertNil(controller.keepaliveScheduleTarget)
         controller.updateAutoReconnectPhase(
-            .scheduled(delayMs: 3_000))
+            .scheduled(delayMs: 3_000)
+        )
         XCTAssertEqual(
             controller.keepaliveScheduleTarget,
             G.KeepaliveScheduleTarget(
-                mode: .reconnectBackoff, delayMs: 3_000))
-        for _ in 0..<500
-        where controller.autoReconnectPhase != .idle {
+                mode: .reconnectBackoff, delayMs: 3_000
+            )
+        )
+        for _ in 0 ..< 500
+            where controller.autoReconnectPhase != .idle {
             await Task.yield()
         }
         XCTAssertEqual(controller.autoReconnectPhase, .idle)
@@ -1278,7 +1317,8 @@ final class BackgroundSessionPolicyTests: XCTestCase {
         // Cancel clears a fresh scheduled phase at once; the
         // parked tick must not resurrect the target.
         controller.updateAutoReconnectPhase(
-            .scheduled(delayMs: 3_000))
+            .scheduled(delayMs: 3_000)
+        )
         XCTAssertNotNil(controller.keepaliveScheduleTarget)
         controller.cancelAutoRelogin()
         XCTAssertEqual(controller.autoReconnectPhase, .idle)

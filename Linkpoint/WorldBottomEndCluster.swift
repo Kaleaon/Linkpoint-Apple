@@ -218,6 +218,7 @@ struct WorldBottomEndState: Equatable {
     var hudSelectionEnabled: Bool {
         !mouselookHiddenNoticeVisible
     }
+
     /// s1695 policy driving the live cluster (c861).
     var posturePlan: HudPostureDisclosurePlan {
         HudPostureDisclosurePolicy.plan(
@@ -241,7 +242,8 @@ struct WorldBottomEndState: Equatable {
             restrictions: rlvaRunSitRestrictions,
             isFlying: isFlying,
             isFalling: isFalling,
-            isJumping: isJumping)
+            isJumping: isJumping
+        )
     }
 
     /// VoiceOver locked state for the posture chip
@@ -249,7 +251,26 @@ struct WorldBottomEndState: Equatable {
     var postureChipRlvaLocked: Bool {
         RlvaRunSitLockPolicy.postureChipRlvaLocked(
             isSeated: isSeated,
-            restrictions: rlvaRunSitRestrictions)
+            restrictions: rlvaRunSitRestrictions
+        )
+    }
+
+    var sitChipEnabled: Bool {
+        RlvaRunSitLockPolicy.sitChipEnabled(
+            isConnected: isConnected,
+            isSeated: isSeated,
+            restrictions: rlvaRunSitRestrictions,
+            isFlying: isFlying,
+            isFalling: isFalling,
+            isJumping: isJumping
+        )
+    }
+
+    var sitChipRlvaLocked: Bool {
+        RlvaRunSitLockPolicy.sitChipRlvaLocked(
+            isSeated: isSeated,
+            restrictions: rlvaRunSitRestrictions
+        )
     }
 
     var hasMultipleVisibleHuds: Bool { !rlvaHudHidden && visibleHudIds.count > 1 }
@@ -743,10 +764,12 @@ struct WorldBottomEndCluster: View {
                 Text(
                     ShowHudsInMouselookLabels
                         .localized(in: locale)
-                        .hiddenNotice)
-                    .accessibilityIdentifier(
-                        "world_hud_mouselook"
-                            + "_hidden_notice")
+                        .hiddenNotice
+                )
+                .accessibilityIdentifier(
+                    "world_hud_mouselook"
+                        + "_hidden_notice"
+                )
                 Divider()
             }
             Button(action: { actions.onSetUserHudHidden(!state.userHudHidden) }, label: {

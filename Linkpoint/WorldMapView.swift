@@ -729,6 +729,32 @@ struct WorldMapView: View {
         return parts.joined(separator: ". ")
     }
 
+    private func mapGridAccessibilityDescription(
+        regionName: String?,
+        gridX: Int,
+        gridY: Int
+    ) -> String {
+        WorldMapAccessibilityLabels.localized(in: locale)
+            .gridDescription(regionName: regionName, gridX: gridX, gridY: gridY)
+    }
+
+    private func mapTileAccessibilityDescription(
+        regionName: String?,
+        gridX: Int,
+        gridY: Int,
+        isCurrent: Bool,
+        isOnline: Bool
+    ) -> String {
+        WorldMapAccessibilityLabels.localized(in: locale)
+            .tileDescription(
+                regionName: regionName,
+                gridX: gridX,
+                gridY: gridY,
+                isCurrent: isCurrent,
+                isOnline: isOnline
+            )
+    }
+
     private func selectedRegionCard(_ tap: MapTapResult) -> some View {
         let overlayItem = navigation.selectedMapOverlayItem
         let regionName: String
@@ -743,10 +769,13 @@ struct WorldMapView: View {
             coordsText = "(\(Int(localX)), \(Int(localY)), 25)"
             rating = overlayItem?.maturityLabel
                 ?? RegionRatingLabels.localized(in: locale)
-                    .label(for: MapSearchTeleportPolicy.ratingKind(access: access))
-            flagLabels = RegionFlagLabels.localized(in: locale)
-                .labels(for: RegionFlagKind.decode(
-                    flags: navigation.mapBlocks["\(gx),\(gy)"]?.regionFlags ?? 0))
+                .label(for: MapSearchTeleportPolicy.ratingKind(access: access))
+            let rawFlags = navigation.mapBlocks["\(gx),\(gy)"]?.regionFlags ?? 0
+            let localizedFlags = RegionFlagLabels.localized(in: locale)
+                .labels(for: RegionFlagKind.decode(flags: rawFlags))
+            flagLabels = localizedFlags.isEmpty
+                ? RegionFlagKind.decodeLabels(flags: rawFlags)
+                : localizedFlags
             agents = overlayItem?.category == .people
                 ? overlayItem?.agentCount
                 : navigation.mapBlocks["\(gx),\(gy)"]?.agents

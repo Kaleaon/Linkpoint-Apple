@@ -198,7 +198,8 @@ final class LegacyBakeHashScopePolicyTests: XCTestCase {
     func testPrefixIsV3() {
         XCTAssertEqual(
             LegacyBakeHashScopePolicy.hashVersionPrefix,
-            "linkpoint-legacy-bake-v3")
+            "linkpoint-legacy-bake-v3"
+        )
     }
 
     func testScopedIndicesDistinctSortedContributorsOnly() {
@@ -208,13 +209,17 @@ final class LegacyBakeHashScopePolicyTests: XCTestCase {
         // (5) are not head contributors, never included.
         XCTAssertEqual(
             LegacyBakeHashScopePolicy.scopedWireIndices(
-                channel: .head, wireIndicesByKind: table),
-            [0, 2, 7])
+                channel: .head, wireIndicesByKind: table
+            ),
+            [0, 2, 7]
+        )
         // BoM-only channels consult universal alone.
         XCTAssertEqual(
             LegacyBakeHashScopePolicy.scopedWireIndices(
-                channel: .aux1, wireIndicesByKind: table),
-            [0, 7])
+                channel: .aux1, wireIndicesByKind: table
+            ),
+            [0, 7]
+        )
     }
 
     func testScopedBytesFramingAndTruncation() {
@@ -223,29 +228,36 @@ final class LegacyBakeHashScopePolicyTests: XCTestCase {
         XCTAssertEqual(
             LegacyBakeHashScopePolicy.scopedParamBytes(
                 channel: .head, visualParams: params,
-                wireIndicesByKind: table),
-            [0, 0, 0, 0, 10, 0, 0, 0, 2, 12])
+                wireIndicesByKind: table
+            ),
+            [0, 0, 0, 0, 10, 0, 0, 0, 2, 12]
+        )
         XCTAssertEqual(
             LegacyBakeHashScopePolicy.scopedParamBytes(
                 channel: .head, visualParams: [],
-                wireIndicesByKind: table),
-            [])
+                wireIndicesByKind: table
+            ),
+            []
+        )
     }
 
     func testAffectedChannelsMatchAndroidContract() {
         XCTAssertEqual(
             LegacyBakeHashScopePolicy.affectedChannels(kind: .shirt),
-            [.upper])
+            [.upper]
+        )
         XCTAssertEqual(
             LegacyBakeHashScopePolicy.affectedChannels(kind: .skin),
-            [.head, .upper, .lower])
+            [.head, .upper, .lower]
+        )
         XCTAssertEqual(
             LegacyBakeHashScopePolicy.affectedChannels(
-                kind: .universal).count,
-            11)
+                kind: .universal
+            ).count,
+            11
+        )
     }
 }
-
 
 final class LegacyBakeHashCallerTests: XCTestCase {
     private let table: [TextureWearableKind: [Int]] = [
@@ -261,35 +273,44 @@ final class LegacyBakeHashCallerTests: XCTestCase {
         XCTAssertFalse(BakedTextureChannel.head
             .contributingKinds.contains(.hair))
         let skin = LegacyBakeWornWearable(
-            itemId: id("01"), assetId: id("02"))
+            itemId: id("01"), assetId: id("02")
+        )
         let outfitA: [TextureWearableKind:
             [LegacyBakeWornWearable]] = [
             .skin: [skin],
             .hair: [LegacyBakeWornWearable(
-                itemId: id("03"), assetId: id("04"))],
+                itemId: id("03"), assetId: id("04")
+            )],
         ]
         var outfitB = outfitA
         outfitB[.hair] = [LegacyBakeWornWearable(
-            itemId: id("03"), assetId: id("05"))]
+            itemId: id("03"), assetId: id("05")
+        )]
         let params: [UInt8] = [10, 11, 12, 0, 0, 0, 0, 0, 0, 99]
         XCTAssertEqual(
             LegacyBakeHashScopePolicy.computeCacheHash(
                 channel: .head, wearables: outfitA,
                 visualParams: params,
-                wireIndicesByKind: table),
+                wireIndicesByKind: table
+            ),
             LegacyBakeHashScopePolicy.computeCacheHash(
                 channel: .head, wearables: outfitB,
                 visualParams: params,
-                wireIndicesByKind: table))
+                wireIndicesByKind: table
+            )
+        )
         XCTAssertNotEqual(
             LegacyBakeHashScopePolicy.computeCacheHash(
                 channel: .hair, wearables: outfitA,
                 visualParams: params,
-                wireIndicesByKind: table),
+                wireIndicesByKind: table
+            ),
             LegacyBakeHashScopePolicy.computeCacheHash(
                 channel: .hair, wearables: outfitB,
                 visualParams: params,
-                wireIndicesByKind: table))
+                wireIndicesByKind: table
+            )
+        )
     }
 
     func testNullAssetFallsBackToItemAndDeterministic() {
@@ -300,24 +321,29 @@ final class LegacyBakeHashCallerTests: XCTestCase {
         let byAsset: [TextureWearableKind:
             [LegacyBakeWornWearable]] = [
             .skin: [LegacyBakeWornWearable(
-                itemId: id("09"), assetId: id("01"))],
+                itemId: id("09"), assetId: id("01")
+            )],
         ]
         let hash = LegacyBakeHashScopePolicy.computeCacheHash(
             channel: .head, wearables: byItem,
-            visualParams: [], wireIndicesByKind: table)
+            visualParams: [], wireIndicesByKind: table
+        )
         XCTAssertEqual(hash,
-            LegacyBakeHashScopePolicy.computeCacheHash(
-                channel: .head, wearables: byAsset,
-                visualParams: [], wireIndicesByKind: table))
+                       LegacyBakeHashScopePolicy.computeCacheHash(
+                           channel: .head, wearables: byAsset,
+                           visualParams: [], wireIndicesByKind: table
+                       ))
         XCTAssertNotEqual(hash, AvatarTextureSlots.nullId)
         // Non-contributor shirt never enters head digest.
         var withShirt = byItem
         withShirt[.shirt] = [LegacyBakeWornWearable(
-            itemId: id("07"), assetId: id("08"))]
+            itemId: id("07"), assetId: id("08")
+        )]
         XCTAssertEqual(hash,
-            LegacyBakeHashScopePolicy.computeCacheHash(
-                channel: .head, wearables: withShirt,
-                visualParams: [], wireIndicesByKind: table))
+                       LegacyBakeHashScopePolicy.computeCacheHash(
+                           channel: .head, wearables: withShirt,
+                           visualParams: [], wireIndicesByKind: table
+                       ))
     }
 
     func testComputeAllHashesWireOrderAndWireCodes() {
@@ -325,12 +351,14 @@ final class LegacyBakeHashCallerTests: XCTestCase {
         XCTAssertEqual(TextureWearableKind.alpha.wireCode, 13)
         XCTAssertEqual(TextureWearableKind.tattoo.wireCode, 14)
         XCTAssertEqual(
-            TextureWearableKind.universal.wireCode, 16)
+            TextureWearableKind.universal.wireCode, 16
+        )
         let all = LegacyBakeHashScopePolicy.computeAllHashes(
             wearables: [:], visualParams: [],
-            wireIndicesByKind: [:])
+            wireIndicesByKind: [:]
+        )
         XCTAssertEqual(all.map(\.bakeIndex),
-                       Array(0...10))
+                       Array(0 ... 10))
         XCTAssertEqual(Set(all.map(\.hash)).count, 11)
     }
 }
@@ -372,14 +400,19 @@ final class BomSentinelUuid950Tests: XCTestCase {
             XCTAssertEqual(actual, UUID(uuidString: uuid))
         }
         XCTAssertEqual(
-            AvatarTextureSlots.bomUUIDToSlot.count, 11)
+            AvatarTextureSlots.bomUUIDToSlot.count, 11
+        )
         XCTAssertEqual(
             AvatarTextureSlots.bomUUIDToSlot[
-                AvatarTextureSlots.bomHead],
-            AvatarTextureSlots.headBaked)
+                AvatarTextureSlots.bomHead
+            ],
+            AvatarTextureSlots.headBaked
+        )
         XCTAssertEqual(
             AvatarTextureSlots.bomUUIDToSlot[
-                AvatarTextureSlots.bomLeftLeg],
-            AvatarTextureSlots.leftLegBaked)
+                AvatarTextureSlots.bomLeftLeg
+            ],
+            AvatarTextureSlots.leftLegBaked
+        )
     }
 }

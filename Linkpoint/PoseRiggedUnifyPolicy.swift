@@ -449,7 +449,6 @@ enum PoseRiggedUnifyPolicy {
     }
 }
 
-
 // MARK: - Pose Stand (session 1751)
 
 // Swift port of Android core PoseStandController.kt
@@ -542,7 +541,8 @@ enum PoseStandStance: String, CaseIterable, Equatable {
 
     static func fromId(_ id: String?) -> PoseStandStance {
         guard let id, let stance = PoseStandStance(
-            rawValue: id) else { return .tPose }
+            rawValue: id
+        ) else { return .tPose }
         return stance
     }
 }
@@ -578,12 +578,13 @@ final class PoseStandController {
     ) {
         state = PoseStandState(
             selectedStance: initialStance,
-            autoStandOnShapeStudio: initialAutoStand)
+            autoStandOnShapeStudio: initialAutoStand
+        )
     }
 
     private static let nullUuid = UUID(
-        uuidString:
-            "00000000-0000-0000-0000-000000000000")!
+        uuidString: "00000000-0000-0000-0000-000000000000"
+    )!
 
     /// Activate with `stance` (default: selected).
     /// Inactive -> active snapshots the AO state and
@@ -605,7 +606,8 @@ final class PoseStandController {
                 return PoseStandTransition(state: state)
             }
             return selectStance(
-                stance, connected: connected)
+                stance, connected: connected
+            )
         }
         var next = state
         next.active = true
@@ -618,16 +620,18 @@ final class PoseStandController {
         if connected {
             var seen: Set<UUID> = []
             for animId in activeAvatarAnimations
-            where seen.insert(animId).inserted {
+                where seen.insert(animId).inserted {
                 if animId != Self.nullUuid
                     && animId != stance.animationId {
                     updates.append(PoseStandAnimationUpdate(
-                        animationId: animId, start: false))
+                        animationId: animId, start: false
+                    ))
                 }
             }
             updates.append(PoseStandAnimationUpdate(
                 animationId: stance.animationId,
-                start: true))
+                start: true
+            ))
         }
         return PoseStandTransition(
             state: next,
@@ -636,7 +640,8 @@ final class PoseStandController {
                 ? false : nil,
             localPreviewAnimationId: connected
                 ? nil : stance.animationId,
-            clearLocalPreview: connected)
+            clearLocalPreview: connected
+        )
     }
 
     /// Deactivate: stop the stance animation (when
@@ -664,13 +669,14 @@ final class PoseStandController {
             state: next,
             animationUpdates: connected && sendStop
                 ? [PoseStandAnimationUpdate(
-                    animationId:
-                        previousStance.animationId,
-                    start: false)]
+                    animationId: previousStance.animationId,
+                    start: false
+                )]
                 : [],
             aoEnabledChange: shouldRestoreAo
                 ? true : nil,
-            clearLocalPreview: true)
+            clearLocalPreview: true
+        )
     }
 
     /// Switch stance; while active, stop the prior
@@ -692,15 +698,17 @@ final class PoseStandController {
             state: next,
             animationUpdates: connected
                 ? [PoseStandAnimationUpdate(
-                        animationId:
-                            previous.animationId,
-                        start: false),
-                   PoseStandAnimationUpdate(
-                        animationId: stance.animationId,
-                        start: true)]
+                    animationId: previous.animationId,
+                    start: false
+                ),
+                PoseStandAnimationUpdate(
+                    animationId: stance.animationId,
+                    start: true
+                )]
                 : [],
             localPreviewAnimationId: connected
-                ? nil : stance.animationId)
+                ? nil : stance.animationId
+        )
     }
 
     @discardableResult
@@ -728,10 +736,10 @@ final class PoseStandController {
         return activate(
             stance: state.selectedStance,
             currentAoEnabled: currentAoEnabled,
-            activeAvatarAnimations:
-                activeAvatarAnimations,
+            activeAvatarAnimations: activeAvatarAnimations,
             connected: connected,
-            triggeredByAutoStand: true)
+            triggeredByAutoStand: true
+        )
     }
 
     /// Body Shape Studio closed: release only an
@@ -744,7 +752,8 @@ final class PoseStandController {
         else { return PoseStandTransition(state: state) }
         return deactivate(
             connected: connected,
-            sendStopPacket: connected)
+            sendStopPacket: connected
+        )
     }
 
     /// Teleport / region change: stop and restore AO.
@@ -754,14 +763,16 @@ final class PoseStandController {
     ) -> PoseStandTransition {
         deactivate(
             connected: connected,
-            sendStopPacket: connected)
+            sendStopPacket: connected
+        )
     }
 
     /// Disconnect: clear without packets, restore AO.
     @discardableResult
     func onDisconnected() -> PoseStandTransition {
         deactivate(
-            connected: false, sendStopPacket: false)
+            connected: false, sendStopPacket: false
+        )
     }
 
     /// Manual AO toggle while active clears the
@@ -781,7 +792,6 @@ final class PoseStandController {
         return PoseStandTransition(state: next)
     }
 }
-
 
 // MARK: - Pose Stand preferences + labels (cycle 909)
 
@@ -808,7 +818,7 @@ struct PoseStandPreferences: Equatable {
 }
 
 struct PoseStandPreferencesStore {
-    static let autoStandKey = "pose_stand_auto_stand"
+    private static let autoStandKey = "pose_stand_auto_stand"
     static let selectedStanceKey =
         "pose_stand_selected_stance"
 
@@ -825,19 +835,25 @@ struct PoseStandPreferencesStore {
     func load() -> PoseStandPreferences {
         PoseStandPreferences(
             autoStand: defaults.bool(
-                forKey: Self.autoStandKey),
+                forKey: Self.autoStandKey
+            ),
             selectedStance: PoseStandStance.fromId(
                 defaults.string(
-                    forKey: Self.selectedStanceKey)))
+                    forKey: Self.selectedStanceKey
+                )
+            )
+        )
     }
 
     func save(_ preferences: PoseStandPreferences) {
         defaults.set(
             preferences.autoStand,
-            forKey: Self.autoStandKey)
+            forKey: Self.autoStandKey
+        )
         defaults.set(
             preferences.selectedStance.rawValue,
-            forKey: Self.selectedStanceKey)
+            forKey: Self.selectedStanceKey
+        )
     }
 
     func saveAutoStand(_ enabled: Bool) {
@@ -847,7 +863,8 @@ struct PoseStandPreferencesStore {
     func saveSelectedStance(_ stance: PoseStandStance) {
         defaults.set(
             stance.rawValue,
-            forKey: Self.selectedStanceKey)
+            forKey: Self.selectedStanceKey
+        )
     }
 
     /// Persist the two durable fields of a controller
@@ -857,14 +874,16 @@ struct PoseStandPreferencesStore {
     func save(state: PoseStandState) {
         save(PoseStandPreferences(
             autoStand: state.autoStandOnShapeStudio,
-            selectedStance: state.selectedStance))
+            selectedStance: state.selectedStance
+        ))
     }
 
     func makeController() -> PoseStandController {
         let preferences = load()
         return PoseStandController(
             initialStance: preferences.selectedStance,
-            initialAutoStand: preferences.autoStand)
+            initialAutoStand: preferences.autoStand
+        )
     }
 }
 
@@ -880,7 +899,7 @@ struct PoseStandLabels: Equatable {
     var autoStand = "Auto-Stand"
     var hudAoHintTemplate =
         "Scripted HUD AO (%@) may override Pose Stand "
-        + "until paused."
+            + "until paused."
     var stanceTPose = "T-Pose"
     var stanceArmsDownward = "Arms Down"
     var stanceArmsForward = "Arms Forward"
@@ -917,7 +936,8 @@ struct PoseStandLabels: Equatable {
                 return fallback
             }
             let trimmed = value.trimmingCharacters(
-                in: .whitespacesAndNewlines)
+                in: .whitespacesAndNewlines
+            )
             if trimmed.isEmpty || trimmed == key {
                 return fallback
             }
@@ -927,14 +947,21 @@ struct PoseStandLabels: Equatable {
         on = field("world_pose_stand_on", on)
         off = field("world_pose_stand_off", off)
         aoPaused = field(
-            "world_pose_stand_ao_paused", aoPaused)
+            "world_pose_stand_ao_paused", aoPaused
+        )
         autoStand = field(
-            "world_pose_stand_auto_stand", autoStand)
+            "world_pose_stand_auto_stand", autoStand
+        )
         let hint = field(
             "world_pose_stand_hud_ao_hint",
-            hudAoHintTemplate)
-            .replacingOccurrences(
-                of: "%1$s", with: "%@")
+            hudAoHintTemplate
+        )
+        .replacingOccurrences(
+            of: "%1$s", with: "%@"
+        )
+        .replacingOccurrences(
+            of: "{hudName}", with: "%@"
+        )
         // A template without exactly one placeholder
         // would drop or garble the HUD name; keep the
         // English template instead.
@@ -943,25 +970,32 @@ struct PoseStandLabels: Equatable {
         }
         stanceTPose = field(
             "world_pose_stand_stance_t_pose",
-            stanceTPose)
+            stanceTPose
+        )
         stanceArmsDownward = field(
             "world_pose_stand_stance_arms_downward",
-            stanceArmsDownward)
+            stanceArmsDownward
+        )
         stanceArmsForward = field(
             "world_pose_stand_stance_arms_forward",
-            stanceArmsForward)
+            stanceArmsForward
+        )
         stanceArmsStraight = field(
             "world_pose_stand_stance_arms_straight",
-            stanceArmsStraight)
+            stanceArmsStraight
+        )
         stanceArmsUpward = field(
             "world_pose_stand_stance_arms_upward",
-            stanceArmsUpward)
+            stanceArmsUpward
+        )
         stanceNeutralStand = field(
             "world_pose_stand_stance_neutral_stand",
-            stanceNeutralStand)
+            stanceNeutralStand
+        )
         stanceNeutralSit = field(
             "world_pose_stand_stance_neutral_sit",
-            stanceNeutralSit)
+            stanceNeutralSit
+        )
     }
 
     /// Catalog-backed labels (s1754): resolves the
@@ -996,7 +1030,6 @@ struct PoseStandLabels: Equatable {
         String(format: hudAoHintTemplate, hudName)
     }
 }
-
 
 // MARK: - Pose Stand sheet reconciliation (s1755)
 
@@ -1086,7 +1119,8 @@ enum PoseStandSheetReconcile910 {
                 && requested != .none
                 && current != requested,
             routesThroughController: true,
-            dismissalDeactivatesStand: false)
+            dismissalDeactivatesStand: false
+        )
     }
 
     /// Ordered side effects for one controller
@@ -1108,7 +1142,8 @@ enum PoseStandSheetReconcile910 {
         for update in transition.animationUpdates {
             effects.append(.animation(
                 id: update.animationId,
-                start: update.start))
+                start: update.start
+            ))
         }
         if transition.aoEnabledChange == true {
             effects.append(.setAoEnabled(true))
@@ -1160,7 +1195,7 @@ struct PoseStandDispatcher910: Equatable {
         sceneActive: Bool
     ) -> [PoseStandDispatchEffect910] {
         guard plan.sequence > lastAppliedSequence,
-            plan.sequence > (pending?.sequence ?? 0)
+              plan.sequence > (pending?.sequence ?? 0)
         else { return [] }
         guard sceneActive else {
             pending = plan
@@ -1174,10 +1209,9 @@ struct PoseStandDispatcher910: Equatable {
     /// Scene became active: dispatch the coalesced
     /// latest deferred plan, if any, exactly once.
     mutating func flushOnForeground()
-        -> [PoseStandDispatchEffect910]
-    {
+        -> [PoseStandDispatchEffect910] {
         guard let plan = pending,
-            plan.sequence > lastAppliedSequence
+              plan.sequence > lastAppliedSequence
         else {
             pending = nil
             return []
@@ -1187,7 +1221,6 @@ struct PoseStandDispatcher910: Equatable {
         return plan.effects
     }
 }
-
 
 // Mirror cycle 912 (iOS): legacy Pose sheet owner
 // arbitration at presentation. c910/c911 landed the
@@ -1211,7 +1244,8 @@ struct PoseStandSheetArbitration912: Equatable {
         _ requested: PoseStandSheetOwner910
     ) -> PoseStandSheetMountPlan910 {
         let plan = PoseStandSheetReconcile910.mountPlan(
-            current: owner, requested: requested)
+            current: owner, requested: requested
+        )
         owner = plan.owner
         return plan
     }
@@ -1268,7 +1302,6 @@ enum PoseStandLocalPreviewPolicy {
     }
 }
 
-
 // Mirror cycle 915 (iOS): renderer consumption of
 // the s1761 Pose Stand offline local preview. The
 // preview id now reaches the existing local-only
@@ -1292,7 +1325,8 @@ enum PoseStandPreviewRendererPolicy915 {
     ) -> UUID? {
         PoseStandLocalPreviewPolicy.visibleStance(
             previewId: previewId,
-            isConnected: isConnected)?.animationId
+            isConnected: isConnected
+        )?.animationId
     }
 
     /// Ownership-safe sync: a new pose preview sets
@@ -1311,7 +1345,7 @@ enum PoseStandPreviewRendererPolicy915 {
                 ? .none : .set(next)
         }
         guard let previousApplied,
-            currentRenderer == previousApplied
+              currentRenderer == previousApplied
         else { return .none }
         return .clear
     }

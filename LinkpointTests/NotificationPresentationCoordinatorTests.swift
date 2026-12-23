@@ -930,7 +930,6 @@ final class NotificationPresentationCoordinatorTests: XCTestCase {
         XCTAssertFalse(store.presenceConfig.sendTyping)
     }
 
-
     func testChatTypingPreferencesGateImTypingAndPersist() {
         let suiteName = "NotificationPresentationCoordinatorTests.chatTyping.\(UUID().uuidString)"
         guard let defaults = UserDefaults(suiteName: suiteName) else {
@@ -967,7 +966,8 @@ final class NotificationPresentationCoordinatorTests: XCTestCase {
         // the same defaults loads sendIm off, the rest on.
         XCTAssertEqual(
             defaults.object(forKey: ChatTypingPreferences.Key.sendIm) as? Bool,
-            false)
+            false
+        )
         let reloaded = SocialChatStore(chatLogStore: nil, muteDefaults: defaults)
         XCTAssertFalse(reloaded.chatTypingPreferences.sendIm)
         XCTAssertTrue(reloaded.chatTypingPreferences.sendLocal)

@@ -164,7 +164,6 @@ final class PoseRiggedUnifyPolicyTests: XCTestCase {
     #endif
 }
 
-
 // Session 1751 Pose Stand (Android e3a4ba89 port).
 final class PoseStandControllerTests: XCTestCase {
     func testActivatePausesAoAndStopsNonStandAnims() {
@@ -179,8 +178,10 @@ final class PoseStandControllerTests: XCTestCase {
             stance: .tPose,
             currentAoEnabled: true,
             activeAvatarAnimations: [
-                existing, second, existing, nullUuid],
-            connected: true)
+                existing, second, existing, nullUuid,
+            ],
+            connected: true
+        )
         XCTAssertTrue(tx.state.active)
         XCTAssertEqual(tx.state.selectedStance, .tPose)
         XCTAssertEqual(tx.state.rememberedAoEnabled, true)
@@ -190,13 +191,15 @@ final class PoseStandControllerTests: XCTestCase {
         XCTAssertTrue(tx.clearLocalPreview)
         XCTAssertEqual(tx.animationUpdates, [
             PoseStandAnimationUpdate(
-                animationId: existing, start: false),
+                animationId: existing, start: false
+            ),
             PoseStandAnimationUpdate(
-                animationId: second, start: false),
+                animationId: second, start: false
+            ),
             PoseStandAnimationUpdate(
-                animationId:
-                    PoseStandStance.tPose.animationId,
-                start: true),
+                animationId: PoseStandStance.tPose.animationId,
+                start: true
+            ),
         ])
     }
 
@@ -204,7 +207,8 @@ final class PoseStandControllerTests: XCTestCase {
         let controller = PoseStandController()
         controller.activate(
             stance: .armsDownward,
-            currentAoEnabled: true, connected: true)
+            currentAoEnabled: true, connected: true
+        )
         let tx = controller.deactivate(connected: true)
         XCTAssertFalse(tx.state.active)
         XCTAssertFalse(tx.state.aoPausedByStand)
@@ -215,7 +219,8 @@ final class PoseStandControllerTests: XCTestCase {
             PoseStandAnimationUpdate(
                 animationId: PoseStandStance
                     .armsDownward.animationId,
-                start: false),
+                start: false
+            ),
         ])
     }
 
@@ -223,12 +228,13 @@ final class PoseStandControllerTests: XCTestCase {
         let controller = PoseStandController()
         let tx = controller.activate(
             stance: .neutralStand,
-            currentAoEnabled: false, connected: false)
+            currentAoEnabled: false, connected: false
+        )
         XCTAssertTrue(tx.state.active)
         XCTAssertTrue(tx.animationUpdates.isEmpty)
         XCTAssertNil(tx.aoEnabledChange)
         XCTAssertEqual(tx.localPreviewAnimationId,
-            PoseStandStance.neutralStand.animationId)
+                       PoseStandStance.neutralStand.animationId)
         XCTAssertFalse(tx.clearLocalPreview)
         let off = controller.onDisconnected()
         XCTAssertFalse(off.state.active)
@@ -241,46 +247,57 @@ final class PoseStandControllerTests: XCTestCase {
         let idle = controller.selectStance(.armsUpward)
         XCTAssertTrue(idle.animationUpdates.isEmpty)
         XCTAssertEqual(idle.state.selectedStance,
-            .armsUpward)
+                       .armsUpward)
         controller.activate(
-            currentAoEnabled: false, connected: true)
+            currentAoEnabled: false, connected: true
+        )
         let tx = controller.selectStance(
-            .neutralSit, connected: true)
+            .neutralSit, connected: true
+        )
         XCTAssertEqual(tx.animationUpdates, [
             PoseStandAnimationUpdate(
                 animationId: PoseStandStance
                     .armsUpward.animationId,
-                start: false),
+                start: false
+            ),
             PoseStandAnimationUpdate(
                 animationId: PoseStandStance
                     .neutralSit.animationId,
-                start: true),
+                start: true
+            ),
         ])
         let same = controller.selectStance(
-            .neutralSit, connected: true)
+            .neutralSit, connected: true
+        )
         XCTAssertTrue(same.animationUpdates.isEmpty)
     }
 
     func testAutoStandOpenCloseCycle() {
         let controller = PoseStandController(
-            initialAutoStand: true)
+            initialAutoStand: true
+        )
         let opened = controller.onBodyShapeStudioOpened(
-            currentAoEnabled: true, connected: true)
+            currentAoEnabled: true, connected: true
+        )
         XCTAssertTrue(opened.state.active)
         XCTAssertTrue(opened.state.autoStandActivated)
         let closed = controller.onBodyShapeStudioClosed(
-            connected: true)
+            connected: true
+        )
         XCTAssertFalse(closed.state.active)
         XCTAssertEqual(closed.aoEnabledChange, true)
     }
 
     func testManualStandSurvivesStudioClose() {
         let controller = PoseStandController(
-            initialAutoStand: true)
+            initialAutoStand: true
+        )
         controller.activate(
-            currentAoEnabled: false, connected: true)
+            currentAoEnabled: false, connected: true
+        )
         let tx = controller.onBodyShapeStudioClosed(
-            connected: true)
+            connected: true
+        )
         XCTAssertTrue(tx.state.active)
         XCTAssertTrue(tx.animationUpdates.isEmpty)
     }
@@ -288,7 +305,8 @@ final class PoseStandControllerTests: XCTestCase {
     func testManualAoChangeClearsSnapshot() {
         let controller = PoseStandController()
         controller.activate(
-            currentAoEnabled: true, connected: true)
+            currentAoEnabled: true, connected: true
+        )
         controller.onManualAoChanged(false)
         let tx = controller.deactivate(connected: true)
         XCTAssertNil(tx.aoEnabledChange)
@@ -298,17 +316,20 @@ final class PoseStandControllerTests: XCTestCase {
         XCTAssertEqual(PoseStandStance.allCases.count, 7)
         XCTAssertEqual(
             PoseStandStance.fromId("arms_forward"),
-            .armsForward)
+            .armsForward
+        )
         XCTAssertEqual(
-            PoseStandStance.fromId("bogus"), .tPose)
+            PoseStandStance.fromId("bogus"), .tPose
+        )
         XCTAssertEqual(
-            PoseStandStance.fromId(nil), .tPose)
+            PoseStandStance.fromId(nil), .tPose
+        )
         XCTAssertEqual(
             PoseStandStance.tPose.firestormKey,
-            "PS_T_Pose")
+            "PS_T_Pose"
+        )
     }
 }
-
 
 final class PoseStandPreferencesLabelsTests: XCTestCase {
     private var suiteName: String!
@@ -323,7 +344,8 @@ final class PoseStandPreferencesLabelsTests: XCTestCase {
 
     override func tearDown() {
         defaults.removePersistentDomain(
-            forName: suiteName)
+            forName: suiteName
+        )
         defaults = nil
         suiteName = nil
         super.tearDown()
@@ -331,59 +353,75 @@ final class PoseStandPreferencesLabelsTests: XCTestCase {
 
     func testLoadDefaultsWhenNothingStored() {
         let store = PoseStandPreferencesStore(
-            defaults: defaults)
+            defaults: defaults
+        )
         XCTAssertEqual(
-            store.load(), PoseStandPreferences())
+            store.load(), PoseStandPreferences()
+        )
         XCTAssertEqual(
-            store.load().selectedStance, .tPose)
+            store.load().selectedStance, .tPose
+        )
         XCTAssertFalse(store.load().autoStand)
     }
 
     func testSaveLoadRoundTrip() {
         let store = PoseStandPreferencesStore(
-            defaults: defaults)
+            defaults: defaults
+        )
         store.save(PoseStandPreferences(
             autoStand: true,
-            selectedStance: .armsForward))
+            selectedStance: .armsForward
+        ))
         XCTAssertEqual(
             store.load(),
             PoseStandPreferences(
                 autoStand: true,
-                selectedStance: .armsForward))
+                selectedStance: .armsForward
+            )
+        )
         XCTAssertEqual(
             defaults.string(
                 forKey: PoseStandPreferencesStore
-                    .selectedStanceKey),
-            "arms_forward")
+                    .selectedStanceKey
+            ),
+            "arms_forward"
+        )
     }
 
     func testUnknownStoredStanceFallsBackToTPose() {
         defaults.set(
             "bogus_stance",
             forKey: PoseStandPreferencesStore
-                .selectedStanceKey)
+                .selectedStanceKey
+        )
         let store = PoseStandPreferencesStore(
-            defaults: defaults)
+            defaults: defaults
+        )
         XCTAssertEqual(
-            store.load().selectedStance, .tPose)
+            store.load().selectedStance, .tPose
+        )
     }
 
     func testMakeControllerSeedsFromPreferences() {
         let store = PoseStandPreferencesStore(
-            defaults: defaults)
+            defaults: defaults
+        )
         store.saveAutoStand(true)
         store.saveSelectedStance(.neutralSit)
         let controller = store.makeController()
         XCTAssertEqual(
-            controller.state.selectedStance, .neutralSit)
+            controller.state.selectedStance, .neutralSit
+        )
         XCTAssertTrue(
-            controller.state.autoStandOnShapeStudio)
+            controller.state.autoStandOnShapeStudio
+        )
         XCTAssertFalse(controller.state.active)
     }
 
     func testSaveStatePersistsDurableFieldsOnly() {
         let store = PoseStandPreferencesStore(
-            defaults: defaults)
+            defaults: defaults
+        )
         var state = PoseStandState()
         state.active = true
         state.selectedStance = .armsUpward
@@ -393,7 +431,9 @@ final class PoseStandPreferencesLabelsTests: XCTestCase {
             store.load(),
             PoseStandPreferences(
                 autoStand: true,
-                selectedStance: .armsUpward))
+                selectedStance: .armsUpward
+            )
+        )
     }
 
     func testLabelsEnglishDefaultsAndKeys() {
@@ -406,15 +446,19 @@ final class PoseStandPreferencesLabelsTests: XCTestCase {
         XCTAssertEqual(
             labels.hudAoHint(hudName: "My AO"),
             "Scripted HUD AO (My AO) may override "
-                + "Pose Stand until paused.")
+                + "Pose Stand until paused."
+        )
         XCTAssertEqual(PoseStandLabels.keys.count, 13)
         XCTAssertEqual(
-            Set(PoseStandLabels.keys).count, 13)
+            Set(PoseStandLabels.keys).count, 13
+        )
         XCTAssertEqual(
             labels.stanceLabel(.armsDownward),
-            "Arms Down")
+            "Arms Down"
+        )
         XCTAssertEqual(
-            labels.stanceLabel(.neutralStand), "Stand")
+            labels.stanceLabel(.neutralStand), "Stand"
+        )
     }
 
     func testLabelsDegradePerField() {
@@ -434,17 +478,18 @@ final class PoseStandPreferencesLabelsTests: XCTestCase {
         XCTAssertEqual(labels.off, "Pose Stand: Aus")
         XCTAssertEqual(
             labels.hudAoHint(hudName: "AO"),
-            "HUD AO blockiert.")
+            "HUD AO blockiert."
+        )
         let broken = PoseStandLabels(lookup: { _ in
             "no placeholder here"
         })
         XCTAssertEqual(
             broken.hudAoHint(hudName: "AO"),
             "Scripted HUD AO (AO) may override "
-                + "Pose Stand until paused.")
+                + "Pose Stand until paused."
+        )
     }
 }
-
 
 final class PoseStandCatalogLabelsTests: XCTestCase {
     func testTypedKeysMatchLabelKeys() {
@@ -464,11 +509,13 @@ final class PoseStandCatalogLabelsTests: XCTestCase {
         ]
         XCTAssertEqual(
             Set(typed.map(\.rawValue)),
-            Set(PoseStandLabels.keys))
+            Set(PoseStandLabels.keys)
+        )
         for key in typed {
             XCTAssertTrue(
                 L10n.World.allKeys.contains(key),
-                key.rawValue)
+                key.rawValue
+            )
         }
     }
 
@@ -484,28 +531,30 @@ final class PoseStandCatalogLabelsTests: XCTestCase {
         })
         XCTAssertEqual(
             labels.stanceLabel(.armsDownward),
-            "Arme runter")
+            "Arme runter"
+        )
         XCTAssertEqual(labels.stanceLabel(.neutralSit), "Sit")
         XCTAssertEqual(labels.stanceLabel(.tPose), "T-Pose")
         XCTAssertEqual(
             PoseStandLabels.english.stanceLabel(.neutralStand),
-            "Stand")
+            "Stand"
+        )
     }
 
     func testCatalogHintTemplateFormPassesGuard() {
         let labels = PoseStandLabels(lookup: { key in
             key == "world_pose_stand_hud_ao_hint"
                 ? "Scripted HUD AO (%@) may override "
-                    + "Pose Stand until paused."
+                + "Pose Stand until paused."
                 : nil
         })
         XCTAssertEqual(
             labels.hudAoHint(hudName: "My AO"),
             "Scripted HUD AO (My AO) may override "
-                + "Pose Stand until paused.")
+                + "Pose Stand until paused."
+        )
     }
 }
-
 
 final class PoseStandPresetBridgeTests: XCTestCase {
     func testEveryStanceMapsToExactPreset() {
@@ -531,7 +580,8 @@ final class PoseStandPresetBridgeTests: XCTestCase {
             "PS_Arms_upward_Legs_together",
         ])
         XCTAssertEqual(
-            ClientAoPoseStandPreset.catalog.count, 11)
+            ClientAoPoseStandPreset.catalog.count, 11
+        )
     }
 }
 
@@ -539,14 +589,17 @@ final class PoseStandSheetReconcile910Tests: XCTestCase {
     func testSheetOwnersReplaceNeverStack() {
         let swap = PoseStandSheetReconcile910.mountPlan(
             current: .legacyClientAoPreset,
-            requested: .poseStand)
+            requested: .poseStand
+        )
         XCTAssertEqual(swap.owner, .poseStand)
         XCTAssertTrue(swap.replacesExisting)
         let same = PoseStandSheetReconcile910.mountPlan(
-            current: .poseStand, requested: .poseStand)
+            current: .poseStand, requested: .poseStand
+        )
         XCTAssertFalse(same.replacesExisting)
         let dismiss = PoseStandSheetReconcile910.mountPlan(
-            current: .poseStand, requested: .none)
+            current: .poseStand, requested: .none
+        )
         XCTAssertFalse(dismiss.replacesExisting)
     }
 
@@ -554,13 +607,15 @@ final class PoseStandSheetReconcile910Tests: XCTestCase {
         for owner in [PoseStandSheetOwner910.poseStand,
                       .legacyClientAoPreset] {
             let plan = PoseStandSheetReconcile910.mountPlan(
-                current: .none, requested: owner)
+                current: .none, requested: owner
+            )
             XCTAssertTrue(plan.routesThroughController)
             XCTAssertFalse(plan.dismissalDeactivatesStand)
         }
         XCTAssertEqual(
             PoseStandSheetReconcile910
-                .minimumTouchTargetPoints, 44)
+                .minimumTouchTargetPoints, 44
+        )
     }
 
     func testActivatePausesAoBeforeAnimations() {
@@ -569,31 +624,37 @@ final class PoseStandSheetReconcile910Tests: XCTestCase {
         let transition = controller.activate(
             currentAoEnabled: true,
             activeAvatarAnimations: [other, other],
-            connected: true)
+            connected: true
+        )
         XCTAssertEqual(
             PoseStandSheetReconcile910.effects(for: transition),
             [.setAoEnabled(false),
              .animation(id: other, start: false),
              .animation(
-                id: PoseStandStance.tPose.animationId,
-                start: true),
+                 id: PoseStandStance.tPose.animationId,
+                 start: true
+             ),
              .clearLocalPreview,
-             .persistPreferences])
+             .persistPreferences]
+        )
     }
 
     func testDeactivateStopsStanceBeforeRestoringAo() {
         let controller = PoseStandController()
         _ = controller.activate(
-            currentAoEnabled: true, connected: true)
+            currentAoEnabled: true, connected: true
+        )
         let transition = controller.deactivate(connected: true)
         XCTAssertEqual(
             PoseStandSheetReconcile910.effects(for: transition),
             [.animation(
                 id: PoseStandStance.tPose.animationId,
-                start: false),
-             .setAoEnabled(true),
-             .clearLocalPreview,
-             .persistPreferences])
+                start: false
+            ),
+            .setAoEnabled(true),
+            .clearLocalPreview,
+            .persistPreferences]
+        )
     }
 
     func testOfflineActivatePreviewsWithoutPackets() {
@@ -601,39 +662,51 @@ final class PoseStandSheetReconcile910Tests: XCTestCase {
         let transition = controller.activate(
             stance: .neutralSit,
             currentAoEnabled: false,
-            connected: false)
+            connected: false
+        )
         XCTAssertEqual(
             PoseStandSheetReconcile910.effects(for: transition),
             [.localPreview(
-                id: PoseStandStance.neutralSit.animationId),
-             .persistPreferences])
+                id: PoseStandStance.neutralSit.animationId
+            ),
+            .persistPreferences]
+        )
     }
 
     func testDispatcherDropsStaleAndDuplicatePlans() {
         var dispatcher = PoseStandDispatcher910()
         let plan = PoseStandDispatchPlan910(
-            sequence: 2, effects: [.persistPreferences])
+            sequence: 2, effects: [.persistPreferences]
+        )
         XCTAssertEqual(
             dispatcher.submit(plan, sceneActive: true),
-            [.persistPreferences])
+            [.persistPreferences]
+        )
         XCTAssertTrue(
-            dispatcher.submit(plan, sceneActive: true).isEmpty)
+            dispatcher.submit(plan, sceneActive: true).isEmpty
+        )
         XCTAssertTrue(dispatcher.submit(
             PoseStandDispatchPlan910(
-                sequence: 1, effects: [.clearLocalPreview]),
-            sceneActive: true).isEmpty)
+                sequence: 1, effects: [.clearLocalPreview]
+            ),
+            sceneActive: true
+        ).isEmpty)
     }
 
     func testBackgroundDefersAndCoalescesToLatest() {
         var dispatcher = PoseStandDispatcher910()
         XCTAssertTrue(dispatcher.submit(
             PoseStandDispatchPlan910(
-                sequence: 1, effects: [.clearLocalPreview]),
-            sceneActive: false).isEmpty)
+                sequence: 1, effects: [.clearLocalPreview]
+            ),
+            sceneActive: false
+        ).isEmpty)
         XCTAssertTrue(dispatcher.submit(
             PoseStandDispatchPlan910(
-                sequence: 2, effects: [.persistPreferences]),
-            sceneActive: false).isEmpty)
+                sequence: 2, effects: [.persistPreferences]
+            ),
+            sceneActive: false
+        ).isEmpty)
         XCTAssertEqual(dispatcher.flushOnForeground(),
                        [.persistPreferences])
         XCTAssertTrue(dispatcher.flushOnForeground().isEmpty)
@@ -643,66 +716,84 @@ final class PoseStandSheetReconcile910Tests: XCTestCase {
         var dispatcher = PoseStandDispatcher910()
         _ = dispatcher.submit(
             PoseStandDispatchPlan910(
-                sequence: 1, effects: [.clearLocalPreview]),
-            sceneActive: false)
+                sequence: 1, effects: [.clearLocalPreview]
+            ),
+            sceneActive: false
+        )
         XCTAssertEqual(dispatcher.submit(
             PoseStandDispatchPlan910(
-                sequence: 2, effects: [.persistPreferences]),
-            sceneActive: true), [.persistPreferences])
+                sequence: 2, effects: [.persistPreferences]
+            ),
+            sceneActive: true
+        ), [.persistPreferences])
         XCTAssertTrue(dispatcher.flushOnForeground().isEmpty)
     }
 }
-
 
 final class PoseStandDispatchMount1756Tests: XCTestCase {
     func testActivateEffectsOrderThroughDispatcher() {
         let controller = PoseStandController()
         let transition = controller.activate(
-            stance: .armsUpward, currentAoEnabled: true)
+            stance: .armsUpward, currentAoEnabled: true
+        )
         var dispatcher = PoseStandDispatcher910()
         let effects = dispatcher.submit(
             PoseStandDispatchPlan910(
                 sequence: 1,
                 effects: PoseStandSheetReconcile910.effects(
-                    for: transition)),
-            sceneActive: true)
+                    for: transition
+                )
+            ),
+            sceneActive: true
+        )
         XCTAssertEqual(effects.first, .setAoEnabled(false))
         XCTAssertEqual(effects.last, .persistPreferences)
         XCTAssertTrue(effects.contains(
             .animation(
                 id: PoseStandStance.armsUpward.animationId,
-                start: true)))
+                start: true
+            )
+        ))
     }
 
     func testBackgroundDefersAndForegroundFlushesOnce() {
         let controller = PoseStandController()
         _ = controller.activate(
-            stance: .tPose, currentAoEnabled: false)
+            stance: .tPose, currentAoEnabled: false
+        )
         let transition = controller.selectStance(.neutralSit)
         var dispatcher = PoseStandDispatcher910()
         XCTAssertTrue(dispatcher.submit(
             PoseStandDispatchPlan910(
                 sequence: 1,
                 effects: PoseStandSheetReconcile910.effects(
-                    for: transition)),
-            sceneActive: false).isEmpty)
+                    for: transition
+                )
+            ),
+            sceneActive: false
+        ).isEmpty)
         XCTAssertEqual(
             dispatcher.flushOnForeground().last,
-            .persistPreferences)
+            .persistPreferences
+        )
         XCTAssertTrue(dispatcher.flushOnForeground().isEmpty)
     }
 
     func testDeactivateRestoresAoAfterStanceStop() {
         let controller = PoseStandController()
         _ = controller.activate(
-            stance: .tPose, currentAoEnabled: true)
+            stance: .tPose, currentAoEnabled: true
+        )
         let effects = PoseStandSheetReconcile910.effects(
-            for: controller.deactivate())
+            for: controller.deactivate()
+        )
         let stopIndex = effects.firstIndex(of: .animation(
             id: PoseStandStance.tPose.animationId,
-            start: false))
+            start: false
+        ))
         let restoreIndex = effects.firstIndex(
-            of: .setAoEnabled(true))
+            of: .setAoEnabled(true)
+        )
         XCTAssertNotNil(stopIndex)
         XCTAssertNotNil(restoreIndex)
         if let stopIndex, let restoreIndex {
@@ -713,24 +804,26 @@ final class PoseStandDispatchMount1756Tests: XCTestCase {
     func testAutoStandTogglePersistsOnly() {
         let controller = PoseStandController()
         let effects = PoseStandSheetReconcile910.effects(
-            for: controller.setAutoStand(true))
+            for: controller.setAutoStand(true)
+        )
         XCTAssertEqual(effects, [.persistPreferences])
         XCTAssertTrue(
-            controller.state.autoStandOnShapeStudio)
+            controller.state.autoStandOnShapeStudio
+        )
     }
 }
 
-
 final class ShapeStudioAutoStandMount1757Tests: XCTestCase {
     func testAutoActivateTruthTable() {
-        for mask in 0..<32 {
+        for mask in 0 ..< 32 {
             let result = ShapeStudioAutoStandMountPolicy
                 .shouldAutoActivate(
                     autoStand: mask & 1 != 0,
                     controllerActive: mask & 2 != 0,
                     runtimeActive: mask & 4 != 0,
                     connected: mask & 8 != 0,
-                    hasMappedPreset: mask & 16 != 0)
+                    hasMappedPreset: mask & 16 != 0
+                )
             XCTAssertEqual(result, mask == 0b11001)
         }
     }
@@ -739,23 +832,28 @@ final class ShapeStudioAutoStandMount1757Tests: XCTestCase {
         XCTAssertTrue(ShapeStudioAutoStandMountPolicy
             .shouldRelease(
                 controllerActive: true,
-                autoActivated: true))
+                autoActivated: true
+            ))
         XCTAssertFalse(ShapeStudioAutoStandMountPolicy
             .shouldRelease(
                 controllerActive: true,
-                autoActivated: false))
+                autoActivated: false
+            ))
         XCTAssertFalse(ShapeStudioAutoStandMountPolicy
             .shouldRelease(
                 controllerActive: false,
-                autoActivated: true))
+                autoActivated: true
+            ))
     }
 
     func testOpenedClosedLifecycleThroughController() {
         let controller = PoseStandController(
             initialStance: .armsUpward,
-            initialAutoStand: true)
+            initialAutoStand: true
+        )
         let opened = controller.onBodyShapeStudioOpened(
-            currentAoEnabled: true)
+            currentAoEnabled: true
+        )
         XCTAssertTrue(opened.state.active)
         XCTAssertTrue(opened.state.autoStandActivated)
         XCTAssertEqual(opened.animationUpdates.last?.animationId,
@@ -767,15 +865,16 @@ final class ShapeStudioAutoStandMount1757Tests: XCTestCase {
 
     func testManualStandSurvivesStudioClose() {
         let controller = PoseStandController(
-            initialAutoStand: true)
+            initialAutoStand: true
+        )
         _ = controller.activate(
-            stance: .tPose, currentAoEnabled: false)
+            stance: .tPose, currentAoEnabled: false
+        )
         let closed = controller.onBodyShapeStudioClosed()
         XCTAssertTrue(closed.state.active)
         XCTAssertTrue(closed.animationUpdates.isEmpty)
     }
 }
-
 
 final class PoseStandSheetArbitration912Tests: XCTestCase {
     func testClaimFromNoneDoesNotReplace() {
@@ -825,33 +924,41 @@ final class PoseStandLocalPreviewPolicyTests: XCTestCase {
         for stance in PoseStandStance.allCases {
             XCTAssertEqual(
                 PoseStandLocalPreviewPolicy.stance(
-                    forPreviewId: stance.animationId),
-                stance)
+                    forPreviewId: stance.animationId
+                ),
+                stance
+            )
         }
     }
 
     func testUnknownAndNilPreviewIdsMapToNil() {
         XCTAssertNil(PoseStandLocalPreviewPolicy.stance(
-            forPreviewId: nil))
+            forPreviewId: nil
+        ))
         XCTAssertNil(PoseStandLocalPreviewPolicy.stance(
             forPreviewId: UUID(
-                uuidString:
-                    "00000000-0000-0000-0000-000000000000")!))
+                uuidString: "00000000-0000-0000-0000-000000000000"
+            )!
+        ))
     }
 
     func testPreviewRowVisibleOnlyWhileOffline() {
         let id = PoseStandStance.armsUpward.animationId
         XCTAssertEqual(
             PoseStandLocalPreviewPolicy.visibleStance(
-                previewId: id, isConnected: false),
-            .armsUpward)
+                previewId: id, isConnected: false
+            ),
+            .armsUpward
+        )
         XCTAssertNil(
             PoseStandLocalPreviewPolicy.visibleStance(
-                previewId: id, isConnected: true))
+                previewId: id, isConnected: true
+            )
+        )
     }
 
     func testToggleEnabledTruthTable() {
-        for mask in 0..<8 {
+        for mask in 0 ..< 8 {
             let connected = mask & 1 != 0
             let mapped = mask & 2 != 0
             let active = mask & 4 != 0
@@ -859,12 +966,13 @@ final class PoseStandLocalPreviewPolicyTests: XCTestCase {
                 PoseStandLocalPreviewPolicy.toggleEnabled(
                     isConnected: connected,
                     hasMappedStance: mapped,
-                    isActive: active),
-                mask != 0, "mask \(mask)")
+                    isActive: active
+                ),
+                mask != 0, "mask \(mask)"
+            )
         }
     }
 }
-
 
 final class PoseStandPreviewRendererPolicy915Tests:
     XCTestCase {
@@ -874,25 +982,33 @@ final class PoseStandPreviewRendererPolicy915Tests:
                 PoseStandPreviewRendererPolicy915
                     .rendererAnimationId(
                         previewId: stance.animationId,
-                        isConnected: false),
-                stance.animationId)
+                        isConnected: false
+                    ),
+                stance.animationId
+            )
             XCTAssertNil(
                 PoseStandPreviewRendererPolicy915
                     .rendererAnimationId(
                         previewId: stance.animationId,
-                        isConnected: true))
+                        isConnected: true
+                    )
+            )
         }
         XCTAssertNil(
             PoseStandPreviewRendererPolicy915
                 .rendererAnimationId(
-                    previewId: nil, isConnected: false))
+                    previewId: nil, isConnected: false
+                )
+        )
         XCTAssertNil(
             PoseStandPreviewRendererPolicy915
                 .rendererAnimationId(
                     previewId: UUID(
-                        uuidString:
-                            "00000000-0000-0000-0000-000000000000")!,
-                    isConnected: false))
+                        uuidString: "00000000-0000-0000-0000-000000000000"
+                    )!,
+                    isConnected: false
+                )
+        )
     }
 
     func testSetIsIdempotentAndReplaces() {
@@ -901,18 +1017,24 @@ final class PoseStandPreviewRendererPolicy915Tests:
         XCTAssertEqual(
             PoseStandPreviewRendererPolicy915.action(
                 previousApplied: nil, next: a,
-                currentRenderer: nil),
-            .set(a))
+                currentRenderer: nil
+            ),
+            .set(a)
+        )
         XCTAssertEqual(
             PoseStandPreviewRendererPolicy915.action(
                 previousApplied: a, next: a,
-                currentRenderer: a),
-            .none)
+                currentRenderer: a
+            ),
+            .none
+        )
         XCTAssertEqual(
             PoseStandPreviewRendererPolicy915.action(
                 previousApplied: a, next: b,
-                currentRenderer: a),
-            .set(b))
+                currentRenderer: a
+            ),
+            .set(b)
+        )
     }
 
     func testClearNeverStompsOtherSurfacePreview() {
@@ -921,22 +1043,30 @@ final class PoseStandPreviewRendererPolicy915Tests:
         XCTAssertEqual(
             PoseStandPreviewRendererPolicy915.action(
                 previousApplied: a, next: nil,
-                currentRenderer: a),
-            .clear)
+                currentRenderer: a
+            ),
+            .clear
+        )
         XCTAssertEqual(
             PoseStandPreviewRendererPolicy915.action(
                 previousApplied: a, next: nil,
-                currentRenderer: other),
-            .none)
+                currentRenderer: other
+            ),
+            .none
+        )
         XCTAssertEqual(
             PoseStandPreviewRendererPolicy915.action(
                 previousApplied: nil, next: nil,
-                currentRenderer: other),
-            .none)
+                currentRenderer: other
+            ),
+            .none
+        )
         XCTAssertEqual(
             PoseStandPreviewRendererPolicy915.action(
                 previousApplied: a, next: nil,
-                currentRenderer: nil),
-            .none)
+                currentRenderer: nil
+            ),
+            .none
+        )
     }
 }

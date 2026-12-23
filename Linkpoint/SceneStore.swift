@@ -544,7 +544,6 @@ final class SceneStore: SceneCullIndex {
 // avatar-health sheet, 44 pt floor, VoiceOver.
 // UNVERIFIED-ON-APPLE.
 enum TextureRefreshPolicy {
-
     // English labels verbatim Android
     // strings_world.xml at ae88ff91 (fd64e022).
     enum Label {
@@ -558,14 +557,15 @@ enum TextureRefreshPolicy {
         static let avatarTitle = "Refresh Textures"
         static let avatarSubtitle =
             "Reload your avatar and "
-            + "worn attachment textures"
+                + "worn attachment textures"
 
         static func refreshed(count: Int) -> String {
             if count <= 0 { return noTextures }
             let template = count == 1
                 ? refreshedOne : refreshedOther
             return template.replacingOccurrences(
-                of: "%1$d", with: String(count))
+                of: "%1$d", with: String(count)
+            )
         }
     }
 
@@ -627,7 +627,7 @@ enum TextureRefreshPolicy {
             else { continue }
             members.append(next)
             for prim in prims.values
-            where prim.parentId == next.localId {
+                where prim.parentId == next.localId {
                 frontier.append(prim)
             }
         }

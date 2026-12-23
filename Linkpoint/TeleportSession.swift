@@ -238,6 +238,12 @@ final class TeleportSessionStore {
             ? classified.message : resolved
     }
 
+    /// True when the active teleport session failed because the destination
+    /// explicitly blocked teleport arrival.
+    var isBlockedTeleportFailure: Bool {
+        session?.reasonCode == TeleportFailurePolicy.codeBlocked
+    }
+
     /// Classify a failed state in place so raw simulator
     /// tokens never reach the sheet (cycle 612).
     private func classifyFailed(

@@ -1270,7 +1270,6 @@ extension SharedStateSimStatsPolicyTests {
         )
     }
 
-
     // MARK: - Mesh packaging quote error (session 1721)
 
     func testMeshPackagingIncompleteLabel() {
@@ -1536,7 +1535,7 @@ final class OarImportOpenFailureLabelsTests: XCTestCase {
         let de = OarImportOpenFailureLabels.resolve { key in
             key == L10n.OfflineGrid.oarImportOpenFailed
                 ? "Ausgew\u{00E4}hltes OAR-Archiv konnte "
-                    + "nicht ge\u{00F6}ffnet werden"
+                + "nicht ge\u{00F6}ffnet werden"
                 : key.rawValue
         }
         XCTAssertTrue(de.openFailed.hasPrefix("Ausgew"))
@@ -1569,16 +1568,20 @@ final class UploadPipelineStateLabelsTests: XCTestCase {
         // Android when-order: done wins over active.
         XCTAssertEqual(
             labels.state(done: true, active: true),
-            "Completed")
+            "Completed"
+        )
         XCTAssertEqual(
             labels.state(done: true, active: false),
-            "Completed")
+            "Completed"
+        )
         XCTAssertEqual(
             labels.state(done: false, active: true),
-            "In progress")
+            "In progress"
+        )
         XCTAssertEqual(
             labels.state(done: false, active: false),
-            "Pending")
+            "Pending"
+        )
         XCTAssertEqual(labels.pillValue(active: true),
                        "Completed")
         XCTAssertEqual(labels.pillValue(active: false),
@@ -1612,18 +1615,22 @@ final class UploadPipelineStateLabelsTests: XCTestCase {
     func testTypedKeysAndAllKeys() {
         XCTAssertEqual(
             L10n.Shell.Upload.pipelineStateCompleted.rawValue,
-            "shell.upload.pipeline_state_completed")
+            "shell.upload.pipeline_state_completed"
+        )
         XCTAssertEqual(
             L10n.Shell.Upload.pipelineStateInProgress.rawValue,
-            "shell.upload.pipeline_state_in_progress")
+            "shell.upload.pipeline_state_in_progress"
+        )
         XCTAssertEqual(
             L10n.Shell.Upload.pipelineStatePending.rawValue,
-            "shell.upload.pipeline_state_pending")
+            "shell.upload.pipeline_state_pending"
+        )
         for key in [L10n.Shell.Upload.pipelineStateCompleted,
                     L10n.Shell.Upload.pipelineStateInProgress,
                     L10n.Shell.Upload.pipelineStatePending] {
             XCTAssertTrue(
-                L10n.Shell.Upload.allKeys.contains(key))
+                L10n.Shell.Upload.allKeys.contains(key)
+            )
         }
     }
 }

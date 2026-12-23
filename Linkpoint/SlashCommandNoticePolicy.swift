@@ -215,7 +215,8 @@ enum AutoPilotStopMessageLabels {
         _ template: String, key: String
     ) -> String? {
         let trimmed = template.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         if trimmed.isEmpty || trimmed == key {
             return nil
         }

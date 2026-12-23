@@ -181,18 +181,20 @@ final class WornWearableSubtitleLabelsTests: XCTestCase {
             slotLabel: "Shirt",
             isRequiredBodyPart: required,
             layerCount: layers, layerIndex: index,
-            requiredTemplate:
-                "%1$@ \u{00B7} Required body part",
-            layerTemplate: "%1$@ \u{00B7} Layer %2$lld")
+            requiredTemplate: "%1$@ \u{00B7} Required body part",
+            layerTemplate: "%1$@ \u{00B7} Layer %2$lld"
+        )
     }
 
     func testAndroidWhenOrder() {
         XCTAssertEqual(
             subtitle(required: true, layers: 3, index: 1),
-            "Shirt \u{00B7} Required body part")
+            "Shirt \u{00B7} Required body part"
+        )
         XCTAssertEqual(
             subtitle(layers: 3, index: 1),
-            "Shirt \u{00B7} Layer 2")
+            "Shirt \u{00B7} Layer 2"
+        )
         XCTAssertEqual(subtitle(), "Shirt")
         XCTAssertEqual(subtitle(layers: 3, index: -1), "Shirt")
     }
@@ -203,13 +205,17 @@ final class WornWearableSubtitleLabelsTests: XCTestCase {
                 slotLabel: "Skin", isRequiredBodyPart: true,
                 layerCount: 1, layerIndex: 0,
                 requiredTemplate: "outfits_worn_required_body_part",
-                layerTemplate: ""),
-            "Skin \u{00B7} Required body part")
+                layerTemplate: ""
+            ),
+            "Skin \u{00B7} Required body part"
+        )
         XCTAssertEqual(
             WornWearableSubtitleLabels.subtitle(
                 slotLabel: "Shirt", isRequiredBodyPart: false,
                 layerCount: 2, layerIndex: 0,
-                requiredTemplate: "", layerTemplate: "Layer"),
-            "Shirt \u{00B7} Layer 1")
+                requiredTemplate: "", layerTemplate: "Layer"
+            ),
+            "Shirt \u{00B7} Layer 1"
+        )
     }
 }

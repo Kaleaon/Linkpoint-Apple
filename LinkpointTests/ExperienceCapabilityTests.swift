@@ -144,21 +144,26 @@ final class ExperienceCapabilityTests: XCTestCase {
     func testOptedInCleartextExperienceCapValidates() {
         let caps = [
             ExperienceCapabilityKey.getExperiences:
-                "http://sim.example.com:9000/cap/get-exp"
+                "http://sim.example.com:9000/cap/get-exp",
         ]
         let opted = EndpointSecurityPolicy.policyForGrid(
             key: "custom", localKey: "local", isCustom: true,
             loginUrl: "https://sim.example.com/",
-            allowCleartextCaps: true, allowInsecureTls: false)
+            allowCleartextCaps: true, allowInsecureTls: false
+        )
         XCTAssertEqual(
             ExperienceLlsdCodec.validatedCapabilityURL(
                 for: ExperienceCapabilityKey.getExperiences,
-                from: caps, policy: opted),
-            "http://sim.example.com:9000/cap/get-exp")
+                from: caps, policy: opted
+            ),
+            "http://sim.example.com:9000/cap/get-exp"
+        )
         XCTAssertNil(
             ExperienceLlsdCodec.validatedCapabilityURL(
                 for: ExperienceCapabilityKey.getExperiences,
-                from: caps, policy: .publicOnly))
+                from: caps, policy: .publicOnly
+            )
+        )
     }
 
     // MARK: - Cache Lookup Deduplication & LRU Eviction

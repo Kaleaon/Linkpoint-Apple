@@ -464,7 +464,6 @@ public enum OpenSimAccountLinks {
     }
 }
 
-
 // MARK: - Grid live status/error kinds (session 1705)
 
 /// Who authored a grid live-status description
@@ -534,7 +533,8 @@ struct GridSplashLabels: Equatable {
         case .server:
             let trimmed = serverDescription
                 .trimmingCharacters(
-                    in: .whitespacesAndNewlines)
+                    in: .whitespacesAndNewlines
+                )
             return trimmed.isEmpty ? nil : serverDescription
         case .customLocal:
             return statusCustomLocal
@@ -555,10 +555,12 @@ struct GridSplashLabels: Equatable {
             return rawError
         case .infoHttp(let code):
             return errorInfoHttp.replacingOccurrences(
-                of: "%1$lld", with: String(code))
+                of: "%1$lld", with: String(code)
+            )
         case .statusHttp(let code):
             return errorStatusHttp.replacingOccurrences(
-                of: "%1$lld", with: String(code))
+                of: "%1$lld", with: String(code)
+            )
         case .infoUnreachable:
             return errorInfoUnreachable
         case .statusUnreachable:
@@ -633,7 +635,8 @@ struct GridSplashLabels: Equatable {
             in: .whitespacesAndNewlines
         )
         let parts = trimmed.components(
-            separatedBy: "%1$lld")
+            separatedBy: "%1$lld"
+        )
         guard parts.count == 2,
               trimmed != key.rawValue,
               !parts.joined().contains("%"),

@@ -450,27 +450,35 @@ final class LandmarkOrganizationPolicyTests: XCTestCase {
     // stale id replaced.
     func testLandmarkViewerAssetURLBuilder() {
         let assetId = UUID(
-            uuidString: "11111111-2222-3333-4444-555555555555")!
+            uuidString: "11111111-2222-3333-4444-555555555555"
+        )!
         let cleartext = "http://sim.example.com:9000/cap/va"
             + "?landmark_id=00000000-0000-0000-0000-000000000001"
         let opted = EndpointSecurityPolicy.policyForGrid(
             key: "custom", localKey: "local", isCustom: true,
             loginUrl: "https://sim.example.com/",
-            allowCleartextCaps: true, allowInsecureTls: false)
+            allowCleartextCaps: true, allowInsecureTls: false
+        )
         XCTAssertEqual(
             LandmarkViewerAssetURL.build(
-                capUrl: cleartext, assetId: assetId, policy: opted)?
+                capUrl: cleartext, assetId: assetId, policy: opted
+            )?
                 .absoluteString,
             "http://sim.example.com:9000/cap/va"
-                + "?landmark_id=11111111-2222-3333-4444-555555555555")
+                + "?landmark_id=11111111-2222-3333-4444-555555555555"
+        )
         XCTAssertNil(
             LandmarkViewerAssetURL.build(
-                capUrl: cleartext, assetId: assetId, policy: .publicOnly))
+                capUrl: cleartext, assetId: assetId, policy: .publicOnly
+            )
+        )
         XCTAssertEqual(
             LandmarkViewerAssetURL.build(
                 capUrl: "https://sim.example.com/cap/va",
-                assetId: assetId, policy: .publicOnly)?.absoluteString,
+                assetId: assetId, policy: .publicOnly
+            )?.absoluteString,
             "https://sim.example.com/cap/va"
-                + "?landmark_id=11111111-2222-3333-4444-555555555555")
+                + "?landmark_id=11111111-2222-3333-4444-555555555555"
+        )
     }
 }

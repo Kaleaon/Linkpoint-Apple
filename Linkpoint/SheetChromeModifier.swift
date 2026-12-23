@@ -143,19 +143,25 @@ struct SheetChromeModifier: ViewModifier {
             && (override ?? environment) == .modalSheet
     }
 
+    private var isSweepDeskChrome: Bool {
+        SheetChromeAdaptationPolicy.isSweepDesk(look: theme.layout.semanticLook)
+    }
+
     private var chromePlan: SheetChromePlan {
         SheetChromeAdaptationPolicy.plan(
             look: theme.layout.semanticLook,
             isActive: Self.isChromeActive(
                 override: presentationContext,
                 environment: environmentPresentationContext,
-                embeddedInNavigationStack:
-                    embeddedInNavigationStack),
+                embeddedInNavigationStack: embeddedInNavigationStack
+            ),
             adaptation: .resolved(
                 paletteKey: theme.palette.key,
-                layoutKey: theme.layout.key),
+                layoutKey: theme.layout.key
+            ),
             shadowPolicy: theme.layout.shadowPolicy,
-            navChrome: theme.layout.navChrome)
+            navChrome: theme.layout.navChrome
+        )
     }
 
     /// Sweep-desk elbow badge bar (c917 plan); empty
@@ -167,22 +173,27 @@ struct SheetChromeModifier: ViewModifier {
         if plan.elbowBadgeVisible {
             HStack(spacing: 0) {
                 Text(verbatim: plan.elbowBadgeLabel)
-                    .font(.caption.weight(.bold))
+                    .linkpointFont(.caption, weight: .bold)
                     .tracking(
-                        plan.titleLetterSpacingEm * 12)
+                        plan.titleLetterSpacingEm * 12
+                    )
                     .foregroundStyle(
-                        theme.scheme.onPrimary.color)
+                        theme.scheme.onPrimary.color
+                    )
                     .padding(.horizontal, 12)
                     .frame(height: plan.headerHeight)
                     .background(
                         theme.scheme.primary.color,
-                        in: Capsule())
+                        in: Capsule()
+                    )
                 Spacer(minLength: 0)
             }
             .padding(
-                .leading, plan.headerLeadingPadding)
+                .leading, plan.headerLeadingPadding
+            )
             .accessibilityIdentifier(
-                "sheet_elbow_badge")
+                "sheet_elbow_badge"
+            )
         }
     }
 
@@ -210,29 +221,35 @@ struct SheetChromeModifier: ViewModifier {
             ? ColorContrast.bestOnColor(
                 container: theme.scheme.surface,
                 preferred: theme.scheme.onSurface,
-                alternate: theme.scheme.onBackground)
+                alternate: theme.scheme.onBackground
+            )
             : theme.scheme.primary
         let alpha = plan.actionButtonAlphaIsOpaque
             ? 1
             : SheetChromeAdaptationPolicy
-                .actionButtonAlpha(
-                    foreground: theme.scheme.primary,
-                    background: theme.scheme.surface)
+            .actionButtonAlpha(
+                foreground: theme.scheme.primary,
+                background: theme.scheme.surface
+            )
         dismissButtonLabel
             .foregroundStyle(
-                foreground.color.opacity(alpha))
+                foreground.color.opacity(alpha)
+            )
             .padding(.horizontal, 12)
             .frame(
                 minWidth: plan.actionButtonSize,
-                minHeight: plan.actionButtonSize)
+                minHeight: plan.actionButtonSize
+            )
             .background {
                 if plan.actionButtonStyle == .pill {
                     Capsule().fill(
                         theme.scheme
-                            .primaryContainer.color)
+                            .primaryContainer.color
+                    )
                 } else if isBevel {
                     Rectangle().fill(
-                        theme.scheme.surface.color)
+                        theme.scheme.surface.color
+                    )
                 } else if plan.actionButtonShapeKind
                     == .cutCorner {
                     ChamferedRectangleShape(
@@ -240,8 +257,7 @@ struct SheetChromeModifier: ViewModifier {
                     ).fill(Color.clear)
                 } else {
                     RoundedRectangle(
-                        cornerRadius:
-                            plan.actionButtonCornerRadius
+                        cornerRadius: plan.actionButtonCornerRadius
                     ).fill(Color.clear)
                 }
             }
@@ -249,7 +265,8 @@ struct SheetChromeModifier: ViewModifier {
                 if plan.actionButtonStyle == .pill {
                     Capsule().strokeBorder(
                         theme.scheme.primary.color,
-                        lineWidth: plan.borderWidth)
+                        lineWidth: plan.borderWidth
+                    )
                 } else if isBevel {
                     // Raised bevel: light top/leading,
                     // dark bottom/trailing, 2 pt edges;
@@ -260,23 +277,27 @@ struct SheetChromeModifier: ViewModifier {
                             Rectangle().fill(
                                 theme.scheme
                                     .surfaceContainerHighest
-                                    .color)
-                                .frame(height: 2)
+                                    .color
+                            )
+                            .frame(height: 2)
                             Spacer(minLength: 0)
                             Rectangle().fill(
-                                theme.scheme.outline.color)
-                                .frame(height: 2)
+                                theme.scheme.outline.color
+                            )
+                            .frame(height: 2)
                         }
                         HStack(spacing: 0) {
                             Rectangle().fill(
                                 theme.scheme
                                     .surfaceContainerHighest
-                                    .color)
-                                .frame(width: 2)
+                                    .color
+                            )
+                            .frame(width: 2)
                             Spacer(minLength: 0)
                             Rectangle().fill(
-                                theme.scheme.outline.color)
-                                .frame(width: 2)
+                                theme.scheme.outline.color
+                            )
+                            .frame(width: 2)
                         }
                     }
                 } else if plan.actionButtonShapeKind
@@ -285,16 +306,15 @@ struct SheetChromeModifier: ViewModifier {
                         cut: plan.actionButtonCornerRadius
                     ).strokeBorder(
                         theme.scheme.outlineVariant.color,
-                        lineWidth:
-                            plan.actionButtonBorderWidth)
+                        lineWidth: plan.actionButtonBorderWidth
+                    )
                 } else {
                     RoundedRectangle(
-                        cornerRadius:
-                            plan.actionButtonCornerRadius
+                        cornerRadius: plan.actionButtonCornerRadius
                     ).strokeBorder(
                         theme.scheme.outlineVariant.color,
-                        lineWidth:
-                            plan.actionButtonBorderWidth)
+                        lineWidth: plan.actionButtonBorderWidth
+                    )
                 }
             }
     }
@@ -444,24 +464,33 @@ struct ChamferedRectangleShape: Shape {
     func path(in rect: CGRect) -> Path {
         let c = min(
             max(cut, 0),
-            Double(min(rect.width, rect.height)) / 2)
+            Double(min(rect.width, rect.height)) / 2
+        )
         var path = Path()
         path.move(to: CGPoint(
-            x: rect.minX + c, y: rect.minY))
+            x: rect.minX + c, y: rect.minY
+        ))
         path.addLine(to: CGPoint(
-            x: rect.maxX - c, y: rect.minY))
+            x: rect.maxX - c, y: rect.minY
+        ))
         path.addLine(to: CGPoint(
-            x: rect.maxX, y: rect.minY + c))
+            x: rect.maxX, y: rect.minY + c
+        ))
         path.addLine(to: CGPoint(
-            x: rect.maxX, y: rect.maxY - c))
+            x: rect.maxX, y: rect.maxY - c
+        ))
         path.addLine(to: CGPoint(
-            x: rect.maxX - c, y: rect.maxY))
+            x: rect.maxX - c, y: rect.maxY
+        ))
         path.addLine(to: CGPoint(
-            x: rect.minX + c, y: rect.maxY))
+            x: rect.minX + c, y: rect.maxY
+        ))
         path.addLine(to: CGPoint(
-            x: rect.minX, y: rect.maxY - c))
+            x: rect.minX, y: rect.maxY - c
+        ))
         path.addLine(to: CGPoint(
-            x: rect.minX, y: rect.minY + c))
+            x: rect.minX, y: rect.minY + c
+        ))
         path.closeSubpath()
         return path
     }

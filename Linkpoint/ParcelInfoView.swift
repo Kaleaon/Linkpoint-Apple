@@ -1726,12 +1726,26 @@ struct ParcelInfoView: View {
         case .empty:
             pendingMediaPrompt = nil
             pendingMediaLaunch = nil
-            mediaErrorMessage = ParcelMediaFeedbackLabels(
-                locale: locale
-            ).emptyMediaFeedback(
-                parcelLabel: parcel?.displayName
-            )
+            let feedbackLabels = ParcelMediaFeedbackLabels(locale: locale)
+            if let name = parcel?.displayName.trimmingCharacters(in: .whitespacesAndNewlines),
+               !name.isEmpty {
+                mediaErrorMessage = feedbackLabels.noMediaFeedback(parcelLabel: name)
+            } else {
+                mediaErrorMessage = feedbackLabels.emptyMediaFeedback(
+                    parcelLabel: parcel?.displayName
+                )
+            }
         }
+    }
+
+    private func mediaToggleFeedbackText(hasMedia: Bool, wasPlaying: Bool) -> String {
+        ParcelMediaFeedbackLabels(locale: locale)
+            .toggleFeedback(hasMedia: hasMedia, wasPlaying: wasPlaying)
+    }
+
+    private func mediaOpenFeedbackText(opened: Bool) -> String {
+        ParcelMediaFeedbackLabels(locale: locale)
+            .openFeedback(opened: opened)
     }
 
     private func handlePendingMediaPromptAction(
@@ -2177,7 +2191,8 @@ private struct ParcelAccessListSheetView: View {
                 newResidentUuid = ""
                 newResidentName = ""
                 statusMessage = ParcelAccessRequestLabels.message(
-                    isBan: isBan, name: requestedName, locale: locale)
+                    isBan: isBan, name: requestedName, locale: locale
+                )
                     ?? L10n.Shell.Typed.Status.parcelUpdatedList.formatted(in: locale, ["tab": tabLabel])
             } else {
                 statusMessage = teleportStore.parcelAdminStatusMessage ?? ParcelAdminGatingPolicy.notAuthorizedMessage

@@ -195,7 +195,8 @@ struct AppearanceView: View {
             name: CustomThemeCodec.normalizeThemeName(
                 customThemeDraft.draftTheme.name,
                 localizedDefaultName: L10n.Shell.Appearance
-                    .themeNamePlaceholder.localized(in: locale)),
+                    .themeNamePlaceholder.localized(in: locale)
+            ),
             colors: customThemeDraft.draftTheme.colors
         )
         customThemeDraft.markSaved(toSave)
@@ -375,7 +376,8 @@ private struct LayoutPackTile: View {
     private var tileContainerColor: Color {
         if let tint = LayoutPackTileChromePolicy
             .selectedContainerTint(
-                selected: selected, scheme: theme.scheme) {
+                selected: selected, scheme: theme.scheme
+            ) {
             return tint.color.color.opacity(tint.alpha)
         }
         return theme.scheme.surfaceContainerLow.color
@@ -422,7 +424,8 @@ private struct LayoutPackTile: View {
                         selected ? theme.scheme.primary.color : theme.scheme.outlineVariant.color,
                         lineWidth: LayoutPackTileChromePolicy.borderWidth(
                             selected: selected,
-                            activeLayout: theme.layout)
+                            activeLayout: theme.layout
+                        )
                     )
             }
         }
@@ -956,18 +959,19 @@ private struct PresetGroupHeaderStrip: View {
             }
             Spacer()
             Text(AppLocalization.plural(
-                "appearance.preset_count", count: count, locale: locale))
-                .linkpointFont(.caption2)
-                .fontWeight(.semibold)
-                .foregroundStyle(
-                    theme.tintedCapsuleForeground(
-                        groupAccentRGB,
-                        on: headerSurface
-                    ).color
-                )
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(groupAccent.opacity(0.15), in: Capsule())
+                "appearance.preset_count", count: count, locale: locale
+            ))
+            .linkpointFont(.caption2)
+            .fontWeight(.semibold)
+            .foregroundStyle(
+                theme.tintedCapsuleForeground(
+                    groupAccentRGB,
+                    on: headerSurface
+                ).color
+            )
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(groupAccent.opacity(0.15), in: Capsule())
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilitySummary)
@@ -976,9 +980,10 @@ private struct PresetGroupHeaderStrip: View {
 
     private var accessibilitySummary: String {
         let presetCount = AppLocalization.plural(
-            "appearance.preset_count", count: count, locale: locale)
+            "appearance.preset_count", count: count, locale: locale
+        )
         var parts = ["\(group.label), \(presetCount)",
-            group.localizedTagline(locale: locale)]
+                     group.localizedTagline(locale: locale)]
         if let name = activePresetName {
             parts.append("active preset \(name)")
         }
@@ -1033,8 +1038,9 @@ private struct PaletteRow: View {
                                 .linkpointFont(.caption2)
                                 .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                                 .accessibilityLabel(AppearanceStatusLabels(locale: locale)
-                        .paletteContentDescription(
-                            light: palette.light))
+                                    .paletteContentDescription(
+                                        light: palette.light
+                                    ))
                         }
                         Text(palette.note)
                             .linkpointFont(.caption)
@@ -1063,9 +1069,15 @@ private struct PaletteRow: View {
         )
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(L10n.Shell.Ui.label.formatted(in: locale, ["v1": "\(palette.name)", "v2": "\(AppearanceStatusLabels(locale: locale)
-                        .paletteContentDescription(
-                            light: palette.light))", "v3": "\(palette.note)"]))
+        .accessibilityLabel(L10n.Shell.Ui.label.formatted(
+            in: locale,
+            [
+                "v1": palette.name,
+                "v2": AppearanceStatusLabels(locale: locale)
+                    .paletteContentDescription(light: palette.light),
+                "v3": palette.note,
+            ]
+        ))
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityHint(L10n.Shell.Ui.appliesTheColourPalette.formatted(in: locale, ["v1": "\(palette.name)"]))
         .accessibilityIdentifier("palette_\(palette.key)")

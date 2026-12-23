@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		914C00000000000000000001 /* GridCapabilityInputGuard914.swift in Sources */ = {isa = PBXBuildFile; fileRef = 914C00000000000000000002 /* GridCapabilityInputGuard914.swift */; };
+		914C00000000000000000003 /* GridCapabilityInputGuard914Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 914C00000000000000000004 /* GridCapabilityInputGuard914Tests.swift */; };
 		A1B2C3D4E5F60001 /* LinkpointApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60011 /* LinkpointApp.swift */; };
 		A1B2C3D4E5F60002 /* SessionBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60012 /* SessionBridge.swift */; };
 		A1B2C3D4E5F6D001 /* FlowBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6D002 /* FlowBridge.swift */; };
@@ -1154,6 +1156,8 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		914C00000000000000000002 /* GridCapabilityInputGuard914.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GridCapabilityInputGuard914.swift; sourceTree = "<group>"; };
+		914C00000000000000000004 /* GridCapabilityInputGuard914Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GridCapabilityInputGuard914Tests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60011 /* LinkpointApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkpointApp.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60012 /* SessionBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionBridge.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6D002 /* FlowBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowBridge.swift; sourceTree = "<group>"; };
@@ -2308,6 +2312,7 @@
 		A1B2C3D4E5F60041 /* Linkpoint */ = {
 			isa = PBXGroup;
 			children = (
+				914C00000000000000000002 /* GridCapabilityInputGuard914.swift */,
 				A1B2C3D4E5F60011 /* LinkpointApp.swift */,
 				A1B2C3D4E5F60012 /* SessionBridge.swift */,
 				A1B2C3D4E5F6D002 /* FlowBridge.swift */,
@@ -3018,6 +3023,7 @@
 		A1B2C3D4E5F6020C /* LinkpointTests */ = {
 			isa = PBXGroup;
 			children = (
+				914C00000000000000000004 /* GridCapabilityInputGuard914Tests.swift */,
 				C7570D100000000000000006 /* CustomThemeStudioTests.swift */,
 				A1B2C3D4E5F60202 /* SlurlAndMinimapTests.swift */,
 				A1B2C3D4E5F60204 /* RenderingAndSceneTests.swift */,
@@ -3555,6 +3561,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				914C00000000000000000001 /* GridCapabilityInputGuard914.swift in Sources */,
 				A1B2C3D4E5F60001 /* LinkpointApp.swift in Sources */,
 				A1B2C3D4E5F60002 /* SessionBridge.swift in Sources */,
 				A1B2C3D4E5F6D001 /* FlowBridge.swift in Sources */,
@@ -4240,6 +4247,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				914C00000000000000000003 /* GridCapabilityInputGuard914Tests.swift in Sources */,
 				C7570D100000000000000005 /* CustomThemeStudioTests.swift in Sources */,
 				A1B2C3D4E5F60201 /* SlurlAndMinimapTests.swift in Sources */,
 				A1B2C3D4E5F60203 /* RenderingAndSceneTests.swift in Sources */,

@@ -247,7 +247,8 @@ struct GamepadMappingDiagramView: View {
                 stickCard(
                     title: "Left Stick",
                     roleLabel: GamepadShortActionLabels.leftStickSummary(
-                        config.leftStickMode, locale: locale),
+                        config.leftStickMode, locale: locale
+                    ),
                     clickButton: .l3
                 )
                 stickCard(
@@ -255,7 +256,8 @@ struct GamepadMappingDiagramView: View {
                     roleLabel: GamepadShortActionLabels.rightStickSummary(
                         invertLookX: config.invertLookX,
                         invertLookY: config.invertLookY,
-                        locale: locale),
+                        locale: locale
+                    ),
                     clickButton: .r3
                 )
             }
@@ -330,9 +332,10 @@ struct GamepadMappingDiagramView: View {
             Text(GamepadHotspotStateLabels.deflection(
                 x: liveStickOffset(for: clickButton).x,
                 y: liveStickOffset(for: clickButton).y,
-                locale: locale))
-                .linkpointFont(.caption2)
-                .foregroundStyle(.secondary)
+                locale: locale
+            ))
+            .linkpointFont(.caption2)
+            .foregroundStyle(.secondary)
             HStack(spacing: 8) {
                 Circle()
                     .fill(Color.secondary.opacity(0.2))
@@ -378,7 +381,8 @@ struct GamepadMappingDiagramView: View {
             for: button, locale: locale,
             fallback: GamepadButtonCatalog
                 .spec(for: button)?.fullName
-                ?? button.displayLabel)
+                ?? button.displayLabel
+        )
     }
 
     private func diagramButton(button: WorldGamepadButton, shape: DiagramButtonShape = .rounded) -> some View {
@@ -393,10 +397,11 @@ struct GamepadMappingDiagramView: View {
                 Text(spec?.shortGlyph ?? button.displayLabel)
                     .linkpointFont(.headline)
                 Text(GamepadShortActionLabels.shortLabel(
-                        bound, locale: locale))
-                    .linkpointFont(.caption2)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                    bound, locale: locale
+                ))
+                .linkpointFont(.caption2)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
             }
             .frame(minWidth: 48, minHeight: 48)
             .padding(4)
@@ -427,7 +432,8 @@ struct GamepadMappingDiagramView: View {
         }
         return GamepadHotspotStateLabels.stateValue(
             pressed: pressed, analogPull: pull,
-            locale: locale) ?? "Not pressed"
+            locale: locale
+        ) ?? "Not pressed"
     }
 
     private func buttonBackgroundShape(_ shape: DiagramButtonShape) -> some Shape {
@@ -591,7 +597,6 @@ private struct AnyShape: Shape {
     }
 }
 
-
 // Mirror cycle 867 (iOS): localized gamepad button
 // names + SL hints, mirroring Android fa368a1b
 // settings_controller_button_* 32 keys x11 (staged
@@ -669,7 +674,8 @@ enum GamepadButtonLabelKeys {
     ) -> String {
         guard let localized else { return fallback }
         let trimmed = localized.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         if trimmed.isEmpty || trimmed == key {
             return fallback
         }
@@ -685,7 +691,8 @@ enum GamepadButtonLabelKeys {
         }
         return resolve(
             pair.name.localized(in: locale),
-            key: pair.name.rawValue, fallback: fallback)
+            key: pair.name.rawValue, fallback: fallback
+        )
     }
 
     static func localizedHint(
@@ -697,10 +704,10 @@ enum GamepadButtonLabelKeys {
         }
         return resolve(
             pair.hint.localized(in: locale),
-            key: pair.hint.rawValue, fallback: fallback)
+            key: pair.hint.rawValue, fallback: fallback
+        )
     }
 }
-
 
 // Session 1701 (iOS): controller hotspot state + stick
 // deflection labels (Android 45ac1b21). The diagram's
@@ -729,7 +736,8 @@ enum GamepadHotspotStateLabels {
     ) -> String {
         let value = GamepadButtonLabelKeys.resolve(
             resolve(key), key: key.rawValue,
-            fallback: fallback)
+            fallback: fallback
+        )
         return value.contains("%") ? fallback : value
     }
 
@@ -739,19 +747,24 @@ enum GamepadHotspotStateLabels {
     ) -> String {
         let raw = GamepadButtonLabelKeys.resolve(
             resolve(key), key: key.rawValue,
-            fallback: fallback)
+            fallback: fallback
+        )
         let parts = raw.components(
-            separatedBy: "%1$lld")
+            separatedBy: "%1$lld"
+        )
         guard parts.count == 2 else {
             return fallback
                 .replacingOccurrences(
-                    of: "%1$lld", with: "\(percent)")
+                    of: "%1$lld", with: "\(percent)"
+                )
                 .replacingOccurrences(
-                    of: "%%", with: "%")
+                    of: "%%", with: "%"
+                )
         }
         return raw
             .replacingOccurrences(
-                of: "%1$lld", with: "\(percent)")
+                of: "%1$lld", with: "\(percent)"
+            )
             .replacingOccurrences(of: "%%", with: "%")
     }
 
@@ -766,14 +779,16 @@ enum GamepadHotspotStateLabels {
         if pressed {
             parts.append(plain(
                 L10n.Shell.Gamepad.mappingStatePressed,
-                fallback: "Pressed", resolve: resolve))
+                fallback: "Pressed", resolve: resolve
+            ))
         }
         let pull = quantizePercent10(analogPull)
         if pull > 0 {
             parts.append(template(
                 L10n.Shell.Gamepad.mappingStatePulled,
                 fallback: "Pulled %1$lld%%",
-                percent: pull, resolve: resolve))
+                percent: pull, resolve: resolve
+            ))
         }
         return parts.isEmpty
             ? nil : parts.joined(separator: ", ")
@@ -799,30 +814,35 @@ enum GamepadHotspotStateLabels {
         if qx == 0 && qy == 0 {
             return plain(
                 L10n.Shell.Gamepad.stickCentered,
-                fallback: "centered", resolve: resolve)
+                fallback: "centered", resolve: resolve
+            )
         }
         var parts: [String] = []
         if qx < 0 {
             parts.append(template(
                 L10n.Shell.Gamepad.stickDeflectionLeft,
                 fallback: "left %1$lld%%",
-                percent: -qx, resolve: resolve))
+                percent: -qx, resolve: resolve
+            ))
         } else if qx > 0 {
             parts.append(template(
                 L10n.Shell.Gamepad.stickDeflectionRight,
                 fallback: "right %1$lld%%",
-                percent: qx, resolve: resolve))
+                percent: qx, resolve: resolve
+            ))
         }
         if qy < 0 {
             parts.append(template(
                 L10n.Shell.Gamepad.stickDeflectionUp,
                 fallback: "up %1$lld%%",
-                percent: -qy, resolve: resolve))
+                percent: -qy, resolve: resolve
+            ))
         } else if qy > 0 {
             parts.append(template(
                 L10n.Shell.Gamepad.stickDeflectionDown,
                 fallback: "down %1$lld%%",
-                percent: qy, resolve: resolve))
+                percent: qy, resolve: resolve
+            ))
         }
         return parts.joined(separator: ", ")
     }
@@ -835,7 +855,6 @@ enum GamepadHotspotStateLabels {
         }
     }
 }
-
 
 // Session 1702 (iOS): controller short-action + stick
 // role labels (Android 01e768d2). Diagram badges and
@@ -913,7 +932,8 @@ enum GamepadShortActionLabels {
     ) -> String {
         let value = GamepadButtonLabelKeys.resolve(
             resolve(key), key: key.rawValue,
-            fallback: fallback)
+            fallback: fallback
+        )
         return value.contains("%") ? fallback : value
     }
 
@@ -926,7 +946,8 @@ enum GamepadShortActionLabels {
         guard let action else {
             return plain(
                 L10n.Shell.Gamepad.unbound,
-                fallback: english, resolve: resolve)
+                fallback: english, resolve: resolve
+            )
         }
         guard let key = key(for: action) else {
             return english
@@ -950,11 +971,13 @@ enum GamepadShortActionLabels {
             return plain(
                 L10n.Shell.Gamepad.leftStickMoveStrafe,
                 fallback: "Move & Strafe",
-                resolve: resolve)
+                resolve: resolve
+            )
         case .slTurn:
             return plain(
                 L10n.Shell.Gamepad.leftStickMoveTurn,
-                fallback: "Move & Turn", resolve: resolve)
+                fallback: "Move & Turn", resolve: resolve
+            )
         }
     }
 
@@ -980,7 +1003,8 @@ enum GamepadShortActionLabels {
             return plain(
                 L10n.Shell.Gamepad.rightStickCameraRotate,
                 fallback: "Camera Rotate",
-                resolve: resolve)
+                resolve: resolve
+            )
         }
         let joined = axes.joined(separator: " ")
         let fallback = "Camera Rotate (Inv \(joined))"
@@ -988,11 +1012,13 @@ enum GamepadShortActionLabels {
             .rightStickCameraRotateInverted
         let raw = GamepadButtonLabelKeys.resolve(
             resolve(key), key: key.rawValue,
-            fallback: fallback)
+            fallback: fallback
+        )
         let parts = raw.components(separatedBy: "%1$@")
         guard parts.count == 2 else { return fallback }
         return raw.replacingOccurrences(
-            of: "%1$@", with: joined)
+            of: "%1$@", with: joined
+        )
     }
 
     static func rightStickSummary(

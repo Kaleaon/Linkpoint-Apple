@@ -459,25 +459,32 @@ final class ObjectBuyNextOwnerPermLabelsTests: XCTestCase {
     }
 }
 
-
 final class ObjectBuyDeliveryLabelsTests: XCTestCase {
     func testEnglishDefaultsMatchPreviousLiterals() {
         XCTAssertEqual(
             ObjectBuySheetLogic.deliverySummary(
-                saleType: 1, objectName: "Vase"),
-            "Transfers original object in-world")
+                saleType: 1, objectName: "Vase"
+            ),
+            "Transfers original object in-world"
+        )
         XCTAssertEqual(
             ObjectBuySheetLogic.deliverySummary(
-                saleType: 2, objectName: "Jacket"),
-            "Delivers live to Received Items folder")
+                saleType: 2, objectName: "Jacket"
+            ),
+            "Delivers live to Received Items folder"
+        )
         XCTAssertEqual(
             ObjectBuySheetLogic.deliverySummary(
-                saleType: 3, objectName: "Cyberpunk Vendor"),
-            "Delivers live to \"Cyberpunk Vendor\" folder")
+                saleType: 3, objectName: "Cyberpunk Vendor"
+            ),
+            "Delivers live to \"Cyberpunk Vendor\" folder"
+        )
         XCTAssertEqual(
             ObjectBuySheetLogic.deliverySummary(
-                saleType: 3, objectName: " "),
-            "Delivers live to \"Purchased Contents\" folder")
+                saleType: 3, objectName: " "
+            ),
+            "Delivers live to \"Purchased Contents\" folder"
+        )
     }
 
     func testLocalizedLabelsDriveSummary() {
@@ -485,32 +492,40 @@ final class ObjectBuyDeliveryLabelsTests: XCTestCase {
             original: "ORIG",
             contentsDefault: "DEFAULT",
             contentsNamedTemplate: "NAMED %1$@ END",
-            receivedItems: "RECEIVED")
+            receivedItems: "RECEIVED"
+        )
         XCTAssertEqual(
             ObjectBuySheetLogic.deliverySummary(
                 saleType: 1, objectName: "Vase",
-                labels: labels),
-            "ORIG")
+                labels: labels
+            ),
+            "ORIG"
+        )
         XCTAssertEqual(
             ObjectBuySheetLogic.deliverySummary(
                 saleType: 3, objectName: "Vase",
-                labels: labels),
-            "NAMED Vase END")
+                labels: labels
+            ),
+            "NAMED Vase END"
+        )
         XCTAssertEqual(
             ObjectBuySheetLogic.deliverySummary(
                 saleType: 3, objectName: "",
-                labels: labels),
-            "DEFAULT")
+                labels: labels
+            ),
+            "DEFAULT"
+        )
         XCTAssertEqual(
             ObjectBuySheetLogic.deliverySummary(
                 saleType: 0, objectName: "Vase",
-                labels: labels),
-            "RECEIVED")
+                labels: labels
+            ),
+            "RECEIVED"
+        )
     }
 
     func testMalformedCatalogDegradesPerField() {
-        let labels = ObjectBuyDeliveryLabels.resolve {
-            key in
+        let labels = ObjectBuyDeliveryLabels.resolve { key in
             switch key.rawValue {
             case "world_object_buy_delivery_original":
                 return "  "
@@ -524,26 +539,30 @@ final class ObjectBuyDeliveryLabelsTests: XCTestCase {
         }
         XCTAssertEqual(
             labels.original,
-            ObjectBuyDeliveryLabels.english.original)
+            ObjectBuyDeliveryLabels.english.original
+        )
         XCTAssertEqual(
             labels.contentsNamedTemplate,
             ObjectBuyDeliveryLabels.english
-                .contentsNamedTemplate)
+                .contentsNamedTemplate
+        )
         XCTAssertEqual(
             labels.receivedItems,
-            ObjectBuyDeliveryLabels.english.receivedItems)
+            ObjectBuyDeliveryLabels.english.receivedItems
+        )
         XCTAssertEqual(labels.contentsDefault, "OK default")
     }
 
     func testDeliveryKeysAreTyped() {
         XCTAssertEqual(
             L10n.World.objectBuyDeliveryOriginal.rawValue,
-            "world_object_buy_delivery_original")
+            "world_object_buy_delivery_original"
+        )
         XCTAssertTrue(L10n.World.allKeys.contains(
-            L10n.World.objectBuyDeliveryContentsNamed))
+            L10n.World.objectBuyDeliveryContentsNamed
+        ))
     }
 }
-
 
 final class ObjectSaleTypeLabelsTests: XCTestCase {
     func testEnglishMatchesCoreLabel() {
@@ -552,13 +571,14 @@ final class ObjectSaleTypeLabelsTests: XCTestCase {
                 ObjectSaleTypeLabels.english
                     .label(for: code),
                 ObjectBuySheetLogic.saleTypeLabel(
-                    for: code))
+                    for: code
+                )
+            )
         }
     }
 
     func testResolveUsesCatalogValues() {
-        let labels = ObjectSaleTypeLabels.resolve {
-            key in
+        let labels = ObjectSaleTypeLabels.resolve { key in
             switch key.rawValue {
             case "inventory_properties_sale_none":
                 return "NONE"
@@ -580,8 +600,7 @@ final class ObjectSaleTypeLabelsTests: XCTestCase {
     }
 
     func testMalformedDegradesPerField() {
-        let labels = ObjectSaleTypeLabels.resolve {
-            key in
+        let labels = ObjectSaleTypeLabels.resolve { key in
             switch key.rawValue {
             case "inventory_properties_sale_none":
                 return "  "
@@ -595,26 +614,31 @@ final class ObjectSaleTypeLabelsTests: XCTestCase {
         }
         XCTAssertEqual(
             labels.notForSale,
-            ObjectSaleTypeLabels.english.notForSale)
+            ObjectSaleTypeLabels.english.notForSale
+        )
         XCTAssertEqual(
             labels.original,
-            ObjectSaleTypeLabels.english.original)
+            ObjectSaleTypeLabels.english.original
+        )
         XCTAssertEqual(
             labels.copy,
-            ObjectSaleTypeLabels.english.copy)
+            ObjectSaleTypeLabels.english.copy
+        )
         XCTAssertEqual(labels.contents, "OK contents")
     }
 
     func testSaleKeysAreTyped() {
         XCTAssertEqual(
             L10n.Shell.BuildStudio.saleOriginal.rawValue,
-            "inventory_properties_sale_original")
+            "inventory_properties_sale_original"
+        )
         XCTAssertTrue(
             L10n.Shell.BuildStudio.allKeys.contains(
-                L10n.Shell.BuildStudio.saleContents))
+                L10n.Shell.BuildStudio.saleContents
+            )
+        )
     }
 }
-
 
 final class WorldPickLocalizedSaleLabelTests: XCTestCase {
     private func resolved(
@@ -623,7 +647,8 @@ final class WorldPickLocalizedSaleLabelTests: XCTestCase {
         WorldPickResolvedActions(
             object: TextModeObject(
                 localId: 42, fullId: nil,
-                isAvatar: false, isAnimeshRoot: false),
+                isAvatar: false, isAnimeshRoot: false
+            ),
             paymentTarget: nil,
             isAvatar: false,
             showTouch: true,
@@ -637,7 +662,9 @@ final class WorldPickLocalizedSaleLabelTests: XCTestCase {
             formattedBuyLabel: showBuy
                 ? "Buy " + ObjectBuySheetLogic.priceFormatted(
                     price: ObjectBuySheetLogic.clampedPrice(
-                        salePrice))
+                        salePrice
+                    )
+                )
                 : nil,
             showBuy: showBuy,
             showOpen: false,
@@ -648,46 +675,57 @@ final class WorldPickLocalizedSaleLabelTests: XCTestCase {
             needsObjectPropertiesFetch: false,
             avatarId: nil,
             isSelfAvatar: false,
-            avatarActions: [])
+            avatarActions: []
+        )
     }
 
     func testLocalizedSaleTypeLabelUsesLabelsNotModel() {
         let labels = ObjectSaleTypeLabels(
             notForSale: "NONE", original: "ORIG",
-            copy: "COPY", contents: "CONT")
+            copy: "COPY", contents: "CONT"
+        )
         XCTAssertEqual(
             resolved(saleType: 2, salePrice: 250, showBuy: true)
                 .localizedSaleTypeLabel(labels: labels),
-            "COPY")
+            "COPY"
+        )
         XCTAssertEqual(
             resolved(saleType: 99, salePrice: 0, showBuy: false)
                 .localizedSaleTypeLabel(labels: labels),
-            "NONE")
+            "NONE"
+        )
     }
 
     func testLocalizedBuyLabelEnglishMatchesModel() {
         let pick = resolved(
-            saleType: 2, salePrice: 1420, showBuy: true)
+            saleType: 2, salePrice: 1420, showBuy: true
+        )
         XCTAssertEqual(
             pick.localizedBuyLabel(buyWord: "Buy"),
-            pick.formattedBuyLabel)
+            pick.formattedBuyLabel
+        )
         XCTAssertEqual(
             pick.localizedBuyLabel(buyWord: "Kaufen"),
             "Kaufen " + ObjectBuySheetLogic.priceFormatted(
-                price: 1420))
+                price: 1420
+            )
+        )
     }
 
     func testLocalizedBuyLabelDegradesAndGates() {
         let pick = resolved(
-            saleType: 2, salePrice: 250, showBuy: true)
+            saleType: 2, salePrice: 250, showBuy: true
+        )
         for bad in ["", "  ", "shell.docked.area_buy_action",
                     "%1$@", "{price}"] {
             XCTAssertEqual(
                 pick.localizedBuyLabel(buyWord: bad),
-                pick.formattedBuyLabel)
+                pick.formattedBuyLabel
+            )
         }
         XCTAssertNil(
             resolved(saleType: 0, salePrice: 0, showBuy: false)
-                .localizedBuyLabel(buyWord: "Buy"))
+                .localizedBuyLabel(buyWord: "Buy")
+        )
     }
 }

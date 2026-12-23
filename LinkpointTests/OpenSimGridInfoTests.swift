@@ -327,7 +327,6 @@ final class OpenSimGridInfoTests: XCTestCase {
     }
 }
 
-
 final class GridSplashLabelsTests: XCTestCase {
     func testEnglishStatusKindsByteIdentical() {
         let labels = GridSplashLabels.english
@@ -335,17 +334,23 @@ final class GridSplashLabelsTests: XCTestCase {
         XCTAssertEqual(labels.unavailable, "Unavailable")
         XCTAssertEqual(
             labels.statusDescription(
-                kind: .customLocal, serverDescription: ""),
-            "Custom / local development grid")
+                kind: .customLocal, serverDescription: ""
+            ),
+            "Custom / local development grid"
+        )
         XCTAssertEqual(
             labels.statusDescription(
                 kind: .opensimReachable,
-                serverDescription: ""),
-            "OpenSim Grid Info reachable")
+                serverDescription: ""
+            ),
+            "OpenSim Grid Info reachable"
+        )
         XCTAssertEqual(
             labels.statusDescription(
-                kind: .statusReceived, serverDescription: ""),
-            "Status received")
+                kind: .statusReceived, serverDescription: ""
+            ),
+            "Status received"
+        )
     }
 
     func testServerDescriptionPassesThroughVerbatim() {
@@ -353,12 +358,16 @@ final class GridSplashLabelsTests: XCTestCase {
         XCTAssertEqual(
             labels.statusDescription(
                 kind: .server,
-                serverDescription: "Grid is up"),
-            "Grid is up")
+                serverDescription: "Grid is up"
+            ),
+            "Grid is up"
+        )
         XCTAssertNil(labels.statusDescription(
-            kind: .server, serverDescription: "  "))
+            kind: .server, serverDescription: "  "
+        ))
         XCTAssertNil(labels.statusDescription(
-            kind: nil, serverDescription: "Grid is up"))
+            kind: nil, serverDescription: "Grid is up"
+        ))
     }
 
     func testEnglishErrorKindsByteIdentical() {
@@ -366,26 +375,36 @@ final class GridSplashLabelsTests: XCTestCase {
         XCTAssertEqual(
             labels.errorText(
                 kind: .infoHttp(statusCode: 503),
-                rawError: "ignored"),
-            "Grid info returned HTTP 503")
+                rawError: "ignored"
+            ),
+            "Grid info returned HTTP 503"
+        )
         XCTAssertEqual(
             labels.errorText(
                 kind: .statusHttp(statusCode: 404),
-                rawError: nil),
-            "Grid status returned HTTP 404")
+                rawError: nil
+            ),
+            "Grid status returned HTTP 404"
+        )
         XCTAssertEqual(
             labels.errorText(
-                kind: .infoUnreachable, rawError: nil),
-            "Unable to reach grid info")
+                kind: .infoUnreachable, rawError: nil
+            ),
+            "Unable to reach grid info"
+        )
         XCTAssertEqual(
             labels.errorText(
-                kind: .statusUnreachable, rawError: nil),
-            "Unable to reach grid status")
+                kind: .statusUnreachable, rawError: nil
+            ),
+            "Unable to reach grid status"
+        )
         XCTAssertEqual(
             labels.errorText(kind: nil, rawError: "boom"),
-            "boom")
+            "boom"
+        )
         XCTAssertNil(labels.errorText(
-            kind: nil, rawError: nil))
+            kind: nil, rawError: nil
+        ))
     }
 
     func testResolveDegradesPerField() {
@@ -405,13 +424,17 @@ final class GridSplashLabelsTests: XCTestCase {
         XCTAssertEqual(
             labels.errorText(
                 kind: .infoHttp(statusCode: 500),
-                rawError: nil),
-            "Info HTTP 500!")
+                rawError: nil
+            ),
+            "Info HTTP 500!"
+        )
         XCTAssertEqual(
             labels.errorText(
                 kind: .statusHttp(statusCode: 500),
-                rawError: nil),
-            "Grid status returned HTTP 500")
+                rawError: nil
+            ),
+            "Grid status returned HTTP 500"
+        )
         XCTAssertEqual(labels.unavailable, "Unavailable")
     }
 }

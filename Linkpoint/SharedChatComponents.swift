@@ -26,7 +26,8 @@ struct ChatReadingMeasureModifier: ViewModifier {
     func body(content: Content) -> some View {
         let column = SemanticLookPrimitivesPolicy
             .contentColumn(
-                look: theme.layout.semanticLook)
+                look: theme.layout.semanticLook
+            )
         if let maximumWidth = column.maximumWidth {
             content
                 .frame(maxWidth: CGFloat(maximumWidth))

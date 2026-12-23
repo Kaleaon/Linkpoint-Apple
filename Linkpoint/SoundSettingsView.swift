@@ -873,22 +873,18 @@ struct SoundSettingsView: View {
                         .localized(in: locale),
                     offlineHttp: L10n.Shell.Sound.streamOfflineHttp
                         .localized(in: locale),
-                    accessDeniedHttp:
-                        L10n.Shell.Sound.streamAccessDeniedHttp
-                            .localized(in: locale),
-                    unavailableHttp:
-                        L10n.Shell.Sound.streamUnavailableHttp
-                            .localized(in: locale),
-                    blockedNonPublic:
-                        L10n.Shell.Sound.streamBlockedNonPublic
-                            .localized(in: locale),
+                    accessDeniedHttp: L10n.Shell.Sound.streamAccessDeniedHttp
+                        .localized(in: locale),
+                    unavailableHttp: L10n.Shell.Sound.streamUnavailableHttp
+                        .localized(in: locale),
+                    blockedNonPublic: L10n.Shell.Sound.streamBlockedNonPublic
+                        .localized(in: locale),
                     blockedPolicy: L10n.Shell.Sound.streamBlockedPolicy
                         .localized(in: locale),
                     noPlayableUrl: L10n.Shell.Sound.streamNoPlayableUrl
                         .localized(in: locale),
-                    unsupportedUrl:
-                        L10n.Shell.Sound.streamUnsupportedUrl
-                            .localized(in: locale),
+                    unsupportedUrl: L10n.Shell.Sound.streamUnsupportedUrl
+                        .localized(in: locale),
                     errorDetail: L10n.Shell.Sound.streamErrorDetail
                         .localized(in: locale),
                     statusWrapper: L10n.Shell.Sound.streamStatusWrapper
@@ -896,6 +892,47 @@ struct SoundSettingsView: View {
                 )
             )
         )
+    }
+
+    private enum ParcelStreamMessageKind {
+        case resolving
+        case reconnecting(attempt: Int, maxAttempts: Int)
+        case offlineHttp(Int)
+        case accessDeniedHttp(Int)
+        case unavailableHttp(Int)
+        case blockedNonPublic
+        case blockedPolicy
+        case noPlayableUrl
+        case unsupportedUrl
+        case error(String)
+    }
+
+    private func parcelStreamMessageLabel(
+        for kind: ParcelStreamMessageKind,
+        labels: ParcelStreamMessageLabels
+    ) -> String {
+        switch kind {
+        case .resolving:
+            return labels.resolvingLabel()
+        case .reconnecting(let attempt, let maxAttempts):
+            return labels.reconnectingLabel(attempt: attempt, maxAttempts: maxAttempts)
+        case .offlineHttp(let code):
+            return labels.offlineLabel(httpCode: code)
+        case .accessDeniedHttp(let code):
+            return labels.accessDeniedLabel(httpCode: code)
+        case .unavailableHttp(let code):
+            return labels.unavailableLabel(httpCode: code)
+        case .blockedNonPublic:
+            return labels.blockedNonPublicLabel()
+        case .blockedPolicy:
+            return labels.blockedPolicyLabel()
+        case .noPlayableUrl:
+            return labels.noPlayableUrlLabel()
+        case .unsupportedUrl:
+            return labels.unsupportedUrlLabel()
+        case .error(let detail):
+            return labels.errorLabel(detail: detail)
+        }
     }
 
     private var parcelStreamStatusColor: Color {

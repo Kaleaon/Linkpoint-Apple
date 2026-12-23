@@ -592,20 +592,24 @@ final class MarketplaceSlmErrorBannerTests: XCTestCase {
         XCTAssertEqual(
             MarketplaceSlmError.capabilityUnavailable
                 .bannerMessage(labels: labels),
-            "Direct Delivery is not available on this region.")
+            "Direct Delivery is not available on this region."
+        )
         XCTAssertEqual(
             MarketplaceSlmError.invalidCapabilityURL
                 .bannerMessage(labels: labels),
             "Direct Delivery Marketplace is not supported "
-                + "on this grid.")
+                + "on this grid."
+        )
         XCTAssertEqual(
             MarketplaceSlmError.httpStatus(503)
                 .bannerMessage(labels: labels),
-            "Marketplace request failed (HTTP 503).")
+            "Marketplace request failed (HTTP 503)."
+        )
         XCTAssertEqual(
             MarketplaceSlmError.invalidResponse
                 .bannerMessage(labels: labels),
-            "Received an invalid response from Marketplace.")
+            "Received an invalid response from Marketplace."
+        )
     }
 
     func testNetworkErrorSuppressesRawProse() {
@@ -613,7 +617,8 @@ final class MarketplaceSlmErrorBannerTests: XCTestCase {
             .networkError("NSURLErrorDomain -1009 secret host")
             .bannerMessage(labels: .english)
         XCTAssertEqual(
-            message, "Failed to load Marketplace listings.")
+            message, "Failed to load Marketplace listings."
+        )
         XCTAssertFalse(message.contains("NSURLErrorDomain"))
     }
 
@@ -621,24 +626,30 @@ final class MarketplaceSlmErrorBannerTests: XCTestCase {
         let labels = DirectDeliveryErrorLabels.english
         XCTAssertNil(
             MarketplaceSlmError.noActiveSession
-                .directDeliveryFailure)
+                .directDeliveryFailure
+        )
         XCTAssertNil(
             MarketplaceSlmError.notMerchant
-                .directDeliveryFailure)
+                .directDeliveryFailure
+        )
         XCTAssertNil(
             MarketplaceSlmError.listingNotAssociated
-                .directDeliveryFailure)
+                .directDeliveryFailure
+        )
         XCTAssertNil(
             MarketplaceSlmError.invalidListingId
-                .directDeliveryFailure)
+                .directDeliveryFailure
+        )
         XCTAssertEqual(
             MarketplaceSlmError.noActiveSession
                 .bannerMessage(labels: labels),
             "Connect to a Second Life grid to manage "
-                + "Marketplace listings.")
+                + "Marketplace listings."
+        )
         XCTAssertEqual(
             MarketplaceSlmError.invalidListingId
                 .bannerMessage(labels: labels),
-            "Enter a valid positive Marketplace listing ID.")
+            "Enter a valid positive Marketplace listing ID."
+        )
     }
 }

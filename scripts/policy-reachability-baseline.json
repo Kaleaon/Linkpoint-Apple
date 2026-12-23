@@ -109,7 +109,7 @@
       }
     ]
   },
-  "max_unwired_policy_symbols": 1879,
+  "max_unwired_policy_symbols": 1871,
   "unwired_policy_symbols": {
     "Linkpoint/AgentWearablesCofSyncPolicy.swift": [
       "AgentWearablesCofSyncPolicy.decodedEntryCount",
@@ -439,7 +439,6 @@
     "Linkpoint/DeviceTierPolicy.swift": [
       "DeviceTierPolicy.constrainedMaxRamBytes",
       "DeviceTierPolicy.highEndMinRamBytes",
-      "DeviceTierStoreCaps.constrained",
       "DeviceTierStoreCaps.forTier"
     ],
     "Linkpoint/DisconnectOrderingPolicy.swift": [
@@ -985,13 +984,10 @@
       "MapSearchTeleportPolicy.mapItemReplyLow",
       "MapSearchTeleportPolicy.mapItemRequestLow",
       "MapSearchTeleportPolicy.mapItemRequestThrottleSeconds",
-      "MapSearchTeleportPolicy.mapItemTypeAdultEvent",
       "MapSearchTeleportPolicy.mapItemTypeAgentLocations",
-      "MapSearchTeleportPolicy.mapItemTypeLandForSale",
       "MapSearchTeleportPolicy.mapItemTypeLandForSaleAdult",
       "MapSearchTeleportPolicy.mapItemTypeMatureEvent",
       "MapSearchTeleportPolicy.mapItemTypePgEvent",
-      "MapSearchTeleportPolicy.mapItemTypeTelehub",
       "MapSearchTeleportPolicy.shouldCompleteMapLookup",
       "MapSearchTeleportPolicy.slashTeleportFailure",
       "WorldMapViewport.defaultTileSize",
@@ -1171,7 +1167,6 @@
       "TeleportHistoryDropdownPolicy.chevronExpandedDegrees",
       "TeleportHistoryDropdownPolicy.chevronMillis",
       "TeleportHistoryDropdownPolicy.clearAllLabel",
-      "TeleportHistoryDropdownPolicy.closeLabel",
       "TeleportHistoryDropdownPolicy.defaultPanelTag",
       "TeleportHistoryDropdownPolicy.defaultTriggerTag",
       "TeleportHistoryDropdownPolicy.enterExpandMillis",
@@ -1827,7 +1822,6 @@
       "BidiIsolationPolicy.hasOuterIsolate",
       "BidiIsolationPolicy.isRtlLocale",
       "BidiIsolationPolicy.isolateBidi",
-      "BidiIsolationPolicy.isolateLtr",
       "BidiIsolationPolicy.lri",
       "BidiIsolationPolicy.pdi",
       "BidiIsolationPolicy.rli",
@@ -1974,7 +1968,6 @@
       "SurfaceInfoTouchPolicy.objectDeGrabLowId",
       "SurfaceInfoTouchPolicy.objectGrabLowId",
       "SurfaceInfoTouchPolicy.objectGrabUpdateLowId",
-      "SurfaceInfoTouchPolicy.positionOffset",
       "SurfaceInfoTouchPolicy.sendDecision",
       "SurfaceInfoTouchPolicy.slabFrame",
       "SurfaceInfoTouchPolicy.stOffset",
@@ -2269,7 +2262,6 @@
       "WorldToolsSheetModel.contentIdentifier"
     ],
     "Linkpoint/WorldToolHostPolicy.swift": [
-      "WorldToolChrome.closeLabel",
       "WorldToolHostPolicy.collapseLabel",
       "WorldToolHostPolicy.collapseToggleMinTarget",
       "WorldToolHostPolicy.dockMaxHeightFraction",

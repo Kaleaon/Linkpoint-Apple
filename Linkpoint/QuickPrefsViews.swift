@@ -113,7 +113,8 @@ enum QuickSkyPreset: String, CaseIterable, Equatable, Hashable {
         resolve: (L10nKey) -> String
     ) -> String {
         let value = resolve(labelKey).trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard !value.isEmpty,
               value != labelKey.rawValue,
               !value.contains("%"),
@@ -587,8 +588,8 @@ enum QuickPrefsMath {
         private var privacyShieldState: PrivacyShieldState {
             PrivacyShieldState(
                 manualEnabled: privacyShieldManualEnabled,
-                screenRecordingActive:
-                    privacyShieldScreenCaptured)
+                screenRecordingActive: privacyShieldScreenCaptured
+            )
         }
 
         private func refreshPrivacyShieldCapture() {
@@ -611,13 +612,14 @@ enum QuickPrefsMath {
                         },
                         set: {
                             privacyShieldManualEnabled = $0
-                        }),
+                        }
+                    ),
                     summary: PrivacyShieldToggleLabels
                         .summary(state, in: locale),
                     enabled: PrivacyShieldToggleLabels
                         .isEnabled(state),
-                    accessibilityIdentifier:
-                        "quick_prefs_privacy_shield")
+                    accessibilityIdentifier: "quick_prefs_privacy_shield"
+                )
                 .frame(minHeight: 48)
             }
             .onAppear { refreshPrivacyShieldCapture() }
@@ -625,7 +627,8 @@ enum QuickPrefsMath {
                 .onReceive(
                     NotificationCenter.default.publisher(
                         for: UIScreen
-                            .capturedDidChangeNotification)
+                            .capturedDidChangeNotification
+                    )
                 ) { _ in
                     refreshPrivacyShieldCapture()
                 }
@@ -1292,8 +1295,8 @@ enum QuickPrefsMath {
                     title: AlwaysShowFriendsLabels
                         .title(in: locale),
                     isOn: $alwaysShowFriends,
-                    accessibilityIdentifier:
-                        "quick_prefs_always_show_friends")
+                    accessibilityIdentifier: "quick_prefs_always_show_friends"
+                )
                 .frame(minHeight: 48)
                 Button {
                     showAvatarRenderExceptions = true
@@ -1381,9 +1384,10 @@ enum QuickPrefsMath {
                             .summary(
                                 maxArc: renderingSettingsStore
                                     .quickPrefsMaxAvatarComplexity,
-                                in: locale),
-                        accessibilityIdentifier:
-                            "avatar_render_always_show_friends_toggle")
+                                in: locale
+                            ),
+                        accessibilityIdentifier: "avatar_render_always_show_friends_toggle"
+                    )
                     .frame(minHeight: 48)
                 }
 

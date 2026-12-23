@@ -1761,41 +1761,6 @@ final class LiveAgentProfileGateway: ResidentProfileGateway {
 
 // MARK: - Parcel Administration Gateway
 
-/// Authority context supplied to `ParcelAdminGateway` so every mutation is
-/// verified via `ParcelAdminGatingPolicy.canPerform` at the gateway boundary.
-struct ParcelAdminAuthorityContext: Equatable, Sendable {
-    let parcel: ParcelAdminParcel?
-    let selfId: UUID?
-    let groups: [ParcelAdminGroup]
-    let estateOwnerId: UUID?
-    let isGodlike: Bool
-
-    init(
-        parcel: ParcelAdminParcel?,
-        selfId: UUID?,
-        groups: [ParcelAdminGroup],
-        estateOwnerId: UUID? = nil,
-        isGodlike: Bool = false
-    ) {
-        self.parcel = parcel
-        self.selfId = selfId
-        self.groups = groups
-        self.estateOwnerId = estateOwnerId
-        self.isGodlike = isGodlike
-    }
-
-    func canPerform(_ action: ParcelAdminAction) -> Bool {
-        ParcelAdminGatingPolicy.canPerform(
-            action,
-            parcel: parcel,
-            selfId: selfId,
-            groups: groups,
-            estateOwnerId: estateOwnerId,
-            isGodlike: isGodlike
-        )
-    }
-}
-
 /// Request payload for `updateParcelProperties`.
 struct ParcelPropertiesUpdateRequest: Equatable, Sendable {
     let parcelLocalId: Int
@@ -2519,8 +2484,7 @@ final class LiveGroupChatModerationGateway: GroupChatModerationGateway {
                 holder.updatePolicy(endpointPolicyProvider())
                 let (data, response) = try await holder.boundedData(
                     for: request,
-                    maxResponseBytes:
-                        HttpResponseCapPolicy.maxCapabilityResponseBytes
+                    maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
                 )
                 let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                 return (data, status)

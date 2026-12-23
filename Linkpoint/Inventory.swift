@@ -3521,7 +3521,8 @@ enum NotecardFetchSession {
     ) async throws -> String {
         guard let url = ScriptViewerAssetURL.build(
             capUrl: viewerAssetCapUrl, assetId: assetId,
-            policy: policy) else {
+            policy: policy
+        ) else {
             throw InventoryBridgeError.badCapUrl
         }
         let request = makeRequest(url: url)

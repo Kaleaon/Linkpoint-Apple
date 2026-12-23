@@ -830,7 +830,6 @@ final class BidiIsolationPolicyTests: XCTestCase {
     }
 }
 
-
 /// Mirror cycle 873: preset-count badge plurals
 /// (Android eadcda59). Forms verbatim from Android
 /// `settings_settings_theme_style_preset_count_badge`.
@@ -863,12 +862,12 @@ final class PresetCountPluralTests: XCTestCase {
     }
 
     func testArabicAllQuantities() {
-        XCTAssertTrue(badge(0, "ar").hasPrefix("0 "))
-        XCTAssertTrue(badge(1, "ar").hasSuffix("(1)"))
-        XCTAssertTrue(badge(2, "ar").hasSuffix("(2)"))
-        XCTAssertTrue(badge(5, "ar").hasPrefix("5 "))
-        XCTAssertTrue(badge(15, "ar").hasPrefix("15 "))
-        XCTAssertTrue(badge(100, "ar").hasPrefix("100 "))
+        XCTAssertEqual(badge(0, "ar"), "0 إعداد مسبق")
+        XCTAssertEqual(badge(1, "ar"), "إعداد مسبق واحد (1)")
+        XCTAssertEqual(badge(2, "ar"), "إعدادان مسبقان (2)")
+        XCTAssertEqual(badge(5, "ar"), "5 إعدادات مسبقة")
+        XCTAssertEqual(badge(15, "ar"), "15 إعدادًا مسبقًا")
+        XCTAssertEqual(badge(100, "ar"), "100 إعدادًا مسبقًا")
     }
 
     func testJapaneseOtherOnly() {
@@ -879,52 +878,48 @@ final class PresetCountPluralTests: XCTestCase {
     }
 }
 
-
 final class PassthroughGermanTranslationTests: XCTestCase {
     private func catalogValue(
         _ key: String, _ locale: String
-    ) throws -> String? {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let data = try Data(contentsOf: root
-            .appendingPathComponent("Linkpoint")
-            .appendingPathComponent("Localizable.xcstrings"))
-        let json = try JSONSerialization.jsonObject(with: data)
-        let strings = (json as? [String: Any])?["strings"]
-            as? [String: Any]
-        let entry = strings?[key] as? [String: Any]
-        let localizations = entry?["localizations"]
-            as? [String: Any]
-        let unit = (localizations?[locale] as? [String: Any])?[
-            "stringUnit"] as? [String: Any]
-        return unit?["value"] as? String
+    ) -> String? {
+        AppLocalization.rawCatalogString(
+            key,
+            locale: Locale(identifier: locale)
+        )
     }
 
-    func testGermanStrafeShortLabelsAreTranslated() throws {
+    func testGermanStrafeShortLabelsAreTranslated() {
         XCTAssertEqual(
-            try catalogValue(
+            catalogValue(
                 "settings_controller_action_short_strafe_left",
-                "de"),
-            "Seitw. L")
+                "de"
+            ),
+            "Seitw. L"
+        )
         XCTAssertEqual(
-            try catalogValue(
+            catalogValue(
                 "settings_controller_action_short_strafe_right",
-                "de"),
-            "Seitw. R")
+                "de"
+            ),
+            "Seitw. R"
+        )
         XCTAssertEqual(
-            try catalogValue(
+            catalogValue(
                 "settings_controller_action_short_strafe_left",
-                "en"),
-            "Strafe L")
+                "en"
+            ),
+            "Strafe L"
+        )
     }
 
-    func testGermanRegionFlagVoiceIsTranslated() throws {
+    func testGermanRegionFlagVoiceIsTranslated() {
         XCTAssertEqual(
-            try catalogValue("world_map_sim_flag_voice", "de"),
-            "Sprache")
+            catalogValue("world_map_sim_flag_voice", "de"),
+            "Sprache"
+        )
         XCTAssertEqual(
-            try catalogValue("world_map_sim_flag_voice", "en"),
-            "Voice")
+            catalogValue("world_map_sim_flag_voice", "en"),
+            "Voice"
+        )
     }
 }

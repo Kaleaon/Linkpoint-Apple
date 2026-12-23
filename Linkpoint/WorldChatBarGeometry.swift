@@ -629,7 +629,8 @@ struct SlashCommandUsageLabels {
         case .unexpectedCharacter:
             return calcUnexpectedCharacter
                 .replacingOccurrences(
-                    of: "%1$@", with: character ?? "")
+                    of: "%1$@", with: character ?? ""
+                )
         case .unexpectedEnd: return calcUnexpectedEnd
         }
     }
@@ -643,9 +644,9 @@ struct SlashCommandUsageLabels {
     ) -> String {
         invalidExpression.replacingOccurrences(
             of: "%1$@",
-            with: calcDetail(kind: kind, character: character))
+            with: calcDetail(kind: kind, character: character)
+        )
     }
-
 
     private static func template(
         _ value: String, key: L10nKey, required: [String]

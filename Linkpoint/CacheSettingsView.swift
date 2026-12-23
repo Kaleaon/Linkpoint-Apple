@@ -834,7 +834,8 @@ enum CacheSwitchRootTargetLabels {
             ? "settings_cache_switch_root_target_external"
             : "settings_cache_switch_root_target_internal"
         let trimmed = template.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard !trimmed.isEmpty, trimmed != key else {
             return external
                 ? "app-private external storage"
@@ -851,6 +852,7 @@ enum CacheSwitchRootTargetLabels {
             template: (external
                 ? L10n.Shell.Cache.switchRootTargetExternal
                 : L10n.Shell.Cache.switchRootTargetInternal)
-                .localized(in: locale))
+                .localized(in: locale)
+        )
     }
 }

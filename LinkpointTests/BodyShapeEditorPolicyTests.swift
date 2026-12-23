@@ -402,7 +402,8 @@ final class ShapeImportSex945Tests: XCTestCase {
     ) -> ShapeSliderSpec {
         ShapeSliderSpec(
             id: id, paramIndex: index, label: "S\(id)",
-            category: category, sex: sex)
+            category: category, sex: sex
+        )
     }
 
     private var sliders: [ShapeSliderSpec] {
@@ -420,15 +421,19 @@ final class ShapeImportSex945Tests: XCTestCase {
             changedByCategory: [
                 "Body": [
                     ShapeImportSliderDiff(
-                        spec: sliders[1], importedFloat: 0.1),
+                        spec: sliders[1], importedFloat: 0.1
+                    ),
                     ShapeImportSliderDiff(
-                        spec: sliders[2], importedFloat: 0.2),
+                        spec: sliders[2], importedFloat: 0.2
+                    ),
                 ],
                 "Head": [
                     ShapeImportSliderDiff(
-                        spec: sliders[3], importedFloat: 0.3),
+                        spec: sliders[3], importedFloat: 0.3
+                    ),
                 ],
-            ])
+            ]
+        )
     }
 
     func testMatchesAvatarSex() {
@@ -449,24 +454,29 @@ final class ShapeImportSex945Tests: XCTestCase {
         let selected: Set<String> = ["Head"]
         XCTAssertTrue(P.effectiveIsMale(
             preview: preview, selectedCategories: selected,
-            sliders: sliders))
+            sliders: sliders
+        ))
         XCTAssertFalse(P.effectiveSexChanges(
             preview: preview, selectedCategories: selected,
-            sliders: sliders))
+            sliders: sliders
+        ))
         // Effective male: female Body diff omitted, nil-sex kept.
         let filtered = P.filterImportedParamsByCategories(
             preview: preview, selectedCategories: ["Body", "Head"],
-            sliders: sliders)
+            sliders: sliders
+        )
         XCTAssertEqual(filtered, [2: 0.2, 3: 0.3])
     }
 
     func testEmptySelectionEmptyAndOrderKept() {
         XCTAssertEqual(P.filterImportedParamsByCategories(
             preview: preview, selectedCategories: [],
-            sliders: sliders), [:])
+            sliders: sliders
+        ), [:])
         let groups = P.effectiveChangedByCategory(
             preview: preview, selectedCategories: ["Head"],
-            sliders: sliders)
+            sliders: sliders
+        )
         XCTAssertEqual(groups.map { $0.category }, ["Body", "Head"])
         XCTAssertEqual(groups[0].diffs.map { $0.spec.id }, [1])
     }
@@ -482,7 +492,8 @@ final class ShapeImportDiffPreview946Tests: XCTestCase {
         ShapeSliderSpec(
             id: id, paramIndex: index, label: "S\(id)",
             category: category, sex: sex,
-            valueMin: valueMin, valueMax: valueMax)
+            valueMin: valueMin, valueMax: valueMax
+        )
     }
 
     private var sliders: [ShapeSliderSpec] {
@@ -508,7 +519,8 @@ final class ShapeImportDiffPreview946Tests: XCTestCase {
             currentParams: current,
             importedParams: [80: 0, 1: 0, 2: 1, 3: 0.25],
             sliders: sliders, skippedNonShapeCount: 2,
-            wornShapeModifiable: false)
+            wornShapeModifiable: false
+        )
         XCTAssertEqual(preview.fileName, "shape.xml")
         XCTAssertTrue(preview.beforeIsMale)
         XCTAssertFalse(preview.afterIsMale)
@@ -521,7 +533,8 @@ final class ShapeImportDiffPreview946Tests: XCTestCase {
         XCTAssertFalse(preview.wornShapeModifiable)
         XCTAssertEqual(
             preview.changedByCategory["Body"]?.map { $0.spec.id },
-            [80, 2])
+            [80, 2]
+        )
     }
 
     func testMissingOrNonFiniteMaleKeepsSex() {
@@ -529,7 +542,8 @@ final class ShapeImportDiffPreview946Tests: XCTestCase {
             let preview = P.buildImportDiffPreview(
                 fileName: "x.xml", archetypeName: nil,
                 currentParams: current,
-                importedParams: imported, sliders: sliders)
+                importedParams: imported, sliders: sliders
+            )
             XCTAssertTrue(preview.afterIsMale)
             XCTAssertFalse(preview.sexChanges)
             XCTAssertEqual(preview.totalChangedCount, 0)
@@ -544,7 +558,8 @@ final class ShapeImportDiffPreview946Tests: XCTestCase {
             fileName: "x.xml", archetypeName: nil,
             currentParams: current,
             importedParams: [80: 2, 1: 128.0 / 255.0, 3: -1],
-            sliders: sliders)
+            sliders: sliders
+        )
         // Gender clamps 2 -> 1 (byte already 255, unchanged);
         // Body byte-equal unchanged; Head clamps -1 -> 0,
         // byte 64 -> 0 changed with clamped importedFloat.
@@ -565,7 +580,6 @@ final class ShapeImportDiffPreview946Tests: XCTestCase {
     }
 }
 
-
 // Mirror cycle 949 (iOS): XML import sheet policy tests.
 final class ShapeXmlImportSheetPolicy949Tests: XCTestCase {
     private func diff(
@@ -574,9 +588,11 @@ final class ShapeXmlImportSheetPolicy949Tests: XCTestCase {
         ShapeImportSliderDiff(
             spec: ShapeSliderSpec(
                 id: id, paramIndex: id, label: "S\(id)",
-                category: category, valueMin: 0, valueMax: 1),
+                category: category, valueMin: 0, valueMax: 1
+            ),
             importedFloat: 0.5,
-            beforeNormalized: 0.25, afterNormalized: 0.5)
+            beforeNormalized: 0.25, afterNormalized: 0.5
+        )
     }
 
     private func preview(
@@ -598,29 +614,36 @@ final class ShapeXmlImportSheetPolicy949Tests: XCTestCase {
             sexPreview: ShapeImportSexPreview(
                 beforeIsMale: beforeMale,
                 afterIsMale: afterMale,
-                changedByCategory: grouped))
+                changedByCategory: grouped
+            )
+        )
     }
 
     func testDefaultsSelectAndExpandAllChanged() {
         XCTAssertEqual(
             ShapeXmlImportSheetPolicy.defaultCategories(preview()),
-            ["Body", "Head"])
+            ["Body", "Head"]
+        )
     }
 
     func testSelectedCountAndApplyGate() {
         let effective = [
             (category: "Body", diffs: [diff(id: 80, category: "Body")]),
             (category: "Head", diffs: [diff(id: 3, category: "Head"),
-                                        diff(id: 4, category: "Head")]),
+                                       diff(id: 4, category: "Head")]),
         ]
         XCTAssertEqual(
             ShapeXmlImportSheetPolicy.selectedChangedCount(
                 effective: effective,
-                selectedCategories: ["Body", "Head"]), 3)
+                selectedCategories: ["Body", "Head"]
+            ), 3
+        )
         XCTAssertEqual(
             ShapeXmlImportSheetPolicy.selectedChangedCount(
                 effective: effective,
-                selectedCategories: ["Head"]), 2)
+                selectedCategories: ["Head"]
+            ), 2
+        )
         XCTAssertFalse(ShapeXmlImportSheetPolicy
             .applyEnabled(selectedChangedCount: 0))
         XCTAssertTrue(ShapeXmlImportSheetPolicy
@@ -630,7 +653,8 @@ final class ShapeXmlImportSheetPolicy949Tests: XCTestCase {
     func testBanners() {
         let sliders = [ShapeSliderSpec(
             id: 80, paramIndex: 31, label: "Male",
-            category: "Body", valueMin: 0, valueMax: 1)]
+            category: "Body", valueMin: 0, valueMax: 1
+        )]
         XCTAssertFalse(ShapeXmlImportSheetPolicy
             .showsNoModifyBanner(preview()))
         XCTAssertTrue(ShapeXmlImportSheetPolicy
@@ -639,23 +663,28 @@ final class ShapeXmlImportSheetPolicy949Tests: XCTestCase {
             ShapeXmlImportSheetPolicy.sexBanner(
                 preview: preview(),
                 selectedCategories: ["Body", "Head"],
-                sliders: sliders), .toMale)
+                sliders: sliders
+            ), .toMale
+        )
         // Unchecking the gender category keeps current sex:
         // no banner even though the file flips it.
         XCTAssertEqual(
             ShapeXmlImportSheetPolicy.sexBanner(
                 preview: preview(),
                 selectedCategories: ["Head"],
-                sliders: sliders), .none)
+                sliders: sliders
+            ), .none
+        )
         XCTAssertEqual(
             ShapeXmlImportSheetPolicy.sexBanner(
                 preview: preview(beforeMale: true,
                                  afterMale: false),
                 selectedCategories: ["Body"],
-                sliders: sliders), .toFemale)
+                sliders: sliders
+            ), .toFemale
+        )
     }
 }
-
 
 // Session 1807: shape-XML import codec (Android
 // ShapeXmlCodec.importXml @4da7d291).
@@ -664,10 +693,12 @@ final class ShapeXmlCodec1807Tests: XCTestCase {
         [
             ShapeSliderSpec(
                 id: 33, paramIndex: 25, label: "Height",
-                category: "Body", valueMin: 0, valueMax: 1),
+                category: "Body", valueMin: 0, valueMax: 1
+            ),
             ShapeSliderSpec(
                 id: 646, paramIndex: 102, label: "Egg Head",
-                category: "Head", valueMin: -1, valueMax: 1),
+                category: "Head", valueMin: -1, valueMax: 1
+            ),
         ]
     }
 
@@ -717,29 +748,37 @@ final class ShapeXmlCodec1807Tests: XCTestCase {
         XCTAssertEqual(
             err("<linden_genepool version=\"2.0\">"
                 + "<archetype/></linden_genepool>"),
-            .failure(.unsupportedVersion))
+            .failure(.unsupportedVersion)
+        )
         XCTAssertEqual(
             err("<linden_genepool version=\"1.0\"/>"),
-            .failure(.invalidSchema))
+            .failure(.invalidSchema)
+        )
         XCTAssertEqual(
-            err("<shape/>"), .failure(.invalidSchema))
+            err("<shape/>"), .failure(.invalidSchema)
+        )
         XCTAssertEqual(
             err("<archetype><param id=\"11001\" "
                 + "value=\"0.5\"/></archetype>"),
-            .failure(.emptyParams))
+            .failure(.emptyParams)
+        )
         XCTAssertEqual(
             err("<archetype><param"),
-            .failure(.malformed))
+            .failure(.malformed)
+        )
         XCTAssertEqual(
             err("<!DOCTYPE archetype [<!ENTITY x "
                 + "\"y\">]><archetype/>"),
-            .failure(.malformed))
+            .failure(.malformed)
+        )
         let big = Data(
             repeating: 0x20,
-            count: ShapeXmlCodec.maxImportBytes + 1)
+            count: ShapeXmlCodec.maxImportBytes + 1
+        )
         XCTAssertEqual(
             ShapeXmlCodec.importXml(big, sliders: sliders),
-            .failure(.tooLarge))
+            .failure(.tooLarge)
+        )
     }
 }
 
@@ -750,10 +789,12 @@ final class ShapeXmlExport1808Tests: XCTestCase {
         [
             ShapeSliderSpec(
                 id: 33, paramIndex: 25, label: "Height",
-                category: "Body", valueMin: 0, valueMax: 1),
+                category: "Body", valueMin: 0, valueMax: 1
+            ),
             ShapeSliderSpec(
                 id: 646, paramIndex: 102, label: "Egg Head",
-                category: "Head", valueMin: -1, valueMax: 1),
+                category: "Head", valueMin: -1, valueMax: 1
+            ),
         ]
     }
 
@@ -763,38 +804,48 @@ final class ShapeXmlExport1808Tests: XCTestCase {
         params[102] = 0
         let xml = ShapeXmlCodec.exportXml(
             visualParams: params, sliders: sliders,
-            archetypeName: "Lelutka \"Evo\" & Test")
+            archetypeName: "Lelutka \"Evo\" & Test"
+        )
         XCTAssertTrue(xml.hasPrefix(
             "<?xml version=\"1.0\" encoding=\"UTF-8\""
-                + " standalone=\"yes\"?>"))
+                + " standalone=\"yes\"?>"
+        ))
         XCTAssertTrue(xml.contains(
-            "name=\"Lelutka &quot;Evo&quot; &amp; Test\""))
+            "name=\"Lelutka &quot;Evo&quot; &amp; Test\""
+        ))
         XCTAssertTrue(xml.contains(
             "<param id=\"33\" name=\"Height\""
                 + " value=\"1.000000\" u8=\"255\""
                 + " type=\"f32\" wearable=\"shape\""
-                + " group=\"0\"/>"))
+                + " group=\"0\"/>"
+        ))
         XCTAssertTrue(xml.contains(
-            "value=\"-1.000000\" u8=\"0\""))
+            "value=\"-1.000000\" u8=\"0\""
+        ))
         guard case let .success(ok) = ShapeXmlCodec
             .importXml(xml, sliders: sliders)
         else { return XCTFail("expected success") }
         XCTAssertEqual(
-            ok.archetypeName, "Lelutka \"Evo\" & Test")
+            ok.archetypeName, "Lelutka \"Evo\" & Test"
+        )
         XCTAssertEqual(ok.parameters, [33: 1.0, 646: -1.0])
     }
 
     func testShortParamsPadWithDefaultsAndBlankName() {
         let xml = ShapeXmlCodec.exportXml(
             visualParams: [], sliders: sliders,
-            archetypeName: " \n ")
+            archetypeName: " \n "
+        )
         XCTAssertTrue(xml.contains(
-            "<archetype name=\"My Shape\">"))
+            "<archetype name=\"My Shape\">"
+        ))
         // defaultNormalized 0.5 -> byte 128 -> 128/255.
         XCTAssertTrue(xml.contains(
-            "value=\"0.501961\" u8=\"128\""))
+            "value=\"0.501961\" u8=\"128\""
+        ))
         XCTAssertTrue(xml.contains(
-            "value=\"0.003922\" u8=\"128\""))
+            "value=\"0.003922\" u8=\"128\""
+        ))
     }
 
     func testDuplicateAndOutOfBoundsRowsSkipped() {
@@ -802,14 +853,17 @@ final class ShapeXmlExport1808Tests: XCTestCase {
             sliders[0],
             ShapeSliderSpec(
                 id: 999, paramIndex: 999, label: "Nope",
-                category: "Body", valueMin: 0, valueMax: 1),
+                category: "Body", valueMin: 0, valueMax: 1
+            ),
         ]
         let xml = ShapeXmlCodec.exportXml(
             visualParams: [UInt8](repeating: 0, count: 249),
-            sliders: rows)
+            sliders: rows
+        )
         XCTAssertEqual(
             xml.components(separatedBy: "<param ").count - 1,
-            2)
+            2
+        )
         XCTAssertFalse(xml.contains("id=\"999\""))
     }
 }
@@ -820,13 +874,16 @@ final class ShapeXmlImportApply951Tests: XCTestCase {
         [
             ShapeSliderSpec(
                 id: 33, paramIndex: 25, label: "Height",
-                category: "Body", valueMin: 0, valueMax: 1),
+                category: "Body", valueMin: 0, valueMax: 1
+            ),
             ShapeSliderSpec(
                 id: 80, paramIndex: 31, label: "Gender (Male)",
-                category: "Body", valueMin: 0, valueMax: 1),
+                category: "Body", valueMin: 0, valueMax: 1
+            ),
             ShapeSliderSpec(
                 id: 646, paramIndex: 102, label: "Egg Head",
-                category: "Head", valueMin: -1, valueMax: 1),
+                category: "Head", valueMin: -1, valueMax: 1
+            ),
         ]
     }
 
@@ -835,7 +892,9 @@ final class ShapeXmlImportApply951Tests: XCTestCase {
         XCTAssertEqual(BodyShapeEditorPolicy.maleParamId, 80)
         XCTAssertEqual(
             BodyShapeEditorPolicy.genderCategory(
-                in: sliders), "Body")
+                in: sliders
+            ), "Body"
+        )
     }
 
     func testApplyingImportedParams() {
@@ -844,7 +903,8 @@ final class ShapeXmlImportApply951Tests: XCTestCase {
         let out = BodyShapeEditorPolicy
             .applyingImportedParams(
                 [33: 1.0, 646: 0.0, 999: 1.0, 80: .nan],
-                sliders: sliders, to: base)
+                sliders: sliders, to: base
+            )
         XCTAssertEqual(out[25], 255)
         // -1...1 range: 0 -> normalized 0.5 -> byte 128.
         XCTAssertEqual(out[102], 128)
@@ -859,7 +919,8 @@ final class ShapeXmlImportApply951Tests: XCTestCase {
     func testShortArrayPadsToStandardCount() {
         let out = BodyShapeEditorPolicy
             .applyingImportedParams(
-                [33: 1.0], sliders: sliders, to: [])
+                [33: 1.0], sliders: sliders, to: []
+            )
         XCTAssertEqual(out.count, 249)
         XCTAssertEqual(out[25], 255)
     }
@@ -872,30 +933,38 @@ final class ShapeXmlExportCaller1809Tests: XCTestCase {
         XCTAssertEqual(
             BodyShapeEditorPolicy
                 .defaultExportFileName(nil),
-            "my_shape.xml")
+            "my_shape.xml"
+        )
         XCTAssertEqual(
             BodyShapeEditorPolicy
                 .defaultExportFileName("My Shape"),
-            "My_Shape.xml")
+            "My_Shape.xml"
+        )
         XCTAssertEqual(
             BodyShapeEditorPolicy
                 .defaultExportFileName("  Lelutka Evo!! "),
-            "Lelutka_Evo.xml")
+            "Lelutka_Evo.xml"
+        )
         XCTAssertEqual(
             BodyShapeEditorPolicy
                 .defaultExportFileName("shape.XML"),
-            "shape.XML")
+            "shape.XML"
+        )
         XCTAssertEqual(
             BodyShapeEditorPolicy
                 .defaultExportFileName("..."),
-            "my_shape.xml")
+            "my_shape.xml"
+        )
         XCTAssertEqual(
             BodyShapeEditorPolicy
                 .defaultExportFileName("a/b\\c:d"),
-            "a_b_c_d.xml")
+            "a_b_c_d.xml"
+        )
         XCTAssertEqual(
             BodyShapeEditorPolicy.defaultExportFileName(
-                String(repeating: "a", count: 60)),
-            String(repeating: "a", count: 48) + ".xml")
+                String(repeating: "a", count: 60)
+            ),
+            String(repeating: "a", count: 48) + ".xml"
+        )
     }
 }

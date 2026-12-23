@@ -112,12 +112,14 @@ private struct PrivacyShieldScreenCaptureObserver: ViewModifier {
                 .onReceive(
                     NotificationCenter.default.publisher(
                         for: UIScreen
-                            .capturedDidChangeNotification)
+                            .capturedDidChangeNotification
+                    )
                 ) { _ in refresh() }
                 .onReceive(
                     NotificationCenter.default.publisher(
                         for: UIApplication
-                            .userDidTakeScreenshotNotification)
+                            .userDidTakeScreenshotNotification
+                    )
                 ) { _ in onScreenshot() }
         #else
             content
@@ -166,8 +168,8 @@ struct LinkpointApp: App {
         PrivacyShieldState(
             manualEnabled: privacyShieldManualEnabled,
             screenRecordingActive: isScreenCaptured,
-            screenshotNoticeVisible:
-                screenshotNoticeVisible)
+            screenshotNoticeVisible: screenshotNoticeVisible
+        )
     }
 
     static func loginHeaderAccessibilityIdentifier(forPack pack: String) -> String? {
@@ -244,7 +246,8 @@ struct LinkpointApp: App {
                 // hover/nameplate gating in the host).
                 .environment(
                     \.privacyShieldActive,
-                    privacyShieldState.isActive)
+                    privacyShieldState.isActive
+                )
                 // Accessibility text scale (U-74, mirror cycle
                 // 43): the saved shell multiplier, published
                 // for scaled surfaces to read. System (1.0)
@@ -291,322 +294,327 @@ struct LinkpointApp: App {
                         .commerceInventoryStore
                         .lindenBalance,
                     fps: bridge.sceneDiagnostics?.fps,
-                    isPrivacyShieldActive:
-                        privacyShieldState.isActive,
+                    isPrivacyShieldActive: privacyShieldState.isActive,
                     hideLocation: RlvaUiGateDecision
                         .decide(
                             store: bridge
                                 .commerceInventoryStore
-                                .rlvaRestrictions)
+                                .rlvaRestrictions
+                        )
                         .applyingPrivacyShield(
                             active: privacyShieldState
-                                .isActive)
+                                .isActive
+                        )
                         .hideLocation,
                     onSendNearbyChat: { line in
                         bridge.socialChatStore
                             .sendChatLine(line) { _ in }
+                    },
+                    content: {
+                        ContentView()
                     }
-                ) {
-                    ContentView()
+                )
+                .modifier(
+                    PrivacyShieldScreenCaptureObserver(
+                        isScreenCaptured: $isScreenCaptured,
+                        onScreenshot: {
+                            screenshotNoticeVisible =
+                                PrivacyShieldNoticePolicy
+                                    .afterScreenshot(
+                                        privacyShieldState
+                                    )
+                                    .screenshotNoticeVisible
+                        }
+                    )
+                )
+                .onChange(
+                    of: privacyShieldManualEnabled
+                ) { _, enabled in
+                    if enabled {
+                        screenshotNoticeVisible = false
+                    }
                 }
-                    .modifier(
-                        PrivacyShieldScreenCaptureObserver(
-                            isScreenCaptured:
-                                $isScreenCaptured,
-                            onScreenshot: {
-                                screenshotNoticeVisible =
-                                    PrivacyShieldNoticePolicy
-                                        .afterScreenshot(
-                                            privacyShieldState)
-                                        .screenshotNoticeVisible
-                            }))
-                    .onChange(
-                        of: privacyShieldManualEnabled
-                    ) { _, enabled in
-                        if enabled {
-                            screenshotNoticeVisible = false
-                        }
+                .onChange(of: isScreenCaptured) { _, captured in
+                    if captured {
+                        screenshotNoticeVisible = false
                     }
-                    .onChange(of: isScreenCaptured) {
-                        _, captured in
-                        if captured {
-                            screenshotNoticeVisible = false
+                }
+                .overlay(alignment: .top) {
+                    VStack(spacing: 8) {
+                        PrivacyShieldHeaderPillView(
+                            state: privacyShieldState
+                        ) {
+                            switch PrivacyShieldNoticePolicy
+                                .headerTapOutcome(
+                                    privacyShieldState
+                                ) {
+                            case .noOp:
+                                break
+                            case .disabledManual:
+                                privacyShieldManualEnabled =
+                                    false
+                            case .showRecordingLockedNotice:
+                                recordingLockedNoticeVisible =
+                                    true
+                            }
                         }
-                    }
-                    .overlay(alignment: .top) {
-                        VStack(spacing: 8) {
-                            PrivacyShieldHeaderPillView(
-                                state: privacyShieldState
+                        if PrivacyShieldNoticePolicy
+                            .shouldShowScreenshotBanner(
+                                privacyShieldState
                             ) {
-                                switch PrivacyShieldNoticePolicy
-                                    .headerTapOutcome(
-                                        privacyShieldState)
-                                {
-                                case .noOp:
-                                    break
-                                case .disabledManual:
+                            PrivacyShieldScreenshotBannerView(
+                                onEnable: {
                                     privacyShieldManualEnabled =
-                                        false
-                                case .showRecordingLockedNotice:
-                                    recordingLockedNoticeVisible =
                                         true
+                                    screenshotNoticeVisible =
+                                        false
+                                },
+                                onDismiss: {
+                                    screenshotNoticeVisible =
+                                        false
                                 }
-                            }
-                            if PrivacyShieldNoticePolicy
-                                .shouldShowScreenshotBanner(
-                                    privacyShieldState)
-                            {
-                                PrivacyShieldScreenshotBannerView(
-                                    onEnable: {
-                                        privacyShieldManualEnabled =
-                                            true
-                                        screenshotNoticeVisible =
-                                            false
-                                    },
-                                    onDismiss: {
-                                        screenshotNoticeVisible =
-                                            false
-                                    })
-                            }
-                            if recordingLockedNoticeVisible {
-                                PrivacyShieldRecordingLockedView(
-                                    onDismiss: {
-                                        recordingLockedNoticeVisible =
-                                            false
-                                    })
-                            }
+                            )
                         }
-                        .padding(.horizontal, 16)
-                        .padding(.top, 8)
-                    }
-                    .overlay(alignment: .bottom) {
-                        VStack(spacing: 8) {
-                            VoiceLiveCaptionOverlayView()
-                                .padding(.horizontal, 16)
-                            if let banner = automationCoordinator.bannerState {
-                                AutomationStatusBannerView(
-                                    banner: banner,
-                                    onStop: { automationCoordinator.stopActiveRoutine() },
-                                    onUndo: { _ = automationCoordinator.undoLastAutomationExecution() },
-                                    onDismiss: { automationCoordinator.dismissBanner() }
-                                )
-                                .padding(.horizontal, 16)
-                                .transition(.move(edge: .bottom).combined(with: .opacity))
-                            }
+                        if recordingLockedNoticeVisible {
+                            PrivacyShieldRecordingLockedView(
+                                onDismiss: {
+                                    recordingLockedNoticeVisible =
+                                        false
+                                }
+                            )
                         }
-                        .padding(.bottom, 16)
                     }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                }
+                .overlay(alignment: .bottom) {
+                    VStack(spacing: 8) {
+                        VoiceLiveCaptionOverlayView()
+                            .padding(.horizontal, 16)
+                        if let banner = automationCoordinator.bannerState {
+                            AutomationStatusBannerView(
+                                banner: banner,
+                                onStop: { automationCoordinator.stopActiveRoutine() },
+                                onUndo: { _ = automationCoordinator.undoLastAutomationExecution() },
+                                onDismiss: { automationCoordinator.dismissBanner() }
+                            )
+                            .padding(.horizontal, 16)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                        }
+                    }
+                    .padding(.bottom, 16)
+                }
                 #if os(macOS)
-                    .modifier(DesktopOpenWindowRouterModifier(shellCommandRouter: shellCommandRouter))
+                .modifier(DesktopOpenWindowRouterModifier(shellCommandRouter: shellCommandRouter))
                 #endif
-                    .onAppear {
-                        // Session 1494 host launch call-site
-                        // (bounded-stores remainder, Android
-                        // 5726655a): classify this device and
-                        // propagate its store caps through the
-                        // owners before any session work can
-                        // grow the stores past a constrained
-                        // ceiling. Idempotent if onAppear
-                        // fires again for a new scene.
-                        DeviceTierPolicy.applyCurrentDeviceTier(
-                            socialChatStore: bridge.socialChatStore,
-                            commerceInventoryStore: bridge.commerceInventoryStore,
-                            bugReporter: AutoBugReporter.shared,
-                            filamatCacheStore: FilamatCacheStore.shared
-                        )
-                        // Session 1495: register the bounded
-                        // stores as AssetCacheManager
-                        // external contributors (Android
-                        // ViewerHost list). Held by the
-                        // rendering store across per-account
-                        // manager rebuilds; replace-by-id
-                        // makes a repeated onAppear harmless.
-                        // Session 1496 adds the filamat
-                        // cache (priority 2): no iOS
-                        // material compiler writes there
-                        // yet, so it reports zero bytes
-                        // until one lands.
-                        bridge.renderingSettingsStore
-                            .registerExternalStorageContributors([
-                                FilamatCacheStore.shared
-                                    .externalStorageContributor(),
-                                bridge.commerceInventoryStore
-                                    .outfitLookbookExternalStorageContributor(),
-                                AutoBugReporter.shared
-                                    .bugReportsExternalStorageContributor(),
-                                bridge.socialChatStore
-                                    .chatLogExternalStorageContributor(),
-                            ])
-                        // Mirror cycle 739 (s1498 host-wiring
-                        // catch-up): attach the live session
-                        // context provider once, so persisted
-                        // breadcrumbs carry real grid/avatar/
-                        // region/layout values instead of the
-                        // "—" defaults. Weak store captures:
-                        // the reporter is a singleton and must
-                        // not retain a scene's stores. Screen
-                        // noting lives in ContentView /
-                        // SessionShellHost (touch tab shell).
-                        AutoBugReporter.shared
-                            .attachContextProviderIfNeeded { [weak lifecycle = bridge.lifecycleStore, weak teleport = bridge.teleportStore, weak rendering = bridge.renderingSettingsStore] in
-                                let connected: Bool = {
-                                    guard let lifecycle else { return false }
-                                    if case .connected = lifecycle.state {
-                                        return true
-                                    }
-                                    return false
-                                }()
-                                return AutoBugReporter.hostSnapshot(
-                                    gridName: lifecycle?.lastGridKey,
-                                    avatarName: lifecycle?.signedInDisplayName,
-                                    regionName: teleport?.minimapSnapshot?.regionName,
-                                    connectionState: connected
-                                        ? "connected" : "not-connected",
-                                    layoutPack: rendering?.appearanceLayoutKey
-                                )
-                            }
-                        navigationCoordinator.attach(driver: SessionBridgeNavigationDriver(bridge: bridge, coordinator: navigationCoordinator))
-                        bridge.renderingSettingsStore.autoPilotStateProvider = { [weak navigationCoordinator] in
-                            navigationCoordinator?.autoPilotState ?? .idle
-                        }
-                        bridge.renderingSettingsStore.onManualMovement = { [weak navigationCoordinator] forward, strafe, up, turn in
-                            navigationCoordinator?.noteManualMovement(forward: forward, strafe: strafe, up: up, turn: turn)
-                        }
-                        bridge.commerceInventoryStore.onTeleportToLandmark = { [weak navigationCoordinator] id, name in
-                            guard let navigationCoordinator else { return false }
-                            navigationCoordinator.teleportToLandmark(id: id, name: name)
-                            return true
-                        }
-                        bridge.commerceInventoryStore.onTeleportHome = { [weak navigationCoordinator] in
-                            guard let navigationCoordinator else { return false }
-                            navigationCoordinator.teleportHome()
-                            return true
-                        }
-                        bridge.socialChatStore.onHandleNavigationChatLine = { [weak navigationCoordinator, weak rendering = bridge.renderingSettingsStore] line, range in
-                            guard let navigationCoordinator else { return nil }
-                            if let rendering {
-                                navigationCoordinator.noticeLocale = rendering.appLocale
-                            }
-                            return navigationCoordinator.handleChatLine(line, range: range)
-                        }
-                        configureAutomationWiring()
-                        automationCoordinator.updateAppForeground(scenePhase != .background)
-                        navigationCoordinator.setForegroundActive(scenePhase == .active)
-                        _ = bridge.eventReminderStore.pruneExpired()
-                        Task { @MainActor in
-                            _ = await bridge.eventReminderNotificationCoordinator.refreshAuthorizationStatus()
-                        }
-                        if xrSessionController.state == .idle {
-                            xrSessionController.probeRuntime()
-                        }
-                        if LayeredTestStartupPolicy.seamIsValid(LayeredTestStartupPolicy.hostTestSeam) {
-                            _ = LayeredTestStartupPolicy.failureMode(for: .hostConstruction)
-                        }
-                    }
-                    // SLurl deep links (mirror cycle 74): the app
-                    // opens secondlife://, sl:// and hop:// URLs
-                    // (CFBundleURLTypes in Info.plist). A non-SLurl
-                    // returns false from the store and is ignored.
-                    .onOpenURL { url in
-                        let raw = url.absoluteString
-                        if !bridge.lifecycleStore.handleExternalSlurl(raw) {
-                            if let viewerUri = SlurlParser.parseViewerUri(raw) {
-                                _ = viewerUriRouter.open(
-                                    viewerUri,
-                                    rawUrl: raw,
-                                    socialChatStore: bridge.socialChatStore,
-                                    teleportStore: bridge.teleportStore,
-                                    lifecycleStore: bridge.lifecycleStore
-                                )
-                            } else {
-                                switch LayeredTestStartupPolicy.route(urlString: raw) {
-                                case .pendingLoginStartLocation(let startLocation):
-                                    _ = bridge.lifecycleStore.handleExternalSlurl(startLocation)
-                                case .peopleFriends, .world, .ignored:
-                                    break
+                .onAppear {
+                    // Session 1494 host launch call-site
+                    // (bounded-stores remainder, Android
+                    // 5726655a): classify this device and
+                    // propagate its store caps through the
+                    // owners before any session work can
+                    // grow the stores past a constrained
+                    // ceiling. Idempotent if onAppear
+                    // fires again for a new scene.
+                    DeviceTierPolicy.applyCurrentDeviceTier(
+                        socialChatStore: bridge.socialChatStore,
+                        commerceInventoryStore: bridge.commerceInventoryStore,
+                        bugReporter: AutoBugReporter.shared,
+                        filamatCacheStore: FilamatCacheStore.shared
+                    )
+                    // Session 1495: register the bounded
+                    // stores as AssetCacheManager
+                    // external contributors (Android
+                    // ViewerHost list). Held by the
+                    // rendering store across per-account
+                    // manager rebuilds; replace-by-id
+                    // makes a repeated onAppear harmless.
+                    // Session 1496 adds the filamat
+                    // cache (priority 2): no iOS
+                    // material compiler writes there
+                    // yet, so it reports zero bytes
+                    // until one lands.
+                    bridge.renderingSettingsStore
+                        .registerExternalStorageContributors([
+                            FilamatCacheStore.shared
+                                .externalStorageContributor(),
+                            bridge.commerceInventoryStore
+                                .outfitLookbookExternalStorageContributor(),
+                            AutoBugReporter.shared
+                                .bugReportsExternalStorageContributor(),
+                            bridge.socialChatStore
+                                .chatLogExternalStorageContributor(),
+                        ])
+                    // Mirror cycle 739 (s1498 host-wiring
+                    // catch-up): attach the live session
+                    // context provider once, so persisted
+                    // breadcrumbs carry real grid/avatar/
+                    // region/layout values instead of the
+                    // "—" defaults. Weak store captures:
+                    // the reporter is a singleton and must
+                    // not retain a scene's stores. Screen
+                    // noting lives in ContentView /
+                    // SessionShellHost (touch tab shell).
+                    AutoBugReporter.shared
+                        .attachContextProviderIfNeeded { [weak lifecycle = bridge.lifecycleStore, weak teleport = bridge.teleportStore, weak rendering = bridge.renderingSettingsStore] in
+                            let connected: Bool = {
+                                guard let lifecycle else { return false }
+                                if case .connected = lifecycle.state {
+                                    return true
                                 }
-                            }
+                                return false
+                            }()
+                            return AutoBugReporter.hostSnapshot(
+                                gridName: lifecycle?.lastGridKey,
+                                avatarName: lifecycle?.signedInDisplayName,
+                                regionName: teleport?.minimapSnapshot?.regionName,
+                                connectionState: connected
+                                    ? "connected" : "not-connected",
+                                layoutPack: rendering?.appearanceLayoutKey
+                            )
                         }
+                    navigationCoordinator.attach(driver: SessionBridgeNavigationDriver(bridge: bridge, coordinator: navigationCoordinator))
+                    bridge.renderingSettingsStore.autoPilotStateProvider = { [weak navigationCoordinator] in
+                        navigationCoordinator?.autoPilotState ?? .idle
                     }
-                    // D261 login follow: point the AO store at the
-                    // signed-in account and attach the adapter on
-                    // connect; detach + clear back to viewer
-                    // defaults on logout. The store never leaks one
-                    // account's profile into another's sheet.
-                    .onChange(of: bridge.lifecycleStore.state) { _, state in
-                        if case .connected = state {
-                            clientAoStore.setAccount(bridge.lifecycleStore.signedInDisplayName)
-                            clientAoAdapter.attach(store: bridge.commerceInventoryStore)
-                            automationCoordinator.setAccount(
-                                gridKey: bridge.lifecycleStore.lastGridKey,
-                                accountName: bridge.lifecycleStore.signedInDisplayName
+                    bridge.renderingSettingsStore.onManualMovement = { [weak navigationCoordinator] forward, strafe, up, turn in
+                        navigationCoordinator?.noteManualMovement(forward: forward, strafe: strafe, up: up, turn: turn)
+                    }
+                    bridge.commerceInventoryStore.onTeleportToLandmark = { [weak navigationCoordinator] id, name in
+                        guard let navigationCoordinator else { return false }
+                        navigationCoordinator.teleportToLandmark(id: id, name: name)
+                        return true
+                    }
+                    bridge.commerceInventoryStore.onTeleportHome = { [weak navigationCoordinator] in
+                        guard let navigationCoordinator else { return false }
+                        navigationCoordinator.teleportHome()
+                        return true
+                    }
+                    bridge.socialChatStore.onHandleNavigationChatLine = { [weak navigationCoordinator, weak rendering = bridge.renderingSettingsStore] line, range in
+                        guard let navigationCoordinator else { return nil }
+                        if let rendering {
+                            navigationCoordinator.noticeLocale = rendering.appLocale
+                        }
+                        return navigationCoordinator.handleChatLine(line, range: range)
+                    }
+                    configureAutomationWiring()
+                    automationCoordinator.updateAppForeground(scenePhase != .background)
+                    navigationCoordinator.setForegroundActive(scenePhase == .active)
+                    _ = bridge.eventReminderStore.pruneExpired()
+                    Task { @MainActor in
+                        _ = await bridge.eventReminderNotificationCoordinator.refreshAuthorizationStatus()
+                    }
+                    if xrSessionController.state == .idle {
+                        xrSessionController.probeRuntime()
+                    }
+                    if LayeredTestStartupPolicy.seamIsValid(LayeredTestStartupPolicy.hostTestSeam) {
+                        _ = LayeredTestStartupPolicy.failureMode(for: .hostConstruction)
+                    }
+                }
+                // SLurl deep links (mirror cycle 74): the app
+                // opens secondlife://, sl:// and hop:// URLs
+                // (CFBundleURLTypes in Info.plist). A non-SLurl
+                // returns false from the store and is ignored.
+                .onOpenURL { url in
+                    let raw = url.absoluteString
+                    if !bridge.lifecycleStore.handleExternalSlurl(raw) {
+                        if let viewerUri = SlurlParser.parseViewerUri(raw) {
+                            _ = viewerUriRouter.open(
+                                viewerUri,
+                                rawUrl: raw,
+                                socialChatStore: bridge.socialChatStore,
+                                teleportStore: bridge.teleportStore,
+                                lifecycleStore: bridge.lifecycleStore
                             )
-                            contactSetsStore.setAccount(
-                                gridKey: bridge.lifecycleStore.lastGridKey,
-                                accountName: bridge.lifecycleStore.signedInDisplayName
-                            )
-                            let notifAgent = bridge.lifecycleStore.selfId?.uuidString
-                                ?? bridge.lifecycleStore.signedInDisplayName
-                                ?? "default"
-                            bridge.socialChatStore.restoreNotificationsForAccount(agentKey: notifAgent)
-                            navigationCoordinator.bindTeleportHistoryAccount(
-                                gridKey: bridge.lifecycleStore.lastGridKey,
-                                accountName: bridge.lifecycleStore.signedInDisplayName
-                            )
-                            navigationCoordinator.attach(driver: SessionBridgeNavigationDriver(bridge: bridge, coordinator: navigationCoordinator))
-                            navigationCoordinator.syncFromDriver()
                         } else {
-                            clientAoAdapter.detach()
-                            clientAoStore.setAccount(nil)
-                            contactSetsStore.setAccount(gridKey: nil, accountName: nil)
-                            automationCoordinator.setAccount(gridKey: nil, accountName: nil)
-                            automationCoordinator.updateLocation(
-                                regionName: nil,
-                                regionHandle: nil,
-                                parcelLocalId: nil,
-                                parcelName: nil
-                            )
-                            shellCommandRouter.selectBuildStudioTarget(nil)
-                            navigationCoordinator.resetForDisconnect()
-                            viewerUriRouter.reset()
-                            #if os(iOS)
-                                // Mirror cycle 742: session cues
-                                // must not sound over login.
-                                if UiSoundLifecyclePolicy
-                                    .shouldStopEffectsOnDisconnect() {
-                                    UiInteractionCuePlayer.shared
-                                        .stopEffects()
-                                }
-                            #endif
+                            switch LayeredTestStartupPolicy.route(urlString: raw) {
+                            case .pendingLoginStartLocation(let startLocation):
+                                _ = bridge.lifecycleStore.handleExternalSlurl(startLocation)
+                            case .peopleFriends, .world, .ignored:
+                                break
+                            }
                         }
                     }
-                    .onChange(of: bridge.lifecycleStore.lastGridKey) { _, nextGridKey in
-                        let key = nextGridKey ?? GridWebDataStorePolicy.defaultKey
-                        let actions = sharedMediaStore.gridSwitched(to: key)
-                        GridWebStoreWebKitExecutor.execute(actions)
-                    }
-                #if canImport(UIKit)
-                    .onReceive(
-                        NotificationCenter.default.publisher(
-                            for: UIApplication.didReceiveMemoryWarningNotification
+                }
+                // D261 login follow: point the AO store at the
+                // signed-in account and attach the adapter on
+                // connect; detach + clear back to viewer
+                // defaults on logout. The store never leaks one
+                // account's profile into another's sheet.
+                .onChange(of: bridge.lifecycleStore.state) { _, state in
+                    if case .connected = state {
+                        clientAoStore.setAccount(bridge.lifecycleStore.signedInDisplayName)
+                        clientAoAdapter.attach(store: bridge.commerceInventoryStore)
+                        automationCoordinator.setAccount(
+                            gridKey: bridge.lifecycleStore.lastGridKey,
+                            accountName: bridge.lifecycleStore.signedInDisplayName
                         )
-                    ) { _ in
-                        let actions = sharedMediaStore.handleMemoryWarning()
-                        GridWebStoreWebKitExecutor.execute(actions)
+                        contactSetsStore.setAccount(
+                            gridKey: bridge.lifecycleStore.lastGridKey,
+                            accountName: bridge.lifecycleStore.signedInDisplayName
+                        )
+                        let notifAgent = bridge.lifecycleStore.selfId?.uuidString
+                            ?? bridge.lifecycleStore.signedInDisplayName
+                            ?? "default"
+                        bridge.socialChatStore.restoreNotificationsForAccount(agentKey: notifAgent)
+                        navigationCoordinator.bindTeleportHistoryAccount(
+                            gridKey: bridge.lifecycleStore.lastGridKey,
+                            accountName: bridge.lifecycleStore.signedInDisplayName
+                        )
+                        navigationCoordinator.attach(driver: SessionBridgeNavigationDriver(bridge: bridge, coordinator: navigationCoordinator))
+                        navigationCoordinator.syncFromDriver()
+                    } else {
+                        clientAoAdapter.detach()
+                        clientAoStore.setAccount(nil)
+                        contactSetsStore.setAccount(gridKey: nil, accountName: nil)
+                        automationCoordinator.setAccount(gridKey: nil, accountName: nil)
+                        automationCoordinator.updateLocation(
+                            regionName: nil,
+                            regionHandle: nil,
+                            parcelLocalId: nil,
+                            parcelName: nil
+                        )
+                        shellCommandRouter.selectBuildStudioTarget(nil)
+                        navigationCoordinator.resetForDisconnect()
+                        viewerUriRouter.reset()
+                        #if os(iOS)
+                            // Mirror cycle 742: session cues
+                            // must not sound over login.
+                            if UiSoundLifecyclePolicy
+                                .shouldStopEffectsOnDisconnect() {
+                                UiInteractionCuePlayer.shared
+                                    .stopEffects()
+                            }
+                        #endif
                     }
+                }
+                .onChange(of: bridge.lifecycleStore.lastGridKey) { _, nextGridKey in
+                    let key = nextGridKey ?? GridWebDataStorePolicy.defaultKey
+                    let actions = sharedMediaStore.gridSwitched(to: key)
+                    GridWebStoreWebKitExecutor.execute(actions)
+                }
+                #if canImport(UIKit)
+                .onReceive(
+                    NotificationCenter.default.publisher(
+                        for: UIApplication.didReceiveMemoryWarningNotification
+                    )
+                ) { _ in
+                    let actions = sharedMediaStore.handleMemoryWarning()
+                    GridWebStoreWebKitExecutor.execute(actions)
+                }
                 #endif
-                    .onChange(of: bridge.teleportStore.minimapSnapshot?.regionHandle) { _, _ in
-                        syncAutomationLocation()
-                    }
-                    .onChange(of: bridge.teleportStore.minimapSnapshot?.regionName) { _, _ in
-                        syncAutomationLocation()
-                    }
-                    .onChange(of: bridge.teleportStore.currentParcel?.localId) { _, _ in
-                        syncAutomationLocation()
-                    }
-                    .onChange(of: bridge.teleportStore.currentParcel?.name) { _, _ in
-                        syncAutomationLocation()
-                    }
+                .onChange(of: bridge.teleportStore.minimapSnapshot?.regionHandle) { _, _ in
+                    syncAutomationLocation()
+                }
+                .onChange(of: bridge.teleportStore.minimapSnapshot?.regionName) { _, _ in
+                    syncAutomationLocation()
+                }
+                .onChange(of: bridge.teleportStore.currentParcel?.localId) { _, _ in
+                    syncAutomationLocation()
+                }
+                .onChange(of: bridge.teleportStore.currentParcel?.name) { _, _ in
+                    syncAutomationLocation()
+                }
             }
         }
         #if os(macOS)
@@ -761,18 +769,20 @@ struct LinkpointApp: App {
         // the built-in ANIM_AGENT_TYPE animation.
         social.typingAnimationIdProvider = {
             aoAdapter.typingAnimationId(
-                profile: aoStore.profile)
+                profile: aoStore.profile
+            )
         }
         // c915: Pose Stand offline preview feeds the
         // local-only renderer preview surface; initial
         // sync covers a preview set before wiring.
-        aoAdapter.onPoseStandPreviewChanged = {
-            [weak rendering] previewId in
+        aoAdapter.onPoseStandPreviewChanged = { [weak rendering] previewId in
             rendering?.syncPoseStandPreviewAnimation(
-                previewId)
+                previewId
+            )
         }
         rendering.syncPoseStandPreviewAnimation(
-            aoAdapter.poseStandRendererPreviewId)
+            aoAdapter.poseStandRendererPreviewId
+        )
 
         automationCoordinator.captureUndoSnapshot = {
             AutomationUndoSnapshot(
@@ -4366,7 +4376,8 @@ private struct SessionToolSheetDestinationView: View {
         case .presenceSettings:
             PresenceSettingsView(
                 config: socialChatStore.presenceConfig,
-                chatTypingPreferences: socialChatStore.chatTypingPreferences)
+                chatTypingPreferences: socialChatStore.chatTypingPreferences
+            )
         case .backgroundSession:
             BackgroundSessionSettingsView()
         case .developerSettings:

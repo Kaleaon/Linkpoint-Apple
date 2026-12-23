@@ -110,6 +110,64 @@ enum SsaLlsdXmlCodec {
         }
         return SsaLlsdMap(strings: entries)
     }
+
+    static var legacyBakeHashVersionPrefix: String {
+        LegacyBakeHashScopePolicy.hashVersionPrefix
+    }
+
+    static func legacyBakeAffectedChannels(
+        for kind: TextureWearableKind
+    ) -> [BakedTextureChannel] {
+        LegacyBakeHashScopePolicy.affectedChannels(kind: kind)
+    }
+
+    static func legacyBakeScopedWireIndices(
+        channel: BakedTextureChannel,
+        wireIndicesByKind: [TextureWearableKind: [Int]]
+    ) -> [Int] {
+        LegacyBakeHashScopePolicy.scopedWireIndices(
+            channel: channel,
+            wireIndicesByKind: wireIndicesByKind
+        )
+    }
+
+    static func legacyBakeScopedParamBytes(
+        channel: BakedTextureChannel,
+        visualParams: [UInt8],
+        wireIndicesByKind: [TextureWearableKind: [Int]]
+    ) -> [UInt8] {
+        LegacyBakeHashScopePolicy.scopedParamBytes(
+            channel: channel,
+            visualParams: visualParams,
+            wireIndicesByKind: wireIndicesByKind
+        )
+    }
+
+    static func legacyBakeCacheHash(
+        channel: BakedTextureChannel,
+        wearables: [TextureWearableKind: [LegacyBakeWornWearable]],
+        visualParams: [UInt8],
+        wireIndicesByKind: [TextureWearableKind: [Int]]
+    ) -> UUID {
+        LegacyBakeHashScopePolicy.computeCacheHash(
+            channel: channel,
+            wearables: wearables,
+            visualParams: visualParams,
+            wireIndicesByKind: wireIndicesByKind
+        )
+    }
+
+    static func legacyBakeAllHashes(
+        wearables: [TextureWearableKind: [LegacyBakeWornWearable]],
+        visualParams: [UInt8],
+        wireIndicesByKind: [TextureWearableKind: [Int]]
+    ) -> [(bakeIndex: Int, hash: UUID)] {
+        LegacyBakeHashScopePolicy.computeAllHashes(
+            wearables: wearables,
+            visualParams: visualParams,
+            wireIndicesByKind: wireIndicesByKind
+        )
+    }
 }
 
 /// Request context passed to `SsaShapeSyncCoordinator.saveShape(...)`.

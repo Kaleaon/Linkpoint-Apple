@@ -998,24 +998,24 @@ struct ChatTypingToggleLabels: Equatable {
     var playAnimationTitle = "Play typing animation"
     var playAnimationSummaryOn =
         "Enabled \u{2014} play avatar typing animation "
-        + "while typing in local chat"
+            + "while typing in local chat"
     var playAnimationSummaryOff =
         "Off \u{2014} avatar keeps its current pose "
-        + "while typing in local chat"
+            + "while typing in local chat"
     var sendLocalTitle = "Send local chat typing status"
     var sendLocalSummaryOn =
         "Enabled \u{2014} broadcast typing status to "
-        + "nearby residents in local chat"
+            + "nearby residents in local chat"
     var sendLocalSummaryOff =
         "Off \u{2014} do not broadcast typing status "
-        + "to nearby residents in local chat"
+            + "to nearby residents in local chat"
     var sendImTitle = "Send IM typing notifications"
     var sendImSummaryOn =
         "Enabled \u{2014} notify the other resident "
-        + "when you are typing in 1-to-1 instant messages"
+            + "when you are typing in 1-to-1 instant messages"
     var sendImSummaryOff =
         "Off \u{2014} hide your typing indicator "
-        + "during 1-to-1 instant messages"
+            + "during 1-to-1 instant messages"
 
     static let english = ChatTypingToggleLabels()
     /// Android/official-viewer defaults: all on.
@@ -1027,9 +1027,11 @@ struct ChatTypingToggleLabels: Equatable {
         on ? playAnimationSummaryOn
             : playAnimationSummaryOff
     }
+
     func sendLocalSummary(on: Bool) -> String {
         on ? sendLocalSummaryOn : sendLocalSummaryOff
     }
+
     func sendImSummary(on: Bool) -> String {
         on ? sendImSummaryOn : sendImSummaryOff
     }
@@ -1055,55 +1057,65 @@ struct ChatTypingToggleLabels: Equatable {
             playAnimationTitle: field(
                 L10n.Settings.chatPlayTypingAnimationTitle,
                 "settings_chat_play_typing_animation_title",
-                e.playAnimationTitle),
+                e.playAnimationTitle
+            ),
             playAnimationSummaryOn: field(
                 L10n.Settings
                     .chatPlayTypingAnimationSummaryOn,
                 "settings_chat_play_typing_animation_"
                     + "summary_on",
-                e.playAnimationSummaryOn),
+                e.playAnimationSummaryOn
+            ),
             playAnimationSummaryOff: field(
                 L10n.Settings
                     .chatPlayTypingAnimationSummaryOff,
                 "settings_chat_play_typing_animation_"
                     + "summary_off",
-                e.playAnimationSummaryOff),
+                e.playAnimationSummaryOff
+            ),
             sendLocalTitle: field(
                 L10n.Settings
                     .chatSendLocalTypingIndicatorsTitle,
                 "settings_chat_send_local_typing_"
                     + "indicators_title",
-                e.sendLocalTitle),
+                e.sendLocalTitle
+            ),
             sendLocalSummaryOn: field(
                 L10n.Settings
                     .chatSendLocalTypingIndicatorsSummaryOn,
                 "settings_chat_send_local_typing_"
                     + "indicators_summary_on",
-                e.sendLocalSummaryOn),
+                e.sendLocalSummaryOn
+            ),
             sendLocalSummaryOff: field(
                 L10n.Settings
                     .chatSendLocalTypingIndicatorsSummaryOff,
                 "settings_chat_send_local_typing_"
                     + "indicators_summary_off",
-                e.sendLocalSummaryOff),
+                e.sendLocalSummaryOff
+            ),
             sendImTitle: field(
                 L10n.Settings
                     .chatSendImTypingIndicatorsTitle,
                 "settings_chat_send_im_typing_"
                     + "indicators_title",
-                e.sendImTitle),
+                e.sendImTitle
+            ),
             sendImSummaryOn: field(
                 L10n.Settings
                     .chatSendImTypingIndicatorsSummaryOn,
                 "settings_chat_send_im_typing_"
                     + "indicators_summary_on",
-                e.sendImSummaryOn),
+                e.sendImSummaryOn
+            ),
             sendImSummaryOff: field(
                 L10n.Settings
                     .chatSendImTypingIndicatorsSummaryOff,
                 "settings_chat_send_im_typing_"
                     + "indicators_summary_off",
-                e.sendImSummaryOff))
+                e.sendImSummaryOff
+            )
+        )
     }
 
     private static func plain(
@@ -1111,7 +1123,8 @@ struct ChatTypingToggleLabels: Equatable {
         androidKey: String
     ) -> String? {
         let trimmed = value.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard !trimmed.isEmpty, trimmed != rawKey,
               trimmed != androidKey,
               !trimmed.contains("%"),
@@ -1126,6 +1139,7 @@ struct ChatTypingToggleLabels: Equatable {
 }
 
 // MARK: - ChatTypingPreferencePolicy (mirror cycle 892)
+
 //
 // Android 546aec92 added three outgoing-typing preference toggles
 // (play typing animation, send local-chat typing status, send IM
@@ -1251,7 +1265,6 @@ enum ChatTypingPreferencePolicy {
     }
 }
 
-
 /// UserDefaults persistence for ChatTypingPreferences
 /// (session 1732): Android Prefs keys verbatim, missing
 /// key keeps the default (on), explicit false honoured.
@@ -1283,6 +1296,7 @@ enum ChatTypingPreferencesStore {
 }
 
 // MARK: - LocalTypingProducerPolicy (mirror cycle 904)
+
 //
 // Android 546aec92 ViewerSession local-typing producer,
 // owed on iOS since s1732: the sendLocal and
@@ -1324,8 +1338,8 @@ enum LocalTypingWire {
     static let startChatType: Int32 = 4
     static let stopChatType: Int32 = 5
     static let defaultAnimationId = UUID(
-        uuidString:
-            "c541c47f-e0c0-058b-ad1a-d6ae3a4584d9")!
+        uuidString: "c541c47f-e0c0-058b-ad1a-d6ae3a4584d9"
+    )!
 }
 
 enum LocalTypingProducerAction: Equatable {
@@ -1374,7 +1388,8 @@ struct LocalTypingProducerState: Equatable {
             }
         } else {
             actions += stopLocal(
-                connected: connected, canSendChat: canSendChat)
+                connected: connected, canSendChat: canSendChat
+            )
             if let active = activeAnimationId, connected {
                 activeAnimationId = nil
                 actions.append(.stopAnimation(active))
@@ -1396,7 +1411,8 @@ struct LocalTypingProducerState: Equatable {
         var actions: [LocalTypingProducerAction] = []
         if old.sendLocal, !new.sendLocal {
             actions += stopLocal(
-                connected: connected, canSendChat: canSendChat)
+                connected: connected, canSendChat: canSendChat
+            )
         }
         if old.playAnimation, !new.playAnimation,
            let active = activeAnimationId, connected {

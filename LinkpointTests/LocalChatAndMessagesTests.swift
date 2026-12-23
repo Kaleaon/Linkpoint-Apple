@@ -971,33 +971,45 @@ final class CalcExpressionErrorKindTests: XCTestCase {
         let labels = SlashCommandUsageLabels.english
         XCTAssertEqual(
             labels.calcDetail(kind: .divisionByZero),
-            "Division by zero")
+            "Division by zero"
+        )
         XCTAssertEqual(
             labels.calcDetail(kind: .expectedNumber),
-            "Expected a number")
+            "Expected a number"
+        )
         XCTAssertEqual(
             labels.calcDetail(
-                kind: .expressionTooDeeplyNested),
-            "Expression is too deeply nested")
+                kind: .expressionTooDeeplyNested
+            ),
+            "Expression is too deeply nested"
+        )
         XCTAssertEqual(
             labels.calcDetail(kind: .invalidNumber),
-            "Invalid number")
+            "Invalid number"
+        )
         XCTAssertEqual(
             labels.calcDetail(
-                kind: .missingClosingParenthesis),
-            "Missing closing parenthesis")
+                kind: .missingClosingParenthesis
+            ),
+            "Missing closing parenthesis"
+        )
         XCTAssertEqual(
             labels.calcDetail(kind: .resultNotFinite),
-            "Result is not finite")
+            "Result is not finite"
+        )
         XCTAssertEqual(
             labels.calcDetail(
-                kind: .unexpectedCharacter, character: "&"),
-            "Unexpected character '&'")
+                kind: .unexpectedCharacter, character: "&"
+            ),
+            "Unexpected character '&'"
+        )
         XCTAssertEqual(
             labels.calcDetail(kind: .unexpectedEnd),
-            "Unexpected end of expression")
+            "Unexpected end of expression"
+        )
         XCTAssertEqual(
-            CalcExpressionErrorKind.allCases.count, 8)
+            CalcExpressionErrorKind.allCases.count, 8
+        )
     }
 
     func testCalcErrorMessageWrapsLocalizedDetail() {
@@ -1015,25 +1027,30 @@ final class CalcExpressionErrorKindTests: XCTestCase {
         }
         XCTAssertEqual(
             labels.calcErrorMessage(kind: .divisionByZero),
-            "Ungueltiger Ausdruck: Division durch null")
+            "Ungueltiger Ausdruck: Division durch null"
+        )
         XCTAssertEqual(
             labels.calcDetail(
-                kind: .unexpectedCharacter, character: "#"),
-            "Unerwartetes Zeichen '#'")
+                kind: .unexpectedCharacter, character: "#"
+            ),
+            "Unerwartetes Zeichen '#'"
+        )
         XCTAssertEqual(
             labels.calcDetail(kind: .invalidNumber),
-            "Invalid number")
+            "Invalid number"
+        )
     }
 
     func testCalcTypedKeysRegistered() {
         XCTAssertEqual(
             L10n.World.chatErrorCalcDivisionByZero.rawValue,
-            "world_chat_error_calc_division_by_zero")
+            "world_chat_error_calc_division_by_zero"
+        )
         XCTAssertTrue(L10n.World.allKeys.contains(
-            L10n.World.chatErrorCalcUnexpectedEnd))
+            L10n.World.chatErrorCalcUnexpectedEnd
+        ))
     }
 }
-
 
 final class ChatTypingToggleLabelsTests: XCTestCase {
     func testEnglishTitlesAndDefaults() {
@@ -1045,9 +1062,11 @@ final class ChatTypingToggleLabelsTests: XCTestCase {
         XCTAssertEqual(e.sendImTitle,
                        "Send IM typing notifications")
         XCTAssertTrue(
-            ChatTypingToggleLabels.defaultPlayAnimation)
+            ChatTypingToggleLabels.defaultPlayAnimation
+        )
         XCTAssertTrue(
-            ChatTypingToggleLabels.defaultSendLocal)
+            ChatTypingToggleLabels.defaultSendLocal
+        )
         XCTAssertTrue(ChatTypingToggleLabels.defaultSendIm)
     }
 
@@ -1086,11 +1105,11 @@ final class ChatTypingToggleLabelsTests: XCTestCase {
             XCTAssertEqual(
                 labels.playAnimationTitle,
                 ChatTypingToggleLabels.english
-                    .playAnimationTitle)
+                    .playAnimationTitle
+            )
         }
     }
 }
-
 
 final class ChatTypingPreferencePolicyTests: XCTestCase {
     func testDefaultsAllOnAndKeysVerbatim() {
@@ -1205,7 +1224,8 @@ final class ChatTypingPreferencePolicyTests: XCTestCase {
 
 final class LocalTypingProducerPolicyTests: XCTestCase {
     private let anim = UUID(
-        uuidString: "11111111-2222-3333-4444-555555555555")!
+        uuidString: "11111111-2222-3333-4444-555555555555"
+    )!
 
     private func typing(
         _ state: inout LocalTypingProducerState,
@@ -1216,14 +1236,16 @@ final class LocalTypingProducerPolicyTests: XCTestCase {
     ) -> [LocalTypingProducerAction] {
         state.setTyping(
             on, preferences: prefs, connected: connected,
-            canSendChat: canSendChat, animationId: anim)
+            canSendChat: canSendChat, animationId: anim
+        )
     }
 
     func testStartFiresBothGatesOnceAndDedupes() {
         var state = LocalTypingProducerState()
         XCTAssertEqual(
             typing(&state, true),
-            [.sendLocalStart, .startAnimation(anim)])
+            [.sendLocalStart, .startAnimation(anim)]
+        )
         XCTAssertEqual(typing(&state, true), [])
         XCTAssertTrue(state.isActive)
     }
@@ -1234,13 +1256,15 @@ final class LocalTypingProducerPolicyTests: XCTestCase {
         prefs.sendLocal = false
         XCTAssertEqual(
             typing(&noLocal, true, prefs: prefs),
-            [.startAnimation(anim)])
+            [.startAnimation(anim)]
+        )
         var noAnim = LocalTypingProducerState()
         prefs = ChatTypingPreferences()
         prefs.playAnimation = false
         XCTAssertEqual(
             typing(&noAnim, true, prefs: prefs),
-            [.sendLocalStart])
+            [.sendLocalStart]
+        )
     }
 
     func testStopOnlyForStartedState() {
@@ -1249,7 +1273,8 @@ final class LocalTypingProducerPolicyTests: XCTestCase {
         _ = typing(&state, true)
         XCTAssertEqual(
             typing(&state, false),
-            [.sendLocalStop, .stopAnimation(anim)])
+            [.sendLocalStop, .stopAnimation(anim)]
+        )
         XCTAssertEqual(typing(&state, false), [])
         XCTAssertFalse(state.isActive)
     }
@@ -1257,11 +1282,13 @@ final class LocalTypingProducerPolicyTests: XCTestCase {
     func testOfflineStartNotMarkedSentAndRetries() {
         var state = LocalTypingProducerState()
         XCTAssertEqual(
-            typing(&state, true, connected: false), [])
+            typing(&state, true, connected: false), []
+        )
         XCTAssertFalse(state.localIndicatorSent)
         XCTAssertEqual(
             typing(&state, true),
-            [.sendLocalStart, .startAnimation(anim)])
+            [.sendLocalStart, .startAnimation(anim)]
+        )
     }
 
     func testBlockedStopStaysOwedAndFlushes() {
@@ -1269,12 +1296,14 @@ final class LocalTypingProducerPolicyTests: XCTestCase {
         _ = typing(&state, true)
         XCTAssertEqual(
             typing(&state, false, canSendChat: false),
-            [.stopAnimation(anim)])
+            [.stopAnimation(anim)]
+        )
         XCTAssertTrue(state.localStopOwed)
         XCTAssertEqual(
             typing(&state, true),
             [.sendLocalStop, .sendLocalStart,
-             .startAnimation(anim)])
+             .startAnimation(anim)]
+        )
         XCTAssertFalse(state.localStopOwed)
     }
 
@@ -1286,16 +1315,20 @@ final class LocalTypingProducerPolicyTests: XCTestCase {
         XCTAssertEqual(
             state.preferencesChanged(
                 from: ChatTypingPreferences(), to: off,
-                connected: true, canSendChat: true),
-            [.sendLocalStop])
+                connected: true, canSendChat: true
+            ),
+            [.sendLocalStop]
+        )
         XCTAssertEqual(state.activeAnimationId, anim)
         var bothOff = off
         bothOff.playAnimation = false
         XCTAssertEqual(
             state.preferencesChanged(
                 from: off, to: bothOff,
-                connected: true, canSendChat: true),
-            [.stopAnimation(anim)])
+                connected: true, canSendChat: true
+            ),
+            [.stopAnimation(anim)]
+        )
     }
 
     func testDisconnectDropsStateWithoutActions() {
@@ -1309,7 +1342,6 @@ final class LocalTypingProducerPolicyTests: XCTestCase {
     }
 }
 
-
 final class LocalTypingProducerCallerTests: XCTestCase {
     @MainActor
     func testComposerEdgesDispatchStartAndStopOnce() {
@@ -1317,7 +1349,8 @@ final class LocalTypingProducerCallerTests: XCTestCase {
         let defaults = UserDefaults(suiteName: suiteName)!
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let store = SocialChatStore(
-            chatLogStore: nil, muteDefaults: defaults)
+            chatLogStore: nil, muteDefaults: defaults
+        )
         var local: [Bool] = []
         var anim: [(UUID, Bool)] = []
         store.onSendLocalTyping = { local.append($0) }
@@ -1330,7 +1363,8 @@ final class LocalTypingProducerCallerTests: XCTestCase {
         XCTAssertEqual(local, [true])
         XCTAssertEqual(anim.count, 1)
         XCTAssertEqual(
-            anim.first?.0, LocalTypingWire.defaultAnimationId)
+            anim.first?.0, LocalTypingWire.defaultAnimationId
+        )
         XCTAssertEqual(anim.first?.1, true)
         store.setLocalChatTyping(false)
         store.setLocalChatTyping(false)
@@ -1345,7 +1379,8 @@ final class LocalTypingProducerCallerTests: XCTestCase {
         let defaults = UserDefaults(suiteName: suiteName)!
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let store = SocialChatStore(
-            chatLogStore: nil, muteDefaults: defaults)
+            chatLogStore: nil, muteDefaults: defaults
+        )
         var local: [Bool] = []
         var anim: [Bool] = []
         var connected = false
@@ -1378,6 +1413,7 @@ final class LocalTypingProducerCallerTests: XCTestCase {
         XCTAssertEqual(
             LocalTypingWire.defaultAnimationId.uuidString
                 .lowercased(),
-            "c541c47f-e0c0-058b-ad1a-d6ae3a4584d9")
+            "c541c47f-e0c0-058b-ad1a-d6ae3a4584d9"
+        )
     }
 }

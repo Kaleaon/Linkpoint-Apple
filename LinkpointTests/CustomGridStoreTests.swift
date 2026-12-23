@@ -649,7 +649,7 @@ final class CustomGridStoreTests: XCTestCase {
     // s1828: unverified-TLS opt-in persists per grid,
     // defaults strict, survives refresh upserts that do
     // not mention it, and legacy records decode strict.
-    func testAllowInsecureTlsPersistsAndDefaultsStrict() {
+    func testAllowInsecureTlsPersistsAndDefaultsStrict() throws {
         let defaults = makeTestDefaults()
         let created = CustomGridStore.upsert(
             label: "Self Signed Grid",
@@ -684,12 +684,9 @@ final class CustomGridStoreTests: XCTestCase {
         XCTAssertFalse(strict.allowInsecureTls)
         // Legacy JSON without the key decodes strict.
         let legacy = Data(
-            ("\u{5B}{"key":"custom:legacy","
-                + ""label":"Legacy","
-                + ""loginUrl":"https://legacy.example/"}"
-                + "\u{5D}").utf8
+            #"[{"key":"custom:legacy","label":"Legacy","loginUrl":"https://legacy.example/"}]"#.utf8
         )
-        let decoded = try! JSONDecoder().decode(
+        let decoded = try JSONDecoder().decode(
             [CustomGridRecord].self, from: legacy
         )
         XCTAssertFalse(decoded[0].allowInsecureTls)

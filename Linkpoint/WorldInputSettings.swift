@@ -679,18 +679,22 @@ struct WorldInputSettingsView: View {
             .frame(minHeight: 48)
             .accessibilityLabel(labels.title)
             .accessibilityHint(
-                labels.summary(for: mouselookSelfVisibility))
+                labels.summary(for: mouselookSelfVisibility)
+            )
             .accessibilityIdentifier(
-                "controls_mouselook_visibility_picker")
+                "controls_mouselook_visibility_picker"
+            )
             AccessibleSwitchRow(
                 title: ShowHudsInMouselookLabels
                     .localized(in: locale).title,
                 isOn: $showHudsInMouselook,
                 summary: ShowHudsInMouselookLabels
-                    .localized(in: locale).summary)
+                    .localized(in: locale).summary
+            )
             .frame(minHeight: 48)
             .accessibilityIdentifier(
-                "controls_show_huds_in_mouselook_toggle")
+                "controls_show_huds_in_mouselook_toggle"
+            )
         } header: {
             Text(labels.title)
         } footer: {
