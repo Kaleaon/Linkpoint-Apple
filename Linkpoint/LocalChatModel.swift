@@ -44,6 +44,18 @@ public struct LocalChatEntry: Identifiable, Equatable {
     public let isMention: Bool
     /// Wire `ChatFromViewer` type byte (0 = Whisper, 1 = Say, 2 = Shout).
     public let chatType: Int
+    /// Wire `ChatFromSimulator` OwnerID provenance
+    /// (mirror cycle 941, c940-staged): the resident
+    /// who owns a speaking object, for object-owner
+    /// mute purge and llSay-object anchoring. Nil
+    /// when the feed carries none -- never the
+    /// speaker id substituted, never the local
+    /// avatar. Base `ChatEntry` does not surface it
+    /// yet (ViewerSession drops m.ownerId after the
+    /// mute/omnifilter checks), so bridge rows
+    /// arrive nil until that base claim lands; the
+    /// shell no longer drops it on the floor.
+    public let ownerId: UUID?
 
     public init(
         id: Int64,
@@ -55,7 +67,8 @@ public struct LocalChatEntry: Identifiable, Equatable {
         timestampMs: Int64,
         history: Bool,
         isMention: Bool,
-        chatType: Int = 1 // LocalChatSpeechRange.say.rawValue
+        chatType: Int = 1, // LocalChatSpeechRange.say.rawValue
+        ownerId: UUID? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -67,6 +80,12 @@ public struct LocalChatEntry: Identifiable, Equatable {
         self.history = history
         self.isMention = (kind == .system) ? false : isMention
         self.chatType = chatType
+        // A zero UUID on the wire is absent
+        // provenance, not a resident (c941).
+        self.ownerId =
+            ownerId?.uuidString
+                == "00000000-0000-0000-0000-000000000000"
+            ? nil : ownerId
     }
 
     /// Minimal projection for `ChatAnnouncementCoalescer`.

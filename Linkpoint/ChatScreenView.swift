@@ -947,7 +947,8 @@ private struct LocalChatTranscriptView: View {
             timestampMs: line.timestampMs,
             history: line.history,
             isMention: line.isMention,
-            chatType: line.chatType
+            chatType: line.chatType,
+            ownerId: line.ownerId
         ).accessibleEntry
     }
 

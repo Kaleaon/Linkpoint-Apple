@@ -584,3 +584,51 @@ final class SocialActionsGatewayTests: XCTestCase {
         defaults.removePersistentDomain(forName: suite)
     }
 }
+
+// Mirror cycle 941: ownerId provenance on local
+// chat rows (c940-staged recipe, shell hops).
+final class OwnerIdProvenance941Tests: XCTestCase {
+    private func row(
+        kind: LocalChatKind = .objectIm,
+        from: UUID?,
+        owner: UUID? = nil
+    ) -> LocalChatEntry {
+        LocalChatEntry(
+            id: 1, kind: kind, fromId: from,
+            fromName: "Object", text: "hi",
+            outgoing: false, timestampMs: 10,
+            history: false, isMention: false,
+            chatType: 1, ownerId: owner)
+    }
+
+    func testObjectRowKeepsWireOwner() {
+        let object = UUID()
+        let owner = UUID()
+        let entry = row(from: object, owner: owner)
+        XCTAssertEqual(entry.ownerId, owner)
+        XCTAssertNotEqual(entry.ownerId, object)
+    }
+
+    func testAbsentOwnerStaysNilNotSpeaker() {
+        let speaker = UUID()
+        XCTAssertNil(row(from: speaker).ownerId)
+        XCTAssertNil(
+            row(kind: .local, from: speaker).ownerId)
+    }
+
+    func testZeroUuidOwnerIsAbsent() {
+        let zero = UUID(
+            uuidString:
+                "00000000-0000-0000-0000-000000000000")
+        XCTAssertNotNil(zero)
+        XCTAssertNil(row(from: UUID(), owner: zero).ownerId)
+    }
+
+    func testAvatarRowKeepsWireOwnerWhenCarried() {
+        let owner = UUID()
+        XCTAssertEqual(
+            row(kind: .local, from: UUID(), owner: owner)
+                .ownerId,
+            owner)
+    }
+}

@@ -1585,11 +1585,14 @@ struct WorldViewportHostView: View {
             // store emits each new live local-chat row
             // once (mute-filtered, watermarked); map it
             // to an utterance on the current engine.
-            // ownerId is not carried by LocalChatEntry
-            // yet, so object-owner mute purge and
-            // llSay-object anchoring stay owed on base
-            // provenance; object IM rows anchor as
-            // objects, local rows as avatars.
+            // Mirror cycle 941: ownerId provenance
+            // rides the row into the utterance, so
+            // the c939 object-owner mute purge fires
+            // once base ChatEntry surfaces the wire
+            // OwnerID (still owed base-side; rows
+            // arrive nil until then, never faked).
+            // Object IM rows anchor as objects,
+            // local rows as avatars.
             socialChatStore.onLiveLocalChatEntry = {
                 [weak controller] entry in
                 guard let speakerId = entry.fromId else {
@@ -1600,7 +1603,7 @@ struct WorldViewportHostView: View {
                         id: entry.id,
                         speakerId: speakerId,
                         speakerName: entry.fromName,
-                        ownerId: nil,
+                        ownerId: entry.ownerId,
                         isObject: entry.kind == .objectIm,
                         text: entry.text,
                         chatType: entry.chatType,
