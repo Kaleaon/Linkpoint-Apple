@@ -864,3 +864,38 @@ final class ShapeXmlImportApply951Tests: XCTestCase {
         XCTAssertEqual(out[25], 255)
     }
 }
+
+// Session 1809: shape-XML export caller filename
+// policy (Android defaultExportFileName verbatim).
+final class ShapeXmlExportCaller1809Tests: XCTestCase {
+    func testDefaultExportFileName() {
+        XCTAssertEqual(
+            BodyShapeEditorPolicy
+                .defaultExportFileName(nil),
+            "my_shape.xml")
+        XCTAssertEqual(
+            BodyShapeEditorPolicy
+                .defaultExportFileName("My Shape"),
+            "My_Shape.xml")
+        XCTAssertEqual(
+            BodyShapeEditorPolicy
+                .defaultExportFileName("  Lelutka Evo!! "),
+            "Lelutka_Evo.xml")
+        XCTAssertEqual(
+            BodyShapeEditorPolicy
+                .defaultExportFileName("shape.XML"),
+            "shape.XML")
+        XCTAssertEqual(
+            BodyShapeEditorPolicy
+                .defaultExportFileName("..."),
+            "my_shape.xml")
+        XCTAssertEqual(
+            BodyShapeEditorPolicy
+                .defaultExportFileName("a/b\\c:d"),
+            "a_b_c_d.xml")
+        XCTAssertEqual(
+            BodyShapeEditorPolicy.defaultExportFileName(
+                String(repeating: "a", count: 60)),
+            String(repeating: "a", count: 48) + ".xml")
+    }
+}

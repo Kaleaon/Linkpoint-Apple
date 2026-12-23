@@ -93,6 +93,48 @@ enum BodyShapeEditorPolicy {
     static let editableSliderCountFloor = 80
     static let minTouchTargetPt: Double = 44
 
+    /// Android BodyShapeEditorLogic
+    /// .defaultExportFileName verbatim: sanitize to
+    /// [A-Za-z0-9._-], collapse other runs to "_", trim
+    /// "_"/"." ends, cap stem at 48 chars, blank ->
+    /// "my_shape", ensure a ".xml" suffix.
+    static func defaultExportFileName(
+        _ shapeName: String?
+    ) -> String {
+        var sanitized = ""
+        var inBadRun = false
+        for scalar in (shapeName ?? "")
+            .trimmingCharacters(
+                in: .whitespacesAndNewlines)
+            .unicodeScalars {
+            let allowed = (65...90).contains(scalar.value)
+                || (97...122).contains(scalar.value)
+                || (48...57).contains(scalar.value)
+                || scalar == "." || scalar == "_"
+                || scalar == "-"
+            if allowed {
+                sanitized.unicodeScalars.append(scalar)
+                inBadRun = false
+            } else if !inBadRun {
+                sanitized += "_"
+                inBadRun = true
+            }
+        }
+        while sanitized.first == "_"
+            || sanitized.first == "." {
+            sanitized.removeFirst()
+        }
+        while sanitized.last == "_"
+            || sanitized.last == "." {
+            sanitized.removeLast()
+        }
+        let stem = String(sanitized.prefix(48))
+        let resolved = stem.isEmpty ? "my_shape" : stem
+        return resolved.lowercased().hasSuffix(".xml")
+            ? resolved : resolved + ".xml"
+    }
+
+
     /// Ordered categories; SLIDER_CATEGORIES aliases this.
     static let shapeCategories = [
         "Body", "Torso", "Legs", "Head", "Eyes",

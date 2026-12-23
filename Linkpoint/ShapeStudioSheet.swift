@@ -161,6 +161,34 @@ private struct WearableEditorHistorySnapshot: Equatable {
     let draftWearable: CanonicalWearable?
 }
 
+/// Session 1809: FileDocument wrapper for the
+/// shape-XML export (.fileExporter, contentType .xml),
+/// mirroring SettingsBackupJSONDocument's shape.
+struct ShapeXmlExportDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.xml] }
+
+    var data: Data
+
+    init(data: Data = Data()) {
+        self.data = data
+    }
+
+    init(configuration: ReadConfiguration) throws {
+        guard let contents =
+            configuration.file.regularFileContents
+        else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        self.data = contents
+    }
+
+    func fileWrapper(
+        configuration: WriteConfiguration
+    ) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: data)
+    }
+}
+
 // MARK: - Unified Shape & Wearable Studio Sheet
 
 struct ShapeStudioSheet: View {
@@ -194,6 +222,12 @@ struct ShapeStudioSheet: View {
     @State private var showingXmlImporter: Bool = false
     @State private var xmlImportPreview: ShapeImportDiffPreview?
     @State private var xmlImportError: String?
+    @State private var showingXmlExporter: Bool = false
+    @State private var xmlExportDocument =
+        ShapeXmlExportDocument()
+    @State private var xmlExportFilename: String =
+        "my_shape.xml"
+    @State private var xmlExportError: String?
 
     private let categories: [String] = BodyShapeEditorPolicy.shapeCategories
 
@@ -476,6 +510,19 @@ struct ShapeStudioSheet: View {
                         || saveSwitchGuard.isSaving)
                     .accessibilityIdentifier(
                         "shape_studio_import_xml_button")
+                    Button {
+                        prepareXmlExport()
+                    } label: {
+                        Label("Export Shape XML\u{2026}",
+                              systemImage:
+                                "square.and.arrow.up")
+                    }
+                    .disabled(activeSlot.code
+                        != UnifiedShapeEditorPolicy.shapeTypeCode
+                        || syncState.isActive
+                        || saveSwitchGuard.isSaving)
+                    .accessibilityIdentifier(
+                        "shape_studio_export_xml_button")
                 } label: {
                     Image(systemName: "ellipsis.circle")
                         .frame(minWidth: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt),
@@ -590,6 +637,21 @@ struct ShapeStudioSheet: View {
         ) { result in
             handleXmlImportSelection(result)
         }
+        .fileExporter(
+            isPresented: $showingXmlExporter,
+            document: xmlExportDocument,
+            contentType: .xml,
+            defaultFilename: xmlExportFilename
+        ) { result in
+            switch result {
+            case .success:
+                xmlExportError = nil
+            case .failure(let error):
+                xmlExportError = AppearanceXmlLabels
+                    .exportFailed(
+                        reason: error.localizedDescription)
+            }
+        }
         .sheet(isPresented: Binding(
             get: { xmlImportPreview != nil },
             set: { if !$0 { xmlImportPreview = nil } }
@@ -618,6 +680,18 @@ struct ShapeStudioSheet: View {
             }
         } message: {
             Text(xmlImportError ?? "")
+        }
+        .alert(
+            "Export Shape XML",
+            isPresented: Binding(
+                get: { xmlExportError != nil },
+                set: { if !$0 { xmlExportError = nil } })
+        ) {
+            Button(L10n.Common.cancel.key, role: .cancel) {
+                xmlExportError = nil
+            }
+        } message: {
+            Text(xmlExportError ?? "")
         }
         .interactiveDismissDisabled(
             BodyShapeEditorPolicy.interactiveDismissDisabled(
@@ -1293,6 +1367,26 @@ struct ShapeStudioSheet: View {
             }
             return spec
         }
+    }
+
+    /// Session 1809: snapshot the current draft at tap
+    /// time (Android generates at write time; the
+    /// exporter is modal over this sheet, so params
+    /// cannot change between tap and write). Archetype
+    /// name is the worn shape's name, filename follows
+    /// Android defaultExportFileName.
+    private func prepareXmlExport() {
+        let name = activeWearableName
+            ?? ShapeXmlCodec.defaultArchetypeName
+        xmlExportDocument = ShapeXmlExportDocument(
+            data: Data(ShapeXmlCodec.exportXml(
+                visualParams: currentParams,
+                sliders: xmlImportSliders,
+                archetypeName: name).utf8))
+        xmlExportFilename = BodyShapeEditorPolicy
+            .defaultExportFileName(activeWearableName)
+        xmlExportError = nil
+        showingXmlExporter = true
     }
 
     private func handleXmlImportSelection(

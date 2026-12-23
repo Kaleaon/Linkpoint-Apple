@@ -669,6 +669,16 @@ enum AppearanceXmlLabels {
             slots: ["name": item])
     }
 
+    /// Export write failure (Android
+    /// settings_outfits_appearance_xml_export_failed
+    /// English floor; no catalog key yet, disclosed).
+    static func exportFailed(reason: String) -> String {
+        fill(
+            englishExportFailed,
+            english: englishExportFailed,
+            slots: ["reason": clean(reason) ?? "unknown"])
+    }
+
     static func clean(_ raw: String) -> String? {
         let value = raw.trimmingCharacters(
             in: .whitespacesAndNewlines)
