@@ -727,3 +727,36 @@ enum LandmarkOrganizationPolicy {
         return matching.first?.id
     }
 }
+
+/// Pure `ViewerAsset` landmark download URL builder
+/// (`?landmark_id=<uuid>`) with `EndpointSecurityPolicy`
+/// enforcement (session 1832), mirroring
+/// `GestureViewerAssetURL` / `NotecardViewerAssetURL`:
+/// an opted-in cleartext custom grid's cap validates, a
+/// strict grid rejects it, and a stale `landmark_id`
+/// query item is replaced, never duplicated. Android
+/// core requests the same `landmark_id=` form
+/// (LandmarkResolutionTest).
+enum LandmarkViewerAssetURL {
+    static func build(
+        capUrl: String,
+        assetId: UUID,
+        policy: EndpointSecurityPolicy
+    ) -> URL? {
+        let trimmed = capUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              (try? policy.validateUrl(trimmed)) != nil,
+              var components = URLComponents(string: trimmed) else {
+            return nil
+        }
+        var items = components.queryItems ?? []
+        items.removeAll { $0.name == "landmark_id" }
+        items.append(URLQueryItem(name: "landmark_id", value: assetId.uuidString.lowercased()))
+        components.queryItems = items
+        guard let url = components.url,
+              (try? policy.validateUrl(url.absoluteString)) != nil else {
+            return nil
+        }
+        return url
+    }
+}

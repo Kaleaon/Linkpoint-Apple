@@ -2474,12 +2474,38 @@ final class CommerceInventoryStore {
     func fetchLandmarkAsset(assetId: UUID) async -> ParsedLandmarkAssetData? {
         guard hasActiveSession,
               let capUrl = viewerAssetCapUrl,
-              (try? endpointSecurityPolicy.validateUrl(capUrl)) != nil,
-              let handler = onFetchLandmarkAsset
+              (try? endpointSecurityPolicy.validateUrl(capUrl)) != nil
         else {
             return nil
         }
-        return await handler(assetId, capUrl, notecardSessionHolder.currentSession)
+        if let handler = onFetchLandmarkAsset {
+            return await handler(assetId, capUrl, notecardSessionHolder.currentSession)
+        }
+        // Session 1832: no production assignment exists
+        // for the handler seam, so the default path
+        // downloads via the policy holder's bounded
+        // pinned transport (like fetchGestureAsset /
+        // fetchNotecard) instead of always returning nil
+        // and leaving landmark resolution dead live.
+        // Non-2xx and unparsable payloads fail closed.
+        guard let url = LandmarkViewerAssetURL.build(
+            capUrl: capUrl, assetId: assetId,
+            policy: endpointSecurityPolicy) else {
+            return nil
+        }
+        let request = NotecardFetchSession.makeRequest(url: url)
+        guard let (data, response) = try? await notecardSessionHolder.boundedData(
+            for: request,
+            maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+        ) else {
+            return nil
+        }
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200 ..< 300).contains(status) else {
+            return nil
+        }
+        return LandmarkOrganizationPolicy.parseLandmarkAsset(
+            String(decoding: data, as: UTF8.self))
     }
 
     /// Caches the resolved region and coordinates of a landmark during a live
