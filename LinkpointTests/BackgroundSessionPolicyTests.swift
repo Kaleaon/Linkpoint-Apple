@@ -1066,4 +1066,43 @@ final class BackgroundSessionPolicyTests: XCTestCase {
             .cancel)
         XCTAssertNil(controller.keepaliveScheduleTarget)
     }
+
+    // Mirror cycle 955: bridge feed sequence -- background entry
+    // before the pause debounce (unpaused) arms nothing, the
+    // AgentPause tick arms keepalive, going offline cancels, and
+    // coming back online while still paused re-arms.
+    @MainActor
+    func testKeepaliveBridgeFeedSequence() {
+        let (defaults, suite) = makeIsolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let controller = BackgroundSessionLifecycleController(
+            defaults: defaults,
+            currentConnectionState: { .connected },
+            sleepMs: { _ in }
+        )
+        typealias G = BackgroundGraceReconnectPolicy
+        let keepalive = G.KeepaliveScheduleTarget(
+            mode: .keepalive, delayMs: 25_000)
+        controller.handleSceneActivityChanged(.background)
+        XCTAssertEqual(
+            controller.syncKeepaliveSchedule(
+                agentPaused: false, online: true), .none)
+        XCTAssertEqual(
+            controller.syncKeepaliveSchedule(
+                agentPaused: true, online: true),
+            .arm(keepalive))
+        XCTAssertEqual(
+            controller.syncKeepaliveSchedule(
+                agentPaused: true, online: false), .cancel)
+        XCTAssertNil(controller.keepaliveScheduleTarget)
+        XCTAssertEqual(
+            controller.syncKeepaliveSchedule(
+                agentPaused: true, online: true),
+            .arm(keepalive))
+        // Confirmed AgentResume (unpaused) drops the deadline.
+        XCTAssertEqual(
+            controller.syncKeepaliveSchedule(
+                agentPaused: false, online: true), .cancel)
+        XCTAssertNil(controller.keepaliveScheduleTarget)
+    }
 }

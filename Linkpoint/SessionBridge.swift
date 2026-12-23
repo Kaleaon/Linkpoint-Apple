@@ -7474,6 +7474,7 @@ final class SessionBridge {
                 .background,
                 allowBackgroundGraceTask: !hasActiveVoiceCall
             )
+            syncKeepaliveScheduleFromBridge()
             mcpBridgeCoordinator.handleScenePhaseChanged(.background)
         case .active:
             mcpBridgeCoordinator.handleScenePhaseChanged(.active)
@@ -7960,6 +7961,7 @@ final class SessionBridge {
                 self.sitPauseHandoverExecutor.handlePauseTimerExpired(
                     connectionState: self.currentSitPauseConnectionState()
                 )
+                self.syncKeepaliveScheduleFromBridge()
             }
         }
         sitPauseHandoverExecutor.onCancelPauseTimer = { [weak self] in
@@ -7968,6 +7970,7 @@ final class SessionBridge {
         }
         sitPauseHandoverExecutor.onSendAgentPause = { [weak self] serial in
             _ = self?.session?.sendAgentPause(serial: serial, onResult: nil)
+            self?.syncKeepaliveScheduleFromBridge()
         }
         sitPauseHandoverExecutor.onSendAgentResume = { [weak self] serial, confirm in
             guard let self, let session = self.session else {
@@ -8046,11 +8049,30 @@ final class SessionBridge {
                         snapshot,
                         connectionState: self.currentSitPauseConnectionState()
                     )
+                    self.syncKeepaliveScheduleFromBridge(online: online)
                 }
             }
             monitor.start(queue: networkPathQueue)
             networkPathMonitor = monitor
         #endif
+    }
+
+    /// Feeds the s1814 keepalive schedule (Android d32692ca) from
+    /// live bridge state: agent-paused from the sit/pause parity
+    /// executor (true only after the background pause debounce
+    /// fires AgentPause, cleared on confirmed AgentResume), online
+    /// from the NWPath snapshot when the caller has one, else the
+    /// lifecycle tracker's last known state. No auto-reconnect
+    /// phase or heartbeat source exists in the iOS shell yet, so
+    /// those inputs stay at their policy defaults (idle / false)
+    /// rather than being invented; foreground, logout, and
+    /// background-task expiry already cancel in the controller.
+    private func syncKeepaliveScheduleFromBridge(online: Bool? = nil) {
+        _ = backgroundController.syncKeepaliveSchedule(
+            agentPaused: sitPauseHandoverExecutor.pauseParity.agentPaused,
+            online: online
+                ?? lifecycleStore.networkInterfaceTracker.monitor.isOnline
+        )
     }
 
     private func beginBackgroundGraceTask() -> Bool {
