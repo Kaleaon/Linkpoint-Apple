@@ -463,6 +463,9 @@
 
         // Texture streaming & GPU upload cache (`SharedRenderResourcePool` + `TextureUploadFrameCoordinator`)
         private let textureUploadDriver = WorldTextureUploadDriver<LPFilamentTexture>()
+        /// Evicted-but-still-referenced textures awaiting a
+        /// bounded re-resolve (session 1838).
+        private var evictedTextureRequeue = EvictedTextureRequeueQueue()
         private let legacyBumpCache: FilamentLegacyBumpCache
         private var decodedDiffuseForBump: [UUID: (width: Int, height: Int, rgbaBytes: Data)] = [:]
 
@@ -937,7 +940,12 @@
                 },
                 destroy: { [weak self] id, texture in
                     guard let self else { return }
-                    self.rebindTextureReferences(for: id, to: self.whiteTexture2D, enabled: false)
+                    let referenced = self.rebindTextureReferences(
+                        for: id, to: self.whiteTexture2D, enabled: false
+                    )
+                    self.evictedTextureRequeue.noteEvicted(
+                        id: id, stillReferenced: referenced
+                    )
                     self.bridge.destroy(texture)
                 }
             )
@@ -2659,6 +2667,20 @@
 
             // Pump bounded streamed 2D texture uploads on the main/Filament thread
             pumpAndUploadTextures()
+
+            // Requeue-on-evict (session 1838): re-resolve a
+            // bounded number of evicted-but-referenced
+            // textures per frame at distant priority. The
+            // streamer dedupes, a pooled CPU entry re-uploads
+            // without a refetch, and onInstalled rebinds the
+            // records that were left on white.
+            for evictedId in evictedTextureRequeue.drain(maxCount: 2) {
+                _ = resolveGpuTexture(
+                    id: evictedId,
+                    priorityTier: TexturePriorityTier.worldDistant,
+                    distanceSq: 10_000
+                )
+            }
 
             // Pump sculpt-map texture decoding into WaterPrimMeshSupply
             pumpSculptTextureDecodes()
@@ -5199,6 +5221,8 @@
 
         override func evictTextures(_ ids: Set<UUID>) {
             guard !ids.isEmpty, !isDestroyed else { return }
+            // Explicit eviction is deliberate: never requeue.
+            evictedTextureRequeue.forget(ids: ids)
             _ = textureUploadDriver.evictTextures(ids) { [weak self] id, texture in
                 guard let self else { return }
                 self.rebindTextureReferences(for: id, to: self.whiteTexture2D, enabled: false)
@@ -5209,6 +5233,11 @@
 
         override func evictLocalTextures() {
             guard !isDestroyed else { return }
+            evictedTextureRequeue.forget(ids: Set(
+                evictedTextureRequeue.pending.filter {
+                    LocalTextureRegistry.isLocalTextureId($0)
+                }
+            ))
             _ = textureUploadDriver.evictLocalTextures { [weak self] id, texture in
                 guard let self else { return }
                 self.rebindTextureReferences(for: id, to: self.whiteTexture2D, enabled: false)
@@ -5282,11 +5311,18 @@
                     self.bridge.destroy(previous)
                 },
                 onInstalled: { [weak self] id, tex in
-                    self?.rebindTextureReferences(for: id, to: tex, enabled: true)
+                    guard let self else { return }
+                    self.evictedTextureRequeue.noteInstalled(id: id)
+                    self.rebindTextureReferences(for: id, to: tex, enabled: true)
                 },
                 onResidencyEvict: { [weak self] id, texture in
                     guard let self else { return }
-                    self.rebindTextureReferences(for: id, to: self.whiteTexture2D, enabled: false)
+                    let referenced = self.rebindTextureReferences(
+                        for: id, to: self.whiteTexture2D, enabled: false
+                    )
+                    self.evictedTextureRequeue.noteEvicted(
+                        id: id, stillReferenced: referenced
+                    )
                     self.bridge.destroy(texture)
                 },
                 flushAndWait: { [weak self] in
@@ -5300,12 +5336,17 @@
             )
         }
 
+        /// Rebinds every record referencing `textureId`;
+        /// returns whether any record still references it
+        /// (session 1838 requeue-on-evict input).
+        @discardableResult
         private func rebindTextureReferences(
             for textureId: UUID,
             to texture: LPFilamentTexture,
             enabled: Bool
-        ) {
+        ) -> Bool {
             let flag: Float = enabled ? 1.0 : 0.0
+            var referenced = false
             for (localId, var record) in primEntities {
                 var modified = false
                 for idx in record.submeshes.indices {
@@ -5348,6 +5389,7 @@
                     }
                 }
                 if modified {
+                    referenced = true
                     primEntities[localId] = record
                 }
             }
@@ -5361,6 +5403,7 @@
                     modified = true
                 }
                 if modified {
+                    referenced = true
                     hudEntities[localId] = record
                 }
             }
@@ -5368,17 +5411,20 @@
                 bridge.setTexture(texture, samplerMode: .clampLinear, forParameter: "uTexture", on: record.materialInstance)
                 bridge.setFloat(enabled ? 2.0 : 0.0, forParameter: "uUseTexture", on: record.materialInstance)
                 record.boundTextureId = enabled ? textureId : nil
+                referenced = true
                 particleBatches[key] = record
             }
             for (key, var record) in foliageBatches where record.textureId == textureId {
                 bridge.setTexture(texture, samplerMode: .repeatLinear, forParameter: "uTexture", on: record.materialInstance)
                 bridge.setFloat(flag, forParameter: "uUseTexture", on: record.materialInstance)
                 record.boundTextureId = enabled ? textureId : nil
+                referenced = true
                 foliageBatches[key] = record
             }
             if enabled {
                 pumpTerrainPbrTextures()
             }
+            return referenced
         }
 
         private func evictAllGpuTexturesSafely(_ textures: [UUID: LPFilamentTexture]) {

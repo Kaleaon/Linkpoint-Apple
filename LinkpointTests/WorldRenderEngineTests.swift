@@ -1995,6 +1995,36 @@ final class WorldRenderEngineTests: XCTestCase {
         XCTAssertEqual(flushCalls, 2)
     }
 
+    func testEvictedTextureRequeueQueueBoundsAndDedupes() {
+        // Session 1838: only still-referenced evictions
+        // requeue, once each, FIFO, bounded per drain and
+        // in total; installs and explicit evictions forget.
+        var queue = EvictedTextureRequeueQueue(capacity: 3)
+        let a = UUID()
+        let b = UUID()
+        let c = UUID()
+        let d = UUID()
+        queue.noteEvicted(id: a, stillReferenced: false)
+        XCTAssertTrue(queue.isEmpty)
+        queue.noteEvicted(id: a, stillReferenced: true)
+        queue.noteEvicted(id: a, stillReferenced: true)
+        queue.noteEvicted(id: b, stillReferenced: true)
+        queue.noteEvicted(id: c, stillReferenced: true)
+        XCTAssertEqual(queue.pending, [a, b, c])
+        // Capacity drops the oldest, never the newest.
+        queue.noteEvicted(id: d, stillReferenced: true)
+        XCTAssertEqual(queue.pending, [b, c, d])
+        queue.noteInstalled(id: c)
+        XCTAssertEqual(queue.pending, [b, d])
+        XCTAssertEqual(queue.drain(maxCount: 1), [b])
+        XCTAssertEqual(queue.drain(maxCount: 99), [d])
+        XCTAssertTrue(queue.isEmpty)
+        queue.noteEvicted(id: a, stillReferenced: true)
+        queue.forget(ids: [a])
+        XCTAssertTrue(queue.isEmpty)
+        XCTAssertEqual(queue.drain(maxCount: 0), [])
+    }
+
     func testResidencyAdmissionFlushGateDefersUpload() {
         // Session 1835: budget/count-cap evictions destroy
         // resident textures, so admission flushes first; a

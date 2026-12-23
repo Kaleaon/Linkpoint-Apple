@@ -272,6 +272,61 @@ struct WorldPrimSubmeshCache<Submesh> {
     }
 }
 
+/// Bounded FIFO of resident textures evicted while still
+/// referenced by scene records (session 1838). Filament
+/// resolves are rebuild-time, not per-frame binds, so an
+/// admission or memory-warning eviction otherwise leaves
+/// the record bound to white until the next structural
+/// rebuild re-resolves it. The engine notes evicted ids
+/// here (only when a record still references them) and
+/// re-resolves a bounded number per frame at distant
+/// priority, so a mass eviction cannot turn into a
+/// refetch storm that defeats the eviction. Explicit
+/// evictions forget their ids instead of requeueing.
+struct EvictedTextureRequeueQueue {
+    let capacity: Int
+    private(set) var pending: [UUID] = []
+    private var pendingSet: Set<UUID> = []
+
+    init(capacity: Int = 256) {
+        self.capacity = max(capacity, 1)
+    }
+
+    var isEmpty: Bool { pending.isEmpty }
+
+    mutating func noteEvicted(id: UUID, stillReferenced: Bool) {
+        guard stillReferenced, !pendingSet.contains(id) else {
+            return
+        }
+        if pending.count >= capacity {
+            pendingSet.remove(pending.removeFirst())
+        }
+        pending.append(id)
+        pendingSet.insert(id)
+    }
+
+    mutating func noteInstalled(id: UUID) {
+        guard pendingSet.remove(id) != nil else { return }
+        pending.removeAll { $0 == id }
+    }
+
+    mutating func forget(ids: Set<UUID>) {
+        guard !ids.isEmpty else { return }
+        pending.removeAll { ids.contains($0) }
+        pendingSet.subtract(ids)
+    }
+
+    mutating func drain(maxCount: Int) -> [UUID] {
+        let count = min(max(maxCount, 0), pending.count)
+        let drained = Array(pending.prefix(count))
+        pending.removeFirst(count)
+        for id in drained {
+            pendingSet.remove(id)
+        }
+        return drained
+    }
+}
+
 // MARK: - Generic Streamed Texture Upload Driver
 
 /// Owns `SharedRenderResourcePool`, `TextureUploadFrameCoordinator`, and the
