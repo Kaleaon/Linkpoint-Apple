@@ -579,7 +579,11 @@ public struct EndpointSecurityPolicy: Equatable, Sendable {
 
     /// One redirect hop (Android `validateRedirectHop`):
     /// http(s) only, no userinfo, no https->http
-    /// downgrade, no cross-scheme/cross-host POST/PUT/PATCH/DELETE,
+    /// downgrade unless this grid opted into cleartext
+    /// caps or it is a GET to Linden Lab's own hosts
+    /// (official ViewerAsset CDN path is plain HTTP;
+    /// Android 13c99ecc), no cross-host POST/PUT/PATCH/
+    /// DELETE (same-host http->https upgrade allowed),
     /// target literal must satisfy this policy.
     public func validateRedirectHop(
         method: String, current: URL, location: String
@@ -600,16 +604,29 @@ public struct EndpointSecurityPolicy: Equatable, Sendable {
             throw EndpointBlockedError("Blocked redirect missing target host")
         }
         let currentScheme = current.scheme?.lowercased()
-        if currentScheme == "https" && scheme != "https" {
+        let upperMethod = method.uppercased()
+        // Android 13c99ecc: downgrade followed only for
+        // this grid's cleartext opt-in, or a GET to
+        // Linden Lab's own hosts. POST downgrade stays
+        // blocked by the cross-origin check below.
+        let allowDowngrade = allowCleartextCaps
+            || (upperMethod == "GET"
+                && Self.isTrustedGridHost(nextHost))
+        if currentScheme == "https" && scheme != "https"
+            && !allowDowngrade {
             throw EndpointBlockedError(
                 "Blocked HTTPS-to-HTTP redirect downgrade to \(nextHost)"
             )
         }
-        let upperMethod = method.uppercased()
         if Self.crossOriginBlockedRedirectMethods.contains(upperMethod) {
             let sameScheme = currentScheme == scheme
             let sameHost = (current.host ?? "").lowercased() == nextHost.lowercased()
-            if !sameScheme || !sameHost {
+            // Same-host http->https upgrade (reverse-
+            // proxy fronted OpenSim caps) keeps the
+            // request on the host the cap pointed at.
+            let sameHostUpgrade = sameHost
+                && currentScheme == "http" && scheme == "https"
+            if (!sameScheme && !sameHostUpgrade) || !sameHost {
                 throw EndpointBlockedError(
                     "Blocked cross-origin \(upperMethod) redirect to \(scheme)://\(nextHost)"
                 )
@@ -628,9 +645,13 @@ public struct EndpointSecurityPolicy: Equatable, Sendable {
     }
 
     /// Full hop decision for a URLSession redirect delegate:
-    /// status set, `maxRedirects` bound, 303 (and 301/302
-    /// on POST) rewrite to GET with body dropped, sensitive
-    /// headers stripped cross-host. Throws to block.
+    /// status set, `maxRedirects` bound, 303 on non-POST
+    /// rewrites to GET with body dropped; a cap POST on
+    /// 301/302/303 same-host preserves method and body
+    /// like 307/308, never silently becomes a bodyless
+    /// GET (Android 13c99ecc; cross-host POST throws in
+    /// `validateRedirectHop`), sensitive headers stripped
+    /// cross-host. Throws to block.
     public func redirectDecision(
         status: Int, method: String, current: URL,
         location: String, redirectsSoFar: Int
@@ -647,8 +668,7 @@ public struct EndpointSecurityPolicy: Equatable, Sendable {
             method: method, current: current, location: location
         )
         let upper = method.uppercased()
-        let rewrite = status == 303
-            || ((status == 301 || status == 302) && upper == "POST")
+        let rewrite = status == 303 && upper != "POST"
         return RedirectDecision(
             nextUrl: next,
             nextMethod: rewrite ? "GET" : upper,
@@ -777,10 +797,14 @@ public struct EndpointSecurityPolicy: Equatable, Sendable {
 /// Shared `URLSessionTaskDelegate` enforcing `EndpointSecurityPolicy.redirectDecision`
 /// on every HTTP redirect hop:
 /// - Tracks per-task redirect counts up to `EndpointSecurityPolicy.maxRedirects`.
-/// - Rejects HTTPS-to-HTTP downgrades, cross-origin POST/PUT/PATCH/DELETE redirects,
-///   userinfo, non-HTTP(S) schemes, and non-public hosts under `.publicOnly`.
+/// - Rejects HTTPS-to-HTTP downgrades (cleartext-opted grids and GETs to
+///   Linden Lab hosts excepted), cross-origin POST/PUT/PATCH/DELETE
+///   redirects, userinfo, non-HTTP(S) schemes, and non-public hosts
+///   under `.publicOnly`.
 /// - Strips `Authorization`, `Cookie`, and `Proxy-Authorization` on cross-host hops.
-/// - Rewrites 303 (and 301/302 on POST) to GET and drops the request body.
+/// - Rewrites 303 on non-POST to GET and drops the body; same-host cap
+///   POSTs on 301/302/303 keep method and body (restored below when
+///   URLSession's proposed request already stripped them).
 public final class EndpointPolicyRedirectDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     public typealias TargetUrlValidator = @Sendable (URL) -> Bool
 
@@ -856,6 +880,21 @@ public final class EndpointPolicyRedirectDelegate: NSObject, URLSessionTaskDeleg
             sanitized.httpBody = nil
             sanitized.httpBodyStream = nil
             Self.stripHeaders(Self.bodyHeaderNames, from: &sanitized)
+        } else if sanitized.httpBody == nil,
+                  sanitized.httpBodyStream == nil,
+                  let originalRequest {
+            // URLSession proposes a bodyless GET for
+            // 301/302/303; a preserved cap POST gets its
+            // body and body headers back verbatim.
+            sanitized.httpBody = originalRequest.httpBody
+            sanitized.httpBodyStream = originalRequest.httpBodyStream
+            for name in ["Content-Type", "Content-Length"] {
+                if sanitized.value(forHTTPHeaderField: name) == nil,
+                   let value = originalRequest
+                       .value(forHTTPHeaderField: name) {
+                    sanitized.setValue(value, forHTTPHeaderField: name)
+                }
+            }
         }
         if decision.stripSensitiveHeaders {
             Self.stripHeaders(Self.sensitiveHeaderNames, from: &sanitized)

@@ -35,8 +35,9 @@ import Foundation
 
 /// Task delegate enforcing `EndpointSecurityPolicy.redirectDecision`
 /// on every HTTP redirect hop (bounded chain, no SSRF to loopback/private
-/// targets, no HTTPS-to-HTTP downgrade, no cross-origin POST, and
-/// cross-host `Authorization`/`Cookie` stripping). Does not retain
+/// targets, no HTTPS-to-HTTP downgrade outside cleartext-opted grids /
+/// Linden GETs, no cross-origin POST, same-host cap POST body preserved,
+/// and cross-host `Authorization`/`Cookie` stripping). Does not retain
 /// `URLSession`.
 final class CachingHttpRedirectDelegate: NSObject, URLSessionTaskDelegate {
     let endpointPolicy: EndpointSecurityPolicy
@@ -97,6 +98,21 @@ final class CachingHttpRedirectDelegate: NSObject, URLSessionTaskDelegate {
                 for key in headers.keys
                     where ["content-length", "content-type"].contains(key.lowercased()) {
                     nextRequest.setValue(nil, forHTTPHeaderField: key)
+                }
+            }
+        } else if nextRequest.httpBody == nil,
+                  nextRequest.httpBodyStream == nil,
+                  let original = task.currentRequest
+                      ?? task.originalRequest {
+            // Preserved cap POST: restore the body
+            // URLSession stripped from its proposal.
+            nextRequest.httpBody = original.httpBody
+            nextRequest.httpBodyStream = original.httpBodyStream
+            for name in ["Content-Type", "Content-Length"] {
+                if nextRequest.value(forHTTPHeaderField: name) == nil,
+                   let value = original
+                       .value(forHTTPHeaderField: name) {
+                    nextRequest.setValue(value, forHTTPHeaderField: name)
                 }
             }
         }

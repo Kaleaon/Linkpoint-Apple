@@ -297,8 +297,10 @@ final class EndpointSecurityPolicyTests: XCTestCase {
             status: 302, method: "POST", current: current,
             location: "https://a.example.com/done", redirectsSoFar: 0
         )
-        XCTAssertEqual(decision.nextMethod, "GET")
-        XCTAssertTrue(decision.dropBody)
+        // s1826: same-host cap POST on 302 preserves
+        // method and body (Android 13c99ecc).
+        XCTAssertEqual(decision.nextMethod, "POST")
+        XCTAssertFalse(decision.dropBody)
         XCTAssertFalse(decision.stripSensitiveHeaders)
         let cross = try P.publicOnly.redirectDecision(
             status: 307, method: "GET", current: current,
@@ -453,7 +455,8 @@ final class EndpointSecurityPolicyTests: XCTestCase {
         XCTAssertNil(sanitizedCross?.value(forHTTPHeaderField: "Cookie"))
         XCTAssertEqual(sanitizedCross?.value(forHTTPHeaderField: "Accept"), "application/json")
 
-        // 302 on same-host POST rewrites to GET and drops body + body headers.
+        // 302 on same-host POST preserves method, body,
+        // and body headers (s1826, Android 13c99ecc).
         var initialPost = URLRequest(url: URL(string: "https://a.example.com/submit")!)
         initialPost.httpMethod = "POST"
         initialPost.httpBody = Data("payload".utf8)
@@ -473,10 +476,12 @@ final class EndpointSecurityPolicyTests: XCTestCase {
             originalRequest: initialPost,
             newRequest: postNext
         )
-        XCTAssertEqual(sanitizedPost?.httpMethod, "GET")
-        XCTAssertNil(sanitizedPost?.httpBody)
-        XCTAssertNil(sanitizedPost?.value(forHTTPHeaderField: "Content-Type"))
-        XCTAssertNil(sanitizedPost?.value(forHTTPHeaderField: "Content-Length"))
+        XCTAssertEqual(sanitizedPost?.httpMethod, "POST")
+        XCTAssertEqual(sanitizedPost?.httpBody, Data("payload".utf8))
+        XCTAssertEqual(sanitizedPost?.value(forHTTPHeaderField: "Content-Type"),
+                       "application/json")
+        XCTAssertEqual(sanitizedPost?.value(forHTTPHeaderField: "Content-Length"),
+                       "7")
 
         // Redirect chain exceeding 5 hops is halted on the 6th hop.
         let hopResp = makeHttpResponse(
@@ -2805,5 +2810,55 @@ final class GridSluaAndLimits1759Tests: XCTestCase {
         XCTAssertEqual(P.allowLocal.filterCapabilityUrls([
             "InventoryAPIv3": "http://192.168.1.50:9000/cap",
         ]).count, 1)
+    }
+
+    // s1826: Android 13c99ecc redirect slice --
+    // downgrade opt-in / Linden GET, POST preserved.
+    func testRedirectDowngradeOptInAndPostPreservation() throws {
+        let opted = P.policyForGrid(
+            key: "osgrid", localKey: "local", isCustom: false,
+            loginUrl: "http://login.osgrid.org/",
+            allowCleartextCaps: true, allowInsecureTls: false)
+        let httpsCap = URL(string: "https://sim.example.com/cap")!
+        // Strict grid: public downgrade still blocked.
+        XCTAssertThrowsError(try P.publicOnly.validateRedirectHop(
+            method: "GET", current: httpsCap,
+            location: "http://sim.example.com/cap"))
+        // Cleartext-opted grid: downgrade followed.
+        XCTAssertNoThrow(try opted.validateRedirectHop(
+            method: "GET", current: httpsCap,
+            location: "http://sim.example.com/cap"))
+        // Linden CDN GET downgrade allowed even strict;
+        // POST downgrade to the same host is not.
+        XCTAssertNoThrow(try P.publicOnly.validateRedirectHop(
+            method: "GET", current: httpsCap,
+            location: "http://asset-cdn.glb.agni.lindenlab.com/a"))
+        XCTAssertThrowsError(try P.publicOnly.validateRedirectHop(
+            method: "POST", current: httpsCap,
+            location: "http://asset-cdn.glb.agni.lindenlab.com/a"))
+        // Same-host http->https POST upgrade allowed.
+        XCTAssertNoThrow(try opted.validateRedirectHop(
+            method: "POST",
+            current: URL(string: "http://login.osgrid.org/cap")!,
+            location: "https://login.osgrid.org/cap"))
+        // 303 POST same-host preserved; 303 GET rewrites.
+        let post303 = try P.publicOnly.redirectDecision(
+            status: 303, method: "POST", current: httpsCap,
+            location: "https://sim.example.com/done",
+            redirectsSoFar: 0)
+        XCTAssertEqual(post303.nextMethod, "POST")
+        XCTAssertFalse(post303.dropBody)
+        let get303 = try P.publicOnly.redirectDecision(
+            status: 303, method: "GET", current: httpsCap,
+            location: "https://sim.example.com/done",
+            redirectsSoFar: 0)
+        XCTAssertEqual(get303.nextMethod, "GET")
+        XCTAssertTrue(get303.dropBody)
+        // Cross-host POST 302 is an error, never a
+        // silently bodyless GET.
+        XCTAssertThrowsError(try P.publicOnly.redirectDecision(
+            status: 302, method: "POST", current: httpsCap,
+            location: "https://other.example.com/done",
+            redirectsSoFar: 0))
     }
 }
