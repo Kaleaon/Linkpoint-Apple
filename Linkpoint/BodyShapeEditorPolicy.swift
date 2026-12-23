@@ -720,3 +720,228 @@ enum ShapeXmlImportSheetPolicy {
         return preview.afterIsMale ? .toMale : .toFemale
     }
 }
+
+
+// Session 1807 (iOS): shape-XML import codec, the
+// parse half owed since c946/c949 (sheet + preview
+// builder landed without a parser). Android truth
+// ShapeXmlCodec.importXml @4da7d291: 512 KiB cap,
+// UTF-8 BOM stripped, blank -> emptyInput, XXE-hardened
+// parse (here XmlSupportPolicy.hardenedParser: DOCTYPE/
+// ENTITY pre-scan + external entities unresolved, so an
+// XXE payload is malformed, matching Android's
+// XmlSupport throw), root linden_genepool (version
+// empty or "1.0", else unsupportedVersion; first direct
+// <archetype> child required) or bare <archetype> root,
+// else invalidSchema. Only DIRECT <param> children of
+// the archetype count; a param with unparseable id/value,
+// non-finite value, or an id outside the supplied slider
+// table is skipped and counted; values clamp to the
+// spec range (clamped ids recorded); duplicate ids:
+// last wins. No surviving params -> emptyParams.
+// Error cases mirror AppearanceXmlImportError names so
+// the file-picker caller maps 1:1 into
+// AppearanceXmlLabels.errorText. Export half, file
+// picker and apply-to-draft caller still owed.
+// UNVERIFIED-ON-APPLE (no Xcode; balance + replica).
+
+enum ShapeXmlImportError: Equatable {
+    case emptyInput
+    case tooLarge
+    case malformed
+    case unsupportedVersion
+    case invalidSchema
+    case emptyParams
+}
+
+struct ShapeXmlImportSuccess: Equatable {
+    var archetypeName: String?
+    var parameters: [Int: Double]
+    var skippedNonShapeCount: Int
+    var clampedParamIds: Set<Int>
+}
+
+enum ShapeXmlImportResult: Equatable {
+    case success(ShapeXmlImportSuccess)
+    case failure(ShapeXmlImportError)
+}
+
+enum ShapeXmlCodec {
+    static let maxImportBytes = 512 * 1024
+    static let formatVersion = "1.0"
+
+    static func importXml(
+        _ xml: String, sliders: [ShapeSliderSpec]
+    ) -> ShapeXmlImportResult {
+        if xml.trimmingCharacters(
+            in: .whitespacesAndNewlines).isEmpty {
+            return .failure(.emptyInput)
+        }
+        return importXml(Data(xml.utf8), sliders: sliders)
+    }
+
+    static func importXml(
+        _ data: Data, sliders: [ShapeSliderSpec]
+    ) -> ShapeXmlImportResult {
+        if data.isEmpty { return .failure(.emptyInput) }
+        if data.count > maxImportBytes {
+            return .failure(.tooLarge)
+        }
+        var bytes = [UInt8](data)
+        if bytes.count >= 3, bytes[0] == 0xEF,
+           bytes[1] == 0xBB, bytes[2] == 0xBF {
+            bytes.removeFirst(3)
+        }
+        if bytes.allSatisfy({
+            $0 == 0x20 || $0 == 0x0A || $0 == 0x0D
+                || $0 == 0x09
+        }) {
+            return .failure(.emptyInput)
+        }
+        guard let parser = XmlSupportPolicy
+            .hardenedParser(data: Data(bytes))
+        else { return .failure(.malformed) }
+        let delegate = ShapeXmlParserDelegate(
+            sliders: sliders)
+        parser.delegate = delegate
+        guard parser.parse(), !delegate.parseFailed else {
+            return .failure(.malformed)
+        }
+        switch delegate.rootName {
+        case "linden_genepool":
+            if !delegate.rootVersion.isEmpty,
+               delegate.rootVersion != formatVersion {
+                return .failure(.unsupportedVersion)
+            }
+            if !delegate.archetypeFound {
+                return .failure(.invalidSchema)
+            }
+        case "archetype":
+            break
+        default:
+            return .failure(.invalidSchema)
+        }
+        if delegate.parameters.isEmpty {
+            return .failure(.emptyParams)
+        }
+        return .success(ShapeXmlImportSuccess(
+            archetypeName: delegate.archetypeName,
+            parameters: delegate.parameters,
+            skippedNonShapeCount:
+                delegate.skippedNonShapeCount,
+            clampedParamIds: delegate.clampedParamIds))
+    }
+}
+
+private final class ShapeXmlParserDelegate:
+    NSObject, XMLParserDelegate {
+    private let slidersById: [Int: ShapeSliderSpec]
+    private var depth = 0
+    private var archetypeDepth: Int?
+    private var archetypeClosed = false
+    var parseFailed = false
+    var rootName: String?
+    var rootVersion = ""
+    var archetypeFound = false
+    var archetypeName: String?
+    var parameters: [Int: Double] = [:]
+    var skippedNonShapeCount = 0
+    var clampedParamIds: Set<Int> = []
+
+    init(sliders: [ShapeSliderSpec]) {
+        slidersById = Dictionary(
+            sliders.map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first })
+    }
+
+    private func cleanName(
+        _ raw: String?
+    ) -> String? {
+        let trimmed = (raw ?? "").trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    func parser(
+        _ parser: XMLParser,
+        didStartElement elementName: String,
+        namespaceURI: String?,
+        qualifiedName qName: String?,
+        attributes attributeDict: [String: String]
+    ) {
+        depth += 1
+        if depth == 1 {
+            rootName = elementName
+            rootVersion = (attributeDict["version"] ?? "")
+                .trimmingCharacters(
+                    in: .whitespacesAndNewlines)
+            if elementName == "archetype" {
+                archetypeDepth = 1
+                archetypeFound = true
+                archetypeName = cleanName(
+                    attributeDict["name"])
+            }
+            return
+        }
+        if !archetypeFound {
+            if rootName == "linden_genepool", depth == 2,
+               elementName == "archetype" {
+                archetypeDepth = depth
+                archetypeFound = true
+                archetypeName = cleanName(
+                    attributeDict["name"])
+            }
+            return
+        }
+        guard !archetypeClosed,
+              let archetypeDepth,
+              depth == archetypeDepth + 1,
+              elementName == "param"
+        else { return }
+        let idText = (attributeDict["id"] ?? "")
+            .trimmingCharacters(
+                in: .whitespacesAndNewlines)
+        var valueText = (attributeDict["value"] ?? "")
+            .trimmingCharacters(
+                in: .whitespacesAndNewlines)
+        // Kotlin Float.parseFloat accepts an f/d suffix.
+        if let last = valueText.last,
+           "fFdD".contains(last) {
+            valueText = String(valueText.dropLast())
+        }
+        guard let paramId = Int(idText),
+              let rawValue = Double(valueText),
+              rawValue.isFinite,
+              let spec = slidersById[paramId]
+        else {
+            skippedNonShapeCount += 1
+            return
+        }
+        let clamped = min(
+            max(rawValue, spec.valueMin), spec.valueMax)
+        if clamped != rawValue {
+            clampedParamIds.insert(paramId)
+        }
+        parameters[paramId] = clamped
+    }
+
+    func parser(
+        _ parser: XMLParser,
+        didEndElement elementName: String,
+        namespaceURI: String?,
+        qualifiedName qName: String?
+    ) {
+        if elementName == "archetype",
+           depth == archetypeDepth {
+            archetypeClosed = true
+        }
+        depth -= 1
+    }
+
+    func parser(
+        _ parser: XMLParser,
+        parseErrorOccurred parseError: Error
+    ) {
+        parseFailed = true
+    }
+}

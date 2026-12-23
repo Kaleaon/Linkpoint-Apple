@@ -655,3 +655,90 @@ final class ShapeXmlImportSheetPolicy949Tests: XCTestCase {
                 sliders: sliders), .toFemale)
     }
 }
+
+
+// Session 1807: shape-XML import codec (Android
+// ShapeXmlCodec.importXml @4da7d291).
+final class ShapeXmlCodec1807Tests: XCTestCase {
+    private var sliders: [ShapeSliderSpec] {
+        [
+            ShapeSliderSpec(
+                id: 33, paramIndex: 25, label: "Height",
+                category: "Body", valueMin: 0, valueMax: 1),
+            ShapeSliderSpec(
+                id: 646, paramIndex: 102, label: "Egg Head",
+                category: "Head", valueMin: -1, valueMax: 1),
+        ]
+    }
+
+    func testLindenGenepoolSuccessClampSkipDuplicate() {
+        let xml = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <linden_genepool version="1.0">
+          <archetype name="  My Shape ">
+            <param id="33" value="1.5"/>
+            <param id="646" value="-0.25"/>
+            <param id="646" value="0.5"/>
+            <param id="11001" value="0.5"/>
+            <param id="x" value="0.5"/>
+            <param id="33" value="NaN"/>
+            <wrap><param id="33" value="0.1"/></wrap>
+          </archetype>
+        </linden_genepool>
+        """
+        guard case let .success(ok) = ShapeXmlCodec
+            .importXml(xml, sliders: sliders)
+        else { return XCTFail("expected success") }
+        XCTAssertEqual(ok.archetypeName, "My Shape")
+        XCTAssertEqual(ok.parameters, [33: 1.0, 646: 0.5])
+        XCTAssertEqual(ok.skippedNonShapeCount, 3)
+        XCTAssertEqual(ok.clampedParamIds, [33])
+    }
+
+    func testBareArchetypeRootAndBom() {
+        let xml = "<archetype><param id=\"33\" "
+            + "value=\"0.25f\"/></archetype>"
+        let data = Data([0xEF, 0xBB, 0xBF])
+            + Data(xml.utf8)
+        guard case let .success(ok) = ShapeXmlCodec
+            .importXml(data, sliders: sliders)
+        else { return XCTFail("expected success") }
+        XCTAssertNil(ok.archetypeName)
+        XCTAssertEqual(ok.parameters, [33: 0.25])
+    }
+
+    func testErrorCases() {
+        func err(
+            _ xml: String
+        ) -> ShapeXmlImportResult {
+            ShapeXmlCodec.importXml(xml, sliders: sliders)
+        }
+        XCTAssertEqual(err("  "), .failure(.emptyInput))
+        XCTAssertEqual(
+            err("<linden_genepool version=\"2.0\">"
+                + "<archetype/></linden_genepool>"),
+            .failure(.unsupportedVersion))
+        XCTAssertEqual(
+            err("<linden_genepool version=\"1.0\"/>"),
+            .failure(.invalidSchema))
+        XCTAssertEqual(
+            err("<shape/>"), .failure(.invalidSchema))
+        XCTAssertEqual(
+            err("<archetype><param id=\"11001\" "
+                + "value=\"0.5\"/></archetype>"),
+            .failure(.emptyParams))
+        XCTAssertEqual(
+            err("<archetype><param"),
+            .failure(.malformed))
+        XCTAssertEqual(
+            err("<!DOCTYPE archetype [<!ENTITY x "
+                + "\"y\">]><archetype/>"),
+            .failure(.malformed))
+        let big = Data(
+            repeating: 0x20,
+            count: ShapeXmlCodec.maxImportBytes + 1)
+        XCTAssertEqual(
+            ShapeXmlCodec.importXml(big, sliders: sliders),
+            .failure(.tooLarge))
+    }
+}
