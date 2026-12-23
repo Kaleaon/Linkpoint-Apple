@@ -2021,6 +2021,84 @@ struct BuildStudioWorkingState: Equatable {
         textureEntry = updatedEntry
     }
 
+    /// Session 1840: builds the single `ObjectImage` entry
+    /// for a local-texture promotion. Every face bound to
+    /// the promoted texture on the target prim gets the
+    /// server asset id in this one entry (previously only
+    /// the sheet's selected face was dispatched and the
+    /// other bound faces rebound locally, so the grid kept
+    /// their original textures). Each promoted face keeps
+    /// its own appearance parameters; only the texture id
+    /// changes. An all-faces (`faceIndex < 0`) promotion
+    /// swaps the default and every explicit face, matching
+    /// the engine's local override. Promotions on other
+    /// prims are not folded in: this working state holds
+    /// no entry for them, and fabricating one would
+    /// clobber their other faces -- that dispatch stays
+    /// owed on a scene-entry accessor.
+    func updatedTextureEntry(
+        forPromotions promotions: [LocalTextureFacePromotion],
+        targetLocalId: Int64,
+        selectedFaceIndex: Int,
+        selectedFace: FaceAppearance
+    ) -> TextureEntry {
+        var defaultFace = textureEntry.defaultFace
+        var faces: [Int: FaceAppearance] = [:]
+        for existing in textureEntry.explicitFaces {
+            faces[existing] = textureEntry.face(existing)
+        }
+        if selectedFaceIndex < 0 {
+            defaultFace = selectedFace
+            faces = [:]
+        } else {
+            faces[selectedFaceIndex] = selectedFace
+        }
+        for promotion in promotions where promotion.localId == targetLocalId {
+            if promotion.faceIndex < 0 {
+                defaultFace = Self.face(
+                    defaultFace,
+                    withTextureId: promotion.serverAssetId
+                )
+                for key in Array(faces.keys) {
+                    if let face = faces[key] {
+                        faces[key] = Self.face(
+                            face,
+                            withTextureId: promotion.serverAssetId
+                        )
+                    }
+                }
+            } else {
+                let base = faces[promotion.faceIndex] ?? defaultFace
+                faces[promotion.faceIndex] = Self.face(
+                    base,
+                    withTextureId: promotion.serverAssetId
+                )
+            }
+        }
+        return TextureEntry(defaultFace: defaultFace, faces: faces)
+    }
+
+    private static func face(
+        _ face: FaceAppearance,
+        withTextureId textureId: UUID
+    ) -> FaceAppearance {
+        FaceAppearance(
+            textureId: textureId,
+            color: face.color,
+            repeatU: face.repeatU,
+            repeatV: face.repeatV,
+            glow: face.glow,
+            offsetU: face.offsetU,
+            offsetV: face.offsetV,
+            rotation: face.rotation,
+            fullbright: face.fullbright,
+            bump: face.bump,
+            shiny: face.shiny,
+            hasMedia: face.hasMedia,
+            texGen: face.texGen
+        )
+    }
+
     /// Resolves the face index to inspect for PBR state using the current working `materialIds`.
     func inspectionFaceIndex(for faceIndex: Int) -> Int {
         BuildStudioTextureLogic.resolveInspectionFaceIndex(

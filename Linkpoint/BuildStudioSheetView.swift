@@ -1077,12 +1077,17 @@ struct BuildStudioSheetView: View {
         )
         legacyTextureUuidText = serverAssetId.uuidString.lowercased()
         pickedLegacyTextureName = localEntry.displayName
-        applyLegacyTexture()
-        // Session 1839: only claim promotion when a bound
-        // face actually promoted; an entry trimmed while
-        // the upload sheet was open leaves the apply
-        // status above as the honest result.
-        if !promotions.isEmpty {
+        // Session 1840: one dispatch carrying every bound
+        // face on this prim (see updatedTextureEntry
+        // forPromotions). Only claim promotion when that
+        // dispatch actually went out and a bound face on
+        // this prim was in it; a trimmed entry (s1839), a
+        // missing session, or promotions only on other
+        // prims leave the apply status as the honest
+        // result.
+        let dispatched = applyLegacyTexture(promotions: promotions)
+        if dispatched,
+           promotions.contains(where: { $0.localId == target.localId }) {
             status = BuildStudioStatus(
                 message: L10n.Shell.LocalCapture.localTexturePromotedStatus.localized(in: locale),
                 isError: false
@@ -1189,13 +1194,16 @@ struct BuildStudioSheetView: View {
         )
     }
 
-    private func applyLegacyTexture() {
+    @discardableResult
+    private func applyLegacyTexture(
+        promotions: [LocalTextureFacePromotion] = []
+    ) -> Bool {
         switch BuildStudioTextureLogic.validateLegacyTextureUuid(legacyTextureUuidText) {
         case .failure(let errorStatus):
             legacyTextureUuidError = BuildStudioTextureLogic.invalidUuidGuidance
             showLegacyManualUuid = true
             status = errorStatus
-            return
+            return false
         case .success(let parsedUuid):
             legacyTextureUuidError = nil
             let currentFace = workingState.legacyFace(for: selectedFaceIndex)
@@ -1216,10 +1224,17 @@ struct BuildStudioSheetView: View {
                 texGen: BuildStudioTexGenMode.clampWire(texGenRaw)
             )
 
-            let updatedEntry = workingState.updatedTextureEntry(
-                for: selectedFaceIndex,
-                face: updatedFace
-            )
+            let updatedEntry = promotions.isEmpty
+                ? workingState.updatedTextureEntry(
+                    for: selectedFaceIndex,
+                    face: updatedFace
+                )
+                : workingState.updatedTextureEntry(
+                    forPromotions: promotions,
+                    targetLocalId: target.localId,
+                    selectedFaceIndex: selectedFaceIndex,
+                    selectedFace: updatedFace
+                )
 
             let dispatched: Bool
             if let onApplyLegacyTexture {
@@ -1241,6 +1256,7 @@ struct BuildStudioSheetView: View {
                     isError: true
                 )
             }
+            return dispatched
         }
     }
 

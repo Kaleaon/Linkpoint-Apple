@@ -628,6 +628,75 @@ final class BuildStudioTextureLogicTests: XCTestCase {
         XCTAssertEqual(working.legacyFace(for: 2).textureId, TextureEntry.blankId)
     }
 
+    func testWorkingStatePromotionEntryDispatchesEveryBoundFaceOnTargetPrim() {
+        // Session 1840: one ObjectImage entry carries
+        // every bound face on the target prim, each face
+        // keeping its own appearance parameters; other
+        // prims are never fabricated into the entry.
+        let serverId = UUID()
+        var working = BuildStudioWorkingState(
+            initialTextureEntry: nil,
+            initialMaterialIds: [],
+            faceCount: 6
+        )
+        let face1 = makeFaceAppearance(
+            textureId: UUID(),
+            repeatU: 2.0,
+            glow: 0.3
+        )
+        working.recordLegacyCommit(
+            working.updatedTextureEntry(for: 1, face: face1),
+            dispatched: true
+        )
+        let selected = makeFaceAppearance(
+            textureId: serverId,
+            repeatU: 4.0
+        )
+        let entry = working.updatedTextureEntry(
+            forPromotions: [
+                LocalTextureFacePromotion(
+                    localId: 7,
+                    faceIndex: 0,
+                    serverAssetId: serverId
+                ),
+                LocalTextureFacePromotion(
+                    localId: 7,
+                    faceIndex: 1,
+                    serverAssetId: serverId
+                ),
+                LocalTextureFacePromotion(
+                    localId: 99,
+                    faceIndex: 2,
+                    serverAssetId: serverId
+                ),
+            ],
+            targetLocalId: 7,
+            selectedFaceIndex: 0,
+            selectedFace: selected
+        )
+        XCTAssertEqual(entry.face(0), selected)
+        XCTAssertEqual(entry.face(1).textureId, serverId)
+        XCTAssertEqual(entry.face(1).repeatU, 2.0)
+        XCTAssertEqual(entry.face(1).glow, 0.3)
+        XCTAssertFalse(entry.explicitFaces.contains(2))
+        // All-faces promotion swaps default + explicit.
+        let allFaces = working.updatedTextureEntry(
+            forPromotions: [
+                LocalTextureFacePromotion(
+                    localId: 7,
+                    faceIndex: -1,
+                    serverAssetId: serverId
+                ),
+            ],
+            targetLocalId: 7,
+            selectedFaceIndex: 0,
+            selectedFace: selected
+        )
+        XCTAssertEqual(allFaces.defaultFace.textureId, serverId)
+        XCTAssertEqual(allFaces.face(1).textureId, serverId)
+        XCTAssertEqual(allFaces.face(1).repeatU, 2.0)
+    }
+
     func testWorkingStateAllFacesLegacyCommitUpdatesDefaultAndClearsOverrides() {
         let woodId = UUID()
         let sharedId = UUID()
