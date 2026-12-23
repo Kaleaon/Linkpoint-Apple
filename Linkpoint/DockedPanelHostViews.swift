@@ -6192,3 +6192,56 @@ struct PrivacyShieldRecordingLockedView: View {
     }
 }
 
+/// Session 1802 (c943 stage): coordinator closures for
+/// the studio-plan wizard root (c933), assembled in one
+/// place so the Build surface / app root does not
+/// hand-wire four closures at the call site. The quote
+/// closure is the live seam already on the session
+/// store (`quoteStudioPlanLocalTextures`,
+/// CommerceInventoryStore.swift, over
+/// StudioPlanQuotePolicy s1774); preflight / rez /
+/// cancel stay caller-owned because no iOS rez session
+/// exists yet -- this adapter invents no coordinator
+/// and no protocol behaviour (Android passes its live
+/// session into RezStudioPlanWizardDialog,
+/// BuildStudioSheet.kt:1587-1593; iOS has no
+/// equivalent session object to pass, so closures are
+/// the translation). iOS parameters only: single-
+/// window sheet via the c933 root view, >=44pt entry,
+/// safe areas left to the sheet; no macOS window/menu
+/// assumptions. UNVERIFIED-ON-APPLE.
+struct RezStudioPlanWizardClosures {
+    var preflightForPlan:
+        (StudioPlan) -> StudioPlanPreflightResult?
+    var onQuote: (StudioPlan) async throws
+        -> StudioPlanTextureQuoteSummary
+    var onRez: (
+        StudioPlan, Bool, StudioPlanTextureQuoteSummary?,
+        @escaping (StudioPlanRezProgress) -> Void
+    ) async -> StudioPlanRezOutcome
+    var onCancelRez: () -> Void = {}
+
+    /// Build the c933 root view with these closures.
+    /// Presentation gating stays
+    /// RezStudioPlanWizardRootPolicy (connected + Build
+    /// surface); background warning stays in the root
+    /// view. Nothing is re-gated here.
+    func rootView(
+        labels: StudioPlanWizardLabels = .english,
+        failureLabels: StudioPlanFailureLabels = .english,
+        isConnected: Bool,
+        isBuildSurfaceActive: Bool,
+        onStatus: @escaping (String, Bool) -> Void = { _, _ in }
+    ) -> RezStudioPlanWizardRootView {
+        RezStudioPlanWizardRootView(
+            labels: labels,
+            failureLabels: failureLabels,
+            isConnected: isConnected,
+            isBuildSurfaceActive: isBuildSurfaceActive,
+            preflightForPlan: preflightForPlan,
+            onQuote: onQuote,
+            onRez: onRez,
+            onCancelRez: onCancelRez,
+            onStatus: onStatus)
+    }
+}

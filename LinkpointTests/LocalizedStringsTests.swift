@@ -2096,3 +2096,79 @@ final class DesktopChromeLabelsTests: XCTestCase {
         XCTAssertEqual(labels.themeStudio, "Theme Studio")
     }
 }
+
+/// Session 1802: c943 wizard coordinator closures
+/// pass-through. Empty-prim plan is a real StudioPlan
+/// value; no rez session is invented.
+final class WizardClosures1802Tests: XCTestCase {
+    func testClosuresPassThroughToRootView() async throws {
+        let plan = StudioPlan(
+            name: "Closures", prims: [], rootIndex: 0,
+            localTextures: [])
+        var preflightNames: [String] = []
+        var quoteNames: [String] = []
+        var rezLinks: [Bool] = []
+        var cancelCount = 0
+        let closures = RezStudioPlanWizardClosures(
+            preflightForPlan: { plan in
+                preflightNames.append(plan.name)
+                return StudioPlanPreflightResult(
+                    parcelName: nil, canCreateObjects: true,
+                    remainingPrims: 10, requiredPrims: 0,
+                    blockers: [])
+            },
+            onQuote: { plan in
+                quoteNames.append(plan.name)
+                return StudioPlanTextureQuoteSummary(
+                    quotesByLocalId: [:],
+                    totalUploadPrice: 0,
+                    missingPayloadIds: [])
+            },
+            onRez: { _, link, _, _ in
+                rezLinks.append(link)
+                return .completed(
+                    rezzedCount: 0, linked: link,
+                    uploadedTexturesCount: 0, localIds: [])
+            },
+            onCancelRez: { cancelCount += 1 })
+        let view = closures.rootView(
+            isConnected: true, isBuildSurfaceActive: false)
+        XCTAssertTrue(view.isConnected)
+        XCTAssertFalse(view.isBuildSurfaceActive)
+        XCTAssertEqual(
+            view.preflightForPlan(plan)?.canRez, true)
+        let quote = try await view.onQuote(plan)
+        XCTAssertEqual(quote.totalUploadPrice, 0)
+        let outcome = await view.onRez(
+            plan, true, quote) { _ in }
+        XCTAssertEqual(
+            outcome,
+            .completed(
+                rezzedCount: 0, linked: true,
+                uploadedTexturesCount: 0, localIds: []))
+        view.onCancelRez()
+        XCTAssertEqual(preflightNames, ["Closures"])
+        XCTAssertEqual(quoteNames, ["Closures"])
+        XCTAssertEqual(rezLinks, [true])
+        XCTAssertEqual(cancelCount, 1)
+    }
+
+    func testCancelDefaultsToNoOp() {
+        let closures = RezStudioPlanWizardClosures(
+            preflightForPlan: { _ in nil },
+            onQuote: { _ in
+                StudioPlanTextureQuoteSummary(
+                    quotesByLocalId: [:],
+                    totalUploadPrice: 0,
+                    missingPayloadIds: [])
+            },
+            onRez: { _, _, _, _ in
+                .cancelled(rezzedCount: 0, localIds: [])
+            })
+        closures.onCancelRez()
+        let view = closures.rootView(
+            isConnected: false, isBuildSurfaceActive: true)
+        XCTAssertFalse(view.isConnected)
+        XCTAssertTrue(view.isBuildSurfaceActive)
+    }
+}
