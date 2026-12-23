@@ -2114,10 +2114,9 @@ struct BuildStudioWorkingState: Equatable {
     /// selected-face dispatch). A prim whose current
     /// entry the scene/session cannot supply is skipped,
     /// never fabricated -- an invented entry would clobber
-    /// that prim's other faces on the grid. Until the
-    /// scene adapter supplies entries, this returns empty
-    /// and other-prim promotions stay local-only, exactly
-    /// as before this session.
+    /// that prim's other faces on the grid. Entries are
+    /// supplied live since s1843 (base scene readback);
+    /// a prim the scene cannot supply still skips.
     static func otherPrimPromotionEntries(
         promotions: [LocalTextureFacePromotion],
         excludingLocalId: Int64,
@@ -2141,6 +2140,50 @@ struct BuildStudioWorkingState: Equatable {
             ))
         }
         return entries
+    }
+
+    /// Mirror cycle 977: distinct other prims a promotion
+    /// is bound to (sheet target and non-positive ids
+    /// excluded), the denominator the sheet's promoted
+    /// status must account for.
+    static func boundOtherPrimCount(
+        promotions: [LocalTextureFacePromotion],
+        excludingLocalId: Int64
+    ) -> Int {
+        Set(promotions.map(\.localId).filter {
+            $0 > 0 && $0 != excludingLocalId
+        }).count
+    }
+
+    /// Mirror cycle 977: the promoted status is claimed
+    /// only when every bound prim actually dispatched --
+    /// the sheet target when it has a bound face, and
+    /// every bound other prim (skipped for a missing
+    /// scene entry, or a failed dispatch, counts against
+    /// it). Before this, one other-prim success claimed
+    /// full promotion even when the target or another
+    /// bound prim never went out, overwriting the honest
+    /// apply status. No bound prim at all never claims.
+    static func promotionFullyDispatched(
+        promotions: [LocalTextureFacePromotion],
+        targetLocalId: Int64,
+        targetDispatched: Bool,
+        otherDispatchedCount: Int
+    ) -> Bool {
+        let targetBound = promotions.contains {
+            $0.localId == targetLocalId
+        }
+        let otherBound = boundOtherPrimCount(
+            promotions: promotions,
+            excludingLocalId: targetLocalId
+        )
+        guard targetBound || otherBound > 0 else {
+            return false
+        }
+        if targetBound && !targetDispatched {
+            return false
+        }
+        return otherDispatchedCount >= otherBound
     }
 
     private static func face(

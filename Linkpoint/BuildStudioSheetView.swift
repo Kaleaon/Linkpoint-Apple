@@ -1090,9 +1090,16 @@ struct BuildStudioSheetView: View {
         // dispatch their own entries (skipped, never
         // fabricated, when no current entry is supplied).
         let otherDispatched = dispatchOtherPrimPromotions(promotions)
-        if (dispatched
-            && promotions.contains(where: { $0.localId == target.localId }))
-            || otherDispatched > 0 {
+        // Mirror cycle 977: claim promotion only when
+        // every bound prim dispatched (target + all bound
+        // other prims); a partial dispatch keeps the
+        // honest apply status instead of overwriting it.
+        if BuildStudioWorkingState.promotionFullyDispatched(
+            promotions: promotions,
+            targetLocalId: target.localId,
+            targetDispatched: dispatched,
+            otherDispatchedCount: otherDispatched
+        ) {
             status = BuildStudioStatus(
                 message: L10n.Shell.LocalCapture.localTexturePromotedStatus.localized(in: locale),
                 isError: false

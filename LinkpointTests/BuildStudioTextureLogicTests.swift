@@ -1373,3 +1373,71 @@ final class SceneTextureEntrySupplyTests: XCTestCase {
         XCTAssertEqual(parsed?.face(0).textureId, defaultId)
     }
 }
+
+final class PromotionDispatchSummaryTests: XCTestCase {
+    private func promo(
+        _ localId: Int64
+    ) -> LocalTextureFacePromotion {
+        LocalTextureFacePromotion(
+            localId: localId, faceIndex: 0,
+            serverAssetId: UUID()
+        )
+    }
+
+    func testFullDispatchOnlyClaimsPromotion() {
+        // Target + two other prims (one duplicated):
+        // bound-other denominator is distinct prims.
+        let all = [promo(10), promo(20), promo(20), promo(30)]
+        XCTAssertEqual(
+            BuildStudioWorkingState.boundOtherPrimCount(
+                promotions: all, excludingLocalId: 10
+            ), 2
+        )
+        XCTAssertTrue(
+            BuildStudioWorkingState
+                .promotionFullyDispatched(
+                    promotions: all, targetLocalId: 10,
+                    targetDispatched: true,
+                    otherDispatchedCount: 2
+                )
+        )
+        // One other prim skipped/failed: no full claim.
+        XCTAssertFalse(
+            BuildStudioWorkingState
+                .promotionFullyDispatched(
+                    promotions: all, targetLocalId: 10,
+                    targetDispatched: true,
+                    otherDispatchedCount: 1
+                )
+        )
+        // Target failed, others went out: no full claim
+        // (the c976-era gate claimed this case).
+        XCTAssertFalse(
+            BuildStudioWorkingState
+                .promotionFullyDispatched(
+                    promotions: all, targetLocalId: 10,
+                    targetDispatched: false,
+                    otherDispatchedCount: 2
+                )
+        )
+        // Other-prim-only promotion can claim on its own;
+        // nothing bound never claims.
+        XCTAssertTrue(
+            BuildStudioWorkingState
+                .promotionFullyDispatched(
+                    promotions: [promo(20)],
+                    targetLocalId: 10,
+                    targetDispatched: false,
+                    otherDispatchedCount: 1
+                )
+        )
+        XCTAssertFalse(
+            BuildStudioWorkingState
+                .promotionFullyDispatched(
+                    promotions: [], targetLocalId: 10,
+                    targetDispatched: true,
+                    otherDispatchedCount: 0
+                )
+        )
+    }
+}
