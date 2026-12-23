@@ -2089,3 +2089,25 @@ final class DesktopShortcutGroupLocalization947Tests: XCTestCase {
             ])
     }
 }
+
+/// Session 1804: shortcut sheet item localization
+/// (Android f111e663 sheetLabelRes x26).
+final class DesktopShortcutItemLocalization1804Tests: XCTestCase {
+    func testItemsOrderGroupsAndKeys() {
+        XCTAssertEqual(DesktopShortcutSheetItem.all.count, 26)
+        XCTAssertEqual(DesktopShortcutSheetItem.all.map(\.id), ["take_snapshot", "preferences", "theme_studio", "upload_asset", "teleport_home", "world_map", "mini_map", "places_landmarks", "sit_stand", "toggle_build_tools", "build_focus", "build_move", "build_rotate", "build_stretch", "nearby_chat", "inventory", "search", "outfits_appearance", "friends", "groups", "radar", "objects", "teleport", "my_profile", "diagnostics_stats", "cycle_side_pane"])
+        XCTAssertEqual(DesktopShortcutSheetItem.sections().map(\.group), [.desktopMenu, .buildMode, .floatersAndWindows])
+        XCTAssertEqual(DesktopShortcutSheetItem.sections().map { $0.items.count }, [9, 5, 12])
+        XCTAssertEqual(DesktopShortcutSheetItem.all.map { $0.labelKey.rawValue }, DesktopShortcutSheetItem.all.map { "shell.desktop.shortcut_" + $0.id })
+    }
+
+    func testLabelsAndChordsVerbatim() {
+        let byId = Dictionary(uniqueKeysWithValues: DesktopShortcutSheetItem.all.map { ($0.id, $0) })
+        XCTAssertEqual(byId["take_snapshot"]?.label, "Take Snapshot")
+        XCTAssertEqual(byId["take_snapshot"]?.chordDisplay, "Ctrl+Shift+S")
+        XCTAssertEqual(byId["sit_stand"]?.chordDisplay, "Alt+Shift+S")
+        XCTAssertEqual(byId["toggle_build_tools"]?.label, "Toggle Build Tools")
+        XCTAssertEqual(byId["cycle_side_pane"]?.chordDisplay, "Ctrl+Tab")
+        XCTAssertTrue(DesktopShortcutSheetItem.sections(items: []).isEmpty)
+    }
+}

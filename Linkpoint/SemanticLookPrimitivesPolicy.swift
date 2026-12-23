@@ -1617,6 +1617,69 @@ enum DesktopShortcutSheetGroup: String, CaseIterable, Equatable {
     }
 }
 
+/// One keyboard-shortcut sheet row (Android
+/// DesktopShortcutEntry sheet fields, f111e663:
+/// `sheetLabelRes` localizes the sheet label,
+/// falling back to `sheetLabel`). `label` keeps
+/// the English sheet label verbatim; consumers
+/// resolve `labelKey`. Chord display is the
+/// Android KeyChord (Ctrl/Alt/Shift + key).
+struct DesktopShortcutSheetItem: Equatable {
+    let id: String
+    let group: DesktopShortcutSheetGroup
+    let label: String
+    let labelKey: L10nKey
+    let chordDisplay: String
+
+    /// All sheet rows, Android catalog order.
+    static let all: [DesktopShortcutSheetItem] = [
+        DesktopShortcutSheetItem(id: "take_snapshot", group: .desktopMenu, label: "Take Snapshot", labelKey: L10n.Shell.Desktop.shortcutTakeSnapshot, chordDisplay: "Ctrl+Shift+S"),
+        DesktopShortcutSheetItem(id: "preferences", group: .desktopMenu, label: "Preferences", labelKey: L10n.Shell.Desktop.shortcutPreferences, chordDisplay: "Ctrl+P"),
+        DesktopShortcutSheetItem(id: "theme_studio", group: .desktopMenu, label: "Theme Studio", labelKey: L10n.Shell.Desktop.shortcutThemeStudio, chordDisplay: "Ctrl+Shift+T"),
+        DesktopShortcutSheetItem(id: "upload_asset", group: .desktopMenu, label: "Upload Asset", labelKey: L10n.Shell.Desktop.shortcutUploadAsset, chordDisplay: "Ctrl+U"),
+        DesktopShortcutSheetItem(id: "teleport_home", group: .desktopMenu, label: "Teleport Home", labelKey: L10n.Shell.Desktop.shortcutTeleportHome, chordDisplay: "Ctrl+Shift+H"),
+        DesktopShortcutSheetItem(id: "world_map", group: .desktopMenu, label: "World Map", labelKey: L10n.Shell.Desktop.shortcutWorldMap, chordDisplay: "Ctrl+M"),
+        DesktopShortcutSheetItem(id: "mini_map", group: .desktopMenu, label: "Mini-Map", labelKey: L10n.Shell.Desktop.shortcutMiniMap, chordDisplay: "Ctrl+Shift+M"),
+        DesktopShortcutSheetItem(id: "places_landmarks", group: .desktopMenu, label: "Places & Landmarks", labelKey: L10n.Shell.Desktop.shortcutPlacesLandmarks, chordDisplay: "Ctrl+L"),
+        DesktopShortcutSheetItem(id: "sit_stand", group: .desktopMenu, label: "Sit / Stand", labelKey: L10n.Shell.Desktop.shortcutSitStand, chordDisplay: "Alt+Shift+S"),
+        DesktopShortcutSheetItem(id: "toggle_build_tools", group: .buildMode, label: "Toggle Build Tools", labelKey: L10n.Shell.Desktop.shortcutToggleBuildTools, chordDisplay: "Ctrl+B"),
+        DesktopShortcutSheetItem(id: "build_focus", group: .buildMode, label: "Focus / Select", labelKey: L10n.Shell.Desktop.shortcutBuildFocus, chordDisplay: "Ctrl+1"),
+        DesktopShortcutSheetItem(id: "build_move", group: .buildMode, label: "Move", labelKey: L10n.Shell.Desktop.shortcutBuildMove, chordDisplay: "Ctrl+2"),
+        DesktopShortcutSheetItem(id: "build_rotate", group: .buildMode, label: "Rotate", labelKey: L10n.Shell.Desktop.shortcutBuildRotate, chordDisplay: "Ctrl+3"),
+        DesktopShortcutSheetItem(id: "build_stretch", group: .buildMode, label: "Stretch", labelKey: L10n.Shell.Desktop.shortcutBuildStretch, chordDisplay: "Ctrl+4"),
+        DesktopShortcutSheetItem(id: "nearby_chat", group: .floatersAndWindows, label: "Nearby Chat", labelKey: L10n.Shell.Desktop.shortcutNearbyChat, chordDisplay: "Ctrl+H"),
+        DesktopShortcutSheetItem(id: "inventory", group: .floatersAndWindows, label: "Inventory", labelKey: L10n.Shell.Desktop.shortcutInventory, chordDisplay: "Ctrl+I"),
+        DesktopShortcutSheetItem(id: "search", group: .floatersAndWindows, label: "Search", labelKey: L10n.Shell.Desktop.shortcutSearch, chordDisplay: "Ctrl+F"),
+        DesktopShortcutSheetItem(id: "outfits_appearance", group: .floatersAndWindows, label: "Outfits & Appearance", labelKey: L10n.Shell.Desktop.shortcutOutfitsAppearance, chordDisplay: "Ctrl+O"),
+        DesktopShortcutSheetItem(id: "friends", group: .floatersAndWindows, label: "Friends", labelKey: L10n.Shell.Desktop.shortcutFriends, chordDisplay: "Ctrl+Shift+F"),
+        DesktopShortcutSheetItem(id: "groups", group: .floatersAndWindows, label: "Groups", labelKey: L10n.Shell.Desktop.shortcutGroups, chordDisplay: "Ctrl+Shift+G"),
+        DesktopShortcutSheetItem(id: "radar", group: .floatersAndWindows, label: "Radar", labelKey: L10n.Shell.Desktop.shortcutRadar, chordDisplay: "Ctrl+Shift+R"),
+        DesktopShortcutSheetItem(id: "objects", group: .floatersAndWindows, label: "Objects", labelKey: L10n.Shell.Desktop.shortcutObjects, chordDisplay: "Ctrl+Shift+O"),
+        DesktopShortcutSheetItem(id: "teleport", group: .floatersAndWindows, label: "Teleport", labelKey: L10n.Shell.Desktop.shortcutTeleport, chordDisplay: "Ctrl+T"),
+        DesktopShortcutSheetItem(id: "my_profile", group: .floatersAndWindows, label: "My Profile", labelKey: L10n.Shell.Desktop.shortcutMyProfile, chordDisplay: "Ctrl+Shift+P"),
+        DesktopShortcutSheetItem(id: "diagnostics_stats", group: .floatersAndWindows, label: "Diagnostics & Stats", labelKey: L10n.Shell.Desktop.shortcutDiagnosticsStats, chordDisplay: "Ctrl+Shift+1"),
+        DesktopShortcutSheetItem(id: "cycle_side_pane", group: .floatersAndWindows, label: "Cycle Side Pane", labelKey: L10n.Shell.Desktop.shortcutCycleSidePane, chordDisplay: "Ctrl+Tab"),
+    ]
+
+    /// Rows grouped Android
+    /// buildKeyboardShortcutGroups order: group
+    /// declaration order, empty groups omitted,
+    /// catalog order within each group.
+    static func sections(
+        items: [DesktopShortcutSheetItem] = all
+    ) -> [DesktopShortcutSheetSection] {
+        DesktopShortcutSheetGroup.allCases.compactMap { group in
+            let rows = items.filter { $0.group == group }
+            return rows.isEmpty ? nil : DesktopShortcutSheetSection(group: group, items: rows)
+        }
+    }
+}
+
+/// One titled shortcut-sheet section.
+struct DesktopShortcutSheetSection: Equatable {
+    let group: DesktopShortcutSheetGroup
+    let items: [DesktopShortcutSheetItem]
+}
 /// Actions dispatched by desktop menu items and desktop
 /// keyboard shortcuts (Android DesktopMenuAction).
 enum DesktopMenuAction: Equatable {
