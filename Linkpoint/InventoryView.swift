@@ -311,7 +311,9 @@ private struct InventoryPaneView: View {
                 currentFolderId: current,
                 query: filterQuery,
                 filter: receivedFilter,
-                selfId: commerceInventoryStore.selfId
+                selfId: commerceInventoryStore.selfId,
+                lastLogoffEpochSec: commerceInventoryStore.lastLogoffEpochSec,
+                loginEpochSec: commerceInventoryStore.sessionLoginEpochSec
             )
         } else if viewMode == .all && filterState.hasActiveItemFilter {
             var allFilter = filterState
@@ -321,7 +323,9 @@ private struct InventoryPaneView: View {
                 currentFolderId: current,
                 query: filterQuery,
                 filter: allFilter,
-                selfId: commerceInventoryStore.selfId
+                selfId: commerceInventoryStore.selfId,
+                lastLogoffEpochSec: commerceInventoryStore.lastLogoffEpochSec,
+                loginEpochSec: commerceInventoryStore.sessionLoginEpochSec
             )
         } else {
             resolved = InventoryActionLogic.resolveVisibleEntries(

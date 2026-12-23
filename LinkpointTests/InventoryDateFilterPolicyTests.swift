@@ -93,4 +93,66 @@ final class InventoryDateFilterPolicyTests: XCTestCase {
         XCTAssertEqual(InventoryDateFilter.parseAgeInput("abc"), 0)
         XCTAssertEqual(InventoryDateFilter.parseAgeInput(""), 0)
     }
+
+    // Session 1837: filter-state wiring + persisted stamp.
+
+    func testDateFilterCountsAndResetsAsOneRule() {
+        var state = InventoryFilterState()
+        XCTAssertFalse(state.hasActiveItemFilter)
+        XCTAssertEqual(state.activeFilterCount, 0)
+        state.dateFilter = InventoryDateFilter(sinceLogoff: true)
+        XCTAssertTrue(state.hasActiveItemFilter)
+        XCTAssertEqual(state.activeFilterCount, 1)
+        let reset = state.resettingItemFilters()
+        XCTAssertFalse(reset.dateFilter.isActive)
+        XCTAssertEqual(reset.activeFilterCount, 0)
+    }
+
+    func testMatchesFiltersAppliesDateRuleWithAnchors() {
+        let root = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
+        let folder = InventoryFolderInfo(
+            id: root, parentId: root, name: "My Inventory",
+            typeDefault: 8, version: 1)
+        let item = InventoryItemInfo(
+            id: UUID(), parentId: root, name: "new", assetType: 6,
+            description: "", assetId: nil,
+            baseMask: InventoryPermissions.permAll,
+            ownerMask: InventoryPermissions.permAll,
+            creationDate: Int32(now - 10))
+        let snapshot = InventorySnapshot(
+            rootId: root, folders: [root: folder],
+            items: [root: [item]], loaded: [root])
+        var filter = InventoryFilterState()
+        filter.dateFilter = InventoryDateFilter(sinceLogoff: true)
+        XCTAssertTrue(InventoryTabsPolicy.matchesFilters(
+            state: snapshot, item: item, query: "", filter: filter,
+            nowEpochSec: now, lastLogoffEpochSec: now - 100,
+            loginEpochSec: now - 5))
+        XCTAssertFalse(InventoryTabsPolicy.matchesFilters(
+            state: snapshot, item: item, query: "", filter: filter,
+            nowEpochSec: now, lastLogoffEpochSec: now - 5,
+            loginEpochSec: nil))
+        // No anchor threaded: matches nothing, never everything.
+        XCTAssertFalse(InventoryTabsPolicy.matchesFilters(
+            state: snapshot, item: item, query: "", filter: filter,
+            nowEpochSec: now))
+    }
+
+    func testLastLogoffStoreRoundTripPerAccount() {
+        let suite = "linkpoint.test.lastLogoff.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        XCTAssertNil(InventoryLastLogoffStore.load(
+            gridKey: "agni", name: "Tester", defaults: defaults))
+        XCTAssertFalse(InventoryLastLogoffStore.save(
+            0, gridKey: "agni", name: "Tester", defaults: defaults))
+        XCTAssertTrue(InventoryLastLogoffStore.save(
+            now - 100, gridKey: "agni", name: "Tester",
+            defaults: defaults))
+        XCTAssertEqual(InventoryLastLogoffStore.load(
+            gridKey: "agni", name: "Tester", defaults: defaults),
+            now - 100)
+        XCTAssertNil(InventoryLastLogoffStore.load(
+            gridKey: "agni", name: "Other", defaults: defaults))
+    }
 }

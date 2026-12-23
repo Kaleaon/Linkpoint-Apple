@@ -83,6 +83,10 @@ struct InventoryFilterState: Equatable {
     var linkFilter: InventoryLinkFilter = .include
     var searchScope: InventorySearchScope = .all
     var includeTrash: Bool = false
+    /// Creation-date / Since Logoff filter (cycle 972 policy,
+    /// wired session 1837). Inactive by default; the anchors are
+    /// session state supplied to matchesFilters, never stored
+    /// in the filter itself.
     var dateFilter = InventoryDateFilter()
 
     var hasActiveItemFilter: Bool {
@@ -177,7 +181,11 @@ enum InventoryTabsPolicy {
                                item: InventoryItemInfo,
                                query: String,
                                filter: InventoryFilterState,
-                               selfId: UUID? = nil) -> Bool {
+                               selfId: UUID? = nil,
+                               nowEpochSec: Int64 = Int64(
+                                   Date().timeIntervalSince1970),
+                               lastLogoffEpochSec: Int64? = nil,
+                               loginEpochSec: Int64? = nil) -> Bool {
         switch filter.linkFilter {
         case .include:
             break
@@ -217,6 +225,17 @@ enum InventoryTabsPolicy {
                 ? resolved.creatorId : item.creatorId
             if effectiveCreator == selfId { return false }
         }
+        // Session 1837: creation-date / Since Logoff rule. The
+        // resolved item's date governs (a link matches on its
+        // target, like the permission/creator rules above).
+        // Since Logoff with no anchor matches nothing (cycle 972
+        // defect fix), so callers must thread the session
+        // anchors through; age windows only need `now`.
+        guard filter.dateFilter.matches(
+            creationDateSec: resolved.creationDate,
+            nowEpochSec: nowEpochSec,
+            lastLogoffEpochSec: lastLogoffEpochSec,
+            loginEpochSec: loginEpochSec) else { return false }
         return true
     }
 
@@ -250,7 +269,11 @@ enum InventoryTabsPolicy {
                                       query: String,
                                       filter: InventoryFilterState,
                                       wornItemIds: [UUID] = [],
-                                      selfId: UUID? = nil) -> InventoryVisibleEntries {
+                                      selfId: UUID? = nil,
+                                      nowEpochSec: Int64 = Int64(
+                                          Date().timeIntervalSince1970),
+                                      lastLogoffEpochSec: Int64? = nil,
+                                      loginEpochSec: Int64? = nil) -> InventoryVisibleEntries {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         switch filter.tab {
         case .all:
@@ -269,7 +292,10 @@ enum InventoryTabsPolicy {
                         item: $0,
                         query: trimmed,
                         filter: filter,
-                        selfId: selfId
+                        selfId: selfId,
+                        nowEpochSec: nowEpochSec,
+                        lastLogoffEpochSec: lastLogoffEpochSec,
+                        loginEpochSec: loginEpochSec
                     )
                 }
             return InventoryVisibleEntries(
@@ -283,7 +309,10 @@ enum InventoryTabsPolicy {
                         item: $0,
                         query: trimmed,
                         filter: filter,
-                        selfId: selfId
+                        selfId: selfId,
+                        nowEpochSec: nowEpochSec,
+                        lastLogoffEpochSec: lastLogoffEpochSec,
+                        loginEpochSec: loginEpochSec
                     )
                 }
             return InventoryVisibleEntries(
@@ -300,7 +329,10 @@ enum InventoryTabsPolicy {
                        item: resolved,
                        query: trimmed,
                        filter: filter,
-                       selfId: selfId
+                       selfId: selfId,
+                       nowEpochSec: nowEpochSec,
+                       lastLogoffEpochSec: lastLogoffEpochSec,
+                       loginEpochSec: loginEpochSec
                    ) {
                     worn.append(resolved)
                 }
@@ -338,7 +370,10 @@ enum InventoryTabsPolicy {
                         item: $0,
                         query: trimmed,
                         filter: filter,
-                        selfId: selfId
+                        selfId: selfId,
+                        nowEpochSec: nowEpochSec,
+                        lastLogoffEpochSec: lastLogoffEpochSec,
+                        loginEpochSec: loginEpochSec
                     )
                 }
             return InventoryVisibleEntries(

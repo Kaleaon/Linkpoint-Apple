@@ -180,7 +180,11 @@ enum InventoryRecentGivePolicy {
                               sortOrder: InventoryItemSortOrder,
                               filter: InventoryFilterState = InventoryFilterState(),
                               query: String = "",
-                              selfId: UUID? = nil) -> [InventoryItemInfo] {
+                              selfId: UUID? = nil,
+                              nowEpochSec: Int64 = Int64(
+                                  Date().timeIntervalSince1970),
+                              lastLogoffEpochSec: Int64? = nil,
+                              loginEpochSec: Int64? = nil) -> [InventoryItemInfo] {
         let filtered = items.filter { item in
             if !selectedAssetTypes.isEmpty,
                !selectedAssetTypes.contains(state.effectiveAssetType(item)) {
@@ -192,7 +196,10 @@ enum InventoryRecentGivePolicy {
                     item: item,
                     query: query,
                     filter: filter,
-                    selfId: selfId
+                    selfId: selfId,
+                    nowEpochSec: nowEpochSec,
+                    lastLogoffEpochSec: lastLogoffEpochSec,
+                    loginEpochSec: loginEpochSec
                 )
             }
             return true
@@ -211,7 +218,8 @@ enum InventoryRecentGivePolicy {
                             query: String = "",
                             sortOrder: InventoryItemSortOrder = .newestFirst,
                             filter: InventoryFilterState = InventoryFilterState(),
-                            selfId: UUID? = nil) -> [InventoryItemInfo] {
+                            selfId: UUID? = nil,
+                            lastLogoffEpochSec: Int64? = nil) -> [InventoryItemInfo] {
         guard let cutoff = window.cutoffEpochSec(
             nowEpochSec: nowEpochSec, loginEpochSec: loginEpochSec
         ) else {
@@ -235,7 +243,10 @@ enum InventoryRecentGivePolicy {
                     item: item,
                     query: trimmed,
                     filter: filter,
-                    selfId: selfId
+                    selfId: selfId,
+                    nowEpochSec: nowEpochSec,
+                    lastLogoffEpochSec: lastLogoffEpochSec,
+                    loginEpochSec: loginEpochSec
                 ) {
                     continue
                 }
