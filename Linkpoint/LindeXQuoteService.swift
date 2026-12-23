@@ -297,6 +297,11 @@ actor LindeXQuoteService {
 
     static let defaultCacheTTL: TimeInterval = 60
     static let requestTimeoutSeconds: TimeInterval = 10
+    /// Transport cap mirrors the parser cap: an oversized quote
+    /// reply is cancelled while streaming, not buffered whole
+    /// and rejected only after download (mirror cycle 967).
+    static let maxTransportResponseBytes =
+        LindeXQuoteXMLRPC.maxResponseBytes
     /// Reference L$ amount displayed on `BalanceAndPaymentsView` when there is
     /// no active shortfall target.
     static let referenceQuoteAmount = 1_000
@@ -414,7 +419,10 @@ actor LindeXQuoteService {
         config.timeoutIntervalForResource = requestTimeoutSeconds
         let session = URLSession(configuration: config)
         defer { session.finishTasksAndInvalidate() }
-        return try await session.data(for: request)
+        return try await session.boundedData(
+            for: request,
+            maxResponseBytes: maxTransportResponseBytes
+        )
     }
 }
 

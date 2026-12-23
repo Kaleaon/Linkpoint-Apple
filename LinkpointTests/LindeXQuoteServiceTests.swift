@@ -267,4 +267,12 @@ final class LindeXQuoteServiceTests: XCTestCase {
             XCTFail("Expected .unavailable when offline")
         }
     }
+
+    func testTransportCapMirrorsParserCap() {
+        XCTAssertEqual(
+            LindeXQuoteService.maxTransportResponseBytes,
+            LindeXQuoteXMLRPC.maxResponseBytes)
+        XCTAssertEqual(
+            LindeXQuoteService.maxTransportResponseBytes, 64 * 1024)
+    }
 }
