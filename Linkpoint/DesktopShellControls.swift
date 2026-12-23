@@ -248,9 +248,13 @@ enum DesktopPointerGestureClassifier {
 /// router command (upload, logout, undo/redo,
 /// profile, gestures, teleport home, mini-map,
 /// places, fly, environment, build modes, area
-/// search, shortcuts, avatar health, cache, about)
-/// return nil and stay unrouted -- disclosed, never
-/// approximated onto a nearby surface. `toggleSit`
+/// search, avatar health, cache, about) return nil
+/// and stay unrouted -- disclosed, never
+/// approximated onto a nearby surface.
+/// .showKeyboardShortcuts also returns nil here:
+/// DesktopChromeRootView presents the c948
+/// DesktopShortcutSheetView for it (s1805), so it
+/// is answered, just not by the router. `toggleSit`
 /// needs the live sitting state: unknown state
 /// fails closed (nil) rather than guessing sit vs
 /// stand. Floater ids map only where the router

@@ -5785,6 +5785,7 @@ struct DesktopChromeRootView<Content: View>: View {
     private var desktopFloatersEnabled = false
     @State private var widthPt: Double = 0
     @State private var clockText: String = "—"
+    @State private var showingShortcutSheet = false
 
     static func isEnabled(
         widthPt: Double,
@@ -5864,6 +5865,11 @@ struct DesktopChromeRootView<Content: View>: View {
     }
 
     private func route(_ action: DesktopMenuAction) {
+        if DesktopShortcutSheetPolicy.presentsSheet(
+            for: action) {
+            showingShortcutSheet = true
+            return
+        }
         if let command =
             DesktopMenuActionRoutingPolicy.command(
                 for: action) {
@@ -5936,6 +5942,12 @@ struct DesktopChromeRootView<Content: View>: View {
                                 .clockRefreshSeconds
                                 * 1_000_000_000))
                 }
+            }
+            .sheet(isPresented: $showingShortcutSheet) {
+                DesktopShortcutSheetView(
+                    onClose: {
+                        showingShortcutSheet = false
+                    })
             }
     }
 }
@@ -6264,6 +6276,20 @@ enum DesktopShortcutSheetPolicy {
         _ group: DesktopShortcutSheetGroup
     ) -> String {
         "desktop_shortcut_group_" + group.rawValue
+    }
+
+    /// Session 1805: the one menu action this sheet
+    /// answers. Help > Keyboard Shortcuts
+    /// (.showKeyboardShortcuts, Meta+/) has no
+    /// ShellCommandRouter command (routing returns
+    /// nil, disclosed there); the chrome root
+    /// presents this sheet for it instead of
+    /// dropping the action. Every other action
+    /// keeps its existing route untouched.
+    static func presentsSheet(
+        for action: DesktopMenuAction
+    ) -> Bool {
+        action == .showKeyboardShortcuts
     }
 }
 

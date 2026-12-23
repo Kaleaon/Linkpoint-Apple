@@ -2127,3 +2127,19 @@ final class DesktopShortcutSheetView948Tests: XCTestCase {
         XCTAssertEqual(L10n.Shell.Desktop.menuItemHelpShortcuts.rawValue, "shell.desktop.menu_item_help_shortcuts")
     }
 }
+
+/// Session 1805: Help > Keyboard Shortcuts
+/// presentation wiring for the c948 sheet.
+final class DesktopShortcutSheetPresentation1805Tests: XCTestCase {
+    func testOnlyShortcutsActionPresentsSheet() {
+        XCTAssertTrue(DesktopShortcutSheetPolicy.presentsSheet(for: .showKeyboardShortcuts))
+        XCTAssertFalse(DesktopShortcutSheetPolicy.presentsSheet(for: .openDiagnostics))
+        XCTAssertFalse(DesktopShortcutSheetPolicy.presentsSheet(for: .takeSnapshot))
+        XCTAssertFalse(DesktopShortcutSheetPolicy.presentsSheet(for: .toggleFloater("inventory")))
+        XCTAssertFalse(DesktopShortcutSheetPolicy.presentsSheet(for: .openAbout))
+    }
+
+    func testShortcutsActionStillHasNoRouterCommand() {
+        XCTAssertNil(DesktopMenuActionRoutingPolicy.command(for: .showKeyboardShortcuts))
+    }
+}
