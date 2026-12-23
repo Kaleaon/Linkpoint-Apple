@@ -179,6 +179,11 @@ private struct InventoryPaneView: View {
     @Environment(NavigationCoordinator.self) private var navigation
     @Environment(ShellCommandRouter.self) private var shellCommandRouter
     @State private var path: [UUID] = []
+    // Session 1852 (c984): session back/forward history,
+    // per pane, memory only -- cleared on disconnect /
+    // account switch, pruned on snapshot revision.
+    @State private var navigationHistory =
+        InventoryNavigationHistoryState()
     @State private var filterQuery = ""
     @State private var filterState = InventoryFilterState()
     @State private var showFilterSheet = false
@@ -266,6 +271,61 @@ private struct InventoryPaneView: View {
     private var isBulkRunning: Bool { bulkTask != nil }
 
     private var snapshot: InventorySnapshot { commerceInventoryStore.inventorySnapshot }
+
+    // Session 1852 (c984): pane mode -> history location.
+    // Received is the .inbox tab and keeps its subfolder
+    // path; Recent is path-free; .worn has no pane surface
+    // and is never recorded.
+    private func navigationLocation(
+        mode: InventoryRecentViewMode, path: [UUID]
+    ) -> InventoryNavigationLocation {
+        switch mode {
+        case .all:
+            return InventoryNavigationLocation(tab: .all, path: path)
+        case .recent:
+            return InventoryNavigationLocation(tab: .recent, path: [])
+        case .received:
+            return InventoryNavigationLocation(tab: .inbox, path: path)
+        }
+    }
+
+    private var currentNavigationLocation: InventoryNavigationLocation {
+        navigationLocation(mode: viewMode, path: path)
+    }
+
+    private func recordNavigation(
+        to target: InventoryNavigationLocation
+    ) {
+        navigationHistory = navigationHistory.recordTransition(
+            from: currentNavigationLocation, to: target)
+    }
+
+    private func stepNavigationHistory(backward: Bool) {
+        let result = backward
+            ? navigationHistory.stepBack(
+                current: currentNavigationLocation,
+                snapshot: snapshot)
+            : navigationHistory.stepForward(
+                current: currentNavigationLocation,
+                snapshot: snapshot)
+        navigationHistory = result.state
+        guard let target = result.target else { return }
+        // Direct assignment, not viewModeBinding: stepping
+        // must not record itself as a fresh transition.
+        switch target.tab {
+        case .all:
+            viewMode = .all
+            path = target.path
+        case .recent:
+            viewMode = .recent
+        case .inbox:
+            viewMode = .received
+            path = target.path
+            loading = false
+        case .worn:
+            break
+        }
+    }
 
     private var current: UUID? {
         if let last = path.last {
@@ -425,6 +485,15 @@ private struct InventoryPaneView: View {
                 )
             }
         )
+        .onChange(of: lifecycleStore.state) { _, newState in
+            // Session 1852 (c984): history is session-only;
+            // disconnect / logout / account switch (which
+            // passes through a non-connected state) clears it.
+            if case .connected = newState {
+            } else {
+                navigationHistory = navigationHistory.clear()
+            }
+        }
         .onDisappear {
             cancelDeepSearch()
             cancelBulkTask()
@@ -445,6 +514,13 @@ private struct InventoryPaneView: View {
             let validPrefix = Array(path.prefix(while: { snap.folders[$0] != nil }))
             if validPrefix.count != path.count {
                 path = validPrefix
+            }
+            // Session 1852 (c984): prune stale history
+            // entries; never against a rootless snapshot
+            // (pre-load), which would drop every entry.
+            if snap.rootId != nil {
+                navigationHistory =
+                    navigationHistory.pruneMissing(snap)
             }
             if !multiSelectState.selectedIds.isEmpty {
                 multiSelectState = multiSelectState.retainingValid(in: snap)
@@ -1227,6 +1303,26 @@ private struct InventoryPaneView: View {
 
     private func headerRow(visible: InventoryVisibleEntries) -> some View {
         HStack {
+            // Session 1852 (c984): back/forward history,
+            // disabled-not-hidden so layout never jumps.
+            Button {
+                stepNavigationHistory(backward: true)
+            } label: {
+                Image(systemName: "arrow.backward")
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+            .disabled(!navigationHistory.canGoBack || isBulkRunning)
+            .accessibilityLabel(L10n.Shell.Common.back.key)
+            .accessibilityIdentifier("inventory_nav_back")
+            Button {
+                stepNavigationHistory(backward: false)
+            } label: {
+                Image(systemName: "arrow.forward")
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+            .disabled(!navigationHistory.canGoForward || isBulkRunning)
+            .accessibilityLabel(L10n.Shell.Common.forward.key)
+            .accessibilityIdentifier("inventory_nav_forward")
             if !path.isEmpty && !visible.isGlobalSearch {
                 Button {
                     switch InventoryMultiSelectBulkPolicy.backDecision(state: multiSelectState) {
@@ -1234,6 +1330,9 @@ private struct InventoryPaneView: View {
                         multiSelectState = multiSelectState.exited()
                     case .navigateBack:
                         if !path.isEmpty {
+                            recordNavigation(to: navigationLocation(
+                                mode: viewMode,
+                                path: Array(path.dropLast())))
                             path.removeLast()
                         }
                     }
@@ -1985,8 +2084,12 @@ private struct InventoryPaneView: View {
             set: { newMode in
                 guard newMode != viewMode else { return }
                 let previousMode = viewMode
+                let clearsPath = newMode == .received
+                    || previousMode == .received
+                recordNavigation(to: navigationLocation(
+                    mode: newMode, path: clearsPath ? [] : path))
                 viewMode = newMode
-                if newMode == .received || previousMode == .received {
+                if clearsPath {
                     path = []
                     loading = false
                 }
@@ -2326,9 +2429,16 @@ private struct InventoryPaneView: View {
                         highlightClearTask?.cancel()
                         highlightedEntryId = nil
                         if isGlobalSearch {
-                            path = snapshot.navigationPathTo(folder.id)
+                            let targetPath =
+                                snapshot.navigationPathTo(folder.id)
+                            recordNavigation(to: navigationLocation(
+                                mode: viewMode, path: targetPath))
+                            path = targetPath
                             filterQuery = ""
                         } else {
+                            recordNavigation(to: navigationLocation(
+                                mode: viewMode,
+                                path: path + [folder.id]))
                             path.append(folder.id)
                         }
                     }
@@ -2479,6 +2589,10 @@ private struct InventoryPaneView: View {
     }
 
     private func applyRevealRequest(_ request: InventoryRevealRequest) {
+        // Session 1852 (c984): a reveal jump is a navigation;
+        // record it so Back returns to where the user was.
+        recordNavigation(to: InventoryNavigationLocation(
+            tab: .all, path: request.navigationPath))
         // Clear active search and filters so the original row is visible.
         filterQuery = ""
         filterTab = .all

@@ -506,3 +506,207 @@ enum InventoryCrawlerPolicy {
             .sorted { $0.uuidString < $1.uuidString }
     }
 }
+
+// MARK: - Session navigation history (mirror cycle 984,
+// landed session 1852; Android 4f898232 nav-history half.
+// The bounded mutation undo/redo coordinator from that
+// commit remains a separate intake, not claimed here.)
+// Pure value-type back/forward state, capacity 50,
+// stale-skip + moved-path reconcile against
+// InventorySnapshot. Session memory only: the pane clears
+// on disconnect/account switch, prunes on snapshot
+// revision. iOS InventoryTab is all/recent/worn/inbox;
+// the pane maps All->.all, Recent->.recent,
+// Received->.inbox (.worn has no pane surface and is
+// never recorded). Touch: 44pt header buttons
+// inventory_nav_back / inventory_nav_forward,
+// disabled-not-hidden, safe-area, single window.
+
+/// Snapshot of a visited inventory location (tab + ancestor
+/// folder path below the root). Session memory only.
+struct InventoryNavigationLocation: Equatable, Sendable {
+    let tab: InventoryTab
+    let path: [UUID]
+
+    var targetFolderId: UUID? { path.last }
+
+    var subViewKey: String {
+        switch tab {
+        case .all: return "all"
+        case .recent: return "recent"
+        case .worn: return "worn"
+        case .inbox: return "inbox"
+        }
+    }
+}
+
+struct InventoryNavigationStepResult: Equatable, Sendable {
+    let target: InventoryNavigationLocation?
+    let state: InventoryNavigationHistoryState
+    let skippedStaleCount: Int
+}
+
+/// Session-scoped back/forward folder navigation history.
+/// Pure value type; every transition returns a new state.
+struct InventoryNavigationHistoryState: Equatable, Sendable {
+    static let defaultMaxHistory = 50
+
+    private(set) var backStack: [InventoryNavigationLocation]
+    private(set) var forwardStack: [InventoryNavigationLocation]
+    let maxCapacity: Int
+
+    init(backStack: [InventoryNavigationLocation] = [],
+         forwardStack: [InventoryNavigationLocation] = [],
+         maxCapacity: Int = InventoryNavigationHistoryState
+            .defaultMaxHistory) {
+        precondition(maxCapacity > 0, "maxCapacity must be positive")
+        self.backStack = backStack
+        self.forwardStack = forwardStack
+        self.maxCapacity = maxCapacity
+    }
+
+    var canGoBack: Bool { !backStack.isEmpty }
+    var canGoForward: Bool { !forwardStack.isEmpty }
+
+    /// Records a transition. No-op when from == to; pushes
+    /// `from` (evicting oldest past capacity, never
+    /// duplicating the current top) and clears forward.
+    func recordTransition(
+        from: InventoryNavigationLocation,
+        to: InventoryNavigationLocation
+    ) -> InventoryNavigationHistoryState {
+        if from == to { return self }
+        let nextBack = backStack.last == from
+            ? backStack
+            : Array((backStack + [from]).suffix(maxCapacity))
+        return InventoryNavigationHistoryState(
+            backStack: nextBack, forwardStack: [],
+            maxCapacity: maxCapacity)
+    }
+
+    /// Steps backward, skipping stale entries (target folder
+    /// gone) and reconciling moved-folder paths.
+    func stepBack(
+        current: InventoryNavigationLocation,
+        snapshot: InventorySnapshot
+    ) -> InventoryNavigationStepResult {
+        step(current: current, snapshot: snapshot, backward: true)
+    }
+
+    /// Steps forward, same stale-skip / reconcile rules.
+    func stepForward(
+        current: InventoryNavigationLocation,
+        snapshot: InventorySnapshot
+    ) -> InventoryNavigationStepResult {
+        step(current: current, snapshot: snapshot, backward: false)
+    }
+
+    private func step(
+        current: InventoryNavigationLocation,
+        snapshot: InventorySnapshot,
+        backward: Bool
+    ) -> InventoryNavigationStepResult {
+        var remaining = backward ? backStack : forwardStack
+        if remaining.isEmpty {
+            return InventoryNavigationStepResult(
+                target: nil, state: self, skippedStaleCount: 0)
+        }
+        var skipped = 0
+        while !remaining.isEmpty {
+            let candidate = remaining.removeLast()
+            guard let resolved = Self.resolve(candidate, snapshot)
+            else {
+                skipped += 1
+                continue
+            }
+            if resolved == current { continue }
+            let other = backward ? forwardStack : backStack
+            let nextOther = other.last == current
+                ? other
+                : Array((other + [current]).suffix(maxCapacity))
+            let next = backward
+                ? InventoryNavigationHistoryState(
+                    backStack: remaining, forwardStack: nextOther,
+                    maxCapacity: maxCapacity)
+                : InventoryNavigationHistoryState(
+                    backStack: nextOther, forwardStack: remaining,
+                    maxCapacity: maxCapacity)
+            return InventoryNavigationStepResult(
+                target: resolved, state: next,
+                skippedStaleCount: skipped)
+        }
+        let drained = backward
+            ? InventoryNavigationHistoryState(
+                backStack: [], forwardStack: forwardStack,
+                maxCapacity: maxCapacity)
+            : InventoryNavigationHistoryState(
+                backStack: backStack, forwardStack: [],
+                maxCapacity: maxCapacity)
+        return InventoryNavigationStepResult(
+            target: nil, state: drained, skippedStaleCount: skipped)
+    }
+
+    /// Drops entries whose target folder no longer exists,
+    /// reconciles moved paths, collapses consecutive dupes.
+    func pruneMissing(
+        _ snapshot: InventorySnapshot
+    ) -> InventoryNavigationHistoryState {
+        let prunedBack = Self.prune(backStack, snapshot)
+        let prunedForward = Self.prune(forwardStack, snapshot)
+        if prunedBack == backStack && prunedForward == forwardStack {
+            return self
+        }
+        return InventoryNavigationHistoryState(
+            backStack: prunedBack, forwardStack: prunedForward,
+            maxCapacity: maxCapacity)
+    }
+
+    func clear() -> InventoryNavigationHistoryState {
+        if backStack.isEmpty && forwardStack.isEmpty { return self }
+        return InventoryNavigationHistoryState(
+            maxCapacity: maxCapacity)
+    }
+
+    /// Android resolveLocation, iOS-shaped: .recent/.worn
+    /// are path-free; .all/.inbox (session 1852: the pane's
+    /// Received mode navigates subfolders) need a root, an
+    /// existing target, and a reconciled path actually
+    /// ending at the target.
+    static func resolve(
+        _ location: InventoryNavigationLocation,
+        _ snapshot: InventorySnapshot
+    ) -> InventoryNavigationLocation? {
+        guard location.tab == .all || location.tab == .inbox else {
+            return InventoryNavigationLocation(
+                tab: location.tab, path: [])
+        }
+        guard let rootId = snapshot.rootId else { return nil }
+        guard let target = location.targetFolderId else {
+            return InventoryNavigationLocation(
+                tab: location.tab, path: [])
+        }
+        if target == rootId {
+            return InventoryNavigationLocation(
+                tab: location.tab, path: [])
+        }
+        guard snapshot.folders[target] != nil else { return nil }
+        let reconciled = snapshot.navigationPathTo(target)
+        guard reconciled.last == target else { return nil }
+        return InventoryNavigationLocation(
+            tab: location.tab, path: reconciled)
+    }
+
+    private static func prune(
+        _ stack: [InventoryNavigationLocation],
+        _ snapshot: InventorySnapshot
+    ) -> [InventoryNavigationLocation] {
+        var result: [InventoryNavigationLocation] = []
+        for entry in stack {
+            guard let resolved = resolve(entry, snapshot) else {
+                continue
+            }
+            if result.last != resolved { result.append(resolved) }
+        }
+        return result
+    }
+}

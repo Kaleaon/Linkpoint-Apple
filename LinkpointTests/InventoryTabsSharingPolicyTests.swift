@@ -473,3 +473,135 @@ final class InventoryTabsSharingPolicyTests: XCTestCase {
         ))
     }
 }
+
+// Mirror cycle 984 / session 1852: navigation history.
+final class InventoryNavigationHistoryTests: XCTestCase {
+    private let root = UUID()
+    private let folderA = UUID()
+    private let folderB = UUID()
+    private let gone = UUID()
+
+    private func snapshot(
+        movedB: Bool = false
+    ) -> InventorySnapshot {
+        InventorySnapshot(rootId: root, folders: [
+            root: InventoryFolderInfo(
+                id: root, parentId: nil, name: "Root",
+                typeDefault: -1, version: 1),
+            folderA: InventoryFolderInfo(
+                id: folderA, parentId: root, name: "A",
+                typeDefault: -1, version: 1),
+            folderB: InventoryFolderInfo(
+                id: folderB,
+                parentId: movedB ? folderA : root, name: "B",
+                typeDefault: -1, version: 1),
+        ])
+    }
+
+    private func loc(
+        _ tab: InventoryTab, _ path: [UUID] = []
+    ) -> InventoryNavigationLocation {
+        InventoryNavigationLocation(tab: tab, path: path)
+    }
+
+    func testRecordPushesFromAndClearsForward() {
+        let s = InventoryNavigationHistoryState(
+            forwardStack: [loc(.worn)])
+            .recordTransition(from: loc(.all), to: loc(.all, [folderA]))
+        XCTAssertEqual(s.backStack, [loc(.all)])
+        XCTAssertTrue(s.forwardStack.isEmpty)
+        XCTAssertTrue(s.canGoBack)
+        XCTAssertFalse(s.canGoForward)
+    }
+
+    func testRecordSameLocationIsNoOp() {
+        let s = InventoryNavigationHistoryState()
+            .recordTransition(from: loc(.recent), to: loc(.recent))
+        XCTAssertTrue(s.backStack.isEmpty)
+    }
+
+    func testRecordDoesNotDuplicateTopAndEvictsOldest() {
+        var s = InventoryNavigationHistoryState(maxCapacity: 2)
+        s = s.recordTransition(from: loc(.all), to: loc(.recent))
+        s = s.recordTransition(from: loc(.all), to: loc(.worn))
+        XCTAssertEqual(s.backStack, [loc(.all)])
+        s = s.recordTransition(from: loc(.recent), to: loc(.worn))
+        s = s.recordTransition(from: loc(.inbox), to: loc(.worn))
+        XCTAssertEqual(s.backStack, [loc(.recent), loc(.inbox)])
+    }
+
+    func testStepBackSkipsStaleAndPushesCurrentForward() {
+        let s = InventoryNavigationHistoryState(
+            backStack: [loc(.all, [folderA]), loc(.all, [gone])])
+        let r = s.stepBack(
+            current: loc(.all, [folderB]), snapshot: snapshot())
+        XCTAssertEqual(r.target, loc(.all, [folderA]))
+        XCTAssertEqual(r.skippedStaleCount, 1)
+        XCTAssertTrue(r.state.backStack.isEmpty)
+        XCTAssertEqual(r.state.forwardStack, [loc(.all, [folderB])])
+    }
+
+    func testStepBackReconcilesMovedFolderPath() {
+        let s = InventoryNavigationHistoryState(
+            backStack: [loc(.all, [folderB])])
+        let r = s.stepBack(
+            current: loc(.recent), snapshot: snapshot(movedB: true))
+        XCTAssertEqual(r.target, loc(.all, [folderA, folderB]))
+    }
+
+    func testStepForwardAndEmptyStacks() {
+        let empty = InventoryNavigationHistoryState()
+        XCTAssertNil(empty.stepBack(
+            current: loc(.all), snapshot: snapshot()).target)
+        let s = InventoryNavigationHistoryState(
+            forwardStack: [loc(.worn, [folderA])])
+        let r = s.stepForward(
+            current: loc(.all), snapshot: snapshot())
+        // Non-.all tabs resolve path-free.
+        XCTAssertEqual(r.target, loc(.worn))
+        XCTAssertEqual(r.state.backStack, [loc(.all)])
+    }
+
+    func testResolveRootAndMissingRoot() {
+        XCTAssertEqual(
+            InventoryNavigationHistoryState.resolve(
+                loc(.all, [root]), snapshot()),
+            loc(.all))
+        XCTAssertNil(InventoryNavigationHistoryState.resolve(
+            loc(.all, [folderA]), InventorySnapshot()))
+    }
+
+    func testPruneAndClear() {
+        let s = InventoryNavigationHistoryState(
+            backStack: [loc(.all, [gone]), loc(.recent),
+                        loc(.recent, [folderA])],
+            forwardStack: [loc(.all, [folderA])])
+        let p = s.pruneMissing(snapshot())
+        XCTAssertEqual(p.backStack, [loc(.recent)])
+        XCTAssertEqual(p.forwardStack, [loc(.all, [folderA])])
+        XCTAssertFalse(p.clear().canGoBack)
+        XCTAssertFalse(p.clear().canGoForward)
+    }
+
+    func testSubViewKeys() {
+        XCTAssertEqual(loc(.all).subViewKey, "all")
+        XCTAssertEqual(loc(.recent).subViewKey, "recent")
+        XCTAssertEqual(loc(.worn).subViewKey, "worn")
+        XCTAssertEqual(loc(.inbox).subViewKey, "inbox")
+    }
+
+    func testInboxLocationKeepsSubfolderPath() {
+        // Session 1852: Received mode navigates subfolders,
+        // so .inbox resolves path-bearing like .all.
+        XCTAssertEqual(
+            InventoryNavigationHistoryState.resolve(
+                loc(.inbox, [folderB]), snapshot(movedB: true)),
+            loc(.inbox, [folderA, folderB]))
+        XCTAssertEqual(
+            InventoryNavigationHistoryState.resolve(
+                loc(.inbox, [root]), snapshot()),
+            loc(.inbox))
+        XCTAssertNil(InventoryNavigationHistoryState.resolve(
+            loc(.inbox, [gone]), snapshot()))
+    }
+}
